@@ -20,12 +20,14 @@ struct StripState {
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
+    bool staysAtEmptySlot = false;    // The strip does not scroll along with the music then
 
     friend bool operator==(const StripState& one, const StripState& other)
     {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
-               one.playing == other.playing && one.group == other.group && one.looped == other.looped;
+               one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
+               one.staysAtEmptySlot == other.staysAtEmptySlot;
     }
 };
 

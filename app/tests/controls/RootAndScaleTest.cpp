@@ -1,0 +1,285 @@
+#include "../Messages.h"
+#include "Checks.h"
+#include "TwoRowRig.h"
+
+#include "keyboard/ChoiceButton.h"
+
+#include <array>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+const juce::StringArray noteNames{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const juce::StringArray scaleNames{"Off", "Major", "Minor", "7", "Maj7", "Min7"};
+constexpr int majorScale = 1;
+
+/// The two rows in the view that starts at B-0, with the two choices beside the overview.
+struct ColouredRows : TwoRowRig {
+    using TwoRowRig::TwoRowRig;
+
+    ChoiceButton& choice(const juce::String& label)
+    {
+        for (auto* child : area.getChildren())
+            if (auto* button = dynamic_cast<ChoiceButton*>(child); button && button->getButtonText() == label)
+                return *button;
+        FAIL("No choice is called ", label);
+        std::abort();
+    }
+    void choose(int root, int scale)
+    {
+        choice("Root").onChoose(root);
+        choice("Scale or chord").onChoose(scale);
+    }
+    juce::String chosen() { return choice("Root").getTitle() + "; " + choice("Scale or chord").getTitle(); }
+
+    juce::Image picture() { return keys().createComponentSnapshot(keys().getLocalBounds()); }
+
+    /// The names of the light keys in a row, each once, from C on.
+    juce::String lightKeys(KeyRow row)
+    {
+        const auto image = picture();
+        const bool isTop = row == KeyRow::top;
+        juce::StringArray light;
+        for (int note = 0; note < 12; ++note) {
+            // E lies over the left edge of the first C, which is the second key.
+            const int place = isTop ? (note + 8) % 12 : note + 1;
+            const auto colour = colourOf(image, row, place);
+            CHECK(colour == colourOf(image, row, place + 12 < (isTop ? 24 : 25) ? place + 12 : place));
+            const auto wanted = isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight;
+            const auto other = isTop ? look::colour::topKeyDark : look::colour::bottomKeyDark;
+            CHECK((colour == wanted || colour == other));
+            if (colour == wanted)
+                light.add(noteNames[note]);
+        }
+        return light.joinIntoString(" ");
+    }
+
+private:
+    /// Beside the middle of the key, where neither a name nor a circle lies.
+    juce::Colour colourOf(const juce::Image& image, KeyRow row, int place)
+    {
+        const bool isTop = row == KeyRow::top;
+        const auto middle = isTop ? onTopKey(place) : onBottomKey(place);
+        const int y = isTop ? 5 : juce::roundToInt(static_cast<float>(image.getHeight()) * 0.56f) + 3;
+        return image.getPixelAt(juce::roundToInt(middle.x) - 7, y);
+    }
+};
+
+/// Shows a list inside a component instead of in a window on the screen.
+class ListInside final : public juce::LookAndFeel_V4 {
+public:
+    ListInside()
+    {
+        place.setSize(1000, 700);
+        setDefaultLookAndFeel(this);
+    }
+    ~ListInside() override { setDefaultLookAndFeel(nullptr); }
+
+    juce::Component* getParentComponentForMenuOptions(const juce::PopupMenu::Options&) override { return &place; }
+
+    juce::StringArray lines()
+    {
+        juce::StringArray names;
+        forEachLine(place, [&](juce::AccessibilityHandler& line) { names.add(line.getTitle()); });
+        return names;
+    }
+    /// The list is gone afterwards.
+    void choose(int wanted)
+    {
+        int number = 0;
+        std::function<void()> press;
+        forEachLine(place, [&](juce::AccessibilityHandler& line) {
+            if (number++ == wanted)
+                press = [actions = line.getActions()] { actions.invoke(juce::AccessibilityActionType::press); };
+        });
+        REQUIRE(press);
+        press();
+        deliverMessages();
+        REQUIRE(lines().isEmpty());
+    }
+
+private:
+    static void forEachLine(juce::Component& parent, const std::function<void(juce::AccessibilityHandler&)>& use)
+    {
+        for (auto* child : parent.getChildren()) {
+            const auto reader = child->createAccessibilityHandler();
+            if (reader->getRole() == juce::AccessibilityRole::menuItem)
+                use(*reader);
+            forEachLine(*child, use);
+        }
+    }
+
+    juce::Component place;
+};
+
+} // namespace
+
+TEST_CASE("the notes of the scale are the light keys, for all 12 roots and all scales, in both rows")
+{
+    const std::array<std::vector<int>, 6> semitones{{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+                                                     {0, 2, 4, 5, 7, 9, 11},
+                                                     {0, 2, 3, 5, 7, 8, 10},
+                                                     {0, 4, 7, 10},
+                                                     {0, 4, 7, 11},
+                                                     {0, 3, 7, 10}}};
+    ColouredRows rig;
+    for (int scale = 0; scale < scaleNames.size(); ++scale)
+        for (int root = 0; root < noteNames.size(); ++root) {
+            rig.choose(root, scale);
+            CAPTURE(rig.chosen());
+            juce::StringArray expected;
+            for (int note = 0; note < 12; ++note)
+                if (const auto& all = semitones[static_cast<std::size_t>(scale)];
+                    std::ranges::find(all, (note - root + 12) % 12) != all.end())
+                    expected.add(noteNames[note]);
+            CHECK(rig.lightKeys(KeyRow::bottom) == expected.joinIntoString(" "));
+            CHECK(rig.lightKeys(KeyRow::top) == expected.joinIntoString(" "));
+        }
+}
+
+TEST_CASE("the two rows start with C Major, and a few well-known scales and chords look right")
+{
+    ColouredRows rig;
+    CHECK(rig.chosen() == "Root, C; Scale or chord, Major");
+    CHECK(rig.lightKeys(KeyRow::bottom) == "C D E F G A B");
+    rig.choose(2, 2);
+    CHECK(rig.chosen() == "Root, D; Scale or chord, Minor");
+    CHECK(rig.lightKeys(KeyRow::bottom) == "C D E F G A A#");
+    rig.choose(7, 3);
+    CHECK(rig.chosen() == "Root, G; Scale or chord, 7");
+    CHECK(rig.lightKeys(KeyRow::top) == "D F G B");
+    rig.choose(7, 0);
+    CHECK(rig.chosen() == "Root, G; Scale or chord, Off");
+    CHECK(rig.lightKeys(KeyRow::top) == noteNames.joinIntoString(" "));
+}
+
+TEST_CASE("the two lists offer every root and every scale, and each line chooses what it says")
+{
+    ColouredRows rig;
+    ListInside list;
+    for (int root = noteNames.size() - 1; root >= 0; --root) {
+        rig.choice("Root").onClick();
+        REQUIRE(list.lines() == noteNames);
+        list.choose(root);
+        CHECK(rig.chosen() == "Root, " + noteNames[root] + "; Scale or chord, Major");
+    }
+    for (int scale = 0; scale < scaleNames.size(); ++scale) {
+        rig.choice("Scale or chord").onClick();
+        REQUIRE(list.lines() == scaleNames);
+        list.choose(scale);
+        CHECK(rig.chosen() == "Root, C; Scale or chord, " + scaleNames[scale]);
+    }
+}
+
+TEST_CASE("only the name of the root is bold, in both rows")
+{
+    ColouredRows rig;
+    constexpr int off = 0; // All keys are light, so only the names can differ.
+    rig.choose(0, off);
+    const auto withC = rig.picture();
+    rig.choose(7, off);
+    const auto withG = rig.picture();
+    const auto hasChanged = [&](juce::Rectangle<int> part) {
+        for (int y = part.getY(); y < part.getBottom(); ++y)
+            for (int x = part.getX(); x < part.getRight(); ++x)
+                if (withC.getPixelAt(x, y) != withG.getPixelAt(x, y))
+                    return true;
+        return false;
+    };
+    const int middle = withC.getHeight() * 56 / 100;
+    juce::StringArray changed;
+    for (int place = 0; place < 25; ++place)
+        if (hasChanged(
+                {juce::roundToInt(rig.onBottomKey(place).x) - 12, middle + 1, 24, withC.getHeight() - middle - 1}))
+            changed.add("bottom " + juce::String(place));
+    for (int place = 0; place < 24; ++place)
+        if (hasChanged({juce::roundToInt(rig.onTopKey(place).x) - 9, 0, 18, middle - 1}))
+            changed.add("top " + juce::String(place));
+    // The keys of C and G. The first bottom key is a B, and the first top key an E.
+    CHECK(changed.joinIntoString(", ") == "bottom 1, bottom 8, bottom 13, bottom 20, top 3, top 8, top 15, top 20");
+}
+
+TEST_CASE("the gold circles stay on every C and look the same on a light and on a dark key")
+{
+    ColouredRows rig;
+    const auto circles = [&] {
+        const auto image = rig.picture();
+        std::vector<juce::Point<int>> places;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y) == look::colour::goldOfC)
+                    places.emplace_back(x, y);
+        return places;
+    };
+    const auto withMajor = circles();
+    REQUIRE(withMajor.size() > 4 * 40u);
+    rig.choose(2, majorScale); // D Major has no C, so its key is dark.
+    REQUIRE_FALSE(rig.lightKeys(KeyRow::top).startsWith("C "));
+    CHECK(circles() == withMajor);
+    rig.choose(5, 0);
+    CHECK(circles() == withMajor);
+}
+
+TEST_CASE("a key plays and writes its own note, whether it is light or dark")
+{
+    ColouredRows rig;
+    const auto bottom = rig.bottomRow();
+    const auto top = rig.topRow();
+    REQUIRE(bottom.startsWith("B-0 C-1 C#1 D-1"));
+    rig.choose(6, 5); // F# Min7: F# A C# E
+    CHECK(rig.bottomRow() == bottom);
+    CHECK(rig.topRow() == top);
+}
+
+TEST_CASE("root and scale are there again after a restart")
+{
+    const auto file = juce::File::createTempFile(".settings");
+    const auto open = [&] { return std::make_unique<juce::PropertiesFile>(file, juce::PropertiesFile::Options{}); };
+    {
+        ColouredRows rig(open());
+        rig.choose(10, 4);
+    }
+    CHECK(ColouredRows(open()).chosen() == "Root, A#; Scale or chord, Maj7");
+    file.deleteFile();
+}
+
+TEST_CASE("a root or a scale that this version does not know counts as C Major")
+{
+    auto settings = std::make_unique<juce::PropertySet>();
+    settings->setValue("keyboard.root", -3);
+    settings->setValue("keyboard.scale", "from a later version");
+    CHECK(ColouredRows(std::move(settings)).chosen() == "Root, C; Scale or chord, Major");
+}
+
+TEST_CASE("the choices are there only with the two rows, and the piano does not change with them")
+{
+    ColouredRows rig;
+    CHECK(rig.choice("Root").isVisible());
+    CHECK(rig.choice("Scale or chord").isVisible());
+    rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+    CHECK_FALSE(rig.choice("Root").isVisible());
+    CHECK_FALSE(rig.choice("Scale or chord").isVisible());
+
+    const auto pictureOfArea = [&] { return rig.area.createComponentSnapshot(rig.area.getLocalBounds()); };
+    const auto before = pictureOfArea();
+    rig.app.toggles.setRootAndScale({.root = 3, .scale = Scale::seventh});
+    const auto after = pictureOfArea();
+    bool isSame = true;
+    for (int y = 0; y < before.getHeight(); ++y)
+        for (int x = 0; x < before.getWidth(); ++x)
+            isSame = isSame && before.getPixelAt(x, y) == after.getPixelAt(x, y);
+    CHECK(isSame);
+}
+
+TEST_CASE("the overview keeps a good size beside the choices")
+{
+    ColouredRows rig;
+    checkButtons(rig.area);
+    // At the smallest window, 960 x 600, everything is three quarters as large.
+    CHECK(static_cast<float>(rig.range().getWidth()) * 0.75f > 300.0f);
+    CHECK(rig.range().getRight() <= rig.choice("Root").getX());
+    CHECK(rig.choice("Scale or chord").getRight() <= find(rig.area, "Octave up").getX());
+}

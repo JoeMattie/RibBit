@@ -76,6 +76,7 @@ SongWindow::~SongWindow()
 void SongWindow::connect(Field& field, int longest)
 {
     field.editor.setInputRestrictions(longest);
+    field.editor.setEscapeAndReturnKeysConsumed(false); // Escape closes the window. What was typed is in the song.
     // At once, so that the dot shows and Save never misses the last letters.
     field.editor.onTextChange = [this, &field] {
         field.known = field.editor.getText();

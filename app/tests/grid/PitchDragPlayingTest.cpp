@@ -1,5 +1,4 @@
-#include "ExamplePatterns.h"
-#include "TestGrid.h"
+#include "SongGrid.h"
 
 #include <doctest/doctest.h>
 
@@ -9,13 +8,16 @@
 
 using namespace iconsequence;
 using juce::KeyPress;
+using test::areSame;
+using test::dragged;
+using test::oneRound;
+using test::playsLike;
+using test::SongGrid;
 using test::TestGrid;
+using test::twoSteps;
 
 namespace {
-constexpr SlotPosition dragged{3, 4};
-constexpr float oneSemitone = 8.0f;
 constexpr double framesPerSecond = 44100;
-constexpr int twoSteps = 11025, oneRound = 16 * twoSteps; // At 120 beats per minute.
 
 // The dragged note, a stop that ends it, and a long note on another track.
 Song songWith(const Slot& slot)
@@ -34,18 +36,6 @@ Song songWithPitch(int pitch)
     return songWith(Note{.pitch = Pitch{pitch}});
 }
 
-struct SongGrid : TestGrid {
-    explicit SongGrid(const Song& song) { open(song); }
-
-    void open(const Song& song)
-    {
-        REQUIRE(context.workspace.openSong(song).ok());
-        settle();
-    }
-    void dragUp(float semitones) { finger.dragTo(centreOf(dragged).translated(0, -semitones * oneSemitone)); }
-    void type(int key) { TestGrid::type(KeyPress{key}); }
-};
-
 // It plays, and the pitch of its note has been dragged from 60 to 72.
 struct DraggingGrid : SongGrid {
     DraggingGrid() : SongGrid(songWithPitch(60))
@@ -57,31 +47,12 @@ struct DraggingGrid : SongGrid {
     }
 };
 
-// Without printing hundreds of thousands of samples when it fails.
-bool areSame(const std::vector<float>& one, const std::vector<float>& other)
-{
-    return one == other;
-}
-
 // Listens for one step. Only for one note at a time.
 bool soundsAtPitch(TestGrid& t, int pitch)
 {
     const auto hertz = 261.63 * std::pow(2, (pitch - 60) / 12.0);
     const auto swings = test::upwardSwings(t.hear(twoSteps / 2));
     return swings == doctest::Approx(hertz * twoSteps / 2 / framesPerSecond).epsilon(0.05);
-}
-
-// Whether Play sounds like this song in a grid that nobody has touched.
-bool playsLike(TestGrid& t, const Song& song)
-{
-    SongGrid untouched{song};
-    if (t.context.workspace.isPlaying())
-        t.context.workspace.togglePlay();
-    for (auto* grid : {&t, static_cast<TestGrid*>(&untouched)}) {
-        grid->hear(oneRound); // Everything fades out.
-        grid->context.workspace.togglePlay();
-    }
-    return areSame(t.hear(oneRound), untouched.hear(oneRound));
 }
 } // namespace
 

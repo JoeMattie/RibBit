@@ -42,21 +42,12 @@ bool Drawer::hitTest(int x, int y)
 
 bool Drawer::keyPressed(const juce::KeyPress& key)
 {
-    if (key == juce::KeyPress::escapeKey) {
-        const auto close = onEscape; // A copy, because the original may be deleted while it runs.
-        close();
-        return true;
-    }
-    if (key.isKeyCode(juce::KeyPress::tabKey) && hasKeyboardFocus(false)) {
-        if (auto traverser = createKeyboardFocusTraverser()) {
-            const auto inside = traverser->getAllComponents(this);
-            if (!inside.empty()) {
-                inside[key.getModifiers().isShiftDown() ? inside.size() - 1 : 0]->grabKeyboardFocus();
-                return true;
-            }
-        }
-    }
-    return false;
+    if (key != juce::KeyPress::escapeKey)
+        return false;
+
+    const auto close = onEscape; // A copy, because the original may be deleted while it runs.
+    close();
+    return true;
 }
 
 void Drawer::mouseDown(const juce::MouseEvent&)

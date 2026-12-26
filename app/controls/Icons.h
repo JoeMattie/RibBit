@@ -40,6 +40,7 @@ enum class Icon {
     noteToInstrument,
     velocityToAll,
     tapJumps,
+    twoRowsOfKeys,
     playheadLine,
     playheadBox,
     playheadDash,
