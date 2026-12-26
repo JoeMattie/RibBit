@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <optional>
 #include <random>
@@ -193,42 +194,89 @@ TEST_CASE("a recovered song belongs to the file that was brought over: Save asks
     CHECK(TestApp::offeredAfterKilling(rig.disk).empty());
 }
 
-TEST_CASE("the file that came from a recovered song's file is not there any more, so the song needs a name")
+// Each once right after the song has got its place, and once after a kill, when its recovery copy names the file here.
+TEST_CASE("something happens to the file here before the first save of a recovered song: Save finds that out")
 {
-    Rig rig;
-    rig.disk.put(oldLake, textOfSong("Lake"));
-    rig.bringOver(documents);
     const fs::path sea = newer.at("Songs/Sea.rib");
-    SUBCASE("somebody has deleted it") {}
-    SUBCASE("somebody has given it a new name")
-    {
-        rig.disk.put(sea, textOfSong("Lake"));
-    }
-    SUBCASE("somebody has given it a new name and has gone on with it")
-    {
-        rig.disk.put(sea, textOfSong("Sea"));
-    }
-    rig.disk.takeAway(here);
-    rig.leaveWork("Work", oldLake);
-    rig.start();
-    rig.recover();
-    const auto before = rig.songs();
-    CHECK(rig.findFile());
-    const auto needsName = [&] {
-        CHECK(rig.file().empty());
-        CHECK(rig.app->keeper->nextSave() == NextSave::asksForName);
-        CHECK(rig.app->keeper->hasUnsavedChanges());
-        CHECK(rig.songs() == before);
+    const fs::path outside = desktop / "Lake.rib";
+    enum class Then { asksForName, asksToReplace };
+    struct Change {
+        std::string what;
+        std::function<void(FakeDisk&)> happens;
+        Then then;
     };
-    needsName();
-    rig.app->wait(8);
-    rig.start();
-    rig.recover();
-    CHECK(rig.findFile());
-    needsName();
-    CHECK(rig.app->save(here).saved);
-    CHECK(songIn(rig.disk, here) == "Work");
-    CHECK(songIn(rig.disk, oldLake) == "Lake");
+    const std::vector<Change> changes{
+        {"nothing", [](FakeDisk&) {}, Then::asksToReplace},
+        {"changed", [](FakeDisk& disk) { disk.put(here, textOfSong("Lake 2")); }, Then::asksToReplace},
+        {"deleted", [](FakeDisk& disk) { disk.takeAway(here); }, Then::asksForName},
+        {"renamed",
+         [&](FakeDisk& disk) {
+             disk.takeAway(here);
+             disk.put(sea, textOfSong("Lake"));
+         },
+         Then::asksForName},
+        {"renamed and changed",
+         [&](FakeDisk& disk) {
+             disk.takeAway(here);
+             disk.put(sea, textOfSong("Sea"));
+         },
+         Then::asksForName},
+        {"a link to an equal song somewhere else",
+         [&](FakeDisk& disk) {
+             disk.takeAway(here);
+             disk.put(outside, textOfSong("Lake"));
+             disk.links[here] = outside;
+         },
+         Then::asksForName},
+        {"a link to an equal song here, or a folder around it has become one",
+         [&](FakeDisk& disk) {
+             disk.takeAway(here);
+             disk.put(sea, textOfSong("Lake"));
+             disk.links[here] = sea;
+         },
+         Then::asksForName},
+    };
+    for (const Change& change : changes)
+        for (const bool isKilled : {false, true}) {
+            CAPTURE(change.what);
+            CAPTURE(isKilled);
+            Rig rig;
+            rig.disk.put(oldLake, textOfSong("Lake"));
+            rig.bringOver(documents);
+            rig.leaveWork("Work", oldLake);
+            rig.start();
+            rig.recover();
+            CHECK(rig.findFile());
+            REQUIRE(rig.file() == here);
+            rig.app->wait(8);
+            if (!isKilled)
+                change.happens(rig.disk);
+            else {
+                rig.disk.killApp();
+                change.happens(rig.disk);
+                rig.start();
+                rig.recover();
+            }
+            const auto before = rig.songs();
+            CHECK(rig.findFile());
+            CHECK(rig.app->keeper->hasUnsavedChanges());
+            if (change.then == Then::asksToReplace) {
+                CHECK(rig.app->keeper->nextSave() == NextSave::asksToReplace);
+                CHECK(rig.file() == here);
+                CHECK(rig.save(here).saved);
+                CHECK(songIn(rig.disk, here) == "Work");
+            } else {
+                CHECK(rig.app->keeper->nextSave() == NextSave::asksForName);
+                CHECK(rig.file().empty());
+                const fs::path free = newer.at("Songs/Free.rib");
+                CHECK(rig.app->save(free).saved);
+                CHECK(songIn(rig.disk, free) == "Work");
+                for (const auto& [path, content] : before)
+                    CHECK(rig.disk.at(path) == content);
+            }
+            CHECK(songIn(rig.disk, oldLake) == "Lake");
+            CHECK_FALSE(rig.app->keeper->hasUnsavedChanges());
+        }
 }
 
 TEST_CASE("a song keeps its file, although that was brought over")
@@ -299,29 +347,6 @@ TEST_CASE("the note of the home folder cannot be read: nobody knows the file of 
     rig.disk.repair();
     CHECK(rig.findFile());
     CHECK(rig.file() == here);
-}
-
-TEST_CASE("a link takes the place of a recovered song's file after the person was asked, and nothing is replaced")
-{
-    Rig rig;
-    rig.disk.put(oldLake, textOfSong("Lake"));
-    rig.bringOver(documents);
-    rig.leaveWork("Work", oldLake);
-    rig.start();
-    rig.recover();
-    CHECK(rig.findFile());
-    REQUIRE(rig.file() == here);
-    const fs::path other = desktop / "Lake.rib";
-    rig.disk.put(other, textOfSong("Lake")); // Equal, so what the person has agreed to is in there.
-    const Agreed agreed = rig.app->agree(here);
-    rig.disk.takeAway(here);
-    rig.disk.links[here] = other;
-    const SaveEnd end = rig.app->save(here, agreed);
-    CHECK_FALSE(end.saved);
-    CHECK(end.error.kind == ErrorKind::refused);
-    CHECK(songIn(rig.disk, other) == "Lake");
-    CHECK(songIn(rig.disk, oldLake) == "Lake");
-    CHECK(rig.app->keeper->hasUnsavedChanges());
 }
 
 TEST_CASE("not all of a song could be read: neither its old file nor the one that came from it is ever replaced")

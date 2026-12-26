@@ -567,6 +567,59 @@ TEST_CASE("recovered song: Save fails, the songs come while the app says so, and
     CHECK(releases.oldFolder() == before);
 }
 
+TEST_CASE("recovered song: the drive with the other songs does not answer, and Save waits only for a short time")
+{
+    Releases releases;
+    releases.leaveWork("Lake", 133);
+    const auto before = releases.oldFolder();
+    juce::WaitableEvent mayCome{true};
+    NewRelease app{releases.next(),
+                   [&](DiskWithOthers& disk) { disk.beforeMakeFile = [&](const auto&) { mayCome.wait(20'000); }; }};
+    app.desk.millisecondsForSongs = 200;
+    app.waitForQuestion();
+    app.answer("Recover");
+    REQUIRE(app.waitUntil([&] { return app.desk.hasUnsavedChanges(); }));
+    const auto mine = releases.here("Mine");
+    auto isClosed = false;
+    SUBCASE("then Other name saves at once")
+    {
+        app.desk.save();
+        app.waitForQuestion();
+        CHECK(app.asked() == "Nothing was saved.");
+        app.answer("Other name");
+        REQUIRE(app.waitUntil([&] { return app.windows->isOpen(); }));
+        app.windows->choose(mine);
+        REQUIRE(app.waitUntil([&] { return !app.desk.hasUnsavedChanges(); }));
+        CHECK(tempoIn(mine) == 133);
+    }
+    SUBCASE("then Try again waits again, and the answer that comes late writes nothing")
+    {
+        app.desk.save();
+        app.waitForQuestion();
+        app.answer("Try again");
+        app.waitForQuestion();
+        CHECK(app.asked() == "Nothing was saved.");
+    }
+    SUBCASE("and so does Close")
+    {
+        app.desk.close([&] { isClosed = true; });
+        app.answer("Save");
+        app.waitForQuestion();
+        CHECK(app.asked() == "Nothing was saved.");
+        app.answer("Cancel");
+        CHECK_FALSE(isClosed);
+        app.desk.close([&] { isClosed = true; });
+        app.answer("Don't save");
+        REQUIRE(app.waitUntil([&] { return isClosed; }));
+    }
+    mayCome.signal();
+    app.settle();
+    CHECK(tempoIn(releases.here("Lake")) == 100);
+    CHECK(tempoIn(releases.here("Creek")) == 90);
+    CHECK(releases.oldFolder() == before);
+    CHECK(app.desk.file() == (mine.exists() ? mine : releases.here("Lake")));
+}
+
 TEST_CASE("recovered song: what cannot be read for a moment does not count as an answer")
 {
     Releases releases;

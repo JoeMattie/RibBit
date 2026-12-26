@@ -31,19 +31,22 @@ fs::path homeBefore(fs::path path, const std::string& name)
 
 } // namespace
 
+std::optional<std::string> nameBelow(const fs::path& folder, const fs::path& path)
+{
+    const auto [endOfFolder, rest] = std::mismatch(folder.begin(), folder.end(), path.begin(), path.end());
+    if (endOfFolder != folder.end())
+        return std::nullopt;
+    std::string name;
+    for (auto part = rest; part != path.end(); ++part)
+        name += (name.empty() ? "" : "/") + textOf(*part);
+    return name;
+}
+
 std::optional<std::string> nameInHome(Disk& disk, const fs::path& home, const fs::path& path)
 {
     if (home.empty() || path.empty())
         return std::nullopt;
-    const fs::path realHome = disk.resolved(home);
-    const fs::path realPath = disk.resolved(path);
-    const auto [endOfHome, rest] = std::mismatch(realHome.begin(), realHome.end(), realPath.begin(), realPath.end());
-    if (endOfHome != realHome.end())
-        return std::nullopt;
-    std::string name;
-    for (auto part = rest; part != realPath.end(); ++part)
-        name += (name.empty() ? "" : "/") + textOf(*part);
-    return name;
+    return nameBelow(disk.resolved(home), disk.resolved(path));
 }
 
 std::optional<fs::path> homeAround(Disk& disk, fs::path folder, int mostFoldersUp)

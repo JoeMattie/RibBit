@@ -16,6 +16,8 @@ struct RealRig {
     {
         if (prepareSpare)
             prepareSpare(spareDisk);
+        constexpr int longEnoughForASlowComputer = 60'000;
+        desk.millisecondsForSongs = longEnoughForASlowComputer;
         model.songDesk().start();
     }
 

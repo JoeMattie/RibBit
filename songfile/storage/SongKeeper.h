@@ -140,13 +140,13 @@ public:
     /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
     virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
-    /// Looks whether the file of a recovered song was brought over into the home folder of this copy of the app. If so,
-    /// the song belongs to the file there from now on. When that one is not there any more, the song has no file, and
-    /// Save asks for a name. All files stay as they are, and so does the dot. For a song that was not recovered, or has
-    /// been saved since then, this changes nothing.
+    /// Looks where the file of a recovered song is now. If it was brought over into the home folder of this copy of the
+    /// app, the song belongs to the file there from now on. If the file there is not there any more under its name, the
+    /// song has no file, and Save asks for a name. All files stay as they are, and so does the dot. For a song that was
+    /// not recovered, or has been saved since then, this changes nothing.
     ///
-    /// Call it after songOpened(), and whenever songs were brought over. isKnown is false while something cannot be
-    /// read, or while a save of the song runs. Then the song may not replace a file, so call this again first.
+    /// Call it after songOpened(), whenever songs were brought over, and each time before such a song replaces its file.
+    /// isKnown is false while something cannot be read, or while a save of the song runs. Then it may not replace one.
     virtual void findFile(std::function<void(bool isKnown)> then) = 0;
     /// Only when no save runs, and after a deleted file has been looked up, the dot says whether to ask before the song
     /// is closed.

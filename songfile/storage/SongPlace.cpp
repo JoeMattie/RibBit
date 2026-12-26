@@ -2,7 +2,6 @@
 
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderNote.h"
-#include "songfile/storage/HomeFiles.h"
 #include "songfile/storage/Places.h"
 
 #include <algorithm>
@@ -81,15 +80,63 @@ std::optional<std::vector<Noted>> notedAbout(Disk& disk, const fs::path& home, c
     return all;
 }
 
+/// Whether the folder lists something with exactly this name. Nothing when it cannot be listed.
+std::optional<bool> lists(Disk& disk, const fs::path& folder, const std::string& name)
+{
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    if (disk.list(folder, files) != DiskResult::done || disk.listFolders(folder, folders) != DiskResult::done)
+        return std::nullopt;
+    return std::ranges::find(files, name, &FileInFolder::name) != files.end() ||
+           std::ranges::find(folders, name) != folders.end();
+}
+
+/// Whether this name from the home folder leads to itself, and not through a link to something else. With other capital
+/// letters it is still itself, unless the folder has both. Nothing while nobody can say.
+std::optional<bool> leadsToItself(Disk& disk, const fs::path& home, const std::string& name)
+{
+    const std::string found = nameInHome(disk, home, home / pathOf(name)).value_or(std::string());
+    if (found == name || !haveSameName(found, name))
+        return found == name;
+    const fs::path noted = pathOf(name);
+    const fs::path real = pathOf(found);
+    fs::path folder = home;
+    for (auto one = noted.begin(), other = real.begin(); one != noted.end() && other != real.end(); ++one, ++other) {
+        const auto isAnother =
+            textOf(*one) == textOf(*other) ? std::optional(false) : lists(disk, folder, textOf(*one));
+        if (!isAnother || *isAnother)
+            return isAnother ? std::optional(false) : std::nullopt;
+        folder /= *other;
+    }
+    return true;
+}
+
+/// Whether somebody has put a link to another file in the place of this one, which was no link when it was noted.
+/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
+bool isLinkNow(Disk& disk, const fs::path& file)
+{
+    return !haveSameName(textOf(disk.resolved(file)), textOf(disk.resolved(file.parent_path()) / file.filename()));
+}
+
+/// The name from the home folder as the path itself says it, without following a link in there.
+std::optional<std::string> nameInPath(Disk& disk, const fs::path& home, const fs::path& file)
+{
+    if (home.empty() || file.empty())
+        return std::nullopt;
+    const auto name = nameBelow(home, file);
+    return name ? name : nameBelow(disk.resolved(home), file);
+}
+
 /// The file under the noted name, unless somebody has deleted it or put a link to another one there.
 SongPlace lookHere(Disk& disk, const fs::path& home, const std::string& name)
 {
-    const fs::path here = home / pathOf(name);
-    if (!haveSameName(nameInHome(disk, home, here).value_or(std::string()), name))
-        return {.is = Is::gone};
+    const auto isItself = leadsToItself(disk, home, name);
+    if (!isItself.value_or(false))
+        return {.is = isItself ? Is::gone : Is::nobodyKnows};
+    const fs::path here = disk.resolved(home / pathOf(name));
     Checksum content;
     if (disk.checksum(here, content) == DiskResult::done)
-        return {.is = Is::here, .file = disk.resolved(here)};
+        return {.is = Is::here, .file = here};
     return {.is = isFileDeleted(disk, here) ? Is::gone : Is::nobodyKnows};
 }
 
@@ -97,11 +144,14 @@ SongPlace lookHere(Disk& disk, const fs::path& home, const std::string& name)
 
 SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user, const fs::path& file)
 {
+    if (const auto name = nameInPath(disk, home, file))
+        return lookHere(disk, home, *name);
     const auto noted = notedAbout(disk, home, user, file);
     if (!noted)
         return {.is = Is::nobodyKnows};
+    const SongPlace before{.is = isLinkNow(disk, file) ? Is::gone : Is::asBefore};
     if (noted->empty())
-        return {};
+        return before;
     Checksum content;
     const bool isRead = disk.checksum(file, content) == DiskResult::done;
     if (!isRead && !isFileDeleted(disk, file))
@@ -110,7 +160,7 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     const auto last = std::find_if(noted->rbegin(), noted->rend(),
                                    [&](const Noted& each) { return !isRead || each.content == content; });
     if (last == noted->rend())
-        return {};
+        return before;
     return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
 }
 
@@ -125,14 +175,6 @@ std::optional<std::vector<fs::path>> filesFrom(Disk& disk, const fs::path& home,
         if (!each.isReplaced)
             all.push_back(home / pathOf(each.name));
     return all;
-}
-
-bool leadsElsewhere(Disk& disk, const fs::path& home, const fs::path& file)
-{
-    // Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
-    const fs::path straight = disk.resolved(file.parent_path()) / file.filename();
-    const bool wasInHome = !home.empty() && isIn(disk.resolved(home), file);
-    return !haveSameName(textOf(disk.resolved(file)), textOf(straight)) || (wasInHome && !nameInHome(disk, home, file));
 }
 
 std::optional<bool> isInOtherHome(Disk& disk, const std::vector<fs::path>& ownHomes, const fs::path& homeInDocuments,

@@ -21,6 +21,9 @@ struct PlaceInHome {
     friend bool operator==(const PlaceInHome&, const PlaceInHome&) = default;
 };
 
+/// The rest of this path, with "/", when it begins with the folder. No disk is asked.
+std::optional<std::string> nameBelow(const std::filesystem::path& folder, const std::filesystem::path& path);
+
 /// The name from the home folder, with "/". Nothing when the path is not inside. Links are followed for both.
 std::optional<std::string> nameInHome(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& path);
 

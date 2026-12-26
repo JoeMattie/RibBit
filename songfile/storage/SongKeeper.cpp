@@ -79,7 +79,6 @@ struct SaveRequest {
     fs::path original = {}; ///< The file that must stay, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
-    bool isRecovered = false;     ///< And has not been saved since then.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
 };
 
@@ -203,9 +202,6 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool mayBeOriginal = !stays && !(isOwnFile && own.file != request.original);
     if (mayBeOriginal || (!request.newestCopy && !isOwn))
         return notSaved(request.file, cannotCompare(disk.look(request.file)));
-    if (request.isRecovered && isOwnFile && leadsElsewhere(disk, parts.home, request.file))
-        return notSaved(request.file, {ErrorKind::refused, "In the place of this file, there is a link to another one "
-                                                           "now. Choose another name."});
     if (!request.folder)
         return notSaved(request.file, cannotStart(DiskResult::failed));
     const auto text = songToText(*request.song, rules);
@@ -536,7 +532,6 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
                .original = original,
                .originalUnknown = originalUnknown,
                .ownFileMustStay = keepOriginal,
-               .isRecovered = isRecovered,
                .newestCopy = ++newestCopy},
               std::move(then));
 }
@@ -725,7 +720,7 @@ void FileSongKeeper::findFile(std::function<void(bool)> then)
     parts.saves([this, from = ownFile, then = std::move(then)] {
         post([this, from, then, now = placeOfSong(parts.disk, parts.home, parts.user, from)] {
             const bool hasCome = now.is == SongPlace::Is::here || now.is == SongPlace::Is::gone;
-            const bool changesPlace = hasCome && isRecovered && ownFile == from;
+            const bool changesPlace = hasCome && now.file != from && isRecovered && ownFile == from;
             const bool mustWait = changesPlace && ownSaveIsOpen(); // If that ends well, it decides.
             if (changesPlace && !mustWait)
                 belongsTo(now.file);

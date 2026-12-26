@@ -440,27 +440,18 @@ void SongDesk::saveThen(const ThenIfSaved& then)
 
 void SongDesk::askAboutRecoveredReplace(const ThenIfSaved& then, bool afterUnreadable)
 {
-    const auto tellUnreadable = [this, then] {
-        ask(questions::couldNotReplace(file().getFileName()),
-            {[this, then] { askAboutRecoveredReplace(then, true); }, [this, then] { saveAsThen(then); },
-             [then] { then(nullptr); }});
-    };
-    const auto askNow = [this, then, afterUnreadable, tellUnreadable](const Place& place) {
+    const auto askNow = [this, then, afterUnreadable](const Place& place) {
         if (!place.agreed && place.isThere)
-            return tellUnreadable();
+            return tellCouldNotReplace(then);
         if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
             return saveTo(place, then);
-        const auto replace = [this, place, then] {
-            settleFile([this, place, then](bool isKnown) {
-                isKnown && place.file == file() ? saveTo(place, then) : askAboutRecoveredReplace(then, false);
-            });
-        };
         ask(questions::replaceWithRecovered(place.file.getFileName()),
-            {[this, then] { saveAsThen(then); }, replace, [then] { then(nullptr); }});
+            {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
+             [then] { then(nullptr); }});
     };
-    settleFile([this, then, tellUnreadable, askNow](bool isKnown) {
+    settleFile([this, then, askNow](bool isKnown) {
         if (!isKnown)
-            tellUnreadable();
+            tellCouldNotReplace(then);
         else if (keeper->nextSave() != NextSave::asksToReplace) // Its file here is gone, so it needs a name.
             saveThen(then);
         else
@@ -468,25 +459,35 @@ void SongDesk::askAboutRecoveredReplace(const ThenIfSaved& then, bool afterUnrea
     });
 }
 
+void SongDesk::tellCouldNotReplace(const ThenIfSaved& then)
+{
+    ask(questions::couldNotReplace(file().getFileName()),
+        {[this, then] { askAboutRecoveredReplace(then, true); }, [this, then] { saveAsThen(then); },
+         [then] { then(nullptr); }});
+}
+
 void SongDesk::settleFile(const std::function<void(bool)>& then)
 {
     ++filesToLookInto;
-    spare.whenNoSongsCome([this, then] {
-        const auto goOn = [this, then](bool isKnown) {
-            --filesToLookInto;
-            then(isKnown);
-            finishLook();
-        };
-        isFileFound ? goOn(true) : findFile(goOn);
+    const auto once = [this, then, mustAnswer = std::make_shared<bool>(true)](bool isKnown) {
+        if (!std::exchange(*mustAnswer, false))
+            return;
+        --filesToLookInto;
+        then(isKnown);
+        finishLook();
+    };
+    spare.whenNoSongsCome([this, once] { findFile(once); });
+    juce::Timer::callAfterDelay(millisecondsForSongs, [once, stillThere = std::weak_ptr<bool>{alive}] {
+        if (stillThere.lock())
+            once(false);
     });
 }
 
 void SongDesk::findFile(const std::function<void(bool)>& then)
 {
-    isFileFound = false;
     ++looksForFile;
     keeper->findFile([this, then](bool isKnown) {
-        isFileFound = --looksForFile == 0 && isKnown; // Songs can have come since then, and then it looks again.
+        --looksForFile;
         if (then)
             then(isKnown);
     });
@@ -539,8 +540,19 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
 {
     if (isDeleting) // It could be the same file.
         return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
-    if (!isSaveAs && place.file != file())
-        return saveThen(then); // The song came here while a question about its old file was open.
+    if (isSaveAs || keeper->nextSave() == NextSave::goesAhead)
+        return writeTo(place, then, isSaveAs);
+    // The question was about the file that it had then.
+    settleFile([this, place, then](bool isKnown) {
+        if (!isKnown)
+            tellCouldNotReplace(then);
+        else
+            place.file == file() ? writeTo(place, then, false) : askAboutRecoveredReplace(then, false);
+    });
+}
+
+void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
+{
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     const auto wasRecovered = keeper->nextSave() == NextSave::asksToReplace;
