@@ -10,23 +10,8 @@ constexpr int millisecondsAfterLastMovement = 300;
 constexpr double keyDistance = 0.01;
 constexpr double fineKeyDistance = 0.001;
 constexpr double notchDistance = 0.03;
-constexpr double deltaOfOneNotch = 0.234; // The nominal size of one click of an ordinary wheel.
-// What JUCE reports for a click of an ordinary wheel: 15/64 on a Mac, and up to 0.25 on Windows.
-constexpr double leastRealNotch = deltaOfOneNotch;
-constexpr double greatestRealNotch = 0.25;
-constexpr double floatSlack = 1e-6;
-
-// How many whole notches a movement is, or 0 when it is not a whole number of the real notch sizes.
-int wholeNotchesOf(double movement)
-{
-    const auto moved = std::abs(movement);
-    const auto least = std::ceil(moved / (greatestRealNotch + floatSlack));
-    const auto most = std::floor(moved / (leastRealNotch - floatSlack));
-    if (least < 1 || least > most)
-        return 0;
-    const auto wanted = std::clamp(std::round(moved / deltaOfOneNotch), least, most);
-    return static_cast<int>(std::copysign(wanted, movement));
-}
+constexpr double continuousWheelNotch = 0.234;
+constexpr double steppedWheelNotch = 15.0 / 64.0; // 120 native Windows units, divided by 512 by JUCE.
 
 // 1 for up or right, -1 for down or left, and 0 for any other key.
 int directionOf(int keyCode)
@@ -59,27 +44,34 @@ double ControlTurn::stepDistance() const
 
 void ControlTurn::moveBy(double distance, bool isDrag)
 {
-    if (distance == 0)
-        return; // Such as a release where the finger already was. It must not end the turn of another control.
-    if (running && !instrument.isOpen(*running->turn))
-        end();
-    if (!running && !start(isDrag))
+    if (!beginMovement(distance, isDrag))
         return;
+    running->wheel.reset();
+    moveTo(running->position + distance, isDrag);
+}
 
-    running->position += distance;
+void ControlTurn::moveTo(double position, bool isDrag)
+{
     // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
     if (!isDrag || stepDistance() == 0) {
         const auto first = -running->toStepAbove;
         const auto last = 1 + running->toStepBelow;
-        running->position = std::clamp(running->position, first, last);
-        if (running->position == first || running->position == last) {
-            // A fraction stopped at the limit cannot count towards the next notch.
-            running->wheelRaw = 0;
-            running->wheelSteps = 0;
-        }
+        position = std::clamp(position, first, last);
+        if (position == first || position == last)
+            running->wheel.reset();
     }
+    running->position = position;
     const auto value = valueNow();
     instrument.put(info, value == running->value ? running->setting : toStore(info, value), running->turn.get());
+}
+
+bool ControlTurn::beginMovement(double movement, bool isDrag)
+{
+    if (movement == 0)
+        return false; // Such as a release where the finger already was. It must not end the turn of another control.
+    if (running && !instrument.isOpen(*running->turn))
+        end();
+    return running || start(isDrag);
 }
 
 bool ControlTurn::start(bool isDrag)
@@ -118,43 +110,19 @@ void ControlTurn::end()
 
 void ControlTurn::moveWheelBy(double movement, double step)
 {
-    if (movement == 0)
-        return;
     if (step == 0) {
-        moveBy(movement / deltaOfOneNotch * notchDistance, false);
+        moveBy(movement / continuousWheelNotch * notchDistance, false);
         return;
     }
-    if (running && !instrument.isOpen(*running->turn))
-        end();
-    if (!running && !start(false))
+    if (!beginMovement(movement, false))
         return;
-    auto& raw = running->wheelRaw;
-    auto& applied = running->wheelSteps;
-    // A packet that looks like a notch on its own can still complete a notch already in progress.
-    const auto sameNotch = raw * movement > 0 && std::abs(wholeNotchesOf(raw + movement)) == 1;
-    if (wholeNotchesOf(raw) != 0 && !sameNotch) {
-        raw = 0;
-        applied = 0;
-    }
-    if (const auto whole = wholeNotchesOf(movement); whole != 0 && raw != 0 && !sameNotch) {
-        moveBy(whole * step, false);
-        return;
-    }
-    raw += movement;
-    if (const auto whole = wholeNotchesOf(raw); whole != 0) {
-        const auto exact = whole * step;
-        const auto moved = exact - applied;
-        applied = exact;
-        if (std::abs(whole) > 1) {
-            raw = 0;
-            applied = 0;
-        }
-        moveBy(moved, false);
-        return;
-    }
-    const auto moved = movement / deltaOfOneNotch * step;
-    applied += moved;
-    moveBy(moved, false);
+
+    auto& travel = running->wheel;
+    if (!travel)
+        travel = WheelTravel{running->position};
+    // Convert the sum once so split packets agree even exactly halfway between stops.
+    travel->raw += movement;
+    moveTo(travel->origin + travel->raw / steppedWheelNotch * step, false);
 }
 
 void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel)

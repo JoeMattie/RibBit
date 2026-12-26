@@ -28,6 +28,11 @@ public:
     double stepDistance() const;
 
 private:
+    struct WheelTravel {
+        double origin;
+        double raw = 0;
+    };
+
     struct Running {
         std::shared_ptr<const OpenInstrument::Turn> turn;
         std::optional<ControlValue> setting; // As it was stored at the start, or none.
@@ -37,13 +42,13 @@ private:
         // From a value between two steps, such as a typed one, how far it is to them.
         double toStepBelow = 0;
         double toStepAbove = 0;
-        // Wheel movement that is not a whole number of notches yet, and the steps it has moved so far.
-        double wheelRaw = 0;
-        double wheelSteps = 0;
+        std::optional<WheelTravel> wheel = std::nullopt;
     };
 
     void moveBy(double distance, bool isDrag);
+    void moveTo(double position, bool isDrag);
     void moveWheelBy(double movement, double step);
+    bool beginMovement(double movement, bool isDrag);
     bool start(bool isDrag);
     double valueNow() const;
     void timerCallback() override;
