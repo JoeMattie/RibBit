@@ -115,7 +115,9 @@ std::optional<bool> leadsToItself(Disk& disk, const fs::path& home, const std::s
 /// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
 bool isLinkNow(Disk& disk, const fs::path& file)
 {
-    return !haveSameName(textOf(disk.resolved(file)), textOf(disk.resolved(file.parent_path()) / file.filename()));
+    fs::path resolved = disk.resolved(file);
+    fs::path expected = disk.resolved(file.parent_path()) / file.filename();
+    return resolved != expected && !haveSameName(textOf(resolved.make_preferred()), textOf(expected.make_preferred()));
 }
 
 /// The name from the home folder as the path itself says it, without following a link in there.
