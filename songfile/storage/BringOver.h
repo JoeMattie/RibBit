@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -14,7 +15,7 @@ namespace iconsequence {
 /// What the app does with songs and sounds that have been here before and are not here now.
 enum class Known {
     staysAway, ///< Somebody has deleted or changed them.
-    comesBack  ///< They were lost, all of them together.
+    comesBack  ///< They were lost. What somebody has deleted is not in the other folder any more.
 };
 
 struct NotBrought {
@@ -61,6 +62,7 @@ struct BroughtOver {
     /// when nobody could look, for which stoppedBy has the reason.
     std::vector<NotBrought> missing;
     bool isComplete = false; ///< Everything that was to come is here, and noted. If not, the next start goes on.
+    std::set<Checksum> contents; ///< Of everything that was to come, also at earlier starts. Only if it is complete.
     /// Songs are left there about which nobody was asked. Look again, and that also finds what is missing.
     bool othersAreThere = false;
     bool anotherIsAtIt = false; ///< Another running copy of the app is bringing songs over just now.
@@ -98,7 +100,7 @@ public:
     ///
     /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. When
     /// that folder has another path now, look at the new one, and the app knows it by its mark.
-    BroughtOver bring(const SongsElsewhere& found);
+    BroughtOver bring(const SongsElsewhere& found, Known known = Known::staysAway);
 
     /// The same with everything that is there at this moment. This is for a folder in which only the app itself writes.
     BroughtOver bringAll(const HomeOfSongs& from, Known known = Known::staysAway);

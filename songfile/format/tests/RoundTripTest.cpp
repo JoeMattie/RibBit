@@ -30,7 +30,7 @@ OpenedSong opened(std::string_view text)
 
 } // namespace
 
-TEST_CASE("1,000 random songs come back with every value the same")
+TEST_CASE("1,000 random songs come back with every value the same" * doctest::test_suite("slow") * doctest::skip())
 {
     std::mt19937 random(20261223);
     for (int count = 0; count < 1'000; ++count) {

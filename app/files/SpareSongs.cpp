@@ -1,6 +1,10 @@
 #include "SpareSongs.h"
 #include "LastFolders.h"
 #include "Paths.h"
+#include "SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/storage/FileNames.h"
 
 #include <utility>
 
@@ -16,6 +20,24 @@ AppFolders thoseForNewFiles(AppFolders folders)
     folders.home = folders.homeInDocuments;
     return folders;
 }
+
+// One from a newer version is not damaged.
+bool isWhole(const std::string& name, const std::string& contents, const SoundRules& rules)
+{
+    const auto isDamaged = [](const auto& opened) {
+        return !opened &&
+               (opened.error().kind == ErrorKind::damagedFile || opened.error().kind == ErrorKind::notASongFile);
+    };
+    return isNamedLike(soundFile, name) ? !isDamaged(soundFromText(contents, rules))
+                                        : !isDamaged(songFromText(contents, rules));
+}
+
+// The date here, and not in Greenwich.
+std::chrono::sys_days today()
+{
+    const auto now = juce::Time::getCurrentTime();
+    return std::chrono::sys_days{std::chrono::year{now.getYear()} / (now.getMonth() + 1) / now.getDayOfMonth()};
+}
 } // namespace
 
 SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(thoseForNewFiles(appFolders))
@@ -27,6 +49,10 @@ SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(those
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
         return fileOf(folder).isOnRemovableDrive();
     };
+    copies->isWhole = [rules = soundRulesOf(controlTable())](const std::string& name, const std::string& contents) {
+        return isWhole(name, contents, rules);
+    };
+    copies->today = today;
 }
 
 SpareSongs::~SpareSongs()
@@ -61,14 +87,14 @@ void SpareSongs::askAboutLostSongs()
                        if (found->isAgreed)
                            return bringBack(*found);
                        ask(questions::bringBackSongs(*found, folders),
-                           {[this, songs = *found] { bringBack(songs); }, [this, lost = found->lost] { drop(lost); },
+                           {[this, songs = *found] { bringBack(songs); }, [this, songs = *found] { drop(songs); },
                             [this] { tidy(); }});
                    });
 }
 
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
-    background.run([this, lost = songs.lost] { return copies->bringBack(lost, [this] { return !isClosing; }); },
+    background.run([this, songs] { return copies->bringBack(songs, [this] { return !isClosing; }); },
                    [this, songs](const BroughtOver& end) {
                        if (end.files > 0) {
                            songsCameBack();
@@ -93,9 +119,9 @@ void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtOver& end
     askAboutLostSongs();
 }
 
-void SpareSongs::drop(const LostSongs& lost)
+void SpareSongs::drop(const SongsToBringBack& songs)
 {
-    background.run([this, lost] { return copies->drop(lost); },
+    background.run([this, songs] { return copies->drop(songs); },
                    [this](bool isGone) { isGone ? askAboutLostSongs() : tidy(); });
 }
 
@@ -109,14 +135,14 @@ void SpareSongs::tidy()
         [](bool) {});
 }
 
-void SpareSongs::saved(const juce::File& song)
+void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& replaced)
 {
     if (copies == nullptr)
         return;
-    background.run([this, path = pathTo(song)] { return copies->keep(path); },
-                   [this, song](bool isKept) {
-                       if (!isKept)
-                           notKept.insert(song);
+    background.run([this, path = pathTo(song), replaced] { return copies->keep(path, replaced); },
+                   [this, song, replaced](bool isKept) {
+                       if (!isKept) // Of several saves, the first one has replaced what was kept last.
+                           notKept.emplace(song, replaced);
                    });
 }
 
@@ -137,8 +163,8 @@ void SpareSongs::timerCallback()
         return;
     for (const auto& [song, content] : std::exchange(notForgotten, {}))
         deleted(song, content);
-    for (const auto& song : std::exchange(notKept, {}))
-        saved(song);
+    for (const auto& [song, replaced] : std::exchange(notKept, {}))
+        saved(song, replaced);
 }
 
 } // namespace iconsequence

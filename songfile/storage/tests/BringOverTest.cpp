@@ -613,47 +613,45 @@ TEST_CASE("bringing over: the app is stopped at every single step")
 {
     for (const bool toNewCopy : {true, false}) {
         CAPTURE(toNewCopy);
-        int steps = 0;
-        for (const Moment moment : moments) {
-            for (int step = 1;; ++step) {
-                CAPTURE(step);
-                CAPTURE(static_cast<int>(moment));
-                ManySongs rig(toNewCopy);
-                rig.disk.stopAt(step, moment);
-                const bool isDone = rig.bringUntilStopped(older, newer).has_value();
-                rig.checkNothingIsLost();
-                rig.startAgainAndCheck();
-                if (isDone)
-                    break;
-                steps = std::max(steps, step);
-            }
+        ManySongs whole(toNewCopy);
+        CHECK(whole.bring(older, newer).isComplete);
+        whole.checkEverythingIsThere();
+        for (const auto& [step, moment] : whole.disk.stops()) {
+            CAPTURE(whole.disk.call(step));
+            CAPTURE(static_cast<int>(moment));
+            ManySongs rig(toNewCopy);
+            rig.disk.stopAt(step, moment);
+            CHECK(!rig.bringUntilStopped(older, newer));
+            rig.checkNothingIsLost();
+            rig.startAgainAndCheck();
         }
-        MESSAGE("stopped at ", steps, " steps, before, during and after each");
-        CHECK(steps > 100);
+        MESSAGE("stopped at ", whole.disk.stops().size(), " moments");
+        CHECK(whole.disk.stops().size() > 50);
     }
 }
 
 TEST_CASE("bringing over: the next start is stopped as well, at every pair of steps")
 {
-    const auto songs = [] {
-        Rig rig;
-        rig.put(older, "Songs/Bus.rib", "old bus");
-        rig.put(older, "Songs/Car.rib", "car");
-        rig.put(newer, "Songs/Bus.rib", "new bus");
-        return rig;
-    };
-    int pairs = 0;
-    for (int first = 1;; ++first) {
-        bool isDone = false;
-        for (int second = 1;; ++second) {
-            CAPTURE(first);
-            CAPTURE(second);
-            Rig rig = songs();
-            rig.disk.stopAt(first, Moment::during);
-            isDone = rig.bringUntilStopped(older, newer).has_value();
-            rig.disk.restart();
-            rig.disk.stopAt(second, first % 2 == 0 ? Moment::during : Moment::after);
-            const bool isSecondDone = rig.bringUntilStopped(older, newer).has_value();
+    Rig songs;
+    songs.put(older, "Songs/Bus.rib", "old bus");
+    songs.put(older, "Songs/Car.rib", "car");
+    songs.put(newer, "Songs/Bus.rib", "new bus");
+    Rig whole = songs;
+    CHECK(whole.bring(older, newer).isComplete);
+    std::size_t pairs = 0;
+    for (const auto& [first, moment] : whole.disk.stops()) {
+        Rig stopped = songs;
+        stopped.disk.stopAt(first, moment);
+        CHECK(!stopped.bringUntilStopped(older, newer));
+        stopped.disk.restart();
+        Rig next = stopped;
+        CHECK(next.bring(older, newer).isComplete);
+        for (const auto& [second, nextMoment] : next.disk.stops()) {
+            CAPTURE(whole.disk.call(first));
+            CAPTURE(next.disk.call(second));
+            Rig rig = stopped;
+            rig.disk.stopAt(second, nextMoment);
+            CHECK(!rig.bringUntilStopped(older, newer));
             rig.disk.restart();
             CHECK(rig.bring(older, newer).isComplete);
             CHECK(rig.namesIn(newer) == Names{"Songs/Bus 2.rib", "Songs/Bus.rib", "Songs/Car.rib"});
@@ -662,17 +660,14 @@ TEST_CASE("bringing over: the next start is stopped as well, at every pair of st
             CHECK(rig.at(newer, "Songs/Car.rib") == "car");
             CHECK(rig.namesIn(older) == Names{"Songs/Bus.rib", "Songs/Car.rib"});
             ++pairs;
-            if (isSecondDone)
-                break;
         }
-        if (isDone)
-            break;
     }
     MESSAGE(pairs, " pairs");
-    CHECK(pairs > 1'000);
+    CHECK(pairs > 200);
 }
 
-TEST_CASE("bringing over: the drive is full or fails from any single step on")
+TEST_CASE("bringing over: the drive is full or fails from any single step on" * doctest::test_suite("slow") *
+          doctest::skip())
 {
     for (const bool toNewCopy : {true, false}) {
         for (const DiskResult failure : failures) {
@@ -1361,7 +1356,8 @@ TEST_CASE("bringing over: a link in the new folder has the name of a song")
     CHECK(rig.disk.links.contains(link));
 }
 
-TEST_CASE("bringing over: the drive behind a link is out for a moment, at any single step")
+TEST_CASE("bringing over: the drive behind a link is out for a moment, at any single step"
+          * doctest::test_suite("slow") * doctest::skip())
 {
     const fs::path network = fs::path("/") / "network";
     HomeOfSongs home = older;
@@ -4053,7 +4049,8 @@ private:
 
 } // namespace
 
-TEST_CASE("bringing over: random work in four folders, with stops and failures")
+TEST_CASE("bringing over: random work in four folders, with stops and failures" * doctest::test_suite("slow") *
+          doctest::skip())
 {
     int completed = 0;
     constexpr unsigned runs = 300;

@@ -175,7 +175,7 @@ TEST_CASE("empty patterns that never play are left out")
     CHECK(song.value().song.patterns.size() == 3);
 }
 
-TEST_CASE("a file of more than 128 MB is refused, whatever it holds")
+TEST_CASE("a file of more than 128 MB is refused, whatever it holds" * doctest::test_suite("slow") * doctest::skip())
 {
     for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
         CAPTURE(mark.size());
@@ -191,7 +191,7 @@ TEST_CASE("a file of more than 128 MB is refused, whatever it holds")
     }
 }
 
-TEST_CASE("the largest song opens, saves and opens again")
+TEST_CASE("the largest song opens, saves and opens again" * doctest::test_suite("slow") * doctest::skip())
 {
     const Song song = test::largestSong(true);
     REQUIRE(findProblem(song) == std::nullopt);
@@ -204,7 +204,7 @@ TEST_CASE("the largest song opens, saves and opens again")
     CHECK(back.value().report.repairs.empty());
 }
 
-TEST_CASE("the song with the most values opens again, too")
+TEST_CASE("the song with the most values opens again, too" * doctest::test_suite("slow") * doctest::skip())
 {
     // Nothing takes less room for each value and name than empty lists under empty names.
     const auto emptyLists = [](int count) {

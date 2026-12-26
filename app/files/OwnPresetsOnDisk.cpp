@@ -58,7 +58,8 @@ struct OwnPresetsOnDisk::Saved {
     std::string name = {};     // What the sound is called now.
     bool newNameWasTaken = false;
     OwnPresetNumber lateOne = 0;        // After a rename: the sound that has the new name when it ends late.
-    std::filesystem::path oldFile = {}; // After a rename: the file that it had until then.
+    std::filesystem::path oldFile = {}; // After a rename: the file that it had until then, and what was in it.
+    std::optional<Checksum> oldContent = {};
 };
 
 struct OwnPresetsOnDisk::LookedAgain {
@@ -176,6 +177,7 @@ public:
         const auto earlier = lateOne == renamed.number ? known.end() : known.find(lateOne); // From an earlier try.
         const auto folder = pathOf(renamed.folder);
         const auto oldFile = old == known.end() ? std::filesystem::path{} : disk.resolved(old->second.sound.file);
+        const auto oldContent = old == known.end() ? Checksum{} : old->second.sound.content;
         const auto number = ++newestSave;
         SavedSound saved;
         if (old == known.end()) { // It could not be saved before.
@@ -195,8 +197,10 @@ public:
             written.number = lateOne;
         const auto oldOneIsGone = saved.end.saved && !saved.oldOneStays;
         auto result = remember(written, std::move(saved), number);
-        if (oldOneIsGone)
+        if (oldOneIsGone) {
             result.oldFile = oldFile;
+            result.oldContent = oldContent;
+        }
         result.name = nameNow();
         result.lateOne = written.number;
         return result;
@@ -559,7 +563,7 @@ void OwnPresetsOnDisk::write(const OwnPreset& preset)
             const auto& end = saved.sound.end;
             rememberEnd(preset.number, end);
             if (end.saved)
-                fileWasSaved(end.file);
+                fileWasSaved(end);
             showName(preset.number, saved.name);
             if (saved.newNameWasTaken)
                 ask(questions::soundGotOtherName(toText(preset.sound.name), toText(saved.name)), {});
@@ -588,9 +592,9 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
         tell(saved.news);
         if (end.saved) {
             rememberEnd(renamed.number, end);
-            fileWasSaved(end.file);
             if (!saved.oldFile.empty())
-                fileIsGone(saved.oldFile, {});
+                fileIsGone(saved.oldFile, saved.oldContent);
+            fileWasSaved(end);
         } else if (!end.finished) {
             auto late = renamed;
             late.number = saved.lateOne;
@@ -749,7 +753,7 @@ void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
     for (const auto& end : news) {
         if (end.saved) {
             std::erase_if(notSaved, [&](const NotSaved& one) { return one.end.note == end.note; });
-            fileWasSaved(end.file);
+            fileWasSaved(end);
         }
         showLateRename(end);
         if (end.finished && end.leftThere.empty())

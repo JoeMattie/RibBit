@@ -609,6 +609,7 @@ SaveEnd SafeSave::endOf(const OpenNote& open) const
     if (!end.saved)
         end.error.message = "The app was stopped before the file was saved.";
     end.content = open.note.checksum;
+    end.replaced = open.note.replaced;
     end.note = pathOfNote(open.number);
     end.number = open.number;
     end.newestCopy = open.note.newestCopy;

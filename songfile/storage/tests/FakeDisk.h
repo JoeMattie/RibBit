@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace iconsequence::test {
@@ -50,6 +51,9 @@ public:
     std::uint64_t bytesRead = 0; ///< By read(), so that a test can see whether a large file was read to its end.
     /// The kind and the name of the call with this number.
     const std::string& call(int number) const { return history.at(static_cast<std::size_t>(number) - 1); }
+    /// Where the app can stop so that the next start finds something else each time: before each call that changes
+    /// something, and in the middle of a write. A stop at any other call leaves the same as one of these.
+    std::vector<std::pair<int, Moment>> stops() const;
 
     /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
     /// still uses the disk while it closes.
@@ -66,6 +70,7 @@ public:
     std::set<std::filesystem::path> readOnly;
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
+    std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
     /// Other names that lead to a file, such as a link, or other upper and lower case. With files and folders under the
     /// name of a link, everything behind it is out together with the drive that it leads to.
     std::map<std::filesystem::path, std::filesystem::path> links;
@@ -82,6 +87,7 @@ public:
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
     DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
     DiskResult checksum(const std::filesystem::path& path, Checksum& result) override;
+    bool isOnlyInCloud(const std::filesystem::path& path) override { return onlyInCloud.contains(path); }
     std::optional<std::uint64_t> sizeOf(const std::filesystem::path& path) override;
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;

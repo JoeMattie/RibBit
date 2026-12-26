@@ -91,10 +91,11 @@ void FakeKeeper::saveCopy(const SongToExport& copy, const std::filesystem::path&
     });
 }
 
-void FakeKeeper::endSaveWell()
+void FakeKeeper::endSaveWell(const std::optional<Checksum>& replaced)
 {
     SaveEnd end;
     end.saved = true;
+    end.replaced = replaced;
     endSave(end);
 }
 

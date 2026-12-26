@@ -347,7 +347,7 @@ struct Homes {
         if (!here.isThere && !isDeleted(disk, to.folder)) // Its drive is out, so any song could be in there.
             here.notReadable.push_back({"", DiskResult::unreachable, {}});
         known = here.contents();
-        if (whatWasHere == Known::comesBack && !note.unfinished) // What has come since then can be deleted again.
+        if (whatWasHere == Known::comesBack)
             return;
         known.insert(note.known.begin(), note.known.end());
         // If somebody goes back to an old state in that folder, it counts, also when other releases have given it up.
@@ -844,9 +844,16 @@ private:
         FolderNote::Unfinished list = homes.listOf(strangers, false);
         list.isAgreed = false;
         end.isComplete = end.missing.empty();
+        end.contents = whatWasToCome();
         end.othersAreThere = !strangers.files.empty();
         end.stoppedBy.reset();
         addToNote(homes.whatIsKnown(there) + toBringLine(list));
+    }
+
+    std::set<Checksum> whatWasToCome() const
+    {
+        const auto& list = homes.note.unfinished;
+        return list && list->isAgreed ? list->contents : std::set<Checksum>();
     }
 
     void allAreMissing()
@@ -1078,6 +1085,7 @@ private:
     void finish(const FoundFiles& there)
     {
         end.isComplete = true;
+        end.contents = whatWasToCome();
         end.stoppedBy.reset(); // Whatever could not come a moment ago is gone now.
         const std::string lines = homes.whatIsKnown(there);
         if (!homes.note.unfinished && lines.empty())
@@ -1151,9 +1159,9 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
     return found;
 }
 
-BroughtOver BringOver::bring(const SongsElsewhere& found)
+BroughtOver BringOver::bring(const SongsElsewhere& found, Known known)
 {
-    return work(found.from, true, Known::staysAway, found.asked);
+    return work(found.from, true, known, found.asked);
 }
 
 BroughtOver BringOver::bringAll(const HomeOfSongs& from, Known known)

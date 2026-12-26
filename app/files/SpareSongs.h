@@ -7,7 +7,6 @@
 
 #include <atomic>
 #include <map>
-#include <set>
 
 namespace iconsequence {
 
@@ -34,7 +33,8 @@ public:
     // Asks about one folder after the other.
     void askAboutLostSongs();
 
-    void saved(const juce::File&);
+    // Give what was in the file until then, if there was one.
+    void saved(const juce::File&, const std::optional<Checksum>& replaced);
     // Give what was in it, if it could be read.
     void deleted(const juce::File&, const std::optional<Checksum>& content);
 
@@ -44,13 +44,13 @@ public:
 private:
     void bringBack(const SongsToBringBack&);
     void tellAbout(const SongsToBringBack&, const BroughtOver&);
-    void drop(const LostSongs&);
+    void drop(const SongsToBringBack&);
     void tidy();
     void timerCallback() override;
 
     const AppFolders folders;
     std::unique_ptr<SpareCopies> copies; // Null without a home folder. Used on the thread of `background` only.
-    std::set<juce::File> notKept;        // These did not work, and it tries again.
+    std::map<juce::File, std::optional<Checksum>> notKept; // These did not work, and it tries again.
     std::map<juce::File, std::optional<Checksum>> notForgotten;
     std::atomic<bool> isClosing = false;
     BackgroundWork background; // Goes first, after it has finished everything.
