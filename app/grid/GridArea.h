@@ -47,11 +47,22 @@ public:
 
 private:
     // How a press begins, until it moves.
-    //   tap, secondPress, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   tap, secondPress, middleClick, rightClick: becomes a drag, selectionBox or block, at another slot.
     //   secondPress: on a note that was just clicked. It always copies.
+    //   middleClick: does nothing unless it becomes a drag, which always copies.
     //   rightClickOnNote: the first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, secondPress, rightClick, rightClickOnNote, selectionBox, block, pitch, carriedStop };
+    enum class PressKind {
+        tap,
+        secondPress,
+        middleClick,
+        rightClick,
+        rightClickOnNote,
+        selectionBox,
+        block,
+        pitch,
+        carriedStop
+    };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -63,6 +74,7 @@ private:
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
         PressTime pressed;
+        PressButton button;
         PressKind kind;
         bool isPlain = true; // No key was held.
 

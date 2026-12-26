@@ -37,7 +37,7 @@ struct StripState {
 // says what was tapped or dragged.
 //
 // Only the columns in view exist, so a long song costs no more than a short one.
-class SongStrip final : public juce::Component, private juce::KeyListener {
+class SongStrip final : public juce::Component, private juce::KeyListener, private juce::FocusChangeListener {
 public:
     SongStrip();
     ~SongStrip() override;
@@ -89,13 +89,15 @@ private:
         friend bool operator==(const Part&, const Part&) = default;
     };
 
-    // How a press began. Each can become a drag, unless it is on an empty slot.
+    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button.
     //   secondPress: on what was just tapped. It always copies.
-    enum class PressKind { tap, secondPress, rightClick };
+    //   middleClick: on a pattern. Does nothing unless it becomes a drag, which always copies.
+    enum class PressKind { tap, secondPress, middleClick, rightClick };
 
     // A finger or the mouse button that is down.
     struct Press {
         juce::MouseInputSource source;
+        PressButton button;
         PressKind kind;
         Part from;
         Part to;
@@ -134,8 +136,9 @@ private:
     void drop(const Press&);
     DropSign signForDrop() const;
     juce::MouseCursor cursorNow() const;
-    void listenForKeys();
+    void listenForKeys(juce::Component* focused);
     void stopListening();
+    void globalFocusChanged(juce::Component* focused) override;
 
     void scrolled();
     void bringIntoView(int place, bool withWhatComesNext);

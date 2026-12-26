@@ -2,9 +2,16 @@
 
 namespace iconsequence {
 
-DragAction dragActionWith(const juce::ModifierKeys& held, DragAction chosen)
+PressButton buttonOf(const juce::MouseEvent& press)
 {
-    bool asksForCopy = held.isCtrlDown() || held.isRightButtonDown();
+    if (press.mods.isRightButtonDown())
+        return PressButton::right;
+    return press.mods.isMiddleButtonDown() ? PressButton::middle : PressButton::left;
+}
+
+DragAction dragActionWith(PressButton button, const juce::ModifierKeys& held, DragAction chosen)
+{
+    bool asksForCopy = button != PressButton::left || held.isCtrlDown();
 #if JUCE_MAC
     asksForCopy = asksForCopy || held.isAltDown();
 #endif

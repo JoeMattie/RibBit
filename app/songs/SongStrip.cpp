@@ -77,6 +77,11 @@ public:
     explicit Window(SongStrip& owner) : strip(owner) {}
 
     void visibleAreaChanged(const juce::Rectangle<int>&) override { strip.scrolled(); }
+    void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details) override
+    {
+        if (!event.mods.isMiddleButtonDown()) // A press on the wheel can turn it by a notch.
+            Viewport::mouseWheelMove(event, details);
+    }
 
 private:
     SongStrip& strip;
@@ -90,10 +95,12 @@ SongStrip::SongStrip() : columns(std::make_unique<Columns>(*this)), window(std::
     window->setWantsKeyboardFocus(false);
     window->setViewedComponent(columns.get(), false);
     addAndMakeVisible(*window);
+    juce::Desktop::getInstance().addFocusChangeListener(this);
 }
 
 SongStrip::~SongStrip()
 {
+    juce::Desktop::getInstance().removeFocusChangeListener(this);
     stopListening();
 }
 
@@ -222,12 +229,15 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
 {
     if (part.place < 0)
         return std::nullopt;
+    const auto button = buttonOf(event);
+    if (button == PressButton::middle)
+        return part.row && canBeDragged(part) ? std::optional(PressKind::middleClick) : std::nullopt;
     const auto now = PressTime::of(event);
     if (part.row && event.mods.isPopupMenu()) { // On a Mac also a click with Ctrl, which copies when it becomes a drag.
         const bool wasMeantForWhatIsGone = columnTakenOut && now.isSoonAfter(*columnTakenOut);
         return wasMeantForWhatIsGone ? std::nullopt : std::optional(PressKind::rightClick);
     }
-    if (part.place >= count() || !event.mods.isLeftButtonDown())
+    if (part.place >= count() || button != PressButton::left)
         return std::nullopt;
     const bool isPlain = !event.mods.isAnyModifierKeyDown();
     const bool isSecond = isPlain && earlier && earlier->part == part && now.isSecondAfter(earlier->pressed);
@@ -237,7 +247,7 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
 void SongStrip::press(const juce::MouseEvent& event)
 {
     const bool otherFingerIsDown = held && held->source != event.source && held->source.isDragging();
-    if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
+    if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
     letGo(); // In case the last release never arrived.
 
@@ -247,6 +257,7 @@ void SongStrip::press(const juce::MouseEvent& event)
     if (!kind)
         return;
     held = Press{.source = event.source,
+                 .button = buttonOf(event),
                  .kind = *kind,
                  .from = part,
                  .to = part,
@@ -254,7 +265,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event)};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
-    listenForKeys();
+    listenForKeys(getCurrentlyFocusedComponent());
 }
 
 void SongStrip::drag(const juce::MouseEvent& event)
@@ -262,12 +273,13 @@ void SongStrip::drag(const juce::MouseEvent& event)
     if (!held || held->source != event.source)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
-    if (!held->isLifted) {
-        if (!isReadyToLift(event))
-            return;
-        lift(event.mods);
-    }
+    if (!held->isLifted && !isReadyToLift(event))
+        return;
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
+    if (held->button == PressButton::right)
+        return; // It carries nothing yet. All that has changed is that it is no click any more.
+    if (!held->isLifted)
+        lift(event.mods);
     columns->setViewportIgnoreDragFlag(true); // From here on a finger moves this and not the strip.
     moveWhatIsLifted(event);
 }
@@ -290,7 +302,7 @@ void SongStrip::lift(const juce::ModifierKeys& keys)
     if (!held->from.row)
         return;
     held->action =
-        held->kind == PressKind::secondPress ? DragAction::copy : dragActionWith(keys, state.dragAction);
+        held->kind == PressKind::secondPress ? DragAction::copy : dragActionWith(held->button, keys, state.dragAction);
     columns->updateMouseCursor();
 }
 
@@ -362,10 +374,10 @@ void SongStrip::finish(const Press& done, const PressTime& now)
     if (done.hasMoved) {
         if (done.to != done.from)
             drop(done);
-    } else if (done.kind != PressKind::rightClick) {
+    } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
-    } else if (!done.hasLeft) {
+    } else if (done.kind == PressKind::rightClick && !done.hasLeft) {
         rightClick(done, now);
     }
 }
@@ -397,9 +409,10 @@ void SongStrip::drop(const Press& done)
 
 // A key goes to the part with the focus first, and an open panel would take Escape there and close. What nothing takes
 // comes to the whole window, also when no part has the focus. In both, the listener that came last is asked first.
-void SongStrip::listenForKeys()
+void SongStrip::listenForKeys(juce::Component* focused)
 {
-    keySources = {getCurrentlyFocusedComponent(), getTopLevelComponent()};
+    stopListening();
+    keySources = {focused, getTopLevelComponent()};
     for (auto& source : keySources)
         if (source != nullptr)
             source->addKeyListener(this);
@@ -411,6 +424,13 @@ void SongStrip::stopListening()
         if (source != nullptr)
             source->removeKeyListener(this);
     keySources = {};
+}
+
+// Tab, or another finger, can move the focus into a panel while something is being dragged.
+void SongStrip::globalFocusChanged(juce::Component* focused)
+{
+    if (held)
+        listenForKeys(focused);
 }
 
 bool SongStrip::keyPressed(const juce::KeyPress& key, juce::Component*)
@@ -533,8 +553,9 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
         return slot + ". No pattern plays here. Tap to select this place for NEW. "
                       "Right-click to put a copy of the selected pattern here.";
 
-    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " +
-                (state.dragAction == DragAction::copy ? "copy it." : "move it, with Ctrl to copy it.") +
+    const auto* dragging =
+        state.dragAction == DragAction::copy ? "copy it." : "move it, with the middle button or Ctrl to copy it.";
+    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
                 " Right-click to take it out.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
