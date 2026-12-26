@@ -20,7 +20,8 @@ std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path&
 {
     if (around.empty())
         return std::nullopt;
-    if (around == around.root_path()) // Somebody has given temporary files a drive that has other things on it, too.
+    // Somebody has given temporary files a drive that has other things on it, too. A letter for a folder is no drive.
+    if (const auto real = disk.resolved(around); real == real.root_path())
         return false;
     if (disk.look(around) == Found::nothing)
         return false;
@@ -138,12 +139,21 @@ bool canHoldSongs(Disk& disk, const fs::path& home, const Clock& clock)
 
 HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock)
 {
-    const auto inDocuments = [&](WhyDocuments why) {
-        return HomeFolder{
-            .folder = place.documents, .whyDocuments = why, .isOfOtherPerson = place.isOtherAdministrator};
-    };
     if (!place.isOnWindows)
-        return inDocuments(WhyDocuments::notOnWindows);
+        return {.folder = place.documents, .whyDocuments = WhyDocuments::notOnWindows, .app = place.app};
+    std::optional<bool> answer;
+    const auto isOtherAdministrator = [&] {
+        if (!answer)
+            answer = place.isOtherAdministrator();
+        return *answer;
+    };
+    const auto inDocuments = [&](WhyDocuments why) {
+        return HomeFolder{.folder = place.documents,
+                          .whyDocuments = why,
+                          .isOfOtherPerson = isOtherAdministrator(),
+                          .isOnOtherAccount = isOtherAdministrator(),
+                          .app = place.app};
+    };
     const auto isInsideZip = isInside(disk, place.app, place.temporary);
     const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
     if (isInsideZip == true) {
@@ -163,13 +173,25 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
             return inDocuments(WhyDocuments::amongPrograms);
         if (!hasRoomForNames(disk, place.app))
             return inDocuments(WhyDocuments::pathTooLong);
-        if (place.rights == Rights::raised || place.isOtherAdministrator)
+        if (place.rights == Rights::raised || isOtherAdministrator())
             return inDocuments(WhyDocuments::asAdministrator);
     }
     const auto canWrite = canHoldSongs(disk, place.app, clock);
     if (isNewCopy && !canWrite)
         return inDocuments(WhyDocuments::cannotWrite);
-    return {.folder = place.app, .whyDocuments = {}, .canWrite = canWrite};
+    return {.folder = place.app,
+            .whyDocuments = {},
+            .canWrite = canWrite,
+            .isOfOtherPerson = !canWrite && isOtherAdministrator(),
+            .isOnOtherAccount = isOtherAdministrator(),
+            .app = place.app};
+}
+
+bool HomeFolder::isLasting() const
+{
+    const auto isOnlyThisTime =
+        whyDocuments == WhyDocuments::insideZip || whyDocuments == WhyDocuments::asAdministrator;
+    return canWrite && !isOnOtherAccount && !isOnlyThisTime;
 }
 
 void removeLeftTries(Disk& disk, const PlaceOfApp& place)
@@ -205,7 +227,7 @@ PlaceOfApp PlaceOfApp::ofThisApp()
     place.programs = {pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory)),
                       pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectoryX86))};
     place.rights = rightsOfThisApp();
-    place.isOtherAdministrator = isRunByOtherAdministrator();
+    place.isOtherAdministrator = isRunByOtherAdministrator;
 #endif
     return place;
 }

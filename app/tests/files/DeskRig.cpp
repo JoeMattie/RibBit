@@ -62,7 +62,8 @@ Song songCalled(const std::string& title)
 }
 
 DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppFolders> otherFolders)
-    : folders(otherFolders.value_or(disk.appFolders())), model(std::move(settings), files())
+    : folders(otherFolders.value_or(disk.appFolders())),
+      ownModel(std::make_unique<AppModel>(std::move(settings), files()))
 {
     settle();
     keeper->events.clear();
@@ -75,6 +76,7 @@ SongFiles DeskRig::files()
     keeper = newKeeper.get();
     windows = newWindows.get();
     return {.folders = folders,
+            .disk = spareDisk,
             .keeper = std::move(newKeeper),
             .sound = std::make_unique<SoundExport>(folders.saves, exportDisk,
                                                    [this](int rate) { return mp3EncoderMaker(rate); }),
@@ -126,6 +128,12 @@ void DeskRig::answer(const juce::String& label)
     const auto found = std::ranges::find(answers, label, &Question::Answer::label);
     REQUIRE_MESSAGE(found != answers.end(), "No answer is called ", label, " in: ", asked());
     desk.answer(static_cast<int>(found - answers.begin()));
+    settle();
+}
+
+void DeskRig::askToDelete(const juce::File& song)
+{
+    desk.deleteSong(song);
     settle();
 }
 

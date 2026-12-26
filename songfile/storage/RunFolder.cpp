@@ -25,9 +25,8 @@ bool mayHoldWork(Disk& disk, const fs::path& folder, const fs::path& notes)
 {
     const auto hasFiles = [&](const fs::path& place) {
         std::vector<FileInFolder> files;
-        const DiskResult listed = disk.list(place, files);
-        if (listed != DiskResult::done)
-            return listed != DiskResult::missing;
+        if (disk.list(place, files) != DiskResult::done)
+            return !isDeleted(disk, place);
         return std::ranges::any_of(files, [](const FileInFolder& file) { return file.name != lockName; });
     };
     return hasFiles(folder) || hasFiles(notes);
@@ -86,15 +85,21 @@ RunFolder::RunFolder(Disk& usedDisk, fs::path itsPath, std::unique_ptr<FolderLoc
 
 std::optional<std::vector<fs::path>> RunFolder::notesOfOthers() const
 {
-    const fs::path allFolders = folder.parent_path();
+    auto others = notesOfAll(disk, folder.parent_path());
+    if (others)
+        std::erase(*others, notes());
+    return others;
+}
+
+std::optional<std::vector<fs::path>> RunFolder::notesOfAll(Disk& disk, const fs::path& allFolders)
+{
     std::vector<std::string> names;
     if (disk.listFolders(allFolders, names) != DiskResult::done)
         return std::nullopt;
-    std::vector<fs::path> others;
+    std::vector<fs::path> all;
     for (const std::string& name : names)
-        if (const fs::path other = allFolders / pathOf(name); other != folder)
-            others.push_back(notesIn(other));
-    return others;
+        all.push_back(notesIn(allFolders / pathOf(name)));
+    return all;
 }
 
 void RunFolder::removeIfEmpty()

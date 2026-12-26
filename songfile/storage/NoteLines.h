@@ -32,6 +32,9 @@ struct NoteValue {
 /// Every line that was completely written. Anything else in the text is left out.
 std::vector<std::vector<NoteValue>> linesOfNote(std::string_view text);
 
+/// Whether the note can be read. done also when there is none yet.
+DiskResult lookAtNote(Disk& disk, const std::filesystem::path& note);
+
 /// Adds the lines at the end. When there is no such note yet, it begins with this text.
 ///
 /// Two copies of the app can do this at the same moment, also with a new note, and none of their lines is lost. This

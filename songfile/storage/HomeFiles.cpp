@@ -22,6 +22,13 @@ bool isOfKind(const FileKind& kind, const std::string& name)
     return isNamedLike(kind, std::string_view(name).substr(folder.empty() ? 0 : folder.size() + 1));
 }
 
+/// A link leads to songs that belong to another place. But what nobody can look at just now counts as a link, too, and
+/// can be a folder with songs. False when that is so.
+bool isCertainlyLink(Disk& disk, const fs::path& path)
+{
+    return disk.resolved(path) != disk.resolved(path.parent_path()) / path.filename();
+}
+
 } // namespace
 
 bool isSong(const FileInFolder& file)
@@ -68,8 +75,10 @@ FilesInHome filesIn(Disk& disk, const HomeOfSongs& home, const std::string& fold
         for (const FileInFolder& file : files)
             all.files.push_back({before + file.name, file.changed});
         for (const std::string& each : folders)
-            if (!disk.isLink(home.at(before + each)))
+            if (const fs::path inside = home.at(before + each); !disk.isLink(inside))
                 open.push_back(before + each);
+            else
+                all.isComplete = all.isComplete && isCertainlyLink(disk, inside);
     }
     return all;
 }
@@ -83,17 +92,30 @@ FilesInHome songsBelow(Disk& disk, const HomeOfSongs& home)
 
 std::vector<FileInFolder> songsAt(Disk& disk, const HomeOfSongs& home)
 {
-    std::vector<FileInFolder> songs;
+    return allSongsAt(disk, home).files;
+}
+
+FilesInHome allSongsAt(Disk& disk, const HomeOfSongs& home)
+{
+    FilesInHome all;
+    const auto add = [&](const std::string& folder, bool alsoInside) {
+        FilesInHome found = filesIn(disk, home, folder, alsoInside);
+        std::ranges::move(found.files, std::back_inserter(all.files));
+        all.isComplete = all.isComplete && found.isComplete;
+    };
     for (const std::string_view part : parts)
         if (!disk.isLink(home.at(part)))
-            std::ranges::move(filesIn(disk, home, std::string(part), true).files, std::back_inserter(songs));
+            add(std::string(part), true);
+        else
+            all.isComplete = all.isComplete && isCertainlyLink(disk, home.at(part));
     FolderNote note;
-    static_cast<void>(readFolderNote(disk, home.folder, note));
+    const DiskResult read = readFolderNote(disk, home.folder, note);
+    all.isComplete = all.isComplete && (read == DiskResult::done || read == DiskResult::missing);
     for (const std::string& each : note.otherFolders)
-        std::ranges::move(filesIn(disk, home, each, false).files, std::back_inserter(songs));
-    std::erase_if(songs, std::not_fn(isSongOrSound));
-    std::ranges::sort(songs, isNewer);
-    return songs;
+        add(each, false);
+    std::erase_if(all.files, std::not_fn(isSongOrSound));
+    std::ranges::sort(all.files, isNewer);
+    return all;
 }
 
 bool areEqual(Disk& disk, const fs::path& one, const fs::path& other)
@@ -107,37 +129,45 @@ bool areEqual(Disk& disk, const fs::path& one, const fs::path& other)
 SongsByContent::SongsByContent(Disk& usedDisk, const HomeOfSongs& itsHome, const std::vector<FileInFolder>& songs)
     : disk(usedDisk), home(itsHome)
 {
-    for (const FileInFolder& song : songs)
-        if (const auto size = disk.sizeOf(home.at(song.name)))
-            names.emplace(*size, song.name);
+    for (const FileInFolder& song : songs) {
+        const auto size = disk.sizeOf(home.at(song.name));
+        size ? static_cast<void>(names.emplace(*size, song.name)) : static_cast<void>(knowsAllSizes = false);
+    }
 }
 
-std::string SongsByContent::nameOf(const Checksum& content) const
+SongsByContent::Found SongsByContent::find(const Checksum& content) const
 {
+    Found found{.name = {}, .isInCloud = false, .isCertain = knowsAllSizes};
     const auto [first, last] = names.equal_range(content.size);
-    const auto isIt = [&](const auto& each) {
-        const fs::path file = home.at(each.second);
+    for (auto each = first; each != last; ++each) {
+        const fs::path file = home.at(each->second);
+        if (disk.isOnlyInCloud(file)) {
+            found.isInCloud = true;
+            continue;
+        }
         Checksum there;
-        return !disk.isOnlyInCloud(file) && disk.checksum(file, there) == DiskResult::done && there == content;
-    };
-    const auto found = std::find_if(first, last, isIt);
-    return found == last ? std::string() : found->second;
+        const DiskResult read = disk.checksum(file, there);
+        if (read == DiskResult::done && there == content)
+            return {.name = each->second, .isInCloud = false, .isCertain = true};
+        found.isCertain = found.isCertain && (read == DiskResult::done || isFileDeleted(disk, file));
+    }
+    return found;
 }
 
-bool SongsByContent::canHave(const Checksum& content) const
-{
-    const auto [first, last] = names.equal_range(content.size);
-    const auto isInCloud = [&](const auto& each) { return disk.isOnlyInCloud(home.at(each.second)); };
-    return std::any_of(first, last, isInCloud) || !nameOf(content).empty();
-}
-
-std::string SongsByContent::nameOfEqual(const fs::path& file) const
+SongsByContent::Found SongsByContent::findEqual(const fs::path& file) const
 {
     const auto size = disk.sizeOf(file);
-    Checksum content;
-    if (!size || !names.contains(*size) || disk.checksum(file, content) != DiskResult::done)
+    if (size && knowsAllSizes && !names.contains(*size))
         return {};
-    return nameOf(content);
+    Checksum content;
+    const bool isRead = disk.checksum(file, content) == DiskResult::done;
+    return isRead ? find(content) : Found{.name = {}, .isInCloud = false, .isCertain = false};
+}
+
+std::optional<bool> SongsByContent::canHave(const Checksum& content) const
+{
+    const Found found = find(content);
+    return found.isCertain ? std::optional(!found.name.empty() || found.isInCloud) : std::nullopt;
 }
 
 } // namespace iconsequence

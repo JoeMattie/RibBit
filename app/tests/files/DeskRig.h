@@ -62,6 +62,7 @@ struct DeskRig {
     juce::String asked() const { return desk.question() != nullptr ? desk.question()->title : juce::String{}; }
     juce::String askedText() const { return desk.question() != nullptr ? desk.question()->text : juce::String{}; }
     void answer(const juce::String& label);
+    void askToDelete(const juce::File&); // The question comes when the app has looked at the file.
 
     // Lets this much sound go by. Returns the highest sample.
     float hear(double seconds);
@@ -80,6 +81,7 @@ struct DeskRig {
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
     DiskWithOthers exportDisk; // For exports as sound only.
+    DiskWithOthers spareDisk;  // For the spare copies and the songs from other folders only.
     Mp3EncoderMaker mp3EncoderMaker = [](int) -> Result<std::unique_ptr<Mp3Encoder>> {
         return std::unique_ptr<Mp3Encoder>{std::make_unique<FakeMp3Encoder>()};
     };
@@ -88,7 +90,9 @@ struct DeskRig {
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
 
     Rig::NoPanels panels;
-    AppModel model;
+    // Not in the rig itself: a test with several rigs would need more than the 1 MB of stack that Windows gives it.
+    const std::unique_ptr<AppModel> ownModel;
+    AppModel& model = *ownModel;
     AppContext app = model.contextWith(panels);
     SongDesk& desk = model.songDesk();
     Ear ear{app.workspace};
