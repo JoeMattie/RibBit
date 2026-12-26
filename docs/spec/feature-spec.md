@@ -1268,6 +1268,8 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | A click on a pattern | Selects this one. Its column comes to the screen, and the cursor moves into its row, so that the keys write there. |
 | A click on the number above a column | **Decided:** selects the whole column. |
 | An empty slot | Can be selected, too. |
+| A right click | Does not change what is selected, so several copies of one pattern can be placed one after the other. |
+| A drag | What was dropped is selected, the original or its copy. There is [one exception with LOOP](#the-mouse-in-the-song). |
 | A click in the grid of notes | Does not change what is selected in the song. |
 | When playback moves on to the next column | The selected row stays selected there. |
 
@@ -1280,7 +1282,8 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | REPEAT | **Decided:** the same with the same number. | **Decided:** adds a column right after it with the same numbers. |
 | DELETE | Empties the slot. | Removes the column. |
 | ▲ and ▼ | Show the next higher or lower number in this slot. Numbers that are not used yet appear as empty patterns. | Greyed out: "Tap one pattern in the song first." |
-| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. | Dragging the number above a column moves the column. The others shift to make room. |
+| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. With Ctrl, it is [copied](#the-mouse-in-the-song) instead. | Dragging the number above a column moves the column. The others shift to make room. |
+| A right click | On a pattern, takes this one out of its slot. On an empty slot, [puts a copy](#the-mouse-in-the-song) of the selected pattern there. | On a pattern, the same. On an empty slot, nothing happens yet, and a message says: "Tap one pattern in the song first." |
 
 After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 
@@ -1300,6 +1303,28 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Paste (clone) when a pattern appears twice in the group | It is copied once, and all its places use the copy. So 01 01 02 becomes 03 03 04. |
 | Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
 | Naming patterns or sections | Not included. Later, if Louie wants it. |
+
+### The mouse in the song
+
+The mouse works here as in the grid of notes (**Decided**, asked for by the first tester). This is the first part of it, for one pattern at a time. A box around several patterns, and doing something with all of them, come later.
+
+| Topic | What ours does |
+|---|---|
+| Copying by dragging | **Decided:** a drag with Ctrl, or with Option on a Mac, copies the pattern to where it is dropped, in any row. So does a drag with the right button, a drag [right after a click on the pattern](#dragging-notes-move-or-copy), and any drag while the Move/Copy button is on Copy. What is held when the drag begins decides. |
+| A copy on an empty slot, or behind the last column | It gets the slot, or a column of its own. |
+| A copy on another pattern | Replaces it there. That pattern stays in the song, as after DELETE. |
+| What a copy is | A new pattern with a number of its own, as with CLONE. An edit of one leaves the other alone. Still open: the same pattern again, as with REPEAT. |
+| A right click on an empty slot | **Decided:** puts a copy of the selected pattern there. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
+| A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
+| Another right click right after a column has disappeared | Does nothing within the time of a double click, because other patterns lie under the pointer by then. |
+| When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
+| When a drag begins | After 4 pixels. Letting go where it began changes nothing, and Escape ends it without a change. |
+| What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. |
+| Hearing it | A copy makes no sound of its own. The music goes on where it is. |
+| Dragging while LOOP repeats the column on screen | What is dropped in another column is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
+| A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. |
+| At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. |
+| Undo | Each right click and each drag is one step. |
 
 ### How the song looks
 
@@ -1349,7 +1374,7 @@ A **position** is a column with its number.
 
 **2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position that has at least one step, so no break on step 1 in any of its rows, is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
 
-**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the column that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing column was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid).
+**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the column that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing column was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid). A right click or a drag [does not take the music along](#the-mouse-in-the-song).
 
 This is the only rule for what plays next. Only the starting point differs:
 
