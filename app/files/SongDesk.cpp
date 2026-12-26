@@ -812,11 +812,15 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
     };
     background.run(
         [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
-            const auto found = isItStillThere(realDisk(), path, then);
-            if (then.content && (found == IsItStillThere::yes || found == IsItStillThere::gone))
-                if (const auto notes = RunFolder::notesOfAll(realDisk(), recovery))
-                    noteThatItMayGo(realDisk(), *notes, path, *then.content);
+            auto& disk = realDisk();
+            const auto found = isItStillThere(disk, path, then);
+            const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
+            const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
+            if (notes)
+                noteThatItIsSaved(disk, *notes, path, *then.content);
             const auto isGone = found == IsItStillThere::gone || (found == IsItStillThere::yes && move(song));
+            if (notes && isGone && isFileDeleted(disk, path))
+                noteThatItMayGo(disk, *notes, path, *then.content);
             return Deleted{found, isGone, realDisk().look(path) == Found::file};
         },
         [this, song, then](const Deleted& end) {

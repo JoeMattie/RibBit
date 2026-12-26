@@ -951,8 +951,23 @@ TEST_CASE("two open notes in two folders with misleading numbers: the content fr
     }
 }
 
-TEST_CASE("the newer of two open notes says that its save is done, but its new file is still beside: the content from right "
-          "before comes back")
+/// What is left of the old file cannot be deleted. Somebody deletes the song in Explorer and then presses Give up.
+TEST_CASE("somebody gives up tidying up after a save, and the song is gone: the recovery copy stays")
+{
+    Rig rig(true);
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    const auto end = rig.save();
+    REQUIRE(end);
+    REQUIRE(end->saved);
+    REQUIRE(!end->finished);
+    REQUIRE(rig.copyIsThere);
+    rig.disk.takeAway(target);
+    static_cast<void>(rig.newRun().giveUp(*end));
+    CHECK(rig.copyIsThere);
+}
+
+TEST_CASE("the newer of two open notes says that its save is done, but its new file is still beside: the content from "
+          "right before comes back")
 {
     for (const bool otherFirst : {false, true}) {
         CAPTURE(otherFirst);
@@ -1629,7 +1644,8 @@ TEST_CASE("a save is noted as complete, and outside the app the song is deleted 
                     rig.disk.put(noted, text);
                 }
                 const bool wasThere = rig.copyIsThere; // It can have gone while the song was still in its file.
-                const bool hasOld = !rig.backup().empty();
+                const fs::path backup = rig.backup();
+                const bool hasOld = !backup.empty();
                 isDeleted ? rig.disk.takeAway(target) : rig.disk.put(target, strange);
                 const auto ends = rig.start();
                 REQUIRE(ends);
@@ -1637,10 +1653,16 @@ TEST_CASE("a save is noted as complete, and outside the app the song is deleted 
                 CHECK(ends->front().finished);
                 CHECK(ends->front().saved == !byOldRelease);
                 CHECK(rig.copyIsThere == wasThere);
-                if (!byOldRelease)
-                    rig.checkOnly(isDeleted ? std::nullopt : std::optional(strange));
-                else if (hasOld) // Nobody knows on which stick that was. So the state before stays, too.
+                if (!byOldRelease) {
+                    CHECK(rig.disk.at(target) == (isDeleted ? std::nullopt : std::optional(strange)));
+                    CHECK(rig.temporary().empty());
+                    CHECK(rig.disk.filesIn(notes).empty());
+                    // It is the last state of the song that is known, and the person hears where it is.
+                    if (hasOld)
+                        CHECK((rig.disk.at(backup) == oldSong && rig.wasReported(backup)));
+                } else if (hasOld) { // Nobody knows on which stick that was. So the state before stays, too.
                     CHECK((rig.disk.at(target) == oldSong || rig.disk.at(rig.backup()) == oldSong));
+                }
             });
         }
 }
@@ -1658,9 +1680,11 @@ TEST_CASE("a save is complete, and then the song is deleted or saved again in th
             if (then == Then::deletedAlready)
                 rig.disk.takeAway(target);
             if (isDeleted)
-                noteThatItMayGo(rig.disk, {notes}, target, checksumOf(newSong));
+                noteThatItIsSaved(rig.disk, {notes}, target, checksumOf(newSong));
             if (then == Then::deleted)
                 rig.disk.takeAway(target);
+            if (isDeleted)
+                noteThatItMayGo(rig.disk, {notes}, target, checksumOf(newSong));
             if (then == Then::savedByAnotherCopy)
                 saveInAnotherCopy(rig);
             if (then == Then::savedInTheSameRun)
@@ -1675,6 +1699,180 @@ TEST_CASE("a save is complete, and then the song is deleted or saved again in th
             }
         });
     }
+}
+
+namespace {
+
+/// The first copy of the app was stopped when its save was complete. A second one saves the song again.
+struct SavedAgain : Rig {
+    SavedAgain() : Rig(true)
+    {
+        disk.driveNumbers[songs] = "1";
+        disk.beforeCall = [this](const std::string& kind, const fs::path& path) {
+            if (kind == "remove" && path == backup())
+                throw Stopped{};
+        };
+        REQUIRE(!save());
+        disk.beforeCall = {};
+        disk.restart();
+        REQUIRE(disk.at(target) == newSong);
+        REQUIRE(isNoted(&SaveNote::wasRead));
+        REQUIRE(copyIsThere);
+    }
+    SafeSave second()
+    {
+        SafeSave copy(disk, notesOfSecond);
+        copy.otherNotes = [] { return std::vector<fs::path>{notes}; };
+        return copy;
+    }
+    /// False when it was stopped or could not save.
+    bool saveInSecond()
+    {
+        try {
+            return second().save(laterSave()).saved;
+        } catch (const Stopped&) {
+            return false;
+        }
+    }
+    void startSecond()
+    {
+        const auto ends = second().settle();
+        REQUIRE(ends);
+        for (const SaveEnd& end : *ends)
+            told(end);
+    }
+    static int callsOfSecond()
+    {
+        SavedAgain rig;
+        REQUIRE(rig.saveInSecond());
+        return rig.disk.calls();
+    }
+
+    const fs::path notesOfSecond = fs::path("/") / "private" / "saves-two";
+};
+
+} // namespace
+
+TEST_CASE("the song cannot be saved again, and then it is lost outside the app: its recovery copy stays")
+{
+    const int calls = SavedAgain::callsOfSecond();
+    int found = 0;
+    for (int call = 1; call <= calls; ++call)
+        for (const bool isKilled : {false, true}) {
+            CAPTURE(call);
+            CAPTURE(isKilled);
+            SavedAgain rig;
+            isKilled ? rig.disk.stopAt(call, Moment::before) : rig.disk.failFrom(call, DiskResult::notAllowed);
+            const bool isSaved = rig.saveInSecond();
+            rig.disk.repair();
+            rig.disk.restart();
+            if (isSaved || rig.disk.at(target) != newSong)
+                continue;
+            ++found;
+            rig.disk.takeAway(target);
+            rig.startAgain();
+            CHECK(rig.copyIsThere);
+            CHECK(rig.disk.filesIn(notes).empty());
+        }
+    CHECK(found > 10);
+}
+
+TEST_CASE("the song is saved again, and the app is stopped anywhere: rather one question too many than a copy too few")
+{
+    const int calls = SavedAgain::callsOfSecond();
+    int askedAfterTheSave = 0;
+    for (int call = 1; call <= calls; ++call)
+        for (const Moment moment : moments)
+            for (const bool secondFirst : {true, false}) {
+                CAPTURE(call);
+                CAPTURE(secondFirst);
+                SavedAgain rig;
+                rig.disk.stopAt(call, moment);
+                static_cast<void>(rig.saveInSecond());
+                rig.disk.restart();
+                if (secondFirst)
+                    rig.startSecond();
+                REQUIRE(rig.start());
+                if (!secondFirst)
+                    rig.startSecond();
+                const auto own = rig.disk.at(target);
+                CHECK((own == newSong || own == strange));
+                CHECK(rig.disk.filesIn(notes).empty());
+                CHECK(rig.disk.filesIn(rig.notesOfSecond).empty());
+                if (secondFirst)
+                    CHECK(!rig.copyIsThere); // Both saves are settled, and nobody is asked.
+                else if (own == strange && rig.copyIsThere)
+                    ++askedAfterTheSave;
+            }
+    CHECK(askedAfterTheSave > 0);
+}
+
+namespace {
+
+/// The song is in its file, but what was there before could not go yet. Returns where that is.
+fs::path leaveOldFile(Rig& rig, bool hasCopy, DiskResult why)
+{
+    FileToSave file = rig.file();
+    if (!hasCopy) // As for a sound, and for a song that was saved before its first recovery copy.
+        file.newestCopy.reset();
+    rig.disk.failEvery("remove", " backup", why);
+    const auto end = rig.save(file);
+    REQUIRE(end);
+    REQUIRE(end->saved);
+    REQUIRE(!end->finished);
+    REQUIRE(rig.isNoted(&SaveNote::wasRead));
+    rig.disk.repair();
+    rig.disk.restart();
+    REQUIRE(rig.disk.at(target) == newSong);
+    REQUIRE(rig.disk.at(rig.backup()) == oldSong);
+    rig.reported.clear();
+    return rig.backup();
+}
+
+} // namespace
+
+TEST_CASE("only the old file of a complete save could not go yet, and then the new one is gone: the old one stays")
+{
+    for (const bool hasCopy : {true, false})
+        for (const bool isSomethingElseThere : {false, true})
+            for (const DiskResult why : {DiskResult::inUse, DiskResult::notAllowed}) {
+                CAPTURE(hasCopy);
+                CAPTURE(isSomethingElseThere);
+                CAPTURE(static_cast<int>(why));
+                Rig rig(true);
+                const fs::path old = leaveOldFile(rig, hasCopy, why);
+                isSomethingElseThere ? rig.disk.put(target, strange) : rig.disk.takeAway(target);
+                for (int starts = 0; starts < 2; ++starts) { // The second one knows that the person was told.
+                    CAPTURE(starts);
+                    rig.startAgain();
+                    CHECK(rig.wasReported(old));
+                    CHECK(rig.disk.at(old) == oldSong);
+                    CHECK(rig.disk.at(target) == (isSomethingElseThere ? std::optional(strange) : std::nullopt));
+                    CHECK(rig.copyIsThere);
+                }
+            }
+}
+
+TEST_CASE("only the old file of a complete save could not go yet, and the app deletes or replaces the song: it goes")
+{
+    for (const bool hasCopy : {true, false})
+        for (const bool isReplaced : {false, true}) {
+            CAPTURE(hasCopy);
+            CAPTURE(isReplaced);
+            Rig rig(true);
+            leaveOldFile(rig, hasCopy, DiskResult::inUse);
+            if (isReplaced) {
+                saveInAnotherCopy(rig);
+            } else {
+                REQUIRE(rig.disk.append(rig.disk.filesIn(notes).front(), mayGoLine()) == DiskResult::done);
+                rig.disk.takeAway(target);
+            }
+            rig.startAgain();
+            CHECK(rig.backup().empty());
+            CHECK(rig.disk.at(target) == (isReplaced ? std::optional(strange) : std::nullopt));
+            CHECK(rig.disk.filesIn(notes).empty());
+            CHECK(rig.reported.empty());
+        }
 }
 
 TEST_CASE("a complete save cannot be tidied up while nobody can read its song: it stays saved, and its copy stays")

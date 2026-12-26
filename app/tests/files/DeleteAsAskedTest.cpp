@@ -29,6 +29,33 @@ struct WithBus : Started {
     const juce::File bus;
 };
 
+// The save that wrote this file was complete, and the app was stopped before it had tidied up.
+struct StoppedSave {
+    StoppedSave(const TwoCopies& copies, const juce::File& bus)
+        : recovery(pathTo(copies.in(copies.newer).recovery)), home(pathTo(copies.newer))
+    {
+        const auto song = realDisk().resolved(pathTo(bus));
+        note.folder = song.parent_path();
+        note.name = "Bus.rib";
+        note.temporary = "Bus x.saving";
+        note.backup = "Bus x backup.rib";
+        note.replaced = checksumOf("the bus before");
+        note.newestCopy = 1;
+        SongFolder stopped{realDisk(), RunFolder::make(realDisk(), recovery), home};
+        REQUIRE(stopped.copies.write(1, "bus", {.title = "Bus"}));
+        REQUIRE(realDisk().makeFolder(stopped.copies.notes()) == DiskResult::done);
+        REQUIRE(writeNewFile(realDisk(), stopped.copies.notes() / "save-1.note",
+                             firstLine(note) + checkedLine(checksumOf("bus")) + savedLine()) == DiskResult::done);
+        REQUIRE(writeNewFile(realDisk(), note.backupFile(), "the bus before") == DiskResult::done);
+    }
+    // At the next start.
+    std::size_t copiesToAskAbout() const { return findLeftBehind(realDisk(), recovery, home).copies.size(); }
+
+    const std::filesystem::path recovery;
+    const std::filesystem::path home;
+    SaveNote note;
+};
+
 // Somebody takes the stick of the app out and puts another one in, with equal files and a home folder of its own.
 struct SecondStick {
     explicit SecondStick(const TwoCopies& toChange) : copies(toChange) { copies.saveIn(second, "Bus", "bus"); }
@@ -123,38 +150,35 @@ TEST_CASE("Delete: the next start does not bring the song back from a save that 
 {
     TwoCopies copies;
     WithBus rig{copies};
-    const auto recovery = pathTo(copies.in(copies.newer).recovery);
-    const auto home = pathTo(copies.newer);
-    const auto song = realDisk().resolved(pathTo(rig.bus));
-    SaveNote note;
-    note.folder = song.parent_path();
-    note.name = "Bus.rib";
-    note.temporary = "Bus x.saving";
-    note.backup = "Bus x backup.rib";
-    note.replaced = checksumOf("the bus before");
-    note.newestCopy = 1;
-    {
-        SongFolder stopped{realDisk(), RunFolder::make(realDisk(), recovery), home};
-        REQUIRE(stopped.copies.write(1, "bus", {.title = "Bus"}));
-        REQUIRE(realDisk().makeFolder(stopped.copies.notes()) == DiskResult::done);
-        REQUIRE(writeNewFile(realDisk(), stopped.copies.notes() / "save-1.note",
-                             firstLine(note) + checkedLine(checksumOf("bus")) + savedLine()) == DiskResult::done);
-        REQUIRE(writeNewFile(realDisk(), note.backupFile(), "the bus before") == DiskResult::done);
-    }
-    std::size_t copiesToAskAbout = 0;
+    const StoppedSave save{copies, rig.bus};
     SUBCASE("deleted in the app")
     {
         rig.askToDelete(rig.bus);
         rig.answer("Delete");
+        CHECK(save.copiesToAskAbout() == 0);
+        CHECK(realDisk().look(save.note.backupFile()) == Found::nothing);
     }
-    SUBCASE("deleted in Explorer: nobody has told the app")
+    SUBCASE("deleted in Explorer: nobody has told the app, so everything that is left of the song stays")
     {
         REQUIRE(rig.bus.deleteFile());
-        copiesToAskAbout = 1;
+        CHECK(save.copiesToAskAbout() == 1);
+        CHECK(realDisk().look(save.note.backupFile()) == Found::file);
     }
-    CHECK(findLeftBehind(realDisk(), recovery, home).copies.size() == copiesToAskAbout);
     CHECK_FALSE(rig.bus.exists());
-    CHECK(realDisk().look(note.backupFile()) == Found::nothing);
+}
+
+TEST_CASE("Delete: the song does not go into the Recycle Bin, and then it is lost: its recovery copy is still offered")
+{
+    TwoCopies copies;
+    WithBus rig{copies};
+    const StoppedSave save{copies, rig.bus};
+    rig.realRecycleBin = [](const juce::File&) { return false; };
+    rig.askToDelete(rig.bus);
+    rig.answer("Delete");
+    CHECK(rig.asked() == questions::quoted("Bus.rib") + " was not deleted.");
+    REQUIRE(rig.bus.loadFileAsString() == "bus");
+    REQUIRE(rig.bus.deleteFile());
+    CHECK(save.copiesToAskAbout() == 1);
 }
 
 TEST_CASE("Delete: nothing goes from another stick that came into the place of the first one meanwhile")

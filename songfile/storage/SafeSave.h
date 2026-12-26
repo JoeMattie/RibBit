@@ -109,7 +109,8 @@ private:
     /// What became of the content that a note calls saved.
     enum class Since { stillThere, mayGo, gone, neverSaved, nobodyKnows };
     Since sinceSaved(const SaveNote& note);
-    SaveEnd finishSaved(OpenNote& open, bool copiesMayGo);
+    SaveEnd finishSaved(OpenNote& open, Since since);
+    bool isPutAside(const SaveNote& note);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
     enum class Later { other, ours, nobodyKnows, cannotLook };
@@ -141,9 +142,13 @@ std::optional<Checksum> contentNow(Disk& disk, const std::filesystem::path& file
 /// long work.
 std::optional<SaveProblem> whyNotSave(Disk& disk, const std::filesystem::path& target, std::uint64_t bytes);
 
-/// Call it before somebody replaces or deletes this content of a file in the app. The saves that have written it can
-/// still have notes in these folders, because the app was stopped before it had tidied up. From then on, nobody is asked
-/// about their recovery copies.
+// When somebody replaces or deletes a file in the app, the saves that have written this content of it can still have
+// notes in these folders, because the app was stopped before it had tidied up.
+
+/// Call it right before that. Then no such save gives the file an older content, whatever happens in between.
+void noteThatItIsSaved(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
+                       const std::filesystem::path& file, const Checksum& content);
+/// Call it only when that has really happened. From then on, nobody is asked about the recovery copies of these saves.
 void noteThatItMayGo(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
                      const std::filesystem::path& file, const Checksum& content);
 

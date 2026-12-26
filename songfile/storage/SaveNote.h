@@ -41,7 +41,7 @@ std::string firstLine(const SaveNote& note);
 std::string checkedLine(const Checksum& checksum);
 /// Only when the content of this save has been found in its file.
 std::string savedLine();
-/// The same, before somebody replaces or deletes that content in the app.
+/// The same, and somebody has replaced or deleted that content in the app since then.
 std::string mayGoLine();
 /// After that one, when it turns out to be wrong.
 std::string notSavedLine();
