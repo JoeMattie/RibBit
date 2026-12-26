@@ -632,6 +632,7 @@ These details are **Proposal**:
 - **Undo while keys are held** takes out all that they have written. They sound on, and the next key begins a new chord there.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
 - **Two keys that overlap,** as in fast playing, are a chord too, so both notes are on one step.
+- **A key whose number has no instrument** sounds and writes nothing, and a message says so. If a chord is open, it still counts as a key of it, and a sliding finger takes over the note it came from, so sliding on changes only that note.
 
 ### Toggles and edit buttons
 

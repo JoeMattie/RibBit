@@ -67,6 +67,18 @@ Press WrittenChord::holderOf(Press key) const
     return Press::none;
 }
 
+std::optional<int> WrittenChord::handOver(Press from, Press to)
+{
+    const auto found = keys.find(from);
+    if (found == keys.end())
+        return std::nullopt;
+    const Pitch pitch = found->second;
+    keys.erase(found);
+    keys.emplace(to, pitch);
+    const auto noteOn = std::ranges::find(notes, pitch, [](const auto& one) { return one.note.pitch; });
+    return noteOn == notes.end() ? std::nullopt : std::optional(noteOn->soundsOn);
+}
+
 bool WrittenChord::letGo(Press key)
 {
     return keys.erase(key) > 0 && keys.empty();

@@ -26,6 +26,9 @@ public:
     std::optional<int> press(Press, const Note&, Press slidFrom, const ChordTracks& heldKeys);
     /// Another key that holds the same pitch as this one, or Press::none. Call before letGo().
     Press holderOf(Press) const;
+    /// Gives the place of one key to another without changing any note, as when a key cannot write its new note.
+    /// Returns the track on which it sounds, or empty when the key is not in the chord.
+    std::optional<int> handOver(Press from, Press to);
     /// The note stays. Returns whether no other key of the chord is held.
     bool letGo(Press);
     bool isHeldOnlyBy(Press key) const { return keys.size() == 1 && keys.contains(key); }

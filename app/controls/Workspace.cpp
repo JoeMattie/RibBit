@@ -458,12 +458,24 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
             closeChord();
         return Press::none;
     }
+    if (!edit(next.command())) {
+        // A key that cannot be written sounds and writes nothing. If a chord is open, the key still counts as one of
+        // it; a sliding finger takes over the note it came from, so sliding on changes only that note.
+        if (chord->isEmpty()) {
+            closeChord();
+        } else if (!editor.song().findInstrument(note.instrument)) {
+            if (const auto oldTrack = chord->handOver(slidFrom, press)) {
+                held.handOver(slidFrom, press);
+                heldKeys.letGo(slidFrom);
+                heldKeys.hold(press, *oldTrack);
+                return press;
+            }
+        }
+        return press;
+    }
+    chord = std::move(next);
     held.sound(press, *track, note, Layer::main);
     heldKeys.hold(press, *track);
-    if (edit(next.command()))
-        chord = std::move(next);
-    else if (chord->isEmpty())
-        closeChord();
     return press;
 }
 
