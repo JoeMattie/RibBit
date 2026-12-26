@@ -20,6 +20,7 @@ struct AppContext;
 class KeyboardArea final : public juce::Component,
                            private Workspace::Listener,
                            private Toggles::Listener,
+                           private juce::FocusChangeListener,
                            private juce::Timer {
 public:
     /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
@@ -40,11 +41,13 @@ private:
     std::vector<ComputerKey> keysOfComputer() const;
     bool noticeKeyboard();
     void timerCallback() override { noticeKeyboard(); }
-    void play(int finger, std::optional<Key>);
+    bool play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
-    void stopPressed() override { keys.letGoOfAll(); }
+    void letGoOfKeys() override { letGoOfAll(); }
     void togglesChanged() override;
+    void globalFocusChanged(juce::Component*) override;
+    void letGoOfAll();
 
     Workspace& workspace;
     Toggles& toggles;
