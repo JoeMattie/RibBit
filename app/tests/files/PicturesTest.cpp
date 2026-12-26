@@ -165,6 +165,14 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-song", questions::deleteSong(file, false, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, false, true)},
             {"delete-open-song", questions::deleteSong(file, true, true)},
+            {"delete-song-in-folder",
+             questions::deleteSong(file, false, false,
+                                   "Music/Rehearsals and concerts/Theatre in the old factory by the river/Spring 2026, "
+                                   "with the new singer/Songs")},
+            {"delete-open-song-in-folder", questions::deleteSong(file, true, true, "Music/Band")},
+            {"delete-song-in-folder-without-spaces",
+             questions::deleteSong(file, false, true,
+                                   juce::String::repeatedString("Everything_from_before_the_move_", 6))},
             {"could-not-delete", questions::couldNotDelete(file)},
             {"changed-since-asked", questions::changedSinceAsked(file, true)},
             {"recover", questions::recoverSong(copy)},
@@ -200,6 +208,19 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  "Deep bass",
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
             {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
+}
+
+// No text goes on to the right of the box. A few letters there would be enough to see it.
+bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
+{
+    // All of it, because JUCE draws no text into a part of the picture that lies beside the place for the text.
+    const auto image = question.createComponentSnapshot(question.getLocalBounds());
+    const auto beside = box.withX(box.getRight() + 1).withWidth(24);
+    for (int y = beside.getY(); y < beside.getBottom(); ++y)
+        for (int x = beside.getX(); x < beside.getRight(); ++x)
+            if (image.getPixelAt(x, y) != image.getPixelAt(0, 0))
+                return false;
+    return true;
 }
 
 const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
@@ -416,6 +437,7 @@ TEST_CASE("every question fits in its box")
         QuestionBox box{question};
         box.setSize(layout::pageWidth, layout::pageHeight);
         const auto shown = box.getLocalBounds().withSizeKeepingCentre(card::width, box.getHeight());
+        CHECK(isEmptyBeside(box, shown));
         for (const auto& answer : question.answers) {
             auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             CHECK(button.getHeight() >= look::size::touchTarget);
@@ -437,6 +459,51 @@ TEST_CASE("the tracks that a running export leaves out fit in the two lines that
     lines.createLayout(text, card::width - 2 * card::padding);
     CHECK(lines.getNumLines() <= 2);
 }
+
+namespace {
+// The SONG window is open, with songs that have the same names in other folders. Then they go again.
+void saveSongsOfSeveralFolders(PictureRig& rig)
+{
+    const auto now = juce::Time::getCurrentTime();
+    const auto add = [&](const juce::String& path, double daysAgo) {
+        const auto song = rig.disk.folder.getChildFile(path);
+        REQUIRE(song.create().wasOk());
+        REQUIRE(song.setLastModificationTime(now - juce::RelativeTime::days(daysAgo)));
+        return pathTo(song.getParentDirectory());
+    };
+    const juce::String theatre = "Music/Rehearsals and concerts/Theatre in the old factory by the river/";
+    const juce::String unsorted = "Documents/Everything that nobody has put in order since the move to the new house, ";
+    const std::vector folders{add("Music/Band/Night bus.rib", 0.5),
+                              add(theatre + "Spring 2025, with the new singer/Songs/Night bus.rib", 1.5),
+                              add(theatre + "Spring 2026, with the new singer/Songs/Night bus.rib", 2.6),
+                              add(unsorted + "and more of the same kind/Songs/Rain on the tram.rib", 3.2)};
+    rig.app.songFinder.otherFolders = [folders] { return folders; };
+    auto& songs = *test::partOf<SongList>(rig.window);
+    songs.home = rig.disk.folder;
+    rig.desk.lookForSongs();
+    rig.settle();
+    rig.saveBothSizes("window-songs-of-several-folders");
+    auto& list = *test::partOf<juce::ListBox>(songs);
+    for (int row = 0; row < list.getListBoxModel()->getNumRows(); ++row)
+        if (list.getListBoxModel()->getNameForRow(row).contains("Spring 2026"))
+            list.selectRow(row);
+    rig.press(*rig.songWindow(), "Delete");
+    rig.saveBothSizes("delete-song-of-several-folders");
+    rig.answer("Cancel");
+#if !JUCE_WINDOWS
+    const auto songsFolder = pathTo(rig.folders.songs);
+    std::filesystem::permissions(songsFolder, std::filesystem::perms::none);
+    rig.desk.lookForSongs();
+    rig.settle();
+    CHECK(songs.textAboutUnreadable().isNotEmpty());
+    rig.saveBothSizes("window-songs-folder-not-readable");
+    std::filesystem::permissions(songsFolder, std::filesystem::perms::owner_all);
+#endif
+    rig.app.songFinder.otherFolders = {};
+    rig.desk.lookForSongs();
+    rig.settle();
+}
+} // namespace
 
 // Draws the files area, the SONG window and every question when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
@@ -468,6 +535,7 @@ TEST_CASE("pictures of the files area")
     REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     test::partOf<juce::ListBox>(rig.openSongWindow())->selectRow(2);
     rig.saveBothSizes("window-songs");
+    saveSongsOfSeveralFolders(rig);
 
     auto longSong = rig.app.editor.song();
     slotIn(longSong, 0, {2, 0}) = Note{};

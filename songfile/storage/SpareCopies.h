@@ -88,6 +88,9 @@ public:
     std::function<bool(const std::string& name, const std::string& contents)> isWhole;
     /// The date where the person is.
     std::function<std::chrono::sys_days()> today;
+    /// For the folder of another copy of the app, in which somebody saves from this one. That does not count as going
+    /// back to it: it keeps its turn, and no old state is given up. The same song can be in the folder in use.
+    bool isOfAnotherCopy = false;
     /// Off in this release. If it is on, copies also go when their song has been missing for longestMissing, and when
     /// there is no room, the oldest go first. The release that turns it on must count the days from its own first run.
     bool removesByItself = false;

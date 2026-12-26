@@ -16,10 +16,11 @@ constexpr int listButtonWidth = 136;
 SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     : context(appContext),
       desk(songDesk),
+      finder(appContext.songFinder),
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
               {"Author", author, &Song::author, setAuthor, {}, {}},
               {"Comment", comment, &Song::comment, setComment, {}, {}}}},
-      songs(songDesk)
+      songs(songDesk, appContext.songFinder)
 {
     setTitle("Song");
     title.setJustification(juce::Justification::centredLeft);
@@ -48,7 +49,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     openOther.onClick = [this] { desk.chooseAndOpen(); };
     remove.onClick = [this] {
         if (const auto song = songs.chosen())
-            desk.deleteSong(*song);
+            desk.deleteSong(*song, songs.folderOfChosen());
     };
     openOther.setTooltip("Opens a song from anywhere else");
     songs.onOpen = open.onClick;
@@ -60,6 +61,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
                                                  &exportSound, &songs, &open, &openOther, &remove})
         addAndMakeVisible(component);
     desk.changes.addChangeListener(this);
+    finder.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
     desk.lookForSongs();
     refresh();
@@ -68,6 +70,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 SongWindow::~SongWindow()
 {
     context.songChanges.removeChangeListener(this);
+    finder.changes.removeChangeListener(this);
     desk.changes.removeChangeListener(this);
     for (const auto& field : fields)
         context.workspace.letGoOfSlider(&field.editor);

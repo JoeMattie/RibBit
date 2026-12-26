@@ -19,7 +19,7 @@ struct AppFolders {
     juce::File home = {};
     juce::File homeInDocuments = {}; // Where all copies of the app were before they had folders of their own.
     bool homeTakesFiles = true;      // Else its songs are shown, but new files go into the one in Documents.
-    juce::File usedHomes = {};       // The file for UsedFolders.
+    juce::File usedHomes = {};       // The file for UsedFolders and SongFolders.
     juce::File spareSongs = {};      // For SpareCopies.
     HomeFolder found = {};           // How the app came to this home folder. It tells the person at the start.
 
@@ -29,6 +29,9 @@ struct AppFolders {
     // With the person's own folders in this one.
     static AppFolders in(const std::filesystem::path& folder);
 };
+
+// Where the app keeps songs. The first one is `songs`. If that takes no new ones, they go into the one in Documents.
+std::vector<std::filesystem::path> songsFolders(const AppFolders&);
 
 // Whether both names lead to the same folder.
 bool isOneFolder(Disk&, const std::filesystem::path& one, const std::filesystem::path& other);

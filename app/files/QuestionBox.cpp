@@ -18,7 +18,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     setMouseClickGrabsKeyboardFocus(false);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
-    text.setWordWrap(juce::AttributedString::byWord);
+    text.setWordWrap(juce::AttributedString::byChar); // Only breaks a word that is wider than the box, as in a path.
     text.append(question.text, look::font::body(), look::colour::text);
 
     lines.setTitle("Details");
