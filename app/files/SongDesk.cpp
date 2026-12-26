@@ -748,7 +748,7 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
 
 // The list
 
-void SongDesk::deleteSong(const juce::File& song)
+void SongDesk::deleteSong(const juce::File& song, const juce::String& folderToName)
 {
     if (!isFree())
         return;
@@ -772,7 +772,7 @@ void SongDesk::deleteSong(const juce::File& song)
         isDeleting = true;
         keeper->whenNoSaveRuns(goAhead);
     };
-    ask(questions::deleteSong(song.getFileName(), song == file()), {begin, {}});
+    ask(questions::deleteSong(song.getFileName(), song == file(), folderToName), {begin, {}});
 }
 
 void SongDesk::finishDeleting()

@@ -144,6 +144,13 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"opened-newer", questions::openedWithReport(file, newer)},
             {"delete-song", questions::deleteSong(file, false)},
             {"delete-open-song", questions::deleteSong(file, true)},
+            {"delete-song-in-folder",
+             questions::deleteSong(file, false,
+                                   "Music/Rehearsals and concerts/Theatre in the old factory by the river/Spring 2026, "
+                                   "with the new singer/Songs")},
+            {"delete-open-song-in-folder", questions::deleteSong(file, true, "Music/Band")},
+            {"delete-song-in-folder-without-spaces",
+             questions::deleteSong(file, false, juce::String::repeatedString("Everything_from_before_the_move_", 6))},
             {"could-not-delete", questions::couldNotDelete(file)},
             {"recover", questions::recoverSong(copy)},
             {"recover-unknown", questions::recoverSong(unknownCopy)},
@@ -177,6 +184,19 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  "Deep bass",
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
             {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
+}
+
+// No text goes on to the right of the box. A few letters there would be enough to see it.
+bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
+{
+    // All of it, because JUCE draws no text into a part of the picture that lies beside the place for the text.
+    const auto image = question.createComponentSnapshot(question.getLocalBounds());
+    const auto beside = box.withX(box.getRight() + 1).withWidth(24);
+    for (int y = beside.getY(); y < beside.getBottom(); ++y)
+        for (int x = beside.getX(); x < beside.getRight(); ++x)
+            if (image.getPixelAt(x, y) != image.getPixelAt(0, 0))
+                return false;
+    return true;
 }
 
 const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
@@ -393,6 +413,7 @@ TEST_CASE("every question fits in its box")
         QuestionBox box{question};
         box.setSize(layout::pageWidth, layout::pageHeight);
         const auto shown = box.getLocalBounds().withSizeKeepingCentre(card::width, box.getHeight());
+        CHECK(isEmptyBeside(box, shown));
         for (const auto& answer : question.answers) {
             auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             CHECK(button.getHeight() >= look::size::touchTarget);
@@ -438,6 +459,13 @@ void saveSongsOfSeveralFolders(PictureRig& rig)
     rig.desk.lookForSongs();
     rig.settle();
     rig.saveBothSizes("window-songs-of-several-folders");
+    auto& list = *test::partOf<juce::ListBox>(songs);
+    for (int row = 0; row < list.getListBoxModel()->getNumRows(); ++row)
+        if (list.getListBoxModel()->getNameForRow(row).contains("Spring 2026"))
+            list.selectRow(row);
+    rig.press(*rig.songWindow(), "Delete");
+    rig.saveBothSizes("delete-song-of-several-folders");
+    rig.answer("Cancel");
     rig.app.songFinder.otherFolders = {};
     rig.desk.lookForSongs();
     rig.settle();

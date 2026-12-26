@@ -62,7 +62,7 @@ public:
     void exportSound();
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
-    void deleteSong(const juce::File&);
+    void deleteSong(const juce::File&, const juce::String& folderToName = {}); // The question names that folder, too.
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.

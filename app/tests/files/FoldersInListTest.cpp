@@ -159,6 +159,28 @@ TEST_CASE("only the open one of songs with the same name is marked, and a save m
     CHECK(rig.openSong() == "Band/Bus");
 }
 
+TEST_CASE("the question before Delete names the folder when the list shows songs of more than one")
+{
+    const juce::StringArray folders{"Songs", "Band", "Band/Old"};
+    for (int row = 0; row < 3; ++row) {
+        CAPTURE(row);
+        TwoBuses rig;
+        rig.click(rig.placeOfRow(row));
+        rig.click(rig.placeOf(rig.windowButton("Delete")));
+        CHECK(rig.asked().contains("Bus.rib"));
+        CHECK(rig.askedText().startsWith("Folder: " + asOnThisSystem(folders[row]) + "\n"));
+    }
+
+    TwoBuses rig;
+    rig.app.songFinder.otherFolders = {};
+    rig.desk.lookForSongs();
+    rig.settle();
+    REQUIRE(rig.rows().getNumRows() == 1);
+    rig.click(rig.placeOfRow(0));
+    rig.click(rig.placeOf(rig.windowButton("Delete")));
+    CHECK(rig.askedText() == "You can get it back from there.");
+}
+
 TEST_CASE("a double click opens only a song that was under the pointer in both clicks")
 {
     TwoBuses rig;

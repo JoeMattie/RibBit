@@ -311,11 +311,17 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
-Question deleteSong(const juce::String& fileName, bool isOpen)
+Question deleteSong(const juce::String& fileName, bool isOpen, const juce::String& folderToName)
 {
+    juce::String text = "You can get it back from there.";
+    if (isOpen)
+        text = "This is the song that is open. It stays open, but it has no file until you save it again.";
+    else if (folderToName.isNotEmpty()) // Or else "there" could be the folder.
+        text = juce::String{"You can get it back from the "} + recycleBin + ".";
+    if (folderToName.isNotEmpty())
+        text = "Folder: " + folderToName + "\n" + text;
     return {.title = "Move " + quoted(fileName) + " to the " + recycleBin + "?",
-            .text = isOpen ? "This is the song that is open. It stays open, but it has no file until you save it again."
-                           : "You can get it back from there.",
+            .text = text,
             .lines = {},
             .answers = {{"Delete", true}, {"Cancel"}},
             .escape = 1};

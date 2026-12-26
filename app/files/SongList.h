@@ -15,6 +15,8 @@ public:
     ~SongList() override;
 
     std::optional<juce::File> chosen() const;
+    // Where the chosen one is, as people know it. Empty while all songs in the list are in the same folder.
+    juce::String folderOfChosen() const;
     std::function<void()> onChoose; // Another one is chosen, or none.
     std::function<void()> onOpen;
     std::function<void()> onDelete;

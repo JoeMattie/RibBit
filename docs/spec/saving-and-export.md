@@ -54,7 +54,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
 | Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
-| Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
+| Delete, in the list | Asks first, then moves the file to the Recycle Bin. When the list shows songs of more than one folder, the question names the folder, too. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
 

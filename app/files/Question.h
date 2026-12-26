@@ -78,7 +78,7 @@ Question openedWithReport(const juce::String& fileName, const ReadReport&);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
-Question deleteSong(const juce::String& fileName, bool isOpen);
+Question deleteSong(const juce::String& fileName, bool isOpen, const juce::String& folderToName = {});
 // OK
 Question couldNotDelete(const juce::String& fileName);
 

@@ -49,7 +49,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     openOther.onClick = [this] { desk.chooseAndOpen(); };
     remove.onClick = [this] {
         if (const auto song = songs.chosen())
-            desk.deleteSong(*song);
+            desk.deleteSong(*song, songs.folderOfChosen());
     };
     openOther.setTooltip("Opens a song from anywhere else");
     songs.onOpen = open.onClick;

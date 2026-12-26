@@ -92,6 +92,17 @@ void SongList::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
     onOpen();
 }
 
+juce::String SongList::folderOfChosen() const
+{
+    const auto* song = songAt(list.getSelectedRow());
+    if (song == nullptr)
+        return {};
+    const auto folder = song->file.parent_path();
+    if (std::ranges::all_of(songs, [&](const FoundSong& each) { return each.file.parent_path() == folder; }))
+        return {};
+    return song->isInSongsFolder ? folderText(desk.songsFolder(), home) : folderOf(*song);
+}
+
 juce::String SongList::folderOf(const FoundSong& song) const
 {
     return song.isInSongsFolder ? juce::String{} : folderText(fileOf(song.file).getParentDirectory(), home);
