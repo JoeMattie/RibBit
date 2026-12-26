@@ -105,8 +105,10 @@ public:
         settleSaver(); // First, because a save that a crash cut short can still give a file its name.
         Found found;
         found.news = takeNews();
+        const auto& first = places.front();
         for (const auto& place : places)
-            read(place, found);
+            if (place == first || disk.isSameFile(place, first) != true) // The app can lie in its folder in Documents.
+                read(place, found);
         return found;
     }
 
