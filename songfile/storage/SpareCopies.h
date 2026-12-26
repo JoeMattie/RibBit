@@ -93,7 +93,7 @@ public:
     /// did not work: try again.
     bool keep(const std::filesystem::path& song, const std::optional<Checksum>& replaced);
     /// After somebody has deleted a song in the app. It never comes back, not even from an older home folder. Give what
-    /// was in it, if it could be read. False when it did not work: try again.
+    /// was in it, if it could be read. If not, its copy says that. False when it did not work: try again.
     bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content);
 
 private:
@@ -118,7 +118,8 @@ private:
     };
     enum class IsThere { yes, no, unknown };
 
-    std::unique_ptr<FolderLock> lock(const std::string& savedNow = {});
+    /// changedHere is the song that the app itself has just saved or deleted. It is not a lost one.
+    std::unique_ptr<FolderLock> lock(const std::string& changedHere = {});
     HomeOfSongs copiesOf(const std::string& mark) const;
     // Nothing when nobody can tell just now.
     std::optional<std::vector<std::vector<UsedFolder>>> homesByMark();
@@ -142,11 +143,11 @@ private:
     bool moveCopy(const std::filesystem::path& copy, const std::filesystem::path& to);
 
     // What is gone from the home folders gets a place of its own.
-    bool lookAtHomes(const std::string& savedNow);
-    bool lookAgain(const std::string& savedNow);
+    bool lookAtHomes(const std::string& changedHere);
+    bool lookAgain(const std::string& changedHere);
     bool clearPlaceFor(const std::string& name, const std::string& mark, const std::optional<Checksum>& replaced);
     bool isInOurPlace(const std::vector<UsedFolder>& places) const;
-    std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& savedNow);
+    std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& changedHere);
     IsThere isThere(const UsedFolder& used, const FileInFolder& song);
     void divide(const Songs& songs, const Songs& away, const Songs& unknown, Gone& gone);
     void followNewNames(const UsedFolder& used, Songs& away);
