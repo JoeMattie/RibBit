@@ -1,0 +1,54 @@
+# Runs all tests on a Mac with Apple silicon, for the same changes as build.yml. It is a workflow of its own because
+# GitHub does not always have a Mac free. After 15 minutes without one the run fails, and has tested nothing.
+name: Mac tests
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: ['windows-build/**']
+  workflow_dispatch:
+
+# A newer push makes the run for the older one pointless.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac
+    # One of GitHub's standard machines, which are free for a public repository. A name that ends in -large or
+    # -xlarge costs money there too.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Say which commit is tested
+        run: echo "Tested commit $(git rev-parse HEAD) with the tree $(git rev-parse 'HEAD^{tree}')." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Configure
+        run: cmake --preset app
+
+      # -k carries on after an error, so one run reports every problem.
+      - name: Build
+        run: cmake --build --preset app -- -k
+
+      # To save energy, macOS lets timers come late, on this machine by up to 170 ms. That is too late for tests that tap
+      # something and wait for what comes of it.
+      - name: Let timers come on time
+        run: sudo sysctl -w kern.timer.coalescing_enabled=0
+
+      # The block keeps a test from opening a web page, a folder or a program.
+      - name: Test
+        run: sandbox-exec -p '(version 1)(allow default)(deny lsopen)' ctest --preset app --parallel 3
+
+      # ctest prints what a test says only when it fails.
+      - name: Say how many cases ran, and what the tests found out about this computer
+        run: grep -E '^[0-9]+/[0-9]+ Testing:|^\[doctest\] test cases:|^Found out:' build/app/Testing/Temporary/LastTest.log
