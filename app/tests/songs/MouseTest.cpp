@@ -512,6 +512,21 @@ std::vector<Way> waysToDrag()
          true},
     };
 }
+struct CloneWay {
+    const char* name;
+    int keysAndButtons;
+};
+
+std::vector<CloneWay> waysToClone()
+{
+    return {
+        {"Ctrl", withCtrl},
+#if JUCE_MAC
+        {"Option", left | Mods::altModifier},
+#endif
+        {"the middle button", middle},
+    };
+}
 } // namespace
 
 TEST_CASE("everything that copies in the grid of notes copies here too, in any row and from any column")
@@ -586,6 +601,47 @@ TEST_CASE("everything that copies can put the copy between two columns, and a pl
             drag(rig, {1, 0}, rig.between(place, 3));
             CHECK(rig.order() == textOf(copies ? withColumnAt(columns, to, lowestFree(columns)) : moved));
         }
+}
+
+TEST_CASE("a copy dragged far over the left edge makes a new column before the first, in every way that clones")
+{
+    const Columns columns{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
+    const OrderSlot from{0, 1}, to{0, 3};
+    const auto expected = withColumnAt(columns, to, lowestFree(columns));
+    for (const auto& [name, keysAndButtons] : waysToClone()) {
+        CAPTURE(name);
+        MouseRig rig(columns);
+        const auto start = rig.inSlot(from, 4); // Four units from the left rim of the first column.
+        const auto overEdge = rig.inSlot(to, 4).translated(-20.0f, 0.0f);
+        rig.mouse.held = Mods{keysAndButtons};
+        rig.mouse.press(start);
+        rig.mouse.dragTo(overEdge);
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(expected));
+    }
+}
+
+TEST_CASE("a copy dragged far over the right edge from the last column lands where its mark shows")
+{
+    const Columns columns{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
+    const OrderSlot from{2, 0}, to{3, 3};
+    const auto expected = withColumnAt(columns, to, lowestFree(columns));
+    for (const auto& [name, keysAndButtons] : waysToClone()) {
+        CAPTURE(name);
+        MouseRig rig(columns);
+        const auto start = rig.inSlot(from, songs::SlotBox::width - 4); // Four units from the right rim.
+        const auto overEdge = rig.inSlot({2, 3}, songs::SlotBox::width - 4).translated(800.0f, 0.0f);
+        rig.mouse.held = Mods{keysAndButtons};
+        rig.mouse.press(start);
+        rig.mouse.dragTo(overEdge);
+        REQUIRE(rig.marked() == songs::CopyTarget{to, false});
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(expected));
+    }
 }
 
 TEST_CASE("the outer fifth of a slot on either side counts as between two columns, and the strip shows which it is")
@@ -681,6 +737,63 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         rig.type(KeyPress{KeyPress::escapeKey});
         rig.mouse.release();
         rig.deliverChanges();
+    }
+}
+
+TEST_CASE("letting go somewhere else than the last drag event drops the copy or move there")
+{
+    const Columns columns{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
+    const int copy = lowestFree(columns);
+
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{middle};
+        rig.mouse.press(rig.middleOf(framed));
+        rig.mouse.dragTo(rig.between(2, 2));
+        REQUIRE(rig.marked() == songs::CopyTarget{{2, 2}, true});
+        rig.mouse.releaseAt(rig.middleOf(OrderSlot{0, 3})); // From the border into a slot.
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        auto expected = columns;
+        at(expected, {0, 3}) = copy;
+        CHECK(rig.order() == textOf(expected));
+    }
+
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{middle};
+        rig.mouse.press(rig.middleOf(framed));
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 3}));
+        REQUIRE(rig.marked() == songs::CopyTarget{{0, 3}, false});
+        rig.mouse.releaseAt(rig.between(2, 2)); // From a slot to the border.
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(withColumnAt(columns, {2, 2}, copy)));
+    }
+
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{middle};
+        rig.mouse.press(rig.middleOf(framed));
+        rig.mouse.dragTo(rig.between(2, 2));
+        REQUIRE(rig.marked() == songs::CopyTarget{{2, 2}, true});
+        rig.mouse.releaseAt(rig.middleOf(framed)); // Back where it began.
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(columns));
+        CHECK(rig.selected() == "2:2");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+
+    {
+        MouseRig rig(columns);
+        rig.mouse.press(rig.middleOf(framed));
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 2}));
+        rig.mouse.releaseAt(rig.middleOf(OrderSlot{0, 3})); // A plain move, too.
+        rig.deliverChanges();
+        auto expected = columns;
+        std::swap(at(expected, framed), at(expected, {0, 3}));
+        CHECK(rig.order() == textOf(expected));
     }
 }
 
