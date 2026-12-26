@@ -4433,3 +4433,35 @@ TEST_CASE("bringing over: random work in four folders, with stops and failures" 
     MESSAGE(seeds.size(), " runs, in which everything came ", completed, " times");
     CHECK(completed > 2'000);
 }
+
+TEST_CASE("bringing over: a song that comes late does not take the name of one that can keep it")
+{
+    Rig rig;
+    rig.put(older, "Songs/Band/Car.rib", "car");
+    rig.put(older, "Songs/Band 2/car.rib", "another car");
+    rig.put(newer, "Songs/Band", "a file"); // So the folder Band is called Band 2 here.
+    rig.disk.failEvery("read", "car.rib", DiskResult::inUse); // Only this one: the other has a capital letter.
+    static_cast<void>(rig.bring(older, newer));
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Band 2/car.rib") == "another car");
+    CHECK(rig.at(newer, "Songs/Band 2/Car 2.rib") == "car");
+}
+
+TEST_CASE("bringing over: a song that finds no place may stay where it is, and nobody asks about it again")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    SongsElsewhere shown = rig.look(older, newer);
+    rig.disk.failEvery("make file", "Tram", DiskResult::notAllowed);
+    const BroughtOver end = rig.bring(older, newer);
+    REQUIRE(end.missing.size() == 1);
+    rig.disk.repair();
+    shown.files.clear(); // As the app does it.
+    shown.notReadable = end.missing;
+    CHECK(rig.app(newer).leaveThere(shown).files.size() == 1);
+    const SongsElsewhere next = rig.look(older, newer);
+    CHECK(next.files.empty());
+    CHECK(next.next != Next::ask);
+}

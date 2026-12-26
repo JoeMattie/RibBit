@@ -340,6 +340,19 @@ TEST_CASE("used folders: a home folder on another drive is another one, also whi
     CHECK(markOf(rig.disk, home.folder) == own); // And it stays.
 }
 
+TEST_CASE("used folders: nobody can say the number of the drive at one start, and the folder keeps its mark")
+{
+    Rig rig;
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+    const std::string mark = markOf(rig.disk, onStick.folder);
+    const auto numbers = std::exchange(rig.disk.driveNumbers, {});
+    CHECK(UsedFolders(rig.disk, listFile).isHere(onStick));
+    CHECK(markOf(rig.disk, onStick.folder) == mark);
+    rig.disk.driveNumbers = numbers;
+    CHECK(UsedFolders(rig.disk, listFile).isHere(onStick));
+    CHECK(markOf(rig.disk, onStick.folder) == mark);
+}
+
 TEST_CASE("used folders: a folder was always on this drive only if every use of it had the number of the drive")
 {
     Rig rig;

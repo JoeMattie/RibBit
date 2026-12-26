@@ -318,6 +318,22 @@ TEST_CASE("at the start: a copy of the app in which nothing was saved also knows
     CHECK(rig.in(second) == Files{{bus, "bus"}});
 }
 
+TEST_CASE("at the start: to delete a song that is somewhere else does not make the folder one that was used")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.put(second, bus, "bus");
+    rig.put(second, tram, "tram");
+    CHECK(rig.start(second).isNothing());
+    rig.put(moved, tram, "tram");
+    SpareCopies spare(rig.disk, spareFolder, second, user);
+    SongsAtStart atStart(rig.disk, spare, second, documents, user, usedFolders);
+    REQUIRE(atStart.forget(moved.at(tram), checksumOf("tram")));
+    const Told told = rig.start(third, Answer::later);
+    CHECK(told.cameByThemselves.empty());
+    CHECK(told.asked == Names{bus, tram});
+}
+
 TEST_CASE("at the start: three releases in a row, and nobody saves anything in the second one")
 {
     Rig rig;
