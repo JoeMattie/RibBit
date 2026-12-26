@@ -56,7 +56,7 @@ public:
     // Whether the song has room for it. Only then does the strip show that the copy would land there.
     std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
-    std::function<void(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
+    std::function<TakenOut(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
     // Goes on by as many columns as fit, to the left with -1 and to the right with 1.
     void turnPage(int direction);
@@ -109,6 +109,7 @@ private:
         std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
+        bool skipsRightClick = false;
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
         bool hasMoved = false;
@@ -121,6 +122,13 @@ private:
     struct Click {
         Part part;
         PressTime pressed;
+    };
+
+    struct LastTakenOut {
+        TakenOut what;
+        int place;
+        juce::Point<float> pointer; // On the strip and not in the song, which can move under it
+        PressTime time;
     };
 
     Part partAt(juce::Point<float>) const;
@@ -137,13 +145,15 @@ private:
     bool isReadyToLift(const juce::MouseEvent&);
     void lift(const juce::ModifierKeys&);
     void moveWhatIsLifted(const juce::MouseEvent&);
-    void aimAtPointer(const juce::MouseEvent&);
+    void aimAtPointer(juce::Point<float> pointerInWindow);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
     CopyTarget copyTarget() const;
     void showWhereCopyLands();
-    void finish(const Press&, const PressTime& now);
+    void finish(const Press&, const juce::MouseEvent& release);
     void tap(const Part&);
-    void rightClick(const Press&, const PressTime& now);
+    void rightClick(const Press&, const juce::MouseEvent& release);
+    bool isMeantForWhatIsGone(const juce::MouseEvent& rightClick, const Part&) const;
+    juce::Point<float> placeOnStrip(const juce::MouseEvent&) const;
     void drop(const Press&);
     DropSign signForDrop() const;
     juce::MouseCursor cursorNow() const;
@@ -166,8 +176,7 @@ private:
     StripState state;
     std::optional<Press> held;
     std::optional<Click> lastClick;
-    // When a right click did so, and the later ones moved up. None once the order has changed again.
-    std::optional<PressTime> columnTakenOut;
+    std::optional<LastTakenOut> lastTakenOut; // By a right click. None once the order has changed again.
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;

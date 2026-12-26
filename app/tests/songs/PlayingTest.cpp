@@ -190,9 +190,25 @@ TEST_CASE("the screen follows the music again after another tap, To start or a n
         next = 2;
     }
     rig.runSteps(1);
-    while (rig.playingBoxes() != std::vector{next})
+    for (int waited = 0; waited < 4 * patternSteps && rig.playingBoxes() != std::vector{next}; ++waited)
         rig.runSteps(1);
+    REQUIRE(rig.playingBoxes() == std::vector{next});
     CHECK(rig.shown() == next);
+}
+
+TEST_CASE("with Loop on, a pattern dropped in another column leaves the screen at the empty slot that was tapped")
+{
+    PlayingRig rig({{0, 1}, {2}, {3, 4}, {5}});
+    rig.app.workspace.setLooping(true);
+    rig.tap(OrderSlot{1, 1});
+    REQUIRE(rig.app.workspace.staysAtEmptySlot());
+    rig.mouse.press(rig.middleOf(OrderSlot{2, 1}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 2}));
+    rig.mouse.release();
+    rig.deliverChanges();
+    REQUIRE(rig.order() == "00/01 02 03 05/--/04");
+    CHECK(rig.app.workspace.staysAtEmptySlot());
+    CHECK(rig.selected() == "2:2");
 }
 
 TEST_CASE("the empty slot that was tapped stays the one with the frame when Undo takes away a column before it")

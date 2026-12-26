@@ -52,7 +52,7 @@ public:
 
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. What is selected stays so.
-    void takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
+    TakenOut takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
     // Call this after every change to the song. A group copied from another song cannot be pasted.
     void songChanged();
