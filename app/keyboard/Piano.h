@@ -34,6 +34,8 @@ public:
     void touch(int finger, std::optional<Key>);
     /// The finger goes up.
     void lift(int finger);
+    /// The key under this finger does not sound after all. It comes up, and the finger stays silent until it goes up.
+    void silence(int finger);
     /// Ends every key that is held. A finger that is still down stays silent until it goes up, wherever it slides.
     void letGoOfAll();
 

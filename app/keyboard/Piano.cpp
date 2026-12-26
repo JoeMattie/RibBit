@@ -66,6 +66,13 @@ void Piano::lift(int finger)
     fingers.erase(finger);
 }
 
+void Piano::silence(int finger)
+{
+    if (const auto down = fingers.find(finger); down != fingers.end())
+        down->second.holds = std::nullopt;
+    repaint();
+}
+
 void Piano::letGoOfAll()
 {
     for (auto& [finger, now] : fingers)

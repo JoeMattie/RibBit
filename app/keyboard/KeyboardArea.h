@@ -45,8 +45,10 @@ private:
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
     void letGoOfKeys() override { letGoOfAll(); }
+    void keyStaysSilent(Press) override;
     void togglesChanged() override;
     void globalFocusChanged(juce::Component*) override;
+    bool letGoOfLetters();
     void letGoOfAll();
 
     Workspace& workspace;

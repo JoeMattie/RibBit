@@ -1,0 +1,77 @@
+#pragma once
+
+#include "HeldNotes.h"
+
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// Tells a melody that is played without gaps from a chord, by when its keys go down and up. This is the only place
+/// that decides it.
+///
+/// A key that comes while others are held can be one more note of their chord, or the next note of a melody. That shows
+/// when one of the others goes up, or when none does for a while. Until then, the key waits here. The same goes for
+/// several keys that come together, as the next chord.
+class WaitingKeys {
+public:
+    using Time = LiveEngine::Clock::time_point;
+
+    /// Keys that come at most so long after each other belong together.
+    static constexpr std::chrono::milliseconds longestBetweenKeys{50};
+    /// The next note comes at most so long before the one that it follows goes up.
+    static constexpr std::chrono::milliseconds longestOverlap{100};
+
+    struct Key {
+        Press press;
+        Note note;
+        bool hasTrack = true; ///< False when others held all tracks, so that it could not sound yet.
+        bool isDown = true;
+    };
+    using Keys = std::vector<Key>;
+
+    /// What waiting keys have turned out to be, in the order in which they came.
+    struct Answer {
+        Keys sameChord; ///< They belong to the keys that were held when they came.
+        Keys next;      ///< They are the next note or chord. The keys before them do not belong to it.
+    };
+
+    /// A key comes. Returns whether it has to wait. If not, it belongs to the keys that are held, or is the first.
+    bool press(const Key&, Time, bool areOthersHeld);
+    /// One of these keys goes up, or one that they wait for.
+    Answer letGo(Press, Time);
+    /// A key comes that cannot belong to the held keys. Those that it comes together with go along with it.
+    Answer takeAllBefore(Time nextKey);
+    /// Takes out those that have waited long enough. They belong to the keys that were held when they came.
+    Keys takeSettled(Time now);
+    Keys takeAll();
+    /// Asks for a track for each key that has none.
+    void giveTracks(const std::function<bool(const Key&)>& give);
+
+    bool contains(Press) const;
+    /// The first one that waits with this pitch, or Press::none.
+    Press keyWith(Pitch) const;
+    bool isEmpty() const { return waiting.empty(); }
+    /// Those that have a track, each pitch once.
+    std::vector<Pitch> pitches() const;
+    /// Whether a key of each of these pitches is still down.
+    bool isWholeHeld() const;
+
+private:
+    struct WaitingKey {
+        Key key;
+        Time cameAt;
+        bool isFirstOfGroup; // The others of the group came together with it.
+    };
+    using Place = std::vector<WaitingKey>::iterator;
+
+    bool isTogetherWithLast(Time) const;
+    Place endOfGroup(Place inGroup);
+    Keys takeUntil(Place end);
+
+    std::vector<WaitingKey> waiting; // From the oldest on.
+    std::optional<Time> lastPress;
+};
+
+} // namespace iconsequence
