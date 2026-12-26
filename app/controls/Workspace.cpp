@@ -589,25 +589,31 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!isPlaced || !holdsNoteOrStop(fitting))
         return;
     select(landed);
-    placedCopies.push_back({before, selectedNow()});
-    if (placedCopies.size() > EditorOptions{}.mostUndoSteps)
-        placedCopies.pop_front();
+    if (editor.snapshot() != before.song) {
+        if (const auto step = editor.undoStepNumber()) {
+            placedCopies.push_back({*step, before, selectedNow()});
+            std::erase_if(placedCopies, [this](const PlacedCopy& copy) { return !editor.holdsStep(copy.step); });
+        }
+    }
     if (isSingle)
         soundSlotForABeat(topLeft);
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
-/// The songs are compared by what is in them, because a wheel that is turned and turned back leaves an equal one.
-void Workspace::crossPlacedCopy(const Song& left, bool isUndo)
+/// Only the step that was undone or redone is looked for. The songs are compared by what is in them, because a
+/// wheel that is turned and turned back leaves an equal one.
+void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
 {
-    for (const auto& [before, after] : placedCopies) {
-        const auto& from = isUndo ? after : before;
-        const auto& to = isUndo ? before : after;
+    for (const auto& copied : placedCopies) {
+        if (copied.step != step)
+            continue;
+        const auto& from = isUndo ? copied.after : copied.before;
+        const auto& to = isUndo ? copied.before : copied.after;
         if (cursorPosition != from.cursor || selectedSlots != from.slots)
             continue;
         if (left == *from.song && editor.song() == *to.song) {
             placeCursor(to.cursor, to.slots);
-            return showVelocityOfNoteAtCursor();
+            return;
         }
     }
 }
@@ -636,15 +642,19 @@ void Workspace::setInstrumentOfNotes()
 void Workspace::undo()
 {
     const auto left = editor.snapshot();
-    goThroughHistory([this] { return editor.undo(); });
-    crossPlacedCopy(*left, true);
+    if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
+        crossPlacedCopy(*left, step->number, true);
+        showVelocityOfNoteAtCursor();
+    }
 }
 
 void Workspace::redo()
 {
     const auto left = editor.snapshot();
-    goThroughHistory([this] { return editor.redo(); });
-    crossPlacedCopy(*left, false);
+    if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
+        crossPlacedCopy(*left, step->number, false);
+        showVelocityOfNoteAtCursor();
+    }
 }
 
 void Workspace::togglePlay()
@@ -925,7 +935,7 @@ void Workspace::showVelocityOfNoteAtCursor()
 }
 
 /// Undoes or redoes something, and shows it.
-void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
+std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
     groupEditsOf(nullptr);
     followSong(); // The last edit may be so new that nothing has told of it yet.
@@ -936,7 +946,7 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     const auto change = step();
     followSong(groupInHistory());
     if (!change)
-        return;
+        return std::nullopt;
     if (watched)
         followedInHistory = columnBefore.identity;
     else if (followedInHistory && (!playing || followedInHistory->tag() != followed))
@@ -991,7 +1001,7 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
-    showVelocityOfNoteAtCursor();
+    return change;
 }
 
 void Workspace::movePlayheadTo(int step)

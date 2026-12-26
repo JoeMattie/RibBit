@@ -11,6 +11,7 @@
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -255,8 +256,9 @@ private:
         Pitch pitch;
     };
 
-    /// What was selected in which song, right before copySelectionTo() and right after it.
+    /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
     struct PlacedCopy {
+        std::size_t step;
         struct Side {
             std::shared_ptr<const Song> song;
             SlotPosition cursor;
@@ -291,7 +293,7 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
-    void crossPlacedCopy(const Song& left, bool isUndo);
+    void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -299,7 +301,7 @@ private:
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
     std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
-    void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
+    std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
