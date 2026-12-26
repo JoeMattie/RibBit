@@ -73,8 +73,9 @@ juce::String noteName(Pitch pitch)
 
 BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 {
-    const auto border = look::instrumentColour(instrument.value());
-    return {.fill = look::noteFill(pitch, border), .border = border, .text = look::colour::textOnNote};
+    return {.fill = look::noteFill(pitch),
+            .border = look::instrumentColour(instrument.value()),
+            .text = look::colour::textOnNote};
 }
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours, const Pixels& pixels)
