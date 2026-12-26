@@ -50,6 +50,18 @@ struct SoundPageBehind : test::PageBehind {
         REQUIRE(focused() == &part);
     }
 
+    void minimise()
+    {
+        goBehind();
+        window.isMinimised = true;
+    }
+    void restore()
+    {
+        window.isMinimised = false;
+        comeInFront();
+        hearOfFocus();
+    }
+
     // A click on it leaves the keyboard where it is, and the drawer takes it. Closing gives it back.
     void openOptions()
     {
@@ -86,7 +98,7 @@ struct NameBeforeReading : SoundPageBehind {
         REQUIRE(app.ownPresets.save({{.name = "Lead", .isDrum = false, .controls = {}}}).ok());
         app.ownPresets.changes.sendChangeMessage(); // As the app does then.
         settle();
-        REQUIRE(button(replace).isShowing());
+        REQUIRE(button(replace).isVisible());
     }
     bool hasReplacedLead() const
     {
@@ -267,6 +279,54 @@ TEST_CASE("Return never replaces a sound that was only read once Save had the ke
 
         rig.returnGoesUp();
         rig.tabTo(rig.button(replace));
+        rig.waitUntilAnswersCount();
+        rig.returnGoesDown();
+        CHECK(rig.hasReplacedLead());
+    }
+}
+
+TEST_CASE("Return never answers Really delete? that came up while the window was minimised")
+{
+    for (const bool isByMouse : {true, false}) {
+        CAPTURE(isByMouse);
+        SoundPageBehind rig{true};
+        if (isByMouse)
+            rig.mouseGoesDown("Delete");
+        else
+            rig.tabTo(rig.button("Delete"));
+        rig.minimise();
+        if (isByMouse)
+            rig.mouseGoesUp("Delete");
+        else
+            rig.pressByScreenReader("Delete");
+        rig.restore();
+        REQUIRE(rig.button(reallyDelete).isShowing());
+        rig.waitUntilAnswersCount();
+        CHECK(rig.focused() == &rig.button("Show controls"));
+        rig.returnGoesDown();
+        CHECK_FALSE(rig.hasDeleted());
+    }
+}
+
+TEST_CASE("Return never replaces a sound that was only read while the window was minimised")
+{
+    for (const bool wasOnSave : {true, false}) {
+        CAPTURE(wasOnSave);
+        NameBeforeReading rig;
+        if (!wasOnSave)
+            rig.nameField().grabKeyboardFocus();
+        rig.minimise();
+        rig.readingEnds();
+        rig.restore();
+        rig.waitUntilAnswersCount();
+        CHECK(rig.focused() == &rig.nameField());
+        rig.returnGoesDown();
+        CHECK_FALSE(rig.hasReplacedLead());
+        if (rig.hasReplacedLead())
+            continue;
+
+        rig.returnGoesUp();
+        rig.tabTo(rig.button(replace)); // Somebody goes there, and that counts.
         rig.waitUntilAnswersCount();
         rig.returnGoesDown();
         CHECK(rig.hasReplacedLead());
