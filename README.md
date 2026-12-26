@@ -56,6 +56,8 @@ The zip for Mac is not for testers yet. By default, macOS does not simply open a
 
 If the sound crackles, open **Options** and choose **Sound settings**, then choose a larger buffer. **Sound settings** shows the device, the buffer, the delay and how often the sound dropped out.
 
+Please report bugs and other problems on the [issues page](../../issues), with the version and commit from **About**.
+
 ## Build it
 
 You need CMake 3.25 or later, a C++20 compiler and Python 3.

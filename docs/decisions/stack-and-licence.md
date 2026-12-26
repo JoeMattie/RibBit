@@ -110,7 +110,7 @@ An app aimed at children must also meet children's privacy law (1.16).
 
 ### Question to send to JUCE
 
-Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing-faq) for licence questions, though JUCE says it [can't confirm compliance or give legal advice](https://github.com/juce-framework/JUCE/blob/master/LICENSE.md).
+JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing-faq) for licence questions, though JUCE says it [can't confirm compliance or give legal advice](https://github.com/juce-framework/JUCE/blob/master/LICENSE.md).
 
 > I am an individual using JUCE 9 under the Starter licence for a free app. My own source code is public under Apache-2.0. The repository links to JUCE but does not contain it. I publish the finished app under Starter terms, including on the App Store.
 >
