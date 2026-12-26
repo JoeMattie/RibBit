@@ -4,7 +4,7 @@ This page lists what works in RibBit now, in detail, and is kept up to date. For
 
 ## What works now
 
-The [RibBit 0.1.0-test.36](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.36) release has:
+The [RibBit 0.1.0-test.37](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.37) release has:
 
 - Patterns of 4 tracks and 32 steps, with four patterns playing together in four rows of the song: 16 tracks in all.
 - **The song** is a grid with four rows of patterns. Any pattern can go into any row, and slots can be empty. Click a pattern to choose it, or the number above a column to choose the whole column. Drag a pattern to move it or to swap it with another one, and drag the number to move a column. ▲ and ▼ put another pattern into the chosen slot. If you write a note into an empty row, a pattern appears there. On touchscreens, hold a pattern or a number for 0.3 seconds before dragging. Tap a pattern or the number of a column while the song plays and playback goes there when the step ends. While the song plays, a click on an empty slot chooses it and shows its column, and the screen and the green frame stay there, with the music going on; **NEW** fills it. The screen follows the music again once the slot has something, or after a click on a pattern or a column number (except the two clicks that choose a group after **GROUP**), **To start**, Stop and then Play, **Paste clone** or **Paste repeat**, or a click in the note grid with **Tap jumps** on, or when Undo or Redo shows another column. With **Loop** on, the group repeats, or the column on screen, so when no group is chosen a click on an empty slot in another column moves the music there when the playing column ends.
