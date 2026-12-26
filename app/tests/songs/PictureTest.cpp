@@ -81,6 +81,17 @@ TEST_CASE("pictures to check by eye")
         keepToLookAt(rig.area, "column-while-playing");
         keepWholePage(rig, "page-while-playing");
     }
+    SUBCASE("a song that repeats two patterns, with one of them selected")
+    {
+        SongRig rig({{0, 2}, {1, 2}, {0, 2}, {1, 2}, {0, 2}, {1, 2}});
+        rig.tap(OrderSlot{2, 0});
+        keepWholePage(rig, "page-repeats");
+        rig.tap(2);
+        keepWholePage(rig, "page-repeats-column");
+        rig.tap(OrderSlot{2, 0});
+        play(rig, 20);
+        keepWholePage(rig, "page-repeats-while-playing");
+    }
     SUBCASE("an empty slot that is selected")
     {
         SongRig rig(shortSong);

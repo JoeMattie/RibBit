@@ -17,6 +17,16 @@ inline char32_t letterOnUsKeyboard(char place)
     return static_cast<char32_t>(juce::CharacterFunctions::toLowerCase(static_cast<juce::juce_wchar>(place)));
 }
 
+inline bool isSame(const juce::Image& one, const juce::Image& other, juce::Rectangle<float> part)
+{
+    const auto pixels = part.getSmallestIntegerContainer().getIntersection(one.getBounds());
+    for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
+        for (int x = pixels.getX(); x < pixels.getRight(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return true;
+}
+
 /// The area with the keys, without the rest of the page.
 struct KeyboardRig : Rig {
     explicit KeyboardRig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>(),
@@ -46,6 +56,12 @@ struct KeyboardRig : Rig {
         for (int waited = 0; waited < longestWait && !isSo(); ++waited)
             waitForTimers();
         return isSo();
+    }
+
+    juce::Image pictureOfKeys()
+    {
+        auto& keys = find<Piano>(area, app.toggles.isOn(Toggle::twoRowKeyboard) ? "Two rows of keys" : "Piano keys");
+        return keys.createComponentSnapshot(keys.getLocalBounds());
     }
 
     Piano& piano() { return find<Piano>(area, "Piano keys"); }

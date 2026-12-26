@@ -1293,7 +1293,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Writing a note into an empty row | Makes a pattern there. Undo takes both away. [While the column plays](#playing), both count at once. |
 | New number for NEW and CLONE | The lowest number that is empty **and** not used anywhere in the song. A pattern with notes in it is never overwritten. iSequence does not reuse numbers. Ours does, because it has a limit. |
 | No free number left | NEW and CLONE are greyed out. REPEAT still works. |
-| Repeated patterns | The song marks the other slots with the same number. This warns you that an edit changes them all. |
+| Repeated patterns | The song does not mark the other slots with the same number (**Decided**, 2026-12-25). The tooltip of a pattern says in how many places it plays, and that an edit changes them all. |
 | DELETE | Takes the pattern out of the slot, not out of the song. No confirmation, because undo brings it back. The last pattern of a song cannot be deleted. |
 | A pattern no longer in any slot | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. |
 | Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. A tap on a pattern or on the number of a column outside the group ends the selection. A tap on an empty slot outside does not, because the music goes on. A tap inside keeps it. Once a group is selected, DELETE takes out the group, wherever the green frame is. After a tap on an empty slot outside, or when what NEW, CLONE, REPEAT or Paste adds lies outside, it takes out what the green frame shows, until a tap inside the group. DELETE itself, ▲ and ▼, moving, Undo, Redo, playing and To start do not change which of the two it is. Undo and Redo give the group the columns that it had, also one that DELETE or a drag took out of it. When DELETE or Undo has taken out the whole group, its columns come back with Undo or Redo, but nothing selects them again. |
@@ -1310,7 +1310,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It shows [the colours of its notes](#the-colours-of-a-pattern), and its number is white. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
 | Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
-| The same pattern elsewhere | A thin green edge. |
+| The same pattern elsewhere | Looks like any other. Only what is selected has a green frame, also while the song plays (**Decided**, 2026-12-25). |
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
 | A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
