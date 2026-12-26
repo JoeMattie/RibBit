@@ -1072,8 +1072,7 @@ TEST_CASE("ordinary drags, taps and typed numbers still work")
     SUBCASE("a tap types")
     {
         Pointer{*tile}.tap();
-        test::wait(400);
-        CHECK(tile->isTyping());
+        CHECK(test::fieldOpens(*tile));
     }
     SUBCASE("a typed number changes the value")
     {

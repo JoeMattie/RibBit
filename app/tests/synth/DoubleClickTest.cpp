@@ -7,17 +7,33 @@ using test::SynthRig;
 using test::undoStepsIn;
 
 namespace {
-// JUCE counts a new timer from the last round of its timer thread. Without another timer that can be 100 ms ago, and
-// the new one runs out that much too soon.
-struct ShortTimerRounds final : private juce::Timer {
-    ShortTimerRounds() { startTimer(5); }
-    void timerCallback() override {}
+// Whether a field is open so many milliseconds from now, by the clock of JUCE's timers. They can all be late on a busy
+// computer, or a little early, but they always end in their order.
+class FieldAfter final : private juce::Timer {
+public:
+    FieldAfter(const ControlTile& tile, int milliseconds) : watched(tile) { startTimer(milliseconds); }
+
+    bool isOpen()
+    {
+        while (isTimerRunning())
+            test::wait(5);
+        return wasOpen;
+    }
+
+private:
+    void timerCallback() override
+    {
+        stopTimer();
+        wasOpen = watched.isTyping();
+    }
+
+    const ControlTile& watched;
+    bool wasOpen = false;
 };
 } // namespace
 
 TEST_CASE("a tap types, but the first half of a double tap does not")
 {
-    const ShortTimerRounds exactTimers;
     SynthRig rig;
     rig.instrument.load(test::smallPresets()[1].sound); // Tune is -12.
     rig.openPage();
@@ -26,21 +42,14 @@ TEST_CASE("a tap types, but the first half of a double tap does not")
 
     Pointer{*tile}.doubleTap();
     CHECK(rig.valueOf("tune") == -12);
-    test::wait(400);
-    CHECK_FALSE(tile->isTyping());
+    CHECK_FALSE(FieldAfter{*tile, 400}.isOpen());
 
-    const auto tapped = juce::Time::getMillisecondCounter();
-    const auto sinceTap = [&] { return static_cast<int>(juce::Time::getMillisecondCounter() - tapped); };
+    FieldAfter early{*tile, 250}; // Until 280 ms a second tap can still come.
     Pointer{*tile}.tap();
+    FieldAfter late{*tile, 400};
     CHECK_FALSE(tile->isTyping());
-    int openedAfter = 0;
-    while (sinceTap() < 400) {
-        test::wait(5);
-        if (openedAfter == 0 && tile->isTyping())
-            openedAfter = sinceTap();
-    }
-    CHECK(openedAfter >= 250); // Until 280 ms a second tap can still come.
-    CHECK(tile->isTyping());
+    CHECK_FALSE(early.isOpen());
+    CHECK(late.isOpen());
 }
 
 namespace {
