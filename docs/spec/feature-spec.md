@@ -531,6 +531,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | Names | Each key has the name of its note. The octave stands only in the overview above the keys. |
 | Gold circle | It is on every C in both rows, above the name, and never moves. |
 | Colours | The notes of the chosen scale are light, and all others dark, in both rows. The dark keys are the same black in both (`#12161d`), with a thin grey edge, so that neighbours stay apart (**Decided** on 2026-12-25). See [Root and scale](#root-and-scale). |
+| The overview above the keys | **It is a small copy of the two rows,** from C-0 to C-7: a bottom key for each semitone, and a top key on each line between two of them, up to C-7. It shows the same light and dark keys and a gold dot on every C, and changes at once with **Root** and **Scale or chord**. The green frame is round the bottom keys in view. Outside it the keys are less bright, but the dots stay gold. (**Decided** on 2026-12-25) |
 | The computer's keys | While **Computer** is on, two rows of the computer's keyboard play the two rows. They go **by the place of the key, not by its letter**, so that the shapes of chords are the same on every keyboard, also on a German or a French one. |
 
 These details are **Proposal**:
@@ -538,7 +539,8 @@ These details are **Proposal**:
 | Topic | What ours does |
 |---|---|
 | A pressed key | It is green, as on the piano. The key with the same note in the other row does not go down with it. |
-| What is in view | The view always starts one key before a C, so that both top keys over that C are whole. So the gold circles are at the same places in every octave. The octave buttons move it by 12 semitones, and dragging the overview goes from octave to octave, too. The frame in the overview is round everything that can be played, from the first bottom key to the last top key. |
+| What is in view | The view always starts one key before a C, so that both top keys over that C are whole. So the gold circles are at the same places in every octave. The octave buttons move it by 12 semitones, and dragging the overview brings the note under the pointer into view, from octave to octave, too. In the lowest view, the frame in the overview is one key narrower, because there is no key before C-0. |
+| Sizes in the overview | All its keys are the same number of whole pixels wide, so that none looks thicker than another. What is left over stays free at both ends, in equal parts. In a small window, a top key is as wide as a bottom key there, because no pixel would be left between two of them. |
 | The ends | There are no keys below C-0 or above C-7. In the lowest view, the place before C-0 is empty and does nothing. In the highest, C-7 is in the top row. After it, the bottom keys are free up to their upper edge. |
 | Swapping | It lets go of a held key, and about the same octave stays in view. |
 | What is the same as on the piano | One key sounds at a time. The mouse, fingers, sliding from key to key and Write work alike. |
@@ -579,7 +581,7 @@ These details are **Proposal**:
 - **The gold circles stay on every C,** whatever is chosen, and have a dark edge.
 - **The piano does not change,** and has no such choices.
 
-These details are **Proposal**: with Off, the name of the root is bold too, because the root stays chosen. While the two choices are there, the overview is about two thirds as wide as with the piano, and works in the same way.
+These details are **Proposal**: with Off, the name of the root is bold too, because the root stays chosen. While the two choices are there, the overview is about two thirds as wide as with the piano, and is dragged in the same way.
 
 ### Toggles and edit buttons
 

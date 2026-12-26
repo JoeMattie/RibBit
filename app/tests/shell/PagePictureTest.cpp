@@ -80,6 +80,13 @@ TEST_CASE("pictures of the page to check by eye")
         rig.app.toggles.setRootAndScale(chosen);
         rig.keepInEverySize("two-rows-" + juce::String(name));
     }
+    for (const juce::String button : {"Octave down", "Octave up"}) {
+        while (find(*rig.page, button).isEnabled())
+            click(*rig.page, button);
+        rig.keepInEverySize("two-rows-off-" + juce::String(button == "Octave up" ? "highest" : "lowest"));
+    }
+    for (int octave = 0; octave < 4; ++octave)
+        click(*rig.page, "Octave down");
     rig.app.toggles.setRootAndScale({});
     rig.app.toggles.setComputerKeysPlayNotes(true);
     rig.keepInEverySize("two-rows-letters");

@@ -10,6 +10,7 @@ iconsequence_app_test(controls SOURCES
     MessagesTest.cpp
     MovedPlaceTest.cpp
     OptionsAreaTest.cpp
+    OverviewTest.cpp
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp

@@ -153,4 +153,20 @@ void PianoLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> a
         }
 }
 
+void PianoLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const
+{
+    const KeySpan inView = keysInView(start);
+    for (const bool blackKeys : {false, true})
+        for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {
+            const Pitch pitch(value);
+            if (piano::isBlack(pitch) != blackKeys)
+                continue;
+            const auto key = piano::keyBounds(pitch, 0, piano::whiteKeyCount, keys);
+            const bool isInFrame = pitch >= inView.lowest && pitch <= inView.highest;
+            const auto whiteColour = isInFrame ? look::colour::text : look::colour::outline;
+            g.setColour(blackKeys ? look::colour::page : whiteColour);
+            g.fillRect(blackKeys ? key : key.reduced(0.5f, 0));
+        }
+}
+
 } // namespace iconsequence

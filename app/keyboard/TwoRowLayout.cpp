@@ -1,7 +1,9 @@
 #include "TwoRowLayout.h"
+#include "../grid/RaisedKey.h"
 #include "PianoLayout.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace iconsequence {
 
@@ -36,24 +38,25 @@ juce::Rectangle<float> boundsOf(KeyRow row, int place, juce::Rectangle<float> ar
 struct KeyColours {
     juce::Colour fill;
     juce::Colour text;
+    bool hasEdge; ///< The top row lies on other keys, and dark neighbours in the bottom row would look like one key.
 };
 
-KeyColours coloursOf(Key key, bool isLight, bool isDown)
+/// Both for the keys and for the overview.
+KeyColours coloursOf(Key key, const RootAndScale& scale, bool isDown = false)
 {
-    if (isDown)
-        return {look::colour::active, look::colour::textOnActive};
-    if (!isLight)
-        return {look::colour::rowKeyDark, look::colour::textOnDark};
     const bool isTop = key.row == KeyRow::top;
-    return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright};
+    if (isDown)
+        return {look::colour::active, look::colour::textOnActive, isTop};
+    if (!scale.contains(key.pitch))
+        return {look::colour::rowKeyDark, look::colour::textOnDark, true};
+    return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright, isTop};
 }
 
 constexpr float circleSize = 12.0f;
 
-void drawCircleOfC(juce::Graphics& g, juce::Point<float> centre)
+void drawCircleOfC(juce::Graphics& g, juce::Point<float> centre, float size = circleSize, float edge = 1.0f)
 {
-    constexpr float edge = 1.0f;
-    const auto circle = juce::Rectangle<float>{circleSize, circleSize}.withCentre(centre);
+    const auto circle = juce::Rectangle<float>{size, size}.withCentre(centre);
     g.setColour(look::colour::goldOfC);
     g.fillEllipse(circle);
     g.setColour(look::colour::goldOfCEdge);
@@ -74,8 +77,7 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
                   const KeyState& state)
 {
     const bool isTop = key.row == KeyRow::top;
-    const bool isLight = scale.contains(key.pitch);
-    const auto colours = coloursOf(key, isLight, state.isDown);
+    const auto colours = coloursOf(key, scale, state.isDown);
     // Keys hang from the top edge, so only their lower corners look round.
     constexpr float cornerOfKey = 3.0f;
     auto shape = whole.reduced(0.5f, 0).withTop(-look::size::corner);
@@ -83,8 +85,7 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
         shape.removeFromBottom(3.0f);
     g.setColour(colours.fill);
     g.fillRoundedRectangle(shape, cornerOfKey);
-    // The top row lies on other keys, and dark neighbours in the bottom row would look like one key.
-    if (isTop || (!isLight && !state.isDown)) {
+    if (colours.hasEdge) {
         g.setColour(look::colour::rowKeyEdge);
         g.drawRoundedRectangle(shape, cornerOfKey, look::size::outline);
     }
@@ -106,6 +107,44 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
     g.drawText(piano::noteNameOf(key.pitch), name, juce::Justification::centred, false);
 }
 
+constexpr int smallKeys = Pitch::highest - Pitch::lowest + 1;
+
+/// The keys of the overview, in pixels from its upper left corner. They are only a few pixels wide. So they all have
+/// the same number of whole ones, or some would look thicker than others.
+struct SmallKeys {
+    SmallKeys(juce::Rectangle<float> keys, const grid::Pixels& pixels)
+        : perUnit(pixels.perUnit),
+          corner(keys.getPosition()),
+          keyWidth(juce::roundToInt(keys.getWidth() * perUnit) / smallKeys),
+          height(juce::roundToInt(keys.getHeight() * perUnit)),
+          topHeight(juce::roundToInt(static_cast<float>(height) * topKeyHeight)),
+          line(std::max(1, juce::roundToInt(static_cast<float>(keyWidth) / 12.0f)))
+    {
+    }
+
+    juce::AffineTransform toUnits() const
+    {
+        return juce::AffineTransform::scale(1.0f / perUnit).translated(corner.x, corner.y);
+    }
+
+    /// Without the line to the next key.
+    juce::Rectangle<int> bottomKey(int place) const { return {place * keyWidth, 0, keyWidth - line, height}; }
+
+    /// The one on the line after a bottom key, with its edge.
+    juce::Rectangle<int> topKey(int place) const
+    {
+        // Between narrower ones, no pixel would be left for the bottom key. So they share their edges.
+        constexpr int smallestWithGaps = 8;
+        const int onEachSide = juce::roundToInt(static_cast<float>(keyWidth) * 0.34f);
+        const int width = line + (keyWidth < smallestWithGaps ? keyWidth : 2 * onEachSide);
+        return {bottomKey(place).getRight() - (width - line) / 2, 0, width, topHeight};
+    }
+
+    float perUnit;
+    juce::Point<float> corner;
+    int keyWidth, height, topHeight, line;
+};
+
 } // namespace
 
 Pitch TwoRowLayout::nearestStart(int pitch) const
@@ -119,6 +158,12 @@ KeySpan TwoRowLayout::keysInView(Pitch start) const
 {
     const int first = start.value() - keysBeforeStart;
     return {Pitch::clamped(first), Pitch::clamped(first + topKeys - 1 + semitonesToNextRow)};
+}
+
+KeySpan TwoRowLayout::wideKeysInView(Pitch start) const
+{
+    const int first = start.value() - keysBeforeStart;
+    return {Pitch::clamped(first), Pitch::clamped(first + bottomKeys - 1)};
 }
 
 std::optional<Key> TwoRowLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
@@ -146,6 +191,74 @@ void TwoRowLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> 
             if (pitch && g.getClipBounds().toFloat().intersects(bounds))
                 drawKeyInRow(g, Key(*pitch, row), bounds, scale, stateOf(Key(*pitch, row)));
         }
+}
+
+juce::Rectangle<float> TwoRowLayout::overviewIn(juce::Rectangle<float> area, const grid::Pixels& pixels) const
+{
+    constexpr float roundingError = 0.01f;
+    const auto onScreen = area * pixels.perUnit + pixels.origin;
+    const float keyWidth = std::max(1.0f, std::floor((onScreen.getWidth() + roundingError) / smallKeys));
+    const float width = keyWidth * smallKeys;
+    const auto whole = juce::Rectangle<float>::leftTopRightBottom(std::round(onScreen.getCentreX() - width / 2),
+                                                                  std::round(onScreen.getY()), onScreen.getRight(),
+                                                                  std::floor(onScreen.getBottom() + roundingError));
+    return (whole.withWidth(width) - pixels.origin) / pixels.perUnit;
+}
+
+void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys,
+                                 const grid::Pixels& pixels) const
+{
+    const SmallKeys small{keys, pixels};
+    const juce::Graphics::ScopedSaveState state{g};
+    g.addTransform(small.toUnits());
+    g.setColour(look::colour::page);
+    g.fillRect(0, 0, small.keyWidth * smallKeys, small.height);
+
+    const KeySpan inView = wideKeysInView(start);
+    const auto draw = [&](Key key, juce::Rectangle<int> whole, juce::Rectangle<int> inside, bool isInFrame) {
+        const auto colours = coloursOf(key, scale);
+        const auto shade = [isInFrame](juce::Colour colour) {
+            return isInFrame ? colour : colour.interpolatedWith(look::colour::panel, 0.5f);
+        };
+        if (colours.hasEdge) {
+            g.setColour(shade(look::colour::rowKeyEdge));
+            g.fillRect(whole);
+        }
+        g.setColour(shade(colours.fill));
+        g.fillRect(inside);
+    };
+    for (int place = 0; place < smallKeys; ++place) {
+        const Pitch pitch = pitchOfWideKey(place);
+        const auto key = small.bottomKey(place);
+        draw(pitch, key.expanded(small.line, 0), key, pitch >= inView.lowest && pitch <= inView.highest);
+    }
+    for (int place = 0; place < smallKeys - semitonesToNextRow; ++place) {
+        const Pitch below = pitchOfWideKey(place);
+        const auto key = small.topKey(place);
+        draw(Key(pitchOfWideKey(place + semitonesToNextRow), KeyRow::top), key,
+             key.reduced(small.line, 0).withTrimmedBottom(small.line),
+             below >= inView.lowest && below < inView.highest);
+    }
+}
+
+void TwoRowLayout::paintOverFrame(juce::Graphics& g, juce::Rectangle<float> keys, const grid::Pixels& pixels) const
+{
+    const SmallKeys small{keys, pixels};
+    const juce::Graphics::ScopedSaveState state{g};
+    g.addTransform(small.toUnits());
+    // In a small window, they need this many pixels to look round and to have an edge.
+    const float edge = std::max(1.0f, 0.75f * small.perUnit);
+    const float size = std::max(5.4f, 5.7f * small.perUnit);
+    const auto middleOfRest =
+        (static_cast<float>(small.topHeight + small.height) - look::size::focusRing * small.perUnit) / 2;
+    for (int place = 0; place < smallKeys; place += semitonesPerOctave) {
+        drawCircleOfC(g, small.bottomKey(place).toFloat().getCentre().withY(middleOfRest), size, edge);
+        if (place >= semitonesToNextRow) {
+            const auto top = small.topKey(place - semitonesToNextRow).toFloat();
+            drawCircleOfC(g, {top.getCentreX(), top.getBottom() - static_cast<float>(small.line) - size / 2}, size,
+                          edge);
+        }
+    }
 }
 
 } // namespace iconsequence
