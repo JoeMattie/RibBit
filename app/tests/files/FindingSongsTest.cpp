@@ -284,8 +284,10 @@ TEST_CASE("copies of songs in another folder stay in the list, also when name an
     rig.addSong("Copies/Bus", 1);
     rig.use({pathTo(rig.folder("Copies"))});
     rig.look();
+    const juce::StringArray both{"Songs/Bus*", "Copies/Bus"};
+    CHECK(rig.shown() == both);
     rig.waitUntil([] { return false; }, 100); // Meanwhile, the disk says that these are two folders.
-    CHECK(rig.shown() == juce::StringArray{"Songs/Bus*", "Copies/Bus"});
+    CHECK(rig.shown() == both);
 }
 
 #if !JUCE_WINDOWS
