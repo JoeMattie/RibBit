@@ -54,6 +54,10 @@ KeyColours coloursOf(Key key, const RootAndScale& scale, bool isDown = false)
 
 constexpr float circleSize = 12.0f;
 
+float dotDiameter(float perUnit) { return std::max(5.4f, 5.7f * perUnit); }
+
+int edgeLineOf(int keyWidth) { return std::max(1, juce::roundToInt(static_cast<float>(keyWidth) / 12.0f)); }
+
 void drawCircleOfC(juce::Graphics& g, juce::Point<float> centre, float size = circleSize, float edge = 1.0f)
 {
     const auto circle = juce::Rectangle<float>{size, size}.withCentre(centre);
@@ -118,7 +122,7 @@ struct SmallKeys {
           keyWidth(juce::roundToInt(keys.getWidth() * perUnit) / smallKeys),
           height(juce::roundToInt(keys.getHeight() * perUnit)),
           topHeight(juce::roundToInt(static_cast<float>(height) * topKeyHeight)),
-          line(std::max(1, juce::roundToInt(static_cast<float>(keyWidth) / 12.0f)))
+          line(edgeLineOf(keyWidth))
     {
     }
 
@@ -197,12 +201,29 @@ juce::Rectangle<float> TwoRowLayout::overviewIn(juce::Rectangle<float> area, con
 {
     constexpr float roundingError = 0.01f;
     const auto onScreen = area * pixels.perUnit + pixels.origin;
-    const float keyWidth = std::max(1.0f, std::floor((onScreen.getWidth() + roundingError) / smallKeys));
-    const float width = keyWidth * smallKeys;
-    const auto whole = juce::Rectangle<float>::leftTopRightBottom(std::round(onScreen.getCentreX() - width / 2),
-                                                                  std::round(onScreen.getY()), onScreen.getRight(),
+    const float radius = dotDiameter(pixels.perUnit) / 2;
+    int keyWidth = std::max(1, static_cast<int>(std::floor((onScreen.getWidth() + roundingError) / smallKeys)));
+    float left = 0;
+    for (;;) {
+        const int line = edgeLineOf(keyWidth);
+        const float across = static_cast<float>(keyWidth * smallKeys);
+        // The circles on C-0 and C-7 stick out of their keys.
+        const float reachLeft = std::max(0.0f, radius - (static_cast<float>(keyWidth) - static_cast<float>(line)) / 2);
+        const float reachRight =
+            std::max(0.0f, radius - (static_cast<float>(keyWidth) + static_cast<float>(line)) / 2);
+        const float firstLeft = std::ceil(onScreen.getX() + reachLeft);
+        const float lastLeft = std::floor(onScreen.getRight() - reachRight - across);
+        if (keyWidth == 1 || firstLeft <= lastLeft) {
+            left = std::clamp(std::round(onScreen.getCentreX() - across / 2), firstLeft,
+                              std::max(firstLeft, lastLeft));
+            break;
+        }
+        --keyWidth;
+    }
+    const float width = static_cast<float>(keyWidth * smallKeys);
+    const auto whole = juce::Rectangle<float>::leftTopRightBottom(left, std::round(onScreen.getY()), left + width,
                                                                   std::floor(onScreen.getBottom() + roundingError));
-    return (whole.withWidth(width) - pixels.origin) / pixels.perUnit;
+    return (whole - pixels.origin) / pixels.perUnit;
 }
 
 void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys,
@@ -227,10 +248,18 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
         g.setColour(shade(colours.fill));
         g.fillRect(inside);
     };
+    const juce::Rectangle<int> row{0, 0, small.keyWidth * smallKeys, small.height};
+    const int frameFirst = inView.lowest.value() - Pitch::lowest;
+    const int frameLast = inView.highest.value() - Pitch::lowest + 1;
+    const auto frame = row.withX(frameFirst * small.keyWidth).withWidth((frameLast - frameFirst) * small.keyWidth);
     for (int place = 0; place < smallKeys; ++place) {
         const Pitch pitch = pitchOfWideKey(place);
         const auto key = small.bottomKey(place);
-        draw(pitch, key.expanded(small.line, 0), key, pitch >= inView.lowest && pitch <= inView.highest);
+        const bool isInFrame = pitch >= inView.lowest && pitch <= inView.highest;
+        auto whole = key.expanded(small.line, 0).getIntersection(row);
+        if (isInFrame)
+            whole = whole.getIntersection(frame);
+        draw(pitch, whole, key, isInFrame);
     }
     for (int place = 0; place < smallKeys - semitonesToNextRow; ++place) {
         const Pitch below = pitchOfWideKey(place);
@@ -248,7 +277,7 @@ void TwoRowLayout::paintOverFrame(juce::Graphics& g, juce::Rectangle<float> keys
     g.addTransform(small.toUnits());
     // In a small window, they need this many pixels to look round and to have an edge.
     const float edge = std::max(1.0f, 0.75f * small.perUnit);
-    const float size = std::max(5.4f, 5.7f * small.perUnit);
+    const float size = dotDiameter(small.perUnit);
     const auto middleOfRest =
         (static_cast<float>(small.topHeight + small.height) - look::size::focusRing * small.perUnit) / 2;
     for (int place = 0; place < smallKeys; place += semitonesPerOctave) {
