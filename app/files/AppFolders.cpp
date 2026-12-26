@@ -38,7 +38,8 @@ AppFolders AppFolders::in(const std::filesystem::path& folder)
             .exports = theirs.getChildFile("Exports"),
             .sounds = theirs.getChildFile("Sounds"),
             .recovery = ofTheApp.getChildFile("Recovery"),
-            .saves = ofTheApp.getChildFile("Saves")};
+            .saves = ofTheApp.getChildFile("Saves"),
+            .spareSongs = ofTheApp.getChildFile("Spare")};
 }
 
 } // namespace iconsequence

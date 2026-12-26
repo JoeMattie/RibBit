@@ -1,6 +1,8 @@
 #pragma once
 
 #include "AppFolders.h"
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNote.h"
 
 namespace iconsequence {
 
@@ -28,5 +30,9 @@ private:
     const juce::File homeInDocuments;
     const juce::File homeForNewFiles;
 };
+
+// For the parts of the storage that know nothing of the app's folders.
+HomeOfSongs homeOf(Disk&, const AppFolders&);
+UserFolders userFolders(const AppFolders&);
 
 } // namespace iconsequence

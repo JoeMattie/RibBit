@@ -34,6 +34,7 @@ public:
     // Sounds that could not be written are gone when the app closes, so this asks about them.
     void finish(std::function<void(bool mayClose)> then) override;
     bool areFinished() const override;
+    void lookForNew() override;
 
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
@@ -44,6 +45,7 @@ private:
     struct Found;
     struct Saved;
     struct LookedAgain;
+    struct KnownSound;
 
     void show(const Found&);
     template <typename Work, typename Then>

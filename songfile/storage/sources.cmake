@@ -19,6 +19,7 @@ set(sources
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    SpareCopies.cpp
     UsedFolders.cpp
     WorkQueue.cpp)
 if(WIN32)
@@ -43,5 +44,6 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
+    tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
     tests/WatchedDisk.cpp)

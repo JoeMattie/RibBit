@@ -59,10 +59,19 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
     const auto name = nameInHome(disk, home.folder, saved);
     if (!name)
         return true;
-    const Entry entry{home, giveMark(disk, home.folder)};
-    if (entry.mark.empty() || !noteSavedIn(disk, home.folder, folderOfName(*name)))
-        return false;
+    const std::string mark = giveMark(disk, home.folder);
+    return !mark.empty() && noteSavedIn(disk, home.folder, folderOfName(*name)) && addAtEnd(home, mark);
+}
 
+bool UsedFolders::isHere(const HomeOfSongs& home)
+{
+    const std::string mark = markOf(disk, home.folder);
+    return !mark.empty() && addAtEnd(home, mark);
+}
+
+bool UsedFolders::addAtEnd(const HomeOfSongs& home, const std::string& mark)
+{
+    const Entry entry{home, mark};
     std::string text;
     const auto canRead = [&] { return disk.read(file, longestList, text) == DiskResult::done; };
     // When it is there after all, another copy of the app may have made it just now.
@@ -89,7 +98,7 @@ std::vector<UsedFolder> UsedFolders::newestFirst()
         // A folder that was moved has the same mark in its new place, and one that was copied has it in both.
         const bool wasMoved = !marks.insert(entry.mark).second && !isThere;
         if (seen.emplace(entry.home.folder, entry.mark).second && !wasMoved)
-            folders.push_back({std::move(entry.home), isThere});
+            folders.push_back({std::move(entry.home), std::move(entry.mark), isThere});
     }
     return folders;
 }

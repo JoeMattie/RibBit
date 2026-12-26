@@ -23,6 +23,7 @@ struct AppFolders {
     juce::File homeInDocuments = {}; // Where all copies of the app were before they had folders of their own.
     bool homeTakesFiles = true;      // Else its songs are shown, but new files go into the one in Documents.
     juce::File usedHomes = {};       // The file for UsedFolders.
+    juce::File spareSongs = {};      // For SpareCopies.
 
     static AppFolders ofThisUser();
     static AppFolders forApp(Disk& disk, const PlaceOfApp& place);

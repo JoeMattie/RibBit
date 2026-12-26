@@ -11,6 +11,12 @@
 
 namespace iconsequence {
 
+/// What the app does with songs and sounds that have been here before and are not here now.
+enum class Known {
+    staysAway, ///< Somebody has deleted or changed them.
+    comesBack  ///< They were lost, all of them together.
+};
+
 struct NotBrought {
     /// Where it still is. This can also be a folder that cannot be read. If an earlier start has begun on another
     /// account or computer, it begins with {Documents} or {User}, and that is all this account can say.
@@ -82,11 +88,11 @@ public:
     BringOver(Disk& disk, HomeOfSongs to, UserFolders user, GoOn goOn = {});
 
     /// Reads all songs and sounds in both folders and changes nothing.
-    SongsElsewhere lookAt(const HomeOfSongs& from, bool isOnRemovableDrive);
+    SongsElsewhere lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known = Known::staysAway);
 
     /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. Then
     /// look again. When that folder has another path now, give the new one, and the app knows it by its mark.
-    BroughtOver bring(const HomeOfSongs& from);
+    BroughtOver bring(const HomeOfSongs& from, Known known = Known::staysAway);
 
     /// Only notes what is missing and what must not come again, so that the app still knows it when that folder is
     /// gone. If one of the songs can be read by now, the next start asks.
@@ -98,7 +104,7 @@ public:
     LeftThere leaveThere(const HomeOfSongs& from);
 
 private:
-    BroughtOver work(const HomeOfSongs& from, bool isAgreed);
+    BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known);
 
     Disk& disk;
     const HomeOfSongs to;
