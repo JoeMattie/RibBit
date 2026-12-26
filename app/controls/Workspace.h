@@ -312,7 +312,7 @@ private:
     bool edit(const Command&);
     void groupEditsOf(HeldSlider);
     bool isWritingKeys() const { return writing && !dragging; }
-    bool pressToWrite(const WaitingKeys::Key&, Press slidFrom);
+    Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
     void sound(const WaitingKeys::Key&, int track);

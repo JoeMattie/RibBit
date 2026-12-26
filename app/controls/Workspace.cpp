@@ -451,10 +451,10 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
     const auto when = keyClock();
     if (slidFrom != Press::none) {
         const bool waitsWithoutTrack = waitingKeys.waitsWithoutTrack(slidFrom);
-        waitingKeys.pressTime(when);
+        holdTogether(); // Or it would not be clear yet which note the finger leaves.
         if (waitsWithoutTrack)
             return Press::none; // A key that was one too many stays silent until its finger goes up.
-        holdTogether(); // Or it would not be clear yet which note the finger leaves.
+        waitingKeys.pressTime(when);
     }
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
     if (slidFrom == Press::none) {
@@ -476,8 +476,9 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
             return key.press;
         }
     }
-    const bool isTaken = isWritingKeys() ? pressToWrite(key, slidFrom) : pressToHear(key, slidFrom);
-    return isTaken ? key.press : Press::none;
+    if (isWritingKeys())
+        return pressToWrite(key, slidFrom);
+    return pressToHear(key, slidFrom) ? key.press : Press::none;
 }
 
 /// Returns false when the key is one too many.
@@ -491,8 +492,8 @@ bool Workspace::pressToHear(const WaitingKeys::Key& key, Press slidFrom)
     return track.has_value();
 }
 
-/// Returns false when the key is one too many.
-bool Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
+/// Returns the press that the key keeps, or Press::none when it is one too many or cannot be written.
+Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
 {
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
@@ -509,17 +510,17 @@ bool Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (!track && (key.isDown || !next.add(key.note))) {
         if (beginsChord)
             endChord();
-        return false;
+        return Press::none;
     }
     if (!edit(next.command())) {
         if (chord->isEmpty())
             endChord();
-        return true;
+        return slidFrom;
     }
     chord = std::move(next);
     if (track && !heldKeys.trackOf(key.press))
         sound(key, *track);
-    return true;
+    return key.press;
 }
 
 void Workspace::sound(const WaitingKeys::Key& key, int track)
@@ -570,8 +571,12 @@ void Workspace::settle(const WaitingKeys::Answer& answer)
 
 void Workspace::join(const WaitingKeys::Key& key)
 {
-    const bool isTaken = isWritingKeys() ? pressToWrite(key, Press::none) : pressToHear(key, Press::none);
-    if (!isTaken)
+    if (isWritingKeys()) {
+        if (pressToWrite(key, Press::none) == Press::none)
+            refuse(key);
+        return;
+    }
+    if (!pressToHear(key, Press::none))
         refuse(key);
 }
 

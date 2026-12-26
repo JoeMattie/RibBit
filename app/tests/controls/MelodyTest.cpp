@@ -872,6 +872,50 @@ TEST_CASE("a finger whose key was one too many stays silent when it slides onto 
     CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
 }
 
+TEST_CASE("a refused excess finger does not join the next chord when it slides in the same group")
+{
+    MelodyRig rig;
+    rig.goTo(1000);
+    rig.holdFingers(3);
+    rig.goTo(1500);
+    rig.touch(4, 59);
+    rig.goTo(1510);
+    rig.touch(5, 62);
+    rig.goTo(1520);
+    rig.touch(5, 48); // Refused: the fifth finger slides onto the first key.
+    rig.goTo(1540);
+    rig.lift(1);
+    rig.goTo(1600);
+    rig.lift(2);
+    rig.lift(3);
+    rig.lift(4);
+    rig.lift(5);
+    for (int step = 1; step <= 4; ++step)
+        CHECK_FALSE(rig.slotsOn(step).contains("D-2"));
+}
+
+TEST_CASE("a refused excess finger in a later group stays out of the next chord")
+{
+    MelodyRig rig;
+    rig.goTo(1000);
+    rig.holdFingers(3);
+    rig.goTo(1400);
+    rig.touch(4, 59);
+    rig.goTo(1460);
+    rig.touch(5, 62);
+    rig.goTo(1470);
+    rig.touch(5, 48); // Refused: the fifth finger slides onto the first key.
+    rig.goTo(1480);
+    rig.lift(1);
+    rig.goTo(1600);
+    rig.lift(2);
+    rig.lift(3);
+    rig.lift(4);
+    rig.lift(5);
+    for (int step = 1; step <= 4; ++step)
+        CHECK_FALSE(rig.slotsOn(step).contains("D-2"));
+}
+
 TEST_CASE("a waiting key that is up is not found by its pitch")
 {
     WaitingKeys keys;
