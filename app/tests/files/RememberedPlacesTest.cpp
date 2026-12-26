@@ -193,6 +193,39 @@ TEST_CASE("remembered places: when the folder beside the app takes no files, new
     CHECK(used[0].home.isOnlyOurs);
 }
 
+TEST_CASE("remembered places: two open copies in a folder that takes no files keep each other's folders in Documents")
+{
+    Homes homes;
+    const SettingsFile file;
+    homes.make(homes.newer.getChildFile("Songs"));
+    auto folders = homes.in(homes.newer);
+    folders.homeTakesFiles = false;
+    const auto choose = [](DeskRig& rig, const juce::File& place) {
+        rig.settle();
+        rig.windows->choose(place);
+        rig.settle();
+    };
+    const auto songs = homes.make(homes.documents.getChildFile("Songs/Band"));
+    const auto exports = homes.make(homes.documents.getChildFile("Exports/Band"));
+    {
+        DeskRig one{file.open(), folders};
+        DeskRig other{file.open(), folders};
+        one.desk.saveAs();
+        choose(one, songs.getChildFile("Bus.rib"));
+        other.desk.exportProjectFile();
+        choose(other, exports.getChildFile("Tram.rib"));
+    }
+    DeskRig next{file.open(), folders};
+    next.desk.saveAs();
+    next.settle();
+    CHECK(next.windows->startedAt.getParentDirectory() == songs);
+    next.windows->cancel();
+    next.desk.exportProjectFile();
+    next.settle();
+    CHECK(next.windows->startedAt.getParentDirectory() == exports);
+    next.windows->cancel();
+}
+
 #if !JUCE_WINDOWS // Only an administrator can make links there.
 TEST_CASE("remembered places: the folder in Documents stays the same one when a link leads to the app")
 {
@@ -326,6 +359,40 @@ TEST_CASE("remembered places: the app closes only after it has noted where the l
     });
     rig.settle();
     rig.answer("Save");
+    rig.settle();
+    CHECK(isClosed);
+    CHECK(notedThen == 1);
+}
+
+TEST_CASE("remembered places: the app says where the 8 tracks are, and notes where the song was saved before it closes")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    rig.saveOpenSongAs("Bus");
+    rig.edit();
+    rig.keeper->holdsSavesBack = true;
+    auto isClosed = false;
+    std::size_t notedThen = 0;
+    rig.desk.close([&] {
+        isClosed = true;
+        notedThen = homes.used().size();
+    });
+    rig.settle();
+    rig.answer("Save");
+    rig.settle();
+    SaveEnd end;
+    end.saved = true;
+    end.file = pathTo(rig.song("Bus"));
+    end.oldSong = pathTo(rig.song("Bus (8 tracks)"));
+    rig.keeper->endSave(end);
+    rig.settle();
+    CHECK(rig.askedText().contains("Bus (8 tracks).rib"));
+    CHECK_FALSE(isClosed);
+    CHECK(homes.used().empty());
+    REQUIRE(inPlaceOfTheList.deleteFile()); // While the person reads that.
+    rig.answer("OK");
     rig.settle();
     CHECK(isClosed);
     CHECK(notedThen == 1);
