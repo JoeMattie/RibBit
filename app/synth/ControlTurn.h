@@ -28,12 +28,14 @@ private:
     struct Running {
         double position;  // Not rounded to a step, so that slow movements add up.
         double lastValue; // What the control was set to. Another value means that somebody else changed it.
-        // A stop control that started between two stops, while its typed value still stands.
+        // A stop control: where it started, its exact setting then, and where the turn has gone.
+        double startValue = 0;
+        std::optional<ControlValue> startStored = {};
+        std::optional<OpenInstrument::SoundAt> startedOn = {};
         bool betweenStops = false;
         int lowerStop = 0;
         int upperStop = 0;
-        int moveDirection = 0; // 1 up, -1 down.
-        double traveled = 0;   // In stops, from the stop behind the typed value, in moveDirection.
+        double stopsFromStart = 0; // Sum of the distances of this turn, in stops, right or up plus.
     };
 
     void start();

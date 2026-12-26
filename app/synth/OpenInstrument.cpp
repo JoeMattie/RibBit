@@ -1,5 +1,7 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
+#include "core/edit/Command.h"
+#include "core/edit/Refused.h"
 #include "ToText.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -145,6 +147,32 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
     rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
     workspace.change(setInstrumentControl(number(), std::string{info.id}, toStore(info, newValue)),
                      turns > 0 ? &turnedControls : nullptr);
+}
+
+void OpenInstrument::putBack(const ControlInfo& info, const std::optional<ControlValue>& stored)
+{
+    if (isEmptySlot() || info.scale != ControlScale::stops)
+        return;
+    const auto& controls = sound()->controls;
+    const auto found = controls.find(std::string{info.id});
+    const std::optional<ControlValue> now =
+        found == controls.end() ? std::nullopt : std::optional<ControlValue>{found->second};
+    if (now == stored)
+        return;
+    const auto id = std::string{info.id};
+    const auto instrumentNumber = number();
+    const Command command{
+        "Instrument setting", std::nullopt, [instrumentNumber, id, stored](Song& song) -> Status {
+            if (!song.findInstrument(instrumentNumber))
+                return refused("There is no such instrument.");
+            auto& settings = song.instruments.at(instrumentNumber.value() - 1).controls;
+            if (stored)
+                settings[id] = *stored;
+            else
+                settings.erase(id);
+            return Done{};
+        }};
+    workspace.change(command, turns > 0 ? &turnedControls : nullptr);
 }
 
 void OpenInstrument::beginTurn()

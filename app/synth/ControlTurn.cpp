@@ -50,24 +50,20 @@ void ControlTurn::moveBy(double distance)
     if (running->betweenStops) {
         const auto stopCount = static_cast<double>(info.stops.size() - 1);
         const double moved = distance * stopCount;
-        if (moved != 0) {
-            const int direction = moved > 0 ? 1 : -1;
-            if (direction != running->moveDirection) {
-                running->moveDirection = direction;
-                running->traveled = 0;
-            }
-            running->traveled += moved * direction;
-            // A wheel notch comes in a little under one stop, because JUCE gives its delta as float.
-            constexpr double oneStop = 1 - 1e-6;
-            if (running->traveled >= oneStop) {
-                const double behind = direction > 0 ? running->lowerStop : running->upperStop;
-                const double index = behind + direction * running->traveled;
-                running->position = std::clamp(index / stopCount, 0.0, 1.0);
-                running->betweenStops = false;
-                instrument.set(info, valueAt(info, running->position));
-                running->lastValue = instrument.value(info);
-            }
+        running->stopsFromStart = std::clamp(running->stopsFromStart + moved,
+            -static_cast<double>(running->upperStop), stopCount - static_cast<double>(running->lowerStop));
+        // A wheel notch comes in a little under one stop, because JUCE gives its delta as float.
+        constexpr double oneStop = 1 - 1e-6;
+        double value = running->startValue;
+        if (running->stopsFromStart >= oneStop) {
+            const auto stop = running->lowerStop + static_cast<int>(std::round(running->stopsFromStart));
+            value = info.stops[static_cast<std::size_t>(stop)];
+        } else if (running->stopsFromStart <= -oneStop) {
+            const auto stop = running->upperStop + static_cast<int>(std::round(running->stopsFromStart));
+            value = info.stops[static_cast<std::size_t>(stop)];
         }
+        instrument.set(info, value);
+        running->lastValue = instrument.value(info);
         return;
     }
 
@@ -82,6 +78,11 @@ void ControlTurn::start()
     const auto value = instrument.value(info);
     Running next{positionOf(info, value), value};
     if (info.scale == ControlScale::stops) {
+        next.startValue = value;
+        next.startedOn = instrument.soundHere();
+        if (const auto* sound = instrument.sound())
+            if (const auto stored = sound->controls.find(std::string{info.id}); stored != sound->controls.end())
+                next.startStored = stored->second;
         const auto above = std::ranges::lower_bound(info.stops, value);
         if (above == info.stops.end() || *above != value) {
             next.betweenStops = true;
@@ -96,8 +97,12 @@ void ControlTurn::end()
 {
     stopTimer();
     heldKey.reset();
-    if (running)
+    if (running) {
+        if (info.scale == ControlScale::stops && instrument.isStillOn(running->startedOn)
+            && instrument.value(info) == running->startValue)
+            instrument.putBack(info, running->startStored);
         instrument.endTurn();
+    }
     running.reset();
 }
 

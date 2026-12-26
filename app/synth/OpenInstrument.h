@@ -47,6 +47,8 @@ public:
     bool isReadable(const ControlInfo&) const;
     double presetValue(const ControlInfo&) const;
     void set(const ControlInfo&, double value);
+    // Puts a stop setting back exactly as it was stored before a turn, including absent.
+    void putBack(const ControlInfo&, const std::optional<ControlValue>& stored);
     // Everything set in between is undone in one go. Two fingers may turn two controls at the same time.
     void beginTurn();
     void endTurn();
