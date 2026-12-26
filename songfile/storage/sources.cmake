@@ -6,6 +6,8 @@ set(sources
     FolderNames.cpp
     FolderNote.cpp
     FolderWork.cpp
+    GivenUp.cpp
+    HomeFiles.cpp
     KeyedHash.cpp
     LeftCopies.cpp
     NoteLines.cpp
@@ -34,6 +36,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/FolderNamesTest.cpp
+    tests/GivenUpTest.cpp
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp

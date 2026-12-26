@@ -63,7 +63,11 @@ void QuestionBox::pick(int answer, DeliberatePress& press)
         return give(answer);
     button.setButtonText(askAgain);
     press.warningAppears();
-    answers[question.escape]->grabKeyboardFocus(); // So that Return deletes nothing when it is held or comes again.
+    // So that Return deletes nothing when it is held or comes again. Both, because the first does nothing while another
+    // window is in front, and the second does nothing when the focus is elsewhere.
+    auto& safe = *answers[question.escape];
+    safe.grabKeyboardFocus();
+    press.moveOldFocusTo(safe);
 }
 
 void QuestionBox::give(int answer)

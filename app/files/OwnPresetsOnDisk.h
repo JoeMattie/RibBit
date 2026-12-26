@@ -61,6 +61,7 @@ private:
     void showLateRename(const SaveEnd&);
     void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);
+    juce::StringArray toldSoFar(const Found&) const;
     void tellAboutUnreadable(const Found&);
     void timerCallback() override;
 

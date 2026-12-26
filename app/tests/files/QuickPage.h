@@ -4,6 +4,7 @@
 #include "ClickRun.h"
 #include "PageRig.h"
 #include "files/QuestionBox.h"
+#include "grid/GridArea.h"
 #include "shell/LargePanel.h"
 #include "shell/RefusedClicks.h"
 
@@ -74,6 +75,9 @@ struct QuickPage : DeskRig {
             juce::Thread::sleep(2);
         }
     }
+
+    // Where Tab leads when nothing on the page has the keyboard.
+    juce::Component* afterGrid() { return juce::KeyboardFocusTraverser{}.getNextComponent(partOf<GridArea>(page)); }
 
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
     LastPress lastPress;

@@ -27,7 +27,7 @@ class CheckName(unittest.TestCase):
     def test_a_text_in_the_program(self):
         self.refuses(b"\x01\0Welcome to iConsequence\0\xff")
         self.refuses(b"\x01\0" + "iConsequence".encode("utf-16-le") + b"\0\0\xff")
-        self.refuses(b"The iConsequence contributors\0")
+        self.refuses(b"RibBit\nCopyright 2026 Joe Mattie and the iConsequence contributors\r\n\r\n")
 
     def test_the_name_of_a_file(self):
         for name in "iConsequence.exe", "iconsequence.exe":
@@ -36,7 +36,6 @@ class CheckName(unittest.TestCase):
 
     def test_what_nobody_sees_or_what_has_to_stay(self):
         self.check(b"\0N12iconsequence10AboutPanelE\0.?AVPage@PageView@iconsequence@@\0org.iconsequence.app\0")
-        self.check(b"RibBit\nCopyright 2026 Joe Mattie and the iConsequence contributors\r\n\r\n")
 
     def test_paths_of_the_computer_that_built_the_app(self):
         for path in ("/home/me/iConsequence/build/iConsequence.dir/hb.cc", r"D:\iConsequence\build\hb.cc",

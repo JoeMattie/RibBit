@@ -34,6 +34,8 @@ struct SaveNote {
 std::string firstLine(const SaveNote& note);
 std::string checkedLine(const Checksum& checksum);
 std::string savedLine();
+/// After that one, when it turns out to be wrong.
+std::string notSavedLine();
 
 /// Reads what was completely written. Nothing comes back when that does not include the first line. Then the save
 /// had not touched the folder of its file yet.

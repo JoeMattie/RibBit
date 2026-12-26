@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -14,7 +15,7 @@ namespace iconsequence {
 /// What the app does with songs and sounds that have been here before and are not here now.
 enum class Known {
     staysAway, ///< Somebody has deleted or changed them.
-    comesBack  ///< They were lost, all of them together.
+    comesBack  ///< They were lost. What somebody has deleted is not in the other folder any more.
 };
 
 struct NotBrought {
@@ -25,6 +26,7 @@ struct NotBrought {
     /// A file or folder here that cannot be read, if that is the reason. The song could be the same as one in it, and
     /// nothing comes twice.
     std::filesystem::path because;
+    std::optional<Checksum> content = {}; ///< Of the song, if somebody could read it.
 };
 
 /// What the app should do about the songs and sounds in another home folder.
@@ -39,7 +41,8 @@ struct SongsElsewhere {
     Next next = Next::nothing;
     HomeOfSongs from; ///< Where an earlier start has not finished, this is still the folder of that one.
     std::vector<std::string> files; ///< Names in that folder. Their endings tell songs from sounds.
-    FolderNote::Unfinished asked = {}; ///< The same with their contents, and what cannot be read. This is for bring().
+    /// The same with their contents, and what cannot be read. This is for bring() and leaveThere().
+    FolderNote::Unfinished asked = {};
     /// Nobody can say whether these are here. Say so, whatever comes next. One with the reason missing could never be
     /// read and is gone now. The app hears of it only until it has done what comes next.
     std::vector<NotBrought> notReadable;
@@ -50,6 +53,9 @@ struct SongsElsewhere {
     /// anybody could read that. Only then look into an older one, also at a later start. Otherwise a song that somebody
     /// deleted in this folder could come from the older one without a word.
     bool isSettled = false;
+
+    /// Of files and notReadable, as far as somebody could read them.
+    std::set<Checksum> contents() const;
 };
 
 struct BroughtOver {
@@ -61,6 +67,7 @@ struct BroughtOver {
     /// when nobody could look, for which stoppedBy has the reason.
     std::vector<NotBrought> missing;
     bool isComplete = false; ///< Everything that was to come is here, and noted. If not, the next start goes on.
+    std::set<Checksum> contents; ///< Of everything that was to come, also at earlier starts. Only if it is complete.
     /// Songs are left there about which nobody was asked. Look again, and that also finds what is missing.
     bool othersAreThere = false;
     bool anotherIsAtIt = false; ///< Another running copy of the app is bringing songs over just now.
@@ -98,7 +105,7 @@ public:
     ///
     /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. When
     /// that folder has another path now, look at the new one, and the app knows it by its mark.
-    BroughtOver bring(const SongsElsewhere& found);
+    BroughtOver bring(const SongsElsewhere& found, Known known = Known::staysAway);
 
     /// The same with everything that is there at this moment. This is for a folder in which only the app itself writes.
     BroughtOver bringAll(const HomeOfSongs& from, Known known = Known::staysAway);
@@ -110,7 +117,10 @@ public:
     /// The person does not want them, or they cannot come any more. The app does not ask for them again, and neither
     /// does a later release that brings songs from this one. If their folder is away now, the same songs from another
     /// one are still offered.
-    LeftThere leaveThere(const HomeOfSongs& from);
+    ///
+    /// This is only about files and notReadable, so take out what the question did not show. Look again afterwards, and
+    /// the app asks about the rest, such as a song that was saved while the question was open.
+    LeftThere leaveThere(const SongsElsewhere& found);
 
 private:
     BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known, std::optional<FolderNote::Unfinished> asked);

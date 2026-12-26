@@ -60,6 +60,13 @@ bool isFileDeleted(Disk& disk, const std::filesystem::path& file)
     return disk.look(file) != Found::file && isDeleted(disk, file);
 }
 
+std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder)
+{
+    while (disk.look(folder) != Found::folder && folder != folder.parent_path())
+        folder = folder.parent_path();
+    return disk.numberOfDrive(folder);
+}
+
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents)
 {
     std::unique_ptr<NewFile> file;

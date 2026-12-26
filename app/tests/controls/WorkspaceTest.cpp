@@ -40,11 +40,11 @@ TEST_CASE("with the toggle on, the cursor moves on after a note and wraps on the
     CHECK(workspace.selection() == SlotRect::single({3, 0}));
 }
 
-TEST_CASE("a stop fills only the cursor's slot, and moves the cursor only with the toggle on")
+TEST_CASE("on one track, a stop fills only the cursor's slot, and moves the cursor only with the toggle on")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
-    workspace.select(SlotRect::spanning({1, 4}, {2, 8}));
+    workspace.select(SlotRect::spanning({1, 4}, {1, 8}));
     workspace.enterStop();
     CHECK(std::holds_alternative<Stop>(rig.at(1, 4)));
     CHECK(std::holds_alternative<Empty>(rig.at(1, 5)));
@@ -53,6 +53,124 @@ TEST_CASE("a stop fills only the cursor's slot, and moves the cursor only with t
     rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
     workspace.enterStop();
     CHECK(workspace.cursor() == SlotPosition{1, 5});
+}
+
+TEST_CASE("Stop note puts one stop on each selected track, on the cursor's step, and one Undo takes them out")
+{
+    // All that a slot can hold, with gaps between, in and beside the selection.
+    const Slot glide = Note{.pitch = Pitch(50), .velocity = Velocity(20), .glide = true};
+    const std::vector<Slot> kinds{Note{}, Empty{}, glide, Stop{}, PatternBreak{}, Empty{}, Note{}};
+    Song before = makeNewSong();
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            slotIn(before, 0, {track, step}) = kinds.at(static_cast<std::size_t>(track * 3 + step) % kinds.size());
+
+    const auto check = [&](const SlotRect& selected, bool toggleOn) {
+        CAPTURE(toggleOn);
+        CAPTURE(selected.track);
+        CAPTURE(selected.tracks);
+        CAPTURE(selected.step);
+        CAPTURE(selected.steps);
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.app.toggles.set(Toggle::moveCursorAfterNote, toggleOn);
+        REQUIRE(workspace.openSong(before).ok());
+        workspace.select(selected);
+        workspace.enterStop();
+
+        Song expected = before;
+        for (int track = selected.track; track < selected.track + selected.tracks; ++track)
+            slotIn(expected, 0, {track, selected.step}) = Stop{};
+        CHECK(rig.app.editor.song() == expected);
+        const SlotPosition next{selected.track, (selected.step + 1) % stepCount};
+        CHECK(workspace.cursor() == (toggleOn ? next : SlotPosition{selected.track, selected.step}));
+        CHECK(workspace.selection() == (toggleOn ? SlotRect::single(next) : selected));
+
+        workspace.undo();
+        CHECK(rig.app.editor.song() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    };
+    for (const bool toggleOn : {false, true})
+        for (const int tracks : {1, 3, trackCount})
+            for (const int track : {0, (trackCount - tracks) / 2, trackCount - tracks})
+                for (const int steps : {1, 5})
+                    for (const int step : {0, 9, stepCount - steps})
+                        check({.track = track, .step = step, .tracks = tracks, .steps = steps}, toggleOn);
+}
+
+TEST_CASE("Stop note where all selected tracks have a stop already leaves nothing to undo")
+{
+    Rig rig;
+    Song song = makeNewSong();
+    for (const int track : {3, 4, 5})
+        slotIn(song, 0, {track, 7}) = Stop{};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.app.workspace.select(SlotRect::spanning({3, 7}, {5, 7}));
+    rig.app.workspace.enterStop();
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("after Track and All, Stop note works on the step where the cursor is")
+{
+    for (const bool allTracks : {false, true}) {
+        CAPTURE(allTracks);
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        workspace.tapSlot({5, 12});
+        allTracks ? workspace.selectAll() : workspace.selectTrack();
+        workspace.enterStop();
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                CHECK(std::holds_alternative<Stop>(rig.at(track, step)) == (step == 12 && (allTracks || track == 5)));
+    }
+}
+
+TEST_CASE("Stop note on rows without a pattern makes one for each, and one Undo takes them out again")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    openTwoPatterns(rig); // Only the first row has patterns.
+    const Song before = rig.app.editor.song();
+    workspace.tapSlot({0, 3});
+    workspace.selectAll();
+    workspace.enterStop();
+    for (int row = 0; row < rowCount; ++row)
+        CHECK(workspace.shownColumn().at(row).has_value());
+    for (int track = 0; track < trackCount; ++track)
+        CHECK(std::holds_alternative<Stop>(rig.at(track, 3)));
+    workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("when the song has no room for another pattern, Stop note writes nothing on any track and says so")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+    Song song = makeNewSong();
+    song.order.at(0).at(3).reset();
+    song.patterns.clear();
+    for (int number = 0; number < mostPatterns; ++number) {
+        Pattern pattern;
+        pattern.id = patternWithNumber(number);
+        pattern.at({0, 0}) = Note{};
+        song.patterns.push_back(pattern);
+    }
+    REQUIRE(workspace.openSong(song).ok());
+    rig.deliverChanges();
+    const Ear ear(workspace);
+    workspace.tapSlot({10, 3});
+    workspace.selectAll();
+    workspace.enterStop();
+    CHECK(ear.message.contains("patterns at most"));
+    CHECK_FALSE(rig.app.editor.canUndo());
+    CHECK(workspace.cursor() == SlotPosition{10, 3});
+    CHECK(workspace.selection() == SlotRect::wholeGrid());
+
+    workspace.select(SlotRect::spanning({8, 3}, {11, 3})); // This row has a pattern.
+    workspace.enterStop();
+    for (int track = 8; track < 12; ++track)
+        CHECK(std::holds_alternative<Stop>(rig.at(track, 3)));
 }
 
 TEST_CASE("a pattern break never moves the cursor")
