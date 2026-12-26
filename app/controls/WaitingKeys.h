@@ -43,6 +43,8 @@ public:
     void pressTime(Time);
     /// One of these keys goes up, or one that they wait for.
     Answer letGo(Press, Time);
+    /// Takes out a key that waits, so that a refused finger can slide without deciding the others.
+    std::optional<Key> take(Press);
     /// A key comes that cannot belong to the held keys. Those that it comes together with go along with it.
     Answer takeAllBefore(Time nextKey);
     /// Takes out those that have waited long enough. They belong to the keys that were held when they came.

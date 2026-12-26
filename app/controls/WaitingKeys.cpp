@@ -56,6 +56,19 @@ WaitingKeys::Answer WaitingKeys::letGo(Press press, Time when)
     return answer;
 }
 
+std::optional<WaitingKeys::Key> WaitingKeys::take(Press press)
+{
+    const auto own = std::ranges::find_if(waiting, [press](const auto& one) { return one.key.press == press; });
+    if (own == waiting.end())
+        return std::nullopt;
+    const Key taken = own->key;
+    const bool wasFirst = own->isFirstOfGroup;
+    const auto next = waiting.erase(own);
+    if (wasFirst && next != waiting.end())
+        next->isFirstOfGroup = true;
+    return taken;
+}
+
 WaitingKeys::Answer WaitingKeys::takeAllBefore(Time nextKey)
 {
     auto lastGroup = waiting.end();

@@ -450,10 +450,12 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
     }
     const auto when = keyClock();
     if (slidFrom != Press::none) {
-        const bool waitsWithoutTrack = waitingKeys.waitsWithoutTrack(slidFrom);
-        holdTogether(); // Or it would not be clear yet which note the finger leaves.
-        if (waitsWithoutTrack)
+        if (waitingKeys.waitsWithoutTrack(slidFrom)) {
+            if (const auto refused = waitingKeys.take(slidFrom))
+                refuse(*refused);
             return Press::none; // A key that was one too many stays silent until its finger goes up.
+        }
+        holdTogether(); // Or it would not be clear yet which note the finger leaves.
         waitingKeys.pressTime(when);
     }
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
