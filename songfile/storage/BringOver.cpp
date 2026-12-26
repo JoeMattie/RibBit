@@ -805,8 +805,8 @@ std::string unfinishedStart(const std::string& name)
 /// Notes what is missing, and copies it if somebody has agreed. Only one copy of the app does this at a time.
 class Copying {
 public:
-    Copying(Homes& usedHomes, bool itIsAgreed, BroughtOver& itsEnd)
-        : disk(usedHomes.disk), homes(usedHomes), isAgreed(itIsAgreed), end(itsEnd)
+    Copying(Homes& usedHomes, bool itIsAgreed, bool itLeavesUnread, BroughtOver& itsEnd)
+        : disk(usedHomes.disk), homes(usedHomes), isAgreed(itIsAgreed), leavesUnread(itLeavesUnread), end(itsEnd)
     {
     }
 
@@ -831,6 +831,8 @@ private:
             Missing missing = homes.missingOf(there);
             end.missing = missing.whyNotReadable();
             Missing strangers = homes.takeOutStrangers(missing);
+            if (leavesUnread && missing.files.empty() && strangers.files.empty())
+                return endList(there);
             if (!strangers.files.empty() ? missing.files.empty() : strangers.isWaiting() && missing.isEmpty())
                 return leaveForQuestion(there, std::move(missing), std::move(strangers));
             if (missing.isEmpty())
@@ -1104,6 +1106,12 @@ private:
         end.isComplete = true;
         end.contents = whatWasToCome();
         end.stoppedBy.reset(); // Whatever could not come a moment ago is gone now.
+        endList(there);
+    }
+
+    /// Without a list, no other folder waits for this one.
+    void endList(const FoundFiles& there)
+    {
         const std::string lines = homes.whatIsKnown(there);
         if (!homes.note.unfinished && lines.empty())
             return;
@@ -1114,6 +1122,7 @@ private:
     Disk& disk;
     Homes& homes;
     const bool isAgreed;
+    const bool leavesUnread;
     BroughtOver& end;
     std::string notWritten; ///< Lines that the note does not have yet.
     DiskResult whyNotWritten = DiskResult::done;
@@ -1203,8 +1212,13 @@ void BringOver::remember(const HomeOfSongs& from)
     static_cast<void>(work(from, false, Known::staysAway, {}));
 }
 
+bool BringOver::rememberWithoutUnread(const HomeOfSongs& from)
+{
+    return !work(from, false, Known::staysAway, {}, true).stoppedBy;
+}
+
 BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known,
-                            std::optional<FolderNote::Unfinished> asked)
+                            std::optional<FolderNote::Unfinished> asked, bool leavesUnread)
 {
     BroughtOver end;
     end.from = from.folder;
@@ -1238,7 +1252,7 @@ BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known,
     homes.asked = std::move(asked);
     homes.lookHere();
     if (!homes.here.wasStopped)
-        Copying(homes, isAgreed, end).run();
+        Copying(homes, isAgreed, leavesUnread, end).run();
     return end;
 }
 

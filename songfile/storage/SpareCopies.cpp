@@ -271,7 +271,8 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
         return saved ? Copied::notNow : Copied::no;
     if (saved && !removesByItself && !hasRoomFor(copy, contents.size()))
         return Copied::no;
-    const bool isReplacedOnPurpose = saved && saved->replaced == there;
+    // If something else is in the file than what was saved, nobody has said that the last copy may go for that.
+    const bool isReplacedOnPurpose = saved && saved->replaced == there && (isWhatWasSaved || !saved->content);
     if (!given.isBack(now) || (isChanged && !isReplacedOnPurpose && !keepOldState(name, note.mark)) ||
         put(copy, contents, changed) != DiskResult::done)
         return Copied::notNow;
@@ -711,6 +712,13 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
         SongsElsewhere found = look();
         if (found.from.folder != lost.copies.folder)
             continue; // An earlier start has not finished with another folder. That one comes first.
+        const bool canCome = found.next == SongsElsewhere::Next::bring || !found.files.empty();
+        if (!canCome && areOnlySongs(lost.copies, found.notReadable)) {
+            if (!over.rememberWithoutUnread(lost.copies) || (goOn && !goOn()))
+                return std::nullopt;
+            cannotBeRead.insert(lost.copies.folder);
+            continue;
+        }
         if (found.next == SongsElsewhere::Next::remember) {
             over.remember(lost.copies);
             found = look();
@@ -727,10 +735,6 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
                 return std::nullopt;
             std::ranges::sort(songs, isNewer);
             return SongsToBringBack{std::move(lost), std::move(songs), std::move(found), isAgreed};
-        }
-        if (found.next == SongsElsewhere::Next::nothing && areOnlySongs(lost.copies, found.notReadable)) {
-            cannotBeRead.insert(lost.copies.folder);
-            continue;
         }
         if (!found.isSettled) // An older folder could still have a song that somebody has deleted in this one.
             return std::nullopt;

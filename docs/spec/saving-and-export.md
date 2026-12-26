@@ -303,7 +303,7 @@ A file that is damaged does not replace a good copy. If it is damaged right afte
 
 | What they do | Which copy goes |
 |---|---|
-| They save the song again | The one of the state that this save has replaced. |
+| They save the song again | The one of the state that this save has replaced. If another program has changed the file right after the save, that copy stays too. |
 | They rename an own sound | The one with the old name. The sound gets a new one. |
 | They delete the song in the app | The one from this home folder with exactly that song. If other home folders had the same song, their copies stay. The app does not offer those from folders that were used before this one. |
 | They answer **Delete the copies** | Those that the question has shown. |

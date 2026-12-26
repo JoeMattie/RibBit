@@ -774,6 +774,25 @@ TEST_CASE("at the start: a spare copy that nobody can read does not hold up the 
     CHECK(rig.in(third) == Files{{bus, "bus"}, {tram, "tram"}});
 }
 
+TEST_CASE("at the start: a spare copy cannot be read, and what was deleted in its folder does not come from an older one")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.save(first, tram, "tram");
+    CHECK(rig.start(second).cameByThemselves.size() == 2);
+    rig.save(second, car, "car");
+    rig.deleteInApp(second, bus);
+    rig.deleteFolder(second.folder);
+    rig.disk.failEvery("read", "Car", DiskResult::failed);
+    const Told told = rig.start(third);
+    CHECK(std::ranges::count(told.cameByThemselves, bus) == 0);
+    CHECK(!rig.in(third).contains(bus));
+    rig.disk.repair();
+    rig.start(third);
+    CHECK(!rig.in(third).contains(bus));
+    CHECK(rig.in(third) == Files{{tram, "tram"}, {car, "car"}});
+}
+
 TEST_CASE("at the start: a file that nobody could ever read is gone")
 {
     Rig rig;
