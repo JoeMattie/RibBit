@@ -45,6 +45,13 @@ struct RightClickGrid : test::SevenInstrumentGrid {
     {
         dragHolding(Mods::leftButtonModifier | Mods::shiftModifier, from, to);
     }
+    void leftClick(SlotPosition slot)
+    {
+        finger.held = Mods{Mods::leftButtonModifier};
+        tap(slot);
+        settle();
+        finger.held = Mods{Mods::rightButtonModifier};
+    }
     void turnWheel(SlotPosition over, int count)
     {
         finger.turnWheel(centreOf(over), notches(count));
@@ -230,6 +237,225 @@ TEST_CASE("Undo of a placed copy selects what was selected before the click, and
         t.rightClick({5, 5}); // The next copy is of what Undo has selected.
         CHECK(t.slots().at({5, 5}) == higher(low, 2));
     }
+}
+
+TEST_CASE("Undo of two equal stops placed in the same empty slot selects the stop that was copied last")
+{
+    RightClickGrid t;
+    constexpr SlotPosition first{2, 2}, second{2, 8}, target{2, 14};
+    t.put(first, Stop{});
+    t.put(second, Stop{});
+    t.context.workspace.select(SlotRect::single(first));
+    t.rightClick(target);
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(first);
+
+    t.context.workspace.select(SlotRect::single(second));
+    t.rightClick(target);
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(second);
+
+    t.context.workspace.redo();
+    CHECK(t.slots().at(target) == Slot{Stop{}});
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    t.checkSelected(second);
+}
+
+TEST_CASE("Undo of two equal notes placed in the same empty slot selects the note that was copied last")
+{
+    RightClickGrid t;
+    constexpr SlotPosition first{3, 2}, second{3, 8}, target{3, 14};
+    t.put(first, low);
+    t.put(second, low);
+    t.context.workspace.select(SlotRect::single(first));
+    t.rightClick(target);
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(first);
+
+    t.context.workspace.select(SlotRect::single(second));
+    t.rightClick(target);
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(second);
+
+    t.context.workspace.redo();
+    CHECK(t.slots().at(target) == Slot{low});
+    t.checkSelected(target);
+    t.context.workspace.undo();
+    t.checkSelected(second);
+}
+
+TEST_CASE("Undo goes back along a branch of placed copies of equal stops to the slot selected last")
+{
+    RightClickGrid t;
+    constexpr SlotPosition first{2, 2}, second{2, 8}, target{2, 14};
+    t.put(first, Stop{});
+    t.put(second, Stop{});
+    t.context.workspace.select(SlotRect::single(first));
+    t.rightClick(target); // A to C.
+    t.rightClick(target); // Erases the copy.
+    CHECK(t.slots().at(target) == empty);
+    t.context.workspace.select(SlotRect::single(second));
+    t.rightClick(target); // B to C.
+    t.context.workspace.undo(); // Takes back B to C.
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(second);
+    t.context.workspace.undo(); // Takes back the erasing.
+    CHECK(t.slots().at(target) == Slot{Stop{}});
+    t.checkSelected(second);
+    t.leftClick(target);
+    t.checkSelected(target);
+    t.context.workspace.undo(); // Takes back A to C.
+    CHECK(t.slots().at(target) == empty);
+    t.checkSelected(first);
+}
+
+TEST_CASE("Redo of an ordinary Paste into the slot of a placed copy leaves the selection alone")
+{
+    RightClickGrid t;
+    constexpr SlotPosition originalSlot{2, 2}, target{2, 8};
+    t.put(originalSlot, Stop{});
+    auto& workspace = t.context.workspace;
+    workspace.select(SlotRect::single(originalSlot));
+    workspace.copy();
+    t.rightClick(target);
+    workspace.undo();
+    t.checkSelected(originalSlot);
+    t.leftClick(target);
+    workspace.paste();
+    CHECK(t.slots().at(target) == Slot{Stop{}});
+    workspace.undo();
+    CHECK(t.slots().at(target) == empty);
+    workspace.select(SlotRect::single(originalSlot));
+    workspace.redo();
+    CHECK(t.slots().at(target) == Slot{Stop{}});
+    t.checkSelected(originalSlot);
+}
+
+TEST_CASE("records of placed copies whose steps are gone do not push out one that still counts")
+{
+    for (const bool hasOtherEdit : {false, true}) {
+        CAPTURE(hasOtherEdit);
+        RightClickGrid t;
+        constexpr SlotPosition first{2, 2}, middle{2, 8}, target{2, 14}, spare{2, 26};
+        t.put(first, Stop{});
+        auto& workspace = t.context.workspace;
+        workspace.select(SlotRect::single(first));
+        t.rightClick(middle); // A to B.
+        t.checkSelected(middle);
+        for (int round = 0; round < 100; ++round) {
+            CAPTURE(round);
+            t.rightClick(target);
+            workspace.undo();
+            CHECK(t.slots().at(target) == empty);
+            t.checkSelected(middle);
+            if (hasOtherEdit) {
+                REQUIRE(workspace.change(setSlot(workspace.shownPlace(), spare, Stop{})));
+                workspace.undo();
+                CHECK(t.slots().at(spare) == empty);
+                t.checkSelected(middle);
+            }
+        }
+        workspace.undo(); // Takes back A to B.
+        CHECK(t.slots().at(middle) == empty);
+        t.checkSelected(first);
+    }
+}
+
+TEST_CASE("a placed copy that changes nothing gets no record, so Undo leaves the selection on it")
+{
+    RightClickGrid t;
+    constexpr SlotPosition sourceNote{2, 3}, targetGap{2, 10}, targetNote{2, 11};
+    SlotGrid pattern;
+    pattern.at(sourceNote) = low;
+    pattern.at(targetNote) = low;
+    t.openPattern(pattern);
+    constexpr SlotRect source{.track = 2, .step = 2, .tracks = 1, .steps = 2};
+    constexpr SlotRect landed{.track = 2, .step = 10, .tracks = 1, .steps = 2};
+    auto& workspace = t.context.workspace;
+    workspace.select(source);
+    const auto before = t.context.editor.snapshot();
+    t.rightClick(targetGap);
+    CHECK(t.context.editor.snapshot() == before);
+    CHECK(workspace.selection() == landed);
+    CHECK(workspace.cursor() == targetGap);
+    workspace.undo();
+    CHECK(workspace.selection() == landed);
+    CHECK(workspace.cursor() == targetGap);
+}
+
+TEST_CASE("Undo of an earlier edit leaves the selection on a placed copy that changed nothing")
+{
+    RightClickGrid t;
+    constexpr SlotPosition sourceNote{2, 3}, targetGap{2, 10}, targetNote{2, 11};
+    constexpr SlotPosition extra{4, 4};
+    SlotGrid pattern;
+    pattern.at(sourceNote) = low;
+    pattern.at(targetNote) = low;
+    t.openPattern(pattern);
+    constexpr SlotRect source{.track = 2, .step = 2, .tracks = 1, .steps = 2};
+    constexpr SlotRect landed{.track = 2, .step = 10, .tracks = 1, .steps = 2};
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setSlot(workspace.shownPlace(), extra, Stop{})));
+    workspace.select(source);
+    const auto before = t.context.editor.snapshot();
+    t.rightClick(targetGap);
+    CHECK(t.context.editor.snapshot() == before);
+    workspace.undo();
+    CHECK(t.slots().at(extra) == empty);
+    CHECK(workspace.selection() == landed);
+    CHECK(workspace.cursor() == targetGap);
+}
+
+TEST_CASE("Undo and Redo keep the velocity for new notes when a placed copy selects a stop")
+{
+    RightClickGrid t;
+    constexpr SlotPosition stopSlot{2, 4}, noteSlot{2, 5}, target{2, 3};
+    t.put(stopSlot, Stop{});
+    t.put(noteSlot, low); // Velocity 90.
+    auto& workspace = t.context.workspace;
+    workspace.select(SlotRect::single(stopSlot));
+    workspace.setVelocity(Velocity{33});
+    REQUIRE(workspace.velocity() == Velocity{33});
+    constexpr SlotRect source{.track = 2, .step = 4, .tracks = 1, .steps = 2};
+    constexpr SlotRect landed{.track = 2, .step = 3, .tracks = 1, .steps = 2};
+    workspace.select(source);
+    REQUIRE(workspace.velocity() == Velocity{33});
+
+    t.rightClick(target);
+    CHECK(t.slots().at(stopSlot) == Slot{low});
+    CHECK(workspace.selection() == landed);
+    CHECK(workspace.velocity() == Velocity{33});
+
+    workspace.undo();
+    CHECK(workspace.selection() == source);
+    CHECK(workspace.velocity() == Velocity{33});
+    workspace.redo();
+    CHECK(workspace.selection() == landed);
+    CHECK(workspace.velocity() == Velocity{33});
+}
+
+TEST_CASE("Undo and Redo read the velocity of the note under the cursor")
+{
+    GridWithSelectedNote t;
+    auto& workspace = t.context.workspace;
+    workspace.setVelocity(Velocity{33});
+    CHECK(workspace.velocity() == Velocity{33});
+    workspace.undo();
+    CHECK(t.slots().at(original) == Slot{low});
+    CHECK(workspace.velocity() == Velocity{90});
+    workspace.redo();
+    CHECK(t.slots().at(original) ==
+          Slot{Note{.pitch = low.pitch, .instrument = low.instrument, .velocity = Velocity{33}, .glide = low.glide}});
+    CHECK(workspace.velocity() == Velocity{33});
 }
 
 TEST_CASE("a wheel that comes back to where it was leaves no step, and Undo still selects the original")
