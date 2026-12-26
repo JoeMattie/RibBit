@@ -1,3 +1,4 @@
+#include "songfile/storage/GivenUp.h"
 #include "songfile/storage/SpareCopies.h"
 #include "songfile/storage/tests/FakeDisk.h"
 
@@ -1243,6 +1244,78 @@ TEST_CASE("spare copies: songs that are only in the cloud are not gone, and nobo
     rig.disk.beforeCall = {};
 }
 
+TEST_CASE("spare copies: a file in the cloud that only has the size of a lost song is not that song")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    const auto putInCloud = [&](const HomeOfSongs& home, const std::string& contents) {
+        rig.put(home, "Songs/Cloud.rib", contents);
+        rig.disk.onlyInCloud.insert(home.at("Songs/Cloud.rib"));
+    };
+    SUBCASE("a song or a sound joins the lost ones, and the others come back")
+    {
+        for (const char* name : {"Songs/Car.rib", "Sounds/Car.bit"}) {
+            CAPTURE(name);
+            Rig next = rig;
+            next.deleteFolder(older.folder);
+            next.put(newer, "Songs/Cloud.rib", "sky");
+            next.disk.onlyInCloud.insert(newer.at("Songs/Cloud.rib"));
+            const auto asked = next.start(newer);
+            REQUIRE(asked);
+            next.put(asked->lost.copies, name, "car");
+            CHECK(next.app(newer).bringBack(*asked).isComplete);
+            CHECK(next.copies(spare / "lost") == Names{"car"});
+            CHECK(next.askedAt(newer) == Names{name});
+        }
+    }
+    SUBCASE("a song cannot come back")
+    {
+        rig.deleteFolder(older.folder);
+        putInCloud(newer, "blue");
+        const auto asked = rig.start(newer);
+        REQUIRE(asked);
+        rig.disk.failEvery("make file", "Tram", DiskResult::full);
+        const BroughtBack end = rig.app(newer).bringBack(*asked);
+        REQUIRE(end.missing.size() == 1);
+        CHECK(Rig::nameIn(end.missing[0].file, asked->lost.copies.folder) == "Songs/Tram.rib");
+    }
+    SUBCASE("the computer is offline, so nobody can tell")
+    {
+        rig.deleteFolder(older.folder);
+        putInCloud(newer, "sky");
+        rig.disk.failEvery("read", "Cloud", DiskResult::failed);
+        rig.disk.failEvery("checksum", "Cloud", DiskResult::failed);
+        CHECK(rig.askedAt(newer).size() == 2);
+        rig.bringAllBack(newer);
+        CHECK(rig.songsIn(newer.folder).size() == 3);
+        CHECK(rig.copies(spare / "lost").empty());
+    }
+    SUBCASE("nobody wants the copies")
+    {
+        rig.deleteFolder(older.folder);
+        putInCloud(newer, "sky");
+        const auto asked = rig.start(newer);
+        REQUIRE(asked);
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+        CHECK(rig.copies().empty());
+        CHECK(rig.askedAt(newer).empty());
+        // If it is the same song after all, its own copy must not count as deleted.
+        GivenUp given(rig.disk, spare / "given-up");
+        REQUIRE(given.read());
+        CHECK(!given.why(checksumOf("bus"), 1));
+        CHECK(given.why(checksumOf("tram"), 1) == GivenUp::Why::deleted);
+    }
+    SUBCASE("it has the date of another lost song")
+    {
+        putInCloud(older, "sky");
+        rig.disk.files.at(older.at("Songs/Cloud.rib")).changed = rig.disk.files.at(older.at("Songs/Tram.rib")).changed;
+        rig.disk.takeAway(older.at("Songs/Bus.rib"));
+        rig.disk.takeAway(older.at("Songs/Tram.rib"));
+        CHECK(rig.askedAt(older).size() == 2);
+    }
+}
+
 TEST_CASE("spare copies: when there is no room, those that are still in their folder go first")
 {
     Rig rig;
@@ -1905,6 +1978,10 @@ TEST_CASE("spare copies: somebody deletes a song in the app that is only in the 
     rig.app(newer).tidy();
     // The app does not fetch it only to see what is in it.
     rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+    rig.disk.failEvery("checksum", "Bus", DiskResult::inUse);
+    CHECK(!rig.app(newer).forget(newer.at("Songs/Bus.rib"), {})); // Then the copy stays, and the app tries again.
+    CHECK(rig.copies(spare / "kept").size() == 2);
+    rig.disk.repair();
     CHECK(rig.app(newer).forget(newer.at("Songs/Bus.rib"), {}));
     rig.deleteFolder(older.folder);
     CHECK(rig.askedAt(newer).empty());
@@ -2004,12 +2081,14 @@ TEST_CASE("spare copies: a song that came back is changed or deleted a moment la
     const auto asked = rig.start(newer);
     REQUIRE(asked);
     Names expected;
+    Names missing{"bus"}; // An old state stays for a while.
     std::function<void()> change = [&] { rig.put(newer, "Songs/Bus.rib", "bus with a roof"); };
     SUBCASE("changed") {}
     SUBCASE("deleted in Explorer")
     {
         change = [&] { rig.disk.takeAway(newer.at("Songs/Bus.rib")); };
         expected = {"Songs/Bus.rib"};
+        missing = {};
     }
     rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
         if (kind == "lock" && path == spare / "lock")
@@ -2018,6 +2097,7 @@ TEST_CASE("spare copies: a song that came back is changed or deleted a moment la
     CHECK(rig.app(newer).bringBack(*asked).isComplete);
     rig.disk.beforeCall = {};
     CHECK(rig.askedAt(newer) == expected);
+    CHECK(rig.copies(spare / "missing") == missing);
 }
 
 TEST_CASE("spare copies: bringing over was not finished when the old folder went")

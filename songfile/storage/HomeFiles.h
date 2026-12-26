@@ -38,15 +38,16 @@ std::vector<FileInFolder> songsAt(Disk& disk, const HomeOfSongs& home);
 /// Both can be read, and the same is in them.
 bool areEqual(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other);
 
-/// Finds songs and sounds by what is in them, whatever their names are.
-///
-/// Reading a file that is only in the cloud would fetch it. So one of the same size counts as equal.
+/// Finds songs and sounds by what is in them, whatever their names are. It does not read a file that is only in the
+/// cloud, because that would fetch it.
 class SongsByContent {
 public:
     SongsByContent(Disk& disk, const HomeOfSongs& home, const std::vector<FileInFolder>& songs);
 
-    /// The name of one of them. Empty when there is none.
+    /// The name of one that certainly has it. Empty when there is none.
     std::string nameOf(const Checksum& content) const;
+    /// Also true when one of the same size is only in the cloud. That is a guess, so no copy may go because of it.
+    bool canHave(const Checksum& content) const;
     /// The same for what is in another file.
     std::string nameOfEqual(const std::filesystem::path& file) const;
 

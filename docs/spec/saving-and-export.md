@@ -264,7 +264,7 @@ Songs that are being brought over from a stick with a mark only come from the on
 
 **Built, but not switched on yet,** like bringing songs over. With the songs beside the app, somebody who deletes the folder of an old release deletes them, too. So the app's private folder has the newest state of each song and each own sound once more, with its date.
 
-**What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, or that have changed, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. A song that is not in the home folder has no copy, and neither does an export. A file that is only in the cloud is not fetched for a copy, and its last copy stays. A file that is damaged does not replace a good copy.
+**What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, or that have changed, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. A song that is not in the home folder has no copy, and neither does an export. A file that is only in the cloud is not fetched for a copy, and its last copy stays. The app never takes such a file for a lost song only because it has the same size. A file that is damaged does not replace a good copy.
 
 **When a last copy goes.** Only in these four cases:
 
@@ -273,7 +273,7 @@ Songs that are being brought over from a stick with a mark only come from the on
 3. The song has been missing for 30 days, and the app did not have to ask about it.
 4. The copies need more than 100 MB. First those go that are still in their folder, sounds before songs and the oldest first, because this is not the last copy. Then those that are missing without a question, those that have been missing longest first. A copy that the app still has to ask about never goes for this reason. One that is too large on its own is left out, and no smaller one goes because of it.
 
-Nothing else removes a last copy, neither an empty folder nor another home folder in the same place.
+Nothing else removes a last copy, neither an empty folder nor another home folder in the same place. In every other case a copy only goes when the app has just read the same song in another file. If a file here cannot be read, or is only in the cloud, the app asks about the lost song anyway. Then a song can be there twice, but none is missing.
 
 **When the app asks.** At a start, after the questions about recovered songs, it looks into every home folder that it knows on this computer. If at least half of the songs of a folder are gone since the last look, it asks: "Bring back 3 songs and 1 sound?" It does not matter whether the folder is gone, empty or new. Songs and own sounds are counted apart. So one song that is gone out of one or two is enough. Songs of the same folder that were missing already are part of the question, as long as their copies are there. Those that nobody has answered about yet count as gone, too. While the app cannot look for a song and that could change whether it asks, it decides nothing and looks again. If somebody has only given the folder Songs another name, the app does not find the songs there and asks, too. The app asks about one folder after the other. An answer is only about the songs that the question has shown.
 

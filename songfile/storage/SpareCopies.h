@@ -135,7 +135,7 @@ private:
     // Nothing when nobody can tell just now.
     std::optional<std::vector<std::vector<UsedFolder>>> homesByMark();
     std::optional<std::size_t> turnOf(const std::string& mark);
-    bool isAtHome(const Checksum& content);
+    bool canBeAtHome(const Checksum& content);
 
     // One copy.
     DiskResult put(const std::filesystem::path& file, const std::string& contents,

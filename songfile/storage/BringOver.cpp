@@ -401,7 +401,9 @@ struct Homes {
             if (!wasListed && (known.contains(file.content) || knownThrough.contains(file.content) ||
                                refused.contains(file.content)))
                 continue;
-            const NotReadable* perhaps = wasListed ? nullptr : whatCouldBe(here.notReadable, file.content);
+            // A song that was lost can come twice rather than not at all.
+            const bool mustBeSure = wasListed || whatWasHere == Known::comesBack;
+            const NotReadable* perhaps = mustBeSure ? nullptr : whatCouldBe(here.notReadable, file.content);
             if (perhaps)
                 missing.notReadable[file.name] = {from.at(file.name), perhaps->why, to.at(perhaps->name), file.content};
             else
