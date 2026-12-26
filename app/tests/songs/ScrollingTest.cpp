@@ -42,6 +42,14 @@ bool isWhole(const Scrolling& song, int place, int position)
     return position <= place * column && (place + 1) * column <= position + song.window;
 }
 
+bool keepsWhole(const Scrolling& song, int position, int rest)
+{
+    for (int place = position / column; place < song.places && place * column < position + song.window; ++place)
+        if (isWhole(song, place, position) && !isWhole(song, place, rest))
+            return false;
+    return true;
+}
+
 int endOf(const Scrolling& song)
 {
     return std::max(song.places * column - song.window, 0);
@@ -147,12 +155,49 @@ TEST_CASE("from anywhere the song goes on to the next rest in its way, and witho
                 for (int between = left + 1; between < right; ++between)
                     isRight = isRight && !isRest(song, between);
                 const int nearest = song.restAfter(position, 0);
-                isRight = isRight && (nearest == left || nearest == right);
+                const bool leftKeeps = keepsWhole(song, position, left);
+                const bool rightKeeps = keepsWhole(song, position, right);
+                const int closest = leftKeeps && rightKeeps
+                                        ? (position - left < right - position ? left : right)
+                                        : (leftKeeps ? left : right);
+                isRight = isRight && (nearest == left || nearest == right) && nearest == closest;
                 for (int place = position / column; place < song.places && place * column < position + window; ++place)
                     isRight = isRight && (!isWhole(song, place, position) || isWhole(song, place, nearest));
             }
             CHECK(isRight);
         }
+}
+
+TEST_CASE("a drop with no direction glides the shortest way to a rest that keeps every whole column")
+{
+    const Scrolling longSong{.places = 41, .window = onPage};
+
+    // At 40 the rule went to 68, 28 units to the right. The rest at 29 is 11 units to the left and keeps every
+    // whole column.
+    CHECK(longSong.restAfter(40, 0) == 29);
+    CHECK(longSong.restAfter(40, -1) == 29);
+    CHECK(longSong.restAfter(40, 1) == 68);
+    CHECK(longSong.restAfter(70, -1) == 68);
+    CHECK(longSong.restAfter(70, 1) == 107);
+    CHECK(longSong.restAfter(68, 0) == 68);
+
+    // Around the start, 17 whole columns at 14 allow either rest, and at 15 the nearer one changes.
+    CHECK(longSong.restAfter(1, 0) == 0);
+    CHECK(longSong.restAfter(14, 0) == 0);
+    CHECK(longSong.restAfter(15, 0) == 29);
+    // Between 29 and 68 the nearer side changes at 49, and at 58 only the right rest keeps 18 whole columns.
+    CHECK(longSong.restAfter(48, 0) == 29);
+    CHECK(longSong.restAfter(49, 0) == 68);
+    CHECK(longSong.restAfter(57, 0) == 68);
+    CHECK(longSong.restAfter(58, 0) == 68);
+    // At the end the last rest is 877. The rest at 848 is nearer before 863.
+    CHECK(longSong.restAfter(859, 0) == 848);
+    CHECK(longSong.restAfter(862, 0) == 848);
+    CHECK(longSong.restAfter(863, 0) == 877);
+
+    // An even tie goes to the later rest, as the rule already did.
+    const Scrolling tied{.places = 41, .window = 1000};
+    CHECK(tied.restAfter(586, 0) == 599);
 }
 
 TEST_CASE("page by page every column comes by, and one of them stays each time")
