@@ -22,7 +22,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
 2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
 
-3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet) and that reports go to the [issues page](../../../issues).
+3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet) and that reports go to the [issues page](../../../issues). Also say that security holes should be reported privately through GitHub's private vulnerability reporting, not in public issues, as [SECURITY.md](../SECURITY.md) says.
 
 4. **Make the Windows half** and the release itself:
 

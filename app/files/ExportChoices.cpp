@@ -249,7 +249,7 @@ ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
     help.setVisible(!offer.mp3Help.isEmpty());
     help.setMouseClickGrabsKeyboardFocus(false); // Or Return would open the page once more.
     help.setTooltip(offer.mp3Help.toString(true));
-    help.onClick = [this] { offer.mp3Help.launchInDefaultBrowser(); };
+    help.onClick = [this] { OtherPrograms::openPage(offer.mp3Help); };
 }
 
 ExportChoicesView::~ExportChoicesView() = default;
