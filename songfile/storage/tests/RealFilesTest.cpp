@@ -1126,6 +1126,26 @@ TEST_CASE("real files: a drive that is out is not taken for a folder that somebo
     CHECK(app.lookAt(homes.older, false).notReadable.empty());
 }
 
+/// The systems have different answers for the list. Only a look at the folder itself is certain.
+TEST_CASE("real files: a folder that is not there cannot be listed, and the app knows that nothing is there")
+{
+    const TemporaryFolder folder;
+    Disk& disk = realDisk();
+    const auto isListed = [&](const fs::path& place) {
+        std::vector<FileInFolder> files;
+        std::vector<std::string> names;
+        return disk.list(place, files) == DiskResult::done || disk.listFolders(place, names) == DiskResult::done ||
+               disk.listLinksToMissingDrives(place, names) == DiskResult::done;
+    };
+    for (const fs::path& place : {folder.path / "Nothing", folder.path / "Nothing" / "Inside"}) {
+        CAPTURE(place);
+        CHECK_FALSE(isListed(place));
+        CHECK(isDeleted(disk, place));
+    }
+    CHECK_FALSE(isListed(awayOnDrive()));
+    CHECK_FALSE(isDeleted(disk, awayOnDrive()));
+}
+
 TEST_CASE("real files: a link to nothing in the app's private folder is no folder of another copy of the app")
 {
     const TemporaryFolder folder;

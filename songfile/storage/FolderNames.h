@@ -32,6 +32,14 @@ struct UserFolders {
     std::filesystem::path places; ///< In the app's private folder, for what counts only on this account.
 };
 
+/// What a person can read of a path that may come from a note.
+struct ReadablePath {
+    std::filesystem::path folder;
+    bool isOfOtherAccount = false; ///< Then the path begins at the folder of that user.
+    bool isCut = false; ///< The rest has a fingerprint, and nobody can list the folder around it.
+};
+ReadablePath readablePartOf(const std::filesystem::path& path);
+
 /// Names folders for a note and finds them again. On another account or another computer it does not find them, also if
 /// the user there has the same name.
 class FolderNames {

@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -192,6 +193,7 @@ TEST_CASE("folder names: whatever byte of the private file is damaged, no finger
         FakeDisk damaged = withPrivateFolder();
         std::string text = whole;
         text[at] = '#';
+        REQUIRE(damaged.makeFolder(file.parent_path()) == DiskResult::done); // Or else the app cannot read it at first.
         damaged.put(file, text);
         FolderNames names(damaged, somebody);
         REQUIRE(names.makeMark() == DiskResult::done);
@@ -205,6 +207,25 @@ TEST_CASE("folder names: whatever byte of the private file is damaged, no finger
     disk.put(file, "{\"mark\":\"abcdefghabcdefgh\"}\n");
     disk.failEvery("append", "account", DiskResult::full);
     CHECK(FolderNames(disk, somebody).makeMark() == DiskResult::full); // Then nothing is noted at all.
+}
+
+TEST_CASE("folder names: a person reads no fingerprint and no word of the note")
+{
+    const auto read = [](const char* path) {
+        const auto [folder, isOfOtherAccount, isCut] = readablePartOf(pathOf(path));
+        return textOf(folder) + (isOfOtherAccount ? ", other account" : "") + (isCut ? ", cut" : "");
+    };
+    const auto withSlashes = [&](const char* path) {
+        std::string text = read(path);
+        std::ranges::replace(text, '\\', '/');
+        return text;
+    };
+    CHECK(withSlashes("/stick/App") == "/stick/App");
+    CHECK(withSlashes("/stick/{0123456789abcdef}/App") == "/stick, cut");
+    CHECK(withSlashes("/stick/{My songs}/App") == "/stick/{My songs}/App");
+    CHECK(withSlashes("{Documents}/App") == "Documents/App, other account");
+    CHECK(withSlashes("{User}/Downloads/App") == "Downloads/App, other account");
+    CHECK(withSlashes("{User}/{0123456789abcdef}/App") == ", other account, cut");
 }
 
 TEST_CASE("folder names: a path that goes back is made straight first")

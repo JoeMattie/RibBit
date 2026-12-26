@@ -1,12 +1,6 @@
 #include "DeskRig.h"
 #include "files/Paths.h"
 
-#if !JUCE_WINDOWS
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
-
 using namespace iconsequence;
 using test::DeskRig;
 
@@ -17,8 +11,8 @@ struct Deleting : DeskRig {
     {
         addSong("Tram");
         saveOpenSongAs("Bus");
-        desk.deleteSong(song("Bus"));
-        settle();
+        putOnDisk(song("Bus"), "bus"); // The desk looks at the real file.
+        askToDelete(song("Bus"));
         REQUIRE(asked().contains("Move"));
         desk.answer(0);
     }
@@ -105,8 +99,8 @@ TEST_CASE("a save or an export that is tried again waits until the file of the d
     rig.settle();
     rig.windows->choose(bus);
     rig.settle();
-    rig.desk.deleteSong(bus);
-    rig.settle();
+    DeskRig::putOnDisk(bus, "bus");
+    rig.askToDelete(bus);
     REQUIRE(rig.asked().contains("Move"));
     rig.desk.answer(0);
     rig.keeper->endSaveBadly(SaveTrouble::other);
@@ -121,30 +115,3 @@ TEST_CASE("a save or an export that is tried again waits until the file of the d
     CHECK(rig.keeper->allSaves.size() == 2);
     CHECK(rig.keeper->files.contains(pathTo(bus)));
 }
-
-#if !JUCE_WINDOWS
-TEST_CASE("without spare copies, nobody reads a song before it goes to the Recycle Bin")
-{
-    DeskRig rig;
-    const auto bus = rig.song("Bus");
-    REQUIRE(bus.getParentDirectory().createDirectory());
-    // Whoever opens it to read has to wait until somebody else opens it to write, as for a song in the cloud.
-    REQUIRE(::mkfifo(bus.getFullPathName().toRawUTF8(), 0600) == 0);
-    rig.desk.deleteSong(bus);
-    rig.settle();
-    REQUIRE(rig.asked().contains("Move"));
-    rig.desk.answer(0);
-    rig.keeper->deliver();
-    bool wasRead = false;
-    while (rig.desk.isLookingAtDisk()) {
-        if (const int writer = ::open(bus.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK); writer >= 0) {
-            wasRead = true; // Only while somebody reads can it be opened at once.
-            ::close(writer);
-        }
-        test::deliverMessages();
-    }
-    rig.settle();
-    CHECK_FALSE(wasRead);
-    CHECK(rig.recycled == std::vector{bus});
-}
-#endif

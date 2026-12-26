@@ -1,6 +1,7 @@
 #include "songfile/format/OldSongs.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/FolderNote.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/tests/TestApp.h"
 
@@ -288,6 +289,71 @@ TEST_CASE("an app that is killed at any moment of the first save leaves the old 
             CHECK(after.has(song));
         }
     }
+}
+
+TEST_CASE("another stick has the same song with 8 tracks: a save that was cut short waits for its own one")
+{
+    int cutShort = 0;
+    int tidiedUp = 0;
+    bool wasStopped = true;
+    for (int call = 1; wasStopped; ++call) {
+        for (const auto moment : {FakeDisk::Moment::before, FakeDisk::Moment::during, FakeDisk::Moment::after}) {
+            CAPTURE(call);
+            Rig rig;
+            rig.app.emplace(rig.disk, songs);
+            rig.open();
+            rig.disk.restart();
+            rig.disk.stopAt(call, moment);
+            wasStopped = false;
+            try {
+                static_cast<void>(rig.app->save(song));
+            } catch (const test::Stopped&) {
+                wasStopped = true;
+            }
+            if (!wasStopped)
+                rig.disk.restart(); // Or else it stops the app while it closes.
+            FakeDisk disk = rig.disk;
+            disk.restart();
+            disk.killApp();
+
+            const auto takeOut = [&] {
+                decltype(disk.files) stick;
+                for (const fs::path& file : disk.filesIn(songs)) {
+                    stick[file] = disk.files.at(file);
+                    disk.takeAway(file);
+                }
+                return stick;
+            };
+            const auto hasTemporary = [&] {
+                return std::ranges::any_of(disk.filesIn(songs), [](const fs::path& file) {
+                    return textOf(file.filename()).find(".saving") != std::string::npos;
+                });
+            };
+            const bool isCutShort = hasTemporary();
+            cutShort += isCutShort;
+            const auto first = takeOut();
+            for (const fs::path& file : {song, kept})
+                disk.put(file, rig.old);
+            disk.put(noteIn(songs), "{\"mark\":\"of the other stick\"}\n");
+            static_cast<void>(TestApp(disk, songs).leftCopies()); // Settles what the save left, if it can.
+            CHECK(disk.at(song) == rig.old);
+            CHECK(disk.at(kept) == rig.old);
+
+            static_cast<void>(takeOut());
+            disk.files.insert(first.begin(), first.end());
+            TestApp next(disk, songs);
+            static_cast<void>(next.leftCopies());
+            const bool isTold = std::ranges::any_of(next.troubles, [](const KeeperTrouble& each) {
+                return each.kind == KeeperTrouble::Kind::filesLeft;
+            });
+            CHECK(hasTemporary() == isTold); // Before the note has its content, nothing shows that it is the app's.
+            tidiedUp += isCutShort && !hasTemporary();
+            CHECK((disk.at(song) == rig.old || disk.at(kept) == rig.old));
+            CHECK(disk.has(song));
+        }
+    }
+    CHECK(cutShort > 10);
+    CHECK(tidiedUp > 5);
 }
 
 TEST_CASE("a song file missing at the look and back at the save is not replaced")

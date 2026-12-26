@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,8 @@ FilesInHome filesIn(Disk& disk, const HomeOfSongs& home, const std::string& fold
 FilesInHome songsBelow(Disk& disk, const HomeOfSongs& home);
 /// Those in the folders that the app uses. The newest ones come first.
 std::vector<FileInFolder> songsAt(Disk& disk, const HomeOfSongs& home);
+/// The same, and whether that is all.
+FilesInHome allSongsAt(Disk& disk, const HomeOfSongs& home);
 
 /// Both can be read, and the same is in them.
 bool areEqual(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other);
@@ -44,17 +47,24 @@ class SongsByContent {
 public:
     SongsByContent(Disk& disk, const HomeOfSongs& home, const std::vector<FileInFolder>& songs);
 
-    /// The name of one that certainly has it. Empty when there is none.
-    std::string nameOf(const Checksum& content) const;
-    /// Also true when one of the same size is only in the cloud. That is a guess, so no copy may go because of it.
-    bool canHave(const Checksum& content) const;
+    /// What a look for one content has found.
+    struct Found {
+        std::string name;          ///< Of one that certainly has it. Empty when there is none.
+        bool isInCloud = false;    ///< One of the same size is only there. That is a guess, so no copy may go for it.
+        bool isCertain = true;     ///< False while one that could have it cannot be read.
+    };
+    Found find(const Checksum& content) const;
     /// The same for what is in another file.
-    std::string nameOfEqual(const std::filesystem::path& file) const;
+    Found findEqual(const std::filesystem::path& file) const;
+    std::string nameOf(const Checksum& content) const { return find(content).name; }
+    /// Also true for one in the cloud. Nothing while nobody can tell.
+    std::optional<bool> canHave(const Checksum& content) const;
 
 private:
     Disk& disk;
     const HomeOfSongs home;
     std::multimap<std::uint64_t, std::string> names; ///< By the size.
+    bool knowsAllSizes = true;
 };
 
 } // namespace iconsequence

@@ -239,7 +239,7 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
     repaint();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTitle(isAsking ? askToDelete(*soundToDelete) : juce::String{}); // For a screen reader.
-    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(toText(soundToDelete->name)) + " for good"
+    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(toText(soundToDelete->name))
                                : "Deletes your own sound from this list. Songs that use it keep it.");
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);

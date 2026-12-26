@@ -166,6 +166,12 @@ void FakeDisk::failFrom(int call, DiskResult result)
     failResult = result;
 }
 
+void FakeDisk::failOnly(int call, DiskResult result)
+{
+    onlyFailCall = call;
+    failResult = result;
+}
+
 void FakeDisk::failEvery(const std::string& kind, const std::string& partOfName, DiskResult result)
 {
     failing.push_back({kind, partOfName, result});
@@ -200,7 +206,7 @@ bool FakeDisk::isUnreadable(const std::string& name, Unreadable which) const
 
 void FakeDisk::repair()
 {
-    failCall = 0;
+    failCall = onlyFailCall = 0;
     failing.clear();
     gone.clear();
     lockRefusals.clear();
@@ -262,7 +268,7 @@ DiskResult FakeDisk::call(const std::string& kind, const fs::path& path, const s
         else
             failing.push_back({kind, textOf(path.filename()), failResult});
     }
-    const auto failure = failureOf(kind, path);
+    const auto failure = callCount == onlyFailCall ? std::optional(failResult) : failureOf(kind, path);
     const DiskResult result = failure ? *failure : work();
     if (result == DiskResult::done && needsSpace(kind) && files.contains(path))
         files[path].changed = ++time;
@@ -375,6 +381,18 @@ DiskResult FakeDisk::read(const fs::path& asked, std::size_t mostBytes, std::str
     });
 }
 
+DiskResult FakeDisk::readPatiently(const fs::path& path, std::size_t mostBytes, std::string& contents)
+{
+    constexpr int mostTries = 3; // The real one has more, see Patience.
+    for (int tries = 1;; ++tries) {
+        const DiskResult result = read(path, mostBytes, contents);
+        if ((result != DiskResult::inUse && result != DiskResult::notAllowed) || tries == mostTries)
+            return result;
+        if (whileWaiting)
+            whileWaiting();
+    }
+}
+
 DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
 {
     std::string contents;
@@ -389,13 +407,17 @@ std::optional<std::uint64_t> FakeDisk::sizeOf(const fs::path& asked)
     return file == files.end() ? std::nullopt : std::optional<std::uint64_t>(file->second.contents.size());
 }
 
+/// As on Windows, which has the same answer when a drive is out. A Mac says `missing`, and the tests with real files
+/// look at that.
+constexpr auto noSuchFolder = DiskResult::unreachable;
+
 DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& found)
 {
     const fs::path folder = there(asked);
     found.clear();
     const DiskResult result = call("list", folder, [&] {
         if (!isReachable(folder))
-            return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
+            return noSuchFolder;
         for (const auto& [path, file] : allInside(files, folder)) {
             if (path.parent_path() != folder || leadsToMissingDrive(path))
                 continue;
@@ -421,7 +443,7 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
     found.clear();
     const DiskResult result = call("list folders", folder, [&] {
         if (!isReachable(folder))
-            return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
+            return noSuchFolder;
         for (const fs::path& other : allInside(folders, folder)) {
             if (other.parent_path() != folder || other == folder || leadsToMissingDrive(other))
                 continue;
@@ -437,6 +459,8 @@ DiskResult FakeDisk::listLinksToMissingDrives(const fs::path& folder, std::vecto
 {
     found.clear();
     return call("list links", folder, [&] {
+        if (!isReachable(folder))
+            return noSuchFolder;
         for (const auto& each : links)
             if (each.first.parent_path() == folder && leadsToMissingDrive(each.first))
                 found.push_back(textOf(each.first.filename()));

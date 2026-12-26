@@ -9,6 +9,13 @@
 
 namespace iconsequence {
 
+// A song or a sound that somebody has deleted in the app, or whose file has another name now.
+struct DeletedFile {
+    std::filesystem::path file;
+    std::optional<Checksum> content; // If somebody could read it.
+    HomeThen home;                   // Where that was. Another stick can have the same letter a moment later.
+};
+
 // Files that have to be on the disk before the app closes, besides the song: the person's own sounds.
 //
 // SongDesk also keeps spare copies of them, as it does for songs.
@@ -21,9 +28,9 @@ public:
     // Whether nothing new has come since then.
     virtual bool areFinished() const = 0;
 
-    // SongDesk sets these, to hear about every change. A file is also gone when it has another name now.
+    // SongDesk sets these, to hear about every change.
     std::function<void(const SaveEnd&)> fileWasSaved = [](auto&&...) {};
-    std::function<void(const std::filesystem::path&, const std::optional<Checksum>&)> fileIsGone = [](auto&&...) {};
+    std::function<void(const DeletedFile&)> fileIsGone = [](auto&&...) {};
     // Files have come into their folder, such as from the spare copies.
     virtual void lookForNew() {}
 };

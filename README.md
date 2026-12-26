@@ -42,11 +42,11 @@ Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibB
 1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
 3. Close RibBit if it is open.
-4. Right-click the zip and choose **Extract All**. Windows suggests a new folder with the name of the zip at the end of the path. Take that last part away, so that the path ends with a folder you keep, such as Downloads. Then you get a folder called RibBit in there. Don't start the app from inside the zip.
+4. Right-click the zip and choose **Extract All**. Windows suggests a new folder with the name of the zip at the end of the path. Take that last part away, so that the path ends with a folder you keep, such as Music. Then you get a folder called RibBit in there. Don't start the app from inside the zip.
 5. Open the folder RibBit and start **RibBit**.
 6. Open **Options** at the right end of the lower row, choose **About**, and check that it shows the same version as the release and the first 7 characters of the commit shown in the release text.
 
-Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in `Documents\RibBit`, and unpacking does not touch them.
+Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in the folders `Songs` and `Sounds` beside `RibBit.exe`, and unpacking does not touch them. If you unpack the new release into another folder instead, it brings them over from the old one. Do not keep the folder in Downloads, because Windows can be set to delete old files there, and your songs would go with them.
 
 The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue. For a security hole, do not use a public issue: report it privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 

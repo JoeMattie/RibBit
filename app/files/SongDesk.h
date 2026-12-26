@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "FileThen.h"
 #include "LastFolders.h"
 #include "OtherFiles.h"
 #include "Question.h"
@@ -46,10 +47,16 @@ public:
     // Those that are left out do nothing.
     void ask(Question, std::vector<std::function<void()>> then);
 
-    // The songs in the Songs folder, newest first. Call the second one to look again.
-    const std::vector<SongInFolder>& songs() const { return songsInFolder; }
-    void lookForSongs();
+    // The songs in the Songs folder, newest first. When new ones cannot go there, also those that are in Documents for
+    // that reason. Call the last one to look again.
+    const std::vector<SongInFolder>& songs() const { return songsInFolder.songs; }
+    // Empty when all of them could be read.
+    juce::File unreadableSongsFolder() const { return songsInFolder.unreadable; }
+    // Songs from another folder can still come, and the app has been looking for them for longer than a second.
+    bool isLookingForOldSongs() const { return looksForLong; }
     juce::File songsFolder() const { return folders.songs; }
+    bool isSongsFolderBesideTheApp() const;
+    void lookForSongs();
 
     void newSong();
     void chooseAndOpen();
@@ -125,7 +132,12 @@ private:
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
-    struct Deleted;
+    struct SongsInFolder {
+        std::vector<SongInFolder> songs;
+        juce::File unreadable; // The first folder that could not be read, if there is one.
+    };
+
+    static SongsInFolder songsIn(const AppFolders&);
 
     bool isFree() const;
     void finish();
@@ -166,9 +178,13 @@ private:
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
     void lookInto(const juce::File&, std::function<void(const Place&)> then);
 
+    void finishLook();
+
+    void deleteAsAsked(const juce::File& song, const FileThen&);
+    void finishDeleting();
+
     void askAboutNextCopy();
     void deleteCopy(const LeftCopy&);
-    void finishDeleting();
 
     void stopPlaying();
     juce::String nameForSound() const;
@@ -182,6 +198,7 @@ private:
     LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
+    const std::function<void()> tidyUp;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -202,11 +219,13 @@ private:
     int openedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
-    std::vector<SongInFolder> songsInFolder;
+    SongsInFolder songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
+    int ticksOfLook = 0;
+    bool looksForLong = false;
 
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.

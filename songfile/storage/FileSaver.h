@@ -18,8 +18,8 @@ namespace iconsequence {
 class FileSaver {
 public:
     /// The folder is a private one of the app, and not the one for recovery copies. Several FileSavers and several
-    /// running copies of the app can share it.
-    FileSaver(Disk& usedDisk, std::filesystem::path privateFolder);
+    /// running copies of the app can share it. The home folder is as for SafeSave. Give none for exports.
+    FileSaver(Disk& usedDisk, std::filesystem::path privateFolder, std::filesystem::path homeOfSongs = {});
     ~FileSaver();
     FileSaver(const FileSaver&) = delete;
     FileSaver& operator=(const FileSaver&) = delete;
@@ -53,7 +53,7 @@ public:
 private:
     /// What one run of the app has left, or this one.
     struct Run {
-        Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder);
+        Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder, const std::filesystem::path& home);
         Run(const Run&) = delete;
         Run& operator=(const Run&) = delete;
 
@@ -70,6 +70,7 @@ private:
 
     Disk& disk;
     std::filesystem::path allFolders;
+    std::filesystem::path home;
     std::unique_ptr<Run> own; ///< Empty until it is needed, and while it cannot be made.
     std::optional<std::vector<std::unique_ptr<Run>>> earlier; ///< Empty until the first look.
     std::vector<SaveEnd> news;
