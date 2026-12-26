@@ -275,8 +275,9 @@ void SongStrip::drag(const juce::MouseEvent& event)
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
     const int distance = event.getDistanceFromDragStart();
     if (!held->isLifted && !isReadyToLift(event)) {
-        // A right drag stays down and carries nothing, but from an empty slot it is no right click any more.
-        if (held && held->button == PressButton::right && distance > (isFinger(event) ? fingerSlip : mouseSlip))
+        // A press that counts as a right click stays down and carries nothing, but from an empty slot it is no click
+        // any more.
+        if (held && held->kind == PressKind::rightClick && distance > (isFinger(event) ? fingerSlip : mouseSlip))
             held->hasMoved = true;
         return;
     }
