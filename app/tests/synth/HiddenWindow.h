@@ -39,7 +39,7 @@ public:
     enum class AskingBehind { doesNothing, isTold, getsFocus };
     AskingBehind askingBehind = AskingBehind::doesNothing;
 
-    bool isMinimised = false; // Only when it has no focus either. Nothing in it is showing then.
+    bool isMinimised = false; // Nothing in it is showing then. It keeps the focus unless loseFocus() takes it.
 
     // As when a window of the system comes in front and goes again. In between, that one gets the keys, also a release.
     void loseFocus()
