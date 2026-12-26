@@ -390,6 +390,25 @@ TEST_CASE("right after a right click that took out a pattern, one on another pat
     CHECK(rig.order() == "00/01 04/05 08 12/02");
 }
 
+#if JUCE_MAC
+TEST_CASE("a Ctrl-drag beside a pattern that was just removed still copies")
+{
+    const test::DoubleClickTime time{500};
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    rig.click(right, rig.inSlot({1, 0}, songs::SlotBox::width - 2));
+    REQUIRE(rig.order() == "00/01 --/05 08");
+
+    rig.mouse.held = Mods{withCtrl};
+    rig.mouse.press(rig.inSlot({2, 0}, 2), 100);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 2}));
+    rig.mouse.release();
+    rig.deliverChanges();
+
+    REQUIRE(rig.order() == "00/01/02 --/05 08");
+    CHECK(rig.patternAt({0, 2}).slots == rig.patternAt({2, 0}).slots);
+}
+#endif
+
 TEST_CASE("after a right click that took out a column, one on what has moved up counts after half a second at most")
 {
     // How long a double click may take, and how long a right click on another column does nothing
