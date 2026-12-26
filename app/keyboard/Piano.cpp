@@ -20,14 +20,15 @@ Piano::Piano(const KeyLayout& layoutOfKeys) : layout(&layoutOfKeys), first(layou
     setOpaque(true);
 }
 
-void Piano::setLayout(const KeyLayout& wanted)
+bool Piano::setLayout(const KeyLayout& wanted)
 {
     if (layout == &wanted)
-        return;
+        return false;
     letGoOfAll();
     layout = &wanted;
     first = layout->nearestStart(first.value());
     repaint();
+    return true;
 }
 
 void Piano::showFrom(int pitch)

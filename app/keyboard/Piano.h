@@ -17,8 +17,9 @@ public:
     /// finger stays silent until it goes up.
     std::function<bool(int finger, std::optional<Key>)> onTouch;
 
-    /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same.
-    void setLayout(const KeyLayout&);
+    /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
+    /// another layout than before.
+    bool setLayout(const KeyLayout&);
 
     Pitch firstKey() const { return first; }
     /// Starts at the note nearest to this pitch, which may lie outside the range.

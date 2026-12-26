@@ -555,7 +555,7 @@ These details are **Proposal**:
 - **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
 - **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
 - **The number pad plays nothing,** also where it types the same as one of the keys, such as `/` or `.`.
-- **A held letter ends when you let go of it.** It also ends when somebody presses Stop, switches **Computer** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
+- **A held letter ends when you let go of it.** It also ends when somebody presses Stop, opens another song, swaps the keys, switches **Computer** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
 - **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave. What is said here about shortcuts, the number pad and held letters is the same for it.
 
 ### Root and scale
@@ -602,7 +602,7 @@ These details are **Proposal**:
 
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
 - **Switching Write** lets go of nothing. A note that was held before is not written, and letting go of its key does not end a newer note on the same track.
-- **Stop, swapping the piano and the two rows, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
+- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 
 ### Toggles and edit buttons
 

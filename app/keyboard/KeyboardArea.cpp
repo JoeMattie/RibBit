@@ -154,7 +154,8 @@ void KeyboardArea::modeChanged()
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
-    piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
+    if (piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout))
+        keys.letGoOfAll(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
     twoRowLayout.setScale(chosen);

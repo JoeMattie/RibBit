@@ -540,9 +540,36 @@ void playAndStop(ChordRig& rig)
     REQUIRE_FALSE(rig.app.workspace.isPlaying());
 }
 
+void comeBack(ChordRig& rig)
+{
+    rig.window.regainFocus();
+    deliverMessages();
+}
+
 void swapKeys(ChordRig& rig)
 {
     rig.app.toggles.set(Toggle::twoRowKeyboard, !rig.hasTwoRows());
+}
+
+void openAnotherSong(ChordRig& rig)
+{
+    rig.openTwoColumns();
+}
+
+/// What lets go of every key, also of one that is still down.
+const std::vector<Event>& eventsThatLetGo()
+{
+    static const std::vector<Event> events{
+        {"Stop", playAndStop},
+        {"the other set of keys", swapKeys},
+        {"another song", openAnotherSong},
+        {"another window comes in front and goes again",
+         [](auto& rig) {
+             goBehind(rig);
+             comeBack(rig);
+         }},
+    };
+    return events;
 }
 
 } // namespace
@@ -556,8 +583,7 @@ TEST_CASE(
         Event{"another window comes in front and goes again",
               [](auto& rig) {
                   goBehind(rig);
-                  rig.window.regainFocus();
-                  deliverMessages();
+                  comeBack(rig);
               },
               ""},
         Event{"another computer keyboard is chosen",
@@ -596,7 +622,7 @@ TEST_CASE(
         Event{"Computer off", [](auto& rig) { click(rig.area, "Computer keys"); }, "1 2 4"},
         Event{"the cursor on another row", [](auto& rig) { rig.cursorOnTrack(10); }},
         Event{"another pattern", [](auto& rig) { rig.app.workspace.goToPlace(1); }},
-        Event{"another song", [](auto& rig) { rig.openTwoColumns(); }, ""},
+        Event{"another song", openAnotherSong, ""},
     };
     for (const auto& event : events)
         for (const bool hasTwoRows : {true, false}) {
@@ -627,15 +653,9 @@ TEST_CASE(
         }
 }
 
-TEST_CASE("after Stop, a swap of the keys or another window in front, a finger or the mouse is silent until it goes up")
+TEST_CASE("after Stop, a swap of the keys, another song or window, a finger or the mouse is silent until it goes up")
 {
-    const std::vector events{Event{"Stop", playAndStop}, Event{"the other set of keys", swapKeys},
-                             Event{"another window comes in front and goes again", [](auto& rig) {
-                                       goBehind(rig);
-                                       rig.window.regainFocus();
-                                       deliverMessages();
-                                   }}};
-    for (const auto& event : events)
+    for (const auto& event : eventsThatLetGo())
         for (const bool isWriting : {false, true}) {
             CAPTURE(event.name);
             CAPTURE(isWriting);
@@ -647,13 +667,14 @@ TEST_CASE("after Stop, a swap of the keys or another window in front, a finger o
             CHECK(rig.notesWritten() == (isWriting ? 2 : 0));
 
             event.happen(rig);
+            const int notesBefore = rig.notesWritten(); // None in another song.
             CHECK(rig.tracksHeard() == "");
             CHECK(rig.keysDown() == "");
             rig.touch(1, 50); // They slide on.
             rig.mouseOn(53);
             CHECK(rig.tracksHeard() == "");
             CHECK(rig.keysDown() == "");
-            CHECK(rig.notesWritten() == (isWriting ? 2 : 0));
+            CHECK(rig.notesWritten() == notesBefore);
 
             rig.lift(1);
             rig.mouseUp();
@@ -661,8 +682,25 @@ TEST_CASE("after Stop, a swap of the keys or another window in front, a finger o
             rig.mouseOn(53);
             CHECK(rig.tracksHeard() == (isWriting ? "1" : "1 2"));
             CHECK(rig.keysDown() == "D-1 F-1");
-            CHECK(rig.notesWritten() == (isWriting ? 4 : 0));
+            CHECK(rig.notesWritten() == notesBefore + (isWriting ? 2 : 0));
         }
+}
+
+TEST_CASE("after the same events, the tracks are free for new keys, although the old ones are still down")
+{
+    for (const auto& event : eventsThatLetGo()) {
+        CAPTURE(event.name);
+        ChordRig rig;
+        rig.holdFingers(4);
+        event.happen(rig);
+        for (int finger = 5; finger <= 8; ++finger)
+            rig.touch(finger, chord.at(static_cast<std::size_t>(finger - 5)));
+        CHECK(rig.tracksHeard() == "1 2 3 4");
+        CHECK(rig.keysDown() == "C-1 E-1 G-1 B-1");
+        for (int finger = 1; finger <= 4; ++finger)
+            rig.lift(finger);
+        CHECK(rig.tracksHeard() == "1 2 3 4");
+    }
 }
 
 TEST_CASE("with Write on, any number of keys share the cursor's track as before, and each of them is written")

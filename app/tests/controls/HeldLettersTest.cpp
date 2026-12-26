@@ -139,6 +139,27 @@ TEST_CASE("a letter that only the system still takes for held leaves its shortcu
     CHECK_FALSE(rig.area.windowKeys().keyPressed(redo, nullptr));
 }
 
+TEST_CASE("a letter that is still held after a swap of the keys or in another song leaves its shortcuts to others")
+{
+    for (const bool isSwapped : {true, false}) {
+        CAPTURE(isSwapped);
+        HeldLetters rig;
+        const juce::KeyPress shortcut('D', juce::ModifierKeys::ctrlModifier, 0);
+        rig.press('D');
+        CHECK(rig.area.windowKeys().keyPressed(shortcut, nullptr)); // It is a repeat of the held key.
+        if (isSwapped)
+            rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+        else
+            rig.openTwoColumns();
+        CHECK_FALSE(rig.area.windowKeys().keyPressed(shortcut, nullptr));
+        rig.repeat('D');
+        CHECK_FALSE(rig.sounds());
+        rig.letGoOf('D');
+        rig.press('D');
+        CHECK(rig.sounds());
+    }
+}
+
 TEST_CASE("a key that the system never reports as down plays once, however long it repeats")
 {
     HeldLetters rig;

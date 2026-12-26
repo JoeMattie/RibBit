@@ -111,3 +111,34 @@ TEST_CASE("the Song window that opens while keys are held leaves no note behind"
     rig.window.getPeer()->handleKeyUpOrDown(false);
     CHECK_FALSE(isHeard());
 }
+
+TEST_CASE("right after the start, a key that the mouse or a finger holds ends when another window comes in front")
+{
+    using Source = juce::MouseInputSource::InputSourceType;
+    std::vector<Source> sources{Source::mouse};
+#if !JUCE_MAC
+    sources.push_back(Source::touch); // A Mac has no touch mouse source.
+#endif
+    for (const auto source : sources) {
+        CAPTURE(source);
+        test::QuickPage rig;
+        rig.app.workspace.setWriting(false);
+        const auto isHeard = [&rig] {
+            rig.hear(3);
+            return rig.hear(0.5) > silent;
+        };
+        juce::Component::unfocusAllComponents();
+        rig.window.getPeer()->handleFocusGain(); // As the system says when the window appears.
+        auto& keys = *test::partOf<Piano>(rig.page);
+        const juce::Point<int> lowOnKey{0, keys.getHeight() / 2 - 5};
+        rig.window.press(keys, rig.time += 5000, lowOnKey, source);
+        rig.settle();
+        CHECK(rig.window.hasKeyboardFocus(false)); // No part of the page has it.
+        REQUIRE(isHeard());
+
+        rig.window.loseFocus();
+        rig.settle();
+        CHECK_FALSE(isHeard());
+        rig.window.release(keys, rig.time += 1000, lowOnKey, source);
+    }
+}

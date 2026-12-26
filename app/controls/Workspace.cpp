@@ -255,6 +255,7 @@ Status Workspace::openSong(Song song)
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     held.letGoOfAll();
+    listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
@@ -591,7 +592,7 @@ void Workspace::togglePlay()
     if (!playing)
         startPlaying();
     else if (stopPlaying())
-        listeners.call([](Listener& listener) { listener.stopPressed(); });
+        listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     else
         sayEngineIsBehind();
 }

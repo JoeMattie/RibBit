@@ -44,7 +44,7 @@ private:
     bool play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
-    void stopPressed() override { letGoOfAll(); }
+    void letGoOfKeys() override { letGoOfAll(); }
     void togglesChanged() override;
     void globalFocusChanged(juce::Component*) override;
     void letGoOfAll();
