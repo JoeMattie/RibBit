@@ -35,9 +35,11 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to) {
         return canUseStrip() && arranger.canCopyPattern(from, to);
     };
-    strip.onRightClick = whenUsable([this](OrderSlot slot, std::optional<OrderSlot> selected) {
-        arranger.takeOutOrCopyInto(slot, selected);
-    });
+    strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected) {
+        const auto taken = canUseStrip() ? arranger.takeOutOrCopyInto(slot, selected) : songs::TakenOut::nothing;
+        refresh();
+        return taken;
+    };
     strip.onScroll = [this] { refreshScrolling(); };
     strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     addAndMakeVisible(strip);

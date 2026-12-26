@@ -132,14 +132,19 @@ void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
         workspace.selectInOrder(landing.place, landing.row);
 }
 
-void Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
+TakenOut Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
 {
-    if (patternIn(slot))
-        carryOut(planToEmpty(slot));
-    else if (selected && patternIn(*selected))
+    if (patternIn(slot)) {
+        const auto columnsBefore = editor.song().order.size();
+        if (!carryOut(planToEmpty(slot)))
+            return TakenOut::nothing;
+        return editor.song().order.size() < columnsBefore ? TakenOut::column : TakenOut::pattern;
+    }
+    if (selected && patternIn(*selected))
         carryOut({.command = copyPatternTo(*selected, slot, copyByMouse), .shownPlace = workspace.shownPlace()});
     else
         workspace.say(needsOnePattern);
+    return TakenOut::nothing;
 }
 
 std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const
