@@ -19,6 +19,8 @@ public:
     /// Ends every key that is held. Its repeats do not count until it has gone up and is pressed again. Returns whether
     /// a key was held.
     bool letGoOfAll();
+    /// Whether a key that onDown used is still held.
+    bool hasHeld() const;
 
     /// For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;

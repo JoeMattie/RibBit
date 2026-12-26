@@ -78,6 +78,11 @@ int HeldNotes::commandsToLetGo(Press press) const
         places, [press](const Place& place) { return place.owners.size() == 1 && place.owners.front() == press; }));
 }
 
+bool HeldNotes::hasOwners() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return !place.owners.empty(); });
+}
+
 void HeldNotes::sendKeyUp(int place)
 {
     const bool isSent = place < trackCount ? engine.keyUp(place) : engine.previewUp(place - trackCount);

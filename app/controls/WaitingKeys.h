@@ -39,6 +39,8 @@ public:
 
     /// A key comes. Returns whether it has to wait. If not, it belongs to the keys that are held, or is the first.
     bool press(const Key&, Time, bool areOthersHeld);
+    /// A key that a finger reaches by sliding is a press for the times, but it never waits.
+    void pressTime(Time);
     /// One of these keys goes up, or one that they wait for.
     Answer letGo(Press, Time);
     /// A key comes that cannot belong to the held keys. Those that it comes together with go along with it.
@@ -50,7 +52,9 @@ public:
     void giveTracks(const std::function<bool(const Key&)>& give);
 
     bool contains(Press) const;
-    /// The first one that waits with this pitch, or Press::none.
+    /// Whether this key still waits and has no track yet.
+    bool waitsWithoutTrack(Press) const;
+    /// The first one that waits with this pitch and is still down, or Press::none.
     Press keyWith(Pitch) const;
     bool isEmpty() const { return waiting.empty(); }
     /// Those that have a track, each pitch once.

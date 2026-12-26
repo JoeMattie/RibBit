@@ -448,8 +448,13 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
         return slidFrom;
     }
     const auto when = keyClock();
-    if (slidFrom != Press::none)
+    if (slidFrom != Press::none) {
+        const bool waitsWithoutTrack = waitingKeys.waitsWithoutTrack(slidFrom);
+        waitingKeys.pressTime(when);
+        if (waitsWithoutTrack)
+            return Press::none; // A key that was one too many stays silent until its finger goes up.
         holdTogether(); // Or it would not be clear yet which note the finger leaves.
+    }
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
     if (slidFrom == Press::none) {
         settle({.sameChord = waitingKeys.takeSettled(when)});
@@ -659,6 +664,7 @@ void Workspace::setDragging(bool isDragging)
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 {
+    holdTogether();
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
     if (distance == SlotDistance{})
         return;
@@ -692,6 +698,7 @@ void Workspace::enterNote(Pitch pitch)
 
 void Workspace::enterStop()
 {
+    holdTogether();
     const SlotRect tracks = selectedSlots; // When the cursor moves on from a chord, it selects a single slot.
     finishChord();
     std::vector<NewSlot> stops;
@@ -715,6 +722,7 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
+    holdTogether();
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
@@ -750,6 +758,7 @@ int Workspace::selectedNotes() const
 
 void Workspace::clear()
 {
+    holdTogether();
     change(clearSlots(shownPlace(), selectedSlots));
 }
 
@@ -762,6 +771,7 @@ void Workspace::cut()
 void Workspace::copy()
 {
     followedInHistory.reset();
+    holdTogether();
     clipboard = copySlots(shownSlots(), selectedSlots);
     tellModeChanged();
 }
@@ -778,6 +788,7 @@ void Workspace::paste()
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
+    holdTogether();
     const SlotBlock block = copySlots(shownSlots(), selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.

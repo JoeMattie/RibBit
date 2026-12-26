@@ -155,6 +155,11 @@ public:
     void holdTogether();
     /// For tests, which move the time by hand.
     std::function<WaitingKeys::Time()> keyClock = [] { return LiveEngine::Clock::now(); };
+    /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
+    bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
+    bool hasOpenChord() const { return chord.has_value(); }
+    bool hasOpenUndoGroup() const { return chord.has_value() || groupedSlider != nullptr; }
+    bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up

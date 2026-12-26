@@ -97,6 +97,11 @@ void Piano::mouseUp(const juce::MouseEvent& event)
     lift(fingerOf(event));
 }
 
+bool Piano::hasHeldKeys() const
+{
+    return std::ranges::any_of(fingers, [](const auto& finger) { return finger.second.holds.has_value(); });
+}
+
 KeyState Piano::stateOf(Key key) const
 {
     const auto letter = std::ranges::find(letters, std::optional(key), &ComputerKey::plays);

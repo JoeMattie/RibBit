@@ -16,6 +16,11 @@ bool WaitingKeys::press(const Key& key, Time when, bool areOthersHeld)
     return true;
 }
 
+void WaitingKeys::pressTime(Time when)
+{
+    lastPress = when;
+}
+
 WaitingKeys::Answer WaitingKeys::letGo(Press press, Time when)
 {
     const auto isOwn = [press](const auto& one) { return one.key.press == press; };
@@ -23,9 +28,18 @@ WaitingKeys::Answer WaitingKeys::letGo(Press press, Time when)
         own->key.isDown = false; // Before it can settle, or it would sound on.
     Answer answer{.sameChord = takeSettled(when)};
     const auto own = std::ranges::find_if(waiting, isOwn);
-    const auto next = own != waiting.end() ? endOfGroup(own) : waiting.begin();
+    const auto start = own != waiting.end() ? endOfGroup(own) : waiting.begin();
     const auto isDown = [](const auto& one) { return one.key.isDown; };
-    if (std::any_of(next, waiting.end(), isDown)) {
+    auto next = waiting.end();
+    for (auto group = start; group != waiting.end();) {
+        const auto end = endOfGroup(group);
+        if (std::any_of(group, end, isDown)) {
+            next = group;
+            break;
+        }
+        group = end;
+    }
+    if (next != waiting.end()) {
         const auto before = takeUntil(next);
         answer.sameChord.insert(answer.sameChord.end(), before.begin(), before.end());
         answer.next = takeUntil(endOfGroup(waiting.begin()));
@@ -77,9 +91,18 @@ bool WaitingKeys::contains(Press press) const
     return std::ranges::any_of(waiting, [press](const auto& one) { return one.key.press == press; });
 }
 
+bool WaitingKeys::waitsWithoutTrack(Press press) const
+{
+    return std::ranges::any_of(waiting, [press](const auto& one) {
+        return one.key.press == press && !one.key.hasTrack;
+    });
+}
+
 Press WaitingKeys::keyWith(Pitch pitch) const
 {
-    const auto found = std::ranges::find(waiting, pitch, [](const auto& one) { return one.key.note.pitch; });
+    const auto found = std::ranges::find_if(waiting, [pitch](const auto& one) {
+        return one.key.isDown && one.key.note.pitch == pitch;
+    });
     return found != waiting.end() ? found->key.press : Press::none;
 }
 

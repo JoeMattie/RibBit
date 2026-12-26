@@ -20,6 +20,8 @@ public:
     /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
     /// another layout than before.
     bool setLayout(const KeyLayout&);
+    bool hasLayout(const KeyLayout& wanted) const { return layout == &wanted; }
+    bool hasHeldKeys() const;
 
     Pitch firstKey() const { return first; }
     /// Starts at the note nearest to this pitch, which may lie outside the range.

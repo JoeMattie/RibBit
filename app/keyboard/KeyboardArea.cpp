@@ -158,8 +158,10 @@ void KeyboardArea::modeChanged()
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
-    workspace.holdTogether(); // Another layout lets go of all keys.
-    if (piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout))
+    const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;
+    if (!piano.hasLayout(wanted) && piano.hasHeldKeys())
+        workspace.holdTogether(); // Another layout lets go of all keys.
+    if (piano.setLayout(wanted))
         letGoOfLetters(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
@@ -196,12 +198,16 @@ void KeyboardArea::globalFocusChanged(juce::Component*)
 /// Returns whether one was held.
 bool KeyboardArea::letGoOfLetters()
 {
+    if (!keys.hasHeld())
+        return false;
     workspace.holdTogether();
     return keys.letGoOfAll();
 }
 
 void KeyboardArea::letGoOfAll()
 {
+    if (keys.hasHeld() || piano.hasHeldKeys())
+        workspace.holdTogether();
     letGoOfLetters();
     piano.letGoOfAll();
 }

@@ -1,5 +1,6 @@
 #include "WindowKeys.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -63,6 +64,11 @@ bool WindowKeys::letGoOfAll()
         if (onUp)
             onUp(code);
     return !ended.empty();
+}
+
+bool WindowKeys::hasHeld() const
+{
+    return std::ranges::any_of(pressed, [](const auto& key) { return key.second.counts; });
 }
 
 bool WindowKeys::isInFront() const

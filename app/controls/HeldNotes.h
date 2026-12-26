@@ -36,6 +36,8 @@ public:
     void letGoOfAll();
     /// How many commands letGo() sends for this press.
     int commandsToLetGo(Press) const;
+    /// For tests: whether any place still has an owner.
+    bool hasOwners() const;
 
 private:
     struct Place {

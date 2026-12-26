@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -904,4 +905,186 @@ TEST_CASE("choosing another scale does not decide a waiting key")
         rig.lift(2);
         CHECK(rig.tracksHeard() == "");
     }
+}
+
+TEST_CASE("random keys with moving pauses end in a clean song and leave every written key once")
+{
+    constexpr int sequenceCount = 160;
+    const std::array pitches{Pitch(36), Pitch(48), Pitch(52), Pitch(55), Pitch(59),
+                            Pitch(62), Pitch(67), Pitch(72), Pitch(76), Pitch(79), Pitch(84)};
+    constexpr std::array pauses{0, 10, 30, 49, 50, 51, 70, 90, 99, 100, 101, 140};
+    MelodyRig rig;
+    std::mt19937 random(20261226);
+    const auto next = [&random](int count) { return static_cast<int>(random() % static_cast<unsigned>(count)); };
+    struct Refused final : Workspace::Listener {
+        void keyStaysSilent(Press press) override { presses.push_back(press); }
+        std::vector<Press> presses;
+    } refused;
+    rig.app.workspace.addListener(&refused);
+    struct Held {
+        Press press;
+        Pitch pitch;
+    };
+    std::array<std::optional<Held>, 5> held;
+    std::vector<std::pair<Press, Pitch>> accepted;
+    std::string trace;
+
+    for (int sequence = 0; sequence < sequenceCount; ++sequence) {
+        trace = "sequence " + std::to_string(sequence) + ":";
+        held.fill(std::nullopt);
+        accepted.clear();
+        refused.presses.clear();
+        Song song = makeNewSong();
+        song.tempo = Tempo(280);
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.goTo(1000);
+        const int actionCount = 4 + next(5);
+        std::vector<Pitch> usedInSequence;
+        for (int action = 0; action < actionCount; ++action) {
+            const int pause = pauses.at(static_cast<std::size_t>(next(static_cast<int>(pauses.size()))));
+            rig.clock += std::chrono::milliseconds{pause};
+            trace += " +" + std::to_string(pause);
+            std::vector<int> active;
+            for (int at = 0; at < static_cast<int>(held.size()); ++at)
+                if (held.at(static_cast<std::size_t>(at)))
+                    active.push_back(at);
+            int choice = next(5);
+            if (active.empty() && (choice == 1 || choice == 2))
+                choice = 0;
+            if (choice == 2 && active.size() != 1)
+                choice = active.empty() ? 0 : 1;
+            switch (choice) {
+            case 0: { // A key goes down.
+                std::vector<int> free;
+                for (int at = 0; at < static_cast<int>(held.size()); ++at)
+                    if (!held.at(static_cast<std::size_t>(at)))
+                        free.push_back(at);
+                if (free.empty())
+                    break;
+                std::vector<Pitch> used;
+                for (const int at : active)
+                    used.push_back(held.at(static_cast<std::size_t>(at))->pitch);
+                std::vector<Pitch> choices;
+                for (const Pitch pitch : pitches)
+                    if (std::ranges::find(used, pitch) == used.end() &&
+                        std::ranges::find(usedInSequence, pitch) == usedInSequence.end())
+                        choices.push_back(pitch);
+                if (choices.empty())
+                    break;
+                const Pitch pitch = choices.at(static_cast<std::size_t>(next(static_cast<int>(choices.size()))));
+                const Press press = rig.app.workspace.pressKey(pitch);
+                trace += " press " + std::to_string(pitch.value()) + ";";
+                if (press != Press::none)
+                    usedInSequence.push_back(pitch);
+                if (press != Press::none) {
+                    held.at(static_cast<std::size_t>(free.front())) = Held{.press = press, .pitch = pitch};
+                    accepted.emplace_back(press, pitch);
+                }
+                break;
+            }
+            case 1: { // A key goes up.
+                const int at = active.at(static_cast<std::size_t>(next(static_cast<int>(active.size()))));
+                const Held old = *held.at(static_cast<std::size_t>(at));
+                trace += " let go " + std::to_string(old.pitch.value()) + ";";
+                rig.app.workspace.letGo(old.press);
+                held.at(static_cast<std::size_t>(at)).reset();
+                break;
+            }
+            case 2: { // One finger slides to another key.
+                const int at = active.front();
+                const Held old = *held.at(static_cast<std::size_t>(at));
+                std::vector<Pitch> choices;
+                for (const Pitch pitch : pitches)
+                    if (pitch != old.pitch)
+                        choices.push_back(pitch);
+                const Pitch pitch = choices.at(static_cast<std::size_t>(next(static_cast<int>(choices.size()))));
+                trace += " slide " + std::to_string(old.pitch.value()) + " to " + std::to_string(pitch.value()) + ";";
+                const Press press = rig.app.workspace.pressKey(pitch, old.press);
+                rig.app.workspace.letGo(old.press);
+                if (press == old.press)
+                    break; // A key with no instrument: the finger stays on the key it came from.
+                held.at(static_cast<std::size_t>(at)).reset();
+                if (press != Press::none) {
+                    held.at(static_cast<std::size_t>(at)) = Held{.press = press, .pitch = pitch};
+                    accepted.emplace_back(press, pitch);
+                    usedInSequence.push_back(pitch);
+                }
+                break;
+            }
+            case 3: { // Choose an instrument that exists, or one that does not.
+                const InstrumentNumber chosen = next(2) == 0 ? InstrumentNumber(1) : InstrumentNumber(9);
+                trace += " instrument " + std::to_string(chosen.value()) + ";";
+                rig.app.workspace.setInstrument(chosen);
+                break;
+            }
+            default: { // Move onto the next step, which may hear its notes.
+                if (next(3) == 0) {
+                    trace += " step;";
+                    rig.app.workspace.stepForward();
+                }
+                break;
+            }
+            }
+        }
+        for (int at = 0; at < static_cast<int>(held.size()); ++at) {
+            if (!held.at(static_cast<std::size_t>(at)))
+                continue;
+            trace += " up" + std::to_string(held.at(static_cast<std::size_t>(at))->pitch.value());
+            rig.app.workspace.letGo(held.at(static_cast<std::size_t>(at))->press);
+            held.at(static_cast<std::size_t>(at)).reset();
+        }
+        trace += ";";
+        CAPTURE(trace);
+        CHECK_FALSE(rig.app.workspace.hasWaitingKeys());
+        CHECK_FALSE(rig.app.workspace.hasOpenChord());
+        CHECK_FALSE(rig.app.workspace.hasOpenUndoGroup());
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+
+        // Cut and Paste one written note back where it was.
+        std::vector<SlotPosition> notes;
+        const SlotGrid grid = rig.app.workspace.shownSlots();
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                if (std::holds_alternative<Note>(grid.at({track, step})))
+                    notes.push_back({track, step});
+        if (!notes.empty() && next(2) == 0) {
+            const SlotPosition slot = notes.at(static_cast<std::size_t>(next(static_cast<int>(notes.size()))));
+            rig.app.workspace.select(SlotRect::single(slot));
+            rig.app.workspace.cut();
+            rig.app.workspace.paste();
+            CHECK(std::holds_alternative<Note>(rig.app.workspace.shownSlots().at(slot)));
+        }
+
+        // Hear a note of a step for its beat, and let the preview end by itself.
+        if (!notes.empty() && next(5) == 0) {
+            const SlotPosition slot = notes.at(static_cast<std::size_t>(next(static_cast<int>(notes.size()))));
+            rig.app.toggles.set(Toggle::hearStep, true);
+            rig.app.workspace.select(SlotRect::single(slot));
+            rig.app.workspace.stepBack();
+            rig.app.workspace.stepForward();
+            Rig::waitForTimers(700);
+        }
+        CAPTURE(trace);
+        CHECK_FALSE(rig.app.workspace.hasWaitingKeys());
+        CHECK_FALSE(rig.app.workspace.hasOpenChord());
+        CHECK_FALSE(rig.app.workspace.hasOpenUndoGroup());
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+
+        std::vector<int> written;
+        const SlotGrid endGrid = rig.app.workspace.shownSlots();
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                if (const auto* note = std::get_if<Note>(&endGrid.at({track, step})))
+                    written.push_back(note->pitch.value());
+        std::vector<int> expected;
+        for (const auto& [press, pitch] : accepted)
+            if (std::ranges::find(refused.presses, press) == refused.presses.end())
+                expected.push_back(pitch.value());
+        std::ranges::sort(written);
+        std::ranges::sort(expected);
+        CAPTURE(written);
+        CAPTURE(expected);
+        CHECK(written == expected);
+    }
+    rig.app.workspace.removeListener(&refused);
 }
