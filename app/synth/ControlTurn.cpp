@@ -130,13 +130,13 @@ void ControlTurn::moveWheelBy(double movement, double step)
         return;
     auto& raw = running->wheelRaw;
     auto& applied = running->wheelSteps;
-    // Keep a counted notch while another piece can still belong to it.
-    if (const auto counted = wholeNotchesOf(raw);
-        counted != 0 && (raw * movement < 0 || wholeNotchesOf(raw + movement) != counted)) {
+    // A packet that looks like a notch on its own can still complete a notch already in progress.
+    const auto sameNotch = raw * movement > 0 && std::abs(wholeNotchesOf(raw + movement)) == 1;
+    if (wholeNotchesOf(raw) != 0 && !sameNotch) {
         raw = 0;
         applied = 0;
     }
-    if (const auto whole = wholeNotchesOf(movement); whole != 0 && raw != 0) {
+    if (const auto whole = wholeNotchesOf(movement); whole != 0 && raw != 0 && !sameNotch) {
         moveBy(whole * step, false);
         return;
     }
