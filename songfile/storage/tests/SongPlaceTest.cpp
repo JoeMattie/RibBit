@@ -378,6 +378,41 @@ TEST_CASE("place of a song: it stays in the old folder, and only a link in its p
     CHECK(placeOfSong(rig.disk, {}, user, file).is == Is::gone);
 }
 
+TEST_CASE("place of a song: it stays in the old folder, but a folder around it there leads to another one now")
+{
+    const std::string inBand = "Songs/Band/Lake.rib";
+    for (const HomeOfSongs& home : {older, documents}) // Older releases have left no note in Documents.
+        for (const bool isLink : {false, true}) {
+            CAPTURE(isLink);
+            Rig rig;
+            rig.put(home, inBand, "lake");
+            rig.put(home, "Songs/Other/Lake.rib", "another lake");
+            const HomeOfSongs link{drive / "Link"}; // Further up, people can always have had one.
+            rig.disk.links[link.at(inBand)] = home.at(inBand);
+            rig.disk.links[link.folder] = home.folder;
+            if (isLink) // As a link in the place of Band answers.
+                rig.disk.links[home.at(inBand)] = home.at("Songs/Other/Lake.rib");
+            CHECK(rig.placeOf(home.at(inBand)).is == (isLink ? Is::gone : Is::asBefore));
+            rig.checkFailures(home.at(inBand));
+            if (!isLink)
+                CHECK(rig.placeOf(link.at(inBand)).is == Is::asBefore);
+        }
+}
+
+TEST_CASE("place of a song: it stays in the old folder, and a link there differs only in capital letters")
+{
+    Rig rig;
+    const std::string small = "Songs/lake.rib";
+    rig.put(older, small, "a small lake");
+    rig.disk.links[older.at(lake)] = older.at(small);
+    CHECK(rig.placeOf(older.at(lake)).is == Is::asBefore); // The disk has only one name, so it is the same file.
+    rig.put(older, lake, "lake");
+    rig.disk.links[older.at(lake)] = older.at(small); // The folder still lists the link itself.
+    CHECK(rig.placeOf(older.at(lake)).is == Is::gone);
+    rig.disk.failEvery("list", "Songs", DiskResult::notAllowed);
+    CHECK(rig.placeOf(older.at(lake)).is == Is::nobodyKnows);
+}
+
 TEST_CASE("a song is in the folder of another copy of the app, or not, or nobody can say")
 {
     Rig rig;
