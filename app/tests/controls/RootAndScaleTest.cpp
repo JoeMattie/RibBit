@@ -267,11 +267,7 @@ TEST_CASE("the choices are there only with the two rows, and the piano does not 
     const auto before = pictureOfArea();
     rig.app.toggles.setRootAndScale({.root = 3, .scale = Scale::seventh});
     const auto after = pictureOfArea();
-    bool isSame = true;
-    for (int y = 0; y < before.getHeight(); ++y)
-        for (int x = 0; x < before.getWidth(); ++x)
-            isSame = isSame && before.getPixelAt(x, y) == after.getPixelAt(x, y);
-    CHECK(isSame);
+    CHECK(isSame(before, after, before.getBounds().toFloat()));
 }
 
 TEST_CASE("the overview keeps a good size beside the choices")
