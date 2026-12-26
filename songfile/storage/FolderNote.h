@@ -121,6 +121,20 @@ std::filesystem::path noteIn(const std::filesystem::path& home);
 DiskResult readFolderNote(Disk& disk, const std::filesystem::path& home, FolderNote& note);
 DiskResult addToFolderNote(Disk& disk, const std::filesystem::path& home, std::string_view lines);
 
+/// In which home folder a file was at one moment. Its path does not say that: another stick can have the same letter a
+/// moment later.
+struct HomeThen {
+    std::string mark;  ///< Empty when it had none yet.
+    std::string drive; ///< The number of the drive with the file. Empty when nobody knows.
+
+    friend auto operator<=>(const HomeThen&, const HomeThen&) = default;
+};
+/// Without a home folder, only the drive counts.
+HomeThen homeNow(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file);
+enum class IsSame { yes, no, unknown };
+IsSame isStillIn(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file,
+                 const HomeThen& then);
+
 /// Empty when it has none, or when that cannot be read.
 std::string markOf(Disk& disk, const std::filesystem::path& home);
 /// Gives it a mark if it has none. Empty when that fails.

@@ -41,8 +41,13 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.drive = value;
     else if (name == "checked")
         note.checksum = Checksum::fromText(value);
-    else if (name == "result")
+    else if (name == "result") {
         note.saved = value == "saved";
+        note.wasRead = note.mayGo = false; // Each line begins with the result.
+    } else if (name == "read")
+        note.wasRead = note.saved && value == "yes";
+    else if (name == "mayGo")
+        note.mayGo = note.wasRead && value == "yes";
 }
 
 } // namespace
@@ -71,7 +76,12 @@ std::string checkedLine(const Checksum& checksum)
 
 std::string savedLine()
 {
-    return NoteLine().add("result", "saved").finish();
+    return NoteLine().add("result", "saved").add("read", "yes").finish();
+}
+
+std::string mayGoLine()
+{
+    return NoteLine().add("result", "saved").add("read", "yes").add("mayGo", "yes").finish();
 }
 
 std::string notSavedLine()

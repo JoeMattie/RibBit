@@ -99,18 +99,17 @@ private:
 
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
-    void noteForOthers(const std::filesystem::path& target, const Content& there);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
     MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
 
-    bool isOnThisStick(const SaveNote& note);
     bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
-    /// For a note that says so. Nothing when nobody can tell just now.
-    std::optional<bool> isReallySaved(const SaveNote& note);
-    SaveEnd finishSaved(OpenNote& open);
+    /// What became of the content that a note calls saved.
+    enum class Since { stillThere, mayGo, gone, neverSaved, nobodyKnows };
+    Since sinceSaved(const SaveNote& note);
+    SaveEnd finishSaved(OpenNote& open, bool copiesMayGo);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
     enum class Later { other, ours, nobodyKnows, cannotLook };
@@ -141,6 +140,12 @@ std::optional<Checksum> contentNow(Disk& disk, const std::filesystem::path& file
 /// Why a file of this size could not be written here, as far as that shows without writing anything. Ask it before
 /// long work.
 std::optional<SaveProblem> whyNotSave(Disk& disk, const std::filesystem::path& target, std::uint64_t bytes);
+
+/// Call it before somebody replaces or deletes this content of a file in the app. The saves that have written it can
+/// still have notes in these folders, because the app was stopped before it had tidied up. From then on, nobody is asked
+/// about their recovery copies.
+void noteThatItMayGo(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
+                     const std::filesystem::path& file, const Checksum& content);
 
 /// Deletes only the note of a save, once the person knows where its files are.
 Status forgetSave(Disk& disk, const SaveEnd& save);
