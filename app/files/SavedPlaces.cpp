@@ -26,18 +26,24 @@ bool SavedPlaces::tryNow()
     using Clock = std::chrono::steady_clock;
     constexpr int mostCallsBetween = 64;
     std::vector<std::filesystem::path> failed;
+    std::vector<std::filesystem::path> notTried;
     std::set<std::filesystem::path> foldersThatFail; // One try for each of them.
     auto next = notNoted.begin();
     for (auto isSlow = false; next != notNoted.end() && !isSlow; ++next) {
+        if (foldersThatFail.contains(next->parent_path())) {
+            notTried.push_back(*next);
+            continue;
+        }
         const auto begin = Clock::now();
-        if (!foldersThatFail.contains(next->parent_path()) && note(*next))
+        if (note(*next))
             continue;
         failed.push_back(*next);
         foldersThatFail.insert(next->parent_path());
         isSlow = Clock::now() - begin >= longTry;
     }
     notNoted.erase(notNoted.begin(), next);
-    notNoted.insert(notNoted.end(), failed.begin(), failed.end());
+    for (const auto& files : {notTried, failed}) // A link that always fails must not hide a song beside it for ever.
+        notNoted.insert(notNoted.end(), files.begin(), files.end());
     callsBetween = notNoted.empty() ? 1 : std::min(2 * callsBetween, mostCallsBetween);
     callsToGo = callsBetween;
     return notNoted.empty();

@@ -415,6 +415,26 @@ TEST_CASE("remembered places: a link that leads out of the home folder does not 
     CHECK(places.tryNow());
     CHECK(homes.used().size() == 1);
 }
+
+TEST_CASE("remembered places: a link that can never be noted does not keep the app from noting a song beside it")
+{
+    Homes homes;
+    homes.giveMarkTo(homes.newer);
+    const auto tram = homes.make(homes.newer.getChildFile("Band")).getChildFile("Tram.rib");
+    REQUIRE(tram.replaceWithText("a song"));
+    const auto songs = homes.make(homes.newer.getChildFile("Songs"));
+    const auto link = songs.getChildFile("Link.rib");
+    REQUIRE(tram.createSymbolicLink(link, false));
+    DiskWithOthers disk;
+    disk.insteadOfAppend = [&](const std::filesystem::path& file) { // The link needs a line of its own there.
+        return file.parent_path() == pathTo(homes.newer) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    SavedPlaces places{disk, homes.in(homes.newer)};
+    CHECK_FALSE(places.saved(pathTo(link)));
+    CHECK_FALSE(places.saved(pathTo(songs.getChildFile("Bus.rib"))));
+    CHECK_FALSE(places.tryNow());
+    CHECK(homes.used().size() == 1);
+}
 #endif
 
 TEST_CASE("remembered places: a place that cannot be noted does not keep the app from noting others")
@@ -443,7 +463,9 @@ TEST_CASE("remembered places: a place that cannot be noted does not keep the app
     SavedPlaces places{disk, folders, longTry};
     CHECK_FALSE(places.saved(pathTo(tram)));
     CHECK_FALSE(places.saved(pathTo(bus)));
-    CHECK_FALSE(places.tryNow()); // As when the app closes.
+    const auto isSlow = longTry == std::chrono::milliseconds{0};
+    CHECK(homes.used().size() == (isSlow ? 0 : 1)); // Another one on a slow drive waits for the next try.
+    CHECK_FALSE(places.tryNow());                   // As when the app closes.
     CHECK(homes.used().size() == 1);
     disk.insteadOfAppend = {};
     CHECK(places.tryNow());
