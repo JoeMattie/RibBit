@@ -53,6 +53,31 @@ void paintDashedEdge(juce::Graphics& g, juce::Rectangle<float> area)
     g.fillPath(dashes);
 }
 
+constexpr float signSize = 11.0f;
+
+// Two arrows that point away from each other, one above the other.
+void paintArrowsBothWays(juce::Graphics& g, juce::Rectangle<float> area)
+{
+    constexpr float line = 1.2f, head = 3.2f;
+    const auto upper = area.getY() + area.getHeight() * 0.27f, lower = area.getY() + area.getHeight() * 0.73f;
+    g.drawArrow({area.getX(), upper, area.getRight(), upper}, line, head, head);
+    g.drawArrow({area.getRight(), lower, area.getX(), lower}, line, head, head);
+}
+
+// The plus is the sign that computers show for a copy, as in the pattern below. Neither sign depends on its colour.
+void paintSign(juce::Graphics& g, juce::Rectangle<float> area, DropSign sign)
+{
+    g.setColour(look::colour::page);
+    g.fillEllipse(area);
+    g.setColour(look::colour::active);
+    g.fillEllipse(area.reduced(1.0f));
+    g.setColour(look::colour::page);
+    if (sign == DropSign::swap)
+        return paintArrowsBothWays(g, area.reduced(2.2f, 2.0f));
+    g.fillRect(area.withSizeKeepingCentre(6.0f, 1.6f));
+    g.fillRect(area.withSizeKeepingCentre(1.6f, 6.0f));
+}
+
 // As in the pattern below, four columns are bright and the next four dark.
 juce::Colour colourOfEmptySlot(int place)
 {
@@ -155,9 +180,12 @@ void SlotBox::paint(juce::Graphics& g)
 
     if (isEmpty)
         return;
+    auto numberArea = tile;
+    if (shown.sign != DropSign::none)
+        paintSign(g, numberArea.removeFromRight(signSize + 2.0f).withSizeKeepingCentre(signSize, signSize), shown.sign);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());
-    g.drawText(patternName(*shown.number), tile.withTrimmedBottom(1.5f), juce::Justification::centred, false);
+    g.drawText(patternName(*shown.number), numberArea.withTrimmedBottom(1.5f), juce::Justification::centred, false);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()

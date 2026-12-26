@@ -1,3 +1,4 @@
+#include "../grid/HiddenWindow.h"
 #include "SongRig.h"
 
 #include "core/edit/SongCommands.h"
@@ -29,6 +30,23 @@ void keepWholePage(SongRig& rig, const juce::String& name)
     for (const auto& [width, height] : {std::pair{960, 600}, std::pair{1280, 800}, std::pair{1920, 1200}}) {
         page.setSize(width, height);
         keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
+    }
+}
+
+// The same while a pattern is being dragged there.
+void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, OrderSlot to, const juce::String& name)
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, std::pair{1280, 800}}) {
+        PageView page{rig.model};
+        page.setSize(width, height);
+        test::HiddenWindow window{page};
+        auto& strip = test::find<songs::SongStrip>(page, "Song");
+        window.button = juce::ModifierKeys{keysAndButtons};
+        window.pressAt(strip, test::pointInStrip(from), 1000);
+        window.dragTo(strip, test::pointInStrip(to).translated(9.0f, 3.0f), 1050);
+        keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
+        window.dragTo(strip, test::pointInStrip(from), 1100);
+        window.releaseAt(strip, test::pointInStrip(from), 1150);
     }
 }
 
@@ -115,6 +133,20 @@ TEST_CASE("pictures to check by eye")
         keepDragging(OrderSlot{4, 3}, OrderSlot{2, 3}, "dragging-onto-an-empty-slot");
         keepDragging(OrderSlot{4, 3}, OrderSlot{6, 1}, "dragging-onto-a-pattern");
         keepDragging(1, 4, "dragging-a-column");
+        rig.mouse.held = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::ctrlModifier;
+        keepDragging(OrderSlot{4, 3}, OrderSlot{2, 3}, "copying-onto-an-empty-slot");
+        keepDragging(OrderSlot{4, 3}, OrderSlot{6, 1}, "copying-onto-a-pattern");
+    }
+    SUBCASE("a pattern being dragged on the whole page")
+    {
+        SongRig rig(shortSong);
+        rig.tap(OrderSlot{4, 3});
+        constexpr int left = juce::ModifierKeys::leftButtonModifier, ctrl = juce::ModifierKeys::ctrlModifier;
+        keepWholePageDragging(rig, left | ctrl, {4, 3}, {2, 3}, "page-copying-onto-an-empty-slot");
+        keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-onto-a-pattern");
+        keepWholePageDragging(rig, left | ctrl, {4, 3}, {10, 2}, "page-copying-behind-the-last-column");
+        keepWholePageDragging(rig, left, {4, 3}, {2, 3}, "page-moving");
+        keepWholePageDragging(rig, left, {4, 3}, {6, 1}, "page-swapping");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

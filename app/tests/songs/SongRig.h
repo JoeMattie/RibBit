@@ -14,11 +14,14 @@ class Mouse {
 public:
     explicit Mouse(songs::SongStrip& stripToTouch) : strip(stripToTouch) {}
 
-    void press(juce::Point<float> point);
+    void press(juce::Point<float> point, int millisecondsLater = 1000); // Later than the press before it.
     void dragTo(juce::Point<float> point, int milliseconds = 16);
     // Stays where it is. The app goes on hearing about it, as it does from JUCE.
     void hold(int milliseconds);
-    void release();
+    void release() { releaseAt(now); }
+    void releaseAt(juce::Point<float> point); // The last bit of the way comes with the release alone.
+
+    juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Ctrl.
 
 private:
     juce::MouseEvent event(bool isDrag) const;
@@ -28,6 +31,9 @@ private:
     juce::Point<float> now, pressedAt;
     juce::int64 clock = 1000, pressedTime = 0;
 };
+
+// The middle of a slot in the strip, as long as nothing is scrolled.
+juce::Point<float> pointInStrip(OrderSlot);
 
 PatternId numbered(int number);
 
@@ -102,6 +108,9 @@ struct SongRig : Rig {
 
     void undo();
     void redo();
+
+    // As it reaches the strip while the mouse holds something there.
+    void type(const juce::KeyPress&);
 
     SongsArea area{app};
     songs::SongStrip& strip;

@@ -677,8 +677,12 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
         return rig.strip.tooltipAt({place * songs::ColumnBox::width + 5, y});
     };
     CHECK(tooltipAt(0, std::nullopt) == "Column 1. Tap to select all its patterns. Drag to move the column.");
-    CHECK(tooltipAt(0, 1) == "Column 1, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it.");
+    CHECK(tooltipAt(0, 1) == "Column 1, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it, with Ctrl to "
+                             "copy it. Right-click to take it out.");
     CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
     CHECK(tooltipAt(1, 1).contains("No pattern plays here."));
+    CHECK(tooltipAt(1, 1).contains("Right-click to put a copy of the selected pattern here."));
     CHECK(tooltipAt(2, 0).isEmpty());
+    rig.app.workspace.setDragAction(DragAction::copy);
+    CHECK(tooltipAt(0, 1).contains("Drag to copy it. Right-click"));
 }

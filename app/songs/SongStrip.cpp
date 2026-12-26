@@ -59,6 +59,7 @@ public:
     }
 
     juce::String getTooltip() override { return strip.tooltipAt(getMouseXYRelative()); }
+    juce::MouseCursor getMouseCursor() override { return strip.cursorNow(); }
     void mouseDown(const juce::MouseEvent& event) override { strip.press(event); }
     void mouseDrag(const juce::MouseEvent& event) override { strip.drag(event); }
     void mouseUp(const juce::MouseEvent& event) override { strip.release(event); }
@@ -91,7 +92,10 @@ SongStrip::SongStrip() : columns(std::make_unique<Columns>(*this)), window(std::
     addAndMakeVisible(*window);
 }
 
-SongStrip::~SongStrip() = default;
+SongStrip::~SongStrip()
+{
+    listenForKeys(nullptr);
+}
 
 void SongStrip::paint(juce::Graphics& g)
 {
@@ -124,8 +128,10 @@ void SongStrip::setWidthForSong()
 void SongStrip::show(const StripState& next)
 {
     const auto before = std::exchange(state, next);
-    if (state.order != before.order || !areSamePlaces(state.order, before.order))
+    if (state.order != before.order || !areSamePlaces(state.order, before.order)) {
         letGo(); // What is in hand may be something else now.
+        lastClick.reset();
+    }
     setWidthForSong();
     if (state.playing && !before.playing)
         followsPlaying = true;
@@ -177,14 +183,27 @@ bool SongStrip::canTurnPage(int direction) const
     return !isInView(direction < 0 ? 0 : count() - 1) && count() > 0;
 }
 
+// All places behind the last column are the same one, because the song has no gaps.
 SongStrip::Part SongStrip::partAt(juce::Point<float> point) const
 {
-    const int place = static_cast<int>(std::floor(point.x / static_cast<float>(ColumnBox::width)));
+    const int column = static_cast<int>(std::floor(point.x / static_cast<float>(ColumnBox::width)));
+    const int place = std::min(column, count());
     const float underNumber = point.y - static_cast<float>(NumberBox::height);
     if (underNumber < 0)
         return {place, std::nullopt};
     const int row = static_cast<int>(underNumber / static_cast<float>(SlotBox::height));
     return {place, std::min(row, rowCount - 1)};
+}
+
+OrderSlot SongStrip::slotOf(const Part& part)
+{
+    return {part.place, *part.row};
+}
+
+// Not outside the strip, where a button that was pressed in it can be let go.
+bool SongStrip::isOn(const Part& part, juce::Point<float> point) const
+{
+    return window->getViewArea().toFloat().contains(point) && partAt(point) == part;
 }
 
 juce::Point<int> SongStrip::topLeftOf(const Part& part)
@@ -198,26 +217,57 @@ bool SongStrip::canBeDragged(const Part& part) const
     return !part.row || patternIn({part.place, *part.row});
 }
 
+// None where a press does nothing.
+std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEvent& event, const Part& part,
+                                                           const std::optional<Click>& earlier) const
+{
+    if (part.place < 0)
+        return std::nullopt;
+    const auto now = PressTime::of(event);
+    if (part.row && event.mods.isPopupMenu()) { // On a Mac also a click with Ctrl, which copies when it becomes a drag.
+        const bool wasMeantForWhatIsGone = columnTakenOut && now.isSoonAfter(*columnTakenOut);
+        return wasMeantForWhatIsGone ? std::nullopt : std::optional(PressKind::rightClick);
+    }
+    if (part.place == count() || !event.mods.isLeftButtonDown())
+        return std::nullopt;
+    const bool isPlain = !event.mods.isAnyModifierKeyDown();
+    const bool isSecond = isPlain && earlier && earlier->part == part && now.isSecondAfter(earlier->pressed);
+    return isSecond ? PressKind::secondPress : PressKind::tap;
+}
+
 void SongStrip::press(const juce::MouseEvent& event)
 {
     const bool otherFingerIsDown = held && held->source != event.source && held->source.isDragging();
-    if (otherFingerIsDown || !event.mods.isLeftButtonDown())
+    if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
         return;
     letGo(); // In case the last release never arrived.
 
+    const auto earlierClick = std::exchange(lastClick, std::nullopt);
     const auto part = partAt(event.position);
-    if (part.place < 0 || part.place >= count())
+    const auto kind = kindOfPress(event, part, earlierClick);
+    if (!kind)
         return;
-    held = Press{
-        .source = event.source, .from = part, .to = part, .grabbedAt = event.position - topLeftOf(part).toFloat()};
+    held = Press{.source = event.source,
+                 .kind = *kind,
+                 .from = part,
+                 .to = part,
+                 .selected = selectedSlot(),
+                 .grabbedAt = event.position - topLeftOf(part).toFloat(),
+                 .pressed = PressTime::of(event)};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
+    listenForKeys(getTopLevelComponent());
 }
 
 void SongStrip::drag(const juce::MouseEvent& event)
 {
-    if (!held || held->source != event.source || (!held->isLifted && !isReadyToLift(event)))
+    if (!held || held->source != event.source)
         return;
-    held->isLifted = true;
+    held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
+    if (!held->isLifted) {
+        if (!isReadyToLift(event))
+            return;
+        lift(event.mods);
+    }
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
     columns->setViewportIgnoreDragFlag(true); // From here on a finger moves this and not the strip.
     moveWhatIsLifted(event);
@@ -233,6 +283,33 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
     if (!canBeDragged(held->from))
         return false;
     return isFinger(event) ? event.getLengthOfMousePress() >= holdToLiftMilliseconds : distance > mouseSlip;
+}
+
+void SongStrip::lift(const juce::ModifierKeys& keys)
+{
+    held->isLifted = true;
+    if (!held->from.row)
+        return;
+    held->action =
+        held->kind == PressKind::secondPress ? DragAction::copy : dragActionWith(keys, state.dragAction);
+    columns->updateMouseCursor();
+}
+
+// Coming back to where it was picked up changes nothing.
+DropSign SongStrip::signForDrop() const
+{
+    if (held->to == held->from)
+        return DropSign::none;
+    if (held->action == DragAction::copy)
+        return DropSign::copy;
+    return patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
+}
+
+juce::MouseCursor SongStrip::cursorNow() const
+{
+    if (!held || !held->isLifted || !held->from.row)
+        return juce::MouseCursor::NormalCursor;
+    return held->action == DragAction::copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor;
 }
 
 void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
@@ -260,10 +337,10 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
         constexpr auto lastRow = static_cast<float>(ColumnBox::height - SlotBox::height);
         const auto y = juce::jlimit(firstRow, lastRow, corner.y);
         held->to = {juce::jlimit(0, count(), place), nearest(y - firstRow, SlotBox::height)};
-        const OrderSlot to{held->to.place, *held->to.row};
-        auto face = slotFace(to, {held->from.place, *held->from.row});
+        auto face = slotFace(slotOf(held->to), slotOf(held->from));
         face.isGap = false;
         face.isLifted = true;
+        face.sign = signForDrop();
         columns->liftedSlot.show(face);
         columns->liftedSlot.setTopLeftPosition(juce::Point{x, y}.roundToInt());
         columns->liftedSlot.setVisible(true);
@@ -275,28 +352,65 @@ void SongStrip::release(const juce::MouseEvent& event)
 {
     if (!held || held->source != event.source)
         return;
+    held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
     const auto done = *held;
     letGo();
-    if (!done.hasMoved)
+    finish(done);
+}
+
+void SongStrip::finish(const Press& done)
+{
+    if (done.hasMoved) {
+        if (done.to != done.from)
+            drop(done);
+    } else if (done.kind != PressKind::rightClick) {
+        lastClick = Click{done.from, done.pressed};
         tap(done.from);
-    else if (done.to != done.from)
-        move(done.from, done.to);
+    } else if (!done.hasLeft) {
+        rightClick(done);
+    }
 }
 
 void SongStrip::tap(const Part& part)
 {
     if (part.row)
-        onTapSlot({part.place, *part.row});
+        onTapSlot(slotOf(part));
     else
         onTapNumber(part.place);
 }
 
-void SongStrip::move(const Part& from, const Part& to)
+void SongStrip::rightClick(const Press& done)
 {
-    if (from.row)
-        onMovePattern({from.place, *from.row}, {to.place, *to.row});
-    else
-        onMoveColumn(from.place, to.place);
+    const int columnsBefore = count();
+    onRightClick(slotOf(done.from), done.selected);
+    if (count() < columnsBefore)
+        columnTakenOut = done.pressed;
+}
+
+void SongStrip::drop(const Press& done)
+{
+    if (!done.from.row)
+        return onMoveColumn(done.from.place, done.to.place);
+    const auto& dropPattern = done.action == DragAction::copy ? onCopyPattern : onMovePattern;
+    dropPattern(slotOf(done.from), slotOf(done.to));
+}
+
+void SongStrip::listenForKeys(juce::Component* source)
+{
+    if (keySource != nullptr)
+        keySource->removeKeyListener(this);
+    keySource = source;
+    if (keySource != nullptr)
+        keySource->addKeyListener(this); // The one that came last is asked first.
+}
+
+bool SongStrip::keyPressed(const juce::KeyPress& key, juce::Component*)
+{
+    // Only the key code counts, because Ctrl may still be held from the drag.
+    if (!held || !key.isKeyCode(juce::KeyPress::escapeKey))
+        return false;
+    letGo();
+    return true;
 }
 
 void SongStrip::letGo()
@@ -304,8 +418,10 @@ void SongStrip::letGo()
     if (!held)
         return;
     held.reset();
+    listenForKeys(nullptr);
     columns->setViewportIgnoreDragFlag(false);
     columns->putDown();
+    columns->updateMouseCursor();
     update();
 }
 
@@ -323,6 +439,11 @@ void SongStrip::update()
 std::optional<PatternId> SongStrip::patternIn(OrderSlot slot) const
 {
     return slot.place < count() ? state.order[static_cast<size_t>(slot.place)].at(slot.row) : std::nullopt;
+}
+
+std::optional<OrderSlot> SongStrip::selectedSlot() const
+{
+    return state.selectedRow ? std::optional(OrderSlot{state.shownPlace, *state.selectedRow}) : std::nullopt;
 }
 
 bool SongStrip::isSelected(OrderSlot slot) const
@@ -348,9 +469,10 @@ ColumnFace SongStrip::columnFace(int place) const
             slot = slotFace(here, {position, row});
             slot.isGap = isColumnDragged && place == held->to.place;
         } else {
-            const OrderSlot from{held->from.place, *held->from.row}, to{held->to.place, *held->to.row};
-            slot = slotFace(here, here == from ? to : (here == to ? from : here));
-            slot.isGap = here == to;
+            const bool copies = held->action == DragAction::copy;
+            const auto from = slotOf(held->from), to = slotOf(held->to);
+            slot = slotFace(here, copies ? here : here == from ? to : (here == to ? from : here));
+            slot.isGap = here == to && !(copies && to == from);
         }
     }
     return face;
@@ -403,9 +525,12 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto slot = column + ", " + tracksOfRow(*part.row);
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
-        return slot + ". No pattern plays here. Tap to select this place for NEW.";
+        return slot + ". No pattern plays here. Tap to select this place for NEW. "
+                      "Right-click to put a copy of the selected pattern here.";
 
-    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to move it.";
+    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " +
+                (state.dragAction == DragAction::copy ? "copy it." : "move it, with Ctrl to copy it.") +
+                " Right-click to take it out.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

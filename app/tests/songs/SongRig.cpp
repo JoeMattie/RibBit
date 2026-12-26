@@ -55,7 +55,7 @@ juce::MouseEvent Mouse::event(bool isDrag) const
     using Source = juce::MouseInputSource;
     return {juce::Desktop::getInstance().getMainMouseSource(),
             touched->getLocalPoint(&strip, now),
-            juce::ModifierKeys::leftButtonModifier,
+            held,
             Source::defaultPressure,
             Source::defaultOrientation,
             Source::defaultRotation,
@@ -70,12 +70,13 @@ juce::MouseEvent Mouse::event(bool isDrag) const
             isDrag};
 }
 
-void Mouse::press(juce::Point<float> point)
+void Mouse::press(juce::Point<float> point, int millisecondsLater)
 {
     touched = strip.getComponentAt(point);
     REQUIRE(touched != nullptr);
     now = point;
     pressedAt = touched->getLocalPoint(&strip, now);
+    clock = pressedTime + millisecondsLater;
     pressedTime = clock;
     touched->mouseDown(event(false));
 }
@@ -94,9 +95,18 @@ void Mouse::hold(int milliseconds)
         dragTo(now, repeat);
 }
 
-void Mouse::release()
+void Mouse::releaseAt(juce::Point<float> point)
 {
+    now = point;
     touched->mouseUp(event(true));
+}
+
+juce::Point<float> pointInStrip(OrderSlot slot)
+{
+    constexpr int besideNames = 23;
+    const juce::Point corner{besideNames + slot.place * songs::ColumnBox::width,
+                             songs::NumberBox::height + slot.row * songs::SlotBox::height};
+    return corner.translated(songs::SlotBox::width / 2, songs::SlotBox::height / 2).toFloat();
 }
 
 PatternId numbered(int number)
@@ -298,6 +308,12 @@ void SongRig::undo()
 void SongRig::redo()
 {
     app.workspace.redo();
+    deliverChanges();
+}
+
+void SongRig::type(const juce::KeyPress& key)
+{
+    strip.keyPressed(key, &area);
     deliverChanges();
 }
 
