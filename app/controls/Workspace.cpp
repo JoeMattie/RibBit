@@ -880,7 +880,8 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     else if (followedInHistory && (!playing || followedInHistory->tag() != followed))
         followedInHistory.reset();
     const auto& order = editor.song().order;
-    const bool screenColumnGone = !findPlace(order, columnBefore.identity);
+    const auto onScreen = findPlace(order, columnBefore.identity);
+    const bool screenColumnGone = !onScreen;
     const bool holdsRemovedEmptySlot = columnToFill && columnToFill == columnBefore.identity;
     bool chosePlace = false;
     if (playing && screenColumnGone && !holdsRemovedEmptySlot) {
@@ -902,7 +903,7 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
             // When it is gone, its patterns can still play at another one.
             auto place = watched ? placeOf(order, columnBefore, before) : std::nullopt;
             if (!place) {
-                place = placeThatCameBack(songBefore->order, order, shownPlace());
+                place = placeThatCameBack(songBefore->order, order, onScreen.value_or(shownPlace()));
                 if (place && playing) {
                     // A column that plays and came back with the group is shown instead of the first one that came back.
                     const auto played = placeOfTag(order, followed);
