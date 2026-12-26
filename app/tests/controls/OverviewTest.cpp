@@ -1,5 +1,6 @@
 #include "TwoRowRig.h"
 
+#include <algorithm>
 #include <vector>
 
 using namespace iconsequence;
@@ -286,4 +287,50 @@ TEST_CASE("the overview of the piano looks as it did before there was one for th
     rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
     rig.app.toggles.set(Toggle::twoRowKeyboard, false);
     compare();
+}
+
+TEST_CASE("no bright key or dividing line of the overview lies outside the frame")
+{
+    TwoRowRig rig;
+    rig.app.toggles.setRootAndScale({.root = 7, .scale = Scale::seventh}); // G dominant seventh has no C.
+    const auto isBright = [](juce::Colour colour) {
+        return colour == look::colour::rowKeyEdge || colour == look::colour::topKeyLight ||
+               colour == look::colour::bottomKeyLight;
+    };
+    for (const auto& [place, button] : {std::pair{"lowest", "Octave down"}, {"highest", "Octave up"}}) {
+        rig.clickUntilItStops(button);
+        for (const float times : {1.0f, 2.0f}) {
+            CAPTURE(place);
+            CAPTURE(times);
+            const auto image = rig.range().createComponentSnapshot(rig.range().getLocalBounds(), true, times);
+            int minX = image.getWidth(), minY = image.getHeight(), maxX = -1, maxY = -1;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    if (image.getPixelAt(x, y) == look::colour::active) {
+                        minX = std::min(minX, x);
+                        minY = std::min(minY, y);
+                        maxX = std::max(maxX, x);
+                        maxY = std::max(maxY, y);
+                    }
+            REQUIRE(maxX >= 0);
+            const juce::Rectangle<int> frame{minX, minY, maxX - minX + 1, maxY - minY + 1};
+
+            int brightPointsOutside = 0;
+            juce::Point<int> firstBright;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x) {
+                    if (frame.contains(x, y) || !isBright(image.getPixelAt(x, y)))
+                        continue;
+                    if (brightPointsOutside++ == 0)
+                        firstBright = {x, y};
+                }
+            CAPTURE(firstBright.x);
+            CAPTURE(firstBright.y);
+            CAPTURE(frame.getX());
+            CAPTURE(frame.getY());
+            CAPTURE(frame.getWidth());
+            CAPTURE(frame.getHeight());
+            CHECK(brightPointsOutside == 0);
+        }
+    }
 }
