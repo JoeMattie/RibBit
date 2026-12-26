@@ -109,6 +109,8 @@ public:
     virtual bool isOnlyInCloud(const std::filesystem::path&) { return false; }
     /// Works for many files that cannot be read, too. Empty when the app cannot tell.
     virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
+    /// This and the next two: when there is no such folder, Windows says the same as for a drive that is out, and a Mac
+    /// says `missing` for both. Only isDeleted() tells them apart.
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
     virtual DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) = 0;
     /// Links in this folder that lead to a drive that is out. Nobody can say what is there. The other calls that list

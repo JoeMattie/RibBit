@@ -107,6 +107,9 @@ TEST_CASE("songs are listed with the newest first, and nothing else is")
     CHECK(songs[2].file == folder / "First.rib");
     disk.failEvery("list", "", DiskResult::notAllowed);
     CHECK(!listSongs(disk, folder));
+    disk.repair();
+    disk.removedDrives = {fs::path("/") / "documents"};
+    CHECK(!listSongs(disk, folder)); // Nobody has deleted it.
 }
 
 TEST_CASE("opening says why a file cannot be read")

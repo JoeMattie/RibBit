@@ -25,9 +25,8 @@ bool mayHoldWork(Disk& disk, const fs::path& folder, const fs::path& notes)
 {
     const auto hasFiles = [&](const fs::path& place) {
         std::vector<FileInFolder> files;
-        const DiskResult listed = disk.list(place, files);
-        if (listed != DiskResult::done)
-            return listed != DiskResult::missing;
+        if (disk.list(place, files) != DiskResult::done)
+            return !isDeleted(disk, place);
         return std::ranges::any_of(files, [](const FileInFolder& file) { return file.name != lockName; });
     };
     return hasFiles(folder) || hasFiles(notes);
