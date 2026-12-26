@@ -952,6 +952,70 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
     }
 }
 
+TEST_CASE("while the song scrolls under what is dragged, the drop does what the screen shows at that moment")
+{
+    Columns columns;
+    for (int number = 0; number < 180; number += 3)
+        columns.push_back({number, number + 1, none, number + 2});
+    enum class Way { clone, move, moveColumn };
+    const auto check = [&](Way way, bool isToTheRight, float beyondTheEdge, int scrollings) {
+        MouseRig rig(columns);
+        if (!isToTheRight)
+            rig.strip.turnPage(1);
+        std::vector<int> inView;
+        for (int place = 0; place < std::ssize(columns); ++place)
+            if (rig.strip.isInView(place))
+                inView.push_back(place);
+        const OrderSlot from{isToTheRight ? inView.back() - 3 : inView.front() + 3, 0};
+        const auto leftEdge = rig.between(inView.front(), 1);
+        const juce::Point<float> rightEdge{static_cast<float>(rig.strip.getWidth()), leftEdge.y};
+
+        rig.mouse.held = Mods{way == Way::clone ? middle : left};
+        rig.mouse.press(way == Way::moveColumn ? rig.middleOf(from.place) : rig.middleOf(from));
+        for (int scrolled = 0; scrolled < scrollings; ++scrolled)
+            rig.mouse.dragTo(isToTheRight ? rightEdge.translated(beyondTheEdge, 0)
+                                          : leftEdge.translated(-beyondTheEdge, 0));
+        REQUIRE_FALSE(rig.strip.isInView(isToTheRight ? inView.front() : inView.back()));
+
+        auto expected = columns;
+        if (way == Way::clone) {
+            const auto mark = rig.marked();
+            REQUIRE(mark);
+            if (mark->isNewColumn)
+                expected = withColumnAt(columns, mark->slot, lowestFree(columns));
+            else
+                at(expected, mark->slot) = lowestFree(columns);
+        } else {
+            std::optional<OrderSlot> gap; // The highest one, because a column that is dragged leaves four.
+            for (int place = 0; place < std::ssize(columns); ++place)
+                for (int row = 0; row < rowCount && !gap; ++row)
+                    if (rig.columnInView(place) && rig.slotInView({place, row}).isGap)
+                        gap = {place, row};
+            REQUIRE(gap);
+            if (way == Way::move) {
+                std::swap(at(expected, *gap), at(expected, from));
+            } else {
+                const auto dragged = columns.at(static_cast<std::size_t>(from.place));
+                expected.erase(expected.begin() + from.place);
+                expected.insert(expected.begin() + gap->place, dragged);
+            }
+        }
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(expected));
+    };
+    for (const Way way : {Way::clone, Way::move, Way::moveColumn})
+        for (const bool isToTheRight : {true, false})
+            for (const float beyondTheEdge : {-10.0f, 15.0f}) // The further out, the faster it scrolls.
+                for (int scrollings = 1; scrollings <= 8; ++scrollings) {
+                    CAPTURE(static_cast<int>(way));
+                    CAPTURE(isToTheRight);
+                    CAPTURE(beyondTheEdge);
+                    CAPTURE(scrollings);
+                    check(way, isToTheRight, beyondTheEdge, scrollings);
+                }
+}
+
 TEST_CASE("a new column right behind the one that plays is heard next, and then the song goes on")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}}, {"playing", true, false, false});

@@ -145,7 +145,7 @@ private:
     bool isReadyToLift(const juce::MouseEvent&);
     void lift(const juce::ModifierKeys&);
     void moveWhatIsLifted(const juce::MouseEvent&);
-    void aimAtPointer(const juce::MouseEvent&);
+    void aimAtPointer(juce::Point<float> pointerInWindow);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
     CopyTarget copyTarget() const;
     void showWhereCopyLands();

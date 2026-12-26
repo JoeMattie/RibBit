@@ -373,6 +373,7 @@ juce::MouseCursor SongStrip::cursorNow() const
 
 void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
 {
+    // Before the song scrolls, because what lies under the pointer of the event moves along with it.
     const auto pointer = event.getEventRelativeTo(window.get()).position;
     window->autoScroll(juce::roundToInt(pointer.x), 0, scrollingEdge, fastestScroll);
 
@@ -381,7 +382,7 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
     const auto corner = pointer.translated(left, 0) - held->grabbedAt;
     const auto x = juce::jlimit(left, juce::jmax(left, furthest), corner.x);
 
-    aimAtPointer(event);
+    aimAtPointer(pointer);
 
     if (!held->from.row) {
         auto face = columnFace(held->to.place);
@@ -408,9 +409,8 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
 }
 
 // The real pointer decides the way, and the place where it lands is limited to the strip.
-void SongStrip::aimAtPointer(const juce::MouseEvent& event)
+void SongStrip::aimAtPointer(juce::Point<float> pointer)
 {
-    const auto pointer = event.getEventRelativeTo(window.get()).position;
     const auto left = static_cast<float>(window->getViewPositionX());
     if (!held->from.row) {
         const auto furthest = left + static_cast<float>(window->getWidth() - ColumnBox::width);
@@ -468,7 +468,7 @@ void SongStrip::release(const juce::MouseEvent& event)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
     if (held->isLifted)
-        aimAtPointer(event);
+        aimAtPointer(event.getEventRelativeTo(window.get()).position);
     const auto done = *held;
     letGo();
     finish(done, event);
