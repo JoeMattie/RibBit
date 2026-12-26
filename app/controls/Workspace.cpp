@@ -880,22 +880,40 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     else if (followedInHistory && (!playing || followedInHistory->tag() != followed))
         followedInHistory.reset();
     const auto& order = editor.song().order;
+    const bool screenColumnGone = !findPlace(order, columnBefore.identity);
+    const bool holdsRemovedEmptySlot = columnToFill && columnToFill == columnBefore.identity;
     bool chosePlace = false;
-    if (change->place && identityAt(order, change->place)) {
-        // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
-        if (order[static_cast<std::size_t>(*change->place)] != shownColumn()) {
-            showPlaceKeepingFollow(*change->place);
-            chosePlace = true;
-        }
-    } else if (!watched || !findPlace(order, columnBefore.identity)) {
-        // The place that is watched stays on screen while it is in the song, also when others have the same patterns.
-        // When it is gone, its patterns can still play at another one.
-        auto place = watched ? placeOf(order, columnBefore, before) : std::nullopt;
-        if (!place)
-            place = placeThatCameBack(songBefore->order, order, shownPlace());
-        if (place) {
+    if (playing && screenColumnGone && !holdsRemovedEmptySlot) {
+        // Undo or Redo took away the column on screen, so show the column that plays.
+        if (const auto place = placeOfTag(order, followed)) {
             showPlaceKeepingFollow(*place);
             chosePlace = true;
+        }
+    }
+    if (!chosePlace) {
+        if (change->place && identityAt(order, change->place)) {
+            // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
+            if (order[static_cast<std::size_t>(*change->place)] != shownColumn()) {
+                showPlaceKeepingFollow(*change->place);
+                chosePlace = true;
+            }
+        } else if (!watched || screenColumnGone) {
+            // The place that is watched stays on screen while it is in the song, also when others have the same patterns.
+            // When it is gone, its patterns can still play at another one.
+            auto place = watched ? placeOf(order, columnBefore, before) : std::nullopt;
+            if (!place) {
+                place = placeThatCameBack(songBefore->order, order, shownPlace());
+                if (place && playing) {
+                    // A column that plays and came back with the group is shown instead of the first one that came back.
+                    const auto played = placeOfTag(order, followed);
+                    if (played && hasSomethingBack(order[static_cast<std::size_t>(*played)], songBefore->order))
+                        place = played;
+                }
+            }
+            if (place) {
+                showPlaceKeepingFollow(*place);
+                chosePlace = true;
+            }
         }
     }
     if (!chosePlace && playing && followedInHistory && followedInHistory->tag() == followed) {
