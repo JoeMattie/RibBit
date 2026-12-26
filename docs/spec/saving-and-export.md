@@ -64,7 +64,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 |---|---|
 | Where songs go | `RibBit\Songs` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows). Exports start in `RibBit\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
 | Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
-| Unsaved changes | A dot next to the title. Undoing back to the saved song removes it. |
+| Unsaved changes | A dot next to the title. Undoing back to the saved song removes it, if that is still in its file. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
 | New, Open or closing the app with unsaved changes | "Save changes to *title*?" with **Save**, **Don't save** and **Cancel**. If saving fails, the song stays open. |
 | Choosing a name that exists | The system's save window asks before replacing it. |
@@ -189,7 +189,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 
 - **A save works from a copy of the song,** so you can go on editing. Saves run one at a time, in order. Recovery copies do not wait for them, because a save to a USB stick can be slow.
 - **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state. A save remembers the number it copied. In the moment its note says "saved", that becomes the saved state, and its file the song's own file, unless a later save is already "saved".
-- **The dot goes** when the saved state is on the screen, no save is waiting or running, and all recovery copies have been dropped. A save that is not finished also holds the dot, but only until a later one of the same song is "saved". So if a USB stick is gone, Save as to another place is enough.
+- **The dot goes** when the saved state is on the screen, no save is waiting or running, and all recovery copies have been dropped. Before it drops them, the app reads the song's own file. If the song is not in there any more, because somebody has deleted or changed the file, the dot and the copies stay until the next save. While the file cannot be read, such as when its USB stick is out, they stay, too, and the app looks again. A save that is not finished also holds the dot, but only until a later one of the same song is "saved". So if a USB stick is gone, Save as to another place is enough.
 - **New, Open and closing the app** wait for running saves before they look at the dot.
 
 ### Recovery copies
@@ -202,7 +202,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | When | In the background, within 10 seconds, whenever the dot shows and the newest copy is not the song on the screen. |
 | Newer ones | Only the newest copy counts. When it has its name, the older ones are deleted. |
 | Dropping the copies up to a number | One operation. From this moment none of them can get its name any more, even if it is still being written. Then those on the disk are deleted, the oldest first. Then the app looks whether they are gone. |
-| When all are dropped | When the user chooses Don't save, or **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). |
+| When all are dropped | When the user chooses Don't save, or **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). Then the app has just read the song in its own file. |
 | Dropping fails | The dot stays, and the app tries again. After Don't save, the song stays open: "The recovery copy could not be deleted." with **Try again**, **Cancel** and **Close anyway**. After Close anyway, the app keeps trying, without a dot on the next song. If it never works, the next start offers the copy again. |
 | Next start | In each folder that is not in use, the notes are settled first. If a copy is left, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. Nothing is asked if the newest copy is exactly the song in its file. Then the copies are deleted, like unfinished ones. |
 | After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks, with Save as first, before replacing the original file. |
@@ -1114,6 +1114,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Don't save, and deleting fails | One recovery copy is on the disk, and the copy of B is held back just before it gets its name. The user chooses Don't save, and deleting fails. The app says so, and the song stays open. Deleting works again, and Try again closes the song. Now B is let go, and the app is killed. The next start offers nothing. |
 | Undo or Save, and deleting fails | The same, with undo to the saved song and with a save instead of Don't save. The dot stays until the copies are gone. |
 | Saved, but not finished | The file holds A. B is saved, but the backup cannot be deleted. Undo brings back A. The dot stays, also when the backup is gone later, because the file holds B. |
+| Saved, and then removed | The same up to the backup that cannot be deleted. Then somebody deletes the file with B. When the app can tidy up, the backup with A and the recovery copy of B stay, and so does the dot. The same if the file is deleted, changed or out of reach before undo brings back the saved song. |
 | Recover, then the drive is back | A save has worked, but at the next start its drive is gone. The user recovers an older copy and edits it, and a new copy is written. The drive comes back, the save is settled, and the app is killed. The next start offers the new copy. |
 | Stick gone, then Save as | A save to a USB stick has worked, but the stick is pulled out before that is known. The dot stays. Save as to the desktop works, and the dot goes. Edit, and put the stick back: the first save is settled, the dot still shows, and undo to the song on the desktop removes it. |
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
