@@ -4,6 +4,7 @@
 #include "BackgroundWork.h"
 #include "OtherFiles.h"
 #include "Question.h"
+#include "songfile/storage/SongPlace.h"
 #include "songfile/storage/SongsAtStart.h"
 
 #include <atomic>
@@ -47,6 +48,10 @@ public:
     // The home folders of this start: the one that new songs go into, and the one beside the app if that is another
     // one.
     std::vector<std::filesystem::path> homes() const;
+
+    // Whether the song of this file has come here from another home folder. It looks at the disk, so call what this
+    // gives on another thread.
+    std::function<SongPlace()> placeOf(const std::filesystem::path& song) const;
 
     // What did not work before. It does this itself from time to time.
     void tryAgain();

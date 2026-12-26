@@ -45,6 +45,7 @@ public:
     {
         onScreen(std::move(then));
     }
+    void fileHasMoved(const std::filesystem::path&, const std::filesystem::path&) override {}
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override
     {
         onScreen([then] { then({}); });

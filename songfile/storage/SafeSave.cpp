@@ -23,10 +23,6 @@ constexpr std::size_t longestNote = 1'000'000;
 /// More saves than there can be while the app does not close.
 constexpr std::uint64_t farAboveAnyNote = 1'000'000;
 
-/// A home folder is around Songs, and most songs are not deeper in there than three folders. The save waits for each
-/// look, which can take a while in the network.
-constexpr int mostFoldersUp = 5;
-
 /// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
 constexpr std::uint64_t bytesPerFlush = 4'000'000;
 
@@ -92,13 +88,6 @@ fs::path keptFile(const SaveNote& note, int number)
     const fs::path backup = note.backupFile();
     return backup.parent_path() /
            pathOf(textOf(backup.stem()) + " " + std::to_string(number) + textOf(backup.extension()));
-}
-
-/// Only the computer in the network, and no folder on it yet.
-bool isServer(const fs::path& path)
-{
-    constexpr std::size_t lettersOfDrive = 2;
-    return !path.has_relative_path() && textOf(path.root_name()).size() > lettersOfDrive;
 }
 
 /// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
@@ -330,17 +319,11 @@ void SafeSave::noteHome(SaveNote& note)
 {
     if (!ownHome.empty() && nameInHome(disk, ownHome, note.folder))
         static_cast<void>(giveMark(disk, ownHome)); // If that fails, the save goes on without one.
-    fs::path home = note.folder;
-    for (int up = 0; up <= mostFoldersUp && !isServer(home); ++up) {
-        if (disk.look(noteIn(home)) == Found::file) {
-            note.mark = markOf(disk, home);
-            note.home = std::move(home);
-            return;
-        }
-        if (!home.has_relative_path())
-            return;
-        home = home.parent_path();
-    }
+    const fs::path home = homeAround(disk, note.folder).value_or(fs::path{});
+    if (home.empty())
+        return;
+    note.mark = markOf(disk, home);
+    note.home = home;
 }
 
 /// An earlier save of this file can be complete, and only its note does not say so yet, or could not be removed. After

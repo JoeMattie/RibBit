@@ -162,6 +162,14 @@ void FakeKeeper::letDropGo()
 }
 
 // It has to look at the disk first, so the dot comes a moment later.
+void FakeKeeper::fileHasMoved(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+    if (origin.file != from)
+        return;
+    origin.file = to;
+    changed();
+}
+
 void FakeKeeper::fileWasDeleted(const std::filesystem::path& path, std::function<void()> then)
 {
     later([this, path, then = std::move(then)] {

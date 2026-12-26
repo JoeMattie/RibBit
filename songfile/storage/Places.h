@@ -23,6 +23,10 @@ struct PlaceInHome {
 /// The name from the home folder, with "/". Nothing when the path is not inside. Links are followed for both.
 std::optional<std::string> nameInHome(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& path);
 
+/// The home folder of any copy of the app that has this folder in it, up to five folders above. Empty when there is
+/// none. Nothing when nobody can say.
+std::optional<std::filesystem::path> homeAround(Disk& disk, std::filesystem::path folder);
+
 /// Notes where files are, and finds them again at a later start. Any thread may use it.
 class Places {
 public:

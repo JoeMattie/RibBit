@@ -22,6 +22,7 @@ set(sources
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    SongPlace.cpp
     SongsAtStart.cpp
     SpareCopies.cpp
     UsedFolders.cpp
@@ -50,6 +51,7 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
+    tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TestApp.cpp

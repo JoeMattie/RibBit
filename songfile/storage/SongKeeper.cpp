@@ -222,6 +222,7 @@ public:
     SongToExport songToExport() const override { return {current, original, originalUnknown}; }
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
+    void fileHasMoved(const fs::path& from, const fs::path& to) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
@@ -268,6 +269,7 @@ private:
     void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
     void tellThoseWaiting();
 
+    bool ownSaveIsOpen() const;
     bool songNeedsDot() const;
     void updateDot();
     void showDot(bool shows);
@@ -671,6 +673,24 @@ void FileSongKeeper::filesWereShown(const SaveEnd& save)
     notShown.erase(found);
 }
 
+void FileSongKeeper::fileHasMoved(const fs::path& from, const fs::path& to)
+{
+    if (ownFile.empty() || ownFile != from || ownSaveIsOpen() || originalUnknown)
+        return;
+    ownFile = to;
+    if (to.empty())
+        next = NextSave::asksForName;
+    else if (original == from)
+        original = to;
+    parts.saves([this, from, to] {
+        if (own.file == from)
+            own.file = to;
+    });
+    forgetCopy(); // The one on the disk names the old file, so there has to be a new one.
+    updateBehind();
+    changedSomething();
+}
+
 void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
 {
     waitingForSaves.push_back(std::move(then));
@@ -706,11 +726,16 @@ void FileSongKeeper::fileWasDeleted(const fs::path& file, std::function<void()> 
 
 // The dot
 
+/// Once a later save is in its place, it does not matter how an earlier one ended.
+bool FileSongKeeper::ownSaveIsOpen() const
+{
+    return ownSavesRunning > 0 ||
+           std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
+}
+
 bool FileSongKeeper::songNeedsDot() const
 {
-    // Once a later save is in its place, it does not matter how an earlier one ended.
-    return ownSavesRunning > 0 || !isSameSong(current, saved) ||
-           std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
+    return ownSaveIsOpen() || !isSameSong(current, saved);
 }
 
 void FileSongKeeper::updateDot()

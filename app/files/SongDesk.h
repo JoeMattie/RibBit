@@ -157,6 +157,9 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
+    // The file of the open song can be in the folder of another copy of the app. Once it has come here, the song
+    // belongs to the one here.
+    void findPlace(std::function<void(const SongPlace&)> then);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void noteSaved(const juce::File& song);
@@ -222,6 +225,7 @@ private:
     SongsInFolder songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    juce::File fileElsewhere; // What the open song belonged to before it came here.
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
     int ticksOfLook = 0;

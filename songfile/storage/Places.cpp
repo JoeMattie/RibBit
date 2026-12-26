@@ -12,6 +12,17 @@ namespace fs = std::filesystem;
 /// So many recovery copies do without a mark before the drive is asked for one again.
 constexpr int betweenTries = 10;
 
+/// A home folder is around Songs, and most songs are not deeper in there than three folders. A save waits for each
+/// look, which can take a while in the network.
+constexpr int mostFoldersUp = 5;
+
+/// Only the computer in the network, and no folder on it yet.
+bool isServer(const fs::path& path)
+{
+    constexpr std::size_t lettersOfDrive = 2;
+    return !path.has_relative_path() && textOf(path.root_name()).size() > lettersOfDrive;
+}
+
 /// The home folder that the path had when it was noted. Empty when the name does not fit it.
 fs::path homeBefore(fs::path path, const std::string& name)
 {
@@ -37,6 +48,21 @@ std::optional<std::string> nameInHome(Disk& disk, const fs::path& home, const fs
     for (auto part = rest; part != realPath.end(); ++part)
         name += (name.empty() ? "" : "/") + textOf(*part);
     return name;
+}
+
+std::optional<fs::path> homeAround(Disk& disk, fs::path folder)
+{
+    bool isCertain = true;
+    for (int up = 0; up <= mostFoldersUp && !isServer(folder); ++up) {
+        const Found note = disk.look(noteIn(folder));
+        if (note == Found::file)
+            return folder;
+        isCertain = isCertain && (note != Found::unreachable || isDeleted(disk, folder));
+        if (!folder.has_relative_path())
+            break;
+        folder = folder.parent_path();
+    }
+    return isCertain ? std::optional(fs::path{}) : std::nullopt;
 }
 
 Places::Places(Disk& usedDisk, fs::path itsHome) : disk(usedDisk), home(std::move(itsHome)) {}

@@ -138,6 +138,11 @@ public:
     /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
     virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
+    /// The open song with the first file belongs to the second one from now on, such as to its copy in the home folder of
+    /// this app. Both files stay as they are, and so do the dot and what the next Save has to ask. Without a second
+    /// one, the song has no file any more. This does nothing when the song has another file by now, when a save of it
+    /// is not finished, or when nobody knows which file it came from.
+    virtual void fileHasMoved(const std::filesystem::path& from, const std::filesystem::path& to) = 0;
     /// Only when no save runs, and after a deleted file has been looked up, the dot says whether to ask before the song
     /// is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;

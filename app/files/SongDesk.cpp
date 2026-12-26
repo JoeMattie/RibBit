@@ -62,7 +62,10 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
-    spare.songsHaveCome = [this] { lookForSongs(); };
+    spare.songsHaveCome = [this] {
+        lookForSongs();
+        findPlace([](const SongPlace&) {});
+    };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -268,6 +271,9 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     }
     keeper->songOpened(editor.snapshot(), read.origin);
     savingLosesParts = read.report.losesParts;
+    fileElsewhere = juce::File{};
+    if (read.origin.recoveredIn != nullptr) // Its file can have come here at an earlier start.
+        findPlace([](const SongPlace&) {});
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
@@ -436,17 +442,46 @@ void SongDesk::saveThen(const ThenIfSaved& then)
 
 void SongDesk::askAboutRecoveredReplace(const ThenIfSaved& then, bool afterUnreadable)
 {
-    lookInto(file(), [this, then, afterUnreadable](const Place& place) {
+    const auto tellUnreadable = [this, then] {
+        ask(questions::couldNotReplace(file().getFileName()),
+            {[this, then] { askAboutRecoveredReplace(then, true); }, [this, then] { saveAsThen(then); },
+             [then] { then(nullptr); }});
+    };
+    const auto askNow = [this, then, afterUnreadable, tellUnreadable](const Place& place) {
         if (!place.agreed && place.isThere)
-            return ask(questions::couldNotReplace(place.file.getFileName()),
-                       {[this, then] { askAboutRecoveredReplace(then, true); },
-                        [this, then] { saveAsThen(then); }, [then] { then(nullptr); }});
+            return tellUnreadable();
         if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
             return saveTo(place, then);
         ask(questions::replaceWithRecovered(place.file.getFileName()),
             {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
              [then] { then(nullptr); }});
+    };
+    ++filesToLookInto;
+    findPlace([this, then, tellUnreadable, askNow](const SongPlace& now) {
+        --filesToLookInto;
+        if (now.is == SongPlace::Is::nobodyKnows)
+            tellUnreadable();
+        else if (keeper->nextSave() != NextSave::asksToReplace)
+            saveThen(then);
+        else
+            lookInto(file(), askNow);
+        finishLook();
     });
+}
+
+void SongDesk::findPlace(std::function<void(const SongPlace&)> then)
+{
+    background.run(spare.placeOf(keeper->file()),
+                   [this, from = keeper->file(), then = std::move(then)](const SongPlace& now) {
+                       // Somebody can have opened the old file on purpose. Then only an equal one takes its place.
+                       const auto isRecovered = keeper->nextSave() == NextSave::asksToReplace;
+                       const auto hasCome = now.is == SongPlace::Is::here && (now.isSame || isRecovered);
+                       if (keeper->file() == from && (hasCome || (now.is == SongPlace::Is::gone && isRecovered))) {
+                           fileElsewhere = file();
+                           keeper->fileHasMoved(from, now.file);
+                       }
+                       then(now);
+                   });
 }
 
 void SongDesk::saveAsThen(const ThenIfSaved& then)
@@ -488,6 +523,8 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
 {
     if (isDeleting) // It could be the same file.
         return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
+    if (!isSaveAs && place.file == fileElsewhere && place.file != file())
+        return saveThen(then); // The song came here while a question about its old file was open.
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     keeper->save(pathTo(place.file), place.agreed,
@@ -498,6 +535,10 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          noteSaved(place.file);
                          spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
+                         findPlace([this, saved = file()](const SongPlace& now) {
+                             if (now.is == SongPlace::Is::elsewhere || now.is == SongPlace::Is::nobodyKnows)
+                                 workspace.say(questions::savedElsewhere(saved, isSongsFolderBesideTheApp()));
+                         });
                          lookForSongs();
                          return showFilesLeft(end, [this, end, then, song] {
                              tellAboutOldSong(end, [then, song] { then(song); });

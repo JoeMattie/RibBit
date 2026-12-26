@@ -95,6 +95,14 @@ std::vector<std::filesystem::path> SpareSongs::homes() const
     return all;
 }
 
+std::function<SongPlace()> SpareSongs::placeOf(const std::filesystem::path& song) const
+{
+    return [&usedDisk = disk, forNew = folders, all = homes(), song] {
+        const OwnHomes own{homeOf(usedDisk, forNew), all, pathTo(forNew.homeInDocuments)};
+        return placeOfSong(usedDisk, own, song);
+    };
+}
+
 SpareSongs::~SpareSongs()
 {
     isClosing = true;                                        // Songs that are on their way come at the next start.
