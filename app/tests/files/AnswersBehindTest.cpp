@@ -7,7 +7,7 @@ using AskingBehind = test::HiddenWindow::AskingBehind;
 // a screen reader. When the window is back, the keyboard must not be on it, or Return would throw something away.
 
 namespace {
-enum class Away { behindAnother, minimised };
+enum class Away { behindAnother, minimised, minimisedWithKeyboard };
 enum class PressedBy { mouse, screenReader };
 
 // The keyboard is on an answer that asks again, and every answer counts by now.
@@ -36,8 +36,9 @@ struct AnswerPressedBehind : test::PageBehind {
     }
     void goAway(Away away)
     {
-        goBehind();
-        window.isMinimised = away == Away::minimised;
+        if (away != Away::minimisedWithKeyboard)
+            goBehind();
+        window.isMinimised = away != Away::behindAnother;
     }
     void comeBack()
     {
@@ -141,6 +142,26 @@ TEST_CASE("Return never deletes the copies when it comes before the app has noti
 TEST_CASE("Return never deletes the copies when somebody pressed that answer in a minimised window")
 {
     checkThatReturnIsSafe(lostSongs(), Away::minimised, AskingBehind::doesNothing);
+}
+
+// Nobody knows yet whether Windows ever leaves it there.
+TEST_CASE("Return never deletes the copies when somebody pressed that answer in a minimised window with the keyboard")
+{
+    for (const auto how : {PressedBy::mouse, PressedBy::screenReader})
+        for (const bool isToldOfFocus : {false, true}) {
+            CAPTURE(how == PressedBy::screenReader);
+            CAPTURE(isToldOfFocus);
+            AnswerPressedBehind rig{lostSongs(), "Delete the copies", AskingBehind::doesNothing};
+            rig.pressWhileAway(how, Away::minimisedWithKeyboard);
+            REQUIRE(rig.risky->getButtonText() == "Really delete?");
+            rig.window.isMinimised = false;
+            if (isToldOfFocus)
+                rig.hearOfFocus();
+            rig.waitUntilAnswersCount();
+            CHECK_FALSE(rig.risky->hasKeyboardFocus(false));
+            rig.returnGoesDown();
+            CHECK_FALSE(rig.given.contains("Delete the copies"));
+        }
 }
 
 TEST_CASE("Return never gives any other answer that asks again when somebody pressed it while the window was away")
