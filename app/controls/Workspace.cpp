@@ -125,10 +125,18 @@ void Workspace::showPlace(int place)
 {
     if (shownPlace() == place || !identityAt(editor.song().order, place))
         return;
+    followedInHistory.reset(); // The person looked at another column.
     shown = place;
     columnToFill.reset();
     sendPlayOptions();
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+}
+
+void Workspace::showPlaceKeepingFollow(int place)
+{
+    const auto follow = followedInHistory;
+    showPlace(place);
+    followedInHistory = follow;
 }
 
 std::optional<OrderSlot> Workspace::selectedSlot() const
@@ -255,6 +263,7 @@ Status Workspace::openSong(Song song)
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     held.letGoOfAll();
+    followedInHistory.reset();
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
@@ -780,6 +789,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
+        followedInHistory.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
     }
     if (isHeard)
@@ -865,12 +875,16 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     followSong(groupInHistory());
     if (!change)
         return;
+    if (watched)
+        followedInHistory = columnBefore.identity;
+    else if (followedInHistory && (!playing || followedInHistory->tag() != followed))
+        followedInHistory.reset();
     const auto& order = editor.song().order;
     bool chosePlace = false;
     if (change->place && identityAt(order, change->place)) {
         // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
         if (order[static_cast<std::size_t>(*change->place)] != shownColumn()) {
-            showPlace(*change->place);
+            showPlaceKeepingFollow(*change->place);
             chosePlace = true;
         }
     } else if (!watched || !findPlace(order, columnBefore.identity)) {
@@ -880,14 +894,21 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
         if (!place)
             place = placeThatCameBack(songBefore->order, order, shownPlace());
         if (place) {
-            showPlace(*place);
+            showPlaceKeepingFollow(*place);
+            chosePlace = true;
+        }
+    }
+    if (!chosePlace && playing && followedInHistory && followedInHistory->tag() == followed) {
+        // A column that plays came back while the screen was following it before these steps.
+        if (const auto place = findPlace(order, *followedInHistory)) {
+            showPlaceKeepingFollow(*place);
             chosePlace = true;
         }
     }
     if (!chosePlace) {
         // Undo and Redo keep the same column on screen while it is still in the song, also when stopped.
         if (const auto place = findPlace(order, columnBefore.identity))
-            showPlace(*place);
+            showPlaceKeepingFollow(*place);
     }
     showVelocityOfNoteAtCursor();
 }
@@ -916,6 +937,7 @@ void Workspace::startPlaying()
     waitAt(*firstStep);
     if (const auto column = identityAt(editor.song().order, firstStep->place))
         followed = column->tag();
+    followedInHistory.reset();
     hasEnteredColumn = true;
     followPlayback();
 }
@@ -976,6 +998,7 @@ bool Workspace::stopPlaying()
         return false;
     waitAt(playhead());
     playing = false;
+    followedInHistory.reset();
     followPlayback();
     return true;
 }
