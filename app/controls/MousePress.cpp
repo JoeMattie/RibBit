@@ -18,6 +18,17 @@ DragAction dragActionWith(PressButton button, const juce::ModifierKeys& held, Dr
     return asksForCopy ? DragAction::copy : chosen;
 }
 
+std::optional<FirstDirection> firstDirectionOf(juce::Point<float> way)
+{
+    constexpr float shaking = 4.0f;
+    const auto sideways = std::abs(way.x), upOrDown = std::abs(way.y);
+    if (std::max(sideways, upOrDown) < shaking)
+        return std::nullopt;
+    if (sideways < upOrDown)
+        return FirstDirection::upOrDown;
+    return way.x < 0 ? FirstDirection::left : FirstDirection::right;
+}
+
 PressTime PressTime::of(const juce::MouseEvent& event)
 {
     return {.time = event.eventTime, .clickCounter = juce::Desktop::getInstance().getMouseButtonClickCounter()};
