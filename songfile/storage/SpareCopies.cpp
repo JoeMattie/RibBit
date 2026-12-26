@@ -144,8 +144,12 @@ std::optional<NotBrought> SpareCopies::unreadableList()
     if (const DiskResult listed = disk.listFolders(lost, groups); listed != DiskResult::done && !isDeleted(disk, lost))
         return NotBrought{lost, listed, {}};
     std::vector<fs::path> lists{folder / givenUpName, folder / homesName};
-    for (const std::string& group : groups)
-        lists.push_back(lost / pathOf(group) / whereName);
+    for (const std::string& group : groups) {
+        const HomeOfSongs copies{lost / pathOf(group), true};
+        if (!songsBelow(disk, copies).isComplete) // Without them, the app would go on as if nothing were lost.
+            return NotBrought{lost, DiskResult::failed, {}};
+        lists.push_back(copies.folder / whereName);
+    }
     for (const fs::path& list : lists)
         if (const DiskResult read = lookAtNote(disk, list); read != DiskResult::done)
             return NotBrought{list, read, {}};
@@ -209,9 +213,11 @@ std::optional<std::size_t> SpareCopies::turnOf(const std::string& mark)
 }
 
 /// Under any name. Then the app does not note it as deleted.
-bool SpareCopies::canBeAtHome(const Checksum& content)
+std::optional<bool> SpareCopies::canBeAtHome(const Checksum& content)
 {
-    return SongsByContent(disk, home, songsAt(disk, home)).canHave(content);
+    const FilesInHome songs = allSongsAt(disk, home);
+    const auto found = SongsByContent(disk, home, songs.files).canHave(content);
+    return found == false && !songs.isComplete ? std::nullopt : found;
 }
 
 // One copy
@@ -325,8 +331,11 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
 /// Somebody has changed a song in the app that came from another home folder. Its old state there is not a lost song.
 bool SpareCopies::giveUpOldState(const std::optional<Checksum>& old, const Checksum& now, const FolderNote& note)
 {
-    if (!old || old == now || !note.known.contains(*old) || canBeAtHome(*old))
+    if (!old || old == now || !note.known.contains(*old))
         return true;
+    const auto isStillHere = canBeAtHome(*old);
+    if (isStillHere != false)
+        return isStillHere.has_value();
     const auto turn = turnOf(note.mark);
     return turn && given.add({*old}, GivenUp::Why::deleted, *turn);
 }
@@ -335,7 +344,8 @@ bool SpareCopies::giveUpOldState(const std::optional<Checksum>& old, const Check
 bool SpareCopies::isCopyOfThisSong(const std::string& name, const std::string& mark, const Checksum& last)
 {
     const auto ours = copiedHere.find({{mark, disk.numberOfDrive(home.folder)}, name});
-    return (ours != copiedHere.end() && ours->second == last) || isOnOwnDrive() || homes.isAlwaysOnThisDrive(home, mark);
+    const bool isOurs = ours != copiedHere.end() && ours->second == last;
+    return isOurs || isOnOwnDrive() || homes.isAlwaysOnThisDrive(home, mark);
 }
 
 bool SpareCopies::isAmongMissing(const Checksum& content)
@@ -524,8 +534,14 @@ std::optional<SpareCopies::Gone> SpareCopies::goneFrom(const std::vector<UsedFol
                  !canBeOut(disk, used.drive, used.home.folder)) // It belongs to the folder that is there now.
             moveCopy(copiesOf(used.mark).at(song.name), copiesOf(noteThere.mark).at(song.name));
     }
+    std::set<std::string> perhapsThere;
     for (const UsedFolder& place : places)
-        followNewNames(place, away);
+        followNewNames(place, away, perhapsThere);
+
+    const auto isGone = [&](const FileInFolder& song) { return !perhapsThere.contains(song.name); };
+    const auto rest = std::ranges::stable_partition(away, isGone);
+    unknown.insert(unknown.end(), rest.begin(), rest.end());
+    away.erase(rest.begin(), rest.end());
 
     gone.isUnsure = !unknown.empty() || (!away.empty() && !divide(songs, away, unknown, gone));
     return gone;
@@ -580,7 +596,8 @@ SpareCopies::IsThere SpareCopies::isThere(const UsedFolder& used, const FileInFo
         const fs::path placeholder = file.parent_path() / pathOf("." + textOf(file.filename()) + ".icloud");
         if (disk.look(placeholder) == Found::file)
             return used.isThere ? IsThere::yes : IsThere::unknown;
-        return isFileDeleted(disk, file) ? IsThere::no : IsThere::unknown;
+        const bool isGone = isFileDeleted(disk, file) && isFileDeleted(disk, placeholder);
+        return isGone ? IsThere::no : IsThere::unknown;
     }
     if (used.isThere)
         return IsThere::yes;
@@ -592,12 +609,13 @@ SpareCopies::IsThere SpareCopies::isThere(const UsedFolder& used, const FileInFo
     return there == copy ? IsThere::yes : IsThere::no;
 }
 
-/// Somebody has given these another name, or has put them into another folder in there. Then their copies follow.
-void SpareCopies::followNewNames(const UsedFolder& used, Songs& away)
+/// Somebody has given these another name, or has put them into another folder in there. Then their copies follow. While
+/// something in there cannot be read, those that were not found are perhaps still there.
+void SpareCopies::followNewNames(const UsedFolder& used, Songs& away, std::set<std::string>& perhapsThere)
 {
-    if (away.empty() || disk.look(used.home.folder) != Found::folder)
+    if (away.empty() || isDeleted(disk, used.home.folder))
         return;
-    const Songs songs = songsAt(disk, used.home);
+    const auto [songs, isComplete] = allSongsAt(disk, used.home);
     const SongsByContent there(disk, used.home, songs);
     const HomeOfSongs copies = copiesOf(used.mark);
     // Nobody can read one that is only in the cloud, but with another name it still has its size and its date.
@@ -612,13 +630,18 @@ void SpareCopies::followNewNames(const UsedFolder& used, Songs& away)
     };
     Songs rest;
     for (const FileInFolder& song : away) {
-        std::string name = there.nameOfEqual(copies.at(song.name));
+        const auto [equal, isInCloud, isCertain] = there.findEqual(copies.at(song.name));
+        std::string name = equal;
         if (name.empty())
             name = nameInCloud(song);
-        if (name.empty())
-            rest.push_back(song);
-        else // If it does not work, the next look finds it again.
+        if (!name.empty()) { // If it does not work, the next look finds it again.
             moveCopy(copies.at(song.name), copies.at(name));
+            perhapsThere.erase(song.name);
+            continue;
+        }
+        rest.push_back(song);
+        if (!isComplete || !isCertain)
+            perhapsThere.insert(song.name);
     }
     away = std::move(rest);
 }
@@ -695,9 +718,13 @@ bool SpareCopies::giveUpMissing(const Gone& gone)
 /// Without a date, the app asks about them.
 bool SpareCopies::moveAside(const LostSongs& from, const FileInFolder& song, const std::string& missingSince)
 {
-    const auto move = [&](const fs::path& to) { return disk.rename(from.copies.at(song.name), to); };
-    const DiskResult result = putIntoGroup(from, song.name, missingSince, move);
-    return result == DiskResult::done || result == DiskResult::missing; // An earlier call has moved those already.
+    const auto move = [&](const fs::path& to) {
+        const fs::path copy = from.copies.at(song.name);
+        const DiskResult moved = disk.rename(copy, to);
+        const bool wasMovedBefore = moved == DiskResult::missing && isFileDeleted(disk, copy);
+        return wasMovedBefore ? DiskResult::done : moved;
+    };
+    return putIntoGroup(from, song.name, missingSince, move) == DiskResult::done;
 }
 
 /// `put` puts it there, or says that the name is taken.
@@ -741,7 +768,7 @@ DiskResult SpareCopies::describe(const HomeOfSongs& aside, const LostSongs& from
     const DiskResult read = disk.read(where, longestNote, there);
     if (read == DiskResult::done)
         return there == text ? DiskResult::done : DiskResult::taken;
-    if (disk.look(where) == Found::file)
+    if (!isFileDeleted(disk, where)) // It can belong to another folder, so nothing may take its place.
         return read;
     const DiskResult noted = missingSince.empty() ? copyNote(copiesOf(from.mark), aside) : DiskResult::missing;
     return noted == DiskResult::done || noted == DiskResult::missing ? put(where, text, {}) : noted;
@@ -794,10 +821,13 @@ SpareCopies::PutAside SpareCopies::lookIn(std::string_view group)
 
 // Bringing them back
 
-std::vector<std::string> SpareCopies::marksOfLost()
+std::optional<std::vector<std::string>> SpareCopies::marksOfLost()
 {
+    const PutAside aside = lookIn(lostGroup);
+    if (!aside.isComplete)
+        return std::nullopt;
     std::vector<std::string> marks;
-    for (const LostSongs& lost : allIn(lostGroup))
+    for (const LostSongs& lost : aside.all)
         if (std::ranges::find(marks, lost.mark) == marks.end())
             marks.push_back(lost.mark);
     return marks;
@@ -805,9 +835,22 @@ std::vector<std::string> SpareCopies::marksOfLost()
 
 bool SpareCopies::isDoneWith(const std::string& mark)
 {
-    return !unreadableList() && std::ranges::none_of(allIn(lostGroup), [&](const LostSongs& lost) {
-        return lost.mark == mark && !cannotBeRead.contains(lost.copies.folder);
+    if (unreadableList())
+        return false;
+    const PutAside aside = lookIn(lostGroup);
+    return aside.isComplete && std::ranges::none_of(aside.all, [&](const LostSongs& lost) {
+        return lost.mark == mark && !withoutQuestion.contains(lost.copies.folder);
     });
+}
+
+bool SpareCopies::mustLookAgainAt(const UsedFolder& gone)
+{
+    if (!canBeFolder(gone.mark) || !canBeGone(gone))
+        return false;
+    const auto [songs, isComplete] = songsBelow(disk, copiesOf(gone.mark));
+    const bool areSomeLeft = !isComplete || !songs.empty();
+    hasLooked = hasLooked && !areSomeLeft;
+    return areSomeLeft;
 }
 
 /// Everything else that cannot be read could tell what somebody has deleted there.
@@ -826,10 +869,13 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
         return std::nullopt;
     BringOver over(disk, home, user, goOn);
     endListWithoutCopies(over);
-    for (LostSongs& lost : allIn(lostGroup)) {
+    PutAside aside = lookIn(lostGroup);
+    if (!aside.isComplete)
+        return std::nullopt;
+    for (LostSongs& lost : aside.all) {
         if (!onlyWithMark.empty() && lost.mark != onlyWithMark)
             continue;
-        cannotBeRead.erase(lost.copies.folder);
+        withoutQuestion.erase(lost.copies.folder);
         if (!takeOutThoseWithoutQuestion(lost))
             return std::nullopt;
         if (!hasSongs(lost.copies)) { // All of them are in their place, also if the app could not note that.
@@ -844,7 +890,7 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
         if (!canCome && areOnlySongs(lost.copies, found.notReadable)) {
             if (!over.rememberWithoutUnread(lost.copies) || (goOn && !goOn()))
                 return std::nullopt;
-            cannotBeRead.insert(lost.copies.folder);
+            withoutQuestion.insert(lost.copies.folder);
             continue;
         }
         if (found.next == SongsElsewhere::Next::remember) {
@@ -855,7 +901,9 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
             return std::nullopt;
         const bool isAgreed = found.next == SongsElsewhere::Next::bring;
         if (isAgreed || found.next == SongsElsewhere::Next::ask) {
-            Songs songs = songsBelow(disk, lost.copies).files;
+            auto [songs, isComplete] = songsBelow(disk, lost.copies);
+            if (!isComplete || hasOneGivenUp(found, lost)) // Something could not be read a moment ago, or cannot now.
+                return std::nullopt;
             std::erase_if(songs, [&](const FileInFolder& song) {
                 return std::ranges::find(found.files, song.name) == found.files.end();
             });
@@ -867,15 +915,28 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
         if (!found.isSettled) // An older folder could still have a song that somebody has deleted in this one.
             return std::nullopt;
         handOver(lost, {}); // All of them are here.
+        withoutQuestion.insert(lost.copies.folder); // Also if some copies could not get their new place.
     }
     return std::nullopt;
+}
+
+/// One that takeOutThoseWithoutQuestion() could not read, and that can be read now.
+bool SpareCopies::hasOneGivenUp(const SongsElsewhere& found, const LostSongs& lost) const
+{
+    return std::ranges::any_of(found.files, [&](const std::string& name) {
+        const auto asked = found.asked.files.find(name);
+        return asked != found.asked.files.end() && isGivenUp(asked->second, lost);
+    });
 }
 
 /// False when something has to stay that nobody should be asked about. These are only put aside, because somebody can
 /// have deleted the same song in another home folder.
 bool SpareCopies::takeOutThoseWithoutQuestion(const LostSongs& lost)
 {
-    for (const FileInFolder& song : songsBelow(disk, lost.copies).files) {
+    const auto [songs, isComplete] = songsBelow(disk, lost.copies);
+    if (!isComplete)
+        return false;
+    for (const FileInFolder& song : songs) {
         const fs::path copy = lost.copies.at(song.name);
         Checksum content;
         if (disk.checksum(copy, content) != DiskResult::done)
@@ -977,12 +1038,15 @@ std::vector<NotBrought> SpareCopies::notBack(const SongsToBringBack& songs, cons
 }
 
 /// The copies of songs that are here are now those of the songs here. Any others stay until the app has asked about
-/// them. If the lost folder can still be on a drive that is out, it keeps the copies about which nobody was asked.
+/// them, and so do those that cannot get their new place yet or whose song here cannot be read. The next start tries
+/// that again. If the lost folder can still be on a drive that is out, it keeps the copies about which nobody was
+/// asked.
 void SpareCopies::handOver(const LostSongs& lost, const BroughtOver& end)
 {
     const std::string mark = markOf(disk, home.folder);
     const bool canBeThere = canBeOut(disk, lost.drive, lost.home.folder);
-    const SongsByContent here(disk, home, songsAt(disk, home));
+    const FilesInHome songsHere = allSongsAt(disk, home);
+    const SongsByContent here(disk, home, songsHere.files);
     for (const FileInFolder& song : songsBelow(disk, lost.copies).files) {
         const fs::path copy = lost.copies.at(song.name);
         const auto got = std::ranges::find(end.newNames, song.name, &NewName::wanted);
@@ -990,14 +1054,19 @@ void SpareCopies::handOver(const LostSongs& lost, const BroughtOver& end)
         Checksum content;
         if (disk.checksum(copy, content) != DiskResult::done)
             continue;
-        const std::string nameHere = areEqual(disk, copy, home.at(name)) ? name : here.nameOf(content);
+        Checksum there;
+        const bool isRead = disk.checksum(home.at(name), there) == DiskResult::done;
+        const auto equal = here.find(content);
         const bool hasCome = end.contents.contains(content) && disk.look(home.at(name)) == Found::file;
-        if (nameHere.empty() && hasCome) // Somebody has changed it a moment later, so this is an old state now.
+        const bool cannotBeReadYet = equal.name.empty() && hasCome && !isRead; // Another program can have it.
+        const std::string nameHere = (isRead && there == content) || cannotBeReadYet ? name : equal.name;
+        const bool canTell = equal.isCertain && songsHere.isComplete;
+        if (nameHere.empty() && hasCome && canTell) // Somebody has changed it since then, so this is an old state.
             moveAside(lost, song, textOf(today()));
         if (!nameHere.empty() && canBeThere && !end.contents.contains(content))
-            moveCopy(copy, copiesOf(lost.mark).at(song.name)); // If that fails, the next start tries again.
-        else if (!nameHere.empty() && !(canBeFolder(mark) && moveCopy(copy, copiesOf(mark).at(nameHere))))
-            static_cast<void>(disk.remove(copy)); // The same was read in the home folder just now.
+            moveCopy(copy, copiesOf(lost.mark).at(song.name));
+        else if (!nameHere.empty() && canBeFolder(mark))
+            moveCopy(copy, copiesOf(mark).at(nameHere));
     }
     removeEmptyGroups();
 }
@@ -1013,7 +1082,8 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
     if (over.lookAt(lost.copies, true, Known::comesBack).from.folder == lost.copies.folder)
         if (const auto why = over.leaveThere(songs.found).notNoted)
             return *why;
-    const SongsByContent here(disk, home, songsAt(disk, home));
+    const FilesInHome songsHere = allSongsAt(disk, home);
+    const SongsByContent here(disk, home, songsHere.files);
     std::set<Checksum> contents; // Only of those that the question has shown.
     for (const FileInFolder& song : songs.songs)
         if (const auto shown = songs.found.asked.files.find(song.name); shown != songs.found.asked.files.end())
@@ -1036,7 +1106,7 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
     // Only what is really there to be deleted. If the app noted one that it could not list, it would never ask again.
     std::set<Checksum> deleted;
     for (const auto& [copy, content] : toDelete)
-        if (!stay.contains(content) && !here.canHave(content)) // It may be back.
+        if (!stay.contains(content) && songsHere.isComplete && here.canHave(content) == false) // It may be back.
             deleted.insert(content);
     if (!given.add(deleted, GivenUp::Why::deleted, lost.turn))
         return DiskResult::failed;
@@ -1139,7 +1209,7 @@ void SpareCopies::removeOldMissing()
     const auto isBack = [&](const fs::path& copy) { // While it is given up, only another home folder has it.
         Checksum content;
         constexpr std::size_t anyTurn = 1;
-        return !there.nameOfEqual(copy).empty() && disk.checksum(copy, content) == DiskResult::done &&
+        return !there.findEqual(copy).name.empty() && disk.checksum(copy, content) == DiskResult::done &&
                given.why(content, anyTurn) != GivenUp::Why::missing;
     };
     for (const LostSongs& missing : allIn(missingGroup)) {
@@ -1352,8 +1422,11 @@ bool SpareCopies::forget(const fs::path& song, const std::optional<Checksum>& co
         (content && !giveUpDeleted(*content, note)) || !areAllAside())
         return false;
     // Somebody can have saved another one with this name since then.
-    if (!canBeFolder(note.mark) || disk.look(home.at(*name)) == Found::file)
+    const Found now = disk.look(home.at(*name));
+    if (!canBeFolder(note.mark) || now == Found::file)
         return true;
+    if (now == Found::unreachable && !isFileDeleted(disk, home.at(*name))) // Nobody can say so.
+        return false;
     const HomeOfSongs copies = copiesOf(note.mark);
     const fs::path copy = copies.at(*name);
     return finishPut(copy) && (isFileDeleted(disk, copy) || keepOldState(*name, note.mark)) &&
@@ -1365,8 +1438,9 @@ bool SpareCopies::giveUpDeleted(const Checksum& content, const FolderNote& note)
     if (!note.known.contains(content) &&
         addToFolderNote(disk, home.folder, knownLine({}, {content})) != DiskResult::done)
         return false;
-    if (canBeAtHome(content))
-        return true;
+    const auto isStillHere = canBeAtHome(content);
+    if (isStillHere != false) // While nobody can tell, the app tries again later.
+        return isStillHere.has_value();
     auto turn = turnOf(note.mark);
     if (turn == 0 && homes.isInUse(home)) // Nothing was saved here before.
         turn = turnOf(markOf(disk, home.folder));

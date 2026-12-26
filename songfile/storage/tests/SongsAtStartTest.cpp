@@ -306,6 +306,77 @@ TEST_CASE("at the start: three releases in a row, with changes in the old and th
     }
 }
 
+TEST_CASE("at the start: the app cannot put the copies of the last folder aside, and an older folder has to wait")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.save(first, tram, "tram");
+    REQUIRE(rig.start(second).cameByThemselves.size() == 2);
+    rig.deleteInApp(second, bus);
+    rig.save(second, car, "car");
+    rig.deleteFolder(second.folder);
+    SpareCopies spare(rig.disk, spareFolder, third, user);
+    SongsAtStart start(rig.disk, spare, third, documents, user, usedFolders);
+    SUBCASE("a file cannot be written") { rig.disk.failEvery("make file", "where", DiskResult::inUse); }
+    SUBCASE("a copy cannot be moved") { rig.disk.failEvery("rename", ".rib", DiskResult::inUse); }
+    SUBCASE("the copies cannot be listed") { rig.disk.failEvery("list", "Band", DiskResult::inUse); }
+    const NextSongs early = start.next();
+    CHECK(early.isAnotherAtWork);
+    CHECK(!early.lost);
+    CHECK(!early.elsewhere);
+
+    // Half a minute later, it still does not work. Then the question says what the app does not know.
+    const NextSongs still = start.next();
+    CHECK(!still.isAnotherAtWork);
+    REQUIRE(still.elsewhere);
+    CHECK(still.elsewhere->next == SongsElsewhere::Next::ask);
+    CHECK(still.elsewhere->givenUpUnread == std::vector<fs::path>{second.folder});
+
+    rig.disk.repair();
+    const NextSongs next = start.next();
+    REQUIRE(next.lost);
+    CHECK(next.lost->names().size() == 2);
+}
+
+TEST_CASE("at the start: something fails, and still no deleted song comes from an older folder" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    bool isShort = false;
+    bool isGone = false;
+    SUBCASE("one call, and the last folder is there") { isShort = true; }
+    SUBCASE("the rest of the start, and the last folder is there") {}
+    SUBCASE("one call, and the last folder is gone") { isShort = isGone = true; }
+    SUBCASE("the rest of the start, and the last folder is gone") { isGone = true; }
+    Rig ready;
+    ready.save(first, bus, "bus");
+    ready.save(first, tram, "tram");
+    REQUIRE(ready.start(second).cameByThemselves.size() == 2);
+    ready.save(second, car, "car");
+    ready.deleteInApp(second, bus);
+    if (isGone)
+        ready.deleteFolder(second.folder);
+    ready.disk.restart();
+    Rig whole = ready;
+    whole.start(third);
+    REQUIRE(whole.in(third) == Files{{car, "car"}, {tram, "tram"}});
+    for (const DiskResult result : {DiskResult::inUse, DiskResult::unreachable})
+        for (int call = 1; call <= whole.disk.calls(); ++call) {
+            CAPTURE(call);
+            CAPTURE(static_cast<int>(result));
+            Rig rig = ready;
+            isShort ? rig.disk.failOnly(call, result) : rig.disk.failFrom(call, result);
+            const Told told = rig.start(third);
+            CAPTURE(rig.disk.call(std::min(call, rig.disk.calls())));
+            CHECK(std::ranges::find(told.asked, bus) == told.asked.end());
+            CHECK(std::ranges::find(told.askedToBringBack, bus) == told.askedToBringBack.end());
+            CHECK(!rig.in(third).contains(bus));
+            rig.disk.repair();
+            rig.start(third);
+            rig.start(third);
+            CHECK(rig.in(third) == whole.in(third));
+        }
+}
+
 TEST_CASE("at the start: a copy of the app in which nothing was saved also knows what was deleted in it")
 {
     Rig rig;

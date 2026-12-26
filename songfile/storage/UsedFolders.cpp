@@ -239,7 +239,9 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
         if (mark == old || mark.empty())
             return false;
     } else if (isKnown) {
-        return !isMoved || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
+        // Nobody could read the number of its drive then. Without one, the app never knows that the folder is gone.
+        const bool hasNumberNow = last->drive.empty() && !disk.numberOfDrive(home.folder).empty();
+        return (!isMoved && !hasNumberNow) || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
     }
     if (home.isOnlyOurs ||
         (isMissingOrEmpty(disk, home.at(songsInHome)) && isMissingOrEmpty(disk, home.at(soundsInHome))))
@@ -256,7 +258,10 @@ bool UsedFolders::isOnlyHere(const fs::path& home)
         return false;
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
     const auto last = std::find_if(entries->rbegin(), entries->rend(), isIt);
-    return last != entries->rend() && isPlaceOf(disk, home, *last) && !isAlsoElsewhere(disk, *entries, home, mark);
+    const auto isElsewhere = [&](const Entry& each) {
+        return isIt(each) && !isPlaceOf(disk, home, each) && !hasLeft(disk, each, home);
+    };
+    return last != entries->rend() && isPlaceOf(disk, home, *last) && std::ranges::none_of(*entries, isElsewhere);
 }
 
 bool UsedFolders::isAlwaysOnThisDrive(const HomeOfSongs& home, const std::string& mark)

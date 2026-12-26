@@ -17,9 +17,10 @@ namespace fs = std::filesystem;
 class Search {
 public:
     Search(Disk& usedDisk, SpareCopies& copies, UsedFolders& usedHomes, fs::path itsList, BringOver bringOver,
-           HomeOfSongs itsHome, bool itMustAsk)
+           HomeOfSongs itsHome, bool itMustAsk, bool& itHasWaited)
         : disk(usedDisk), spare(copies), homes(usedHomes), listOfHomes(std::move(itsList)),
-          over(std::move(bringOver)), home(std::move(itsHome)), mustAsk(itMustAsk)
+          over(std::move(bringOver)), home(std::move(itsHome)), mustAsk(itMustAsk),
+          hasWaited(itHasWaited)
     {
     }
 
@@ -68,7 +69,12 @@ private:
     /// Those of this home folder come before all others, and so do those that have no place in the row.
     bool isDoneWithLostParts(const std::vector<UsedFolder>& row, const GoOn& goOn)
     {
-        lost = spare.marksOfLost();
+        const auto marks = spare.marksOfLost();
+        if (!marks) {
+            next.unreadableList = spare.unreadableList();
+            return false;
+        }
+        lost = *marks;
         const std::string own = markOf(disk, home.folder);
         return std::ranges::all_of(lost, [&](const std::string& mark) {
             const bool isInRow = std::ranges::find(row, mark, &UsedFolder::mark) != row.end();
@@ -83,12 +89,20 @@ private:
             if (hasCopies && !isDoneWithLost(each.mark, goOn))
                 return false;
             // Nobody has to wait for a stick on which nothing was saved. But a song can have been deleted there.
-            const bool mustWait = !isGone(each) && (each.isThere || !each.wasOnlyStarted);
+            const bool isItGone = isGone(each);
+            const bool mustWait = !isItGone && (each.isThere || !each.wasOnlyStarted);
             if (mustWait)
                 return isDoneWith({each.home.folder, each.home.isOnlyOurs, each.mark},
                                   each.isThere && !each.wasOnlyStarted);
-            if (!hasCopies)
-                goneUnknown.push_back(each.home.folder);
+            if (hasCopies)
+                return true;
+            // Its copies know what was deleted there. If the app still cannot put them aside a little later, it goes on
+            // and says that it does not know that.
+            if (isItGone && spare.mustLookAgainAt(each) && !hasWaited) {
+                next.isAnotherAtWork = hasWaited = true;
+                return false;
+            }
+            goneUnknown.push_back(each.home.folder);
             return true;
         });
     }
@@ -136,10 +150,12 @@ private:
     }
 
     /// With all that was noted there. On a stick it can also be that another one has the same letter now.
+    /// But if it has the mark now, its note could only not be read a moment ago.
     bool isGone(const UsedFolder& used) const
     {
-        return !used.isThere && (isDeleted(disk, used.home.folder) || !markOf(disk, used.home.folder).empty() ||
-                                 isSame(used.home, home));
+        const std::string mark = markOf(disk, used.home.folder);
+        return !used.isThere && mark != used.mark &&
+               (isDeleted(disk, used.home.folder) || !mark.empty() || isSame(used.home, home));
     }
 
     bool isSame(const HomeOfSongs& one, const HomeOfSongs& other) const
@@ -154,6 +170,7 @@ private:
     BringOver over;
     const HomeOfSongs home;
     bool mustAsk;
+    bool& hasWaited;
     std::vector<std::string> lost;     ///< The marks of those that are gone and have spare copies.
     /// Gone without any, or away. A song that was deleted there can come from an older one.
     std::vector<fs::path> goneUnknown;
@@ -172,7 +189,8 @@ SongsAtStart::SongsAtStart(Disk& usedDisk, SpareCopies& copies, HomeOfSongs itsH
 NextSongs SongsAtStart::next(const GoOn& goOn)
 {
     const bool isOnStick = isOnRemovableDrive && isOnRemovableDrive(home.folder);
-    return Search(disk, spare, homes, listOfHomes, BringOver(disk, home, user, goOn), home, mustAsk || isOnStick)
+    return Search(disk, spare, homes, listOfHomes, BringOver(disk, home, user, goOn), home, mustAsk || isOnStick,
+                  hasWaited)
         .run(inDocuments, goOn);
 }
 

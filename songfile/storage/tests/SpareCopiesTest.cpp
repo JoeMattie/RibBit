@@ -235,6 +235,26 @@ void withTroubleAtEachCall(const Rig& ready, const std::function<void(Rig&)>& wo
         }
 }
 
+/// The same, but only one call fails each time, such as when another program looks at a file for a moment.
+void withOneFailure(const Rig& ready, const std::function<void(Rig&)>& work, const std::function<void(Rig&)>& then)
+{
+    Rig whole = ready;
+    work(whole);
+    REQUIRE(whole.disk.calls() > 0);
+    then(whole);
+    for (const DiskResult result : {DiskResult::inUse, DiskResult::unreachable})
+        for (int call = 1; call <= whole.disk.calls(); ++call) {
+            CAPTURE(call);
+            CAPTURE(static_cast<int>(result));
+            Rig rig = ready;
+            rig.disk.failOnly(call, result);
+            work(rig);
+            CAPTURE(rig.disk.call(std::min(call, rig.disk.calls())));
+            rig.disk.repair();
+            then(rig);
+        }
+}
+
 /// Without their order.
 Names sorted(Names names)
 {
@@ -783,6 +803,223 @@ TEST_CASE("spare copies: a start stops or fails while it puts missing songs asid
             CHECK(sorted(rig.askedAt(isFolderGone ? newer : older)) == (isFolderGone ? all : Names{}));
             CHECK(hasCopiesOf(rig, contents));
         });
+}
+
+TEST_CASE("spare copies: one of two equal songs is deleted in the app, a step of that fails, and later the folder goes")
+{
+    const std::string other = "Songs/Band/The same bus.rib"; // Such as after Save as.
+    Rig ready;
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(ready.save(older, other, "bus"));
+    REQUIRE(ready.save(older, "Songs/Tram.rib", "tram"));
+    ready.disk.takeAway(older.at("Songs/Bus.rib"));
+    ready.disk.restart();
+
+    bool isForgotten = false;
+    const auto forget = [&isForgotten](Rig& rig) {
+        isForgotten = false; // Also when the app is stopped.
+        isForgotten = rig.app(older).forget(older.at("Songs/Bus.rib"), checksumOf("bus"));
+    };
+    const auto deleteFolder = [&](Rig& rig) {
+        if (!isForgotten) // The app tries again.
+            forget(rig);
+        CHECK(isForgotten);
+        rig.deleteFolder(older.folder);
+        const Names asked = rig.askedAt(newer);
+        CHECK(std::ranges::count(asked, other) == 1);
+        CHECK(std::ranges::count(asked, "Songs/Tram.rib") == 1);
+        CHECK(hasCopiesOf(rig, {"bus", "tram"}));
+    };
+    withTroubleAtEachCall(ready, forget, deleteFolder);
+    withOneFailure(ready, forget, deleteFolder);
+}
+
+TEST_CASE("spare copies: a song is deleted in the app, and nobody can judge the folder with an equal one")
+{
+    const std::string other = "Songs/Band/The same bus.rib";
+    Rig rig;
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(rig.save(older, other, "bus"));
+    rig.disk.notJudged.insert(older.at("Songs/Band"));
+    CHECK(!rig.deleteInApp(older, "Songs/Bus.rib"));
+    rig.disk.notJudged.clear();
+    CHECK(rig.app(older).forget(older.at("Songs/Bus.rib"), checksumOf("bus")));
+    rig.deleteFolder(older.folder);
+    CHECK(rig.askedAt(newer) == Names{other});
+}
+
+TEST_CASE("spare copies: a song is deleted in the app, and a link leads to the songs of another place")
+{
+    Rig rig;
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.makeFolder(computer / "Music");
+    rig.disk.folders.insert(older.at("Songs/Music"));
+    rig.disk.links[older.at("Songs/Music")] = computer / "Music";
+    CHECK(rig.deleteInApp(older, "Songs/Bus.rib"));
+    rig.deleteFolder(older.folder);
+    CHECK(rig.askedAt(newer).empty());
+}
+
+TEST_CASE("spare copies: a song has another name now, and just then something cannot be read")
+{
+    const std::string name = "Songs/Band/Omnibus.rib";
+    Rig ready;
+    for (const char* each : {"Bus", "Tram", "Car", "Boat"})
+        REQUIRE(ready.save(older, "Songs/" + std::string(each) + ".rib", each));
+    ready.disk.takeAway(older.at("Songs/Bus.rib"));
+    ready.put(older, name, "Bus");
+    ready.disk.restart();
+    HomeOfSongs home = older;
+    SUBCASE("the folder is in use") {}
+    SUBCASE("another one is in use") { home = newer; }
+    const auto start = [&](Rig& rig) { rig.app(home).start(); };
+    const auto deleteFolder = [&](Rig& rig) {
+        CHECK(rig.copies(spare / "missing").empty()); // Nobody has deleted anything.
+        CHECK(rig.copies(spare / "lost").empty());
+        start(rig);
+        rig.deleteFolder(older.folder);
+        CHECK(sorted(rig.askedAt(onStick)) == Names{name, "Songs/Boat.rib", "Songs/Car.rib", "Songs/Tram.rib"});
+    };
+    withTroubleAtEachCall(ready, start, deleteFolder);
+    withOneFailure(ready, start, deleteFolder);
+    for (const auto& [kind, part] : {std::pair("read", "Omnibus"), std::pair("list", "Band"),
+                                     std::pair("list folders", "Songs"), std::pair("read", "Bus.rib")}) {
+        CAPTURE(std::string(kind));
+        CAPTURE(std::string(part));
+        Rig rig = ready;
+        rig.disk.failEvery(kind, part, DiskResult::inUse);
+        start(rig);
+        rig.disk.repair();
+        deleteFolder(rig);
+    }
+}
+
+TEST_CASE("spare copies: something cannot be read while songs come back to a stick, and then that folder goes, too" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    const HomeOfSongs next{onStick.folder.parent_path() / "App 2"}; // On the same stick.
+    Rig ready;
+    ready.disk.driveNumbers[onStick.folder.parent_path()] = "stick";
+    ready.isOnRemovableDrive = [](const fs::path& folder) { return Rig::isIn(folder, onStick.folder.parent_path()); };
+    ready.makeFolder(next.at("Songs"));
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(ready.save(older, "Songs/Tram.rib", "tram"));
+    ready.deleteFolder(older.folder);
+    const auto asked = ready.start(onStick);
+    REQUIRE(asked);
+    ready.disk.restart();
+    const auto bringBack = [&](Rig& rig) { static_cast<void>(rig.app(onStick).bringBack(*asked)); };
+    const auto deleteFolder = [&](Rig& rig) {
+        rig.bringAllBack(onStick);
+        const Songs here = rig.songsIn(onStick.folder);
+        CHECK(countOf(here, "bus") >= 1);
+        CHECK(countOf(here, "tram") >= 1);
+        rig.deleteFolder(onStick.folder);
+        const Names names = rig.askedAt(next);
+        CHECK(std::ranges::count(names, "Songs/Bus.rib") == 1);
+        CHECK(std::ranges::count(names, "Songs/Tram.rib") == 1);
+    };
+    withTroubleAtEachCall(ready, bringBack, deleteFolder);
+    withOneFailure(ready, bringBack, deleteFolder);
+}
+
+TEST_CASE("spare copies: nobody could read the number of a stick for a moment, and later the folder on it goes")
+{
+    const fs::path stick = onStick.folder.parent_path();
+    const HomeOfSongs next{stick / "App 2"};
+    Rig rig;
+    rig.isOnRemovableDrive = [&](const fs::path& folder) { return Rig::isIn(folder, stick); };
+    rig.makeFolder(next.at("Songs"));
+    CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+    rig.disk.driveNumbers[stick] = "stick";
+    SUBCASE("after a start") { rig.app(onStick).start(); }
+    SUBCASE("after a save") { CHECK(rig.save(onStick, "Songs/Bus.rib", "bus")); }
+    rig.deleteFolder(onStick.folder);
+    CHECK(rig.askedAt(next) == Names{"Songs/Bus.rib"});
+}
+
+TEST_CASE("spare copies: one call fails, and still the app does not ask about a song that somebody has deleted")
+{
+    Rig ready;
+    for (const char* name : {"Bus", "Tram", "Car"})
+        REQUIRE(ready.save(older, "Songs/" + std::string(name) + ".rib", name));
+    for (const char* name : {"Bus", "Tram"})
+        REQUIRE(ready.save(newer, "Songs/" + std::string(name) + ".rib", name));
+    REQUIRE(ready.deleteInApp(newer, "Songs/Bus.rib"));
+    ready.deleteFolder(older.folder);
+    ready.disk.restart();
+    Names asked;
+    const auto start = [&](Rig& rig) { asked = rig.askedAt(newer); };
+    withOneFailure(ready, start, [&](Rig& rig) {
+        CHECK(std::ranges::find(asked, "Songs/Bus.rib") == asked.end());
+        CHECK(rig.askedAt(newer) == Names{"Songs/Car.rib"});
+    });
+}
+
+TEST_CASE("spare copies: songs that are lost cannot be listed, and that is not the same as none")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(newer, "Songs/Band/Tram.rib", "tram"));
+    const std::string mark = markOf(rig.disk, newer.folder);
+    rig.deleteFolder(older.folder);
+    rig.deleteFolder(newer.folder);
+    CHECK(rig.app(moved).start());
+    SpareCopies app = rig.app(moved);
+    CHECK(app.start());
+    rig.disk.failEvery("list", "Band", DiskResult::inUse);
+    CHECK(!app.marksOfLost());
+    CHECK(!app.nextToBringBack());
+    CHECK(!app.isDoneWith(mark));
+    const auto list = app.unreadableList();
+    REQUIRE(list);
+    CHECK(list->file == spare / "lost"); // The names of the folders in there say nothing to a person.
+    rig.disk.repair();
+    CHECK(!app.unreadableList());
+    CHECK(app.marksOfLost().value().size() == 2);
+    const auto asked = app.nextToBringBack();
+    REQUIRE(asked);
+    CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Band/Tram.rib"});
+}
+
+TEST_CASE("spare copies: somebody deletes the copies, and one of the songs is perhaps back already")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    rig.deleteFolder(older.folder);
+    const auto asked = rig.start(newer);
+    REQUIRE(asked);
+    rig.put(newer, "Songs/From a friend/Omnibus.rib", "bus");
+    bool canTellOfTram = true;
+    SUBCASE("it cannot be read") { rig.disk.failEvery("read", "Omnibus", DiskResult::inUse); }
+    SUBCASE("its folder cannot be listed")
+    {
+        rig.disk.failEvery("list", "From a friend", DiskResult::inUse);
+        canTellOfTram = false; // It could be in there, too.
+    }
+    CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+    rig.disk.repair();
+    GivenUp given(rig.disk, spare / "given-up");
+    REQUIRE(given.read());
+    CHECK(!given.why(checksumOf("bus"), 1));
+    CHECK((given.why(checksumOf("tram"), 1) == GivenUp::Why::deleted) == canTellOfTram);
+    CHECK(rig.askedAt(newer).empty());
+}
+
+TEST_CASE("spare copies: a song was deleted in the app, and nobody can say whether there is a new one with its name")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    SpareCopies app = rig.app(older);
+    CHECK(app.start());
+    rig.disk.failEvery("look", "Bus.rib", DiskResult::unreachable);
+    CHECK(!app.forget(older.at("Songs/Bus.rib"), {}));
+    CHECK(rig.copies(spare / "missing").empty());
+    rig.disk.repair();
+    CHECK(app.forget(older.at("Songs/Bus.rib"), {}));
+    CHECK(rig.copies(spare / "kept") == Names{"bus", "tram"});
 }
 
 TEST_CASE("spare copies: a song was changed outside the app, its next copy fails, and then the folder goes")
@@ -3060,7 +3297,7 @@ TEST_CASE("spare copies: a copy of a lost song that nobody can read does not hol
         CHECK(app.bringBack(*next).isComplete);
         CHECK(!app.nextToBringBack());
         CHECK(app.isDoneWith(asked->lost.mark));
-        CHECK(!app.marksOfLost().empty());
+        CHECK(!app.marksOfLost().value().empty());
     }
     rig.disk.repair();
     CHECK(rig.askedAt(onStick) == Names{"Songs/Tram.rib"}); // It could not be deleted, so the app asks again.
@@ -3481,6 +3718,26 @@ TEST_CASE("spare copies: the app says that a song has a copy only when that sure
     rig.app(moved).tidy();
     CHECK(hasCopy(moved));
     CHECK(rig.copies(spare / "kept") == Names(rig.disk.has(older.at("Songs/Bus.rib")) ? 2 : 1, "bus"));
+}
+
+TEST_CASE("spare copies: the app promises no copy while it cannot read the other folder with the same mark")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.moveFolder(older, moved);
+    rig.app(moved).start();
+    const auto hasCopy = [&] {
+        return SpareCopies::hasCopyOf(rig.disk, spare, moved.folder, moved.at("Songs/Bus.rib"), checksumOf("bus"));
+    };
+    CHECK(hasCopy());
+    rig.copyFolder(moved, older); // Such as from a backup.
+    CHECK(!hasCopy());
+    rig.disk.beforeCall = [&](const std::string&, const fs::path& path) { // Only one of the two cannot be read.
+        rig.disk.repair();
+        if (Rig::isIn(path, older.folder))
+            rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
+    };
+    CHECK(!hasCopy());
 }
 
 TEST_CASE("spare copies: a folder that somebody has moved is the only one with its mark, and has the copies for itself")

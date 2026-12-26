@@ -87,6 +87,19 @@ struct Rig {
 
 } // namespace
 
+TEST_CASE("disk: a file that nobody can look at for a moment is not deleted")
+{
+    const fs::path file = onComputer.at("Songs/Bus.rib");
+    Rig rig;
+    rig.put(file, "bus");
+    CHECK(!isFileDeleted(rig.disk, file));
+    CHECK(isFileDeleted(rig.disk, onComputer.at("Songs/Tram.rib")));
+    CHECK(isFileDeleted(rig.disk, onComputer.at("Sounds/Bass.bit"))); // Its folder is not there either.
+    rig.disk.restart();
+    rig.disk.failOnly(1, DiskResult::unreachable);
+    CHECK(!isFileDeleted(rig.disk, file));
+}
+
 TEST_CASE("used folders: the one where something was saved last comes first")
 {
     Rig rig;

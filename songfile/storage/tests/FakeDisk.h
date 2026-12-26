@@ -33,6 +33,8 @@ public:
     /// From this call on, the same thing goes on failing until repair(): for a full disk whatever needs space, for a
     /// drive that is gone everything on it, and otherwise this kind of call for this file.
     void failFrom(int call, DiskResult result);
+    /// Only this one fails. The next one works again, also when it is the same call.
+    void failOnly(int call, DiskResult result);
     /// Lets every call of one kind fail, such as "rename", for files whose name has this in it.
     void failEvery(const std::string& kind, const std::string& partOfName, DiskResult result);
     enum class Unreadable { kind, time };
@@ -77,6 +79,8 @@ public:
     /// Other names that lead to a file, such as a link, or other upper and lower case. With files and folders under the
     /// name of a link, everything behind it is out together with the drive that it leads to.
     std::map<std::filesystem::path, std::filesystem::path> links;
+    /// As on Windows, a folder that nobody may look at counts as a link.
+    std::set<std::filesystem::path> notJudged;
     /// As on Windows and on most Macs, "bus" is the same name as "Bus" there.
     std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
@@ -100,7 +104,7 @@ public:
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
     std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
-    bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
+    bool isLink(const std::filesystem::path& path) override { return links.contains(path) || notJudged.contains(path); }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;
@@ -148,6 +152,7 @@ private:
     Moment stopMoment = Moment::before;
     bool isStopped = false;
     int failCall = 0;
+    int onlyFailCall = 0;
     DiskResult failResult = DiskResult::failed;
     std::vector<Failing> failing;
     std::vector<UnreadableName> unreadable;

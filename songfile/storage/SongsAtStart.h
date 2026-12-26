@@ -26,7 +26,8 @@ struct NextSongs {
     /// One of the app's own lists cannot be read, so nobody can say from where songs can come or which ones were deleted
     /// on purpose. Say so. The next start looks again.
     std::optional<NotBrought> unreadableList = {};
-    bool isAnotherAtWork = false; ///< Another running copy of the app. Try again in a while.
+    /// Another running copy of the app, or something that could not be read or written just now. Try again in a while.
+    bool isAnotherAtWork = false;
 };
 
 /// What the app does at its start so that no song is left behind in the home folder of another copy of the app. This
@@ -69,6 +70,7 @@ private:
     const UserFolders user;
     const std::filesystem::path listOfHomes;
     UsedFolders homes;
+    bool hasWaited = false; ///< Once is enough. After that, the app goes on without what it could not find out.
 };
 
 } // namespace iconsequence

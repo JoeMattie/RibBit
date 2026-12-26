@@ -60,7 +60,8 @@ bool isDeleted(Disk& disk, std::filesystem::path folder)
 
 bool isFileDeleted(Disk& disk, const std::filesystem::path& file)
 {
-    return disk.look(file) != Found::file && isDeleted(disk, file);
+    const Found found = disk.look(file);
+    return found == Found::nothing || (found == Found::unreachable && isDeleted(disk, file.parent_path()));
 }
 
 std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder)

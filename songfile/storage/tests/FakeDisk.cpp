@@ -166,6 +166,12 @@ void FakeDisk::failFrom(int call, DiskResult result)
     failResult = result;
 }
 
+void FakeDisk::failOnly(int call, DiskResult result)
+{
+    onlyFailCall = call;
+    failResult = result;
+}
+
 void FakeDisk::failEvery(const std::string& kind, const std::string& partOfName, DiskResult result)
 {
     failing.push_back({kind, partOfName, result});
@@ -200,7 +206,7 @@ bool FakeDisk::isUnreadable(const std::string& name, Unreadable which) const
 
 void FakeDisk::repair()
 {
-    failCall = 0;
+    failCall = onlyFailCall = 0;
     failing.clear();
     gone.clear();
     lockRefusals.clear();
@@ -262,7 +268,7 @@ DiskResult FakeDisk::call(const std::string& kind, const fs::path& path, const s
         else
             failing.push_back({kind, textOf(path.filename()), failResult});
     }
-    const auto failure = failureOf(kind, path);
+    const auto failure = callCount == onlyFailCall ? std::optional(failResult) : failureOf(kind, path);
     const DiskResult result = failure ? *failure : work();
     if (result == DiskResult::done && needsSpace(kind) && files.contains(path))
         files[path].changed = ++time;
