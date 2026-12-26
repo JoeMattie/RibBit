@@ -407,13 +407,17 @@ std::optional<std::uint64_t> FakeDisk::sizeOf(const fs::path& asked)
     return file == files.end() ? std::nullopt : std::optional<std::uint64_t>(file->second.contents.size());
 }
 
+/// As on Windows, which has the same answer when a drive is out. A Mac says `missing`, and the tests with real files
+/// look at that.
+constexpr auto noSuchFolder = DiskResult::unreachable;
+
 DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& found)
 {
     const fs::path folder = there(asked);
     found.clear();
     const DiskResult result = call("list", folder, [&] {
         if (!isReachable(folder))
-            return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
+            return noSuchFolder;
         for (const auto& [path, file] : allInside(files, folder)) {
             if (path.parent_path() != folder || leadsToMissingDrive(path))
                 continue;
@@ -439,7 +443,7 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
     found.clear();
     const DiskResult result = call("list folders", folder, [&] {
         if (!isReachable(folder))
-            return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
+            return noSuchFolder;
         for (const fs::path& other : allInside(folders, folder)) {
             if (other.parent_path() != folder || other == folder || leadsToMissingDrive(other))
                 continue;
@@ -455,6 +459,8 @@ DiskResult FakeDisk::listLinksToMissingDrives(const fs::path& folder, std::vecto
 {
     found.clear();
     return call("list links", folder, [&] {
+        if (!isReachable(folder))
+            return noSuchFolder;
         for (const auto& each : links)
             if (each.first.parent_path() == folder && leadsToMissingDrive(each.first))
                 found.push_back(textOf(each.first.filename()));

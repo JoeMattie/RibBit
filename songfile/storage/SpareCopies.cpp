@@ -793,15 +793,17 @@ SpareCopies::PutAside SpareCopies::lookIn(std::string_view group)
 {
     const HomeOfSongs place{folder / group, true};
     std::vector<std::string> names;
-    const auto isKnown = [](DiskResult result) { return result == DiskResult::done || result == DiskResult::missing; };
-    PutAside found{.all = {}, .isComplete = isKnown(disk.listFolders(place.folder, names))};
+    // Windows says the same about a folder that is not there and a drive that is out. So look at the folder itself.
+    const bool isListed = disk.listFolders(place.folder, names) == DiskResult::done;
+    PutAside found{.all = {}, .isComplete = isListed || isDeleted(disk, place.folder)};
     std::vector<std::pair<FileInFolder, LostSongs>> all;
     for (const std::string& name : names) {
         LostSongs lost;
         lost.copies = {place.at(name), true};
         std::string text;
-        const DiskResult read = disk.read(lost.copies.folder / whereName, longestNote, text);
-        found.isComplete = found.isComplete && isKnown(read);
+        const fs::path where = lost.copies.folder / whereName;
+        const bool isRead = disk.read(where, longestNote, text) == DiskResult::done;
+        found.isComplete = found.isComplete && (isRead || isFileDeleted(disk, where));
         for (const auto& line : linesOfNote(text))
             for (const auto& [key, value] : line) {
                 if (key == "home")

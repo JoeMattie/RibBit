@@ -1050,6 +1050,35 @@ TEST_CASE("at the start: another program has the list of used folders only for a
     CHECK(hasWaited);
 }
 
+/// On Windows, the answer is the same for a folder that is not there and for a drive that is out.
+TEST_CASE("at the start: no folder for lost songs is none, and one that cannot be reached is not none")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    REQUIRE(!rig.disk.folders.contains(spareFolder / "lost"));
+    SUBCASE("there is none")
+    {
+        const Told told = rig.start(second);
+        CHECK(told.cameByThemselves == Names{bus});
+        CHECK(told.missing.empty());
+    }
+    SUBCASE("nobody can say whether there is one, but only when the app looks for the lost songs")
+    {
+        SpareCopies spare(rig.disk, spareFolder, second, user);
+        SongsAtStart start(rig.disk, spare, second, documents, user, usedFolders);
+        int looks = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "list folders" && path == spareFolder / "lost" && ++looks == 2)
+                rig.disk.failEvery("look", "lost", DiskResult::unreachable);
+        };
+        const NextSongs next = start.next();
+        rig.disk.beforeCall = {};
+        REQUIRE(looks > 1);
+        CHECK(next.unreadableList);
+        CHECK(!next.elsewhere);
+    }
+}
+
 TEST_CASE("at the start: the folder with the list of used folders cannot be reached")
 {
     Rig rig;

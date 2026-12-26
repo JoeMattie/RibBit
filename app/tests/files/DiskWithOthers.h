@@ -64,17 +64,17 @@ public:
     DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override
     {
         const auto answer = insteadOfList ? insteadOfList(folder) : std::nullopt;
-        return answer ? *answer : real.list(folder, files);
+        return answer ? *answer : asOnWindows(real.list(folder, files));
     }
     DiskResult listFolders(const Path& folder, std::vector<std::string>& names) override
     {
         const auto answer = insteadOfListFolders ? insteadOfListFolders(folder) : std::nullopt;
-        return answer ? *answer : real.listFolders(folder, names);
+        return answer ? *answer : asOnWindows(real.listFolders(folder, names));
     }
     DiskResult listLinksToMissingDrives(const Path& folder, std::vector<std::string>& names) override
     {
         const auto answer = insteadOfListLinks ? insteadOfListLinks(folder, names) : std::nullopt;
-        return answer ? *answer : real.listLinksToMissingDrives(folder, names);
+        return answer ? *answer : asOnWindows(real.listLinksToMissingDrives(folder, names));
     }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
@@ -124,6 +124,12 @@ public:
     DiskResult lock(const Path& file, std::unique_ptr<FolderLock>& lock) override { return real.lock(file, lock); }
 
 private:
+    // It says the same about a folder that is not there and about a drive that is out.
+    static DiskResult asOnWindows(DiskResult listed)
+    {
+        return listed == DiskResult::missing ? DiskResult::unreachable : listed;
+    }
+
     class FileThatGetsFull final : public NewFile {
     public:
         FileThatGetsFull(std::unique_ptr<NewFile> realFile, int writes) : file(std::move(realFile)), writesLeft(writes)

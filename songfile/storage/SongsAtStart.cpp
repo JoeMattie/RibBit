@@ -71,7 +71,8 @@ private:
     {
         const auto marks = spare.marksOfLost();
         if (!marks) {
-            next.unreadableList = spare.unreadableList();
+            const NotBrought justNow{listOfHomes.parent_path(), DiskResult::inUse, {}};
+            next.unreadableList = spare.unreadableList().value_or(justNow);
             return false;
         }
         lost = *marks;
