@@ -278,6 +278,7 @@ Status Workspace::openSong(Song song)
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
     followedInHistory.reset();
+    closeChord();
     const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
@@ -318,6 +319,7 @@ void Workspace::select(const SlotRect& rect)
     followedInHistory.reset();
     if (!isInGrid(rect))
         return;
+    closeChord();
     placeCursor({rect.track, rect.step}, rect);
     showVelocityOfNoteAtCursor();
 }
@@ -325,12 +327,14 @@ void Workspace::select(const SlotRect& rect)
 void Workspace::selectTrack()
 {
     followedInHistory.reset();
+    closeChord();
     placeCursor(cursorPosition, SlotRect::wholeTrack(cursorPosition.track));
 }
 
 void Workspace::selectAll()
 {
     followedInHistory.reset();
+    closeChord();
     placeCursor(cursorPosition, SlotRect::wholeGrid());
 }
 
