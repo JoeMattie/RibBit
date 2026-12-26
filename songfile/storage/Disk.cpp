@@ -1,5 +1,8 @@
 #include "songfile/storage/Disk.h"
 
+#include "songfile/storage/FileNames.h"
+
+#include <algorithm>
 #include <charconv>
 #include <system_error>
 
@@ -57,7 +60,31 @@ bool isDeleted(Disk& disk, std::filesystem::path folder)
 
 bool isFileDeleted(Disk& disk, const std::filesystem::path& file)
 {
-    return disk.look(file) != Found::file && isDeleted(disk, file);
+    const Found found = disk.look(file);
+    return found == Found::nothing || (found == Found::unreachable && isDeleted(disk, file.parent_path()));
+}
+
+std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder)
+{
+    while (disk.look(folder) != Found::folder && folder != folder.parent_path())
+        folder = folder.parent_path();
+    return disk.numberOfDrive(folder);
+}
+
+bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder)
+{
+    // These appear by themselves when somebody only opens a folder.
+    const auto isMadeBySystem = [](const FileInFolder& file) {
+        const std::string name = withSmallLetters(file.name);
+        return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
+    };
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    std::vector<std::string> links;
+    return isFileDeleted(disk, folder) || // Also when the folder around it is not there yet.
+           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
+            disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
+            disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
 }
 
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents)

@@ -5,10 +5,17 @@
 #include "files/SavedPlaces.h"
 #include "songfile/storage/UsedFolders.h"
 
+#include <utility>
+
 namespace iconsequence::test {
 
 namespace {
 const juce::String setting = "files.songFolder";
+
+std::vector<UsedFolder> usedFoldersIn(const juce::File& list)
+{
+    return UsedFolders{realDisk(), pathTo(list)}.newestFirst().value_or(std::vector<UsedFolder>{});
+}
 
 // Several copies of the app on this computer, and Documents.
 struct Homes {
@@ -29,7 +36,8 @@ struct Homes {
         return folder;
     }
     void giveMarkTo(const juce::File& home) const { REQUIRE(!giveMark(realDisk(), pathTo(make(home))).empty()); }
-    std::vector<UsedFolder> used() const { return UsedFolders{realDisk(), pathTo(in(newer).usedHomes)}.newestFirst(); }
+    // None while something else is in the place of the list.
+    std::vector<UsedFolder> used() const { return usedFoldersIn(in(newer).usedHomes); }
 
     TemporaryFolder disk;
     juce::File older = disk.folder.getChildFile("App 1");
@@ -193,6 +201,39 @@ TEST_CASE("remembered places: when the folder beside the app takes no files, new
     CHECK(used[0].home.isOnlyOurs);
 }
 
+TEST_CASE("remembered places: two open copies in a folder that takes no files keep each other's folders in Documents")
+{
+    Homes homes;
+    const SettingsFile file;
+    homes.make(homes.newer.getChildFile("Songs"));
+    auto folders = homes.in(homes.newer);
+    folders.homeTakesFiles = false;
+    const auto choose = [](DeskRig& rig, const juce::File& place) {
+        rig.settle();
+        rig.windows->choose(place);
+        rig.settle();
+    };
+    const auto songs = homes.make(homes.documents.getChildFile("Songs/Band"));
+    const auto exports = homes.make(homes.documents.getChildFile("Exports/Band"));
+    {
+        DeskRig one{file.open(), folders};
+        DeskRig other{file.open(), folders};
+        one.desk.saveAs();
+        choose(one, songs.getChildFile("Bus.rib"));
+        other.desk.exportProjectFile();
+        choose(other, exports.getChildFile("Tram.rib"));
+    }
+    DeskRig next{file.open(), folders};
+    next.desk.saveAs();
+    next.settle();
+    CHECK(next.windows->startedAt.getParentDirectory() == songs);
+    next.windows->cancel();
+    next.desk.exportProjectFile();
+    next.settle();
+    CHECK(next.windows->startedAt.getParentDirectory() == exports);
+    next.windows->cancel();
+}
+
 #if !JUCE_WINDOWS // Only an administrator can make links there.
 TEST_CASE("remembered places: the folder in Documents stays the same one when a link leads to the app")
 {
@@ -331,6 +372,40 @@ TEST_CASE("remembered places: the app closes only after it has noted where the l
     CHECK(notedThen == 1);
 }
 
+TEST_CASE("remembered places: the app says where the 8 tracks are, and notes where the song was saved before it closes")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    rig.saveOpenSongAs("Bus");
+    rig.edit();
+    rig.keeper->holdsSavesBack = true;
+    auto isClosed = false;
+    std::size_t notedThen = 0;
+    rig.desk.close([&] {
+        isClosed = true;
+        notedThen = homes.used().size();
+    });
+    rig.settle();
+    rig.answer("Save");
+    rig.settle();
+    SaveEnd end;
+    end.saved = true;
+    end.file = pathTo(rig.song("Bus"));
+    end.oldSong = pathTo(rig.song("Bus (8 tracks)"));
+    rig.keeper->endSave(end);
+    rig.settle();
+    CHECK(rig.askedText().contains("Bus (8 tracks).rib"));
+    CHECK_FALSE(isClosed);
+    CHECK(homes.used().empty());
+    REQUIRE(inPlaceOfTheList.deleteFile()); // While the person reads that.
+    rig.answer("OK");
+    rig.settle();
+    CHECK(isClosed);
+    CHECK(notedThen == 1);
+}
+
 #if !JUCE_WINDOWS // Only an administrator can make links there.
 TEST_CASE("remembered places: a link that leads out of the home folder does not hide a song in the same folder")
 {
@@ -346,6 +421,29 @@ TEST_CASE("remembered places: a link that leads out of the home folder does not 
     places.saved(pathTo(link));
     REQUIRE(inPlaceOfTheList.deleteFile());
     CHECK(places.tryNow());
+    CHECK(homes.used().size() == 1);
+}
+
+TEST_CASE("remembered places: a link that can never be noted does not keep the app from noting a song beside it")
+{
+    Homes homes;
+    homes.giveMarkTo(homes.newer);
+    const auto tram = homes.make(homes.newer.getChildFile("Band")).getChildFile("Tram.rib");
+    REQUIRE(tram.replaceWithText("a song"));
+    const auto songs = homes.make(homes.newer.getChildFile("Songs"));
+    const auto link = songs.getChildFile("Link.rib");
+    const auto anotherLink = songs.getChildFile("Another link.rib");
+    REQUIRE(tram.createSymbolicLink(link, false));
+    REQUIRE(tram.createSymbolicLink(anotherLink, false));
+    DiskWithOthers disk;
+    disk.insteadOfAppend = [&](const std::filesystem::path& file) { // The links need lines of their own there.
+        return file.parent_path() == pathTo(homes.newer) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    SavedPlaces places{disk, homes.in(homes.newer)};
+    CHECK_FALSE(places.saved(pathTo(link)));
+    CHECK_FALSE(places.saved(pathTo(anotherLink)));
+    CHECK_FALSE(places.saved(pathTo(songs.getChildFile("Bus.rib"))));
+    CHECK_FALSE(places.tryNow());
     CHECK(homes.used().size() == 1);
 }
 #endif
@@ -376,7 +474,9 @@ TEST_CASE("remembered places: a place that cannot be noted does not keep the app
     SavedPlaces places{disk, folders, longTry};
     CHECK_FALSE(places.saved(pathTo(tram)));
     CHECK_FALSE(places.saved(pathTo(bus)));
-    CHECK_FALSE(places.tryNow()); // As when the app closes.
+    const auto isSlow = longTry == std::chrono::milliseconds{0};
+    CHECK(homes.used().size() == (isSlow ? 0 : 1)); // Another one on a slow drive waits for the next try.
+    CHECK_FALSE(places.tryNow());                   // As when the app closes.
     CHECK(homes.used().size() == 1);
     disk.insteadOfAppend = {};
     CHECK(places.tryNow());
@@ -389,33 +489,35 @@ TEST_CASE("remembered places: after each failure, the app waits longer before it
     const auto song = homes.make(homes.newer.getChildFile("Songs")).getChildFile("Bus.rib");
     const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
     DiskWithOthers disk;
-    auto tries = 0;
+    auto reads = 0;
     disk.beforeRead = [&](const std::filesystem::path& file) -> std::optional<DiskResult> {
-        tries += file == pathTo(inPlaceOfTheList) ? 1 : 0;
+        reads += file == pathTo(inPlaceOfTheList) ? 1 : 0;
         return std::nullopt;
     };
     SavedPlaces places{disk, homes.in(homes.newer)};
     std::vector<int> triedAfter;
     const auto wait = [&](int calls) {
         for (auto call = 1; call <= calls; ++call) {
-            tries = 0;
+            reads = 0;
             CHECK_FALSE(places.tryWhenDue());
-            if (tries > 0)
+            if (reads > 0)
                 triedAfter.push_back(call);
         }
     };
     CHECK_FALSE(places.saved(pathTo(song)));
+    const auto readsOfEachTry = std::exchange(reads, 0);
+    REQUIRE(readsOfEachTry > 0);
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
-    CHECK(tries == 4); // One for each folder that waits, at each call.
+    CHECK(reads == 3 * readsOfEachTry); // One try for each folder that waits, at each call.
     wait(200);
     CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
 
     REQUIRE(inPlaceOfTheList.deleteFile());
     CHECK(places.tryNow());
-    tries = 0;
+    reads = 0;
     CHECK(places.tryWhenDue());
-    CHECK(tries == 0);
+    CHECK(reads == 0);
     CHECK(homes.used().size() == 1);
 }
 
@@ -428,7 +530,7 @@ TEST_CASE("remembered places: the app tries again when it could not note where a
     REQUIRE(rig.folders.usedHomes.createDirectory().wasOk()); // In the place of the file.
     REQUIRE(rig.own->save({soundCalled("Air")}));
     rig.settle();
-    const auto used = [&] { return UsedFolders{realDisk(), pathTo(rig.folders.usedHomes)}.newestFirst().size(); };
+    const auto used = [&] { return usedFoldersIn(rig.folders.usedHomes).size(); };
     CHECK(used() == 0);
     REQUIRE(rig.folders.usedHomes.deleteFile());
     SUBCASE("while it runs")

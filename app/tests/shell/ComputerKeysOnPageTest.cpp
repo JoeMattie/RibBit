@@ -3,6 +3,7 @@
 #include "../grid/HiddenWindow.h"
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
+#include "keyboard/Piano.h"
 #include "synth/ControlTile.h"
 
 #include <string_view>
@@ -47,15 +48,21 @@ struct SoundPage : Rig {
     }
 
     /// The key at a place of the lowest row, as JUCE reports it on the keyboard that this computer uses now.
-    void typeAt(char place)
+    void typeAt(char place, bool goesUp = true)
     {
         const auto keys = computerKeysForTwoRows(Pitch(48), [](char at) { return systemLetterAt(at); });
-        type(keys.at(std::string_view{"ZXCVBNM,./"}.find(place)).keyCode, systemLetterAt(place));
+        type(keys.at(std::string_view{"ZXCVBNM,./"}.find(place)).keyCode, systemLetterAt(place), goesUp);
     }
-    void type(int keyCode, char32_t letter)
+    void type(int keyCode, char32_t letter, bool goesUp = true)
     {
         const auto character = static_cast<juce::juce_wchar>(letter);
         window.getPeer()->handleKeyPress(juce::KeyPress{keyCode, {}, character});
+        if (goesUp)
+            letGoOfKeys();
+        deliverMessages();
+    }
+    void letGoOfKeys()
+    {
         window.getPeer()->handleKeyUpOrDown(false);
         deliverMessages();
     }
@@ -95,4 +102,35 @@ TEST_CASE("a chosen control of a sound leaves the letters to the two rows")
     CHECK_FALSE(control.isTyping());
     REQUIRE(rig.noteAt(0, 0) != nullptr);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
+}
+
+TEST_CASE("a panel or the drawer that opens or closes while keys are held leaves no note behind")
+{
+    for (const char* button : {"Mixer", "Options", "About", "Close"}) {
+        CAPTURE(juce::String(button));
+        SoundPage rig;
+        rig.app.workspace.setWriting(false);
+        rig.window.grabKeyboardFocus();
+        auto& keys = find<Piano>(rig.page, "Two rows of keys");
+        const auto place = keys.getLocalBounds().toFloat().getBottomRight().translated(-5, -5);
+        const auto isHeard = [&rig] {
+            rig.runSteps(1);
+            return rig.run(1000) > 0.0001f;
+        };
+
+        rig.window.pressAt(keys, place, 1000);
+        rig.typeAt('Z', false);
+        rig.typeAt('C', false);
+        REQUIRE(isHeard());
+        if (juce::String(button) == "About")
+            rig.buttonSaying("Options").onClick();
+        rig.buttonSaying(button).onClick();
+        deliverMessages();
+        CHECK(isHeard());
+
+        rig.window.releaseAt(keys, place, 1100);
+        CHECK(isHeard()); // The letters.
+        rig.letGoOfKeys();
+        CHECK_FALSE(isHeard());
+    }
 }

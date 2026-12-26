@@ -22,8 +22,14 @@ struct SaveNote {
     std::optional<std::uint64_t> newestCopy;
     std::filesystem::path home;       ///< The home folder around the file, if it has a mark.
     std::string mark;                 ///< Of that one. Later, another stick can have the same letter.
+    std::string drive;                ///< Its number. Somebody can copy a whole stick, with the mark.
     std::optional<Checksum> checksum; ///< Of the new file, once it has been read back.
     bool saved = false;
+    /// The app has found this content under the name of the file. An earlier release writes only that it is saved, also
+    /// for a file on another stick that had the letter then.
+    bool wasRead = false;
+    /// Later somebody has replaced or deleted that content in the app. So nobody is asked about its recovery copy.
+    bool mayGo = false;
 
     std::filesystem::path file() const { return folder / pathOf(name); }
     std::filesystem::path temporaryFile() const { return folder / pathOf(temporary); }
@@ -33,7 +39,12 @@ struct SaveNote {
 // Each gives one line.
 std::string firstLine(const SaveNote& note);
 std::string checkedLine(const Checksum& checksum);
+/// Only when the content of this save has been found in its file.
 std::string savedLine();
+/// The same, and somebody has replaced or deleted that content in the app since then.
+std::string mayGoLine();
+/// After that one, when it turns out to be wrong.
+std::string notSavedLine();
 
 /// Reads what was completely written. Nothing comes back when that does not include the first line. Then the save
 /// had not touched the folder of its file yet.

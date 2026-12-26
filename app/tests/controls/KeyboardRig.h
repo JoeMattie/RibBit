@@ -17,9 +17,12 @@ inline char32_t letterOnUsKeyboard(char place)
     return static_cast<char32_t>(juce::CharacterFunctions::toLowerCase(static_cast<juce::juce_wchar>(place)));
 }
 
+/// Whether two pictures of the same size are the same in this part, which has to be inside them.
 inline bool isSame(const juce::Image& one, const juce::Image& other, juce::Rectangle<float> part)
 {
+    REQUIRE(one.getBounds() == other.getBounds());
     const auto pixels = part.getSmallestIntegerContainer().getIntersection(one.getBounds());
+    REQUIRE_FALSE(pixels.isEmpty());
     for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
         for (int x = pixels.getX(); x < pixels.getRight(); ++x)
             if (one.getPixelAt(x, y) != other.getPixelAt(x, y))

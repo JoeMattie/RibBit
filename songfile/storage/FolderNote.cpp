@@ -19,6 +19,8 @@ constexpr std::size_t longestNote = 64 * 1024 * 1024;
 
 // What a line is about is its first name. No name may change once a release has written it.
 constexpr std::string_view mark = "mark";
+constexpr std::string_view newMark = "newMark";
+constexpr std::string_view insteadOf = "insteadOf";
 constexpr std::string_view savedIn = "savedIn";
 constexpr std::string_view toBring = "toBring";
 constexpr std::string_view brought = "brought";
@@ -132,6 +134,8 @@ void addBrought(const Line& line, FolderNote& note)
 {
     const NewName name{line.front().value, valueOf(line, as)};
     addFolder(folderOfName(name.got), note);
+    for (const Checksum& each : contentsOf(line))
+        note.brought[name.got] = each;
     if (!note.unfinished)
         return;
     note.unfinished->files.erase(name.wanted);
@@ -163,6 +167,8 @@ void apply(const Line& line, FolderNote& note)
     const std::string& kind = line.front().name;
     if (kind == mark && note.mark.empty())
         note.mark = line.front().value;
+    else if (kind == newMark && !note.mark.empty() && note.mark == valueOf(line, insteadOf))
+        note.marksBefore.insert(std::exchange(note.mark, line.front().value));
     else if (kind == savedIn)
         addFolder(line.front().value, note);
     else if (kind == toBring)
@@ -314,6 +320,27 @@ std::string markOf(Disk& disk, const fs::path& home)
     return note.mark;
 }
 
+HomeThen homeNow(Disk& disk, const fs::path& home, const fs::path& inside)
+{
+    return {home.empty() ? std::string() : markOf(disk, home),
+            numberOfDriveAround(disk, disk.resolved(inside).parent_path())};
+}
+
+IsSame isStillIn(Disk& disk, const fs::path& home, const fs::path& inside, const HomeThen& then)
+{
+    FolderNote note;
+    if (!home.empty() && readFolderNote(disk, home, note) != DiskResult::done)
+        return IsSame::unknown;
+    const std::string drive = homeNow(disk, home, inside).drive;
+    if (drive == then.drive && (note.mark == then.mark || (then.mark.empty() && !drive.empty())))
+        return IsSame::yes;
+    const auto areTwo = [](const std::string& one, const std::string& other) {
+        return !one.empty() && !other.empty() && one != other;
+    };
+    const bool hasNewMark = note.marksBefore.contains(then.mark);
+    return areTwo(drive, then.drive) || (areTwo(note.mark, then.mark) && !hasNewMark) ? IsSame::no : IsSame::unknown;
+}
+
 std::string giveMark(Disk& disk, const fs::path& home)
 {
     FolderNote note;
@@ -321,6 +348,13 @@ std::string giveMark(Disk& disk, const fs::path& home)
         return note.mark;
     static_cast<void>(addToFolderNote(disk, home, NoteLine().add(mark, randomLetters() + randomLetters()).finish()));
     return markOf(disk, home); // Another copy of the app may have been faster, and the first mark counts.
+}
+
+std::string giveNewMark(Disk& disk, const fs::path& home, std::string_view old)
+{
+    const std::string letters = randomLetters() + randomLetters();
+    static_cast<void>(addToFolderNote(disk, home, NoteLine().add(newMark, letters).add(insteadOf, old).finish()));
+    return markOf(disk, home); // Here, too, the first one counts.
 }
 
 bool noteSavedIn(Disk& disk, const fs::path& home, std::string_view name)

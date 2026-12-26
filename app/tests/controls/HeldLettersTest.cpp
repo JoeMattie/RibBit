@@ -1,77 +1,12 @@
 #include "../Messages.h"
-#include "../synth/HiddenWindow.h"
-#include "KeyboardRig.h"
+#include "HeldLetters.h"
 
 #include <array>
 #include <initializer_list>
-#include <set>
 #include <string>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
-
-namespace {
-
-/// Two keyboards on which some keys have other letters, such as Y and Z.
-struct ChosenKeyboard {
-    char32_t operator()(char place) const
-    {
-        switch (isGerman ? place : 0) {
-        case 'Z':
-            return U'y';
-        case ';':
-            return U'\u00f6';
-        case '/':
-            return U'-';
-        default:
-            return letterOnUsKeyboard(place);
-        }
-    }
-    bool isGerman = true;
-};
-
-/// The keys in a window, and a system that says which letters are held. After a change of the keyboard, it goes on
-/// saying so for a letter that went up under another name.
-struct HeldLetters : ChosenKeyboard, KeyboardRig {
-    explicit HeldLetters(bool hasTwoRows = true)
-        : KeyboardRig(std::make_unique<juce::PropertySet>(), std::ref(static_cast<ChosenKeyboard&>(*this)))
-    {
-        app.toggles.set(Toggle::twoRowKeyboard, hasTwoRows);
-        app.toggles.setComputerKeysPlayNotes(true);
-        app.workspace.setWriting(false);
-        area.windowKeys().isKeyDown = [this](int letter) { return heldForSystem.contains(letter); };
-    }
-
-    void press(int letter)
-    {
-        heldForSystem.insert(letter);
-        repeat(letter, 1);
-    }
-    /// What a key does while it is held.
-    void repeat(int letter, int times = 3)
-    {
-        for (int time = 0; time < times; ++time) {
-            area.windowKeys().keyStateChanged(true, nullptr);
-            area.windowKeys().keyPressed(juce::KeyPress(letter), nullptr);
-        }
-    }
-    void letGoOf(int letter)
-    {
-        heldForSystem.erase(letter);
-        area.windowKeys().keyStateChanged(false, nullptr);
-    }
-
-    bool sounds()
-    {
-        runSteps(1);
-        return run(1000) > silent;
-    }
-
-    std::set<int> heldForSystem;
-    HiddenWindow window{area};
-};
-
-} // namespace
 
 TEST_CASE("a held letter ends within a second when somebody chooses another keyboard")
 {
@@ -160,37 +95,39 @@ TEST_CASE("Stop, Computer off and another window in front let go of every letter
                                   rig.waitUntil([&rig] { return !rig.sounds(); });
                                   rig.window.regainFocus();
                               }}};
-    for (const auto& end : ends) {
-        CAPTURE(end.name);
-        HeldLetters rig;
-        rig.app.workspace.togglePlay();
-        REQUIRE(rig.app.workspace.isPlaying());
-        const auto keysAtRest = rig.pictureOfKeys();
-        const auto everything = keysAtRest.getBounds().toFloat();
-        rig.press('D');
-        rig.press('G');
-        REQUIRE(rig.sounds());
-        REQUIRE_FALSE(isSame(rig.pictureOfKeys(), keysAtRest, everything));
+    for (const auto& end : ends)
+        for (const bool hasTwoRows : {true, false}) {
+            CAPTURE(end.name);
+            CAPTURE(hasTwoRows);
+            HeldLetters rig(hasTwoRows);
+            rig.app.workspace.togglePlay();
+            REQUIRE(rig.app.workspace.isPlaying());
+            const auto keysAtRest = rig.pictureOfKeys();
+            const auto everything = keysAtRest.getBounds().toFloat();
+            rig.press('D');
+            rig.press('G');
+            REQUIRE(rig.sounds());
+            REQUIRE_FALSE(isSame(rig.pictureOfKeys(), keysAtRest, everything));
 
-        end.use(rig);
-        CHECK_FALSE(rig.sounds());
-        CHECK(isSame(rig.pictureOfKeys(), keysAtRest, everything)); // None is drawn as held any more.
-        rig.repeat('G');
-        Rig::waitForTimers();
-        rig.repeat('G');
-        CHECK_FALSE(rig.sounds());
+            end.use(rig);
+            CHECK_FALSE(rig.sounds());
+            CHECK(isSame(rig.pictureOfKeys(), keysAtRest, everything)); // None is drawn as held any more.
+            rig.repeat('G');
+            Rig::waitForTimers();
+            rig.repeat('G');
+            CHECK_FALSE(rig.sounds());
 
-        rig.press('J'); // Another letter does not have to wait.
-        CHECK(rig.sounds());
-        rig.letGoOf('J');
-        CHECK_FALSE(rig.sounds());
+            rig.press('J'); // Another letter does not have to wait.
+            CHECK(rig.sounds());
+            rig.letGoOf('J');
+            CHECK_FALSE(rig.sounds());
 
-        rig.letGoOf('G');
-        rig.press('G');
-        CHECK(rig.sounds());
-        rig.letGoOf('G');
-        CHECK_FALSE(rig.sounds());
-    }
+            rig.letGoOf('G');
+            rig.press('G');
+            CHECK(rig.sounds());
+            rig.letGoOf('G');
+            CHECK_FALSE(rig.sounds());
+        }
 }
 
 TEST_CASE("a letter that only the system still takes for held leaves its shortcuts to others")
@@ -200,6 +137,27 @@ TEST_CASE("a letter that only the system still takes for held leaves its shortcu
     rig.app.toggles.setComputerKeysPlayNotes(false);
     const juce::KeyPress redo('Y', juce::ModifierKeys::ctrlModifier, 0);
     CHECK_FALSE(rig.area.windowKeys().keyPressed(redo, nullptr));
+}
+
+TEST_CASE("a letter that is still held after a swap of the keys or in another song leaves its shortcuts to others")
+{
+    for (const bool isSwapped : {true, false}) {
+        CAPTURE(isSwapped);
+        HeldLetters rig;
+        const juce::KeyPress shortcut('D', juce::ModifierKeys::ctrlModifier, 0);
+        rig.press('D');
+        CHECK(rig.area.windowKeys().keyPressed(shortcut, nullptr)); // It is a repeat of the held key.
+        if (isSwapped)
+            rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+        else
+            rig.openTwoColumns();
+        CHECK_FALSE(rig.area.windowKeys().keyPressed(shortcut, nullptr));
+        rig.repeat('D');
+        CHECK_FALSE(rig.sounds());
+        rig.letGoOf('D');
+        rig.press('D');
+        CHECK(rig.sounds());
+    }
 }
 
 TEST_CASE("a key that the system never reports as down plays once, however long it repeats")

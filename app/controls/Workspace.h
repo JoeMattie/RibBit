@@ -2,6 +2,7 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "ChordTracks.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "PlaceGroup.h"
@@ -11,6 +12,7 @@
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -132,13 +134,15 @@ public:
     /// The same for a button that can be held down: the notes sound until letGo().
     Press pressStep(int steps);
 
-    /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on, but never during a drag on the grid.
-    Press pressKey(Pitch);
+    /// A piano key goes down: sounds nextNote() until letGo(). While writing is on, it sounds on the cursor's track, and
+    /// is written unless something is dragged on the grid. While writing is off, each held key has a track of its own.
+    /// ChordTracks says which. When other keys hold them all, the key is silent, and this returns Press::none.
+    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track.
+    Press pressKey(Pitch, Press slidFrom = Press::none);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
-    void letGo(Press press) { held.letGo(press); }
+    void letGo(Press);
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
@@ -188,8 +192,10 @@ public:
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
     void paste(); ///< At the cursor, which then moves right by the width of the block.
-    /// Places a copy of the selected slots with its top left here, by the rules of paste(). What copy() holds, the
-    /// cursor and the selection stay as they are.
+    /// Places a copy of the selected slots with its top left here, by the rules of paste(), and selects the part that
+    /// fits on the grid. A single note sounds for a beat. Does nothing when neither a note nor a stop is selected. The
+    /// selection stays when none of them fits. What copy() holds stays as it is.
+    /// Undo then selects what was selected before, and Redo the copy, unless something else has been selected since.
     void copySelectionTo(SlotPosition topLeft);
     void transpose(int semitones);
     void rotate(int steps);      ///< Right when positive.
@@ -235,7 +241,7 @@ public:
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
-        virtual void stopPressed() {}                          ///< Not when the song ends by itself.
+        virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
         /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
@@ -253,11 +259,23 @@ private:
         Pitch pitch;
     };
 
+    /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
+    struct PlacedCopy {
+        std::size_t step;
+        struct Side {
+            std::shared_ptr<const Song> song;
+            SlotPosition cursor;
+            SlotRect slots;
+        };
+        Side before, after;
+    };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void playTriedPitches();
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
+    void showPlaceKeepingFollow(int place);
     void rememberGroup();
     std::optional<PlaceRange> groupInHistory() const;
     void replaceGroup(std::optional<PlaceRange>);
@@ -277,6 +295,8 @@ private:
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
+    PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
+    void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -284,7 +304,7 @@ private:
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
     std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
-    void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
+    std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
@@ -293,6 +313,7 @@ private:
     void tellOfRefusal();
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
+    Press holdNote(int track, const Note&);
     Layer layerOfGrid() const;
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
@@ -311,6 +332,7 @@ private:
     std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
+    std::deque<PlacedCopy> placedCopies;
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
@@ -339,10 +361,12 @@ private:
     std::uint64_t jumpCommand = 0;  // The last jump. What is heard from before it does not change the screen.
     std::optional<Identity> goal;   // The place in the order that the last Play or jump went for.
     std::uint32_t followed = 0;     // The tag of the column that was heard last, since Play.
+    std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
     HeldNotes held;
+    ChordTracks heldKeys;
     Press slotPress = Press::none;
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;

@@ -1,12 +1,20 @@
 #pragma once
 
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/SaveEnd.h"
 
 #include <filesystem>
 #include <functional>
 #include <optional>
 
 namespace iconsequence {
+
+// A song or a sound that somebody has deleted in the app, or whose file has another name now.
+struct DeletedFile {
+    std::filesystem::path file;
+    std::optional<Checksum> content; // If somebody could read it.
+    HomeThen home;                   // Where that was. Another stick can have the same letter a moment later.
+};
 
 // Files that have to be on the disk before the app closes, besides the song: the person's own sounds.
 //
@@ -20,10 +28,9 @@ public:
     // Whether nothing new has come since then.
     virtual bool areFinished() const = 0;
 
-    // SongDesk sets these, to hear about every change. What was in a file that is gone is only known when the person
-    // has deleted it, and not when it only has another name now.
-    std::function<void(const std::filesystem::path&)> fileWasSaved = [](auto&&...) {};
-    std::function<void(const std::filesystem::path&, const std::optional<Checksum>&)> fileIsGone = [](auto&&...) {};
+    // SongDesk sets these, to hear about every change.
+    std::function<void(const SaveEnd&)> fileWasSaved = [](auto&&...) {};
+    std::function<void(const DeletedFile&)> fileIsGone = [](auto&&...) {};
     // Files have come into their folder, such as from the spare copies.
     virtual void lookForNew() {}
 };

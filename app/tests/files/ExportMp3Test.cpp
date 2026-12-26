@@ -55,6 +55,32 @@ bool shows(ExportPage& rig, const juce::String& text)
     return button.getParentComponent()->isVisible() && button.isVisible();
 }
 
+const juce::String helpPage = "https://example.com/";
+
+ExportOffer offerWithHelp()
+{
+    ExportOffer offer{asMp3, noneOnWindows};
+    offer.mp3Help = juce::URL{helpPage};
+    return offer;
+}
+
+// The window before an export, with the button for Microsoft's page. No browser opens. This keeps what it would get.
+struct HelpRig {
+    HelpRig()
+    {
+        box.setSize(1280, 800);
+        window.emplace(box);
+    }
+
+    std::vector<juce::String> opened;
+    const juce::ScopedValueSetter<std::function<void(const juce::URL&)>> browser{
+        OtherPrograms::openPage, [this](const juce::URL& page) { opened.push_back(page.toString(true)); }};
+    QuestionBox box{questions::exportSound(offerWithHelp())};
+    const juce::Button& help = test::PageRig::button(box, "Open Microsoft's page");
+    const juce::Button& exporting = test::PageRig::button(box, "Export");
+    std::optional<test::HiddenWindow> window;
+};
+
 // The samples of a 16-bit WAV, which come last in the file.
 std::vector<char> samplesIn(const std::vector<char>& wav, std::int64_t frames)
 {
@@ -381,20 +407,33 @@ TEST_CASE("only an edition of Windows without an encoder has a way to get one")
     CHECK(isThere());
 }
 
-TEST_CASE("a click on the button for Microsoft's page leaves the focus on Export")
+TEST_CASE("letting go beside the button for Microsoft's page opens nothing, and the focus stays on Export")
 {
-    ExportOffer offer{asMp3, noneOnWindows};
-    offer.mp3Help = juce::URL{"https://example.com/"};
-    QuestionBox box{questions::exportSound(offer)};
-    box.setSize(1280, 800);
-    test::HiddenWindow window{box};
-    const auto& page = test::PageRig::button(box, "Open Microsoft's page");
-    const auto& exporting = test::PageRig::button(box, "Export");
-    REQUIRE(exporting.hasKeyboardFocus(false));
-    window.press(page, 1000);
-    REQUIRE(page.isDown());
-    CHECK(exporting.hasKeyboardFocus(false));
-    window.release(exporting, 1050); // Beside the button, so that no browser opens.
+    auto source = juce::MouseInputSource::InputSourceType::mouse;
+    SUBCASE("with the mouse") {}
+#if !JUCE_MAC // A Mac has no touch mouse source.
+    SUBCASE("with a finger")
+    {
+        source = juce::MouseInputSource::InputSourceType::touch;
+    }
+#endif
+    HelpRig rig;
+    REQUIRE(rig.exporting.hasKeyboardFocus(false));
+    rig.window->press(rig.help, 1000, {}, source);
+    REQUIRE(rig.help.isDown());
+    CHECK(rig.exporting.hasKeyboardFocus(false));
+    rig.window->press(rig.exporting, 1020, {}, source); // Still held, so this is the way there. JUCE needs to see it.
+    rig.window->release(rig.exporting, 1050, {}, source);
+    test::deliverMessages();
+    CHECK(rig.opened.empty());
+}
+
+TEST_CASE("a click on the button for Microsoft's page opens that page once")
+{
+    HelpRig rig;
+    rig.window->click(rig.help, 1000);
+    test::deliverMessages();
+    CHECK(rig.opened == std::vector<juce::String>{helpPage});
 }
 
 TEST_CASE("the focus stays in the window when the other kind of file takes the place of its row")
@@ -434,8 +473,10 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{works ? "" : works.error().message});
     rig.answer("Cancel");
     if (!works) {
+#if JUCE_WINDOWS
         REQUIRE_FALSE(test::isAtGitHub()); // The Windows there has one. Nobody would see that this was left out.
-        MESSAGE("Not tested, because this computer has no MP3 encoder");
+#endif
+        std::cout << "Found out: no MP3 was made, because this computer has no encoder" << std::endl;
         return;
     }
 

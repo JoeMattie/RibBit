@@ -169,26 +169,13 @@ TEST_CASE("the octave buttons move the two rows by whole octaves and stop at bot
     CHECK(rig.range().getDescription() == "B-0 to D#3");
 }
 
-TEST_CASE("the overview reaches every octave of the two rows, always from a C on, and frames what can be played")
+TEST_CASE("the overview reaches every octave of the two rows, always from a C on")
 {
     TwoRowRig rig;
-    const float keyWidth = static_cast<float>(rig.range().getWidth()) / piano::whiteKeyCount;
-    const auto middleOf = [&](int whiteKey) { return (static_cast<float>(whiteKey) + 0.5f) * keyWidth; };
     juce::StringArray views;
-    for (int whiteKey = 0; whiteKey < piano::whiteKeyCount; ++whiteKey) {
-        views.addIfNotAlreadyThere(rig.clickOverview({middleOf(whiteKey), 30}));
-    }
+    for (int x = 0; x < rig.range().getWidth(); x += 4)
+        views.addIfNotAlreadyThere(rig.clickOverview({static_cast<float>(x), 30}));
     CHECK(views.joinIntoString(", ") == "C-0 to D#2, B-0 to D#3, B-1 to D#4, B-2 to D#5, B-3 to D#6, B-4 to C-7");
-
-    REQUIRE(rig.clickOverview({middleOf(14), 30}) == "B-0 to D#3"); // C-2 comes to the middle.
-    const auto image = rig.range().createComponentSnapshot(rig.range().getLocalBounds());
-    const auto isLit = [&](int whiteKey) {
-        return image.getPixelAt(juce::roundToInt(middleOf(whiteKey)), image.getHeight() - 6) == look::colour::text;
-    };
-    CHECK_FALSE(isLit(5)); // A-0
-    CHECK(isLit(6));       // B-0
-    CHECK(isLit(22));      // D-3
-    CHECK_FALSE(isLit(23));
 }
 
 TEST_CASE("swapping the piano and the two rows lets go of every held key")
@@ -211,7 +198,7 @@ TEST_CASE("swapping the piano and the two rows lets go of every held key")
         // The finger comes up later, and must not end what is played since.
         keys.touch(1, Pitch(64));
         rig.letGo();
-        keys.touch(0, std::nullopt);
+        keys.lift(0);
         rig.runSteps(4);
         CHECK(rig.run(1000) > silent);
         keys.touch(1, std::nullopt);

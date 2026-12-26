@@ -110,7 +110,7 @@ void checkThatItIsBesideTheApp(const juce::File& folder, const juce::String& why
     const auto answer = startFrom(folder);
     CHECK(answer.why == why);
     CHECK(answer.folder == folder.getFullPathName());
-    CHECK(answer.songs == homeInDocuments() + "\\Songs"); // The home folder is not switched on yet.
+    CHECK(answer.songs == folder.getChildFile("Songs").getFullPathName());
 }
 
 void checkThatItIsInDocuments(const juce::File& folder, const juce::String& why)
@@ -118,6 +118,7 @@ void checkThatItIsInDocuments(const juce::File& folder, const juce::String& why)
     const auto answer = startFrom(folder);
     CHECK(answer.why == why);
     CHECK(answer.folder == homeInDocuments());
+    CHECK(answer.songs == homeInDocuments() + "\\Songs");
 }
 
 juce::String freeLetter()
@@ -195,11 +196,12 @@ TEST_CASE("this copy answers where its home folder is" * doctest::skip())
     const auto rights = juce::SystemStats::getEnvironmentVariable(rightsVariable, {});
     auto place = PlaceOfApp::ofThisApp();
     place.rights = rights == "raised" ? Rights::raised : Rights::smaller;
-    place.isOtherAdministrator = false;
-    const auto home = rights.isEmpty() ? HomeFolder::ofThisApp() : homeFolderFor(realDisk(), place);
+    place.isOtherAdministrator = [] { return false; };
+    const auto folders = rights.isEmpty() ? AppFolders::ofThisUser() : AppFolders::forApp(realDisk(), place);
+    const auto& home = folders.found;
     juce::StringArray lines{fileOf(home.folder).getFullPathName(),
                             inWords(home.whyDocuments) + (home.canWrite ? "" : ", but it takes no files"),
-                            AppFolders::ofThisUser().songs.getFullPathName()};
+                            folders.songs.getFullPathName()};
     REQUIRE(answer.replaceWithText(lines.joinIntoString("\n")));
 }
 
@@ -247,18 +249,29 @@ TEST_CASE("an app in the folder for temporary files has its home folder in Docum
     checkThatItIsInDocuments(letter.drive().getChildFile("RibBit"), "inside the zip");
 }
 
-TEST_CASE("a whole drive for temporary files is no zip, neither for an app on it nor for one on another drive")
+TEST_CASE("a whole drive for temporary files is no zip, but a letter for the folder with them is that folder")
 {
-    const Folder folder;
-    unpackInto(folder.place.getChildFile("RibBit"));
-    const OtherLetter letter{folder.place};
-    for (const auto& around : {letter.drive(), folder.place}) {
+    const auto why = [](const juce::File& app, const juce::File& temporary) {
         const PlaceOfApp place{.isOnWindows = true,
-                               .app = pathTo(around.getChildFile("RibBit")),
-                               .temporary = pathTo(letter.drive()),
+                               .app = pathTo(app),
+                               .temporary = pathTo(temporary),
                                .documents = HomeFolder::inDocuments()};
-        CHECK(inWords(homeFolderFor(realDisk(), place).whyDocuments) == "beside the app");
+        return inWords(homeFolderFor(realDisk(), place).whyDocuments);
+    };
+    const Folder folder;
+    const auto unpacked = folder.place.getChildFile("RibBit");
+    unpackInto(unpacked);
+    const OtherLetter letter{folder.place};
+    CHECK(why(unpacked, letter.drive()) == "inside the zip");
+    CHECK(why(letter.drive().getChildFile("RibBit"), letter.drive()) == "inside the zip");
+    if (!test::isAtGitHub()) {
+        MESSAGE("A drive of its own is not tested, because only an administrator can make one");
+        return;
     }
+    const Stick stick;
+    unpackInto(stick.drive.getChildFile("RibBit"));
+    CHECK(why(stick.drive.getChildFile("RibBit"), stick.drive) == "beside the app");
+    CHECK(why(unpacked, stick.drive) == "beside the app");
 }
 
 TEST_CASE("the home folder comes along when its drive gets another letter")

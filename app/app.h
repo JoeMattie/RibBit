@@ -29,6 +29,8 @@ END_JUCE_MODULE_DECLARATION
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "shell/OtherPrograms.h"
+
 #include "core/edit/Editor.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/Selection.h"

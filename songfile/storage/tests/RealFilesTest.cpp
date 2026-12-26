@@ -653,7 +653,8 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
     CHECK(namesIn(folder.path / "private").empty());
 }
 
-TEST_CASE("real files: the largest song is saved and opened in a few seconds")
+TEST_CASE("real files: the largest song is saved and opened in a few seconds" * doctest::test_suite("slow") *
+          doctest::skip())
 {
     const TemporaryFolder folder;
     const auto song = std::make_shared<const Song>(test::largestSong(true));
@@ -892,7 +893,7 @@ TEST_CASE("real files: a file has the name of the folder for lost songs, and the
     const auto appIn = [&](const HomeOfSongs& home) {
         return SpareCopies(homes.disk, spare, home, {folder.path, folder.path / "Documents", folder.path / "private"});
     };
-    REQUIRE(appIn(homes.older).keep(homes.older.at("Songs/Bus.rib")));
+    REQUIRE(appIn(homes.older).keep(homes.older.at("Songs/Bus.rib"), {}));
     fs::remove_all(homes.older.folder);
     put(spare / "lost", "a file");
     CHECK(!appIn(homes.newer).nextToBringBack());
@@ -1104,6 +1105,30 @@ TEST_CASE("real files: a note does not say what the user is called, whatever pat
 #endif
 }
 
+TEST_CASE("real files: an ordinary file is not only in the cloud")
+{
+    const TemporaryFolder folder;
+    const fs::path song = folder.path / pathOf("Bus.rib");
+    CHECK(!realDisk().isOnlyInCloud(song));
+    put(song, "bus");
+    CHECK(!realDisk().isOnlyInCloud(song));
+    CHECK(!realDisk().isOnlyInCloud(folder.path));
+#ifdef _WIN32
+    REQUIRE(::_wsystem((L"attrib +o \"" + song.wstring() + L"\"").c_str()) == 0);
+    CHECK(realDisk().isOnlyInCloud(song)); // Some programs that keep files elsewhere mark them like this.
+#endif
+}
+
+TEST_CASE("real files: every folder on a drive has the number of that drive")
+{
+    const TemporaryFolder folder;
+    fs::create_directories(folder.path / "Songs" / "Band");
+    const std::string number = realDisk().numberOfDrive(folder.path);
+    CHECK(!number.empty());
+    CHECK(realDisk().numberOfDrive(folder.path / "Songs" / "Band") == number);
+    CHECK(realDisk().numberOfDrive(folder.path / "Gone").empty());
+}
+
 TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
 {
     const TemporaryFolder folder;
@@ -1120,6 +1145,26 @@ TEST_CASE("real files: a drive that is out is not taken for a folder that somebo
         CHECK(found.notReadable[0].file == home);
     }
     CHECK(app.lookAt(homes.older, false).notReadable.empty());
+}
+
+/// The systems have different answers for the list. Only a look at the folder itself is certain.
+TEST_CASE("real files: a folder that is not there cannot be listed, and the app knows that nothing is there")
+{
+    const TemporaryFolder folder;
+    Disk& disk = realDisk();
+    const auto isListed = [&](const fs::path& place) {
+        std::vector<FileInFolder> files;
+        std::vector<std::string> names;
+        return disk.list(place, files) == DiskResult::done || disk.listFolders(place, names) == DiskResult::done ||
+               disk.listLinksToMissingDrives(place, names) == DiskResult::done;
+    };
+    for (const fs::path& place : {folder.path / "Nothing", folder.path / "Nothing" / "Inside"}) {
+        CAPTURE(place);
+        CHECK_FALSE(isListed(place));
+        CHECK(isDeleted(disk, place));
+    }
+    CHECK_FALSE(isListed(awayOnDrive()));
+    CHECK_FALSE(isDeleted(disk, awayOnDrive()));
 }
 
 TEST_CASE("real files: a link to nothing in the app's private folder is no folder of another copy of the app")

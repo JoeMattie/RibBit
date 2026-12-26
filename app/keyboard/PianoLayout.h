@@ -38,6 +38,11 @@ public:
     std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
     void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
                const std::function<KeyState(Key)>& stateOf) const override;
+
+    int wideKeyOf(Pitch pitch) const override { return piano::whiteKeyOf(pitch); }
+    Pitch pitchOfWideKey(int wideKey) const override { return piano::pitchOfWhiteKey(wideKey); }
+    KeySpan wideKeysInView(Pitch start) const override { return keysInView(start); }
+    void paintOverview(juce::Graphics&, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const override;
 };
 
 } // namespace iconsequence

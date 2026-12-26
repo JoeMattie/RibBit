@@ -1,5 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
+#include "../grid/HiddenWindow.h"
+#include "keyboard/Piano.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -19,7 +21,7 @@ void keepToLookAt(juce::Component& component, const juce::String& name)
     REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
 }
 
-void pressText(juce::Component& parent, const juce::String& text)
+juce::Button& buttonThatSays(juce::Component& parent, const juce::String& text)
 {
     juce::Button* found = nullptr;
     const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
@@ -31,8 +33,10 @@ void pressText(juce::Component& parent, const juce::String& text)
     };
     search(parent);
     REQUIRE_MESSAGE(found, "No button says ", text);
-    found->onClick();
+    return *found;
 }
+
+void pressText(juce::Component& parent, const juce::String& text) { buttonThatSays(parent, text).onClick(); }
 
 // The whole page with a few notes, one of them selected.
 struct PageWithNotes : Rig {
@@ -78,6 +82,13 @@ TEST_CASE("pictures of the page to check by eye")
         rig.app.toggles.setRootAndScale(chosen);
         rig.keepInEverySize("two-rows-" + juce::String(name));
     }
+    for (const juce::String button : {"Octave down", "Octave up"}) {
+        while (find(*rig.page, button).isEnabled())
+            click(*rig.page, button);
+        rig.keepInEverySize("two-rows-off-" + juce::String(button == "Octave up" ? "highest" : "lowest"));
+    }
+    for (int octave = 0; octave < 4; ++octave)
+        click(*rig.page, "Octave down");
     rig.app.toggles.setRootAndScale({});
     rig.app.toggles.setComputerKeysPlayNotes(true);
     rig.keepInEverySize("two-rows-letters");
@@ -101,8 +112,38 @@ TEST_CASE("pictures of the page to check by eye")
     click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
+    buttonThatSays(*rig.page, "Notice").setToggleState(true, juce::sendNotificationSync);
+    rig.keepInEverySize("playing-about-notice");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("playing-mixer-open");
     click(*rig.page, "Options");
     rig.keepInEverySize("mixer-and-options-open");
+}
+
+TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
+{
+    PageWithNotes rig;
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+    auto& keys = find<Piano>(*rig.page, "Two rows of keys");
+    keys.touch(0, Key(Pitch(56)));
+    keys.touch(1, Key(Pitch(59), KeyRow::top));
+    rig.keepInEverySize("two-rows-d-minor-held");
+}
+
+TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows where the keyboard is")
+{
+    PageWithNotes rig;
+    HiddenWindow window{*rig.page};
+    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Clear", "ring-on-clear"}}) {
+        auto& button = find(*rig.page, title);
+        button.grabKeyboardFocus();
+        REQUIRE(button.hasKeyboardFocus(false));
+        rig.keepInEverySize(name);
+    }
+    window.grabKeyboardFocus();
+    rig.app.workspace.tapSlot({3, 9});
+    deliverMessages();
+    REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
+    rig.keepInEverySize("clear-greyed-out");
 }

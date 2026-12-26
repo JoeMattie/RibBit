@@ -6,6 +6,8 @@ set(sources
     FolderNames.cpp
     FolderNote.cpp
     FolderWork.cpp
+    GivenUp.cpp
+    HomeFiles.cpp
     KeyedHash.cpp
     LeftCopies.cpp
     NoteLines.cpp
@@ -20,6 +22,7 @@ set(sources
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    SongsAtStart.cpp
     SpareCopies.cpp
     UsedFolders.cpp
     WorkQueue.cpp)
@@ -34,6 +37,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/FolderNamesTest.cpp
+    tests/GivenUpTest.cpp
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
@@ -46,6 +50,7 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
+    tests/SongsAtStartTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
     tests/WatchedDisk.cpp)

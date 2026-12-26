@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace iconsequence {
@@ -242,6 +243,11 @@ public:
         return result == DiskResult::done && contents.size() > mostBytes ? DiskResult::tooBig : result;
     }
 
+    DiskResult readPatiently(const fs::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return patience.tryUntilFree(path, [&] { return read(path, mostBytes, contents); });
+    }
+
     DiskResult checksum(const fs::path& path, Checksum& result) override
     {
         result = {};
@@ -249,6 +255,13 @@ public:
             result.add(part);
             return true;
         });
+    }
+
+    bool isOnlyInCloud(const fs::path& path) override
+    {
+        constexpr DWORD isElsewhere = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str());
+        return facts != INVALID_FILE_ATTRIBUTES && (facts & isElsewhere) != 0;
     }
 
     std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(longPath(path)); }
@@ -266,6 +279,14 @@ public:
     DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
     {
         return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
+    std::string numberOfDrive(const fs::path& folder) override
+    {
+        const OpenFile open(folder, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
+        BY_HANDLE_FILE_INFORMATION facts{};
+        const bool isKnown = open && ::GetFileInformationByHandle(open.get(), &facts);
+        return isKnown && facts.dwVolumeSerialNumber != 0 ? std::to_string(facts.dwVolumeSerialNumber) : std::string();
     }
 
     bool canRenameSafely(const fs::path&) override { return true; }

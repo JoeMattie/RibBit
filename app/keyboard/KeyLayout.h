@@ -4,6 +4,10 @@
 
 namespace iconsequence {
 
+namespace grid {
+struct Pixels;
+}
+
 inline constexpr int semitonesPerOctave = 12;
 
 /// A piano has all its keys in the bottom row: the black ones lie in front, but no note is there twice.
@@ -32,7 +36,8 @@ struct KeySpan {
 
 /// Where the keys lie and what they look like. Everything else about playing them is the same for every layout.
 ///
-/// A view shows about two octaves. It is named by the note that it starts at.
+/// A view shows about two octaves. It is named by the note that it starts at. The overview shows the whole range in
+/// small. Its wide keys all have the same width. They count from 0, which is C-0, and the last one is C-7.
 class KeyLayout {
 public:
     virtual ~KeyLayout() = default;
@@ -48,6 +53,20 @@ public:
 
     virtual void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
                        const std::function<KeyState(Key)>& stateOf) const = 0;
+
+    /// The wide key of a note, or the one to the left of a narrow key.
+    virtual int wideKeyOf(Pitch) const = 0;
+    virtual Pitch pitchOfWideKey(int wideKey) const = 0;
+    /// The lowest and the highest wide key in a view. The overview has its frame round them.
+    virtual KeySpan wideKeysInView(Pitch start) const = 0;
+
+    /// The part of the area that the keys of the overview take.
+    virtual juce::Rectangle<float> overviewIn(juce::Rectangle<float> area, const grid::Pixels&) const { return area; }
+    /// The keys of the overview. Those outside the view are less bright.
+    virtual void paintOverview(juce::Graphics&, Pitch start, juce::Rectangle<float> keys,
+                               const grid::Pixels&) const = 0;
+    /// What the frame of the overview must not cover.
+    virtual void paintOverFrame(juce::Graphics&, juce::Rectangle<float> /*keys*/, const grid::Pixels&) const {}
 };
 
 } // namespace iconsequence

@@ -2,6 +2,7 @@
 
 #include "core/support/Result.h"
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNote.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -45,7 +46,9 @@ struct SaveEnd {
     /// Where a copy of the file is that had 8 tracks until this save. Empty when there was none to keep. Tell the person.
     std::filesystem::path oldSong;
 
-    std::optional<Checksum> content; ///< Of the new file.
+    std::optional<Checksum> content;  ///< Of the new file.
+    std::optional<Checksum> replaced; ///< Of the file that had the name until then, if there was one.
+    HomeThen home;                   ///< Where the file was then.
     std::filesystem::path note;      ///< The file with its note. No two saves have the same one.
     std::uint64_t number = 0;        ///< Higher than that of every earlier save in the same folder for notes.
     /// Only for Save and Save as: once it is saved, the recovery copies up to this number are dropped.

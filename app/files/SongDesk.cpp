@@ -1,7 +1,9 @@
 #include "SongDesk.h"
+#include "HomeNews.h"
 #include "Paths.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/RunFolder.h"
 
 #include <utility>
 
@@ -10,16 +12,6 @@ namespace iconsequence {
 namespace {
 const juce::String songFolderSetting = "files.songFolder";
 const juce::String exportFolderSetting = "files.exportFolder";
-
-std::vector<SongInFolder> songsIn(const juce::File& folder)
-{
-    if (folder == juce::File{})
-        return {};
-    // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
-    // be looked for in the real folder.
-    auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
-    return found ? std::move(found).value() : std::vector<SongInFolder>{};
-}
 
 // Checks the folders and makes the usual one, which can take a moment on a slow drive.
 juce::File folderToStartIn(const juce::File& last, const juce::File& usual)
@@ -45,11 +37,6 @@ juce::File freeNameLike(const juce::File& wanted)
 }
 } // namespace
 
-struct SongDesk::Deleted {
-    std::optional<Checksum> content; // From just before. Only for the spare copies, and only if it can be read.
-    bool isGone;
-};
-
 SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
     : editor(songEditor),
       workspace(songWorkspace),
@@ -58,8 +45,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
+      tidyUp(std::move(files.tidyUp)),
       savedPlaces(realDisk(), folders),
-      spare(folders),
+      spare(folders, files.disk),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -74,7 +62,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
-    spare.songsCameBack = [this] { lookForSongs(); };
+    spare.songsHaveCome = [this] { lookForSongs(); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -83,18 +71,24 @@ SongDesk::~SongDesk() = default;
 void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
     otherFiles = &files;
-    files.fileWasSaved = [this](const std::filesystem::path& file) { spare.saved(fileOf(file)); };
-    files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
-        spare.deleted(fileOf(file), content);
-    };
-    spare.soundsCameBack = [&files] { files.lookForNew(); };
+    files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
+    files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
+    spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 
 void SongDesk::start()
 {
     constexpr int millisecondsBetweenTicks = 1000;
     startTimer(millisecondsBetweenTicks);
+    for (const auto& news : newsAboutHome(folders, settings))
+        ask(news.message, {[this, news] { rememberTold(settings, news); }});
     spare.start();
+    noting.run(
+        [work = tidyUp] {
+            work();
+            return true;
+        },
+        [](bool) {});
     isBusy = true;
     isStarting = true;
     keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
@@ -120,12 +114,39 @@ juce::File SongDesk::file() const
     return fileOf(keeper->file());
 }
 
+bool SongDesk::isSongsFolderBesideTheApp() const
+{
+    return folders.home != juce::File{} && folders.home != folders.homeInDocuments;
+}
+
+SongDesk::SongsInFolder SongDesk::songsIn(const AppFolders& folders)
+{
+    SongsInFolder all;
+    std::vector<juce::File> places{folders.songs};
+    const auto inDocuments = folders.homeInDocuments.getChildFile(folders.songs.getFileName());
+    if (!folders.homeTakesFiles && !isOneFolder(realDisk(), pathTo(folders.songs), pathTo(inDocuments)))
+        places.push_back(inDocuments);
+    for (const auto& folder : places) {
+        if (folder == juce::File{})
+            continue;
+        // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
+        // be looked for in the real folder.
+        const auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
+        if (!found && all.unreadable == juce::File{})
+            all.unreadable = folder;
+        if (found)
+            all.songs.insert(all.songs.end(), found.value().begin(), found.value().end());
+    }
+    std::ranges::stable_sort(all.songs, std::greater{}, &SongInFolder::changed);
+    return all;
+}
+
 void SongDesk::lookForSongs()
 {
     if (songsMayHaveChanged)
         songsMayHaveChanged();
-    background.run([folder = folders.songs] { return songsIn(folder); },
-                   [this](std::vector<SongInFolder> found) {
+    background.run([places = folders] { return songsIn(places); },
+                   [this](SongsInFolder found) {
                        songsInFolder = std::move(found);
                        changed();
                    });
@@ -145,7 +166,7 @@ void SongDesk::finish()
     if (isBusy)
         askAboutNextCopy();
     else if (std::exchange(isStarting, false))
-        spare.askAboutLostSongs();
+        spare.lookForSongsElsewhere();
     changed();
     openWaiting();
 }
@@ -459,6 +480,10 @@ void SongDesk::timerCallback()
     keeper->tick();
     if (!arePlacesNoted && !noting.isRunning()) // A slow drive must not collect a queue of these.
         noting.run([this] { return savedPlaces.tryWhenDue(); }, [this](bool areNoted) { arePlacesNoted = areNoted; });
+    ticksOfLook = spare.isLookingForSongs() ? ticksOfLook + 1 : 0;
+    const auto takesLong = ticksOfLook > 1;
+    if (std::exchange(looksForLong, takesLong) != takesLong)
+        changed();
 }
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
@@ -473,7 +498,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
-                         spare.saved(place.file);
+                         spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
                          return showFilesLeft(end, [this, end, then, song] {
@@ -740,10 +765,15 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
         [this, file, then = std::move(then)](const Looked& found) {
             --filesToLookInto;
             then({file, found.agreed, found.isThere});
-            if (filesToLookInto == 0 && afterLookInto)
-                std::exchange(afterLookInto, nullptr)();
-            openWaiting();
+            finishLook();
         });
+}
+
+void SongDesk::finishLook()
+{
+    if (filesToLookInto == 0 && afterLookInto)
+        std::exchange(afterLookInto, nullptr)();
+    openWaiting();
 }
 
 // The list
@@ -752,27 +782,62 @@ void SongDesk::deleteSong(const juce::File& song, const juce::String& folderToNa
 {
     if (!isFree())
         return;
-    const auto goAhead = [this, song] {
-        background.run(
-            [song, move = moveToRecycleBin, isForCopies = spare.keepsCopies()] {
-                // Nobody else needs it, and a song that is only in the cloud would have to come from there first.
-                return Deleted{isForCopies ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
-            },
-            [this, song](const Deleted& end) {
-                lookForSongs();
-                if (end.isGone) {
-                    spare.deleted(song, end.content);
-                    return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
-                }
-                ask(questions::couldNotDelete(song.getFileName()), {});
-                finishDeleting();
-            });
+    struct Looked {
+        FileThen song;
+        bool hasCopy;
     };
-    const auto begin = [this, goAhead] {
-        isDeleting = true;
-        keeper->whenNoSaveRuns(goAhead);
+    ++filesToLookInto;
+    background.run(
+        [path = pathTo(song), homes = spare.homes(), keepsCopies = spare.keepsCopies(),
+         copies = pathTo(folders.spareSongs)] {
+            auto& disk = realDisk();
+            const auto now = fileNow(disk, homes, path);
+            return Looked{now, keepsCopies && now.content && !now.homeFolder.empty() &&
+                                  SpareCopies::hasCopyOf(disk, copies, now.homeFolder, path, *now.content)};
+        },
+        [this, song, folderToName](const Looked& found) {
+            --filesToLookInto;
+            const auto begin = [this, song, then = found.song] {
+                isDeleting = true;
+                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then); });
+            };
+            ask(questions::deleteSong(song.getFileName(), song == file(), found.hasCopy, folderToName), {begin, {}});
+            finishLook();
+        });
+}
+
+void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
+{
+    struct Deleted {
+        IsItStillThere found;
+        bool isGone;
+        bool isThere;
     };
-    ask(questions::deleteSong(song.getFileName(), song == file(), folderToName), {begin, {}});
+    background.run(
+        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
+            auto& disk = realDisk();
+            const auto found = isItStillThere(disk, path, then);
+            const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
+            const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
+            if (notes)
+                noteThatItIsSaved(disk, *notes, path, *then.content);
+            const auto isGone = found == IsItStillThere::gone || (found == IsItStillThere::yes && move(song));
+            if (notes && isGone && isFileDeleted(disk, path))
+                noteThatItMayGo(disk, *notes, path, *then.content);
+            return Deleted{found, isGone, realDisk().look(path) == Found::file};
+        },
+        [this, song, then](const Deleted& end) {
+            lookForSongs();
+            if (end.isGone) {
+                spare.deleted({pathTo(song), then.content, then.home});
+                return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
+            }
+            const auto hasNotChanged = end.found == IsItStillThere::yes || end.found == IsItStillThere::nobodyKnows;
+            ask(hasNotChanged ? questions::couldNotDelete(song.getFileName())
+                              : questions::changedSinceAsked(song.getFileName(), end.isThere),
+                {});
+            finishDeleting();
+        });
 }
 
 void SongDesk::finishDeleting()

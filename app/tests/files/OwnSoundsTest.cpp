@@ -129,6 +129,41 @@ void changeOneOfTwo(bool startsAgain)
 }
 } // namespace
 
+TEST_CASE("an app that lies in its folder in Documents and cannot write there shows each sound once")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("Air")}));
+    rig.settle();
+    rig.folders.homeInDocuments = rig.folders.sounds.getParentDirectory();
+    rig.folders.homeTakesFiles = false;
+#if !JUCE_WINDOWS // Only an administrator can make links there.
+    const auto giveSecondName = [&] {
+        const auto link = rig.disk.folder.getChildFile("link");
+        REQUIRE(rig.folders.homeInDocuments.createSymbolicLink(link, false));
+        rig.folders.homeInDocuments = link;
+    };
+    SUBCASE("which has a second name")
+    {
+        giveSecondName();
+    }
+    SUBCASE("which has a second name, and the system cannot compare the two")
+    {
+        giveSecondName();
+        rig.theDisk.cannotCompare = [](const auto&) { return true; };
+    }
+#endif
+    SUBCASE("which has one name") {}
+    rig.restart();
+    CHECK(rig.names() == "Air");
+
+    REQUIRE(rig.fileCalled("Air").copyFileTo(rig.fileCalled("Water")));
+    rig.own->lookForNew();
+    rig.settle();
+    CHECK(rig.own->all().size() == 2);
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("of two sounds with one name in two folders, only the right file is changed")
 {
     SUBCASE("in the same run")

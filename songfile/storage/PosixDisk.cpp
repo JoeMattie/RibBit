@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace iconsequence {
@@ -166,6 +167,31 @@ bool driveCanRenameSafely(const fs::path& folder)
 }
 #endif
 
+#ifdef __APPLE__
+/// Empty for a drive without one, such as some in a network.
+std::string uuidOfDrive(const fs::path& folder)
+{
+    struct statfs drive {};
+    if (::statfs(folder.c_str(), &drive) != 0)
+        return {};
+    struct attrlist wanted {};
+    wanted.bitmapcount = ATTR_BIT_MAP_COUNT;
+    wanted.volattr = ATTR_VOL_INFO | ATTR_VOL_UUID;
+    struct {
+        std::uint32_t length;
+        std::array<unsigned char, 16> uuid;
+    } __attribute__((aligned(4), packed)) answer{};
+    const bool isKnown = ::getattrlist(drive.f_mntonname, &wanted, &answer, sizeof answer, 0) == 0 &&
+                         std::ranges::any_of(answer.uuid, [](unsigned char each) { return each != 0; });
+    std::string text;
+    if (isKnown)
+        for (const unsigned char each : answer.uuid)
+            for (const int digit : {each >> 4, each & 15})
+                text += "0123456789abcdef"[digit];
+    return text;
+}
+#endif
+
 std::optional<struct stat> factsOfOpen(int file)
 {
     struct stat facts {};
@@ -290,6 +316,17 @@ public:
         });
     }
 
+    bool isOnlyInCloud(const fs::path& path) override
+    {
+#ifdef SF_DATALESS
+        struct stat facts {};
+        return ::stat(path.c_str(), &facts) == 0 && (facts.st_flags & SF_DATALESS) != 0;
+#else
+        static_cast<void>(path);
+        return false;
+#endif
+    }
+
     std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(path); }
 
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
@@ -306,6 +343,10 @@ public:
     {
         return namesOfLinksToMissingDrives(folder, names, resultOf);
     }
+
+#ifdef __APPLE__
+    std::string numberOfDrive(const fs::path& folder) override { return uuidOfDrive(folder); }
+#endif
 
     bool canRenameSafely(const fs::path& folder) override
     {

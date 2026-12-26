@@ -79,7 +79,7 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
         CHECK((other == build || !other->getBounds().intersects(build->getBounds())));
 }
 
-TEST_CASE("the texts in About call the app RibBit")
+TEST_CASE("the texts in About call the app RibBit, and say that its name and its pictures are not under Apache-2.0")
 {
     AboutPanel about;
     juce::ListBox* list = nullptr;
@@ -100,7 +100,12 @@ TEST_CASE("the texts in About call the app RibBit")
     };
     const auto notice = textOf("Notice");
     CHECK(notice[0] == "RibBit");
+    CHECK(notice[1] == "Copyright 2026 Joe Mattie and the RibBit contributors");
     CHECK(notice.contains("This product includes software developed for the RibBit project."));
+    CHECK(notice.joinIntoString(" ").contains(
+        "Apache-2.0 covers only the code in this repository. The name RibBit, the frog and the RibBit logo are not "
+        "covered by that licence. They belong to Joe Mattie. An unchanged copy of RibBit may carry them. A changed "
+        "version needs its own name and its own picture."));
     CHECK(textOf("Other people's code").joinIntoString("\n").contains("RibBit contains code made by other people."));
 }
 

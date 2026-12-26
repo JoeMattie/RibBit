@@ -22,6 +22,9 @@ struct HomeOfSongs {
     /// Nobody else puts anything in the one in Documents. But the program may also lie on the desktop or at the top of
     /// a USB stick, with everything else there around it.
     bool isOnlyOurs = false;
+    /// The mark in its note, when somebody knows it who has not read that note. While its drive is out, only this tells
+    /// that it is the same folder as one with another path, such as a mapped drive has.
+    std::string mark = {};
 
     std::filesystem::path at(std::string_view name) const;
 };
@@ -49,6 +52,7 @@ struct FolderNote {
     /// Tells this home folder from every other one, also when they have the same path at different times. Empty when it
     /// has none yet.
     std::string mark;
+    std::set<std::string> marksBefore; ///< Of the folder from which somebody has copied this one.
 
     /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
@@ -66,6 +70,8 @@ struct FolderNote {
 
     /// What has been brought here or was left on purpose. It does not come again, even if somebody has deleted it here.
     std::set<Checksum> known;
+    /// The same for what has come from others, by the name that it got.
+    std::map<std::string, Checksum> brought;
     /// What another home folder already had from others. What somebody has changed or deleted there does not come here
     /// from an even older one.
     struct KnownThrough {
@@ -115,10 +121,27 @@ std::filesystem::path noteIn(const std::filesystem::path& home);
 DiskResult readFolderNote(Disk& disk, const std::filesystem::path& home, FolderNote& note);
 DiskResult addToFolderNote(Disk& disk, const std::filesystem::path& home, std::string_view lines);
 
+/// In which home folder a file was at one moment. Its path does not say that: another stick can have the same letter a
+/// moment later.
+struct HomeThen {
+    std::string mark;  ///< Empty when it had none yet.
+    std::string drive; ///< The number of the drive with the file. Empty when nobody knows.
+
+    friend auto operator<=>(const HomeThen&, const HomeThen&) = default;
+};
+/// Without a home folder, only the drive counts.
+HomeThen homeNow(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file);
+enum class IsSame { yes, no, unknown };
+IsSame isStillIn(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file,
+                 const HomeThen& then);
+
 /// Empty when it has none, or when that cannot be read.
 std::string markOf(Disk& disk, const std::filesystem::path& home);
 /// Gives it a mark if it has none. Empty when that fails.
 std::string giveMark(Disk& disk, const std::filesystem::path& home);
+/// For a copy of a home folder, which has the mark of the first one. Returns the mark that it has then. This is still
+/// the old one when that fails.
+std::string giveNewMark(Disk& disk, const std::filesystem::path& home, std::string_view old);
 /// A song or a sound has been saved in this folder. False when that could not be noted.
 bool noteSavedIn(Disk& disk, const std::filesystem::path& home, std::string_view folder);
 

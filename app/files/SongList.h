@@ -24,6 +24,7 @@ public:
     // Call when the desk or the finder has changed. The same song stays chosen.
     void refresh();
 
+    juce::String textWithoutSongs() const; // What stands in the empty list.
     // Folders in this one are shown without the way to it. Change it only before the list is drawn.
     juce::File home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
 
@@ -31,6 +32,8 @@ public:
     void resized() override;
 
 private:
+    void tellScreenReader();
+
     int getNumRows() override { return static_cast<int>(songs.size()); }
     juce::String getNameForRow(int row) override;
     juce::String getTooltipForRow(int row) override;
@@ -59,6 +62,7 @@ private:
     Click firstClick; // The last one on a song that can be the first half of a double click.
     std::map<std::pair<juce::String, int>, juce::String> shortFolders; // As they are drawn in this width.
     juce::StringArray folders; // Those that the short ones have to differ from. Songs is one of them.
+    juce::String textInList; // Only while there are no songs in it.
     juce::ListBox list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongList)

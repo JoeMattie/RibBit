@@ -19,12 +19,14 @@ public:
     SavedPlaces(Disk&, AppFolders, std::chrono::milliseconds longTry = std::chrono::seconds{1});
 
     bool saved(const std::filesystem::path& file);
-    bool tryNow();
+    // The last time before the app closes. So each file gets a try of its own.
+    bool tryNow() { return tryThem(false); }
     // Call it again and again until everything is noted. After each failure it waits for twice as many calls, because a
     // drive that does not answer can take a minute each time.
     bool tryWhenDue();
 
 private:
+    bool tryThem(bool onlyOnePerFolder); // Of those that fail.
     bool note(const std::filesystem::path& file) const;
 
     Disk& disk;

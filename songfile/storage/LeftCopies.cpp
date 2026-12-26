@@ -114,7 +114,7 @@ void lookInto(Disk& disk, const EarlierRun& run, LeftBehind& left)
 } // namespace
 
 SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder, const fs::path& home)
-    : copies(disk, std::move(folder), home), saves(disk, copies.notes())
+    : copies(disk, std::move(folder), home), saves(disk, copies.notes(), home)
 {
     saves.dropCopies = [this](std::uint64_t newest, const fs::path& file) { return copies.saved(newest, file); };
     saves.otherNotes = [this] { return copies.notesOfOthers(); };

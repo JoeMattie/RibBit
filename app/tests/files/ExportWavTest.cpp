@@ -391,7 +391,7 @@ TEST_CASE("an export over a file that cannot be read says why instead of asking 
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Night bus.wav") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
     const auto& answers = rig.desk.question()->answers;
@@ -450,7 +450,7 @@ TEST_CASE("an export after the system window asked also says why a file cannot b
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Night bus.wav") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
 

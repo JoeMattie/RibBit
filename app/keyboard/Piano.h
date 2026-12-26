@@ -13,11 +13,13 @@ class Piano final : public juce::Component {
 public:
     explicit Piano(const KeyLayout&);
 
-    /// A finger went to another key, or to none.
-    std::function<void(int finger, std::optional<Key>)> onTouch;
+    /// A finger went to another key, or to none. Returns whether that key sounds. If not, it does not go down, and the
+    /// finger stays silent until it goes up.
+    std::function<bool(int finger, std::optional<Key>)> onTouch;
 
-    /// Lets go of every key first. The octave in view stays about the same.
-    void setLayout(const KeyLayout&);
+    /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
+    /// another layout than before.
+    bool setLayout(const KeyLayout&);
 
     Pitch firstKey() const { return first; }
     /// Starts at the note nearest to this pitch, which may lie outside the range.
@@ -30,11 +32,15 @@ public:
 
     /// Presses another key with this finger, or none. A finger holds one key at a time.
     void touch(int finger, std::optional<Key>);
+    /// The finger goes up.
+    void lift(int finger);
+    /// Ends every key that is held. A finger that is still down stays silent until it goes up, wherever it slides.
+    void letGoOfAll();
 
     void paint(juce::Graphics&) override;
 
 private:
-    void mouseDown(const juce::MouseEvent& event) override { mouseDrag(event); }
+    void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
 
@@ -43,7 +49,7 @@ private:
     const KeyLayout* layout;
     Pitch first;
     std::vector<ComputerKey> letters;
-    std::map<int, Key> pressed; // By finger. The mouse is finger 0.
+    std::map<int, std::optional<Key>> pressed; // By finger. No key for one that stays silent until it goes up.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Piano)
 };
