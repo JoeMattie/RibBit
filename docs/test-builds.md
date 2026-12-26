@@ -14,7 +14,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
 ## Cut a release
 
-1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because GitHub runs them on Windows only. Check the commit out and run:
+1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because the release run tests on Windows only. Check the commit out and run:
 
    ```sh
    cmake --preset app && cmake --build --preset app && ctest --preset app
@@ -44,7 +44,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
    - It does not build, or a test fails.
    - The zip is not right: it holds more than the app and its licence texts, such as a song, or the app does not start from it, or shows another version or commit.
 
-5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. There is no hosted Mac build, because those minutes cost much more.
+5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. The hosted Mac runs the tests and makes no zip.
 
    ```sh
    app/mac/make_app.sh --release 0.1.0-test.2

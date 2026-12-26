@@ -1,6 +1,4 @@
-# Tests every code change on Windows, builds the Windows app and proves that it starts.
-# Nothing runs on a hosted Mac, where a minute costs six times as much. The README has the commands
-# to run the tests on your own.
+# Tests every code change on Windows, builds the Windows app and proves that it starts. mac.yml runs the tests on a Mac.
 name: Build
 
 on:

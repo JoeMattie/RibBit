@@ -27,4 +27,4 @@ Your contribution is under [Apache-2.0](LICENSE), like the rest of the code. The
 
 ## What the hosted builds do
 
-Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. For a pull request from outside, the run starts only after a maintainer approves it. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. Please test on your own computer first.
+Each pull request that changes code is built and tested on Windows and on a Mac with Apple silicon. The finished Windows app can be downloaded from the run called **Build**. For a pull request from outside, the runs start only after a maintainer approves them. If GitHub has no Mac free for 15 minutes, the run called **Mac tests** fails without testing anything, and has to be started again. Please test on your own computer first, as the [README](README.md#build-it) shows.
