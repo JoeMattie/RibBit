@@ -485,6 +485,10 @@ TEST_CASE("real files: an imported copy of a partly read song stays through a li
 
 TEST_CASE("real files: a partly read song stays through linked Songs or Exports by any spelling")
 {
+    bool linkedProject = false;
+    SUBCASE("only the root is linked") {}
+    SUBCASE("the root and a project beneath it are linked") { linkedProject = true; }
+
     const TemporaryFolder folder;
     const std::string damaged = test::with(songToText(*songNamed("Lake"), synthRules()).value(), "\"tempo\": 120",
                                            "\"tempo\": 9999");
@@ -504,15 +508,17 @@ TEST_CASE("real files: a partly read song stays through linked Songs or Exports 
                     const HomeOfSongs older{base / "Documents" / "Old", true};
                     const HomeOfSongs home{base / "RibBit"};
                     const UserFolders user{base, base / "Documents", base / "Private" / "Places"};
-                    fs::create_directories(older.at("Songs"));
+                    const std::string project = linkedProject ? "/Project/" : "/";
+                    const fs::path original = older.at("Songs" + project + "Lake.rib");
+                    fs::create_directories(original.parent_path());
                     fs::create_directories(home.at("Songs"));
-                    const fs::path original = older.at("Songs/Lake.rib");
                     put(original, damaged);
                     REQUIRE(!giveMark(realDisk(), home.folder).empty());
                     REQUIRE(BringOver(realDisk(), home, user).bringAll(older).isComplete);
-                    const fs::path imported = home.at("Songs/Lake.rib");
+                    const fs::path imported = home.at("Songs" + project + "Lake.rib");
                     REQUIRE(textIn(imported) == damaged);
-                    const fs::path inRoot = root == songsInHome ? imported : home.at("Exports/Existing.rib");
+                    const fs::path inRoot =
+                        root == songsInHome ? imported : home.at("Exports" + project + "Existing.rib");
                     if (root == exportsInHome) {
                         fs::create_directories(inRoot.parent_path());
                         put(inRoot, existing);
@@ -520,11 +526,18 @@ TEST_CASE("real files: a partly read song stays through linked Songs or Exports 
                     const fs::path relocated = base / ("Relocated " + std::string(root));
                     fs::rename(home.at(std::string(root)), relocated);
                     REQUIRE(linkFolder(relocated, home.at(std::string(root))));
+                    fs::path realProject = relocated;
+                    if (linkedProject) {
+                        realProject = base / "Relocated project";
+                        fs::rename(relocated / "Project", realProject);
+                        REQUIRE(linkFolder(realProject, relocated / "Project"));
+                        REQUIRE(linkFolder(home.folder, relocated / "Back"));
+                    }
                     if (!hasNote)
-                        fs::remove(noteIn(home.folder));
-                    const fs::path target = physical ? fs::canonical(inRoot) : inRoot;
-                    if (physical)
-                        REQUIRE(target != inRoot);
+                        REQUIRE(fs::remove(noteIn(home.folder)));
+                    const fs::path realFile = realProject / inRoot.filename();
+                    REQUIRE(realDisk().isSameFile(inRoot, realFile) == true);
+                    const fs::path target = physical ? realFile : inRoot;
                     RealApp app(base / "Private" / "Recovery", 1, home.folder, user);
                     const ReadSong song = app.read(original);
                     REQUIRE(song.origin.keepOriginal);
@@ -535,15 +548,22 @@ TEST_CASE("real files: a partly read song stays through linked Songs or Exports 
                     CHECK(end.error.kind == ErrorKind::refused);
                     CHECK(textIn(target) == before);
                     CHECK(textIn(original) == damaged);
-                    const fs::path free = home.at(std::string(root) + "/Free.rib");
+                    if (linkedProject) {
+                        const fs::path outside = base / "Outside.rib";
+                        put(outside, existing);
+                        CHECK(app.saveCopy(outside, contentNow(realDisk(), outside)).saved);
+                    }
+                    const fs::path chosenFolder = target.parent_path();
+                    const fs::path free = chosenFolder / "Free.rib";
                     if (isExport)
                         CHECK(app.saveCopy(free).saved);
                     else
                         CHECK(app.save(free).saved);
-                    const fs::path owned = home.at(std::string(root) + "/Owned.rib");
+                    const fs::path owned = chosenFolder / "Owned.rib";
                     CHECK(app.save(owned).saved);
                     app.keeper->songChanged(songNamed("More work"));
-                    CHECK(app.save(owned).saved);
+                    const fs::path otherSpelling = (physical ? inRoot.parent_path() : realProject) / owned.filename();
+                    CHECK(app.save(otherSpelling).saved);
                     CHECK(textIn(owned).find("More work") != std::string::npos);
                 }
 }
