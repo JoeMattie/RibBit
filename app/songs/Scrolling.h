@@ -17,7 +17,7 @@ struct Scrolling {
     int restWith(int firstWhole) const;
 
     // The next one from any position, onwards in the way that the song was going: to the left below 0, to the right
-    // above it. With 0, every place that is whole stays so.
+    // above it. With 0, the closest rest that keeps every place that is whole now.
     int restAfter(int position, int way) const;
     // One screenful to the left with -1 or to the right with 1. One column stays, to keep your bearings.
     int restAfterPage(int position, int way) const;

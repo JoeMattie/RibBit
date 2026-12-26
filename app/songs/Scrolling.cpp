@@ -30,7 +30,20 @@ int Scrolling::restAfter(int position, int way) const
         return restWith(first + 1);
     if (way < 0 && nearest > position)
         return restWith(first - 1);
-    return nearest;
+    if (way != 0)
+        return nearest;
+
+    const int before = nearest <= position ? nearest : restWith(first - 1);
+    const int after = nearest >= position ? nearest : restWith(first + 1);
+    const int lastWhole = (position + window) / columnWidth - 1;
+    const auto keepsWhole = [&](int rest) {
+        return first > lastWhole || (isWhole(first, rest) && isWhole(lastWhole, rest));
+    };
+    const bool beforeKeeps = keepsWhole(before), afterKeeps = keepsWhole(after);
+    if (beforeKeeps != afterKeeps)
+        return beforeKeeps ? before : after;
+    // Equally near goes on to the later rest.
+    return position - before < after - position ? before : after;
 }
 
 int Scrolling::restAfterPage(int position, int way) const
