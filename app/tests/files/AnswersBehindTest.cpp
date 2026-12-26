@@ -46,7 +46,12 @@ struct AnswerPressedBehind : test::PageBehind {
         hearOfFocus();
     }
     // JUCE does not always tell that the window is back, so the app looks for itself, ten times a second.
-    void waitForNextLook() { wait(150); }
+    void waitForNextLook()
+    {
+        constexpr int mostTries = 40;
+        for (int tries = 0; tries < mostTries && !safe->hasKeyboardFocus(false); ++tries)
+            wait(50);
+    }
     void pressWhileAway(PressedBy how, Away away)
     {
         if (how == PressedBy::mouse)
