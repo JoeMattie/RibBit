@@ -43,7 +43,7 @@ int& at(Columns& columns, OrderSlot slot)
 
 std::string textOf(const Columns& columns)
 {
-    return SongRig(columns).order();
+    return test::orderAsText(test::songWithColumns(columns));
 }
 
 // The pattern 5 with the frame in the middle column, and a full column on either side, but for the slots of one row.
@@ -59,8 +59,14 @@ Columns songWithRoomIn(int row)
 constexpr OrderSlot framed{1, 1};
 
 struct MouseRig : SongRig {
+    // Nobody listens here. With fewer frames in a second, the same steps are played in a quarter of the time.
+    static constexpr int fewer = 4;
+    static constexpr int framesPerStep = SongRig::framesPerStep / fewer;
+    void runSteps(int steps) { run(steps * framesPerStep); }
+
     explicit MouseRig(const Columns& columns, const Situation& situation = stopped) : SongRig(columns)
     {
+        app.engine.prepare(sampleRate / fewer, 480);
         CHECK(app.workspace.dragAction() == DragAction::move);
         tap(framed);
         if (situation.hasGroup)
@@ -219,10 +225,12 @@ void checkGesture(const Columns& columns, const Situation& situation, const Colu
         const auto heardNow = rig.app.workspace.playhead();
         CHECK(heardNow.step == heardBefore.step + 3);
         CHECK(identityAt(rig.app.editor.song().order, heardNow.place) == columnHeard);
-        rig.runSteps(stepCount);
-        const auto next = rig.app.workspace.playhead().place;
-        if (situation.loops && !situation.hasGroup)
-            CHECK(identityAt(rig.app.editor.song().order, next) == columnHeard);
+        if (situation.loops && !situation.hasGroup) {
+            rig.runSteps(stepCount - heardNow.step); // Until the column has begun again.
+            const auto next = rig.app.workspace.playhead();
+            CHECK(next.step == 0);
+            CHECK(identityAt(rig.app.editor.song().order, next.place) == columnHeard);
+        }
         rig.app.workspace.togglePlay();
     }
     const auto after = rig.app.editor.snapshot();

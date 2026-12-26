@@ -46,6 +46,9 @@ Song songWithColumns(const std::vector<ColumnNumbers>&);
 // The same for a song that uses only the first row.
 Song songPlaying(const std::vector<int>& numbers);
 
+// The columns as text, such as "00 00/01 --/02": the rows from the first down, without the empty ones at the end.
+std::string orderAsText(const Song&);
+
 // The songs area with the whole app behind it, but no window and no sound device.
 struct SongRig : Rig {
     explicit SongRig(const std::vector<int>& numbers = {0}) : SongRig(songPlaying(numbers)) {}
@@ -60,7 +63,7 @@ struct SongRig : Rig {
 
     void open(const Song&);
 
-    // The columns as text, such as "00 00/01 --/02": the rows from the first down, without the empty ones at the end.
+    // The columns as text, see orderAsText().
     std::string order() const;
     // The same, as the boxes in view show it. The gap for what is dragged is "__".
     std::string boxesInView();

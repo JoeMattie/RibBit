@@ -180,10 +180,10 @@ std::string joined(const std::vector<std::string>& words)
 }
 } // namespace
 
-std::string SongRig::order() const
+std::string orderAsText(const Song& song)
 {
     std::vector<std::string> columns;
-    for (const Column& column : app.editor.song().order) {
+    for (const Column& column : song.order) {
         std::array<std::string, rowCount> rows;
         std::ranges::transform(column.patterns, rows.begin(), [](const auto& id) {
             return id ? songs::patternName(shownNumber(*id)).toStdString() : emptySlot;
@@ -191,6 +191,11 @@ std::string SongRig::order() const
         columns.push_back(columnText(rows));
     }
     return joined(columns);
+}
+
+std::string SongRig::order() const
+{
+    return orderAsText(app.editor.song());
 }
 
 std::string SongRig::boxesInView()
