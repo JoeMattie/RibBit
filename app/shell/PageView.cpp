@@ -1,6 +1,7 @@
 #include "../about/Logo.h"
 #include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
+#include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
 #include "../grid/GridArea.h"
 #include "../keyboard/KeyboardArea.h"
@@ -59,6 +60,13 @@ public:
         soundWarning.announce = [](const juce::String& text) {
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
+        };
+        // Right after the start the window itself has the focus, and when a button goes grey, JUCE takes the focus from
+        // it and gives it to nobody. Tab would do nothing then.
+        keys.onDown = [this](const juce::KeyPress& key) {
+            if (key.isKeyCode(juce::KeyPress::tabKey) && !isParentOf(getCurrentlyFocusedComponent()))
+                grid.grabKeyboardFocus();
+            return false; // So that JUCE goes on from the grid.
         };
         setSize(layout::pageWidth, layout::pageHeight);
     }
@@ -250,6 +258,7 @@ private:
     KeyboardArea keyboard{context};
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
+    WindowKeys keys{*this}; // What lies over the page gets them first.
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
     std::unique_ptr<juce::Component> question; // Or the progress of something.
