@@ -14,6 +14,19 @@ std::optional<std::filesystem::file_time_type> dateOf(Disk& disk, const std::fil
     const auto found = std::ranges::find(files, textOf(file.filename()), &FileInFolder::name);
     return found == files.end() ? std::nullopt : found->changed;
 }
+
+// That it could not be read both times is no yes: another file of the same size may be there now. Without the content,
+// the size and the date have to be known both times.
+IsItStillThere compare(const FileThen& now, const FileThen& then)
+{
+    if (now.content && then.content)
+        return *now.content == *then.content ? IsItStillThere::yes : IsItStillThere::anotherOne;
+    if ((now.size && then.size && *now.size != *then.size) ||
+        (now.changed && then.changed && *now.changed != *then.changed))
+        return IsItStillThere::anotherOne;
+    const auto isKnown = now.size && then.size && now.changed && then.changed;
+    return isKnown ? IsItStillThere::yes : IsItStillThere::nobodyKnows;
+}
 } // namespace
 
 FileThen fileNow(Disk& disk, const std::vector<std::filesystem::path>& homes, const std::filesystem::path& file)
@@ -38,9 +51,7 @@ IsItStillThere isItStillThere(Disk& disk, const std::filesystem::path& file, con
         return IsItStillThere::inAnotherHome;
     if (isFileDeleted(disk, file))
         return IsItStillThere::gone;
-    const auto now = fileNow(disk, {}, file);
-    const auto isSame = now.content == then.content && now.size == then.size && now.changed == then.changed;
-    return isSame ? IsItStillThere::yes : IsItStillThere::anotherOne;
+    return compare(fileNow(disk, {}, file), then);
 }
 
 } // namespace iconsequence

@@ -22,7 +22,7 @@ struct FileThen {
 
 FileThen fileNow(Disk&, const std::vector<std::filesystem::path>& homes, const std::filesystem::path& file);
 
-enum class IsItStillThere { yes, gone, anotherOne, inAnotherHome };
+enum class IsItStillThere { yes, gone, anotherOne, inAnotherHome, nobodyKnows };
 IsItStillThere isItStillThere(Disk&, const std::filesystem::path& file, const FileThen& then);
 
 } // namespace iconsequence

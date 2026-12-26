@@ -336,4 +336,56 @@ TEST_CASE("Delete: a song that is only in the cloud is known by its size and dat
     CHECK(reads == 0);
 }
 
+#if JUCE_MAC
+TEST_CASE("Delete: nobody can read the song or its date: it stays, and the app does not say that it has changed")
+{
+    using std::filesystem::perms;
+    TwoCopies copies;
+    WithBus rig{copies};
+    const auto songs = pathTo(rig.bus.getParentDirectory());
+    std::filesystem::permissions(pathTo(rig.bus), perms::none);
+    std::filesystem::permissions(songs, perms::owner_write | perms::owner_exec);
+    rig.askToDelete(rig.bus);
+    rig.answer("Delete");
+    std::filesystem::permissions(songs, perms::owner_all);
+    std::filesystem::permissions(pathTo(rig.bus), perms::owner_all);
+    CHECK(rig.asked() == questions::quoted("Bus.rib") + " was not deleted.");
+    CHECK_FALSE(rig.askedText().contains("changed"));
+    CHECK(rig.recycled.empty());
+    CHECK(rig.bus.loadFileAsString() == "bus");
+}
+#endif
+
+TEST_CASE("Delete: a song that nobody can read, neither at the question nor at the answer, stays")
+{
+    TemporaryFolder folder;
+    const auto bus = folder.folder.getChildFile("Bus.rib");
+    DeskRig::putOnDisk(bus, "bus");
+    DiskWithOthers disk;
+    disk.beforeChecksum = [](const std::filesystem::path&) { return DiskResult::inUse; };
+    const auto noDate = [](const std::filesystem::path&) { return DiskResult::notAllowed; };
+    const auto date = bus.getLastModificationTime();
+    SUBCASE("its size and date are known both times")
+    {
+        CHECK(isItStillThere(disk, pathTo(bus), fileNow(disk, {}, pathTo(bus))) == IsItStillThere::yes);
+    }
+    SUBCASE("without a date, another one of the same size can be there")
+    {
+        disk.insteadOfList = noDate;
+        const auto then = fileNow(disk, {}, pathTo(bus));
+        DeskRig::putOnDisk(bus, "car");
+        CHECK(isItStillThere(disk, pathTo(bus), then) == IsItStillThere::nobodyKnows);
+        disk.insteadOfList = {};
+        CHECK(isItStillThere(disk, pathTo(bus), then) == IsItStillThere::nobodyKnows);
+    }
+    SUBCASE("the content is known only once")
+    {
+        const auto then = fileNow(disk, {}, pathTo(bus));
+        disk.beforeChecksum = {};
+        DeskRig::putOnDisk(bus, "car");
+        REQUIRE(bus.setLastModificationTime(date));
+        CHECK(isItStillThere(disk, pathTo(bus), then) == IsItStillThere::nobodyKnows);
+    }
+}
+
 } // namespace iconsequence::test

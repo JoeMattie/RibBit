@@ -830,8 +830,9 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
                 spare.deleted({pathTo(song), then.content, then.home});
                 return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
             }
-            ask(end.found == IsItStillThere::yes ? questions::couldNotDelete(song.getFileName())
-                                                 : questions::changedSinceAsked(song.getFileName(), end.isThere),
+            const auto hasNotChanged = end.found == IsItStillThere::yes || end.found == IsItStillThere::nobodyKnows;
+            ask(hasNotChanged ? questions::couldNotDelete(song.getFileName())
+                              : questions::changedSinceAsked(song.getFileName(), end.isThere),
                 {});
             finishDeleting();
         });
