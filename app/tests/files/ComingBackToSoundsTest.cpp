@@ -31,6 +31,13 @@ struct SoundPageBehind : test::PageBehind {
     }
 
     juce::Component* focused() const { return juce::Component::getCurrentlyFocusedComponent(); }
+    juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page, "Name of the sound"); }
+    void typeName(const juce::String& name)
+    {
+        REQUIRE(focused() == &nameField());
+        nameField().selectAll();
+        type(name);
+    }
     void mouseGoesDown(const juce::String& text) { window.press(button(text), time += 5000); }
     void mouseGoesUp(const juce::String& text)
     {
@@ -62,6 +69,18 @@ struct SoundPageBehind : test::PageBehind {
         hearOfFocus();
     }
 
+    // The app stays in front, but the keyboard is in the window of the system.
+    void openAndCancelFileWindow()
+    {
+        type(juce::KeyPress{'s', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0});
+        REQUIRE(windows->isOpen());
+        window.loseFocus();
+        settle();
+        windows->cancel();
+        window.regainFocus();
+        settle();
+    }
+
     // A click on it leaves the keyboard where it is, and the drawer takes it. Closing gives it back.
     void openOptions()
     {
@@ -86,19 +105,23 @@ struct NameBeforeReading : SoundPageBehind {
     NameBeforeReading() : SoundPageBehind(true)
     {
         press("Save as");
-        REQUIRE(focused() == &nameField());
-        nameField().selectAll();
-        type("Lead");
+        typeName("Lead");
         tabTo(button("Save"));
     }
 
-    juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page, "Name of the sound"); }
     void readingEnds()
     {
         REQUIRE(app.ownPresets.save({{.name = "Lead", .isDrum = false, .controls = {}}}).ok());
         app.ownPresets.changes.sendChangeMessage(); // As the app does then.
         settle();
         REQUIRE(button(replace).isVisible());
+    }
+    void soundGoesAgain()
+    {
+        REQUIRE(app.ownPresets.remove(app.ownPresets.all().back().id()).ok());
+        app.ownPresets.changes.sendChangeMessage();
+        settle();
+        REQUIRE(button("Save").isVisible());
     }
     bool hasReplacedLead() const
     {
@@ -308,29 +331,117 @@ TEST_CASE("Return never answers Really delete? that came up while the window was
     }
 }
 
+// Nobody knows yet whether Windows ever leaves it there.
+TEST_CASE("Return never answers Really delete? that came up in a minimised window that still has the keyboard")
+{
+    for (const bool isToldOfFocus : {false, true}) {
+        CAPTURE(isToldOfFocus);
+        SoundPageBehind rig{true};
+        rig.tabTo(rig.button("Delete"));
+        rig.window.isMinimised = true;
+        rig.pressByScreenReader("Delete");
+        rig.window.isMinimised = false;
+        if (isToldOfFocus)
+            rig.hearOfFocus();
+        REQUIRE(rig.button(reallyDelete).isShowing());
+        rig.waitUntilAnswersCount();
+        CHECK_FALSE(rig.button(reallyDelete).hasKeyboardFocus(false));
+        rig.returnGoesDown();
+        CHECK_FALSE(rig.hasDeleted());
+    }
+}
+
 TEST_CASE("Return never replaces a sound that was only read while the window was minimised")
 {
     for (const bool wasOnSave : {true, false}) {
         CAPTURE(wasOnSave);
         NameBeforeReading rig;
+        auto& cancel = rig.button("Cancel");
         if (!wasOnSave)
-            rig.nameField().grabKeyboardFocus();
+            rig.tabTo(cancel);
         rig.minimise();
         rig.readingEnds();
         rig.restore();
         rig.waitUntilAnswersCount();
-        CHECK(rig.focused() == &rig.nameField());
-        rig.returnGoesDown();
-        CHECK_FALSE(rig.hasReplacedLead());
-        if (rig.hasReplacedLead())
-            continue;
+        if (wasOnSave) {
+            CHECK(rig.focused() == &rig.nameField());
+            rig.returnGoesDown();
+            CHECK_FALSE(rig.hasReplacedLead());
+            if (rig.hasReplacedLead())
+                continue;
+            rig.returnGoesUp();
+        } else {
+            CHECK(rig.focused() == &cancel); // Only Replace loses it.
+        }
 
-        rig.returnGoesUp();
-        rig.tabTo(rig.button(replace)); // Somebody goes there, and that counts.
+        // Somebody goes there, and that counts.
+        rig.tabTo(rig.button(replace), wasOnSave ? juce::ModifierKeys{} : juce::ModifierKeys::shiftModifier);
         rig.waitUntilAnswersCount();
         rig.returnGoesDown();
         CHECK(rig.hasReplacedLead());
     }
+}
+
+TEST_CASE("the keyboard is back on Save when the sound of that name came and went while the window was minimised")
+{
+    NameBeforeReading rig;
+    rig.minimise();
+    rig.readingEnds();
+    rig.soundGoesAgain();
+    rig.restore();
+    CHECK(rig.focused() == &rig.button("Save"));
+}
+
+// JUCE gives the keyboard to the part that had it when the window went behind. When nothing has it the next time, that
+// is still the part of the time before.
+TEST_CASE("Return never answers a button only because it had the keyboard when the window went behind some time ago")
+{
+    for (const juce::String warning : {replace, reallyDelete})
+        for (const bool isFileWindow : {false, true}) {
+            CAPTURE(warning);
+            CAPTURE(isFileWindow);
+            SoundPageBehind rig{true};
+            rig.put(0, 0, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+            const auto goAndComeBack = [&rig, isFileWindow] {
+                if (isFileWindow)
+                    return rig.openAndCancelFileWindow();
+                rig.goBehind();
+                rig.comeInFront();
+                rig.hearOfFocus();
+            };
+            if (warning == replace) {
+                rig.press("Save as");
+                rig.typeName("Lead");
+            }
+            auto& button = rig.button(warning == replace ? "Save" : "Delete");
+            rig.tabTo(button);
+            goAndComeBack();
+            REQUIRE(rig.focused() == &button);
+
+            if (warning == replace) {
+                rig.tabTo(rig.nameField(), juce::ModifierKeys::shiftModifier);
+                rig.typeName("Bass");
+            } else {
+                rig.press("Delete");
+            }
+            REQUIRE(&rig.button(warning) == &button);
+            auto& setNotes = rig.button("Set notes");
+            rig.tabTo(setNotes, juce::ModifierKeys::shiftModifier);
+            rig.type(juce::KeyPress{juce::KeyPress::rightKey}); // Away from the note, so the button goes grey.
+            REQUIRE_FALSE(setNotes.isEnabled());
+            REQUIRE(rig.focused() == nullptr);
+            rig.isSomethingFocused = false;
+            goAndComeBack();
+            rig.waitUntilAnswersCount();
+            REQUIRE(&rig.button(warning) == &button);
+            if (warning == replace)
+                CHECK(rig.focused() == &rig.nameField());
+            else
+                CHECK(rig.focused() == &rig.button("Show controls"));
+            rig.returnGoesDown();
+            CHECK_FALSE(rig.hasReplaced());
+            CHECK_FALSE(rig.hasDeleted());
+        }
 }
 
 TEST_CASE("Return never replaces a sound that was only read while Options lay over Save")
@@ -368,6 +479,25 @@ TEST_CASE("Return never answers Really delete? that came up while Options lay ov
     REQUIRE(rig.button(reallyDelete).isShowing());
     rig.returnGoesDown();
     CHECK_FALSE(rig.hasDeleted());
+}
+
+TEST_CASE("Return never answers after Options, also when somebody had gone to the question before")
+{
+    for (const juce::String warning : {replace, reallyDelete}) {
+        CAPTURE(warning);
+        SoundPageBehind rig{true};
+        rig.warn(warning);
+        rig.tabTo(rig.button(warning), warning == replace ? juce::ModifierKeys{} : juce::ModifierKeys::shiftModifier);
+        rig.openOptions();
+        rig.closeOptions();
+        CHECK_FALSE(rig.button(warning).hasKeyboardFocus(false));
+        CHECK(rig.isInPanel());
+        rig.waitUntilAnswersCount();
+        REQUIRE(rig.button(warning).isShowing());
+        rig.returnGoesDown();
+        CHECK_FALSE(rig.hasReplaced());
+        CHECK_FALSE(rig.hasDeleted());
+    }
 }
 
 TEST_CASE("after Options, the keyboard is back on Save and Delete when they do not warn")
