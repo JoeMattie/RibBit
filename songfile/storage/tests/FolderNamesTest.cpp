@@ -177,6 +177,36 @@ TEST_CASE("folder names: a fingerprint is a keyed hash, and the key is long and 
     CHECK(noted.account.find(key) == std::string::npos);
 }
 
+TEST_CASE("folder names: whatever byte of the private file is damaged, no fingerprint is made without a key")
+{
+    const fs::path file = somebody.places / "account";
+    const fs::path folder = stick / "Me@example.com" / "App";
+    const std::string withoutKey = inHex(keyedHashOf("", "me@example.com")).substr(0, 16);
+    FakeDisk disk = withPrivateFolder();
+    REQUIRE(FolderNames(disk, somebody).makeMark() == DiskResult::done);
+    const std::string whole = disk.at(file).value_or("");
+    const NotedFolder inDocuments = FolderNames(disk, somebody).nameOf(somebody.documents / "App");
+    int withOldMark = 0;
+    for (std::size_t at = 0; at < whole.size(); ++at) {
+        CAPTURE(at);
+        FakeDisk damaged = withPrivateFolder();
+        std::string text = whole;
+        text[at] = '#';
+        damaged.put(file, text);
+        FolderNames names(damaged, somebody);
+        REQUIRE(names.makeMark() == DiskResult::done);
+        const NotedFolder noted = names.nameOf(folder);
+        CHECK(noted.name.find(withoutKey) == std::string::npos);
+        CHECK(FolderNames(damaged, somebody).nameOf(folder) == noted); // At the next start.
+        withOldMark += names.find(inDocuments).has_value();
+    }
+    CHECK(withOldMark >= 32 + 3); // A damaged key does not take the mark with it.
+
+    disk.put(file, "{\"mark\":\"abcdefghabcdefgh\"}\n");
+    disk.failEvery("append", "account", DiskResult::full);
+    CHECK(FolderNames(disk, somebody).makeMark() == DiskResult::full); // Then nothing is noted at all.
+}
+
 TEST_CASE("folder names: a path that goes back is made straight first")
 {
     FakeDisk disk = withPrivateFolder();

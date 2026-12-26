@@ -126,17 +126,19 @@ FolderNames::FolderNames(Disk& usedDisk, UserFolders folders)
 
 DiskResult FolderNames::makeMark()
 {
-    if (!mark.empty())
+    const auto isWhole = [&] { return !mark.empty() && !key.empty(); };
+    if (isWhole())
         return DiskResult::done;
     static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
-    const std::string line = NoteLine()
-                                 .add(markName, randomLetters() + randomLetters())
-                                 .add(keyName, randomLetters() + randomLetters() + randomLetters() + randomLetters())
-                                 .finish();
-    if (const DiskResult added = addToNote(disk, file, line); added != DiskResult::done)
+    NoteLine line; // The file can be damaged. What is left of it still counts.
+    if (mark.empty())
+        line.add(markName, randomLetters() + randomLetters());
+    if (key.empty())
+        line.add(keyName, randomLetters() + randomLetters() + randomLetters() + randomLetters());
+    if (const DiskResult added = addToNote(disk, file, line.finish()); added != DiskResult::done)
         return added;
     const DiskResult read = readMark(disk, file, mark, key);
-    return read == DiskResult::done && mark.empty() ? DiskResult::failed : read;
+    return read == DiskResult::done && !isWhole() ? DiskResult::failed : read;
 }
 
 bool FolderNames::tellsWho(const std::string& name) const
