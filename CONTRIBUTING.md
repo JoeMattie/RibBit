@@ -2,9 +2,11 @@
 
 **Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, which version of Windows or macOS you have, and the version and commit that the app shows under **About**. For a sound problem, open **Options**, choose **Sound settings**, and add what it shows.
 
-## Changing code
+**For now, bug reports and ideas in issues are welcome, while changes to the code have to wait a little.** For the first weeks, only Joe and Louie can open pull requests, because it is not clear yet whether JUCE licence covers volunteers.
 
-**For now we can only accept outside changes to code that does not use JUCE.** That is everything outside `app/`. It is not clear whether JUCE's licence lets us include a volunteer's changes to code that uses JUCE, so we wait until its makers have answered. [The licence decision](docs/decisions/stack-and-licence.md) explains why.
+Please do not report security holes in public issues. Report them privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
+
+## Changing code
 
 You don't need JUCE, or a licence for it, to work on the rest:
 
@@ -21,8 +23,8 @@ Before you open a pull request:
 - Use only your own work. Copy nothing from other apps: no code, sounds, presets, artwork or text. Code under the GPL or LGPL cannot be used.
 - Say what you did not test.
 
-Your contribution is under [Apache-2.0](LICENSE), like the rest of the code.
+Your contribution is under [Apache-2.0](LICENSE), like the rest of the code. The RibBit name, the frog and the logo are Joe Mattie's and are not part of the free licence; only the code is free, and a changed version of the app needs its own name and picture (see [NOTICE](NOTICE)).
 
 ## What the hosted builds do
 
-Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. The hosted machines cost money while the repository is private, so test on your own computer first.
+Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. For a pull request from outside, the run starts only after a maintainer approves it. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. Please test on your own computer first.

@@ -11,6 +11,12 @@ TEST_CASE("the window has the name of the app in its title")
     CHECK(window.getName() == "RibBit");
 }
 
+TEST_CASE("the window takes the keyboard itself, or nobody would hear that another window comes in front")
+{
+    const MainWindow window{std::make_unique<juce::Component>()};
+    CHECK(window.getWantsKeyboardFocus());
+}
+
 TEST_CASE("the page fills its window, whatever the title bar takes")
 {
     auto content = std::make_unique<juce::Component>();

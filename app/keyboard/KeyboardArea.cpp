@@ -43,7 +43,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Key> key) { play(finger, key); };
+    piano.onTouch = [this](int finger, std::optional<Key> key) { return play(finger, key); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
@@ -59,7 +59,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
     keys.onUp = [this](int keyCode) {
-        piano.touch(firstComputerFinger + keyCode, std::nullopt);
+        piano.lift(firstComputerFinger + keyCode);
         if (noticeKeyboard())
             isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
     };
@@ -75,23 +75,28 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 
     workspace.addListener(this);
     toggles.addListener(this);
+    juce::Desktop::getInstance().addFocusChangeListener(this);
     modeChanged();
     togglesChanged();
 }
 
 KeyboardArea::~KeyboardArea()
 {
+    juce::Desktop::getInstance().removeFocusChangeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
     for (const auto& [finger, press] : presses)
         workspace.letGo(press);
 }
 
-void KeyboardArea::play(int finger, std::optional<Key> key)
+/// Returns whether the key sounds.
+bool KeyboardArea::play(int finger, std::optional<Key> key)
 {
+    Press& held = presses[finger];
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(key->pitch) : Press::none;
-    workspace.letGo(std::exchange(presses[finger], press));
+    const Press press = key ? workspace.pressKey(key->pitch, held) : Press::none;
+    workspace.letGo(std::exchange(held, press));
+    return press != Press::none;
 }
 
 void KeyboardArea::showFrom(int pitch)
@@ -102,7 +107,8 @@ void KeyboardArea::showFrom(int pitch)
 
 void KeyboardArea::showView()
 {
-    range.show(piano.keysInView());
+    const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
+    range.show(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout, piano.firstKey());
     octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
     octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
     showLetters();
@@ -149,11 +155,14 @@ void KeyboardArea::modeChanged()
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
-    piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
+    if (piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout))
+        keys.letGoOfAll(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
-    twoRowLayout.setScale(chosen);
-    piano.repaint();
+    if (twoRowLayout.setScale(chosen)) {
+        piano.repaint();
+        range.repaint();
+    }
     root.show(chosen.root);
     scale.show(static_cast<int>(chosen.scale));
     root.setVisible(hasTwoRows);
@@ -171,6 +180,19 @@ void KeyboardArea::togglesChanged()
         stopTimer();
         keys.letGoOfAll();
     }
+}
+
+/// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.
+void KeyboardArea::globalFocusChanged(juce::Component*)
+{
+    if (const auto* window = getPeer(); window != nullptr && !window->isFocused())
+        letGoOfAll();
+}
+
+void KeyboardArea::letGoOfAll()
+{
+    keys.letGoOfAll();
+    piano.letGoOfAll();
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
@@ -211,7 +233,8 @@ void KeyboardArea::resized()
     octaveUp.setBounds(top.removeFromRight(buttonWidth));
     if (scale.isVisible()) {
         constexpr int rootWidth = 66;
-        constexpr int scaleWidth = 142;
+        // In the smallest window, the overview needs 4 pixels for each of its 85 keys and a few for the first dot.
+        constexpr int scaleWidth = 124;
         scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
         root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
     }

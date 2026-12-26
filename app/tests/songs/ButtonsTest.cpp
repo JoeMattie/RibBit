@@ -139,6 +139,42 @@ void pressWithScreenReader(SongRig& rig, const juce::String& title)
     test::deliverMessages();
     rig.deliverChanges();
 }
+
+Identity identityAt(const SongRig& rig, int place)
+{
+    return rig.app.editor.song().order.at(static_cast<std::size_t>(place)).identity;
+}
+
+PatternId patternAt(const SongRig& rig, int place)
+{
+    return rig.app.editor.song().order.at(static_cast<std::size_t>(place)).at(0).value();
+}
+
+int placeOf(const SongRig& rig, Identity identity)
+{
+    const auto& order = rig.app.editor.song().order;
+    const auto found = std::ranges::find(order, identity, &Column::identity);
+    REQUIRE(found != order.end());
+    return static_cast<int>(found - order.begin());
+}
+
+void tapColumn(SongRig& rig, Identity identity)
+{
+    rig.tap(placeOf(rig, identity));
+    REQUIRE(rig.app.workspace.shownColumn().identity == identity);
+}
+
+void checkShownAndTypedNote(SongRig& rig, Identity expected, PatternId expectedPattern)
+{
+    CHECK(rig.app.workspace.shownColumn().identity == expected);
+    rig.app.workspace.enterNote(Pitch{100});
+    rig.deliverChanges();
+    const Pattern* pattern = rig.app.editor.song().findPattern(expectedPattern);
+    REQUIRE(pattern != nullptr);
+    const auto* note = std::get_if<Note>(&pattern->at({0, 0}));
+    REQUIRE(note != nullptr);
+    CHECK(note->pitch == Pitch{100});
+}
 } // namespace
 
 TEST_CASE("NEW, CLONE and REPEAT on one pattern go into the slot to the right")
@@ -368,6 +404,86 @@ TEST_CASE("Undo leaves the screen where it is when it brings nothing back there 
     rig.undo();
     CHECK(rig.order() == "00 01/02 03 04");
     CHECK(rig.shown() == 1);
+}
+
+TEST_CASE("Undo and Redo keep the same column on screen while the song is stopped")
+{
+    const auto checkHistory = [](SongRig& rig, Identity expected, PatternId expectedPattern, bool isRedo) {
+        rig.undo();
+        if (isRedo)
+            rig.redo();
+        checkShownAndTypedNote(rig, expected, expectedPattern);
+    };
+
+    for (const auto* button : {"New", "Clone", "Repeat"}) {
+        CAPTURE(button);
+        for (const bool isRedo : {false, true}) {
+            CAPTURE(isRedo);
+            {
+                INFO("the new column is before the one on screen");
+                SongRig rig({0, 1, 2, 3});
+                const Identity target = identityAt(rig, 2);
+                const PatternId targetPattern = patternAt(rig, 2);
+                rig.tap(0);
+                rig.press(button);
+                const Identity added = identityAt(rig, 1);
+                const PatternId addedPattern = patternAt(rig, 1);
+                tapColumn(rig, target);
+                checkHistory(rig, isRedo ? added : target, isRedo ? addedPattern : targetPattern, isRedo);
+            }
+            {
+                INFO("the new column is after the one on screen");
+                SongRig rig({0, 1, 2, 3});
+                const Identity target = identityAt(rig, 2);
+                const PatternId targetPattern = patternAt(rig, 2);
+                rig.tap(3);
+                rig.press(button);
+                const Identity added = identityAt(rig, 4);
+                const PatternId addedPattern = patternAt(rig, 4);
+                tapColumn(rig, target);
+                checkHistory(rig, isRedo ? added : target, isRedo ? addedPattern : targetPattern, isRedo);
+            }
+        }
+    }
+
+    for (const bool before : {true, false}) {
+        CAPTURE(before);
+        for (const bool isRedo : {false, true}) {
+            CAPTURE(isRedo);
+            SongRig rig({0, 1, 2, 3});
+            const Identity target = identityAt(rig, 2);
+            const PatternId targetPattern = patternAt(rig, 2);
+            const int removedPlace = before ? 0 : 3;
+            const Identity removed = identityAt(rig, removedPlace);
+            const PatternId removedPattern = patternAt(rig, removedPlace);
+            rig.tap(removedPlace);
+            rig.press("Delete");
+            tapColumn(rig, target);
+            if (isRedo) {
+                rig.undo();
+                tapColumn(rig, target);
+                rig.redo();
+                checkShownAndTypedNote(rig, target, targetPattern);
+            } else {
+                rig.undo();
+                checkShownAndTypedNote(rig, removed, removedPattern);
+            }
+        }
+    }
+
+    for (const int to : {3, 0}) {
+        CAPTURE(to);
+        for (const bool isRedo : {false, true}) {
+            CAPTURE(isRedo);
+            SongRig rig({0, 1, 2, 3});
+            const Identity target = identityAt(rig, 2);
+            const PatternId targetPattern = patternAt(rig, 2);
+            tapColumn(rig, target);
+            rig.drag(to == 3 ? 0 : 3, to);
+            REQUIRE(rig.app.workspace.shownColumn().identity == target);
+            checkHistory(rig, target, targetPattern, isRedo);
+        }
+    }
 }
 
 TEST_CASE("DELETE is greyed out for the only column and for the only pattern")

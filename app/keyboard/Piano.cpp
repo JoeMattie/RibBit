@@ -6,6 +6,12 @@ namespace iconsequence {
 
 namespace {
 constexpr int firstShownAtStart = 48; // C-1, so that C-2, middle C, begins the right half.
+
+/// JUCE counts the fingers on a touch screen from 0, and that is also the number of the mouse.
+int fingerOf(const juce::MouseEvent& event)
+{
+    return event.source.isTouch() ? 1 + event.source.getIndex() : 0;
+}
 } // namespace
 
 Piano::Piano(const KeyLayout& layoutOfKeys) : layout(&layoutOfKeys), first(layout->nearestStart(firstShownAtStart))
@@ -14,15 +20,15 @@ Piano::Piano(const KeyLayout& layoutOfKeys) : layout(&layoutOfKeys), first(layou
     setOpaque(true);
 }
 
-void Piano::setLayout(const KeyLayout& wanted)
+bool Piano::setLayout(const KeyLayout& wanted)
 {
     if (layout == &wanted)
-        return;
-    while (!pressed.empty())
-        touch(pressed.begin()->first, std::nullopt);
+        return false;
+    letGoOfAll();
     layout = &wanted;
     first = layout->nearestStart(first.value());
     repaint();
+    return true;
 }
 
 void Piano::showFrom(int pitch)
@@ -40,27 +46,47 @@ void Piano::showLetters(std::vector<ComputerKey> wanted)
 
 void Piano::touch(int finger, std::optional<Key> key)
 {
-    const auto held = pressed.find(finger);
-    const auto before = held == pressed.end() ? std::nullopt : std::optional(held->second);
-    if (before == key)
+    const auto down = pressed.find(finger);
+    const bool isSilent = down != pressed.end() && !down->second;
+    const auto before = down == pressed.end() ? std::nullopt : down->second;
+    if (isSilent || before == key)
         return;
+    const bool sounds = !onTouch || onTouch(finger, key);
     if (key)
-        pressed.insert_or_assign(finger, *key);
+        pressed.insert_or_assign(finger, sounds ? key : std::nullopt);
     else
-        pressed.erase(held);
+        pressed.erase(finger);
     repaint();
-    if (onTouch)
-        onTouch(finger, key);
+}
+
+void Piano::lift(int finger)
+{
+    touch(finger, std::nullopt);
+    pressed.erase(finger);
+}
+
+void Piano::letGoOfAll()
+{
+    for (auto& [finger, key] : pressed)
+        if (std::exchange(key, std::nullopt) && onTouch)
+            onTouch(finger, std::nullopt);
+    repaint();
+}
+
+void Piano::mouseDown(const juce::MouseEvent& event)
+{
+    lift(fingerOf(event)); // In case nobody said that it went up the last time.
+    mouseDrag(event);
 }
 
 void Piano::mouseDrag(const juce::MouseEvent& event)
 {
-    touch(event.source.getIndex(), layout->keyAt(event.position, first, getLocalBounds().toFloat()));
+    touch(fingerOf(event), layout->keyAt(event.position, first, getLocalBounds().toFloat()));
 }
 
 void Piano::mouseUp(const juce::MouseEvent& event)
 {
-    touch(event.source.getIndex(), std::nullopt);
+    lift(fingerOf(event));
 }
 
 KeyState Piano::stateOf(Key key) const

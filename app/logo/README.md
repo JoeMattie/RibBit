@@ -2,6 +2,8 @@
 
 The frog and the letters were drawn for this project, square by square, and are not taken from anywhere else.
 
+The licence of the code does not cover them or the name RibBit. [NOTICE](../../NOTICE) says who may use them.
+
 The drawings are final. Do not redraw, recolour or change them, and put nothing behind them but one plain colour: clean, no noise.
 
 | File | Use it for |

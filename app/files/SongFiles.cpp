@@ -96,7 +96,7 @@ SongFiles SongFiles::ofThisUser()
             .keeper = std::move(keeper),
             .sound = std::move(sound),
             .windows = std::make_unique<SystemFileWindows>(),
-            .showInFolder = [](const juce::File& file) { file.revealToUser(); },
+            .showInFolder = OtherPrograms::showInFolder,
             .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); },
             .tidyUp =
                 [hasTriedToWrite] {
