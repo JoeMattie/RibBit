@@ -34,7 +34,6 @@ AppFolders AppFolders::forApp(Disk& disk, const PlaceOfApp& place)
     folders.home = fileOf(found.folder);
     folders.homeInDocuments = fileOf(place.documents);
     folders.homeTakesFiles = found.canWrite;
-    folders.usedHomes = folders.recovery.getSiblingFile("Places").getChildFile("used-folders");
     return folders;
 }
 
@@ -47,7 +46,16 @@ AppFolders AppFolders::in(const std::filesystem::path& folder)
             .sounds = theirs.getChildFile("Sounds"),
             .recovery = ofTheApp.getChildFile("Recovery"),
             .saves = ofTheApp.getChildFile("Saves"),
+            .usedHomes = ofTheApp.getChildFile("Places").getChildFile("used-folders"),
             .spareSongs = ofTheApp.getChildFile("Spare")};
+}
+
+std::vector<std::filesystem::path> songsFolders(const AppFolders& folders)
+{
+    const auto inDocuments = folders.homeInDocuments.getChildFile(folders.songs.getFileName());
+    if (folders.homeTakesFiles || inDocuments == folders.songs)
+        return {pathTo(folders.songs)};
+    return {pathTo(folders.songs), pathTo(inDocuments)};
 }
 
 bool isOneFolder(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)

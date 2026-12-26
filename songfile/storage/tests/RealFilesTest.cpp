@@ -544,6 +544,27 @@ TEST_CASE("real files: a name is listed even when the system does not say what i
     CHECK(folders == Names{"Link.txt"});
 }
 
+TEST_CASE("real files: a song that is only a link says which file it leads to")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    const fs::path elsewhere = folder.path / "Elsewhere";
+    fs::create_directories(songs);
+    fs::create_directories(elsewhere);
+    std::ofstream(songs / "Bus.rib") << "Bus";
+    std::ofstream(elsewhere / "Tram.rib") << "Tram";
+    std::error_code error;
+    fs::create_symlink(elsewhere / "Tram.rib", songs / "Link.rib", error);
+    if (error) {
+        MESSAGE("Left out, because this person may not make links here: ", error.message());
+        return;
+    }
+    const auto found = listSongs(realDisk(), songs).value();
+    REQUIRE(found.size() == 2);
+    for (const SongInFolder& song : found)
+        CHECK(song.leadsTo == (song.file == songs / "Link.rib" ? fs::canonical(elsewhere / "Tram.rib") : fs::path()));
+}
+
 TEST_CASE("real files: own sounds in a folder that a link leads to")
 {
     const TemporaryFolder folder;

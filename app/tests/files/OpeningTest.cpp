@@ -695,7 +695,7 @@ TEST_CASE("the list holds the songs in the folder, the newest first")
     DeskRig rig;
     rig.desk.lookForSongs();
     rig.settle();
-    CHECK(rig.desk.songs().empty()); // There is no folder yet.
+    CHECK(rig.app.songFinder.songs().empty()); // There is no folder yet.
     CHECK_FALSE(rig.folders.songs.exists());
 
     REQUIRE(rig.folders.songs.createDirectory().wasOk());
@@ -708,7 +708,7 @@ TEST_CASE("the list holds the songs in the folder, the newest first")
     rig.desk.lookForSongs();
     rig.settle();
     juce::StringArray names;
-    for (const auto& song : rig.desk.songs())
+    for (const auto& song : rig.app.songFinder.songs())
         names.add(fileOf(song.file).getFileNameWithoutExtension());
     CHECK(names == juce::StringArray{"New", "Middle", "Old"});
 }

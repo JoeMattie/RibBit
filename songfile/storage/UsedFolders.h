@@ -36,6 +36,8 @@ public:
     /// of the app and exports a song has not gone back to it. A file outside the home folder changes nothing. False
     /// when it could not be noted. The next save tries again.
     bool savedIn(const HomeOfSongs& home, const std::filesystem::path& file);
+    /// The same in the folder of another copy of the app. Nobody has gone back to that one, so it keeps its turn.
+    bool savedInOther(const HomeOfSongs& home, const std::filesystem::path& file);
 
     /// Call this before songs are brought into this home folder, and when somebody has deleted one there. It counts
     /// like a save, because the next copy of the app has to know from there what has come and what is gone on purpose.
@@ -54,7 +56,9 @@ public:
     /// different ones. That is certain when both are there. When the drive of the other one is out, or when another
     /// drive has its letter now, nobody can tell a copy from a folder that was moved, so it counts as a copy. The one
     /// in Documents does not get a turn from this. Every copy of the app looks there anyway, after all others.
-    bool isHere(const HomeOfSongs& home);
+    ///
+    /// For the folder of another copy of the app, a new mark comes with the lowest turn.
+    bool isHere(const HomeOfSongs& home, bool isOfAnotherCopy = false);
 
     /// Whether the mark of this folder certainly belongs to it alone. Changes nothing. So it is false for a folder that
     /// somebody has moved or copied, until isHere() has noted that.

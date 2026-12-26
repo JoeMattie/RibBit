@@ -203,10 +203,10 @@ TEST_CASE("the open song is marked in the list, also when the Songs folder is re
     RealRig rig{folders};
     rig.saveIn(folders.songs.getChildFile("Bus.rib"), real.getChildFile("Bus.rib"));
 
-    SongList list{rig.desk};
+    SongList list{rig.desk, rig.app.songFinder};
     list.onChoose = [] {};
     rig.desk.lookForSongs();
-    REQUIRE(rig.waitUntil([&] { return !rig.desk.songs().empty() && !rig.desk.isLookingAtDisk(); }));
+    REQUIRE(rig.waitUntil([&] { return !rig.app.songFinder.songs().empty(); }));
     list.refresh();
     auto& rows = *dynamic_cast<juce::ListBox*>(list.getChildComponent(0))->getListBoxModel();
     REQUIRE(rows.getNumRows() == 1);

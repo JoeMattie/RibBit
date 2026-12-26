@@ -143,7 +143,8 @@ DiskResult listFiles(const fs::path& folder, std::vector<FileInFolder>& files, R
                 files.push_back({std::move(name), std::nullopt});
             return;
         }
-        files.push_back({std::move(name), changed});
+        std::error_code linkError;
+        files.push_back({std::move(name), changed, entry.is_symlink(linkError)});
     });
 }
 
