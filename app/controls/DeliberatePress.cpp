@@ -16,6 +16,7 @@ DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
     button.setMouseClickGrabsKeyboardFocus(false);
     button.addMouseListener(this, false);
     button.addListener(this);
+    juce::Desktop::getInstance().addFocusChangeListener(this);
     all.push_back(this);
     warningAppears();
 }
@@ -23,6 +24,7 @@ DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 DeliberatePress::~DeliberatePress()
 {
     std::erase(all, this);
+    juce::Desktop::getInstance().removeFocusChangeListener(this);
     button.removeListener(this);
     button.removeMouseListener(this);
 }
@@ -33,6 +35,36 @@ void DeliberatePress::warningAppears()
     waitFor(isAfterPress ? waitAfterPress() : shortestWait);
     if (isMeant)
         isMeant = false;
+    partForOldFocus = nullptr;
+}
+
+void DeliberatePress::moveOldFocusTo(juce::Component& part)
+{
+    if (!hasFocusOrGetsItBack())
+        return;
+    partForOldFocus = &part;
+    moveOldFocus();
+}
+
+bool DeliberatePress::hasFocusOrGetsItBack() const
+{
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    const auto* window = button.getPeer();
+    if (focused == nullptr && window != nullptr)
+        focused = window->getLastFocusedSubcomponent();
+    return focused == &button;
+}
+
+// Not while the window is behind. JUCE would then give the focus to the button instead, and not tell when it is back.
+void DeliberatePress::moveOldFocus()
+{
+    const auto* window = button.getPeer();
+    if (partForOldFocus == nullptr || window == nullptr || !window->isFocused())
+        return;
+    if (button.hasKeyboardFocus(false))
+        partForOldFocus->grabKeyboardFocus();
+    if (juce::Component::getCurrentlyFocusedComponent() != nullptr)
+        partForOldFocus = nullptr;
 }
 
 void DeliberatePress::pressWasLost()
@@ -43,8 +75,10 @@ void DeliberatePress::pressWasLost()
 
 void DeliberatePress::windowCameBack()
 {
-    for (auto* press : all)
+    for (auto* press : all) {
         press->pressWasLost();
+        press->moveOldFocus();
+    }
 }
 
 bool DeliberatePress::wasMeant()
