@@ -49,7 +49,7 @@ TEST_CASE("a song is not deleted when recycling is switched off, and the app say
 
     test::DeskRig rig;
     rig.realRecycleBin = SongFiles::ofThisUser().moveToRecycleBin;
-    rig.desk.deleteSong(kept.file);
+    rig.askToDelete(kept.file);
     rig.answer("Delete");
     CHECK(rig.asked().contains("was not deleted"));
     CHECK(rig.askedText().contains("The file is still there."));

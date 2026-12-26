@@ -2,44 +2,57 @@
 
 #include "AppFolders.h"
 #include "BackgroundWork.h"
+#include "OtherFiles.h"
 #include "Question.h"
-#include "songfile/storage/SpareCopies.h"
+#include "songfile/storage/SongsAtStart.h"
 
 #include <atomic>
 #include <map>
 
 namespace iconsequence {
 
-// Keeps a copy of each saved song and own sound in the app's private folder. At the start, it asks whether to bring
-// those back whose folder is gone.
+// Sees to it that songs and own sounds do not stay behind. At the start, it brings them over from the folders of other
+// copies of the app, and asks about it where the rules say so. It keeps a spare copy of each one that is saved, and
+// offers those whose folder is gone.
 //
 // It has a thread of its own, so a slow drive holds up nothing else. Deleting it finishes the copies of what was saved.
 // Without a home folder it does nothing.
 class SpareSongs final : private juce::Timer {
 public:
-    explicit SpareSongs(const AppFolders&, Disk& = realDisk());
+    explicit SpareSongs(const AppFolders&, Disk& usedDisk = realDisk());
     ~SpareSongs() override;
 
     // Set these before start().
     Ask ask;
     std::function<void(const juce::String&)> say; // For news that needs no answer.
-    std::function<void()> songsCameBack;
-    std::function<void()> soundsCameBack = [] {};
+    std::function<void()> songsHaveCome;
+    std::function<void()> soundsHaveCome = [] {};
 
-    bool keepsCopies() const { return folders.home != juce::File{} && folders.spareSongs != juce::File{}; }
+    // Not on the account of an administrator that somebody has only borrowed for this start. Its copies are of other
+    // songs, and only its own person can say what happens to them.
+    bool keepsCopies() const
+    {
+        return folders.home != juce::File{} && folders.spareSongs != juce::File{} && !folders.found.isOnOtherAccount;
+    }
 
     // Before anything is saved. It asks nothing yet.
     void start();
-    // Asks about one folder after the other.
-    void askAboutLostSongs();
+    // Brings over or asks about one folder after the other.
+    void lookForSongsElsewhere();
 
     // Also for the copy of a song with 8 tracks that this save has made.
     void saved(const SaveEnd&);
-    // Give what was in it, if it could be read.
-    void deleted(const juce::File&, const std::optional<Checksum>& content);
+    void deleted(const DeletedFile&);
+
+    // The home folders of this start: the one that new songs go into, and the one beside the app if that is another
+    // one.
+    std::vector<std::filesystem::path> homes() const;
 
     // What did not work before. It does this itself from time to time.
     void tryAgain();
+
+    // Songs can still come over or back without anybody having to answer first.
+    bool isLookingForSongs() const { return isLooking; }
 
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
@@ -49,19 +62,49 @@ private:
         std::optional<Checksum> replaced; // What was in the file until then, if there was one.
         std::optional<Checksum> content;
     };
-    void makeCopies(Disk&);
-    void keep(const juce::File&, const SavedNow&);
+    // For the songs of one home folder. Made and used on the thread of `background` only.
+    struct Home {
+        std::unique_ptr<SpareCopies> copies;
+        std::unique_ptr<SongsAtStart> atStart;
+    };
+    using Where = std::pair<juce::File, HomeThen>;
+
+    Home openHome(Disk&, const AppFolders&) const;
+    // The file decides, and not where new ones go.
+    Home& homeOfFile(const std::filesystem::path&);
+    void keep(const Where&, const SavedNow&);
     void tellOfNoRoom();
+    GoOn untilClosing() const;
+    void decide(const NextSongs&);
+    void askPerson(Question, std::vector<std::function<void()>>);
+    void waitForOther(); // For the other running copy of the app, which is at it.
+
+    void decideAboutLost(const SongsToBringBack&);
     void bringBack(const SongsToBringBack&);
     void tellAbout(const SongsToBringBack&, const BroughtBack&);
     void drop(const SongsToBringBack&);
+
+    void decideAboutOthers(const SongsElsewhere&);
+    void bringOver(const SongsElsewhere&);
+    void tellAbout(const SongsElsewhere&, const BroughtOver&);
+    void askAboutMissing(const SongsElsewhere&, const std::vector<NotBrought>&, std::optional<DiskResult> stoppedBy);
+    void leaveThere(const SongsElsewhere& shown);
+    void noteAnswers();
+
+    void haveCome();
     void tidy();
     void timerCallback() override { tryAgain(); }
 
+    Disk& disk;
     const AppFolders folders;
-    std::unique_ptr<SpareCopies> copies;    // Made and used on the thread of `background` only.
-    std::map<juce::File, SavedNow> notKept; // These did not work, and it tries again.
-    std::map<juce::File, std::optional<Checksum>> notForgotten;
+    const juce::File homeBesideTheApp; // Only when new songs go somewhere else.
+    Home forNewSongs;
+    Home besideTheApp;
+    std::map<Where, SavedNow> notKept; // These did not work, and it tries again.
+    std::vector<DeletedFile> notForgotten;
+    std::map<std::filesystem::path, SongsElsewhere> answersNotNoted; // "Leave them there", by their folder.
+    bool mustLookAgain = false;
+    bool isLooking = false;
     bool hasToldOfNoRoom = false;
     std::atomic<bool> isClosing = false;
     BackgroundWork background; // Goes first, after it has finished everything.

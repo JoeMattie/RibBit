@@ -34,6 +34,14 @@ std::vector<std::vector<NoteValue>> linesOfNote(std::string_view text)
     return lines;
 }
 
+DiskResult lookAtNote(Disk& disk, const std::filesystem::path& note)
+{
+    constexpr std::size_t longestNote = 64 * 1024 * 1024;
+    std::string text;
+    const DiskResult result = disk.readPatiently(note, longestNote, text);
+    return result == DiskResult::done || isFileDeleted(disk, note) ? DiskResult::done : result;
+}
+
 DiskResult addToNote(Disk& disk, const std::filesystem::path& note, std::string_view lines, std::string_view beginning)
 {
     if (const DiskResult added = disk.append(note, lines); added != DiskResult::missing)

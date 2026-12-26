@@ -33,7 +33,7 @@ GivenUp::GivenUp(Disk& usedDisk, std::filesystem::path itsFile) : disk(usedDisk)
 bool GivenUp::read()
 {
     std::string text;
-    if (disk.read(file, longestList, text) != DiskResult::done && !isFileDeleted(disk, file))
+    if (disk.readPatiently(file, longestList, text) != DiskResult::done && !isFileDeleted(disk, file))
         return false;
     all.clear();
     for (const auto& line : linesOfNote(text)) {

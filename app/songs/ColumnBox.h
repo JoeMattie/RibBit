@@ -1,8 +1,11 @@
 #pragma once
 
-#include "core/model/Column.h"
+#include "Places.h"
 
 namespace iconsequence::songs {
+
+// What the release does with the pattern that is being dragged.
+enum class DropSign { none, copy, swap };
 
 // What one slot of the strip shows.
 struct SlotFace {
@@ -12,8 +15,10 @@ struct SlotFace {
     bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;
-    bool isGap = false;    // Kept free for the pattern that is being dragged
-    bool isLifted = false; // The pattern that is being dragged
+    bool isGap = false;             // Kept free for the pattern that is being dragged
+    bool isLit = false;             // A gap that a copy would land in
+    bool isLifted = false;          // The pattern that is being dragged
+    DropSign sign = DropSign::none; // On what is lifted. A pattern that only moves has none
 
     friend bool operator==(const SlotFace&, const SlotFace&) = default;
 };
@@ -92,6 +97,23 @@ private:
     NumberFace shown;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NumberBox)
+};
+
+// Shows above everything else where a copy lands: a frame around the slot, or a line where two columns meet, with a
+// plus in the row.
+class DropMark final : public juce::Component {
+public:
+    DropMark();
+
+    void show(const CopyTarget&);
+    const CopyTarget& target() const { return shown; }
+
+    void paint(juce::Graphics&) override;
+
+private:
+    CopyTarget shown;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
 
 // One column of the song: its number, and below it a slot for each row.

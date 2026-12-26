@@ -396,7 +396,7 @@ TEST_CASE("Save as over a file that cannot be read says why instead of asking to
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Bus.rib") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
 
@@ -456,7 +456,7 @@ TEST_CASE("Save as after the system window asked also says why a file cannot be 
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Bus.rib") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
     CHECK(rig.keeper->allSaves.empty());
@@ -513,7 +513,7 @@ TEST_CASE("Export project file over a file that cannot be read says why instead 
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Night bus.rib") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
 
@@ -573,7 +573,7 @@ TEST_CASE("Export project file after the system window asked also says why a fil
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == questions::quoted("Night bus.rib") +
-                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  " cannot be replaced, because the app cannot read it. Another program may be using it. "
                                   "Close it there and try again, or choose another name.");
     CHECK_FALSE(rig.asked().contains("There already is a file"));
     CHECK(rig.keeper->allSaves.empty());

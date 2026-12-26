@@ -16,10 +16,10 @@ A free, open-source pattern sequencer with a built-in synthesizer for Windows an
 ## What it can do
 
 - **Patterns and songs:** make patterns of 4 tracks and 32 steps, with four patterns playing together in four rows: 16 tracks in all. Arrange them in a song grid, drag patterns and columns, group columns, and clone or repeat patterns.
-- **Editing notes:** enter notes on the grid or with the clickable piano or the **Keytar**'s two rows of keys and computer keyboard; the dark keys of both rows are the same black, and above them is a small overview that is a copy of them, with no gaps, light and dark keys by root and scale, and a gold dot on every C; move or copy notes by dragging, change pitch with the mouse wheel or right button, cut, copy, paste or transpose selected notes, or use **Stop note** to put a stop on every selected track and end a chord.
+- **Editing notes:** enter notes on the grid or with the clickable piano or the **Keytar**'s two rows of keys and computer keyboard; the dark keys of both rows are the same black, and above them is a small overview that is a copy of them, with no gaps, light and dark keys by root and scale, and a gold dot on every C; move or copy notes by dragging, right-click an empty slot to place and select a copy, change pitch with the mouse wheel or right button, cut, copy, paste or transpose selected notes, or use **Stop note** to put a stop on every selected track and end a chord.
 - **Sounds:** choose from 21 built-in sounds, edit them in the Synth panel, and save your own presets as `.bit` files.
 - **Mixer:** set the volume of each of the 16 tracks and Master, with MUTE and SOLO and a clear sign on every silent track.
-- **Playing:** start and stop, loop, shuffle and jump by tapping a pattern or column; try notes while the song plays without taking any notes away from it.
+- **Playing:** start and stop, loop, shuffle and jump by tapping a pattern or column; hold several keys at once to hear them together (4 keys in a pattern row with **Write** off; with **Write** on, one key at a time is written); preview notes on the grid while the song plays without taking any notes away from it, though a keyboard key takes over its assigned track and can cut short a sounding song note.
 - **Undo and recovery:** undo and redo up to 100 song changes, keeping the column that plays and the one on screen, save `.rib` song files and recover unsaved work after a crash.
 - **Export:** export a song as WAV (16 or 24 bits) or, on Windows, MP3; a Mac cannot make MP3 files yet.
 - **Look:** notes show pitch with their fill, instrument with their border and velocity with their height; 99 instrument colours, stops joined to their notes, and notes and stops drawn as small raised keys; **Play** has a green outline and **Clear** a red one, and solid black lines separate the four patterns of tracks in the grid.
@@ -42,11 +42,11 @@ Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibB
 1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
 3. Close RibBit if it is open.
-4. Right-click the zip and choose **Extract All**. Windows suggests a new folder with the name of the zip at the end of the path. Take that last part away, so that the path ends with a folder you keep, such as Downloads. Then you get a folder called RibBit in there. Don't start the app from inside the zip.
+4. Right-click the zip and choose **Extract All**. Windows suggests a new folder with the name of the zip at the end of the path. Take that last part away, so that the path ends with a folder you keep, such as Music. Then you get a folder called RibBit in there. Don't start the app from inside the zip.
 5. Open the folder RibBit and start **RibBit**.
 6. Open **Options** at the right end of the lower row, choose **About**, and check that it shows the same version as the release and the first 7 characters of the commit shown in the release text.
 
-Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in `Documents\RibBit`, and unpacking does not touch them.
+Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in the folders `Songs` and `Sounds` beside `RibBit.exe`, and unpacking does not touch them. If you unpack the new release into another folder instead, it brings them over from the old one. Do not keep the folder in Downloads, because Windows can be set to delete old files there, and your songs would go with them.
 
 The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue. For a security hole, do not use a public issue: report it privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 

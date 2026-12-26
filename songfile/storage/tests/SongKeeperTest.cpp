@@ -336,6 +336,77 @@ TEST_CASE("saved, but not finished: undo to the song from before keeps the dot")
     CHECK(!rig.dot());
 }
 
+TEST_CASE("saved, but not finished, and then somebody removes the song: its recovery copy stays, and the old file, too")
+{
+    for (const bool hasCopy : {true, false})
+        for (const bool givesUp : {true, false}) {
+            CAPTURE(hasCopy);
+            CAPTURE(givesUp);
+            SavedRig rig;
+            rig.app->change("B");
+            rig.app->wait(hasCopy ? 8 : 0);
+            rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+            REQUIRE(!rig.app->save(song).finished);
+            rig.disk.takeAway(song);
+            if (givesUp) // Or else the app tries again by itself.
+                rig.keeper().giveUp(rig.app->troubles.at(0).number);
+            rig.app->finishAll();
+            rig.disk.repair();
+            rig.app->wait(30);
+            CHECK(rig.dot());
+            const auto files = rig.disk.filesIn(desktop);
+            REQUIRE(files.size() == 1);
+            CHECK(songIn(rig.disk, files[0]) == "A");
+            CHECK(rig.offered() == Names{"B"});
+
+            CHECK(rig.app->save(song).saved);
+            CHECK(!rig.dot());
+            CHECK(songIn(rig.disk, song) == "B");
+            CHECK(rig.offered().empty());
+        }
+}
+
+TEST_CASE("the saved song is on the screen again, but not in its file any more: the dot stays, and there is a copy")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    REQUIRE(rig.offered() == Names{"B"});
+    SUBCASE("somebody has removed the file") { rig.disk.takeAway(song); }
+    SUBCASE("something else has changed it")
+    {
+        rig.disk.put(song, songToText(*songNamed("Theirs"), test::synthRules()).value());
+    }
+    rig.app->change("A");
+    rig.app->wait(8);
+    CHECK(rig.dot());
+    CHECK(rig.offered() == Names{"A"});
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
+    CHECK(!rig.dot());
+    CHECK(rig.offered().empty());
+}
+
+TEST_CASE("the saved song is on the screen again, and nobody can read its file: the dot goes when somebody can")
+{
+    Rig rig;
+    rig.app->change("A");
+    REQUIRE(rig.app->save(onStick).saved);
+    rig.app->change("B");
+    rig.app->wait(8);
+    SUBCASE("the stick is out") { rig.disk.removedDrives.insert(stick); }
+    SUBCASE("another program has the file") { rig.disk.failEvery("read", "Song.rib", DiskResult::inUse); }
+    rig.app->change("A");
+    rig.app->wait(30);
+    CHECK(rig.dot());
+    REQUIRE(rig.copies().size() == 1);
+    CHECK(songIn(rig.disk, rig.copies()[0]) == "A");
+    rig.disk.removedDrives.clear();
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(!rig.dot());
+    CHECK(rig.offered().empty());
+}
+
 TEST_CASE("the app cannot list its notes once: a save that is not finished is not forgotten")
 {
     SavedRig rig;

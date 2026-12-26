@@ -48,6 +48,13 @@ Command removeFromColumn(OrderSlot slot);
 /// Onto an empty slot, the pattern moves. Onto another pattern, the two swap. The place after the last column counts as
 /// an empty one. See slotAfterMove() for where the pattern stands then.
 Command movePattern(OrderSlot from, OrderSlot to);
+/// Whether a pattern that is copied to another slot gets a number of its own, or plays there under the one it has.
+enum class CopyOfPattern { withNewNumber, withSameNumber };
+/// The original stays where it is. A pattern that was in the other slot is no longer there, but still in the song. The
+/// place after the last column counts, too.
+Command copyPatternTo(OrderSlot from, OrderSlot to, CopyOfPattern kind);
+/// The copy gets a column of its own, which comes in at this place, between two others or at either end of the song.
+Command copyPatternBetween(OrderSlot from, OrderSlot to, CopyOfPattern kind);
 /// Plays another pattern in this slot. An id that is not in the song yet becomes an empty pattern.
 Command setInOrder(OrderSlot slot, PatternId pattern);
 

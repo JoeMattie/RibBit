@@ -1,5 +1,4 @@
 #include "Arranger.h"
-#include "Places.h"
 
 namespace iconsequence::songs {
 
@@ -39,8 +38,18 @@ bool addsToSong(Action action)
     }
 }
 
-// So that an empty slot says the same for every button that needs a pattern.
+// The same words wherever they are needed.
 constexpr const char* emptySlot = "There is no pattern here.";
+constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
+
+// What the mouse makes of a pattern. With a new number, as CLONE does. The other choice is the same pattern again, as
+// REPEAT does.
+constexpr auto copyByMouse = CopyOfPattern::withNewNumber;
+
+Command copyTo(OrderSlot from, const CopyTarget& to)
+{
+    return to.isNewColumn ? copyPatternBetween(from, to.slot, copyByMouse) : copyPatternTo(from, to.slot, copyByMouse);
+}
 } // namespace
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
@@ -95,9 +104,48 @@ void Arranger::moveColumn(int from, int to)
 
 void Arranger::movePattern(OrderSlot from, OrderSlot to)
 {
-    const auto landing = slotAfterMove(editor.song(), from, to);
-    if (workspace.change(iconsequence::movePattern(from, to)))
+    dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
+}
+
+void Arranger::copyPattern(OrderSlot from, const CopyTarget& to)
+{
+    dropInto(to.slot, copyTo(from, to), true);
+}
+
+bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to) const
+{
+    return editor.check(copyTo(from, to)).ok();
+}
+
+void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
+{
+    const auto shownBefore = workspace.shownColumn().identity;
+    if (!workspace.change(command))
+        return;
+    const bool musicFollowsScreen = workspace.isPlaying() && workspace.isLooping() && !workspace.group();
+    const auto shownNow = findPlace(editor.song().order, shownBefore);
+    if (musicFollowsScreen && shownNow && *shownNow != landing.place)
+        workspace.selectInOrder(*shownNow, workspace.selectedRow());
+    else if (isNew)
+        workspace.selectNew(landing.place, landing.row);
+    else
         workspace.selectInOrder(landing.place, landing.row);
+}
+
+void Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
+{
+    if (patternIn(slot))
+        carryOut(planToEmpty(slot));
+    else if (selected && patternIn(*selected))
+        carryOut({.command = copyPatternTo(*selected, slot, copyByMouse), .shownPlace = workspace.shownPlace()});
+    else
+        workspace.say(needsOnePattern);
+}
+
+std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const
+{
+    const auto& order = editor.song().order;
+    return slot.place < std::ssize(order) ? order[static_cast<std::size_t>(slot.place)].at(slot.row) : std::nullopt;
 }
 
 void Arranger::songChanged()
@@ -119,8 +167,7 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
 
 Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) const
 {
-    const auto& column = workspace.shownColumn();
-    const auto& pattern = column.at(slot.row);
+    const auto pattern = patternIn(slot);
     const int next = slot.place + 1;
     if (action == Action::addNew)
         return pattern ? Plan{addPatternAfter(slot), next} : Plan{addPatternIn(slot), slot.place};
@@ -129,13 +176,11 @@ Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) cons
 
     switch (action) {
     case Action::clone:
-        return Plan{copyPattern(slot), next};
+        return Plan{iconsequence::copyPattern(slot), next};
     case Action::repeat:
         return Plan{repeatPattern(slot), next};
-    case Action::remove: {
-        const bool isAlone = column == Column::with(*pattern, slot.row);
-        return Plan{removeFromColumn(slot), isAlone ? planToRemove({slot.place, slot.place}).shownPlace : slot.place};
-    }
+    case Action::remove:
+        return planToEmpty(slot);
     case Action::numberDown:
         return Plan{setInOrder(slot, neighbour(*pattern, -1)), slot.place};
     case Action::numberUp:
@@ -162,7 +207,7 @@ Result<Arranger::Plan> Arranger::planForColumn(Action action) const
         return planToRemove({shown, shown});
     case Action::numberDown:
     case Action::numberUp:
-        return cannot("Tap one pattern in the song first.");
+        return cannot(needsOnePattern);
     case Action::pasteClones:
     case Action::pasteRepeats:
         if (copied.isEmpty())
@@ -184,6 +229,15 @@ Arranger::Plan Arranger::planToRemove(const PlaceRange& range) const
     const int shifted = shown - std::clamp(shown - range.first, 0, count);
     const int lastPlace = static_cast<int>(editor.song().order.size()) - count - 1;
     return {.command = removeFromOrder(range.first, count), .shownPlace = std::min(shifted, lastPlace)};
+}
+
+// A column goes away with its last pattern.
+Arranger::Plan Arranger::planToEmpty(OrderSlot slot) const
+{
+    const auto& column = editor.song().order[static_cast<std::size_t>(slot.place)];
+    const bool isAlone = column == Column::with(*patternIn(slot), slot.row);
+    return {.command = removeFromColumn(slot),
+            .shownPlace = isAlone ? planToRemove({slot.place, slot.place}).shownPlace : workspace.shownPlace()};
 }
 
 bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton, bool isNew)
