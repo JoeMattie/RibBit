@@ -393,6 +393,8 @@ TEST_CASE("at the start: trouble after the last folder is gone brings no deleted
 TEST_CASE("at the start: the note of the last folder cannot be read for a moment, and there are no spare copies")
 {
     Rig ready;
+    SUBCASE("the drive has a number") {}
+    SUBCASE("only the mark says that a folder is there") { ready.disk.driveNumbers.clear(); }
     ready.save(first, bus, "bus");
     ready.save(first, tram, "tram");
     REQUIRE(ready.start(second).cameByThemselves.size() == 2);
