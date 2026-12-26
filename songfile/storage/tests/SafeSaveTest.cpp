@@ -594,6 +594,62 @@ TEST_CASE("an earlier save that ends with the next one is told by the next look"
     CHECK(later.settle()->empty());
 }
 
+TEST_CASE("only the note of a save could not be removed, and then the song is saved again in a folder without its mark")
+{
+    Rig rig(true);
+    REQUIRE(!giveMark(rig.disk, songs).empty());
+    FileToSave again = rig.file();
+    again.newestCopy = {};
+    rig.disk.failEvery("remove", "save-", DiskResult::inUse);
+    const SaveEnd first = SafeSave(rig.disk, notes).save(again);
+    REQUIRE(first.saved);
+    REQUIRE(!first.finished);
+    REQUIRE(rig.backup().empty());
+    rig.disk.repair();
+    rig.disk.takeAway(noteIn(songs));
+
+    again.mayReplace.agreed = checksumOf(newSong);
+    again.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(strange))); };
+    SafeSave later(rig.disk, notes);
+    CHECK(later.save(again).finished);
+    const auto ends = later.settle();
+    REQUIRE(ends);
+    REQUIRE(ends->size() == 1);
+    CHECK(ends->front().number == first.number);
+    CHECK(ends->front().saved);
+    CHECK(ends->front().finished);
+    CHECK(rig.disk.at(target) == strange);
+    CHECK(rig.disk.filesIn(notes).empty());
+}
+
+TEST_CASE("the note of a save has the mark of a home folder that is up to five folders above that of the song")
+{
+    fs::path folder = fs::path("/") / "home";
+    for (int up = 0; up <= 6; ++up) {
+        CAPTURE(up);
+        FakeDisk disk;
+        disk.folders = {fs::path("/"), fs::path("/") / "home", fs::path("/") / "private"};
+        for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
+            disk.folders.insert(path);
+        const std::string mark = giveMark(disk, fs::path("/") / "home");
+        REQUIRE(!mark.empty());
+        disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+            if (kind == "rename")
+                throw Stopped{};
+        };
+        Rig rig(false);
+        FileToSave file = rig.file();
+        file.target = folder / "Song.rib";
+        CHECK_THROWS_AS(static_cast<void>(SafeSave(disk, notes).save(file)), Stopped);
+        disk.beforeCall = {};
+        disk.killApp();
+        REQUIRE(disk.filesIn(notes).size() == 1);
+        const std::string text = *disk.at(disk.filesIn(notes).front());
+        CHECK((text.find(mark) != std::string::npos) == (up <= 5));
+        folder /= std::to_string(up);
+    }
+}
+
 TEST_CASE("a save looks only a few folders up for its home folder, and never at the computer in the network itself")
 {
     for (const char* folder : {"/songs/1/2/3", "/songs/1/2/3/4/5/6/7/8/9", "//server/share/Songs", "D:/", "/"}) {

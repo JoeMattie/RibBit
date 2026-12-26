@@ -270,8 +270,8 @@ void SafeSave::noteHome(SaveNote& note)
     }
 }
 
-/// An earlier save of this file can be complete, and only its note does not say so yet. After the next save, nobody
-/// could tell that from the file any more.
+/// An earlier save of this file can be complete, and only its note does not say so yet, or could not be removed. After
+/// the next save, nobody could tell from the file any more that it was this one.
 void SafeSave::finishEarlier(const fs::path& target, const Content& there)
 {
     for (const std::uint64_t number : notesIn(disk, notes).value_or(std::vector<std::uint64_t>{})) {
@@ -279,11 +279,11 @@ void SafeSave::finishEarlier(const fs::path& target, const Content& there)
         if (givenUp.contains(number) || disk.read(pathOfNote(number), longestNote, text) != DiskResult::done)
             continue;
         auto note = noteFromText(text);
-        if (!note || note->saved || note->file() != target || !there.is(note->checksum))
+        if (!note || note->file() != target || !there.is(note->checksum))
             continue;
         newestNumber = std::max(newestNumber, number); // The next save must not get the same one.
         OpenNote open{.number = number, .note = std::move(*note)};
-        if (SaveEnd end = finishSaved(open); end.finished)
+        if (SaveEnd end = finishSaved(open); end.finished && end.leftThere.empty()) // Or else its note still tells it.
             finishedMeanwhile.push_back(std::move(end));
     }
 }
