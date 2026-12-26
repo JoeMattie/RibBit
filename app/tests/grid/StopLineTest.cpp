@@ -148,7 +148,7 @@ TEST_CASE("the line and the stop have the colours of the note, without its name"
         }
 
         const auto stop = places.slot({track, 6}).reduced(1.0f);
-        constexpr float lip = 2.675f, faceHeight = 14.625f;
+        constexpr float lip = 2.675f, faceHeight = 13.25f;
         const auto face = stop.reduced(2.0f, 0).withTop(stop.getBottom() - lip - faceHeight).withHeight(faceHeight);
         CHECK(difference(shown(face.getCentre()), look::colour::textOnNote) <= 2);
         CHECK(difference(shown({stop.getX() + 1.0f, face.getCentreY()}), borderOf(note)) <= 2);
@@ -186,7 +186,7 @@ TEST_CASE("the line has no gap at the note or at the stop, at every size, also w
 
 TEST_CASE("a stop some steps after its note and one right beside it are low but not flat, and a line leads to both")
 {
-    constexpr float scale = 4.0f, gap = 2.0f, lip = 2.675f, faceAndTop = 14.625f + 1.5f;
+    constexpr float scale = 4.0f, gap = 2.0f, lip = 2.675f, faceAndTop = 13.25f + 1.5f;
     constexpr int noteStep = 2;
     for (const auto& [stopStep, name] : {std::pair{6, "stop-some-steps-later"}, {3, "stop-beside-its-note"}}) {
         CAPTURE(name);

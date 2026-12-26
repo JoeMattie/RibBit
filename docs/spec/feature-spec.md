@@ -478,8 +478,8 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | Where | What stands there |
 |---|---|
 | **Top left** | The logo, the name of the song under it, then **Song** and **Save** |
-| **Top** | [The song](#how-the-song-looks): 4 rows of patterns, with its buttons at the right end |
-| **Middle** | The 16 tracks of the column on screen, by 32 steps. The slots are wider than high, 37 by 22 at the usual size |
+| **Top** | [Pattern Grid](#how-the-song-looks) with four rows of patterns and buttons at the right end |
+| **Middle** | Note Grid with 16 tracks by 32 steps for the column on screen. Both grids use slots of 39 by 23 at the usual size |
 | **Under the grid** | [The two rows of controls](#the-two-rows-of-controls) |
 | **Bottom left** | [The button grid](#the-button-grid) |
 | **Bottom right** | The instrument row, and under it the piano or [two rows of keys](#two-rows-of-keys) |
@@ -699,12 +699,12 @@ The values are together at the top of `app/look/NoteColours.cpp`, and `app/tests
 
 The numbers below are ours. We measured them in the pictures that he chose, or set them so that the app looks like these.
 
-The sizes are for a tile of 37 × 22.375, which is a slot without its margin of 1 on a page of 1280 × 800. Everything grows and shrinks with the window.
+The sizes are for a tile of 37 × 21, which is a slot without its margin of 1 on a page of 1280 × 800. Everything grows and shrinks with the window.
 
 | Part | Size | Colour |
 |---|---|---|
 | Body | As wide as the tile, corner radius 4.5. It ends 1.5 above the face | The instrument's: 25% towards white at the very top, plain from 10% of its height down to the end of the face |
-| Face | 33 wide and 14.625 high, 2 from the left and the right, corner radius 3.25 | The [fill](#the-fill-of-a-note) |
+| Face | 33 wide and 13.25 high, 2 from the left and the right, corner radius 3.25 | The [fill](#the-fill-of-a-note) |
 | Lip | What the body shows below the face. **It shows the velocity:** 6.25 at 127, 0.75 at 1, and evenly in between. At 127 the key fills the tile | From plain at the face to 12% towards black at 45% of the lip, and 52% towards black at the bottom |
 | Two shines | 1.2 thick, around the two lower corners of the face, and touching it | White. Full up to 1.4 from the corner and gone 4 from it. They fade out with the lip: full from a lip of 4, gone at 1 |
 
@@ -712,8 +712,8 @@ The sizes are for a tile of 37 × 22.375, which is a slot without its margin of 
 
 | On the face | Place |
 |---|---|
-| Name | Size 11.5, in the middle, on a line 11.4 below the top of the face |
-| Glide line | Right of the name, 1.6 thick, from 8.3 to 1.3 before the end of the face, and from 10 up to 4.5 below its top. The name moves 4.5 to the left for it, so that names with a sharp stay clear of it |
+| Name | Size 11.5, in the middle, on a line 10.7 below the top of the face |
+| Glide line | Right of the name, 1.6 thick, from 8.3 to 1.3 before the end of the face, and from 9.3 up to 3.8 below its top. The name moves 4.5 to the left for it, so that names with a sharp stay clear of it |
 | Square of a stop | 8 × 8, in the middle |
 
 **A stop** has no velocity. Its lip is always 2.675, so it is low but not flat. A grey stop has the same shape, with the grey of its border as the instrument's colour.
@@ -1368,7 +1368,7 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
 | Another right click right after that | At the same place, it does nothing within the time of a double click. So a double click takes the pattern out and does not put a copy there. Anywhere else it counts at once, with one exception: when a column has disappeared, one on the later columns does nothing for half a second at most, because they have just moved up. After Undo it always counts at once. |
 | When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
-| When a drag begins | After 4 pixels. Letting go where it began changes nothing. So does letting go less than 9 units from there, where a slot is 35 wide and 17 high. What is dragged up or down and less than 9 units sideways stays in its column. Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
+| When a drag begins | After 4 pixels. Letting go where it began changes nothing. So does letting go less than 9 units from there, where a slot is 39 wide and 23 high. What is dragged up or down and less than 9 units sideways stays in its column. Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
 | What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. The slot that a copy will go into lights up green. Between two columns there is a green line instead, with the plus in its row, and the columns make room only after the drop. Where a copy cannot go, nothing lights up. |
 | Hearing it | A copy makes no sound of its own. The music goes on where it is. |
 | Dragging while LOOP repeats the column on screen | What is dropped in another column, also a new one, is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
@@ -1381,13 +1381,18 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | Topic | What ours does |
 |---|---|
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
+| Size of a slot | The same size as a Note Grid slot, in every window (**Decided**). |
 | A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It shows [the colours of its notes](#the-colours-of-a-pattern), and its number is white. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
 | Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
 | The same pattern elsewhere | Looks like any other. Only what is selected has a green frame, also while the song plays (**Decided**, 2026-12-25). |
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
-| A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
+| A song that is longer than the strip | 18 whole columns show, with half a column's worth of space that shows there is more to scroll to (**Decided**). At the start, the first column is whole at the left edge. At the end, the free place behind the last column is whole at the right edge. In between, a quarter of a column shows on either side (**our choice**). |
+| Scrolling | Sideways, with the two arrow buttons, the wheel or a finger. The wheel and a finger can leave the song anywhere. Once it has been still for 0.15 seconds, it glides on in the same direction until its columns stand as in the row above. A drag to the edge scrolls, too. After the drop, the song glides the shortest way, so that every column that was whole stays whole. |
+| What always shows as a whole | The column that was chosen, also by a click on its cut half, and the one that NEW, CLONE, REPEAT, a Paste, Undo or Redo leads to. While the song plays, the column that is heard, together with the next one. Once one scrolls it out of view, the song stays where it is until another column is chosen. |
+| A column that is cut off | It takes clicks and drags like any other. |
+| The second press of a left double click | It does nothing when the Pattern Grid has scrolled since the first press, because another slot may lie under the pointer. |
 | After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
 | The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
 | GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP names its columns, for example "GROUP 2-4", and so does DELETE while it takes out the group. |

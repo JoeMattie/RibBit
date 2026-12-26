@@ -48,7 +48,7 @@ TEST_CASE("areas have the sizes their builders were promised")
 {
     const auto a = layout::areaBounds();
     CHECK(a.grid.getWidth() == 1264);
-    CHECK(a.grid.getHeight() == 412);
+    CHECK(a.grid.getHeight() == 389);
     CHECK(a.controls.getWidth() == 1264);
     CHECK(a.controls.getHeight() == 104);
     CHECK(a.keyboard.getWidth() == 912);
@@ -57,17 +57,26 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.synth.getHeight() == 48);
     CHECK(a.buttons.getWidth() == 344);
     CHECK(a.buttons.getHeight() == 177);
-    CHECK(a.songs.getWidth() == 1049);
-    CHECK(a.songs.getHeight() == 83);
-    CHECK(a.files.getWidth() == 210);
-    CHECK(a.files.getHeight() == 83);
+    CHECK(a.songs.getWidth() == 1057);
+    CHECK(a.songs.getHeight() == 106);
+    CHECK(a.files.getWidth() == 202);
+    CHECK(a.files.getHeight() == 106);
+}
+
+// The song grew into the room of the notes, and took nothing from what lies below them.
+TEST_CASE("the notes and the song together end where the controls begin")
+{
+    const auto a = layout::areaBounds();
+    CHECK(a.controls.getY() == 510);
+    CHECK(a.grid.getBottom() == 505);
+    CHECK(a.grid.getY() - a.songs.getBottom() == 5);
 }
 
 TEST_CASE("a window covers everything below the top row")
 {
     const auto a = layout::areaBounds();
     CHECK(a.window.getWidth() == 1264);
-    CHECK(a.window.getHeight() == 703);
+    CHECK(a.window.getHeight() == 680);
     CHECK_FALSE(a.window.intersects(a.files));
     CHECK_FALSE(a.window.intersects(a.songs));
     for (const auto& area :
