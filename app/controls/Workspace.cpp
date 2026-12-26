@@ -878,12 +878,14 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
         // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
         if (order[static_cast<std::size_t>(*change->place)] != shownColumn())
             showPlace(*change->place);
-    } else if (watched) {
-        // When the place that was watched is gone, its patterns can still play at another one.
-        if (const auto place = placeOf(order, columnBefore, before); place && columnBefore != shownColumn())
+    } else if (!watched || !findPlace(order, columnBefore.identity)) {
+        // The place that is watched stays on screen while it is in the song, also when others have the same patterns.
+        // When it is gone, its patterns can still play at another one.
+        auto place = watched ? placeOf(order, columnBefore, before) : std::nullopt;
+        if (!place)
+            place = placeThatCameBack(songBefore->order, order, shownPlace());
+        if (place)
             showPlace(*place);
-    } else if (const auto place = placeThatCameBack(songBefore->order, order, shownPlace())) {
-        showPlace(*place);
     }
     showVelocityOfNoteAtCursor();
 }

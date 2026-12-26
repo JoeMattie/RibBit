@@ -21,6 +21,7 @@ struct AppFolders {
     // by their whole path only, and nothing is written into the person's folders but their own files.
     juce::File home = {};
     juce::File homeInDocuments = {}; // Where all copies of the app were before they had folders of their own.
+    bool homeTakesFiles = true;      // Else its songs are shown, but new files go into the one in Documents.
     juce::File usedHomes = {};       // The file for UsedFolders.
 
     static AppFolders ofThisUser();

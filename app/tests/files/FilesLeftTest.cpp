@@ -255,6 +255,33 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("the person hears once of an own sound that cannot be opened, also when it was away in between")
+{
+    SoundsWithOthers rig;
+    const auto put = [&](const juce::String& name) {
+        REQUIRE(rig.folders.sounds.getChildFile(name).replaceWithText("not a sound"));
+    };
+    const auto toldAtStart = [&] {
+        rig.asked.clear();
+        rig.start();
+        juce::StringArray names;
+        for (const auto& [question, then] : rig.asked)
+            for (const auto& line : question.lines)
+                names.add(line.upToFirstOccurrenceOf(":", false, false));
+        return names;
+    };
+    put("Horn.bit");
+    CHECK(toldAtStart() == juce::StringArray{"Horn.bit"});
+    CHECK(toldAtStart().isEmpty());
+    REQUIRE(rig.folders.sounds.getChildFile("Horn.bit").deleteFile()); // Such as one on a stick.
+    CHECK(toldAtStart().isEmpty());
+    put("Horn.bit");
+    CHECK(toldAtStart().isEmpty());
+    put("Tuba.bit");
+    CHECK(toldAtStart() == juce::StringArray{"Tuba.bit"});
+    CHECK(toldAtStart().isEmpty());
+}
+
 TEST_CASE("giving up on an own sound says which files stay")
 {
     SoundsWithOthers rig;

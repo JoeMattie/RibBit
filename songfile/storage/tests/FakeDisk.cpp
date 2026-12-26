@@ -245,6 +245,8 @@ std::optional<DiskResult> FakeDisk::failureOf(const std::string& kind, const fs:
     };
     if (std::ranges::any_of(links, isBehindIt))
         return DiskResult::unreachable;
+    if (textOf(path.filename()).size() > 255)
+        return DiskResult::failed; // No drive takes a longer name.
     for (const Failing& each : failing)
         if ((each.kind.empty() || each.kind == kind) &&
             textOf(path.filename()).find(each.partOfName) != std::string::npos)
@@ -331,7 +333,7 @@ DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
 
 std::optional<std::uint64_t> FakeDisk::sizeOf(const fs::path& asked)
 {
-    const auto file = files.find(there(asked));
+    const auto file = leadsToMissingDrive(asked) ? files.end() : files.find(there(asked));
     return file == files.end() ? std::nullopt : std::optional<std::uint64_t>(file->second.contents.size());
 }
 
@@ -351,6 +353,10 @@ DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& foun
             else
                 found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
         }
+        for (const fs::path& other : folders) // Nobody can say that these are no files.
+            if (const std::string name = textOf(other.filename());
+                other.parent_path() == folder && other != folder && isUnreadable(name, Unreadable::kind))
+                found.push_back({name, std::nullopt});
         return DiskResult::done;
     });
     std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
@@ -484,6 +490,9 @@ DiskResult FakeDisk::makeFolder(const fs::path& asked)
         for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
             if (files.contains(path))
                 return DiskResult::unreachable;
+            else if (const auto link = links.find(path); link != links.end() && !folders.contains(path) &&
+                                                         !folders.contains(link->second))
+                return DiskResult::taken; // The link leads to nothing.
         for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
             folders.insert(path);
         folders.insert(folder.root_path());

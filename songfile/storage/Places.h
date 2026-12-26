@@ -37,9 +37,12 @@ public:
     std::optional<std::filesystem::path> find(const std::filesystem::path& path, const PlaceInHome& place);
 
 private:
+    std::optional<std::string> nameOf(const std::filesystem::path& file);
+    std::string markOfHome();
+
     Disk& disk;
     const std::filesystem::path home;
-    std::mutex mutex;
+    std::mutex mutex; ///< Nobody holds it while a drive is asked, so that a slow one holds up only who has to ask it.
     // Recovery copies are written all the time and must not wait for a slow drive each time. So it is asked only once,
     // and when that fails, only now and then. Until it works, the whole path has to do.
     std::string mark;

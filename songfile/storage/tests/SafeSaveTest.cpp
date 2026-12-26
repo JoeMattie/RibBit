@@ -1,3 +1,4 @@
+#include "songfile/storage/FolderNote.h"
 #include "songfile/storage/SafeSave.h"
 #include "songfile/storage/tests/FakeDisk.h"
 
@@ -187,6 +188,17 @@ struct Rig {
     fs::path savedTo = target; ///< Of the last save.
     std::vector<fs::path> reported;
 };
+
+using Names = std::vector<std::string>;
+
+/// The names and contents of the files next to the song.
+Names contentsIn(const FakeDisk& disk)
+{
+    Names names;
+    for (const fs::path& path : disk.filesIn(songs))
+        names.push_back(textOf(path) + ": " + *disk.at(path));
+    return names;
+}
 
 /// How many calls one save makes.
 int callsOfSave(bool replaces)
@@ -434,6 +446,88 @@ TEST_CASE("stopped anywhere: the app is killed at any point of a save and of the
                         break;
                 }
     }
+}
+
+TEST_CASE("another stick has the letter at the next start: the save waits for its own one")
+{
+    using Stick = std::map<fs::path, test::FakeFile>;
+    for (const bool hasSameName : {false, true}) {
+        bool wasStopped = true;
+        int waited = 0;
+        for (int call = 1; wasStopped; ++call)
+            for (const Moment moment : moments) {
+                CAPTURE(hasSameName);
+                CAPTURE(call);
+                Rig rig(true);
+                REQUIRE(!giveMark(rig.disk, songs).empty());
+                rig.disk.restart();
+                rig.disk.stopAt(call, moment);
+                wasStopped = !rig.save();
+                rig.disk.restart();
+                const auto exchange = [&](const Stick& next) {
+                    Stick last;
+                    for (const fs::path& path : rig.disk.filesIn(songs)) {
+                        last[path] = rig.disk.files.at(path);
+                        rig.disk.takeAway(path);
+                    }
+                    rig.disk.files.insert(next.begin(), next.end());
+                    return last;
+                };
+                const Stick first = exchange({});
+                REQUIRE(!giveMark(rig.disk, songs).empty());
+                if (hasSameName)
+                    rig.disk.put(target, strange);
+                const Names second = contentsIn(rig.disk);
+                rig.startAgain();
+                CHECK(contentsIn(rig.disk) == second);
+                waited += !rig.disk.filesIn(notes).empty();
+
+                exchange(first);
+                rig.startAgain();
+                rig.checkSettled();
+            }
+        CHECK(waited > 20);
+    }
+}
+
+TEST_CASE("a save on another stick does not hold up one on the stick that is there")
+{
+    Rig rig(true);
+    rig.leaveTwoOpenNotes(); // Both are for the same file.
+    const fs::path newest = notes / "save-2.note";
+    SaveNote note = noteFromText(*rig.disk.at(newest)).value();
+    REQUIRE(!giveMark(rig.disk, songs).empty());
+    note.home = songs;
+    note.mark = "of the other stick";
+    rig.disk.put(newest, firstLine(note));
+    for (const fs::path& file : {note.temporaryFile(), note.backupFile()})
+        rig.disk.takeAway(file);
+    rig.disk.restart();
+    const auto ends = rig.start();
+    REQUIRE(ends);
+    REQUIRE(ends->size() == 2);
+    CHECK(!ends->at(0).finished);
+    CHECK(ends->at(0).leftThere == std::vector<fs::path>{note.temporaryFile(), note.backupFile()});
+    CHECK(ends->at(1).finished);
+    CHECK(rig.disk.at(target) == oldSong);
+}
+
+TEST_CASE("the mark of a home folder is gone, but a save that was stopped there is put right")
+{
+    Rig rig(true);
+    REQUIRE(!giveMark(rig.disk, songs).empty());
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target && !rig.disk.has(target))
+            throw Stopped{};
+    };
+    REQUIRE(!rig.save());
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+    REQUIRE(!rig.disk.has(target));
+    rig.disk.takeAway(noteIn(songs));
+    rig.startAgain();
+    rig.checkSettled();
+    CHECK(rig.disk.at(target) == oldSong);
 }
 
 TEST_CASE("a step fails: every call goes on failing until the third start")

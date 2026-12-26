@@ -359,6 +359,11 @@ TEST_CASE("Undo leaves the screen where it is when it brings nothing back there 
         rig.drag(OrderSlot{2, 0}, OrderSlot{1, 0});
         REQUIRE(rig.order() == "00 03/02 01 04");
     }
+    SUBCASE("the pattern on screen is moved back to a column that comes back with it")
+    {
+        rig.drag(OrderSlot{2, 0}, OrderSlot{1, 2});
+        REQUIRE(rig.order() == "00 01/02/03 04");
+    }
     REQUIRE(rig.shown() == 1);
     rig.undo();
     CHECK(rig.order() == "00 01/02 03 04");
@@ -1138,6 +1143,22 @@ TEST_CASE("Undo does not bring back a group that nobody has selected any more")
         rig.press("Delete");
         rig.undo();
         CHECK(rig.order() == "00 01 02 03 04");
+        CHECK(group.getButtonText() == "GROUP");
+    }
+    SUBCASE("because Undo took all of it out")
+    {
+        rig.tap(4);
+        rig.press("Repeat");
+        rig.press("Repeat");
+        REQUIRE(rig.order() == "00 01 02 03 04 04 04");
+        rig.selectGroup(5, 6);
+        REQUIRE(group.getButtonText() == "GROUP 6-7");
+        rig.undo();
+        rig.undo();
+        REQUIRE(group.getButtonText() == "GROUP");
+        rig.redo();
+        rig.redo();
+        CHECK(rig.order() == "00 01 02 03 04 04 04");
         CHECK(group.getButtonText() == "GROUP");
     }
     SUBCASE("because of a tap beside it")

@@ -2,6 +2,7 @@
 
 #include "songfile/format/CleanText.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderNote.h"
 #include "songfile/storage/NumberedName.h"
 
 #include <algorithm>
@@ -189,6 +190,7 @@ SaveEnd SafeSave::save(const FileToSave& file)
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
         open.note.replaced = there.checksum;
+    noteHome(open.note);
     if (const DiskResult started = start(open); started != DiskResult::done)
         return refused({SaveTrouble::other, cannotStart(started)});
 
@@ -239,6 +241,17 @@ std::uint64_t SafeSave::newestNote()
     if (!sawAll)
         newestNumber += farAboveAnyNote;
     return newestNumber;
+}
+
+void SafeSave::noteHome(SaveNote& note)
+{
+    note.home = note.folder;
+    while (disk.look(noteIn(note.home)) != Found::file) {
+        if (!note.home.has_relative_path())
+            return;
+        note.home = note.home.parent_path();
+    }
+    note.mark = markOf(disk, note.home);
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.
@@ -364,6 +377,11 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
             continue;
         }
         OpenNote open{.number = number, .note = std::move(*note)};
+        if (isOnOtherStick(open.note)) {
+            ends.push_back(notFinished(open, DiskResult::unreachable));
+            ends.back().leftThere = {open.note.temporaryFile(), open.note.backupFile()};
+            continue;
+        }
         const bool mustWait = allMustWait || unfinished.contains(open.note.file());
         SaveEnd end = mustWait ? notFinished(open, DiskResult::failed) : settle(open);
         if (!end.finished)
@@ -371,6 +389,15 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
         ends.push_back(std::move(end));
     }
     return ends;
+}
+
+/// Another stick has the letter now, with a home folder in the same place. If anything from this save is there, it is
+/// the right one all the same, and only its mark is gone.
+bool SafeSave::isOnOtherStick(const SaveNote& note)
+{
+    return !note.mark.empty() && markOf(disk, note.home) != note.mark &&
+           disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
+           !contentOf(note.file()).is(note.checksum);
 }
 
 SaveEnd SafeSave::settle(OpenNote& open)

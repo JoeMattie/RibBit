@@ -2,6 +2,7 @@
 #include "SoundsRig.h"
 #include "files/LastFolders.h"
 #include "files/Paths.h"
+#include "files/SavedPlaces.h"
 #include "songfile/storage/UsedFolders.h"
 
 namespace iconsequence::test {
@@ -155,6 +156,56 @@ TEST_CASE("remembered places: Save as for a song from an old copy of the app goe
     rig.windows->cancel();
 }
 
+TEST_CASE("remembered places: when the folder beside the app takes no files, new ones go to Documents")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    auto folders = homes.in(homes.newer);
+    folders.homeTakesFiles = false;
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    const auto placeFor = [&](const auto& action) {
+        action();
+        rig.settle();
+        rig.windows->cancel();
+        return rig.windows->startedAt;
+    };
+    const auto opening = [&] { return placeFor([&] { rig.desk.chooseAndOpen(); }); };
+    const auto saving = [&] { return placeFor([&] { rig.desk.saveAs(); }); };
+    CHECK(opening() == homes.newer.getChildFile("Songs"));
+    CHECK(saving().getParentDirectory() == homes.documents.getChildFile("Songs"));
+    CHECK(placeFor([&] { rig.desk.exportProjectFile(); }).getParentDirectory() ==
+          homes.documents.getChildFile("Exports"));
+
+    rig.desk.open(rig.addSong("Bus"));
+    rig.settle();
+    CHECK(opening() == homes.newer.getChildFile("Songs"));
+    CHECK(saving() == homes.documents.getChildFile("Songs/Bus.rib"));
+
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(homes.documents.getChildFile("Songs/Bus.rib"));
+    rig.settle();
+    CHECK(opening() == homes.documents.getChildFile("Songs"));
+    CHECK(saving().getParentDirectory() == homes.documents.getChildFile("Songs"));
+    const auto used = homes.used(); // The next copy of the app looks there.
+    REQUIRE(used.size() == 1);
+    CHECK(fileOf(used[0].home.folder) == homes.documents);
+    CHECK(used[0].home.isOnlyOurs);
+}
+
+#if !JUCE_WINDOWS // Only an administrator can make links there.
+TEST_CASE("remembered places: the folder in Documents stays the same one when a link leads to the app")
+{
+    Homes homes;
+    homes.make(homes.documents.getChildFile("Band"));
+    const auto link = homes.disk.folder.getChildFile("link");
+    REQUIRE(homes.documents.createSymbolicLink(link, false));
+    CHECK(SavedPlaces{realDisk(), homes.in(link)}.saved(pathTo(link.getChildFile("Band/Bus.rib"))));
+    REQUIRE(homes.used().size() == 1);
+    CHECK(homes.used()[0].home.isOnlyOurs); // Or else the next copy of the app would not look into every folder there.
+}
+#endif
+
 TEST_CASE("remembered places: the app notes where a song was saved, but not where one was opened or exported")
 {
     Homes homes;
@@ -223,7 +274,79 @@ TEST_CASE("remembered places: the app tries again when it could not note where a
     CHECK(homes.used().size() == 1);
 }
 
-TEST_CASE("remembered places: the app tries again before it closes when it could not note where a sound was saved")
+TEST_CASE("remembered places: the app tries again before it closes when it could not note where a song was saved")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    auto isClosed = false;
+    const auto close = [&] {
+        rig.desk.close([&] { isClosed = true; });
+        rig.settle();
+    };
+    rig.saveOpenSongAs("Bus");
+    REQUIRE(homes.used().empty());
+
+    SUBCASE("and that works")
+    {
+        REQUIRE(inPlaceOfTheList.deleteFile());
+        close();
+        CHECK(homes.used().size() == 1);
+    }
+    SUBCASE("also when it saves the song only then")
+    {
+        rig.edit();
+        close();
+        REQUIRE(inPlaceOfTheList.deleteFile());
+        rig.answer("Save");
+        CHECK(homes.used().size() == 1);
+    }
+    SUBCASE("and closes also when that fails")
+    {
+        close();
+        CHECK(homes.used().empty());
+    }
+    CHECK(isClosed);
+}
+
+TEST_CASE("remembered places: after each failure, the app waits longer before it tries again to note a place")
+{
+    Homes homes;
+    const auto song = homes.make(homes.newer.getChildFile("Songs")).getChildFile("Bus.rib");
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DiskWithOthers disk;
+    auto tries = 0;
+    disk.beforeRead = [&](const std::filesystem::path& file) -> std::optional<DiskResult> {
+        tries += file == pathTo(inPlaceOfTheList) ? 1 : 0;
+        return std::nullopt;
+    };
+    SavedPlaces places{disk, homes.in(homes.newer)};
+    std::vector<int> triedAfter;
+    const auto wait = [&](int calls) {
+        for (auto call = 1; call <= calls; ++call) {
+            tries = 0;
+            CHECK_FALSE(places.tryWhenDue());
+            if (tries > 0)
+                triedAfter.push_back(call);
+        }
+    };
+    CHECK_FALSE(places.saved(pathTo(song)));
+    CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
+    CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
+    CHECK(tries == 1 + 1 + 2); // One for each folder.
+    wait(200);
+    CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
+
+    REQUIRE(inPlaceOfTheList.deleteFile());
+    CHECK(places.tryNow());
+    tries = 0;
+    CHECK(places.tryWhenDue());
+    CHECK(tries == 0);
+    CHECK(homes.used().size() == 1);
+}
+
+TEST_CASE("remembered places: the app tries again when it could not note where a sound was saved")
 {
     SoundsRig rig;
     rig.folders.home = rig.disk.folder;
@@ -235,10 +358,21 @@ TEST_CASE("remembered places: the app tries again before it closes when it could
     const auto used = [&] { return UsedFolders{realDisk(), pathTo(rig.folders.usedHomes)}.newestFirst().size(); };
     CHECK(used() == 0);
     REQUIRE(rig.folders.usedHomes.deleteFile());
-    auto mayClose = false;
-    rig.own->finish([&](bool may) { mayClose = may; });
-    rig.settle();
-    CHECK(mayClose);
+    SUBCASE("while it runs")
+    {
+        for (auto call = 0; call < 2; ++call) { // After the first failure, it leaves out one.
+            CHECK(used() == 0);
+            rig.own->tryAgainNow();
+            rig.settle();
+        }
+    }
+    SUBCASE("before it closes")
+    {
+        auto mayClose = false;
+        rig.own->finish([&](bool may) { mayClose = may; });
+        rig.settle();
+        CHECK(mayClose);
+    }
     CHECK(used() == 1);
 }
 

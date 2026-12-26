@@ -26,7 +26,8 @@ struct SongsElsewhere {
     enum class Next {
         nothing,
         ask,     ///< "2 songs in … are not here. Bring them over?" If nobody answers now, call remember().
-        bring,   ///< Without asking: this is a new copy of the app, or an earlier start has not finished.
+        bring,   ///< Without asking: a new copy without anything in Songs, and nobody ever said No, or an earlier
+                 ///< start has not finished.
         remember ///< Call remember(). No song can come now, but the app has something to note.
     };
     Next next = Next::nothing;
@@ -35,8 +36,12 @@ struct SongsElsewhere {
     /// Nobody can say whether these are here. Say so, whatever comes next. One with the reason missing could never be
     /// read and is gone now. The app hears of it only until it has done what comes next.
     std::vector<NotBrought> notReadable;
-    /// Nothing is left to do for this folder, and what it knew is noted here. Only then look into an older one, also at
-    /// a later start. Otherwise a song that somebody deleted in this folder could come from the older one.
+    /// Folders about which somebody has said No while they were away, or while their notes could not be read. A song
+    /// that was deleted in one of them can be among files if that one was used after this one. Say so in the question.
+    std::vector<std::filesystem::path> givenUpUnread;
+    /// Nothing is left to do for this folder. What it knew is noted here, or somebody has said No about it before
+    /// anybody could read that. Only then look into an older one, also at a later start. Otherwise a song that somebody
+    /// deleted in this folder could come from the older one without a word.
     bool isSettled = false;
 };
 

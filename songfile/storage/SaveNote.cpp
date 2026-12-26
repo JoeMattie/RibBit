@@ -33,6 +33,10 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.replaced = Checksum::fromText(value);
     else if (name == "newestCopy")
         note.newestCopy = numberFrom(value);
+    else if (name == "home")
+        note.home = pathOf(value);
+    else if (name == "mark")
+        note.mark = value;
     else if (name == "checked")
         note.checksum = Checksum::fromText(value);
     else if (name == "result")
@@ -51,6 +55,8 @@ std::string firstLine(const SaveNote& note)
         .add("replaces", note.replaced ? note.replaced->toText() : std::string(noFile));
     if (note.newestCopy)
         line.add("newestCopy", std::to_string(*note.newestCopy));
+    if (!note.mark.empty())
+        line.add("home", textOf(note.home)).add("mark", note.mark);
     return line.finish();
 }
 

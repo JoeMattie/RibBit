@@ -26,6 +26,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> insteadOfMakeFile;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfList;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
+    std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
     std::function<bool(const Path&)> cannotCompare;
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
@@ -59,7 +60,8 @@ public:
     }
     DiskResult listLinksToMissingDrives(const Path& folder, std::vector<std::string>& names) override
     {
-        return real.listLinksToMissingDrives(folder, names);
+        const auto answer = insteadOfListLinks ? insteadOfListLinks(folder, names) : std::nullopt;
+        return answer ? *answer : real.listLinksToMissingDrives(folder, names);
     }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override

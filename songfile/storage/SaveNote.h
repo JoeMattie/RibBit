@@ -20,6 +20,8 @@ struct SaveNote {
     std::optional<Checksum> replaced; ///< Of the file that the person agreed to replace, if there was one.
     /// The newest recovery copy when the song was copied for this save. Only for Save and Save as.
     std::optional<std::uint64_t> newestCopy;
+    std::filesystem::path home;       ///< The home folder around the file, if it has a mark.
+    std::string mark;                 ///< Of that one. Later, another stick can have the same letter.
     std::optional<Checksum> checksum; ///< Of the new file, once it has been read back.
     bool saved = false;
 
