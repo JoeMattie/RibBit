@@ -261,6 +261,26 @@ TEST_CASE("place of a song: somebody has gone on with the old file, so it has co
     rig.checkFailures(documents.at(lake));
 }
 
+TEST_CASE("all files here that came from one old file, in whatever state")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.put(older, lake, "another lake");
+    rig.bringOver(documents);
+    rig.bringOver(older); // As Lake 2.
+    rig.put(documents, lake, "a later lake");
+    rig.bringOver(documents);
+    rig.put(documents, lake, "the last lake"); // This has not come.
+    const auto from = [&](const HomeOfSongs& home) {
+        return filesFrom(rig.disk, newer.folder, user, home.at(lake)).value();
+    };
+    CHECK(from(documents) == std::vector{newer.at(lake), newer.at("Songs/Lake 3.rib")});
+    CHECK(from(older) == std::vector{newer.at("Songs/Lake 2.rib")});
+    CHECK(filesFrom(rig.disk, newer.folder, user, newer.at(lake)).value().empty());
+    rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
+    CHECK_FALSE(filesFrom(rig.disk, newer.folder, user, documents.at(lake)).has_value());
+}
+
 TEST_CASE("place of a song: the folder around it has become a link to another folder here, so it is gone")
 {
     Rig rig;

@@ -71,14 +71,20 @@ std::optional<bool> isFileInFolder(Disk& disk, const fs::path& folder, const fs:
     if (nameInHome(disk, folder, file))
         return true;
     bool isCertain = true;
-    for (fs::path around = disk.resolved(file).parent_path(); !isServer(around); around = around.parent_path()) {
-        const auto isIt = disk.isSameFile(around, folder);
-        if (isIt.value_or(false))
-            return true;
-        isCertain = isCertain && (isIt || disk.look(around) == Found::nothing);
-        if (!around.has_relative_path())
-            break;
-    }
+    const auto lookAround = [&](fs::path path) {
+        for (fs::path around = path.parent_path(); !isServer(around); around = around.parent_path()) {
+            const auto isIt = disk.isSameFile(around, folder);
+            if (isIt.value_or(false))
+                return true;
+            isCertain = isCertain && (isIt || disk.look(around) == Found::nothing);
+            if (!around.has_relative_path())
+                break;
+        }
+        return false;
+    };
+    const fs::path real = disk.resolved(file);
+    if (lookAround(file) || (real != file && lookAround(real)))
+        return true;
     return isCertain ? std::optional(false) : std::nullopt;
 }
 

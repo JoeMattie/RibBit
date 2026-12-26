@@ -26,6 +26,11 @@ struct SongPlace {
 SongPlace placeOfSong(Disk& disk, const std::filesystem::path& home, const UserFolders& user,
                       const std::filesystem::path& file);
 
+/// The names of all files here that are noted to have come from this one, in whatever state. Nothing when nobody can
+/// say. Somebody can have deleted them.
+std::optional<std::vector<std::filesystem::path>> filesFrom(Disk& disk, const std::filesystem::path& home,
+                                                            const UserFolders& user, const std::filesystem::path& file);
+
 /// Whether a file is in the home folder of another copy of the app. Nothing when nobody can say.
 std::optional<bool> isInOtherHome(Disk& disk, const std::vector<std::filesystem::path>& ownHomes,
                                   const std::filesystem::path& homeInDocuments, const std::filesystem::path& file);
