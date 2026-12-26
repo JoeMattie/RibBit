@@ -267,6 +267,10 @@ If the app stops between the name and the note, the next start finds the file by
 
 What cannot be read comes at a later start, such as a file that is only in the cloud. If somebody has deleted it in the old folder by then, the app says once that it could not be brought over and is not there any more. A song that finds no place does not keep the others back. If a file here, or a link to something deleted, has the name of a folder, the songs from that folder come into "Band 2". Only Songs and Sounds themselves keep their names. If the drive is full, the app stops. Each time it says how many are missing and where they are.
 
+**When it takes long.** The app first reads all songs of a folder to find out which of them are not here, and only then copies them. This also fetches files that are only in the cloud. So the songs of a folder appear together, once the last one of them was read. The app waits for that one and does not bring the others first, because it needs all of them to give each song the right name. Somebody can work meanwhile. If the look takes longer than about a second and there are no songs here yet, the list says "Looking for your songs…" and that they can work meanwhile. It tells this to a screen reader, too.
+
+If somebody closes the app meanwhile, it ends as soon as the file that it is reading was read. If they start it again before that, only one of the two running copies works on the songs. The other one tries again after half a minute. So no song comes twice.
+
 ### Remembered places
 
 A home folder can be moved, and a USB stick can get another drive letter. So the app remembers places inside its home folder from there, and only others by their whole path.

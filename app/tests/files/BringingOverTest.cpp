@@ -318,6 +318,116 @@ TEST_CASE("bringing over: the empty list says where songs go, and whether anybod
 #endif
 }
 
+TEST_CASE("bringing over: while the app waits for a slow drive, the empty list says that it still looks")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    const auto textOfList = [](DeskRig& rig) { return SongList{rig.desk}.textWithoutSongs(); };
+    DeskRig rig{std::make_unique<juce::PropertySet>(), copies.in(copies.newer)};
+    HeldFile bus{rig.spareDisk, pathTo(copies.older.getChildFile("Songs/Bus.rib"))};
+    const auto waitUntil = [&](const auto& isSo) {
+        const auto end = juce::Time::getMillisecondCounter() + 20'000;
+        while (!isSo()) {
+            REQUIRE(juce::Time::getMillisecondCounter() < end);
+            deliverMessages();
+            rig.keeper->deliver();
+            juce::Thread::sleep(1);
+        }
+    };
+    rig.desk.start();
+    waitUntil([&] { return bus.isHeld(); });
+    CHECK(textOfList(rig).startsWith("No songs here yet.")); // Most starts are faster, and nothing flashes up.
+    waitUntil([&] { return rig.desk.isLookingForOldSongs(); });
+    CHECK(textOfList(rig).startsWith("Looking for your songs"));
+    CHECK(textOfList(rig).endsWith("You can work meanwhile."));
+    CHECK(rig.asked().isEmpty());
+    rig.edit();
+
+    SUBCASE("then the songs come")
+    {
+        bus.letGo();
+        rig.settle();
+        CHECK(rig.asked() == "Brought over 1 song.");
+        CHECK(rig.desk.songs().size() == 1);
+    }
+    SUBCASE("then it cannot be read")
+    {
+        bus.fail();
+        rig.settle();
+        CHECK(rig.asked().isNotEmpty());
+    }
+    waitUntil([&] { return !rig.desk.isLookingForOldSongs(); });
+    CHECK(textOfList(rig).startsWith("No songs here yet."));
+}
+
+TEST_CASE("bringing over: somebody closes the app while a song is fetched, and starts it again at once")
+{
+    struct App {
+        App(const AppFolders& folders, Disk& disk) : spare(folders, disk)
+        {
+            spare.ask = [this](const Question& question, const std::vector<std::function<void()>>& then) {
+                asked.add(question.title);
+                if (!then.empty() && then.front())
+                    then.front()();
+            };
+            spare.say = [](const juce::String&) {};
+            spare.songsHaveCome = [] {};
+            spare.start();
+            spare.lookForSongsElsewhere();
+        }
+        void wait()
+        {
+            while (spare.isWorking()) {
+                deliverMessages();
+                juce::Thread::sleep(1);
+            }
+        }
+        juce::StringArray asked;
+        SpareSongs spare;
+    };
+    TwoCopies copies;
+    const juce::StringArray all{"Bus", "Car", "Tram"};
+    for (const auto& name : all)
+        copies.saveInOlder(name, name);
+    const auto folders = copies.in(copies.newer);
+    DiskWithOthers slowDisk;
+    std::optional<HeldFile> song;
+    SUBCASE("while it looks")
+    {
+        song.emplace(slowDisk, pathTo(copies.older.getChildFile("Songs/Car.rib")));
+    }
+    SUBCASE("while it copies")
+    {
+        song.emplace(slowDisk, pathTo(copies.older.getChildFile("Songs/Car.rib")), 2);
+    }
+    auto first = std::make_unique<App>(folders, slowDisk);
+    while (!song->isHeld()) {
+        REQUIRE(first->spare.isWorking());
+        deliverMessages();
+        juce::Thread::sleep(1);
+    }
+    App second{folders, realDisk()};
+    second.wait();
+    juce::Thread::launch([&] {
+        juce::Thread::sleep(50); // The first one is closing by then.
+        song->letGo();
+    });
+    first.reset();
+    second.spare.tryAgain();
+    second.wait();
+
+    App third{folders, realDisk()};
+    third.wait();
+    CHECK(third.asked.isEmpty());
+    juce::StringArray here;
+    for (const auto& file : folders.songs.findChildFiles(juce::File::findFiles, true)) {
+        here.add(file.getFileNameWithoutExtension());
+        CHECK(file.loadFileAsString() == here.strings.getLast());
+    }
+    here.sort(false);
+    CHECK(here == all);
+}
+
 TEST_CASE("bringing over: the words name the songs and where they are or were")
 {
     const TwoCopies copies;

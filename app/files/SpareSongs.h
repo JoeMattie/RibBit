@@ -42,6 +42,9 @@ public:
     // What did not work before. It does this itself from time to time.
     void tryAgain();
 
+    // Songs can still come over or back without anybody having to answer first.
+    bool isLookingForSongs() const { return isLooking; }
+
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
 
@@ -55,6 +58,8 @@ private:
     void tellOfNoRoom();
     GoOn untilClosing() const;
     void decide(const NextSongs&);
+    void askPerson(Question, std::vector<std::function<void()>>);
+    void waitForOther(); // For the other running copy of the app, which is at it.
 
     void decideAboutLost(const SongsToBringBack&);
     void bringBack(const SongsToBringBack&);
@@ -79,6 +84,7 @@ private:
     std::map<juce::File, std::optional<Checksum>> notForgotten;
     std::map<std::filesystem::path, SongsElsewhere> answersNotNoted; // "Leave them there", by their folder.
     bool mustLookAgain = false;
+    bool isLooking = false;
     bool hasToldOfNoRoom = false;
     std::atomic<bool> isClosing = false;
     BackgroundWork background; // Goes first, after it has finished everything.

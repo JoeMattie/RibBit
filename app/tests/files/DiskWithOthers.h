@@ -37,6 +37,8 @@ public:
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
+    bool isOnlyInCloud(const Path& path) override { return real.isOnlyInCloud(path); }
+    std::string numberOfDrive(const Path& folder) override { return real.numberOfDrive(folder); }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {
@@ -155,6 +157,43 @@ public:
 private:
     struct State {
         std::atomic<bool> isHeld = false;
+        juce::WaitableEvent mayGo{true};
+    };
+    std::shared_ptr<State> state = std::make_shared<State>(); // The other thread can need it for longer than this.
+};
+
+// The drive needs a while to read this file, such as one that is only in the cloud. The test lets it go on.
+class HeldFile {
+public:
+    // atTime 2 is the second time that the app reads it.
+    HeldFile(DiskWithOthers& disk, const std::filesystem::path& file, int atTime = 1)
+    {
+        disk.beforeChecksum =
+            disk.beforeRead = [state = state, file, atTime](const auto& path) -> std::optional<DiskResult> {
+            if (path != file || ++state->times < atTime)
+                return std::nullopt;
+            state->isHeld = true;
+            state->mayGo.wait();
+            return state->fails ? std::optional{DiskResult::unreachable} : std::nullopt;
+        };
+    }
+    ~HeldFile() { letGo(); }
+    HeldFile(const HeldFile&) = delete;
+    HeldFile& operator=(const HeldFile&) = delete;
+
+    bool isHeld() const { return state->isHeld; }
+    void letGo() { state->mayGo.signal(); }
+    void fail()
+    {
+        state->fails = true;
+        letGo();
+    }
+
+private:
+    struct State {
+        std::atomic<int> times = 0;
+        std::atomic<bool> isHeld = false;
+        std::atomic<bool> fails = false;
         juce::WaitableEvent mayGo{true};
     };
     std::shared_ptr<State> state = std::make_shared<State>(); // The other thread can need it for longer than this.

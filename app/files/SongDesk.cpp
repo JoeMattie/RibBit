@@ -51,7 +51,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       showInFolder(std::move(files.showInFolder)),
       tidyUp(std::move(files.tidyUp)),
       savedPlaces(realDisk(), folders),
-      spare(folders),
+      spare(folders, files.disk),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -482,6 +482,10 @@ void SongDesk::timerCallback()
     keeper->tick();
     if (!arePlacesNoted && !noting.isRunning()) // A slow drive must not collect a queue of these.
         noting.run([this] { return savedPlaces.tryWhenDue(); }, [this](bool areNoted) { arePlacesNoted = areNoted; });
+    ticksOfLook = spare.isLookingForSongs() ? ticksOfLook + 1 : 0;
+    const auto takesLong = ticksOfLook > 1;
+    if (std::exchange(looksForLong, takesLong) != takesLong)
+        changed();
 }
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)

@@ -50,6 +50,8 @@ public:
     // that reason. Call the last one to look again.
     const std::vector<SongInFolder>& songs() const { return songsInFolder.songs; }
     bool canReadAllSongs() const { return songsInFolder.isComplete; }
+    // Songs from another folder can still come, and the app has been looking for them for longer than a second.
+    bool isLookingForOldSongs() const { return looksForLong; }
     juce::File songsFolder() const { return folders.songs; }
     bool isSongsFolderBesideTheApp() const;
     void lookForSongs();
@@ -217,6 +219,8 @@ private:
     bool savingLosesParts = false;
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
+    int ticksOfLook = 0;
+    bool looksForLong = false;
 
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.

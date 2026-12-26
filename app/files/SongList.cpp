@@ -49,7 +49,19 @@ void SongList::refresh()
     else
         list.deselectAllRows();
     list.repaint();
+    tellScreenReader();
     onChoose();
+}
+
+// The text is only painted, and it can change while somebody waits for the songs.
+void SongList::tellScreenReader()
+{
+    const auto text = songs.empty() ? textWithoutSongs() : juce::String{};
+    if (std::exchange(textInList, text) == text)
+        return;
+    list.setDescription(text);
+    if (isShowing() && text.isNotEmpty())
+        juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
 juce::String SongList::getNameForRow(int row)
@@ -101,6 +113,8 @@ juce::String SongList::textWithoutSongs() const
     const auto folder = desk.songsFolder();
     if (!desk.canReadAllSongs())
         return "The folder with your songs cannot be read:\n" + folder.getFullPathName();
+    if (desk.isLookingForOldSongs())
+        return juce::String::fromUTF8("Looking for your songs\xe2\x80\xa6\nYou can work meanwhile.");
     const auto start = juce::String{"No songs here yet.\nThe songs you save are kept in\n"};
     if (desk.isSongsFolderBesideTheApp())
         return start + "the folder Songs beside the app";

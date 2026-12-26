@@ -24,6 +24,8 @@ public:
     void resized() override;
 
 private:
+    void tellScreenReader();
+
     struct Row {
         juce::File file;
         juce::String saved;
@@ -40,6 +42,7 @@ private:
 
     SongDesk& desk;
     std::vector<Row> songs;
+    juce::String textInList; // Only while there are no songs in it.
     juce::ListBox list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongList)

@@ -94,6 +94,7 @@ void SpareSongs::lookForSongsElsewhere()
     if (!keepsCopies())
         return;
     mustLookAgain = false;
+    isLooking = true;
     if (!folders.homeTakesFiles)
         return background.run([this] { return NextSongs{.lost = copies->nextToBringBack(untilClosing())}; },
                               [this](const NextSongs& next) { decide(next); });
@@ -105,15 +106,26 @@ void SpareSongs::lookForSongsElsewhere()
 void SpareSongs::decide(const NextSongs& next)
 {
     for (const auto& gone : next.goneUnread)
-        ask(questions::songsWereNeverRead(gone), {});
-    mustLookAgain = next.isAnotherAtWork;
+        askPerson(questions::songsWereNeverRead(gone), {});
     if (next.isAnotherAtWork)
-        return;
+        return waitForOther();
     if (next.lost)
         return decideAboutLost(*next.lost);
     if (next.elsewhere)
         return decideAboutOthers(*next.elsewhere);
     tidy();
+}
+
+void SpareSongs::askPerson(Question question, std::vector<std::function<void()>> then)
+{
+    isLooking = false;
+    ask(std::move(question), std::move(then));
+}
+
+void SpareSongs::waitForOther()
+{
+    isLooking = false;
+    mustLookAgain = true;
 }
 
 // Songs that are gone from their folder
@@ -122,12 +134,13 @@ void SpareSongs::decideAboutLost(const SongsToBringBack& songs)
 {
     if (songs.isAgreed)
         return bringBack(songs);
-    ask(questions::bringBackSongs(songs, folders),
-        {[this, songs] { bringBack(songs); }, [this, songs] { drop(songs); }, [this] { tidy(); }});
+    askPerson(questions::bringBackSongs(songs, folders),
+              {[this, songs] { bringBack(songs); }, [this, songs] { drop(songs); }, [this] { tidy(); }});
 }
 
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
+    isLooking = true;
     background.run([this, songs] { return atStart->bringBack(songs, untilClosing()); },
                    [this, songs](const BroughtBack& end) {
                        if (end.files > 0 || end.anotherWasFirst)
@@ -138,18 +151,17 @@ void SpareSongs::bringBack(const SongsToBringBack& songs)
 
 void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtBack& end)
 {
-    mustLookAgain = end.anotherIsAtIt;
     if (end.anotherIsAtIt)
-        return;
+        return waitForOther();
     if (end.anotherWasFirst) {
         say("Another open RibBit has already answered this.");
         return lookForSongsElsewhere();
     }
     if (!end.missing.empty())
-        return ask(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
+        return askPerson(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
     const auto goOn = [this, isComplete = end.isComplete] { isComplete ? lookForSongsElsewhere() : tidy(); };
     if (!end.newNames.empty())
-        return ask(questions::songsAreBack(songs, end, folders), {goOn});
+        return askPerson(questions::songsAreBack(songs, end, folders), {goOn});
     if (end.files > 0)
         say(questions::areBack(songs));
     goOn(); // If that could not be noted, the next start does it.
@@ -161,8 +173,8 @@ void SpareSongs::drop(const SongsToBringBack& songs)
                    [this, songs](DiskResult result) {
                        if (result == DiskResult::done)
                            return lookForSongsElsewhere();
-                       ask(questions::copiesNotDeleted(songs, result),
-                           {[this, songs] { drop(songs); }, [this] { tidy(); }});
+                       askPerson(questions::copiesNotDeleted(songs, result),
+                                 {[this, songs] { drop(songs); }, [this] { tidy(); }});
                    });
 }
 
@@ -175,14 +187,16 @@ void SpareSongs::decideAboutOthers(const SongsElsewhere& songs)
     if (songs.next == SongsElsewhere::Next::ask) {
         auto shown = songs; // The question does not tell what nobody can read. If the answer is No, the next one does.
         shown.notReadable.clear();
-        return ask(questions::bringOverSongs(songs, folders),
-                   {[this, songs] { bringOver(songs); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
+        return askPerson(
+            questions::bringOverSongs(songs, folders),
+            {[this, songs] { bringOver(songs); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
     }
     songs.notReadable.empty() ? tidy() : askAboutMissing(songs, songs.notReadable, {});
 }
 
 void SpareSongs::bringOver(const SongsElsewhere& songs)
 {
+    isLooking = true;
     background.run([this, songs] { return atStart->bring(songs, untilClosing()); },
                    [this, songs](const BroughtOver& end) {
                        if (end.files > 0)
@@ -193,20 +207,19 @@ void SpareSongs::bringOver(const SongsElsewhere& songs)
 
 void SpareSongs::tellAbout(const SongsElsewhere& songs, const BroughtOver& end)
 {
-    mustLookAgain = end.anotherIsAtIt;
     if (end.anotherIsAtIt)
-        return;
+        return waitForOther();
     const auto wasAsked = songs.next == SongsElsewhere::Next::ask;
     const auto isNews = !wasAsked && end.files > 0;                 // Somebody may look for them in the old folder.
     const auto mustAskAgain = end.othersAreThere && !end.stoppedBy; // Nobody was asked about those yet.
     if (!end.missing.empty() && !mustAskAgain) {
         if (isNews)
-            ask(questions::songsAreOver(songs, end, folders), {});
+            askPerson(questions::songsAreOver(songs, end, folders), {});
         return askAboutMissing(songs, end.missing, end.stoppedBy);
     }
     const auto goOn = [this, isDone = end.isComplete || mustAskAgain] { isDone ? lookForSongsElsewhere() : tidy(); };
     if (isNews || !end.newNames.empty())
-        return ask(questions::songsAreOver(songs, end, folders), {goOn});
+        return askPerson(questions::songsAreOver(songs, end, folders), {goOn});
     if (end.files > 0)
         say(questions::areOver(end.files, songs));
     goOn();
@@ -218,8 +231,8 @@ void SpareSongs::askAboutMissing(const SongsElsewhere& songs, const std::vector<
     auto shown = songs;
     shown.files.clear();
     shown.notReadable = missing;
-    ask(questions::songsNotOver(songs.from, missing, stoppedBy),
-        {[this] { lookForSongsElsewhere(); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
+    askPerson(questions::songsNotOver(songs.from, missing, stoppedBy),
+              {[this] { lookForSongsElsewhere(); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
 }
 
 void SpareSongs::leaveThere(const SongsElsewhere& shown)
@@ -228,11 +241,11 @@ void SpareSongs::leaveThere(const SongsElsewhere& shown)
                    [this, shown](const LeftThere& left) {
                        if (left.notNoted) {
                            answersNotNoted.insert_or_assign(shown.from.folder, shown);
-                           return ask(questions::answerNotNoted(*left.notNoted), {[this] { tidy(); }});
+                           return askPerson(questions::answerNotNoted(*left.notNoted), {[this] { tidy(); }});
                        }
                        if (left.files.empty())
                            return lookForSongsElsewhere();
-                       ask(questions::songsStayThere(shown.from), {[this] { lookForSongsElsewhere(); }});
+                       askPerson(questions::songsStayThere(shown.from), {[this] { lookForSongsElsewhere(); }});
                    });
 }
 
@@ -254,6 +267,7 @@ void SpareSongs::haveCome()
 
 void SpareSongs::tidy()
 {
+    isLooking = false;
     background.run(
         [this] {
             copies->tidy(untilClosing());

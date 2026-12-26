@@ -75,6 +75,7 @@ SongFiles DeskRig::files()
     keeper = newKeeper.get();
     windows = newWindows.get();
     return {.folders = folders,
+            .disk = spareDisk,
             .keeper = std::move(newKeeper),
             .sound = std::make_unique<SoundExport>(folders.saves, exportDisk,
                                                    [this](int rate) { return mp3EncoderMaker(rate); }),
