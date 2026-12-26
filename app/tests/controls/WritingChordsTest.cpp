@@ -822,8 +822,11 @@ TEST_CASE("a finger that slides onto a number without an instrument sounds and w
     for (const bool fingerOnFGoesFirst : {true, false}) {
         CAPTURE(fingerOnFGoesFirst);
         WritingRig rig;
-        rig.put(0, 0, Stop{});
-        rig.put(1, 0, Note{.pitch = Pitch(74), .velocity = Velocity(20), .glide = true});
+        Song song = rig.app.editor.song();
+        song.findPattern(*song.order.at(0).at(0))->at({0, 0}) = Stop{};
+        song.findPattern(*song.order.at(0).at(0))->at({1, 0}) =
+            Note{.pitch = Pitch(74), .velocity = Velocity(20), .glide = true};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
         const Song before = rig.app.editor.song();
         rig.cursorOn(1, 1);
         rig.touch(1, 48);
@@ -858,8 +861,11 @@ TEST_CASE("a finger that slides onto a number without an instrument sounds and w
 TEST_CASE("a finger that slides on from a number without an instrument changes only its own note, and back again")
 {
     WritingRig rig;
-    rig.put(0, 0, Stop{});
-    rig.put(1, 0, Note{.pitch = Pitch(74), .velocity = Velocity(20), .glide = true});
+    Song song = rig.app.editor.song();
+    song.findPattern(*song.order.at(0).at(0))->at({0, 0}) = Stop{};
+    song.findPattern(*song.order.at(0).at(0))->at({1, 0}) =
+        Note{.pitch = Pitch(74), .velocity = Velocity(20), .glide = true};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
     const Song before = rig.app.editor.song();
     rig.cursorOn(1, 1);
     rig.touch(1, 48);
