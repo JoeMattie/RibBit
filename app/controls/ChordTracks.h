@@ -13,10 +13,13 @@ public:
     /// How many keys sound together. So many tracks side by side share the keys, which are those of one row of
     /// patterns now.
     static constexpr int count = tracksInPattern;
+    /// The first of the tracks that share the keys with this one.
+    static constexpr int firstBeside(int track) { return track - track % count; }
+    /// So many tracks further on. After the last of the tracks that share the keys comes the first.
+    static constexpr int after(int track, int howMany) { return firstBeside(track) + (track + howMany) % count; }
 
-    /// Where a new key sounds: on the cursor's track, or else on the next one that no other key holds. After the last
-    /// of the tracks that share the keys comes the first. A finger that slides here from another key stays on its
-    /// track. Empty when other keys hold all of them.
+    /// Where a new key sounds: on the cursor's track, or else on the next one that no other key holds. A finger that
+    /// slides here from another key stays on its track. Empty when other keys hold all of them.
     std::optional<int> trackFor(int cursorTrack, Press slidFrom) const;
 
     void hold(Press, int track);

@@ -19,4 +19,6 @@ iconsequence_app_test(controls SOURCES
     TransportModelTest.cpp
     TwoRowKeyboardTest.cpp
     WorkspacePlayingTest.cpp
-    WorkspaceTest.cpp)
+    WorkspaceTest.cpp
+    WritingChordsTest.cpp
+    WritingWhilePlayingTest.cpp)

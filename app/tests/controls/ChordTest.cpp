@@ -1,14 +1,11 @@
-#include "../Messages.h"
-#include "HeldLetters.h"
+#include "ChordRig.h"
 
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SongCommands.h"
-#include "keyboard/TwoRowLayout.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <map>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -17,107 +14,6 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-
-using Source = juce::MouseInputSource::InputSourceType;
-
-/// C-1, E-1, G-1, B-1 and D-2. All of them are in view at the start.
-constexpr std::array chord{48, 52, 55, 59, 62};
-
-/// The keys with Write off, in a window. Fingers count from 1, and so do tracks, as on the screen.
-struct ChordRig : HeldLetters {
-    explicit ChordRig(bool withTwoRows = true) : HeldLetters(withTwoRows)
-    {
-        isGerman = false;
-        window.setWantsKeyboardFocus(true); // As the real one does.
-        window.grabKeyboardFocus();
-    }
-
-    ~ChordRig() // JUCE has one mouse for all windows, so it must not stay down for the next test.
-    {
-        for (const auto& used : places)
-            window.release(keys(), time += 100, used.second, used.first);
-    }
-
-    bool hasTwoRows() { return app.toggles.isOn(Toggle::twoRowKeyboard); }
-    Piano& keys() { return find<Piano>(area, hasTwoRows() ? "Two rows of keys" : "Piano keys"); }
-    void cursorOnTrack(int track) { app.workspace.tapSlot({track - 1, 0}); }
-
-    /// A finger comes down on a key, or slides there.
-    void touch(int finger, int pitch) { keys().touch(finger, Pitch(pitch)); }
-    void lift(int finger) { keys().lift(finger); }
-    void holdFingers(int count)
-    {
-        for (int finger = 1; finger <= count; ++finger)
-            touch(finger, chord.at(static_cast<std::size_t>(finger - 1)));
-    }
-
-    /// The mouse goes down on a key, or slides there. In the two rows, that is a key of the bottom row.
-    void mouseOn(int pitch, Source source = Source::mouse)
-    {
-        window.press(keys(), time += 1000, places[source] = fromMiddle(pitch), source);
-    }
-    void mouseUp(Source source = Source::mouse) { window.release(keys(), time += 100, places[source], source); }
-
-    /// The tracks that sound now, such as "1 2 4".
-    juce::String tracksHeard()
-    {
-        runSteps(1); // By then, what was let go has faded.
-        app.engine.takeLevels();
-        run(1000);
-        const auto levels = app.engine.takeLevels();
-        juce::StringArray heard;
-        for (int track = 1; track <= trackCount; ++track)
-            if (levels.tracks.at(static_cast<std::size_t>(track - 1)) > silent)
-                heard.add(juce::String(track));
-        return heard.joinIntoString(" ");
-    }
-
-    /// The keys that are drawn as held, from the lowest on, such as "C-1 E-1".
-    juce::String keysDown()
-    {
-        const auto picture = pictureOfKeys();
-        const TwoRowLayout twoRows;
-        const PianoLayout onePiano;
-        const KeyLayout& layout = hasTwoRows() ? static_cast<const KeyLayout&>(twoRows) : onePiano;
-        std::map<int, int> pixels; // Of each key.
-        for (const int y : {6, picture.getHeight() - 6})
-            for (int x = 0; x < picture.getWidth(); ++x)
-                if (picture.getPixelAt(x, y) == look::colour::active)
-                    if (const auto key =
-                            layout.keyAt(juce::Point{x, y}.toFloat(), keys().firstKey(), picture.getBounds().toFloat()))
-                        ++pixels[key->pitch.value()];
-        juce::StringArray names;
-        for (const auto& [pitch, count] : pixels)
-            if (count > 2) // Or it is only the edge of its neighbour.
-                names.add(piano::nameOf(Pitch(pitch)));
-        return names.joinIntoString(" ");
-    }
-
-    int notesWritten()
-    {
-        deliverChanges();
-        int notes = 0;
-        for (int track = 0; track < trackCount; ++track)
-            for (int step = 0; step < stepCount; ++step)
-                notes += noteAt(track, step) != nullptr ? 1 : 0;
-        return notes;
-    }
-
-private:
-    juce::Point<int> fromMiddle(int pitch)
-    {
-        const auto place = keys().getLocalBounds().toFloat();
-        const Pitch first = keys().firstKey();
-        const float width = place.getWidth() / 25.0f;
-        const auto key =
-            hasTwoRows() ? place.withWidth(width).translated(static_cast<float>(pitch - first.value() + 1) * width, 0)
-                         : piano::keyBounds(Pitch(pitch), piano::whiteKeyOf(first), 14, place);
-        return key.getCentre().withY(key.getBottom() - 5).roundToInt() - keys().getLocalBounds().getCentre();
-    }
-
-    juce::int64 time = 1000;
-    std::map<Source, juce::Point<int>> places;
-};
 
 /// The notes in one second of sound that consists of sine waves, measured by their frequencies. A note that is out of
 /// tune by more than 2 cents gets a question mark.
@@ -525,37 +421,6 @@ struct Event {
     const char* stillHeard = "1 2 3 4";
 };
 
-void goBehind(ChordRig& rig)
-{
-    rig.window.loseFocus();
-    deliverMessages();
-    rig.waitUntil([&rig] { return rig.tracksHeard().isEmpty(); });
-}
-
-void playAndStop(ChordRig& rig)
-{
-    rig.app.workspace.togglePlay();
-    rig.runSteps(2);
-    rig.app.workspace.togglePlay();
-    REQUIRE_FALSE(rig.app.workspace.isPlaying());
-}
-
-void comeBack(ChordRig& rig)
-{
-    rig.window.regainFocus();
-    deliverMessages();
-}
-
-void swapKeys(ChordRig& rig)
-{
-    rig.app.toggles.set(Toggle::twoRowKeyboard, !rig.hasTwoRows());
-}
-
-void openAnotherSong(ChordRig& rig)
-{
-    rig.openTwoColumns();
-}
-
 /// What lets go of every key, also of one that is still down.
 const std::vector<Event>& eventsThatLetGo()
 {
@@ -680,7 +545,7 @@ TEST_CASE("after Stop, a swap of the keys, another song or window, a finger or t
             rig.mouseUp();
             rig.touch(1, 50);
             rig.mouseOn(53);
-            CHECK(rig.tracksHeard() == (isWriting ? "1" : "1 2"));
+            CHECK(rig.tracksHeard() == "1 2");
             CHECK(rig.keysDown() == "D-1 F-1");
             CHECK(rig.notesWritten() == notesBefore + (isWriting ? 2 : 0));
         }
@@ -701,38 +566,6 @@ TEST_CASE("after the same events, the tracks are free for new keys, although the
             rig.lift(finger);
         CHECK(rig.tracksHeard() == "1 2 3 4");
     }
-}
-
-TEST_CASE("with Write on, any number of keys share the cursor's track as before, and each of them is written")
-{
-    for (const bool hasTwoRows : {true, false})
-        for (const bool lastFirst : {true, false}) {
-            CAPTURE(hasTwoRows);
-            CAPTURE(lastFirst);
-            ChordRig rig(hasTwoRows);
-            rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
-            rig.app.workspace.setWriting(true);
-            for (int key = 0; key < 5; ++key) {
-                const int pitch = chord.at(static_cast<std::size_t>(key));
-                rig.touch(key + 1, pitch);
-                CHECK(rig.tracksHeard() == "1");
-                REQUIRE(rig.noteAt(0, key) != nullptr);
-                CHECK(rig.noteAt(0, key)->pitch == Pitch(pitch));
-            }
-            CHECK(rig.keysDown() == "C-1 E-1 G-1 B-1 D-2");
-
-            // Only the last one sounds. The others do not come back when it goes up.
-            if (lastFirst) {
-                rig.lift(5);
-                CHECK(rig.tracksHeard() == "");
-            }
-            for (const int finger : {1, 2, 3, 4})
-                rig.lift(finger);
-            CHECK(rig.tracksHeard() == (lastFirst ? "" : "1"));
-            rig.lift(5);
-            CHECK(rig.tracksHeard() == "");
-            CHECK(rig.notesWritten() == 5);
-        }
 }
 
 TEST_CASE("switching Write on while keys are held: only new keys are written, and an older one does not end them")

@@ -544,7 +544,7 @@ These details are **Proposal**:
 | Sizes in the overview | All its keys are the same number of whole pixels wide, so that none looks thicker than another. What is left over stays free at both ends, in equal parts. In a small window, a top key is as wide as a bottom key there, because no pixel would be left between two of them. |
 | The ends | There are no keys below C-0 or above C-7. In the lowest view, the place before C-0 is empty and does nothing. In the highest, C-7 is in the top row. After it, the bottom keys are free up to their upper edge. |
 | Swapping | It lets go of every held key, and about the same octave stays in view. |
-| What is the same as on the piano | The mouse, fingers, sliding from key to key, [holding several keys](#holding-several-keys) and Write work alike. |
+| What is the same as on the piano | The mouse, fingers, sliding from key to key, [holding several keys](#holding-several-keys), Write and [writing a chord](#writing-a-chord) work alike. |
 
 **The computer's keys.** The places have the names of the keys on a US keyboard here.
 
@@ -586,11 +586,11 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 
 ### Holding several keys
 
-**Decided** on 2026-12-25, as a wish of the first tester: keys that are held together are heard together. This is only for hearing a chord. Writing one into the grid [comes later](#what-goes-in-the-first-version).
+**Decided** on 2026-12-25, as a wish of the first tester: keys that are held together are heard together. This part is about the sound. With **Write** on, they are also [written as a chord](#writing-a-chord).
 
 | Topic | What ours does |
 |---|---|
-| When | While **Write** is off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
+| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
 | Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
 | How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
 | One key too many | It is silent and does not go down on the screen. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. |
@@ -598,14 +598,40 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 | Sliding from key to key | The finger or the mouse stays on its track. |
 | The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
 | While the song plays | Each held key takes over its track, [as a single key does](#details-that-follow-from-those-decisions), until the song's next note or stop there. A chord does so on up to 4 tracks. |
-| While **Write** is on | One note sounds at a time, on the track of the cursor. A new key takes over from the one before, and each key is written. |
-| The song | It does not change: there is nothing to save and no Undo step. |
+| The song | While **Write** is off, it does not change: there is nothing to save and no Undo step. |
 
 These details are **Proposal**:
 
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
-- **Switching Write** lets go of nothing. A note that was held before is not written, and letting go of its key does not end a newer note on the same track.
+- **Switching Write** lets go of nothing. A note that was held before is not written. The first key after switching it on sounds on the track of the cursor. If an older key is held there, the new one takes over, and letting go of the older one does not end it.
+- **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
 - **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
+
+### Writing a chord
+
+**Decided** on 2026-12-26, as a wish of the first tester: with **Write** on, keys that are held together are written together. There is no switch for it. It works the same on the piano and on the two rows, and with letters, fingers and the mouse.
+
+| Topic | What ours does |
+|---|---|
+| Which step | All keys that are held together write on the step of the first one, in the pattern that was on screen then, also when the music shows another pattern in the meantime. |
+| Which tracks | The notes lie **by pitch**, whichever key came first: the lowest on the track of the cursor, the others on the next tracks of the same pattern row. After the last track of the row comes the first. So the same chord always looks the same. |
+| How long a chord lasts | Until all of its keys are up. Somebody who holds C and taps E and then G has all three in the chord. |
+| How many | 4 notes, one for each track of the row. A fifth key is silent, does not go down on the screen and writes nothing, also when some of the 4 keys are up again. |
+| What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
+| The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up**. This is the same for a single key. |
+| Undo | One chord is one step, and Undo gives back everything that it replaced. |
+| Instrument and velocity | Each note gets those that are set when its key goes down. When the current number has no instrument, the key writes nothing, and a message says so. |
+
+These details are **Proposal**:
+
+- **The order by pitch** is made at each new key, so notes can change places in the grid while the fingers go down. Nothing moves when they go up. It cannot be heard: a held key goes on sounding on the track where it began, and a step that sounds already plays its new notes the next time round.
+- **The same pitch again,** from another key or a second press, is not written twice. It sounds on the same track as before, and the last press sets the instrument and the velocity of the note.
+- **A finger or the mouse that slides alone** writes each key that it crosses, each on a step of its own if the cursor moves on. If other keys of the chord are held, it changes only its own note, and what that note had replaced comes back if nothing else takes its slot.
+- **Moving the cursor, another selection, a press on the grid, or another pattern that somebody chooses** ends the chord as it is. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
+- **Any other change of the song** does the same, such as the velocity slider or Paste.
+- **Undo while keys are held** takes out all that they have written. They sound on, and the next key begins a new chord there.
+- **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
+- **Two keys that overlap,** as in fast playing, are a chord too, so both notes are on one step.
 
 ### Toggles and edit buttons
 
@@ -613,7 +639,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Toggle | Default | When on | When off | In the first grid build? |
 |---|---|---|---|---|
-| Move the cursor on after each note | Off | The cursor moves 1 step right after a note is typed. | It stays put. | Yes |
+| Move the cursor on after each note | Off | The cursor moves 1 step right after a note or a stop is typed. After a note, that is when its key is up, and after [a chord](#writing-a-chord) when all keys are up. | It stays put. | Yes |
 | Pasted gaps erase what is underneath | On | Empty slots in the copied block empty the slots they land on. | Empty slots in the block change nothing. | Yes |
 | Play from the start of the pattern | On | Play starts at step 1 of the pattern on screen. | Play carries on from where it stopped. | Yes |
 | Hear a note when you tap it | On | Tapping a slot with a note plays that note. | Tapping is silent. | Yes |
@@ -744,8 +770,8 @@ These details are **Proposal**, for the first version:
 
 | Topic | Rule |
 |---|---|
-| STOP NOTE with several steps selected | Each track still gets one stop, on the step of the cursor. After dragging a box, that is the first step of the box. After **Track** or **All**, the cursor stays where it was. So select the tracks on the step where the chord shall end. In a box that begins at the chord, the stops replace the chord. |
-| STOP NOTE: what the stops replace | All that is in their slots, also an END mark. The pattern then gets longer. In a row without a pattern, a stop makes a new one, because a note from the pattern before can still ring there. All of it is one undo step. When the song has no room for another pattern, no track gets a stop. |
+| STOP NOTE with several steps selected | Each track still gets one stop, on the step of the cursor. After dragging a box, that is the first step of the box. After **Track** or **All**, the cursor stays where it was. So select the tracks on the step where the chord shall end. In a box that begins at the chord, the stops replace the chord. A selection is one block of tracks side by side. So a track between two tracks of a chord gets a stop too, and what was on that step there is gone. To avoid that, press STOP NOTE once for the tracks above it and once for those below. |
+| STOP NOTE: what the stops replace | All that is in their slots, also an END mark. The pattern then gets longer, unless another track has an END on that step or an earlier one. In a row without a pattern, a stop makes a new one, because a note from the pattern before can still ring there. All of it is one undo step. When the song has no room for another pattern, no track gets a stop. |
 | STOP NOTE: the selection afterwards | It stays. When the cursor [moves on](#details-that-follow-from-those-decisions), it does so once, on its own track, and only its new slot is selected. |
 | STOP NOTE while the song plays | The notes end when the playhead comes to the stops. On the step that is playing already, that is the next time round. |
 | Other edits to a slot whose note sounds | Moving the note, or replacing it with a break, lets it ring too. This is only about slots. Undoing a new instrument takes its sound away, so its notes end at once. What a changed sound does to notes is in the [synth design](synth-proposal.md#what-happens-when). |
@@ -964,7 +990,7 @@ Words used here:
 | Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots only. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. **Decided** (2026-12-24): if a glide lies between the replaced note and its stop, the stop stays. At worst it ends the new note early, and you can see it and delete it. |
 | Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it, and a stop that was waiting is dropped. If both notes wait for the same step, only the later one is written. |
 | Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop goes on its own row. Each row waits for its own notes and stops. |
-| Chords | A take writes one key at a time. Spreading a chord over several rows comes later. [Holding several keys](#holding-several-keys) to hear them together works only while the keyboard's REC is off. |
+| Chords | A take writes one key at a time. Spreading a chord over several rows comes later. Outside a take, [held keys sound together](#holding-several-keys) and are [written as a chord](#writing-a-chord). |
 
 **While you hold the key**
 
@@ -1166,7 +1192,7 @@ All of this is **Proposal**, for the first version, with one exception that is *
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
-| What counts as one change | One action by the person. A whole drag, one paste or one turn of a knob is one change, however many slots or values it touches. So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |
+| What counts as one change | One action by the person. A whole drag, one paste, one [chord](#writing-a-chord) or one turn of a knob is one change, however many slots or values it touches. So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |
 | Showing what changed | If something in the notes of another pattern changed, the grid switches to that pattern, also from the column that plays. A column that comes back into the song is shown too, and so is one that gets a pattern back. But Undo and Redo leave the same column on screen, also while the song is stopped, and stay on one that has changed itself, however many others have the same patterns. When Undo or Redo takes away the column on screen while the song plays, the screen shows the column that plays. If the column that plays had left the song and this Undo or Redo brings it back, the screen shows it again, unless the person tapped, typed or changed something in between. When the column that plays goes out of the song, the screen shows the nearest one with the same patterns, or else what came back. |
 | During playback | Works without stopping playback. |
 | A new change after undoing | Clears the redo list, as in most programs. |
@@ -1181,7 +1207,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 |---|---|
 | The grid of 16 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
-| Hearing a chord from several held keys | First version (Decided) |
+| Hearing a chord from several held keys, and writing it | First version (Decided) |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
@@ -1192,7 +1218,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Tempo and shuffle | First version |
 | Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
 | Metronome and SLOW | First version, together with live recording |
-| Recording a chord over several rows (POLY) | Later |
+| Recording a chord over several rows in a [live recording](#live-recording) (POLY) | Later |
 | AUTOMATION | Later, with the effects |
 
 ---

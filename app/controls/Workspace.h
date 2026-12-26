@@ -6,6 +6,7 @@
 #include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "PlaceGroup.h"
+#include "WrittenChord.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
@@ -133,9 +134,12 @@ public:
     /// The same for a button that can be held down: the notes sound until letGo().
     Press pressStep(int steps);
 
-    /// A piano key goes down: sounds nextNote() until letGo(). While writing is on, it sounds on the cursor's track, and
-    /// is written unless something is dragged on the grid. While writing is off, each held key has a track of its own.
-    /// ChordTracks says which. When other keys hold them all, the key is silent, and this returns Press::none.
+    /// A piano key goes down: sounds nextNote() until letGo(), on a track that no other held key has. When there is none
+    /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
+    /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
+    /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
+    /// the cursor moves on if that toggle is on. After any other edit, a move of the cursor or a new selection, the
+    /// next key begins a new chord.
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track.
     Press pressKey(Pitch, Press slidFrom = Press::none);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
@@ -167,7 +171,8 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
-    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor.
+    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor. If keys are writing
+    /// just now, the cursor moves on from their chord first, as if they had gone up. The same for enterBreak().
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
@@ -275,7 +280,11 @@ private:
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownPosition() const { return {shownPlace(), 0}; }
+    bool edit(const Command&);
     void groupEditsOf(HeldSlider);
+    Press pressToWrite(const Note&, Press slidFrom);
+    void closeChord();
+    void finishChord();
     void step(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
@@ -350,6 +359,7 @@ private:
 
     HeldNotes held;
     ChordTracks heldKeys;
+    std::optional<WrittenChord> chord; // While there is one, its undo group is open.
     Press slotPress = Press::none;
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;

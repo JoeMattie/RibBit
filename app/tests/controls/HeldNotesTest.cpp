@@ -85,7 +85,7 @@ TEST_CASE("a key that the engine has no room for leaves the note before it alone
     HeldRig rig;
     rig.fillQueue(1);
     const Press first = rig.workspace.pressKey(Pitch(60));
-    const Press refused = rig.workspace.pressKey(Pitch(64));
+    const Press refused = rig.workspace.pressKey(Pitch(60)); // The same pitch, so the same track.
     rig.run(100);
     rig.workspace.letGo(refused);
     CHECK(rig.soundsAfter(8));

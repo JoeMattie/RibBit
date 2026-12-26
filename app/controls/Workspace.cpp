@@ -171,6 +171,7 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen)
 {
     if (!identityAt(editor.song().order, place))
         return;
+    closeChord();
     const bool isOtherRow = std::exchange(chosenRow, row) != row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place);
@@ -429,20 +430,61 @@ Press Workspace::pressNote(const Note& note)
 Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 {
     followedInHistory.reset();
-    const auto track = writing ? cursorPosition.track : heldKeys.trackFor(cursorPosition.track, slidFrom);
+    if (writing && !dragging)
+        return pressToWrite(nextNote(pitch), slidFrom);
+    const auto track = heldKeys.trackFor(cursorPosition.track, slidFrom);
     if (!track)
         return Press::none;
     const Press press = holdNote(*track, nextNote(pitch));
     heldKeys.hold(press, *track);
-    if (writing && !dragging)
-        enterNote(pitch);
     return press;
+}
+
+Press Workspace::pressToWrite(const Note& note, Press slidFrom)
+{
+    if (chord && chord->isHeldOnlyBy(slidFrom))
+        finishChord(); // A finger that slides alone writes each key on a step of its own.
+    if (!chord) {
+        groupEditsOf(nullptr);
+        editor.beginGroup();
+        chord.emplace(shownPlace(), cursorPosition, shownSlots());
+    }
+    WrittenChord next = *chord;
+    const Press press = held.newPress();
+    const auto track = next.press(press, note, slidFrom);
+    if (!track)
+        return Press::none;
+    held.sound(press, *track, note, Layer::main);
+    heldKeys.hold(press, *track);
+    if (edit(next.command()))
+        chord = std::move(next);
+    else if (chord->isEmpty())
+        closeChord();
+    return press;
+}
+
+/// No other key can join the chord, and what comes next is another undo step.
+void Workspace::closeChord()
+{
+    if (chord)
+        groupEditsOf(nullptr);
+}
+
+/// The same, and the cursor moves on, as after any note.
+void Workspace::finishChord()
+{
+    if (!chord)
+        return;
+    closeChord();
+    moveCursorAfterEntry();
 }
 
 void Workspace::letGo(Press press)
 {
     held.letGo(press);
     heldKeys.letGo(press);
+    if (chord && chord->letGo(press))
+        finishChord();
 }
 
 void Workspace::setDragAction(DragAction action)
@@ -455,7 +497,9 @@ void Workspace::setDragAction(DragAction action)
 void Workspace::setDragging(bool isDragging)
 {
     dragging = isDragging;
-    if (!dragging) {
+    if (dragging) {
+        closeChord(); // Or the cursor could move on in the middle of the drag.
+    } else {
         letGoOfNotes();
         forgetTriedPitches();
     }
@@ -476,8 +520,11 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 void Workspace::setWriting(bool shouldWrite)
 {
     followedInHistory.reset();
-    if (std::exchange(writing, shouldWrite) != shouldWrite)
-        tellModeChanged();
+    if (writing == shouldWrite)
+        return;
+    finishChord();
+    writing = shouldWrite;
+    tellModeChanged();
 }
 
 Note Workspace::nextNote(Pitch pitch) const
@@ -493,8 +540,10 @@ void Workspace::enterNote(Pitch pitch)
 
 void Workspace::enterStop()
 {
+    const SlotRect tracks = selectedSlots; // When the cursor moves on from a chord, it selects a single slot.
+    finishChord();
     std::vector<NewSlot> stops;
-    for (int track = selectedSlots.track; track < selectedSlots.track + selectedSlots.tracks; ++track)
+    for (int track = tracks.track; track < tracks.track + tracks.tracks; ++track)
         stops.push_back({{track, cursorPosition.step}, Stop{}});
     if (change(setSlots(shownPlace(), std::move(stops))))
         moveCursorAfterEntry();
@@ -502,6 +551,7 @@ void Workspace::enterStop()
 
 void Workspace::enterBreak()
 {
+    finishChord();
     change(setSlot(shownPlace(), cursorPosition, PatternBreak{}));
 }
 
@@ -623,6 +673,7 @@ void Workspace::togglePlay()
 
 void Workspace::backToStart()
 {
+    closeChord();
     PlayPosition start = startOfSong(editor.song());
     if (playing)
         start = firstPlayable(editor.song(), start, {}).value_or(start);
@@ -709,8 +760,13 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
-    followedInHistory.reset(); // The person changed something.
     groupEditsOf(slider);
+    return edit(command);
+}
+
+bool Workspace::edit(const Command& command)
+{
+    followedInHistory.reset(); // The person changed something.
     const Status status = editor.apply(command);
     if (!status)
         say(juce::String::fromUTF8(status.error().message.c_str()));
@@ -734,12 +790,14 @@ void Workspace::letGoOfSlider(HeldSlider slider)
         groupEditsOf(nullptr);
 }
 
+/// Ends the undo group of a chord, too, and with it the chord.
 void Workspace::groupEditsOf(HeldSlider slider)
 {
-    if (groupedSlider == slider)
+    if (groupedSlider == slider && !chord)
         return;
-    if (groupedSlider)
+    if (groupedSlider || chord)
         editor.endGroup();
+    chord.reset();
     if (slider)
         editor.beginGroup();
     groupedSlider = slider;
@@ -853,6 +911,7 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
 {
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
+    closeChord();
     cursorPosition = position;
     selectedSlots = newSelection;
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
