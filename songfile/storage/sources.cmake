@@ -48,6 +48,7 @@ set(tests
     tests/PatienceTest.cpp
     tests/PlacesTest.cpp
     tests/RealFilesTest.cpp
+    tests/RecoveredSongTest.cpp
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp

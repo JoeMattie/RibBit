@@ -9,7 +9,7 @@
 using namespace iconsequence;
 using test::FakeDisk;
 
-// Where a song is whose file was in the home folder of another copy of the app.
+// What has become of a file from the home folder of another copy of the app. Only what bringing over has noted counts.
 
 namespace {
 
@@ -22,6 +22,8 @@ const HomeOfSongs older{drive / "App 1"};
 const HomeOfSongs newer{drive / "App 2"};
 const UserFolders user{drive / "User", drive / "Documents", drive / "private" / "Places"};
 const std::string lake = "Songs/Lake.rib";
+const std::string creek = "Songs/Creek.rib";
+const std::string backup = "Songs/Backup/Lake.rib";
 
 struct Rig {
     Rig()
@@ -39,10 +41,7 @@ struct Rig {
         disk.put(home.at(name), std::move(contents));
     }
     void bringOver(const HomeOfSongs& from) { REQUIRE(BringOver(disk, newer, user).bringAll(from).isComplete); }
-    SongPlace placeOf(const fs::path& file)
-    {
-        return placeOfSong(disk, {newer, {newer.folder}, documents.folder}, file);
-    }
+    SongPlace placeOf(const fs::path& file) { return placeOfSong(disk, newer.folder, user, file); }
 
     /// Lets each call of a look fail, one after the other. The answer must be the right one or none at all.
     void checkFailures(const fs::path& file)
@@ -68,11 +67,10 @@ struct Rig {
 
 } // namespace
 
-TEST_CASE("place of a song: it has come here, whatever its name is now")
+TEST_CASE("place of a song: it is the noted one, whatever is in that now")
 {
     Rig rig;
     std::string name = lake;
-    bool isSame = true;
     HomeOfSongs from = documents;
     SUBCASE("from Documents") {}
     SUBCASE("from beside another copy of the app")
@@ -84,128 +82,238 @@ TEST_CASE("place of a song: it has come here, whatever its name is now")
         rig.put(newer, lake, "another lake");
         name = "Songs/Lake 2.rib";
     }
-    rig.put(from, lake, "lake");
+    SUBCASE("deep inside, and with an equal song beside it")
+    {
+        name = "Songs/1/2/3/4/5/6/Lake.rib";
+        rig.put(documents, "Songs/1/2/3/4/5/6/A copy.rib", "lake");
+    }
+    const std::string nameThere = name == "Songs/Lake 2.rib" ? lake : name;
+    rig.put(from, nameThere, "lake");
+    rig.put(from, creek, "lake"); // Equal, but other songs.
+    rig.put(from, backup, "lake");
     rig.bringOver(from);
     SUBCASE("nobody has changed it") {}
     SUBCASE("somebody has gone on with it")
     {
         rig.put(newer, name, "lake, and more");
-        isSame = false;
     }
-    SUBCASE("somebody has given it a new name")
-    {
-        rig.disk.takeAway(newer.at(name));
-        name = "Songs/Sea.rib";
-        rig.put(newer, name, "lake");
-    }
-    const SongPlace found = rig.placeOf(from.at(lake));
+    const SongPlace found = rig.placeOf(from.at(nameThere));
     CHECK(found.is == Is::here);
     CHECK(found.file == newer.at(name));
-    CHECK(found.isSame == isSame);
-    rig.checkFailures(from.at(lake));
+    CHECK(rig.placeOf(from.at(creek)).file == newer.at(creek));
+    CHECK(rig.placeOf(from.at(backup)).file == newer.at(backup));
+    rig.checkFailures(from.at(nameThere));
 }
 
-TEST_CASE("place of a song: of two equal ones, each has its own")
-{
-    Rig rig;
-    rig.put(older, lake, "lake");
-    rig.put(older, "Songs/A copy.rib", "lake");
-    rig.bringOver(older);
-    CHECK(rig.placeOf(older.at(lake)).file == newer.at(lake));
-    CHECK(rig.placeOf(older.at("Songs/A copy.rib")).file == newer.at("Songs/A copy.rib"));
-}
-
-TEST_CASE("place of a song: somebody has copied it here by hand")
+TEST_CASE("place of a song: the noted one is not there any more, and an equal one never takes its place")
 {
     Rig rig;
     rig.put(documents, lake, "lake");
-    rig.put(newer, "Songs/Band/Lake.rib", "lake");
-    const SongPlace found = rig.placeOf(documents.at(lake));
-    CHECK(found.is == Is::here);
-    CHECK(found.file == newer.at("Songs/Band/Lake.rib"));
-    CHECK(found.isSame);
+    rig.put(documents, creek, "lake");
+    rig.put(documents, backup, "lake");
+    rig.bringOver(documents);
+    SUBCASE("somebody has deleted it") {}
+    SUBCASE("somebody has given it a new name")
+    {
+        rig.put(newer, "Songs/Sea.rib", "lake");
+    }
+    SUBCASE("a link leads from its place to a song somewhere else")
+    {
+        rig.put(older, lake, "lake");
+        rig.disk.links[newer.at(lake)] = older.at(lake);
+    }
+    SUBCASE("a link leads from its place to another song here")
+    {
+        rig.disk.links[newer.at(lake)] = newer.at(creek);
+    }
+    rig.disk.takeAway(newer.at(lake));
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
     rig.checkFailures(documents.at(lake));
 }
 
-TEST_CASE("place of a song: it has not come here")
+TEST_CASE("place of a song: nothing is noted about this file")
 {
     Rig rig;
     rig.put(documents, lake, "lake");
-    SUBCASE("there is none with its name") {}
+    fs::path file = documents.at(lake);
+    SUBCASE("it has not come") {}
     SUBCASE("another song here has its name")
     {
         rig.put(newer, lake, "another lake");
+    }
+    SUBCASE("somebody has copied it here by hand")
+    {
+        rig.put(newer, "Songs/Band/Lake.rib", "lake");
+        rig.bringOver(documents);
     }
     SUBCASE("it was changed there after it came here")
     {
         rig.bringOver(documents);
         rig.put(documents, lake, "a later lake");
     }
-    CHECK(rig.placeOf(documents.at(lake)).is == Is::elsewhere);
-    rig.checkFailures(documents.at(lake));
+    SUBCASE("an equal one with the same name has come from another folder")
+    {
+        rig.put(older, lake, "lake");
+        rig.bringOver(documents);
+        rig.bringOver(older);
+        file = older.at(lake);
+    }
+    SUBCASE("it is on the desktop, and an equal one with the same name has come")
+    {
+        rig.bringOver(documents);
+        file = drive / "Desktop" / "Lake.rib";
+        static_cast<void>(rig.disk.makeFolder(file.parent_path()));
+        rig.disk.put(file, "lake");
+    }
+    CHECK(rig.placeOf(file).is == Is::asBefore);
+    rig.checkFailures(file);
 }
 
-TEST_CASE("place of a song: nothing is left that it could belong to")
+TEST_CASE("place of a song: two old folders have a song of this name, and each has its own place")
 {
     Rig rig;
-    rig.put(older, lake, "lake");
-    rig.put(older, "Songs/Creek.rib", "creek");
-    rig.bringOver(older);
-    SUBCASE("it was deleted here")
+    rig.put(documents, lake, "lake");
+    rig.put(older, lake, "another lake");
+    rig.bringOver(documents);
+    SUBCASE("both are here")
+    {
+        rig.bringOver(older);
+        CHECK(rig.placeOf(documents.at(lake)).file == newer.at(lake));
+        CHECK(rig.placeOf(older.at(lake)).file == newer.at("Songs/Lake 2.rib"));
+    }
+    SUBCASE("somebody has deleted the first one, so the second one has got its name")
     {
         rig.disk.takeAway(newer.at(lake));
+        rig.bringOver(older);
+        CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+        CHECK(rig.placeOf(older.at(lake)).file == newer.at(lake));
     }
-    SUBCASE("it was deleted there")
-    {
-        rig.disk.takeAway(older.at(lake));
-    }
-    SUBCASE("the whole folder was deleted there")
-    {
-        for (const fs::path& file : rig.disk.filesIn(older.folder))
-            rig.disk.takeAway(file);
-        rig.disk.folders.erase(older.at("Songs"));
-        rig.disk.folders.erase(older.folder);
-    }
-    CHECK(rig.placeOf(older.at(lake)).is == Is::gone);
+    rig.checkFailures(documents.at(lake));
     rig.checkFailures(older.at(lake));
 }
 
-TEST_CASE("place of a song: a folder that always keeps the app out does not keep a song from its file")
+TEST_CASE("place of a song: capital letters can be the only difference between two songs")
 {
     Rig rig;
-    const fs::path file = drive / "Closed" / "Open" / "Lake.rib";
-    static_cast<void>(rig.disk.makeFolder(file.parent_path()));
-    rig.disk.put(file, "lake");
-    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        rig.disk.repair();
-        if (kind == "look" && path == noteIn(drive / "Closed"))
-            rig.disk.failEvery("look", textOf(path.filename()), DiskResult::notAllowed);
-    };
-    CHECK(rig.placeOf(file).is == Is::itsOwn);
-    rig.disk.beforeCall = {};
+    rig.put(documents, lake, "lake");
+    rig.put(documents, "Songs/lake.rib", "a small lake");
+    rig.bringOver(documents);
+    std::set<fs::path> places;
+    for (const std::string& name : {lake, std::string("Songs/lake.rib")}) {
+        const SongPlace found = rig.placeOf(documents.at(name));
+        REQUIRE(found.is == Is::here);
+        CHECK(rig.disk.at(found.file) == rig.disk.at(documents.at(name)));
+        places.insert(found.file);
+    }
+    CHECK(places.size() == 2);
+    rig.checkFailures(documents.at(lake));
 }
 
-TEST_CASE("place of a song: a song in this home folder, or in no home folder, stays where it is")
+TEST_CASE("place of a song: the disk here does not care about capital letters, and another song has got the name")
 {
     Rig rig;
-    fs::path file;
-    SUBCASE("in this one")
+    const std::string small = "Songs/lake.rib";
+    rig.put(documents, lake, "lake");
+    rig.put(older, small, "a small lake");
+    rig.bringOver(documents);
+    rig.disk.takeAway(newer.at(lake));
+    rig.bringOver(older);
+    rig.disk.links[newer.at(lake)] = newer.at(small); // As such a disk answers.
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+    CHECK(rig.placeOf(older.at(small)).file == newer.at(small));
+    rig.checkFailures(documents.at(lake));
+}
+
+TEST_CASE("place of a song: the old file is deleted, and it is still noted where it has come to")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.bringOver(documents);
+    SUBCASE("only the file") {}
+    SUBCASE("the whole folder")
     {
-        file = newer.at(lake);
+        rig.disk.folders.erase(documents.at("Songs"));
+        rig.disk.folders.erase(documents.folder);
     }
-    SUBCASE("on the desktop")
+    rig.disk.takeAway(documents.at(lake));
+    const SongPlace found = rig.placeOf(documents.at(lake));
+    CHECK(found.is == Is::here);
+    CHECK(found.file == newer.at(lake));
+    rig.checkFailures(documents.at(lake));
+}
+
+TEST_CASE("place of a song: somebody has gone on with the old file, so it has come twice, and the last time counts")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.bringOver(documents);
+    rig.put(documents, lake, "a later lake");
+    rig.bringOver(documents);
+    SUBCASE("it is still there") {}
+    SUBCASE("somebody has deleted it since then")
     {
-        file = drive / "Desktop" / "Lake.rib";
+        rig.disk.takeAway(documents.at(lake));
     }
-    static_cast<void>(rig.disk.makeFolder(file.parent_path()));
-    rig.disk.put(file, "lake");
-    rig.put(newer, "Songs/The same.rib", "lake");
-    CHECK(rig.placeOf(file).is == Is::itsOwn);
-    if (file != newer.at(lake)) // For this one, its path is enough.
-        rig.checkFailures(file);
-    rig.disk.takeAway(file); // Save puts it there again, as always.
-    CHECK(rig.placeOf(file).is == Is::itsOwn);
-    if (file != newer.at(lake))
-        rig.checkFailures(file);
-    CHECK(rig.placeOf({}).is == Is::itsOwn);
+    const SongPlace found = rig.placeOf(documents.at(lake));
+    CHECK(found.is == Is::here);
+    CHECK(found.file == newer.at("Songs/Lake 2.rib"));
+    rig.checkFailures(documents.at(lake));
+}
+
+TEST_CASE("place of a song: a file of this home folder is where it is")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.bringOver(documents);
+    CHECK(rig.placeOf(newer.at(lake)).is == Is::asBefore);
+    CHECK(rig.placeOf({}).is == Is::asBefore);
+}
+
+TEST_CASE("all files here that came from one old file, in whatever state")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.put(older, lake, "another lake");
+    rig.bringOver(documents);
+    rig.bringOver(older); // As Lake 2.
+    rig.put(documents, lake, "a later lake");
+    rig.bringOver(documents);
+    rig.put(documents, lake, "the last lake"); // This has not come.
+    const auto from = [&](const HomeOfSongs& home) {
+        return filesFrom(rig.disk, newer.folder, user, home.at(lake)).value();
+    };
+    CHECK(from(documents) == std::vector{newer.at(lake), newer.at("Songs/Lake 3.rib")});
+    CHECK(from(older) == std::vector{newer.at("Songs/Lake 2.rib")});
+    CHECK(filesFrom(rig.disk, newer.folder, user, newer.at(lake)).value().empty());
+    rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
+    CHECK_FALSE(filesFrom(rig.disk, newer.folder, user, documents.at(lake)).has_value());
+}
+
+TEST_CASE("a path leads to another file only after somebody has put a link there")
+{
+    Rig rig;
+    rig.put(newer, lake, "lake");
+    const fs::path file = newer.at(lake);
+    CHECK_FALSE(leadsElsewhere(rig.disk, newer.folder, file));
+    rig.disk.notJudged.insert(file); // As in the folder of a cloud.
+    CHECK_FALSE(leadsElsewhere(rig.disk, newer.folder, file));
+    rig.disk.links[file] = older.at(lake);
+    CHECK(leadsElsewhere(rig.disk, newer.folder, file));
+    CHECK(leadsElsewhere(rig.disk, {}, file));
+}
+
+TEST_CASE("a song is in the folder of another copy of the app, or not, or nobody can say")
+{
+    Rig rig;
+    const auto isElsewhere = [&](const fs::path& file) {
+        return isInOtherHome(rig.disk, {newer.folder}, documents.folder, file);
+    };
+    CHECK(isElsewhere(documents.at(lake)) == true);
+    CHECK(isElsewhere(older.at(lake)) == true);
+    CHECK(isElsewhere(older.at("Songs/1/2/3/4/5/6/7/8/Lake.rib")) == true);
+    CHECK(isElsewhere(newer.at(lake)) == false);
+    CHECK(isElsewhere(drive / "Desktop" / "Lake.rib") == false);
+    rig.disk.failEvery("look", "about-this-folder", DiskResult::notAllowed);
+    CHECK(isElsewhere(documents.at(lake)) == true);
+    CHECK_FALSE(isElsewhere(older.at(lake)).has_value());
 }

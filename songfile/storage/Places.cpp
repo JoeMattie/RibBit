@@ -12,10 +12,6 @@ namespace fs = std::filesystem;
 /// So many recovery copies do without a mark before the drive is asked for one again.
 constexpr int betweenTries = 10;
 
-/// A home folder is around Songs, and most songs are not deeper in there than three folders. A save waits for each
-/// look, which can take a while in the network.
-constexpr int mostFoldersUp = 5;
-
 /// Only the computer in the network, and no folder on it yet.
 bool isServer(const fs::path& path)
 {
@@ -50,7 +46,7 @@ std::optional<std::string> nameInHome(Disk& disk, const fs::path& home, const fs
     return name;
 }
 
-std::optional<fs::path> homeAround(Disk& disk, fs::path folder)
+std::optional<fs::path> homeAround(Disk& disk, fs::path folder, int mostFoldersUp)
 {
     bool isCertain = true;
     for (int up = 0; up <= mostFoldersUp && !isServer(folder); ++up) {

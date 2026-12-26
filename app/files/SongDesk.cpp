@@ -64,7 +64,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     spare.say = [this](const juce::String& news) { workspace.say(news); };
     spare.songsHaveCome = [this] {
         lookForSongs();
-        findPlace([](const SongPlace&) {});
+        findFile();
     };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
@@ -271,9 +271,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     }
     keeper->songOpened(editor.snapshot(), read.origin);
     savingLosesParts = read.report.losesParts;
-    fileElsewhere = juce::File{};
-    if (read.origin.recoveredIn != nullptr) // Its file can have come here at an earlier start.
-        findPlace([](const SongPlace&) {});
+    findFile(); // It can have come here at an earlier start.
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
@@ -452,36 +450,54 @@ void SongDesk::askAboutRecoveredReplace(const ThenIfSaved& then, bool afterUnrea
             return tellUnreadable();
         if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
             return saveTo(place, then);
+        const auto replace = [this, place, then] {
+            settleFile([this, place, then](bool isKnown) {
+                isKnown && place.file == file() ? saveTo(place, then) : askAboutRecoveredReplace(then, false);
+            });
+        };
         ask(questions::replaceWithRecovered(place.file.getFileName()),
-            {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
-             [then] { then(nullptr); }});
+            {[this, then] { saveAsThen(then); }, replace, [then] { then(nullptr); }});
     };
-    ++filesToLookInto;
-    findPlace([this, then, tellUnreadable, askNow](const SongPlace& now) {
-        --filesToLookInto;
-        if (now.is == SongPlace::Is::nobodyKnows)
+    settleFile([this, then, tellUnreadable, askNow](bool isKnown) {
+        if (!isKnown)
             tellUnreadable();
-        else if (keeper->nextSave() != NextSave::asksToReplace)
+        else if (keeper->nextSave() != NextSave::asksToReplace) // Its file here is gone, so it needs a name.
             saveThen(then);
         else
             lookInto(file(), askNow);
-        finishLook();
     });
 }
 
-void SongDesk::findPlace(std::function<void(const SongPlace&)> then)
+void SongDesk::settleFile(const std::function<void(bool)>& then)
 {
-    background.run(spare.placeOf(keeper->file()),
-                   [this, from = keeper->file(), then = std::move(then)](const SongPlace& now) {
-                       // Somebody can have opened the old file on purpose. Then only an equal one takes its place.
-                       const auto isRecovered = keeper->nextSave() == NextSave::asksToReplace;
-                       const auto hasCome = now.is == SongPlace::Is::here && (now.isSame || isRecovered);
-                       if (keeper->file() == from && (hasCome || (now.is == SongPlace::Is::gone && isRecovered))) {
-                           fileElsewhere = file();
-                           keeper->fileHasMoved(from, now.file);
-                       }
-                       then(now);
-                   });
+    ++filesToLookInto;
+    spare.whenNoSongsCome([this, then] {
+        const auto goOn = [this, then](bool isKnown) {
+            --filesToLookInto;
+            then(isKnown);
+            finishLook();
+        };
+        isFileFound ? goOn(true) : findFile(goOn);
+    });
+}
+
+void SongDesk::findFile(const std::function<void(bool)>& then)
+{
+    isFileFound = false;
+    ++looksForFile;
+    keeper->findFile([this, then](bool isKnown) {
+        isFileFound = --looksForFile == 0 && isKnown; // Songs can have come since then, and then it looks again.
+        if (then)
+            then(isKnown);
+    });
+}
+
+void SongDesk::tellWhereItIs(bool wasRecovered)
+{
+    background.run(spare.isElsewhere(keeper->file()), [this, song = file(), wasRecovered](std::optional<bool> isIt) {
+        if (isIt.value_or(wasRecovered))
+            workspace.say(questions::savedElsewhere(song, isSongsFolderBesideTheApp()));
+    });
 }
 
 void SongDesk::saveAsThen(const ThenIfSaved& then)
@@ -523,22 +539,21 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
 {
     if (isDeleting) // It could be the same file.
         return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
-    if (!isSaveAs && place.file == fileElsewhere && place.file != file())
+    if (!isSaveAs && place.file != file())
         return saveThen(then); // The song came here while a question about its old file was open.
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
+    const auto wasRecovered = keeper->nextSave() == NextSave::asksToReplace;
     keeper->save(pathTo(place.file), place.agreed,
-                 [this, place, then, isPartOfMore, isSaveAs, song = editor.snapshot()](const SaveEnd& end) {
+                 [this, place, then, isPartOfMore, isSaveAs, wasRecovered,
+                  song = editor.snapshot()](const SaveEnd& end) {
                      if (end.saved) {
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
                          spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
-                         findPlace([this, saved = file()](const SongPlace& now) {
-                             if (now.is == SongPlace::Is::elsewhere || now.is == SongPlace::Is::nobodyKnows)
-                                 workspace.say(questions::savedElsewhere(saved, isSongsFolderBesideTheApp()));
-                         });
+                         tellWhereItIs(wasRecovered);
                          lookForSongs();
                          return showFilesLeft(end, [this, end, then, song] {
                              tellAboutOldSong(end, [then, song] { then(song); });

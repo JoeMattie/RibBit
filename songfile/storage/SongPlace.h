@@ -1,36 +1,42 @@
 #pragma once
 
 #include "songfile/storage/Disk.h"
-#include "songfile/storage/FolderNote.h"
+#include "songfile/storage/FolderNames.h"
 
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace iconsequence {
 
-/// What has become of a song whose file was in the home folder of another copy of the app.
+/// What has become of a file from the home folder of another copy of the app.
 struct SongPlace {
     enum class Is {
-        itsOwn,     ///< Its file is in none of the other home folders, so nothing changes.
-        elsewhere,  ///< The file is in another home folder and has not come here.
-        here,       ///< It has come here, as `file`.
-        gone,       ///< The file is deleted, there or after it came here. So Save has to ask for a name.
+        asBefore,   ///< It is not noted that it was brought over.
+        here,       ///< It was brought over, as `file`. Somebody can have changed that one since then.
+        gone,       ///< It was brought over, but the file here is deleted, or has another name or place now.
         nobodyKnows ///< Something cannot be read just now. This is no answer, so look again later.
     };
-    Is is = Is::itsOwn;
-    std::filesystem::path file = {}; ///< Only for here. All links are followed, as the SongKeeper does it.
-    bool isSame = false;             ///< Only for here. Nobody has changed it since it came.
+    Is is = Is::asBefore;
+    std::filesystem::path file = {}; ///< Only for here.
 };
 
-/// The home folders of this copy of the app, and the one in Documents.
-struct OwnHomes {
-    HomeOfSongs forNewSongs; ///< Songs from others come into this one.
-    std::vector<std::filesystem::path> all;
-    std::filesystem::path inDocuments;
-};
+/// Only what bringing over has noted last about this very file counts, and never that two songs are equal. This changes
+/// nothing. Call it on another thread than the screen's.
+SongPlace placeOfSong(Disk& disk, const std::filesystem::path& home, const UserFolders& user,
+                      const std::filesystem::path& file);
 
-/// Looks for the song of this file, and changes nothing. Bringing over notes what each file is called here, so this
-/// also finds one that somebody has changed since then. Call it on another thread than the screen's.
-SongPlace placeOfSong(Disk& disk, const OwnHomes& homes, const std::filesystem::path& file);
+/// The names of all files here that are noted to have come from this one, in whatever state. Nothing when nobody can
+/// say. Somebody can have deleted them.
+std::optional<std::vector<std::filesystem::path>> filesFrom(Disk& disk, const std::filesystem::path& home,
+                                                            const UserFolders& user, const std::filesystem::path& file);
+
+/// Whether this path, which led to no other file when the app noted it, does so now, because somebody has put a link
+/// there. For a file in this home folder, a folder around it counts, too.
+bool leadsElsewhere(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file);
+
+/// Whether a file is in the home folder of another copy of the app. Nothing when nobody can say.
+std::optional<bool> isInOtherHome(Disk& disk, const std::vector<std::filesystem::path>& ownHomes,
+                                  const std::filesystem::path& homeInDocuments, const std::filesystem::path& file);
 
 } // namespace iconsequence

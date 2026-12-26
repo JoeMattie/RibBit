@@ -459,26 +459,40 @@ TEST_CASE("recovered song: Replace is pressed when its file has just come, befor
 TEST_CASE("recovered song: what cannot be read for a moment does not count as an answer")
 {
     Releases releases;
+    CHECK(releases.askedAtNextStart() == "Brought over 2 songs.");
     releases.leaveWork("Lake", 133);
     const auto before = releases.oldFolder();
     std::atomic<bool> isInUse = true;
-    NewRelease app{releases.next(), [&](DiskWithOthers& disk) {
-                       disk.beforeChecksum = [&](const std::filesystem::path& file) {
-                           const auto isIt = isInUse && fileOf(file) == releases.old("Lake");
-                           return isIt ? std::optional{DiskResult::inUse} : std::nullopt;
-                       };
-                   }};
+    juce::File which;
+    SUBCASE("its old file")
+    {
+        which = releases.old("Lake");
+    }
+    SUBCASE("its file here")
+    {
+        which = releases.here("Lake");
+    }
+    SUBCASE("the note in which it says what has come")
+    {
+        which = realFile(releases.copies.newer).getChildFile("about-this-folder.txt");
+        REQUIRE(which.existsAsFile());
+    }
+    const auto inUse = [&](const std::filesystem::path& file) {
+        const auto isIt = isInUse && realFile(fileOf(file)) == which;
+        return isIt ? std::optional{DiskResult::inUse} : std::nullopt;
+    };
+    NewRelease app{releases.next(), {}, [&](DiskWithOthers& disk) { disk.beforeChecksum = disk.beforeRead = inUse; }};
     app.recover();
-    app.choose("OK");
     app.desk.save();
     app.waitForQuestion();
     CHECK(app.asked() == "Nothing was saved.");
+    CHECK(app.desk.hasUnsavedChanges());
     isInUse = false;
     app.answer("Try again");
     app.waitForQuestion();
     REQUIRE(app.asked() == replaceLake);
-    app.choose("Replace");
     CHECK(app.desk.file() == releases.here("Lake"));
+    app.choose("Replace");
     CHECK(tempoIn(releases.here("Lake")) == 133);
     CHECK(releases.oldFolder() == before);
 }

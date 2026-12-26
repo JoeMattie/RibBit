@@ -274,19 +274,26 @@ If somebody closes the app meanwhile, it ends as soon as the file that it is rea
 
 ### A recovered song from the old folder
 
-After an update, the app first asks about [recovery copies](#recovery-copies) and then brings songs over. So a recovered song can belong to a file in the old folder, which nobody sees in the list any more. Once that file has come here, the song belongs to the one here, also if that is called "Lake 2" or if somebody has gone on with it. The app finds it by the name in the note, or else by its content. It looks after Recover, each time songs have come, and once more at the first Save.
+After an update, the app first asks about [recovery copies](#recovery-copies) and then brings songs over. So a recovered song can belong to a file in the old folder, which nobody sees in the list any more. Once that file was brought over, the song belongs to the file here.
+
+**Only the note of this folder decides.** For each file that it brings over, the app notes the old folder, the path below it, the content, and the path here, such as "Lake 2". The last line about the old file as it is now counts, whatever somebody has done with the file here since then. If the old file is deleted, its last line counts. That two songs are equal never counts, not even if there is only one such song.
+
+**When it looks:** after Recover, and each time songs have come. The first Save waits while songs are still coming. If something could not be read, it looks again first. If the question about Replace was open when the file came, Replace asks again, with the name of the file here.
 
 This changes no file. The old folder stays as it is, the file here has the saved state until somebody replaces it, and the dot and the recovery copy stay. The first Save asks before it replaces the file here, and Save as begins beside it.
 
 | What the app finds | What happens |
 |---|---|
-| The file has not come here, for example after **Later**, **Leave them there** or an error | The song keeps its old file. Save asks before it replaces that one, and then says: "Saved Lake.rib, but not in the Songs folder beside the app. It is in …" |
-| The file was deleted there, or here after it had come | The song has no file any more. Save asks for a name and begins beside the app. |
-| Something cannot be read just now | That is no answer. The first Save says that nothing was saved, with **Try again** and **Other name**. |
+| Nothing is noted about the file, for example after **Later**, **Leave them there** or an error | The song keeps its old file. Save asks before it replaces that one, and then says: "Saved Lake.rib, but not in the Songs folder beside the app. It is in …" |
+| It was brought over, but the file here was deleted or renamed since then, another file has its name now, or a link leads from there to another file | The song has no file any more. Save asks for a name and begins beside the app. |
+| Something cannot be read just now | That is no answer. Save says "Nothing was saved.", with **Try again** and **Other name**. The dot and the recovery copy stay. |
+| Somebody puts a link in the place of the file while the question about Replace is open | Nothing is replaced. Save says that there is a link to another file now, and offers another place. |
 
-A song that somebody opens in the old folder with **Open other** stays there, and each Save says so. Only if an equal file comes here while it is open does it belong to that one. The same is true of a song from a newer version, and then the file here must stay as it is, too.
+**A song that could only be read in part** has two files that must stay as they are: the old one and the one that was brought over from it. Save, Save as and Export project file refuse both, also after a crash and a new start. While the note cannot be read, they replace no file at all for such a song, and only free names work.
 
-**Known limit:** if somebody has copied a song here by hand and then changed it here, the app does not know that the two belong together. Then a recovered song keeps its old file, and Save says so.
+**A song that somebody opens** in the old folder stays there, even if it was brought over, and each Save says where it went.
+
+**Known limit:** the app does not recognise a copy that somebody has made here by hand. A recovered song then keeps its old file, and Save says so.
 
 ### Remembered places
 
@@ -1132,7 +1139,9 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Saved, but not finished | The file holds A. B is saved, but the backup cannot be deleted. Undo brings back A. The dot stays, also when the backup is gone later, because the file holds B. |
 | Saved, and then removed | The same up to the backup that cannot be deleted. Then somebody deletes the file with B. When the app can tidy up, the backup with A and the recovery copy of B stay, and so does the dot. The same if the file is deleted, changed or out of reach before undo brings back the saved song. |
 | Recover, then the drive is back | A save has worked, but at the next start its drive is gone. The user recovers an older copy and edits it, and a new copy is written. The drive comes back, the save is settled, and the app is killed. The next start offers the new copy. |
-| Recover, then the songs come over | A song in the old folder has unsaved work when the app is killed. The new release recovers it and brings the songs over. Save changes the file here and none in the old folder. The same if the name is taken here, if the file came at an earlier start and was changed, renamed or deleted since then, if the app is killed before Save, if two songs are recovered, and if the question about Replace is open when the songs come. Each call of the disk fails once while the app looks for the file. Then it finds the right one or says that it does not know. |
+| Recover, then the songs come over | A song in the old folder has unsaved work when the app is killed. The new release recovers it and brings the songs over. Save changes the file here and none in the old folder. The same if the name is taken here, if the file came at an earlier start and was changed here since then, if it came twice, if equal songs came with it, if the app is killed before Save, if two songs are recovered, and if Replace is pressed just when the songs come. If the file here is renamed or deleted, Save asks for a name. Each call of the disk fails once while the app looks for the file. Then it finds the right one or says that it does not know. |
+| Recovered songs at random | Songs with equal and different content are brought over from two folders, and changed, replaced or deleted in all of them. Then one is recovered and saved. That changes one file at most: the one that the note names, the old one if nothing is noted, or a new one. |
+| Read in part, then the songs come over | A damaged song is recovered and its file is brought over. Save, Save as and Export project file refuse the old file and the one here, before and after the app is killed. Both stay as they are. |
 | Stick gone, then Save as | A save to a USB stick has worked, but the stick is pulled out before that is known. The dot stays. Save as to the desktop works, and the dot goes. Edit, and put the stick back: the first save is settled, the dot still shows, and undo to the song on the desktop removes it. |
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
 | Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |

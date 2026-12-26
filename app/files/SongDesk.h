@@ -79,7 +79,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking();
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
+               looksForFile > 0;
     }
 
 private:
@@ -157,9 +158,12 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
-    // The file of the open song can be in the folder of another copy of the app. Once it has come here, the song
+    // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
-    void findPlace(std::function<void(const SongPlace&)> then);
+    void findFile(const std::function<void(bool isKnown)>& then = {});
+    // Before a recovered song may replace a file. Songs can still be on their way, and one of them can be its file.
+    void settleFile(const std::function<void(bool isKnown)>& then);
+    void tellWhereItIs(bool wasRecovered);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void noteSaved(const juce::File& song);
@@ -225,7 +229,8 @@ private:
     SongsInFolder songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
-    juce::File fileElsewhere; // What the open song belonged to before it came here.
+    bool isFileFound = true; // Or else a recovered song may not replace a file yet.
+    int looksForFile = 0;
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
     int ticksOfLook = 0;

@@ -23,6 +23,10 @@ constexpr std::size_t longestNote = 1'000'000;
 /// More saves than there can be while the app does not close.
 constexpr std::uint64_t farAboveAnyNote = 1'000'000;
 
+/// A home folder is around Songs, and most songs are not deeper in there than three folders. The save waits for each
+/// look, which can take a while in the network.
+constexpr int mostFoldersUp = 5;
+
 /// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
 constexpr std::uint64_t bytesPerFlush = 4'000'000;
 
@@ -319,7 +323,7 @@ void SafeSave::noteHome(SaveNote& note)
 {
     if (!ownHome.empty() && nameInHome(disk, ownHome, note.folder))
         static_cast<void>(giveMark(disk, ownHome)); // If that fails, the save goes on without one.
-    const fs::path home = homeAround(disk, note.folder).value_or(fs::path{});
+    const fs::path home = homeAround(disk, note.folder, mostFoldersUp).value_or(fs::path{});
     if (home.empty())
         return;
     note.mark = markOf(disk, home);

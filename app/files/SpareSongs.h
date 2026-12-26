@@ -49,15 +49,17 @@ public:
     // one.
     std::vector<std::filesystem::path> homes() const;
 
-    // Whether the song of this file has come here from another home folder. It looks at the disk, so call what this
-    // gives on another thread.
-    std::function<SongPlace()> placeOf(const std::filesystem::path& song) const;
+    // Whether this file is in the folder of another copy of the app, where the list does not show it. Nothing when
+    // nobody can say. It looks at the disk, so call what this gives on another thread.
+    std::function<std::optional<bool>()> isElsewhere(const std::filesystem::path& song) const;
 
     // What did not work before. It does this itself from time to time.
     void tryAgain();
 
     // Songs can still come over or back without anybody having to answer first.
     bool isLookingForSongs() const { return isLooking; }
+    // Once that is over, and songsHaveCome was called for all of them. This can be at once.
+    void whenNoSongsCome(std::function<void()> then);
 
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
