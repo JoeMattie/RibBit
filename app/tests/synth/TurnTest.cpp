@@ -89,6 +89,37 @@ TEST_CASE("a drag past the end finds its start again when it comes back")
     }
 }
 
+TEST_CASE("a real wheel notch steps a typed Width at once, also back from an end")
+{
+    const auto check = [](float notchSize) {
+        CAPTURE(notchSize);
+        TurnRig rig;
+        rig.set("width", 48.5);
+        const auto before = rig.sound();
+        REQUIRE(rig.valueOf("width") == 48.5);
+
+        const std::vector<double> expected{49.0, 50.0, 49.0, 48.5};
+        for (std::size_t notch = 0; notch < expected.size(); ++notch) {
+            Pointer{rig.knob("width")}.turnWheelBy((notch < 2 ? 1.0f : -1.0f) * notchSize);
+            CHECK(rig.valueOf("width") == expected[notch]);
+        }
+        CHECK(rig.sound() == before);
+        CHECK(test::undoStepsIn(rig.editor()) == 1); // Only the typed width; the round turn left none.
+
+        rig.knob("width").letGo();
+        Pointer{rig.knob("width")}.turnWheelBy(3.0f * notchSize);
+        CHECK(rig.valueOf("width") == 50.0); // Several notches at once still stop at the end.
+        Pointer{rig.knob("width")}.turnWheelBy(-notchSize);
+        CHECK(rig.valueOf("width") == 49.0);
+        Pointer{rig.knob("width")}.turnWheelBy(notchSize);
+        CHECK(rig.valueOf("width") == 50.0);
+        Pointer{rig.knob("width")}.turnWheelBy(notchSize);
+        CHECK(rig.valueOf("width") == 50.0);
+    };
+    check(15.0f / 64.0f); // What JUCE reports for a notch on a Mac.
+    check(0.25f);         // A Windows wheel may report this.
+}
+
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
 {
     const auto byWheel = [](std::string_view id) {
