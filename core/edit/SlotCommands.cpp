@@ -177,12 +177,22 @@ SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect)
 
 Command setSlot(int place, SlotPosition position, Slot newSlot)
 {
-    return changeColumn(labelForWriting(newSlot), place, [=](const Song& song, SlotGrid& grid) -> Status {
-        if (!isInGrid(position))
-            return outsideGrid();
-        grid.at(position) = newSlot;
-        const auto* note = std::get_if<Note>(&newSlot);
-        return note ? checkCanPlay(song, note->instrument) : Done{};
+    return setSlots(place, {{position, newSlot}});
+}
+
+Command setSlots(int place, std::vector<NewSlot> newSlots)
+{
+    const char* label = newSlots.empty() ? "Clear" : labelForWriting(newSlots.front().slot);
+    return changeColumn(label, place, [newSlots = std::move(newSlots)](const Song& song, SlotGrid& grid) -> Status {
+        for (const auto& [position, slot] : newSlots) {
+            if (!isInGrid(position))
+                return outsideGrid();
+            grid.at(position) = slot;
+            if (const auto* note = std::get_if<Note>(&slot))
+                if (const Status status = checkCanPlay(song, note->instrument); !status)
+                    return status;
+        }
+        return Done{};
     });
 }
 

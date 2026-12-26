@@ -93,6 +93,21 @@ TEST_CASE("step, stop and clear do their jobs at the cursor")
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
 }
 
+TEST_CASE("the Stop note button ends the notes on all selected tracks, and says so")
+{
+    ButtonsRig rig;
+    CHECK(find(rig.area, "Stop note").getTooltip().contains("selected tracks"));
+    for (const int track : {1, 2, 3})
+        rig.put(track, 0, noteWith(48 + track));
+    const Song before = rig.app.editor.song();
+    rig.app.workspace.select(SlotRect::spanning({1, 4}, {3, 4}));
+    rig.press("Stop note");
+    for (int track = 0; track < tracksInPattern; ++track)
+        CHECK(std::holds_alternative<Stop>(rig.at(track, 4)) == (track > 0));
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
 TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole name")
 {
     ButtonsRig rig;
