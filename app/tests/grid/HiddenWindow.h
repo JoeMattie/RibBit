@@ -23,13 +23,11 @@ public:
     }
     void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
-        isDragging = true;
         point(target, localPoint, button, time);
     }
     void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
-        isDragging = false;
     }
     void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
@@ -55,14 +53,10 @@ private:
     void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
                juce::int64 time)
     {
-        const auto place = getLocalPoint(&target, localPoint);
-        // JUCE also asks where the real mouse is. So the window lies where that is over the same place. During a drag
-        // it stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
-        if (!isDragging)
-            corner = juce::Desktop::getMousePosition() - place.roundToInt();
+        pointer = getLocalPoint(&target, localPoint);
         // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
         juce::ModifierKeys::currentModifiers = button.withoutMouseButtons();
-        getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, place, buttons,
+        getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, pointer, buttons,
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
                                     time);
     }
@@ -71,9 +65,15 @@ private:
     public:
         Peer(HiddenWindow& owner, int styleFlags) : juce::ComponentPeer(owner, styleFlags), window(owner) {}
 
-        juce::Rectangle<int> getBounds() const override { return window.getLocalBounds() + window.corner; }
-        juce::Point<float> localToGlobal(juce::Point<float> place) override { return place + window.corner.toFloat(); }
-        juce::Point<float> globalToLocal(juce::Point<float> place) override { return place - window.corner.toFloat(); }
+        juce::Rectangle<int> getBounds() const override { return window.getLocalBounds() + corner; }
+        juce::Point<float> localToGlobal(juce::Point<float> place) override { return place + corner.toFloat(); }
+        // JUCE also asks where the real mouse is, which somebody may be using. That is far from this window, and counts
+        // as the place of the last event. So a double click stays one, wherever the real mouse goes in between.
+        juce::Point<float> globalToLocal(juce::Point<float> place) override
+        {
+            const auto isOnScreen = place.x < static_cast<float>(corner.x) / 2;
+            return isOnScreen ? window.pointer : place - corner.toFloat();
+        }
         bool contains(juce::Point<int> place, bool) const override { return window.getLocalBounds().contains(place); }
         bool isShowing() const override { return true; }
         bool isFocused() const override { return true; }
@@ -100,6 +100,8 @@ private:
         void textInputRequired(juce::Point<int>, juce::TextInputTarget&) override {}
 
     private:
+        static constexpr juce::Point<int> corner{100'000, 100'000};
+
         HiddenWindow& window;
     };
 
@@ -108,8 +110,7 @@ private:
         return new Peer(*this, options.getStyleFlags());
     }
 
-    juce::Point<int> corner;
-    bool isDragging = false;
+    juce::Point<float> pointer;
 };
 
 } // namespace iconsequence::test
