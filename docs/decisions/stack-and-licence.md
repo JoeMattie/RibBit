@@ -129,7 +129,7 @@ JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing-faq) for 
 **What our files should say:**
 
 - **LICENSE:** the unmodified Apache-2.0 text.
-- **NOTICE and README:** "Apache-2.0 covers only the code in this repository. JUCE is not included and is not covered. It is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence. Anyone who builds this app must choose one and follow it. Our released apps use JUCE under the JUCE 9 Starter licence."
+- **NOTICE and README:** both say that Apache-2.0 covers only the code in this repository, that JUCE is not included and is not covered, that it is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence, that anyone who builds this app must choose one and follow it, and that our released apps use JUCE under the JUCE 9 Starter licence. In NOTICE, the sentences about the name, the frog and the logo stand among these.
 - **NOTICE alone:** that Apache-2.0 does not cover the name RibBit, the frog and the logo, and when a copy may carry them. The owner decided this on 2026-12-25.
 - **CONTRIBUTING:** the volunteer rule above.
 
