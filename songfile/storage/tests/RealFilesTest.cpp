@@ -483,6 +483,71 @@ TEST_CASE("real files: an imported copy of a partly read song stays through a li
         }
 }
 
+TEST_CASE("real files: a partly read song stays through linked Songs or Exports by any spelling")
+{
+    const TemporaryFolder folder;
+    const std::string damaged = test::with(songToText(*songNamed("Lake"), synthRules()).value(), "\"tempo\": 120",
+                                           "\"tempo\": 9999");
+    const std::string existing = songToText(*songNamed("Existing"), synthRules()).value();
+    for (const std::string_view root : {songsInHome, exportsInHome})
+        for (const bool physical : {false, true})
+            for (const bool hasNote : {true, false})
+                for (const bool isExport : {false, true}) {
+                    CAPTURE(root);
+                    CAPTURE(physical);
+                    CAPTURE(hasNote);
+                    CAPTURE(isExport);
+                    const std::string name = std::string(root) + (physical ? " physical " : " facing ")
+                                             + (hasNote ? "with note " : "without note ")
+                                             + (isExport ? "export" : "save");
+                    const fs::path base = folder.path / name;
+                    const HomeOfSongs older{base / "Documents" / "Old", true};
+                    const HomeOfSongs home{base / "RibBit"};
+                    const UserFolders user{base, base / "Documents", base / "Private" / "Places"};
+                    fs::create_directories(older.at("Songs"));
+                    fs::create_directories(home.at("Songs"));
+                    const fs::path original = older.at("Songs/Lake.rib");
+                    put(original, damaged);
+                    REQUIRE(!giveMark(realDisk(), home.folder).empty());
+                    REQUIRE(BringOver(realDisk(), home, user).bringAll(older).isComplete);
+                    const fs::path imported = home.at("Songs/Lake.rib");
+                    REQUIRE(textIn(imported) == damaged);
+                    const fs::path inRoot = root == songsInHome ? imported : home.at("Exports/Existing.rib");
+                    if (root == exportsInHome) {
+                        fs::create_directories(inRoot.parent_path());
+                        put(inRoot, existing);
+                    }
+                    const fs::path relocated = base / ("Relocated " + std::string(root));
+                    fs::rename(home.at(std::string(root)), relocated);
+                    REQUIRE(linkFolder(relocated, home.at(std::string(root))));
+                    if (!hasNote)
+                        fs::remove(noteIn(home.folder));
+                    const fs::path target = physical ? fs::canonical(inRoot) : inRoot;
+                    if (physical)
+                        REQUIRE(target != inRoot);
+                    RealApp app(base / "Private" / "Recovery", 1, home.folder, user);
+                    const ReadSong song = app.read(original);
+                    REQUIRE(song.origin.keepOriginal);
+                    app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
+                    const std::string before = textIn(target);
+                    const Agreed agreed = contentNow(realDisk(), target);
+                    const SaveEnd end = isExport ? app.saveCopy(target, agreed) : app.save(target, agreed);
+                    CHECK(end.error.kind == ErrorKind::refused);
+                    CHECK(textIn(target) == before);
+                    CHECK(textIn(original) == damaged);
+                    const fs::path free = home.at(std::string(root) + "/Free.rib");
+                    if (isExport)
+                        CHECK(app.saveCopy(free).saved);
+                    else
+                        CHECK(app.save(free).saved);
+                    const fs::path owned = home.at(std::string(root) + "/Owned.rib");
+                    CHECK(app.save(owned).saved);
+                    app.keeper->songChanged(songNamed("More work"));
+                    CHECK(app.save(owned).saved);
+                    CHECK(textIn(owned).find("More work") != std::string::npos);
+                }
+}
+
 TEST_CASE("real files: a song from a later version, with four oscillators and drawn waves, is changed and saved")
 {
     const TemporaryFolder folder;
