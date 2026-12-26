@@ -1179,9 +1179,11 @@ BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known,
 {
     BroughtOver end;
     end.from = from.folder;
-    static_cast<void>(disk.makeFolder(user.places)); // If that fails, the lock says why.
+    const DiskResult made = disk.makeFolder(user.places);
     std::unique_ptr<FolderLock> lock;
     DiskResult ready = disk.lock(user.places / "bringing", lock);
+    if (isNothing(ready) && made != DiskResult::done)
+        ready = made; // Such as a drive that is full.
     end.anotherIsAtIt = ready == DiskResult::inUse;
     Homes homes(disk, goOn, to, user, known);
     if (ready == DiskResult::done)

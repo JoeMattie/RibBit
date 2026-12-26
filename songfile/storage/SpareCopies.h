@@ -34,11 +34,20 @@ struct LostSongs {
 
 struct SongsToBringBack {
     LostSongs lost;
-    std::vector<FileInFolder> songs; ///< Those that are not here, with their names from the home folder.
+    /// Those that are not here, with their names from the home folder. None when all have come and an earlier start
+    /// could not note that. Then isAgreed is true, so nobody is asked.
+    std::vector<FileInFolder> songs;
     SongsElsewhere found;            ///< The same for BringOver. An answer is only about these.
     bool isAgreed = false;           ///< Somebody has said yes at an earlier start, and it was not finished.
 
     std::vector<std::string> names() const;
+};
+
+struct BroughtBack : BroughtOver {
+    /// Another running copy of the app has brought them back already, or somebody has deleted the copies there.
+    bool anotherWasFirst = false;
+    // missing has only songs from the question: those that are not here, and those of which the app cannot tell because
+    // nothing can be read any more.
 };
 
 /// The newest state of the songs in the home folders of this user, once more in the app's private folder. If many of
@@ -79,10 +88,12 @@ public:
     /// again at the next start, and until then not about any other folder: the newest one knows best which songs were
     /// deleted on purpose.
     std::optional<SongsToBringBack> nextToBringBack(const GoOn& goOn = {});
-    /// Nothing is replaced. The copies go only when all songs are here.
-    BroughtOver bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
-    /// Nobody wants them, and they are not offered again. False when some of them are still there: try again.
-    bool drop(const SongsToBringBack& songs);
+    /// Nothing is replaced. The copies go only when all songs are here. Each one that is not here is in missing, unless
+    /// somebody has closed the app.
+    BroughtBack bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
+    /// Nobody wants them, and they are not offered again. If this is not done, the app asks again about those that are
+    /// still there.
+    DiskResult drop(const SongsToBringBack& songs);
 
     /// Then this makes the copies fit the songs that are in the home folder now. If it is stopped between two songs, the
     /// next start goes on.
@@ -162,6 +173,9 @@ private:
     // Then they come back, or they go.
     bool takeOutThoseWithoutQuestion(const LostSongs& lost);
     bool isInItsPlace(const LostSongs& lost, const FileInFolder& song);
+    bool hasSongs(const HomeOfSongs& copies);
+    void endListWithoutCopies(BringOver& over);
+    std::vector<NotBrought> notBack(const SongsToBringBack& songs, const BroughtOver& end);
     void handOver(const LostSongs& lost, const BroughtOver& end);
     bool removeFrom(std::string_view group, const Checksum& content);
     void removeOldMissing();

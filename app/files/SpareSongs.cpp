@@ -100,8 +100,8 @@ void SpareSongs::askAboutLostSongs()
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
     background.run([this, songs] { return copies->bringBack(songs, [this] { return !isClosing; }); },
-                   [this, songs](const BroughtOver& end) {
-                       if (end.files > 0) {
+                   [this, songs](const BroughtBack& end) {
+                       if (end.files > 0 || end.anotherWasFirst) {
                            songsCameBack();
                            soundsCameBack();
                        }
@@ -109,25 +109,32 @@ void SpareSongs::bringBack(const SongsToBringBack& songs)
                    });
 }
 
-void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtOver& end)
+void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtBack& end)
 {
     if (end.anotherIsAtIt) // That one tells it.
         return tidy();
+    if (end.anotherWasFirst) {
+        say("Another open RibBit has already answered this.");
+        return askAboutLostSongs();
+    }
     if (!end.missing.empty())
         return ask(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
     if (!end.newNames.empty())
         return ask(questions::songsAreBack(songs, end, folders), {[this] { askAboutLostSongs(); }});
-    if (!end.isComplete)
-        return tidy();
     if (end.files > 0)
         say(questions::areBack(songs));
-    askAboutLostSongs();
+    end.isComplete ? askAboutLostSongs() : tidy(); // If that could not be noted, the next start goes on.
 }
 
 void SpareSongs::drop(const SongsToBringBack& songs)
 {
     background.run([this, songs] { return copies->drop(songs); },
-                   [this](bool isGone) { isGone ? askAboutLostSongs() : tidy(); });
+                   [this, songs](DiskResult result) {
+                       if (result == DiskResult::done)
+                           return askAboutLostSongs();
+                       ask(questions::copiesNotDeleted(songs, result),
+                           {[this, songs] { drop(songs); }, [this] { tidy(); }});
+                   });
 }
 
 void SpareSongs::tidy()

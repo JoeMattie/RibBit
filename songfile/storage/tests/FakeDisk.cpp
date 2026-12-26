@@ -564,7 +564,9 @@ DiskResult FakeDisk::lock(const fs::path& file, std::unique_ptr<FolderLock>& loc
     return call("lock", file, [&] {
         if (const auto refused = lockRefusals.find(file); refused != lockRefusals.end())
             return refused->second;
-        if (!isReachable(file.parent_path()) || locks.contains(file))
+        if (!isReachable(file.parent_path()))
+            return DiskResult::unreachable;
+        if (locks.contains(file))
             return DiskResult::inUse;
         if (!files.contains(file))
             put(file, "");

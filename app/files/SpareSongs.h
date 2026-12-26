@@ -44,7 +44,7 @@ public:
 private:
     void makeCopies(Disk&);
     void bringBack(const SongsToBringBack&);
-    void tellAbout(const SongsToBringBack&, const BroughtOver&);
+    void tellAbout(const SongsToBringBack&, const BroughtBack&);
     void drop(const SongsToBringBack&);
     void tidy();
     void timerCallback() override;
