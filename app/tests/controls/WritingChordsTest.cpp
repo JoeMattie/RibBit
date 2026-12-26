@@ -440,6 +440,8 @@ TEST_CASE("when the song has no room for another pattern, a chord in an empty ro
     Ear ear(rig.app.workspace);
     rig.cursorOn(14, 1);
     rig.holdFingers(3);
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.tracksHeard() == "");
     rig.letGoOfFingers(3);
     CHECK(ear.message.contains("patterns at most"));
     CHECK(rig.app.editor.song() == song);
