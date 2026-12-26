@@ -297,6 +297,10 @@ TEST_CASE("bringing over: the empty list says where songs go, and whether anybod
         Started rig{copies};
         CHECK(textOfList(rig).startsWith("No songs here yet."));
         CHECK(textOfList(rig).endsWith(besideTheApp));
+        REQUIRE_FALSE(copies.newer.getChildFile("Songs").exists());
+        rig.desk.lookForSongs(); // As when somebody opens the window.
+        rig.settle();
+        CHECK(textOfList(rig).startsWith("No songs here yet."));
     }
     {
         const auto documents = copies.in(copies.newer).homeInDocuments;
