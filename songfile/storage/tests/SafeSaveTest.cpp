@@ -1219,6 +1219,82 @@ TEST_CASE("a save that is complete, but not noted, also counts when another copy
     CHECK(contentsIn(rig.disk) == Names{textOf(other) + ": " + strange, textOf(target) + ": " + newest});
 }
 
+TEST_CASE("another copy of the app saves the same song on a stick with the same letter: the first stick loses nothing")
+{
+    const fs::path second = fs::path("/") / "private" / "saves-two";
+    int believedWrongly = 0;
+    bool wasStopped = true;
+    for (int call = 1; wasStopped; ++call)
+        for (const Moment moment : moments)
+            for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
+                CAPTURE(call);
+                CAPTURE(stopAgainAt);
+                Rig rig(true);
+                rig.disk.stopAt(call, moment);
+                wasStopped = !rig.save();
+                rig.disk.restart();
+                const auto firstStick = rig.disk.files;
+                for (const fs::path& path : rig.disk.filesIn(songs))
+                    rig.disk.takeAway(path);
+
+                rig.disk.put(target, newSong);
+                SafeSave secondCopy(rig.disk, second);
+                secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
+                FileToSave later{.target = target,
+                                 .mayReplace = {.agreed = checksumOf(newSong)},
+                                 .write = [](const WriteBytes& write) {
+                                     return write(std::as_bytes(std::span(strange)));
+                                 }};
+                REQUIRE(secondCopy.save(later).saved);
+
+                for (const fs::path& path : rig.disk.filesIn(songs))
+                    rig.disk.takeAway(path);
+                for (const auto& [path, file] : firstStick)
+                    if (path.parent_path() == songs)
+                        rig.disk.files[path] = file;
+                believedWrongly += rig.saidSaved() && rig.disk.at(target) != newSong;
+                rig.disk.restart();
+                rig.disk.stopAt(stopAgainAt, moment);
+                const bool stoppedAgain = !rig.start();
+                rig.checkNothingIsLost();
+                rig.startAgain();
+                rig.checkSettled();
+                if (stopAgainAt > 0 && !stoppedAgain)
+                    break;
+            }
+    CHECK(believedWrongly > 10);
+}
+
+TEST_CASE("nobody can look on the stick whether a save is complete, as its note says: nothing goes")
+{
+    Rig rig(true);
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target && !rig.disk.has(target))
+            throw Stopped{};
+    };
+    REQUIRE(!rig.save());
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+    REQUIRE(rig.disk.append(notes / "save-1.note", savedLine()) == DiskResult::done);
+    const Names before = contentsIn(rig.disk);
+    std::string name;
+    SUBCASE("the temporary file") { name = textOf(rig.temporary().filename()); }
+    SUBCASE("the song") { name = "Song.rib"; }
+    rig.disk.failEvery("look", name, DiskResult::unreachable);
+    const auto ends = rig.start();
+    REQUIRE(ends);
+    REQUIRE(ends->size() == 1);
+    CHECK(!ends->front().finished);
+    CHECK(!rig.newRun().giveUp(ends->front())->saved);
+    CHECK(rig.copyIsThere);
+    CHECK(contentsIn(rig.disk) == before);
+
+    rig.disk.repair();
+    rig.startAgain();
+    rig.checkSettled();
+    CHECK(rig.disk.at(target) == oldSong);
+}
+
 TEST_CASE("giving up a save deletes only its note")
 {
     Rig rig(true);
