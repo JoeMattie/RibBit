@@ -269,6 +269,103 @@ TEST_CASE("Stop note on the tracks of a chord ends all of its notes there, also 
         }
 }
 
+namespace {
+/// Plays three notes from step 0 on, with the slots of the first three tracks selected on another step.
+struct RingingChord : Rig {
+    explicit RingingChord(int selectedStep)
+    {
+        for (const int track : {0, 1, 2})
+            put(track, 0, Note{.pitch = Pitch{48 + 4 * track}});
+        app.workspace.select(SlotRect::spanning({0, selectedStep}, {2, selectedStep}));
+    }
+    bool ringsAtEndOfStep() { return loudestOf(render(*this, framesPerStep), 5000) > 0.0f; }
+};
+} // namespace
+
+TEST_CASE("Stop note on the step that is playing ends the notes there the next time round")
+{
+    constexpr int stopStep = 6;
+    RingingChord rig(stopStep);
+    rig.app.workspace.togglePlay();
+    for (int step = 0; step < stopStep; ++step)
+        CHECK(rig.ringsAtEndOfStep());
+    render(rig, Rig::framesPerStep / 2);
+    REQUIRE(rig.app.workspace.playhead().step == stopStep);
+    rig.app.workspace.enterStop();
+    render(rig, Rig::framesPerStep / 2);
+    for (int step = stopStep + 1; step < stepCount + stopStep; ++step)
+        CHECK(rig.ringsAtEndOfStep());
+    CHECK_FALSE(rig.ringsAtEndOfStep());
+}
+
+TEST_CASE("Redo brings the stops of Stop note back while the song plays")
+{
+    constexpr int stopStep = 4;
+    RingingChord rig(stopStep);
+    rig.app.workspace.togglePlay();
+    CHECK(rig.ringsAtEndOfStep());
+    rig.app.workspace.enterStop();
+    rig.app.workspace.undo();
+    CHECK(rig.ringsAtEndOfStep());
+    rig.app.workspace.redo();
+    for (int step = 2; step < stopStep; ++step)
+        CHECK(rig.ringsAtEndOfStep());
+    CHECK_FALSE(rig.ringsAtEndOfStep());
+}
+
+TEST_CASE("Stop note over an END makes the pattern that plays longer, up to the first END that is left")
+{
+    constexpr int stopStep = 6;
+    for (const auto& [otherEnd, length] :
+         {std::pair<std::optional<int>, int>{std::nullopt, stepCount}, {stopStep, stopStep}, {4, 4}, {9, 9}}) {
+        CAPTURE(length);
+        RingingChord rig(stopStep);
+        rig.put(1, stopStep, PatternBreak{});
+        if (otherEnd)
+            rig.put(3, *otherEnd, PatternBreak{});
+        rig.app.workspace.togglePlay();
+        rig.run(Rig::framesPerStep / 2);
+        rig.app.workspace.enterStop();
+        int lastStep = 0;
+        for (int step = 0; step < stepCount && rig.app.workspace.playhead().step >= lastStep; ++step) {
+            lastStep = rig.app.workspace.playhead().step;
+            rig.runSteps(1);
+        }
+        CHECK(lastStep + 1 == length);
+    }
+}
+
+TEST_CASE("Stop note in a pattern that stands in two rows ends the notes in both")
+{
+    constexpr int stopStep = 3;
+    for (const int tracks : {3, 2}) {
+        CAPTURE(tracks);
+        Rig rig;
+        Pattern pattern;
+        pattern.id = first;
+        for (const int track : {0, 1, 2})
+            pattern.at({track, 0}) = Note{.pitch = Pitch{48 + 4 * track}};
+        Song song = songOf(pattern);
+        song.order.at(0).at(2) = pattern.id;
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.app.workspace.select(SlotRect::spanning({8, stopStep}, {7 + tracks, stopStep})); // The third row.
+        rig.app.workspace.togglePlay();
+        rig.runSteps(1);
+        rig.app.workspace.enterStop();
+        CHECK(std::holds_alternative<Stop>(rig.at(0, stopStep)));
+        rig.runSteps(stopStep + 1);
+        rig.app.engine.takeLevels();
+        rig.runSteps(1);
+        const auto levels = rig.app.engine.takeLevels();
+        for (int track = 0; track < trackCount; ++track) {
+            CAPTURE(track);
+            const int inRow = track % tracksInPattern;
+            const bool hasNote = inRow < 3 && (track / tracksInPattern) % 2 == 0;
+            CHECK((levels.tracks.at(static_cast<std::size_t>(track)) > silent) == (hasNote && inRow >= tracks));
+        }
+    }
+}
+
 TEST_CASE("the screen follows the song into the next pattern, and loop stays in one")
 {
     Rig rig;

@@ -85,18 +85,21 @@ KeyboardArea::~KeyboardArea()
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
-    for (const auto& [finger, press] : presses)
-        workspace.letGo(press);
+    for (const auto& [finger, held] : fingers)
+        workspace.letGo(held.press);
 }
 
-/// Returns whether the key sounds.
-bool KeyboardArea::play(int finger, std::optional<Key> key)
+/// Returns the key that the finger holds now.
+std::optional<Key> KeyboardArea::play(int finger, std::optional<Key> key)
 {
-    Press& held = presses[finger];
+    HeldKey& held = fingers[finger];
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(key->pitch, held) : Press::none;
-    workspace.letGo(std::exchange(held, press));
-    return press != Press::none;
+    const Press press = key ? workspace.pressKey(key->pitch, held.press) : Press::none;
+    if (press != held.press) {
+        const HeldKey before = std::exchange(held, {press, press != Press::none ? key : std::nullopt});
+        workspace.letGo(before.press);
+    }
+    return held.key;
 }
 
 void KeyboardArea::showFrom(int pitch)
@@ -141,7 +144,7 @@ bool KeyboardArea::noticeKeyboard()
     if (std::exchange(knownKeyboard, now) == now)
         return false;
     // The system never says that a held letter went up when its key has another letter by then.
-    if (keys.letGoOfAll())
+    if (letGoOfLetters())
         isWaitingForRelease = true;
     showLetters();
     return true;
@@ -155,8 +158,11 @@ void KeyboardArea::modeChanged()
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
-    if (piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout))
-        keys.letGoOfAll(); // Or a letter that is still held would keep its shortcuts from others.
+    const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;
+    if (!piano.hasLayout(wanted) && piano.hasHeldKeys())
+        workspace.holdTogether(); // Another layout lets go of all keys.
+    if (piano.setLayout(wanted))
+        letGoOfLetters(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
     if (twoRowLayout.setScale(chosen)) {
@@ -178,7 +184,7 @@ void KeyboardArea::togglesChanged()
         startTimer(everySecond);
     } else {
         stopTimer();
-        keys.letGoOfAll();
+        letGoOfLetters();
     }
 }
 
@@ -189,10 +195,30 @@ void KeyboardArea::globalFocusChanged(juce::Component*)
         letGoOfAll();
 }
 
+/// Returns whether one was held.
+bool KeyboardArea::letGoOfLetters()
+{
+    if (!keys.hasHeld())
+        return false;
+    workspace.holdTogether();
+    return keys.letGoOfAll();
+}
+
 void KeyboardArea::letGoOfAll()
 {
-    keys.letGoOfAll();
+    if (keys.hasHeld() || piano.hasHeldKeys())
+        workspace.holdTogether();
+    letGoOfLetters();
     piano.letGoOfAll();
+}
+
+void KeyboardArea::keyStaysSilent(Press press)
+{
+    for (auto& [finger, held] : fingers)
+        if (held.press == press) {
+            held = {};
+            piano.silence(finger);
+        }
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)

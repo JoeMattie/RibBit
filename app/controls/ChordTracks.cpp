@@ -8,26 +8,47 @@ static_assert(trackCount % ChordTracks::count == 0);
 
 std::optional<int> ChordTracks::trackFor(int cursorTrack, Press slidFrom) const
 {
-    const auto before = tracks.find(slidFrom);
-    const int wanted = before == tracks.end() ? cursorTrack : before->second;
-    const int first = wanted - wanted % count;
-    for (int next = 0; next < count; ++next) {
-        const int track = first + (wanted + next) % count;
-        const auto isHeldHere = [&](const auto& key) { return key.first != slidFrom && key.second == track; };
-        if (std::ranges::none_of(tracks, isHeldHere))
-            return track;
-    }
+    return firstFree(trackOf(slidFrom).value_or(cursorTrack), slidFrom, [](int) { return false; });
+}
+
+std::optional<int> ChordTracks::firstFree(int from, Press slidFrom,
+                                          const std::function<bool(int track)>& isReserved) const
+{
+    for (const bool canTakeOver : {false, true})
+        for (int next = 0; next < count; ++next) {
+            const int track = after(from, next);
+            const auto isInTheWay = [&](const auto& key) {
+                const auto& [press, its] = key;
+                return its.track == track && press != slidFrom && !(canTakeOver && its.isLeaving);
+            };
+            if (!isReserved(track) && std::ranges::none_of(tracks, isInTheWay))
+                return track;
+        }
     return std::nullopt;
 }
 
 void ChordTracks::hold(Press press, int track)
 {
-    tracks.insert_or_assign(press, track);
+    tracks.insert_or_assign(press, HeldTrack{track});
 }
 
-void ChordTracks::letGo(Press press)
+bool ChordTracks::letGo(Press press)
 {
-    tracks.erase(press);
+    const auto key = tracks.extract(press);
+    return !key.empty() && !key.mapped().isLeaving;
+}
+
+void ChordTracks::othersLeave(const std::function<bool(Press)>& stays)
+{
+    for (auto& [press, its] : tracks)
+        if (!stays(press))
+            its.isLeaving = true;
+}
+
+std::optional<int> ChordTracks::trackOf(Press press) const
+{
+    const auto found = tracks.find(press);
+    return found != tracks.end() ? std::optional(found->second.track) : std::nullopt;
 }
 
 } // namespace iconsequence
