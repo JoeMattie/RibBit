@@ -434,6 +434,7 @@ TEST_CASE("spare songs: a file that only a newer version of the app can open is 
         newer = newer.replace(field + "1", field + "99");
     }
     DeskRig::putOnDisk(file, newer);
+    newer = file.loadFileAsString(); // JUCE writes other line ends.
     const Started rig{copies};
     const auto copiesIn = [&](const char* group) {
         juce::StringArray found;
