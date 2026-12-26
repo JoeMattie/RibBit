@@ -1,4 +1,4 @@
-# PR 252 diagnostic overlay. This ref builds only the Windows app-files test executable.
+# PR 252 cold diagnostic replay. This ref runs only the two registered test executables.
 name: Build
 
 on:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   windows:
-    name: Windows spare-copy diagnostic
+    name: Windows cold controls and app-files replay
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -29,30 +29,27 @@ jobs:
         shell: pwsh
         run: cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
 
-      - name: Build app_files_tests
+      - name: Build the two test targets
         shell: pwsh
-        run: cmake --build --preset app-release --target app_files_tests -- -k 0
+        run: cmake --build --preset app-release --target app_controls_tests app_files_tests
 
-      - name: Diagnose the spare-copy wait
+      - name: Run controls followed by app-files
         shell: pwsh
         run: |
-          $test = 'build/app-release/app/tests/files/app_files_tests.exe'
-          $case = 'spare songs: a copy cannot be written*'
-          for ($attempt = 1; $attempt -le 12; ++$attempt) {
-              Write-Host "Disk-full subcase, attempt $attempt of 12"
-              $lines = & $test "--test-case=$case" '--subcase=the disk is full'
-              $code = $LASTEXITCODE
-              $lines | ForEach-Object { Write-Host $_ }
-              if ($code -ne 0) { exit $code }
-              if (-not ($lines -match 'test cases:\s+1\s+\|') -or
-                  -not ($lines -match 'assertions:\s+[1-9][0-9]*\s+\|')) {
-                  throw 'The targeted subcase did not execute.'
-              }
-          }
-
-          Write-Host 'SpareSongsTest.cpp in its registered order'
-          & $test '--source-file=*SpareSongsTest.cpp'
+          $selection = '^(app_controls_tests|app_files_tests)$'
+          $plan = ctest --preset app-release -R $selection --show-only=json-v1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tests = (($plan -join [Environment]::NewLine) | ConvertFrom-Json).tests
+          if ($tests.Count -ne 2 -or $tests[0].name -cne 'app_controls_tests' -or $tests[1].name -cne 'app_files_tests') {
+              throw 'Expected only the registered controls and app-files tests, in that order.'
+          }
+          $tests | ConvertTo-Json -Depth 8 -Compress
 
-          Write-Host 'Original registered app_files_tests target'
-          ctest --preset app-release -R '^app_files_tests$' --timeout 120 --output-on-failure --no-tests=error
+          ctest --preset app-release -R $selection --parallel 1 --stop-on-failure --timeout 120 --output-on-failure --no-tests=error
+          $code = $LASTEXITCODE
+          $log = 'build/app-release/Testing/Temporary/LastTest.log'
+          if (Test-Path $log) {
+              Select-String -Path $log -Pattern '^\d+/\d+ Testing: |^\[doctest\] (test cases|assertions):' |
+                  ForEach-Object { $_.Line }
+          }
+          exit $code
