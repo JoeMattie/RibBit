@@ -831,13 +831,25 @@ TEST_CASE(
     copies.saveInOlder("Bus", "bus");
     copies.deleteOlder();
     copies.saveInNewer("Tram", "tram");
-    AppFolders folders = copies.in(copies.newer);
-    folders.found.isOfOtherPerson = true;
+    PlaceOfApp place;
+    place.isOnWindows = true;
+    place.app = pathTo(copies.newer);
+    place.documents = pathTo(copies.in(copies.newer).homeInDocuments);
+    place.isOtherAdministrator = [] { return true; };
+    DiskWithOthers disk;
     SUBCASE("new songs go beside the app") {}
     SUBCASE("new songs go into the Documents of that person")
     {
-        folders.homeTakesFiles = false;
+        disk.insteadOfMakeFile = [](const std::filesystem::path&) { return DiskResult::notAllowed; };
     }
+    AppFolders folders = AppFolders::forApp(disk, place);
+    REQUIRE(folders.home == copies.newer);
+    REQUIRE(folders.homeTakesFiles == !disk.insteadOfMakeFile);
+    const AppFolders ofTest = copies.in(copies.newer); // And not those of whoever runs the tests.
+    folders.recovery = ofTest.recovery;
+    folders.saves = ofTest.saves;
+    folders.usedHomes = ofTest.usedHomes;
+    folders.spareSongs = ofTest.spareSongs;
     const auto before = namesAndContentsIn(folders.spareSongs);
     REQUIRE(copies.kept() == juce::StringArray{"bus", "tram"});
     {

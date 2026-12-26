@@ -31,6 +31,8 @@ struct HomeFolder {
     bool leavesSongs = false;       // Songs or sounds lie beside an app inside a zip, and it does not show them.
     bool isOfOtherPerson = false;   // The Documents that take new files are those of another account, the one of an
                                     // administrator. Usual starts do not find what is saved there.
+    bool isOnOtherAccount = false;  // The same account, also when the songs are beside the app and it can save there.
+                                    // The spare copies and the list of home folders are those of that person.
     std::filesystem::path app = {}; // The folder of the program.
 
     // Whether the next start will find the same one. If not, songs of other copies of the app must not come here.

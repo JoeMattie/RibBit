@@ -391,6 +391,7 @@ TEST_CASE(
         computer.rights = rights;
         computer.checkThatItIsInDocuments(WhyDocuments::asAdministrator);
         CHECK(computer.home().isOfOtherPerson);
+        CHECK(computer.home().isOnOtherAccount);
     }
     SUBCASE("also for another reason")
     {
@@ -403,9 +404,12 @@ TEST_CASE(
         computer.putFile("Songs/Bus.rib");
         computer.checkThatItIsBesideTheApp();
         CHECK_FALSE(computer.home().isOfOtherPerson);
+        CHECK(computer.home().isOnOtherAccount); // The spare copies are not for everybody.
+        CHECK_FALSE(computer.home().isLasting());
         computer.lock({computer.app});
         computer.checkThatItIsBesideTheAppButTakesNoFiles();
         CHECK(computer.home().isOfOtherPerson); // New songs go into these Documents.
+        CHECK(computer.home().isOnOtherAccount);
     }
 }
 
@@ -419,10 +423,10 @@ TEST_CASE("the app asks for the account only when it matters, because another co
     CHECK(computer.timesAskedForAccount == 2);
     computer.putFile("Songs/Bus.rib");
     computer.home();
-    CHECK(computer.timesAskedForAccount == 2);
+    CHECK(computer.timesAskedForAccount == 3);
     computer.isOnWindows = false;
     computer.home();
-    CHECK(computer.timesAskedForAccount == 2);
+    CHECK(computer.timesAskedForAccount == 3);
 
     Computer ofOtherPerson;
     ofOtherPerson.isOtherAdministrator = true;
@@ -438,7 +442,7 @@ TEST_CASE("songs of other copies of the app may only come to a home folder that 
     for (const auto why : {Why::maybeInsideZip, Why::withoutItsFiles, Why::amongPrograms, Why::pathTooLong,
                            Why::cannotWrite, Why::notOnWindows}) {
         CHECK(HomeFolder{.whyDocuments = why}.isLasting());
-        CHECK_FALSE(HomeFolder{.whyDocuments = why, .isOfOtherPerson = true}.isLasting());
+        CHECK_FALSE(HomeFolder{.whyDocuments = why, .isOnOtherAccount = true}.isLasting());
     }
     CHECK_FALSE(HomeFolder{.whyDocuments = Why::insideZip}.isLasting());
     CHECK_FALSE(HomeFolder{.whyDocuments = Why::asAdministrator}.isLasting());

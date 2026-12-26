@@ -32,7 +32,7 @@ public:
     // songs, and only its own person can say what happens to them.
     bool keepsCopies() const
     {
-        return folders.home != juce::File{} && folders.spareSongs != juce::File{} && !folders.found.isOfOtherPerson;
+        return folders.home != juce::File{} && folders.spareSongs != juce::File{} && !folders.found.isOnOtherAccount;
     }
 
     // Before anything is saved. It asks nothing yet.

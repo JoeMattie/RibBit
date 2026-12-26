@@ -151,6 +151,7 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
         return HomeFolder{.folder = place.documents,
                           .whyDocuments = why,
                           .isOfOtherPerson = isOtherAdministrator(),
+                          .isOnOtherAccount = isOtherAdministrator(),
                           .app = place.app};
     };
     const auto isInsideZip = isInside(disk, place.app, place.temporary);
@@ -182,6 +183,7 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
             .whyDocuments = {},
             .canWrite = canWrite,
             .isOfOtherPerson = !canWrite && isOtherAdministrator(),
+            .isOnOtherAccount = isOtherAdministrator(),
             .app = place.app};
 }
 
@@ -189,7 +191,7 @@ bool HomeFolder::isLasting() const
 {
     const auto isOnlyThisTime =
         whyDocuments == WhyDocuments::insideZip || whyDocuments == WhyDocuments::asAdministrator;
-    return canWrite && !isOfOtherPerson && !isOnlyThisTime;
+    return canWrite && !isOnOtherAccount && !isOnlyThisTime;
 }
 
 void removeLeftTries(Disk& disk, const PlaceOfApp& place)
