@@ -15,4 +15,5 @@ iconsequence_app_test(synth SOURCES
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp
-    DoubleClickTest.cpp)
+    DoubleClickTest.cpp
+    TurnTest.cpp)

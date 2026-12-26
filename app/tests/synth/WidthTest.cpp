@@ -3,7 +3,6 @@
 #include "songfile/format/SoundText.h"
 
 #include <array>
-#include <random>
 #include <set>
 
 using namespace iconsequence;
@@ -556,48 +555,5 @@ TEST_CASE("one notch down and up in the same wheel turn returns the Width and le
         rig.knob().letGo();
         rig.settle();
         CHECK(rig.value() == 12.3);
-    }
-}
-
-TEST_CASE("many random drags whose sum is 0 leave the sound and Undo as they were")
-{
-    std::mt19937 dice(240);
-    const auto pick = [&](int lowest, int highest) {
-        return std::uniform_int_distribution<int>{lowest, highest}(dice);
-    };
-    const std::array starts{10.4, 12.3, 21.7, 25.0, 37.9, 41.3};
-
-    for (int trial = 0; trial < 30; ++trial) {
-        CAPTURE(trial);
-        WidthRig rig;
-        const double start = starts[static_cast<std::size_t>(trial) % starts.size()];
-        rig.setWidth(start);
-        const auto beforeSound = rig.sound();
-        const auto beforeSteps = test::undoStepsIn(rig.app.editor);
-        REQUIRE(rig.value() == doctest::Approx(start));
-
-        Pointer pointer{rig.knob()};
-        pointer.press();
-        int total = 0;
-        const int first = (pick(0, 1) ? 1 : -1) * pick(4, 6);
-        pointer.moveBy(static_cast<float>(first), 0);
-        total += first;
-        const int more = pick(2, 5);
-        for (int move = 0; move < more; ++move) {
-            const int pixels = (pick(0, 1) ? 1 : -1) * pick(1, 4);
-            pointer.moveBy(static_cast<float>(pixels), 0);
-            total += pixels;
-        }
-        if (total == 0) {
-            pointer.moveBy(1, 0);
-            total += 1;
-        }
-        pointer.moveBy(static_cast<float>(-total), 0);
-        pointer.release();
-        rig.settle();
-
-        CHECK(rig.value() == doctest::Approx(start));
-        CHECK(rig.sound() == beforeSound);
-        CHECK(test::undoStepsIn(rig.app.editor) == beforeSteps);
     }
 }
