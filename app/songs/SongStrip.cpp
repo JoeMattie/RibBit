@@ -18,6 +18,23 @@ constexpr int dragRepeatMilliseconds = 16;
 
 constexpr int rowNamesWidth = 23;
 
+// A copy that is dropped this close to where two columns meet gets one of its own between them. This is a fifth of a
+// slot on either side.
+constexpr float shareBetween = 0.2f;
+constexpr float reachOfBorder = shareBetween * static_cast<float>(ColumnBox::width);
+
+// So close to where it was picked up, a pattern stays in its slot, and one that goes up or down stays in its column.
+// Otherwise a small movement near the rim of a slot would already change the song.
+constexpr float reachOfStart = 9.0f;
+
+// The place of the column that would come in here. Empty in the middle of a slot.
+std::optional<int> borderAt(float x)
+{
+    constexpr auto width = static_cast<float>(ColumnBox::width);
+    const auto place = std::round(x / width);
+    return std::abs(x - place * width) < reachOfBorder ? std::optional(static_cast<int>(place)) : std::nullopt;
+}
+
 // The middle of a slot counts, so that a pattern lands where most of it is.
 int nearest(float distance, int size)
 {
@@ -30,7 +47,7 @@ class SongStrip::Columns final : public juce::Component, public juce::TooltipCli
 public:
     explicit Columns(SongStrip& owner) : strip(owner)
     {
-        for (auto* box : std::initializer_list<juce::Component*>{&liftedColumn, &liftedSlot}) {
+        for (auto* box : std::initializer_list<juce::Component*>{&liftedColumn, &liftedSlot, &dropMark}) {
             box->setAlwaysOnTop(true);
             addChildComponent(box);
         }
@@ -56,6 +73,7 @@ public:
     {
         liftedColumn.setVisible(false);
         liftedSlot.setVisible(false);
+        dropMark.setVisible(false);
     }
 
     juce::String getTooltip() override { return strip.tooltipAt(getMouseXYRelative()); }
@@ -66,6 +84,7 @@ public:
 
     ColumnBox liftedColumn;
     SlotBox liftedSlot;
+    DropMark dropMark; // Above what is dragged, which would cover it.
 
 private:
     SongStrip& strip;
@@ -309,10 +328,10 @@ void SongStrip::lift(const juce::ModifierKeys& keys)
 // Coming back to where it was picked up changes nothing.
 DropSign SongStrip::signForDrop() const
 {
-    if (held->to == held->from)
+    if (held->changesNothing())
         return DropSign::none;
-    if (held->action == DragAction::copy)
-        return DropSign::copy;
+    if (held->action == DragAction::copy) // Between two columns, the plus is on the line.
+        return held->hasRoom && !held->isBetween ? DropSign::copy : DropSign::none;
     return patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
 }
 
@@ -347,7 +366,9 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
         constexpr auto firstRow = static_cast<float>(NumberBox::height);
         constexpr auto lastRow = static_cast<float>(ColumnBox::height - SlotBox::height);
         const auto y = juce::jlimit(firstRow, lastRow, corner.y);
-        held->to = {juce::jlimit(0, count(), place), nearest(y - firstRow, SlotBox::height)};
+        const auto inView = window->getViewArea().toFloat().withTop(firstRow);
+        aimAt({juce::jlimit(inView.getX(), inView.getRight() - 1, pointer.x + left),
+               juce::jlimit(inView.getY(), inView.getBottom() - 1, pointer.y)});
         auto face = slotFace(slotOf(held->to), slotOf(held->from));
         face.isGap = false;
         face.isLifted = true;
@@ -355,8 +376,46 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
         columns->liftedSlot.show(face);
         columns->liftedSlot.setTopLeftPosition(juce::Point{x, y}.roundToInt());
         columns->liftedSlot.setVisible(true);
+        showWhereCopyLands();
     }
     update();
+}
+
+// The pointer decides, and not the pattern under it, which can be half a slot away.
+void SongStrip::aimAt(juce::Point<float> point)
+{
+    const auto way = point - (topLeftOf(held->from).toFloat() + held->grabbedAt);
+    auto to = partAt(point);
+    auto border = borderAt(point.x);
+    if (std::abs(way.x) < reachOfStart) {
+        to.place = held->from.place;
+        border.reset();
+        if (std::abs(way.y) < reachOfStart)
+            to = held->from;
+    }
+    if (held->action == DragAction::move || border > count())
+        border.reset();
+    to.place = border.value_or(std::min(to.place, count()));
+
+    if (std::exchange(held->to, to) == to && held->isBetween == border.has_value())
+        return;
+    held->isBetween = border.has_value();
+    held->hasRoom = held->action == DragAction::move || held->changesNothing() ||
+                    canCopyPattern(slotOf(held->from), copyTarget());
+}
+
+CopyTarget SongStrip::copyTarget() const
+{
+    return {slotOf(held->to), held->isBetween};
+}
+
+void SongStrip::showWhereCopyLands()
+{
+    auto& mark = columns->dropMark;
+    const bool lands = held->action == DragAction::copy && held->hasRoom && !held->changesNothing();
+    if (lands)
+        mark.show(copyTarget());
+    mark.setVisible(lands);
 }
 
 void SongStrip::release(const juce::MouseEvent& event)
@@ -372,7 +431,7 @@ void SongStrip::release(const juce::MouseEvent& event)
 void SongStrip::finish(const Press& done, const PressTime& now)
 {
     if (done.hasMoved) {
-        if (done.to != done.from)
+        if (!done.changesNothing())
             drop(done);
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
@@ -403,8 +462,10 @@ void SongStrip::drop(const Press& done)
 {
     if (!done.from.row)
         return onMoveColumn(done.from.place, done.to.place);
-    const auto& dropPattern = done.action == DragAction::copy ? onCopyPattern : onMovePattern;
-    dropPattern(slotOf(done.from), slotOf(done.to));
+    if (done.action == DragAction::copy) // Also when there is no room. The message then says why.
+        onCopyPattern(slotOf(done.from), {slotOf(done.to), done.isBetween});
+    else
+        onMovePattern(slotOf(done.from), slotOf(done.to));
 }
 
 // A key goes to the part with the focus first, and an open panel would take Escape there and close. What nothing takes
@@ -501,7 +562,9 @@ ColumnFace SongStrip::columnFace(int place) const
             const bool copies = held->action == DragAction::copy;
             const auto from = slotOf(held->from), to = slotOf(held->to);
             slot = slotFace(here, copies ? here : here == from ? to : (here == to ? from : here));
-            slot.isGap = here == to && !(copies && to == from);
+            const bool landsInSlot = !copies || (held->hasRoom && !held->changesNothing() && !held->isBetween);
+            slot.isGap = here == to && landsInSlot;
+            slot.isLit = slot.isGap && copies;
         }
     }
     return face;

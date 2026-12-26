@@ -58,6 +58,18 @@ Columns songWithRoomIn(int row)
 }
 constexpr OrderSlot framed{1, 1};
 
+template <typename Kind>
+Kind* firstIn(juce::Component& parent)
+{
+    for (auto* child : parent.getChildren()) {
+        if (auto* match = dynamic_cast<Kind*>(child))
+            return match;
+        if (auto* deeper = firstIn<Kind>(*child))
+            return deeper;
+    }
+    return nullptr;
+}
+
 struct MouseRig : SongRig {
     // Nobody listens here. With fewer frames in a second, the same steps are played in a quarter of the time.
     static constexpr int fewer = 4;
@@ -95,21 +107,42 @@ struct MouseRig : SongRig {
         mouse.held = Mods{keysAndButtons};
         mouse.press(middleOf(slot));
     }
-    void dragHolding(int keysAndButtons, OrderSlot from, OrderSlot to)
+    void dragHolding(int keysAndButtons, OrderSlot from, juce::Point<float> to)
     {
         pressHolding(keysAndButtons, from);
-        mouse.dragTo(middleOf(to));
+        mouse.dragTo(to);
         mouse.release();
         mouse.held = Mods{left};
         deliverChanges();
     }
-    void clickPressAndDrag(OrderSlot from, OrderSlot to)
+    void dragHolding(int keysAndButtons, OrderSlot from, OrderSlot to)
+    {
+        dragHolding(keysAndButtons, from, middleOf(to));
+    }
+    void clickPressAndDrag(OrderSlot from, juce::Point<float> to)
     {
         click(left, middleOf(from));
         mouse.press(middleOf(from), 200);
-        mouse.dragTo(middleOf(to));
+        mouse.dragTo(to);
         mouse.release();
         deliverChanges();
+    }
+
+    // So many units from the left edge of a slot, at half its height. A slot is 35 wide.
+    juce::Point<float> inSlot(OrderSlot slot, float units)
+    {
+        const auto middleOfWidth = static_cast<float>(songs::SlotBox::width / 2);
+        return middleOf(slot).translated(units - middleOfWidth, 0);
+    }
+    // Where the column at this place begins.
+    juce::Point<float> between(int place, int row) { return inSlot({place, row}, 0); }
+
+    // Where the strip shows that a copy would land. Empty when it would not.
+    std::optional<songs::CopyTarget> marked()
+    {
+        const auto* mark = firstIn<songs::DropMark>(strip);
+        REQUIRE(mark != nullptr);
+        return mark->isVisible() ? std::optional(mark->target()) : std::nullopt;
     }
 
     Pattern patternAt(OrderSlot slot) const
@@ -188,28 +221,19 @@ struct PageRig : SongRig {
     juce::int64 time = 10000;
 };
 
-template <typename Kind>
-Kind* firstIn(juce::Component& parent)
-{
-    for (auto* child : parent.getChildren()) {
-        if (auto* match = dynamic_cast<Kind*>(child))
-            return match;
-        if (auto* deeper = firstIn<Kind>(*child))
-            return deeper;
-    }
-    return nullptr;
-}
-
 // What holds for everything that the mouse does here: it is one step to undo, Undo gives back the very song from
 // before and Redo the one from after, and the music goes on where it was.
+// A group stays as it is, unless the test says what becomes of it.
 template <typename Gesture>
 void checkGesture(const Columns& columns, const Situation& situation, const Columns& expected,
-                  const std::string& selectedAfter, const Gesture& gesture)
+                  const std::string& selectedAfter, const Gesture& gesture,
+                  std::optional<PlaceRange> groupAfter = std::nullopt)
 {
     CAPTURE(std::string{situation.name});
     MouseRig rig(columns, situation);
     const auto before = rig.app.editor.snapshot();
-    const auto groupBefore = rig.app.workspace.group();
+    if (!groupAfter)
+        groupAfter = rig.app.workspace.group();
     const auto heardBefore = rig.app.workspace.playhead();
     const auto columnHeard = identityAt(before->order, heardBefore.place);
 
@@ -218,7 +242,7 @@ void checkGesture(const Columns& columns, const Situation& situation, const Colu
     CHECK(rig.boxesInView() == rig.order());
     CHECK(rig.selected() == selectedAfter);
     CHECK(rig.selectedInView() == selectedAfter);
-    CHECK(rig.app.workspace.group() == groupBefore);
+    CHECK(rig.app.workspace.group() == groupAfter);
 
     if (situation.plays) {
         rig.runSteps(3);
@@ -447,17 +471,19 @@ TEST_CASE("a pattern that is dragged with Ctrl stays, and a copy lands on an emp
     });
 }
 
-TEST_CASE("everything that copies in the grid of notes copies here too, in any row and from any column")
+namespace {
+struct Way {
+    std::string name;
+    std::function<void(MouseRig&, OrderSlot from, juce::Point<float> to)> drag;
+    bool copies;
+};
+
+std::vector<Way> waysToDrag()
 {
-    struct Way {
-        std::string name;
-        std::function<void(MouseRig&, OrderSlot, OrderSlot)> drag;
-        bool copies;
-    };
     const auto holding = [](int keysAndButtons) {
-        return [=](MouseRig& rig, OrderSlot from, OrderSlot to) { rig.dragHolding(keysAndButtons, from, to); };
+        return [=](MouseRig& rig, OrderSlot from, auto to) { rig.dragHolding(keysAndButtons, from, to); };
     };
-    const std::vector<Way> ways{
+    return {
         {"the left button alone", holding(left), false},
         {"Ctrl", holding(withCtrl), true},
 #if JUCE_MAC
@@ -473,8 +499,24 @@ TEST_CASE("everything that copies in the grid of notes copies here too, in any r
              rig.dragHolding(left, from, to);
          },
          true},
+        {"a finger with Drag: Copy",
+         [](auto& rig, auto from, auto to) {
+             rig.app.workspace.setDragAction(DragAction::copy);
+             rig.strip.isFinger = [](const auto&) { return true; };
+             rig.mouse.press(rig.middleOf(from));
+             rig.mouse.hold(500); // Until it is picked up.
+             rig.mouse.dragTo(to);
+             rig.mouse.release();
+             rig.deliverChanges();
+         },
+         true},
     };
-    for (const auto& [name, drag, copies] : ways)
+}
+} // namespace
+
+TEST_CASE("everything that copies in the grid of notes copies here too, in any row and from any column")
+{
+    for (const auto& [name, drag, copies] : waysToDrag())
         for (int row = 0; row < rowCount; ++row)
             for (const int place : {0, 2}) {
                 CAPTURE(name);
@@ -487,10 +529,249 @@ TEST_CASE("everything that copies in the grid of notes copies here too, in any r
                 if (!copies)
                     at(expected, from) = none;
                 MouseRig rig(columns);
-                drag(rig, from, to);
+                drag(rig, from, rig.middleOf(to));
                 CHECK(rig.order() == textOf(expected));
                 CHECK(rig.selected() == "2:4");
             }
+}
+
+namespace {
+Columns withColumnAt(Columns columns, OrderSlot slot, int number)
+{
+    ColumnNumbers added(rowCount, none);
+    added.at(static_cast<std::size_t>(slot.row)) = number;
+    columns.insert(columns.begin() + slot.place, added);
+    return columns;
+}
+} // namespace
+
+TEST_CASE("a copy that is dropped between two columns gets one of its own there, in the row under the pointer")
+{
+    inEachRowAndSituation([](int row, const Situation& situation) {
+        const auto columns = songWithRoomIn(row);
+        for (const OrderSlot to : {OrderSlot{0, row}, {1, row}, {2, row}, {3, row}}) {
+            CAPTURE(to.place);
+            const auto expected = withColumnAt(columns, to, lowestFree(columns));
+            const int framedAfter = to.place <= framed.place ? framed.place + 1 : framed.place;
+            // Loop repeats the column on screen. So that stays, or the music would go along.
+            const bool staysOnScreen = situation.plays && situation.loops && !situation.hasGroup;
+            const auto selected = staysOnScreen ? std::to_string(framedAfter + 1) + ":2"
+                                                : std::to_string(to.place + 1) + ":" + std::to_string(row + 1);
+            // The group is the first two columns. What comes in between them belongs to it.
+            std::optional<PlaceRange> group;
+            if (situation.hasGroup)
+                group = PlaceRange{to.place == 0 ? 1 : 0, framedAfter};
+            const auto dragThere = [&](MouseRig& rig) {
+                const auto original = rig.patternAt(framed);
+                rig.dragHolding(withCtrl, framed, rig.between(to.place, row));
+                CHECK(rig.patternAt(to).slots == original.slots);
+                CHECK(rig.patternAt(to).identity != original.identity);
+            };
+            checkGesture(columns, situation, expected, selected, dragThere, group);
+        }
+    });
+}
+
+TEST_CASE("everything that copies can put the copy between two columns, and a plain drag never makes a column")
+{
+    const Columns columns{{0, 1, 2, 3}, {4, 5, none, none}, {6, 7, 8, 9}};
+    for (const auto& [name, drag, copies] : waysToDrag())
+        for (const int place : {0, 1, 2}) {
+            CAPTURE(name);
+            CAPTURE(place);
+            const OrderSlot to{place, 3};
+            auto moved = columns; // What begins at the border is the slot of the column to its right.
+            std::swap(at(moved, {1, 0}), at(moved, to));
+            MouseRig rig(columns);
+            drag(rig, {1, 0}, rig.between(place, 3));
+            CHECK(rig.order() == textOf(copies ? withColumnAt(columns, to, lowestFree(columns)) : moved));
+        }
+}
+
+TEST_CASE("the outer fifth of a slot on either side counts as between two columns, and the strip shows which it is")
+{
+    using songs::CopyTarget, songs::DropSign;
+    MouseRig rig(Columns{{0, 1, 2, 3}, {4, 5}, {8}});
+    rig.pressHolding(middle, {1, 1});
+    CHECK_FALSE(rig.marked());
+    for (int row = 0; row < rowCount; ++row)
+        for (const int place : {0, 2, 3})
+            for (const int units : {0, 6, 7, 17, 28, 29, 34}) {
+                CAPTURE(row);
+                CAPTURE(place);
+                CAPTURE(units);
+                const bool isLeft = units < 7, isRight = units > 28 && place < 3; // The song ends there.
+                const OrderSlot under{place + (isRight ? 1 : 0), row};
+                rig.mouse.dragTo(rig.inSlot({place, row}, static_cast<float>(units)));
+                CHECK(rig.marked() == CopyTarget{under, isLeft || isRight});
+                CHECK(rig.lifted().sign == (isLeft || isRight ? DropSign::none : DropSign::copy)); // Or on the line.
+                const bool hasGap = rig.boxesInView().find("__") != std::string::npos;
+                CHECK(hasGap == !(isLeft || isRight)); // The columns make no room, or the border would move away.
+            }
+    rig.type(KeyPress{KeyPress::escapeKey});
+    CHECK_FALSE(rig.marked());
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01/02/03 04/05 08");
+
+    rig.pressHolding(left, {1, 1}); // A plain drag knows only slots.
+    for (const int place : {0, 1, 2, 3})
+        for (const int units : {0, 17, 34}) {
+            CAPTURE(place);
+            CAPTURE(units);
+            rig.mouse.dragTo(rig.inSlot({place, 2}, static_cast<float>(units)));
+            CHECK_FALSE(rig.marked());
+            CHECK(rig.slotInView({place, 2}).isGap);
+            CHECK_FALSE(rig.slotInView({place, 2}).isLit);
+        }
+}
+
+TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it began")
+{
+    struct Case {
+        float from, by; // In units, from the left edge of the slot
+        const char *copied, *moved;
+    };
+    const char* const asBefore = "00/01 04/05 08/09";
+    const char *const newBefore = "00/01 --/02 04/05 08/09", *const newAfter = "00/01 04/05 --/02 08/09";
+    for (const auto& [from, by, copied, moved] :
+         {Case{30, 5, asBefore, asBefore}, Case{30, 8, asBefore, asBefore}, Case{30, 9, newAfter, "00/01 04/09 08/05"},
+          Case{5, -5, asBefore, asBefore}, Case{5, -8, asBefore, asBefore}, Case{5, -9, newBefore, "00/05 04/01 08/09"},
+          // From the middle, the border is further away than that.
+          Case{17, 11, asBefore, asBefore}, Case{17, 12, newAfter, asBefore}, Case{17, -10, asBefore, asBefore},
+          Case{17, -11, newBefore, asBefore}})
+        for (const int button : {middle, left}) {
+            CAPTURE(from);
+            CAPTURE(by);
+            CAPTURE(button);
+            MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9}});
+            const auto start = rig.inSlot(framed, from);
+            rig.mouse.held = Mods{button};
+            rig.mouse.press(start);
+            rig.mouse.dragTo(start.translated(by, 0));
+            rig.mouse.release();
+            rig.deliverChanges();
+            CHECK(rig.order() == (button == middle ? copied : moved));
+        }
+}
+
+TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a straight drag in its column")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    for (const float units : {1.0f, 17.0f, 33.0f}) {
+        CAPTURE(units);
+        const auto start = rig.inSlot(framed, units).translated(0, 7); // Near the lower edge
+        rig.mouse.held = Mods{middle};
+        rig.mouse.press(start);
+        rig.mouse.dragTo(start.translated(0, 8));
+        CHECK_FALSE(rig.marked());
+        rig.mouse.dragTo(start.translated(0, 9));
+        CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
+        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
+        CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
+        rig.mouse.dragTo(start);
+        CHECK_FALSE(rig.marked());
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08");
+        rig.mouse.held = Mods{left}; // A plain drag the same
+        rig.mouse.press(start);
+        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9));
+        CHECK(rig.slotInView({1, 2}).isGap);
+        rig.type(KeyPress{KeyPress::escapeKey});
+        rig.mouse.release();
+        rig.deliverChanges();
+    }
+}
+
+TEST_CASE("a copy right beside its own column gives the same song as CLONE, when that finds the next slot taken")
+{
+    const Columns columns{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        MouseRig byMouse(columns), byButton(columns);
+        byButton.tap(OrderSlot{1, row});
+        byButton.press("Clone");
+        byMouse.dragHolding(middle, {1, row}, byMouse.between(2, row));
+        CHECK(byMouse.app.editor.song() == byButton.app.editor.song());
+        CHECK(byMouse.selected() == byButton.selected());
+    }
+}
+
+TEST_CASE("the drop does what the screen has shown before, for any song and any way")
+{
+    juce::Random dice{20261226};
+    const auto within = [&](int size) { return static_cast<float>(dice.nextInt(size * 4)) / 4.0f; };
+    for (int round = 0; round < 60; ++round) {
+        CAPTURE(round);
+        Columns columns;
+        std::vector<OrderSlot> filled;
+        int number = 0;
+        for (int place = 1 + dice.nextInt(8); --place >= 0;) {
+            ColumnNumbers rows(rowCount, none);
+            for (int& slot : rows)
+                slot = dice.nextInt(5) < 2 ? none : number++;
+            if (std::ranges::all_of(rows, [](int slot) { return slot == none; }))
+                rows.at(static_cast<std::size_t>(dice.nextInt(rowCount))) = number++;
+            for (int row = 0; row < rowCount; ++row)
+                if (rows.at(static_cast<std::size_t>(row)) != none)
+                    filled.push_back({static_cast<int>(std::ssize(columns)), row});
+            columns.push_back(rows);
+        }
+        const auto from = filled.at(static_cast<std::size_t>(dice.nextInt(static_cast<int>(filled.size()))));
+        MouseRig rig(columns);
+        const auto corner = rig.inSlot(from, 0).translated(0, -static_cast<float>(songs::SlotBox::height / 2));
+        const auto firstCorner = rig.inSlot({0, 0}, 0);
+        const bool copies = dice.nextInt(3) > 0;
+        rig.mouse.held = Mods{copies ? middle : left};
+        rig.mouse.press(corner.translated(within(songs::SlotBox::width), within(songs::SlotBox::height)));
+        for (int movement = 0; movement < 4; ++movement)
+            rig.mouse.dragTo(firstCorner.translated(within(12 * songs::SlotBox::width) - 20, within(100) - 20));
+
+        auto expected = columns;
+        const auto mark = rig.marked();
+        CHECK((copies || !mark));
+        if (mark && mark->isNewColumn)
+            expected = withColumnAt(columns, mark->slot, lowestFree(columns));
+        else if (mark)
+            at(expected, mark->slot) = lowestFree(columns);
+        for (int place = 0; !copies && place <= std::ssize(columns); ++place)
+            for (int row = 0; row < rowCount; ++row)
+                if (rig.slotInView({place, row}).isGap)
+                    std::swap(at(expected, {place, row}), at(expected, from));
+        std::erase_if(expected, [](const auto& rows) { return std::ranges::count(rows, none) == rowCount; });
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(expected));
+    }
+}
+
+TEST_CASE("a new column right behind the one that plays is heard next, and then the song goes on")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}}, {"playing", true, false, false});
+    REQUIRE(rig.app.workspace.playhead().place == 1);
+    rig.dragHolding(middle, framed, rig.between(2, 1));
+    REQUIRE(rig.order() == "00/01 04/05 --/02 08");
+    for (const int place : {2, 3}) {
+        rig.runSteps(stepCount);
+        CHECK(rig.app.workspace.playhead().place == place);
+    }
+}
+
+TEST_CASE("a new column inside a group leaves DELETE the group, and one beside it is what DELETE takes out next")
+{
+    const Situation withGroup{"with a group", false, false, true};
+    struct Case {
+        int place;
+        const char* deleteSays;
+    };
+    for (const auto& [place, deleteSays] : {Case{0, "DELETE"}, Case{1, "DELETE 1-3"}, Case{2, "DELETE"}}) {
+        CAPTURE(place);
+        MouseRig rig(Columns{{0, 1}, {4, 5}, {8}}, withGroup);
+        REQUIRE(rig.deleteSays() == "DELETE 1-2");
+        rig.dragHolding(middle, framed, rig.between(place, 1));
+        CHECK(rig.deleteSays() == deleteSays);
+    }
 }
 
 TEST_CASE("a copy can be changed without touching the first one")
@@ -502,7 +783,7 @@ TEST_CASE("a copy can be changed without touching the first one")
         if (byRightClick)
             rig.rightClick({0, 2});
         else
-            rig.dragHolding(withCtrl, framed, {0, 2});
+            rig.dragHolding(withCtrl, framed, OrderSlot{0, 2});
         rig.app.workspace.showPlace(0);
         rig.put(2 * tracksInPattern, 7, test::noteWith(70));
         CHECK(rig.patternAt(framed) == original);
@@ -950,9 +1231,9 @@ TEST_CASE("a copy that is dropped beside a group is what DELETE takes out next, 
     rig.rightClick({2, 1});
     rig.rightClick({0, 2});
     CHECK(rig.deleteSays() == "DELETE 1-2"); // The frame has not moved.
-    rig.dragHolding(withCtrl, framed, {0, 3});
+    rig.dragHolding(withCtrl, framed, OrderSlot{0, 3});
     CHECK(rig.deleteSays() == "DELETE 1-2");
-    rig.dragHolding(withCtrl, framed, {2, 3});
+    rig.dragHolding(withCtrl, framed, OrderSlot{2, 3});
     CHECK(rig.deleteSays() == "DELETE");
     const auto before = rig.order();
     rig.press("Delete");
@@ -973,12 +1254,27 @@ TEST_CASE("at the limits of a song nothing changes, and the message says why")
             rig.strip.turnPage(1);
         rig.rightClick({mostOrderEntries, 2});
         CHECK(rig.ear.last.contains("500"));
-        rig.ear.last.clear();
-        rig.dragHolding(withCtrl, {mostOrderEntries - 1, 0}, {mostOrderEntries, 1});
-        CHECK(rig.ear.last.contains("500"));
-        CHECK(rig.app.editor.snapshot() == before);
-        rig.rightClick({mostOrderEntries - 1, 2}); // There is still room inside.
+        const int last = mostOrderEntries - 1;
+        const auto dropAt = [&](juce::Point<float> point, bool lands) {
+            rig.ear.last.clear();
+            rig.pressHolding(withCtrl, {last, 0});
+            rig.mouse.dragTo(point);
+            CHECK(rig.marked().has_value() == lands); // It shows no place where a drop would be refused.
+            for (const int place : {last - 1, last, last + 1})
+                for (int row = 1; row < rowCount; ++row)
+                    CHECK(rig.slotInView({place, row}).isGap == (lands && place == last - 1 && row == 1));
+            rig.mouse.release();
+            rig.deliverChanges();
+            CHECK(rig.ear.last == (lands ? "" : "A song can have 500 columns at most."));
+            CHECK((rig.app.editor.snapshot() == before) == !lands);
+        };
+        dropAt(rig.middleOf(OrderSlot{last + 1, 1}), false);
+        dropAt(rig.between(last - 1, 1), false);
+        dropAt(rig.between(last, 0), false);
+        rig.rightClick({last, 2}); // There is still room inside.
         CHECK(rig.app.editor.snapshot() != before);
+        rig.undo();
+        dropAt(rig.middleOf(OrderSlot{last - 1, 1}), true);
     }
     SUBCASE("1,000 patterns")
     {
@@ -989,9 +1285,15 @@ TEST_CASE("at the limits of a song nothing changes, and the message says why")
         const auto before = rig.app.editor.snapshot();
         rig.rightClick({0, 3});
         CHECK(rig.ear.last == "A song can have 1000 patterns at most.");
-        rig.ear.last.clear();
-        rig.dragHolding(withCtrl, framed, {0, 0});
-        CHECK(rig.ear.last == "A song can have 1000 patterns at most.");
+        for (const auto to : {rig.middleOf(OrderSlot{0, 0}), rig.between(1, 0)}) {
+            rig.ear.last.clear();
+            rig.pressHolding(withCtrl, framed);
+            rig.mouse.dragTo(to);
+            CHECK_FALSE(rig.marked());
+            rig.mouse.release();
+            rig.deliverChanges();
+            CHECK(rig.ear.last == "A song can have 1000 patterns at most.");
+        }
         CHECK(rig.app.editor.snapshot() == before);
     }
 }
@@ -1034,7 +1336,7 @@ TEST_CASE("the mouse changes nothing in the song while a finger holds the grid o
         rig.app.workspace.setDragging(true);
         rig.rightClick({0, 1});
         rig.rightClick({0, 2});
-        rig.dragHolding(withCtrl, framed, {2, 2});
+        rig.dragHolding(withCtrl, framed, OrderSlot{2, 2});
         rig.app.workspace.setDragging(false);
     }
     SUBCASE("the strip has not heard of an edit yet")
