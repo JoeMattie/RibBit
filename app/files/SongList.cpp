@@ -12,6 +12,7 @@ constexpr int savedWidth = 150;
 constexpr int openMarkWidth = 60;
 constexpr int nameHeight = 22; // In a row that shows a folder below the name.
 constexpr int folderHeight = 14;
+constexpr int belowHeight = 44; // Two lines.
 
 juce::String nameOf(const FoundSong& song)
 {
@@ -130,9 +131,10 @@ juce::String SongList::shortFolderOf(const FoundSong& song, int width)
 // The text is only painted, and it can change while somebody waits for the songs.
 void SongList::tellScreenReader()
 {
-    const auto text = songs.empty() ? textWithoutSongs() : juce::String{};
+    const auto text = songs.empty() ? textWithoutSongs() : textAboutUnreadable();
     if (std::exchange(textInList, text) == text)
         return;
+    resized();
     list.setDescription(text);
     if (isShowing() && text.isNotEmpty())
         juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -186,9 +188,13 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
 
 void SongList::paintOverChildren(juce::Graphics& g)
 {
-    if (!songs.empty())
-        return;
     g.setColour(look::colour::textQuiet);
+    if (!songs.empty()) {
+        g.setFont(look::font::label());
+        g.drawFittedText(textAboutUnreadable(), getLocalBounds().removeFromBottom(belowHeight),
+                         juce::Justification::centredLeft, 2);
+        return;
+    }
     g.setFont(look::font::body());
     g.drawFittedText(textWithoutSongs(), getLocalBounds().reduced(look::size::touchTarget),
                      juce::Justification::centred, 3);
@@ -196,9 +202,9 @@ void SongList::paintOverChildren(juce::Graphics& g)
 
 juce::String SongList::textWithoutSongs() const
 {
-    if (const auto unreadable = desk.unreadableSongsFolder(); unreadable != juce::File{})
-        return "The folder with your songs cannot be read:\n" + unreadable.getFullPathName();
-    if (desk.isLookingForOldSongs() || !finder.canReadSongsFolder())
+    if (const auto unreadable = textAboutUnreadable(); unreadable.isNotEmpty())
+        return unreadable;
+    if (desk.isLookingForOldSongs() || !finder.haveSongsFoldersAnswered())
         return juce::String::fromUTF8("Looking for your songs\xe2\x80\xa6\nYou can work meanwhile.");
     const auto start = juce::String{"No songs here yet.\nThe songs you save are kept in\n"};
     if (desk.isSongsFolderBesideTheApp())
@@ -208,9 +214,17 @@ juce::String SongList::textWithoutSongs() const
     return start + folder.getRelativePathFrom(folder.getParentDirectory().getParentDirectory().getParentDirectory());
 }
 
+juce::String SongList::textAboutUnreadable() const
+{
+    const auto unreadable = finder.unreadableSongsFolder();
+    return unreadable.empty() ? juce::String{}
+                              : "The folder with your songs cannot be read:\n" + fileOf(unreadable).getFullPathName();
+}
+
 void SongList::resized()
 {
-    list.setBounds(getLocalBounds());
+    const auto isTextBelow = !songs.empty() && textAboutUnreadable().isNotEmpty();
+    list.setBounds(getLocalBounds().withTrimmedBottom(isTextBelow ? belowHeight : 0));
 }
 
 } // namespace iconsequence

@@ -23,19 +23,23 @@ struct FoundSong {
 // Use it on the screen's thread.
 class SongFinder {
 public:
-    // The disk has to be there until the app ends, because a thread can still wait for it when this is gone.
-    SongFinder(Disk&, std::filesystem::path songsFolder);
+    // The app keeps songs in all of the Songs folders. The list shows no folder for those in the first one. The disk
+    // has to be there until the app ends, because a thread can still wait for it when this is gone.
+    SongFinder(Disk&, std::vector<std::filesystem::path> songsFolders);
     ~SongFinder();
 
-    // The folders besides Songs. Those that are gone, or come twice, do no harm. Each look calls it on the screen's
+    // The other folders. Those that are gone, or come twice, do no harm. Each look calls it on the screen's
     // thread, so it must not ask the disk itself.
     std::function<std::vector<std::filesystem::path>()> otherFolders;
 
     // Reads every folder again. Call it when a song may have come or gone.
     void look();
     bool isLooking() const;
-    // Empty until the Songs folder has answered. One that is not there yet can be read, and has no songs.
-    std::optional<bool> canReadSongsFolder() const;
+    // False until each of the Songs folders has answered once.
+    bool haveSongsFoldersAnswered() const;
+    // The first of the Songs folders that cannot be read. Empty when there is none. One that is not there yet can be
+    // read, and has no songs.
+    std::filesystem::path unreadableSongsFolder() const;
 
     // The newest first. Each file comes once, however many of the folders lead to it.
     const std::vector<FoundSong>& songs();
@@ -53,19 +57,26 @@ private:
         bool isRunning = false;
         bool isWantedAgain = false;
     };
+    struct Comparison {
+        bool isSame = false; // Until the disk has answered, it is what the last answer was.
+        bool isRunning = false;
+        int atLook = 0;
+    };
     struct Life;
 
     template <typename Work, typename Then>
     void inBackground(Work, Then);
     void read(const Path& folder);
     bool isSameFolder(const FolderRead&, const FolderRead&);
+    void compare(const std::pair<Path, Path>&);
     void merge();
 
     Disk& disk;
-    const Path songsFolder;
+    const std::vector<Path> songsFolders;
     std::vector<Path> folders; // Of the last look. If two of them are the same, the first one counts.
     std::map<Path, Reading> readings;
-    std::map<std::pair<Path, Path>, bool> sameFolders; // False also until the disk has answered.
+    std::map<std::pair<Path, Path>, Comparison> comparisons;
+    int looks = 0;
     std::vector<FoundSong> merged;
     bool isMerged = true;
     const std::shared_ptr<Life> life;

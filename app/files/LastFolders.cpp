@@ -25,17 +25,6 @@ bool isHome(const juce::File& folder)
     return realDisk().look(noteIn(pathTo(folder))) == Found::file;
 }
 
-// The home folder of any copy of the app that this one is in. Empty when there is none.
-juce::File homeAround(const juce::File& folder, const juce::File& homeInDocuments)
-{
-    if (isInside(folder, homeInDocuments))
-        return homeInDocuments;
-    auto around = folder;
-    while (!isHome(around) && !around.isRoot())
-        around = around.getParentDirectory();
-    return isHome(around) ? around : juce::File{};
-}
-
 juce::File inOwnHome(const juce::File& folder, const juce::File& home, const juce::File& homeInDocuments)
 {
     if (home == juce::File{} || folder == juce::File{} || isInside(folder, home))
@@ -89,6 +78,16 @@ juce::File LastFolders::forNewFiles(const juce::File& folder) const
 juce::File LastFolders::besides(const juce::File& file) const
 {
     return forNewFiles(file.getParentDirectory()).getChildFile(file.getFileName());
+}
+
+juce::File homeAround(const juce::File& folder, const juce::File& homeInDocuments)
+{
+    if (isInside(folder, homeInDocuments))
+        return homeInDocuments;
+    auto around = folder;
+    while (!isHome(around) && !around.isRoot())
+        around = around.getParentDirectory();
+    return isHome(around) ? around : juce::File{};
 }
 
 HomeOfSongs homeOf(Disk& disk, const AppFolders& folders)

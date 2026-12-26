@@ -28,6 +28,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> insteadOfList;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
+    std::function<std::optional<bool>(const Path&, const Path&)> insteadOfIsSameFile;
     std::function<bool(const Path&)> cannotCompare;
     std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
     std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
@@ -83,6 +84,8 @@ public:
     }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override
     {
+        if (const auto answer = insteadOfIsSameFile ? insteadOfIsSameFile(one, other) : std::nullopt)
+            return answer;
         // The real one does not ask the system about two equal names.
         const auto isUnknown = one != other && cannotCompare && (cannotCompare(one) || cannotCompare(other));
         return isUnknown ? std::nullopt : real.isSameFile(one, other);

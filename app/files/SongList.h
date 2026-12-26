@@ -28,6 +28,9 @@ public:
     // Folders in this one are shown without the way to it. Change it only before the list is drawn.
     juce::File home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
 
+    // Stands below the songs, because those of this folder are missing. Empty when each Songs folder can be read.
+    juce::String textAboutUnreadable() const;
+
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
@@ -62,7 +65,7 @@ private:
     Click firstClick; // The last one on a song that can be the first half of a double click.
     std::map<std::pair<juce::String, int>, juce::String> shortFolders; // As they are drawn in this width.
     juce::StringArray folders; // Those that the short ones have to differ from. Songs is one of them.
-    juce::String textInList; // Only while there are no songs in it.
+    juce::String textInList;   // Besides the songs.
     juce::ListBox list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongList)

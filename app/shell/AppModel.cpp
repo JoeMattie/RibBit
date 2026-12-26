@@ -8,8 +8,9 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
       desk(editor, workspace, *settings, std::move(filesToUse)),
-      songFinder(realDisk(), pathTo(folders.songs))
+      songFinder(realDisk(), songsFolders(folders))
 {
+    songFinder.otherFolders = [this] { return desk.foldersWithSongs(); };
     desk.songsMayHaveChanged = [this] { songFinder.look(); };
     if (folders.sounds == juce::File{}) {
         ownPresets = std::make_unique<OwnPresetsInMemory>();

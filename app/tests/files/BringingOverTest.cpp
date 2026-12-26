@@ -26,7 +26,7 @@ TEST_CASE("bringing over: a new copy of the app has the songs of the last one, a
         CHECK(rig.asked() == "Brought over 2 songs.");
         CHECK(rig.askedText().contains(copies.in(copies.older).homeInDocuments.getFullPathName() + ","));
         CHECK(rig.askedText().contains("Now they are in " + besideTheApp));
-        CHECK(rig.desk.songs().size() == 1); // The list shows them at once, but not what is in other folders.
+        CHECK(rig.app.songFinder.songs().size() == 2); // The list shows them at once.
         rig.answer("OK");
         CHECK(rig.asked().isEmpty());
         rig.saveSound("Bass");
@@ -63,7 +63,7 @@ TEST_CASE("bringing over: the app asks when there are songs already")
         rig.answer("Bring over");
         CHECK(rig.asked().isEmpty());
         CHECK(copies.songInNewer("Bus") == "bus");
-        CHECK(rig.desk.songs().size() == 2);
+        CHECK(rig.app.songFinder.songs().size() == 2);
     }
     SUBCASE("there is another one with the name")
     {
@@ -286,7 +286,7 @@ TEST_CASE("bringing over: the list shows the songs beside the app and the new on
     CHECK(rig.asked().isEmpty()); // No song of another copy of the app gets in between.
     rig.desk.lookForSongs();      // As when somebody opens the window.
     rig.settle();
-    CHECK(rig.desk.songs().size() == 2);
+    CHECK(rig.app.songFinder.songs().size() == 2);
 }
 
 TEST_CASE("bringing over: the empty list says where songs go, and whether anybody can look there")
@@ -373,7 +373,7 @@ TEST_CASE("bringing over: two names of one folder show each song once")
     DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
     rig.desk.lookForSongs();
     rig.settle();
-    CHECK(rig.desk.songs().size() == 1);
+    CHECK(rig.app.songFinder.songs().size() == 1);
 }
 #endif
 
@@ -395,7 +395,7 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
     };
     rig.desk.start();
     rig.desk.lookForSongs(); // As when somebody opens the window. The Songs folder itself answers at once.
-    waitUntil([&] { return bus.isHeld() && rig.app.songFinder.canReadSongsFolder(); });
+    waitUntil([&] { return bus.isHeld() && rig.app.songFinder.haveSongsFoldersAnswered(); });
     CHECK(textOfList(rig).startsWith("No songs here yet.")); // Most starts are faster, and nothing flashes up.
     waitUntil([&] { return rig.desk.isLookingForOldSongs(); });
     CHECK(textOfList(rig).startsWith("Looking for your songs"));
@@ -408,7 +408,7 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
         bus.letGo();
         rig.settle();
         CHECK(rig.asked() == "Brought over 1 song.");
-        CHECK(rig.desk.songs().size() == 1);
+        CHECK(rig.app.songFinder.songs().size() == 1);
     }
     SUBCASE("then it cannot be read")
     {

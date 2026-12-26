@@ -20,6 +20,7 @@
 #include "SongDesk.cpp"
 #include "SongFiles.cpp"
 #include "SongFinder.cpp"
+#include "SongFolders.cpp"
 #include "SongList.cpp"
 #include "SongWindow.cpp"
 #include "SoundExport.cpp"

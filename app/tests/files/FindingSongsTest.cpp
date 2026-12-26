@@ -31,7 +31,7 @@ public:
     void restart()
     {
         finder.reset();
-        finder = std::make_unique<SongFinder>(disk, pathTo(folder("Songs")));
+        finder = std::make_unique<SongFinder>(disk, std::vector{pathTo(folder("Songs")), pathTo(folder("Second"))});
     }
 
     void look()
@@ -74,6 +74,13 @@ public:
         };
     }
     void answer() const { waiting->mayGo.signal(); }
+    // As a server that has two names. While it is not so, each path leads to a folder of its own.
+    void letAllBeOneFolder(bool areOne)
+    {
+        disk.insteadOfIsSameFile = [areOne](const auto&, const auto&) {
+            return areOne ? std::optional{true} : std::nullopt;
+        };
+    }
     int timesListed() const { return waiting->times; }
 
     std::unique_ptr<SongFinder> finder;
@@ -140,7 +147,8 @@ TEST_CASE("a folder or a drive that is gone is left out of the list of songs")
     REQUIRE(rig.folder("Songs").deleteRecursively());
     rig.look();
     CHECK(rig.shown().isEmpty());
-    CHECK(rig.finder->canReadSongsFolder() == true); // Nobody has saved a song yet.
+    CHECK(rig.finder->haveSongsFoldersAnswered());
+    CHECK(rig.finder->unreadableSongsFolder().empty()); // Nobody has saved a song yet.
 }
 
 TEST_CASE("songs show without waiting for a folder that does not answer")
@@ -190,18 +198,28 @@ TEST_CASE("songs show without waiting for a folder that does not answer")
     }
 }
 
-TEST_CASE("the list does not know whether there are songs until the Songs folder has answered")
+TEST_CASE("the list does not know whether there are songs until each Songs folder has answered")
 {
+    std::string slow;
+    SUBCASE("the first one is slow")
+    {
+        slow = "Songs";
+    }
+    SUBCASE("the second one is slow")
+    {
+        slow = "Second";
+    }
     Finding rig;
     rig.addSong("Songs/Bus", 1);
-    CHECK_FALSE(rig.finder->canReadSongsFolder());
-    rig.keepWaitingFor(rig.folder("Songs"));
+    rig.addSong("Second/Ferry", 2);
+    CHECK_FALSE(rig.finder->haveSongsFoldersAnswered());
+    rig.keepWaitingFor(rig.folder(slow));
     rig.finder->look();
-    REQUIRE(rig.waitUntil([&] { return rig.timesListed() == 1; }));
-    CHECK_FALSE(rig.finder->canReadSongsFolder());
+    REQUIRE(rig.waitUntil([&] { return rig.timesListed() == 1 && rig.finder->songs().size() == 1; }));
+    CHECK_FALSE(rig.finder->haveSongsFoldersAnswered());
     rig.answer();
-    CHECK(rig.waitUntil([&] { return rig.finder->canReadSongsFolder() == true; }));
-    CHECK(rig.shown() == juce::StringArray{"Songs/Bus*"});
+    CHECK(rig.waitUntil([&] { return rig.finder->haveSongsFoldersAnswered(); }));
+    CHECK(rig.shown() == juce::StringArray{"Songs/Bus*", "Second/Ferry"});
 }
 
 TEST_CASE("a look that comes while a folder is read makes the app read it once more")
@@ -290,6 +308,32 @@ TEST_CASE("copies of songs in another folder stay in the list, also when name an
     CHECK(rig.shown() == both);
 }
 
+TEST_CASE("a path that led to the same folder shows its songs when it leads to another drive")
+{
+    Finding rig;
+    rig.addSong("Songs/Bus", 1);
+    rig.addSong("Server/Bus", 1);
+    rig.use({pathTo(rig.folder("Server"))});
+    const juce::StringArray one{"Songs/Bus*"};
+    const juce::StringArray both{"Songs/Bus*", "Server/Bus"};
+    rig.letAllBeOneFolder(true);
+    rig.look();
+    CHECK(rig.waitUntil([&] { return rig.shown() == one; }));
+    rig.look();
+    CHECK(rig.shown() == one); // Nothing shows twice while the disk is asked again.
+    rig.waitUntil([] { return false; }, 100);
+    CHECK(rig.shown() == one);
+
+    rig.letAllBeOneFolder(false);
+    SUBCASE("the newest song there is of the same time") {}
+    SUBCASE("the newest song there is another one")
+    {
+        rig.addSong("Server/Bus", 3);
+    }
+    rig.look();
+    CHECK(rig.waitUntil([&] { return rig.shown() == both; }));
+}
+
 #if !JUCE_WINDOWS
 TEST_CASE("a link to a song shows only when the song itself is not in the list")
 {
@@ -317,7 +361,7 @@ TEST_CASE("a Songs folder that nobody may read has no songs, and the others show
     };
     allow(std::filesystem::perms::none);
     rig.look();
-    CHECK(rig.finder->canReadSongsFolder() == false);
+    CHECK(rig.finder->unreadableSongsFolder() == pathTo(rig.folder("Songs")));
     CHECK(rig.shown() == juce::StringArray{"Band/Ferry"});
     allow(std::filesystem::perms::owner_all);
 }

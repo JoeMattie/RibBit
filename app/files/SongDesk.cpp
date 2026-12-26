@@ -47,6 +47,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       showInFolder(std::move(files.showInFolder)),
       tidyUp(std::move(files.tidyUp)),
       savedPlaces(realDisk(), folders),
+      songFolders(realDisk(), folders),
       spare(folders, files.disk),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
@@ -63,6 +64,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
     spare.songsHaveCome = [this] { lookForSongs(); };
+    songFolders.changed = [this] { songsMayHaveChanged(); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -119,37 +121,10 @@ bool SongDesk::isSongsFolderBesideTheApp() const
     return folders.home != juce::File{} && folders.home != folders.homeInDocuments;
 }
 
-SongDesk::SongsInFolder SongDesk::songsIn(const AppFolders& folders)
-{
-    SongsInFolder all;
-    std::vector<juce::File> places{folders.songs};
-    const auto inDocuments = folders.homeInDocuments.getChildFile(folders.songs.getFileName());
-    if (!folders.homeTakesFiles && !isOneFolder(realDisk(), pathTo(folders.songs), pathTo(inDocuments)))
-        places.push_back(inDocuments);
-    for (const auto& folder : places) {
-        if (folder == juce::File{})
-            continue;
-        // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
-        // be looked for in the real folder.
-        const auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
-        if (!found && all.unreadable == juce::File{})
-            all.unreadable = folder;
-        if (found)
-            all.songs.insert(all.songs.end(), found.value().begin(), found.value().end());
-    }
-    std::ranges::stable_sort(all.songs, std::greater{}, &SongInFolder::changed);
-    return all;
-}
-
 void SongDesk::lookForSongs()
 {
-    if (songsMayHaveChanged)
-        songsMayHaveChanged();
-    background.run([places = folders] { return songsIn(places); },
-                   [this](SongsInFolder found) {
-                       songsInFolder = std::move(found);
-                       changed();
-                   });
+    songFolders.lookAgain();
+    songsMayHaveChanged();
 }
 
 // One thing at a time
@@ -273,6 +248,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
+        songFolders.used(fileOf(read.origin.file));
         ++openedFiles;
     }
     if (questions::hasSomethingToSay(read.report))
@@ -498,6 +474,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
+                         songFolders.used(place.file);
                          spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
