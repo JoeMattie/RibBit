@@ -19,7 +19,8 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X of Clear
+inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X and the edge of Clear
+inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
@@ -79,6 +80,10 @@ juce::Colour instrumentColour(int instrumentNumber);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
+
+// The button without its words. The ring around the focused control takes the place of the edge.
+void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Colour fill, juce::Colour edge, bool isHovered,
+                    bool isPressed);
 
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);
