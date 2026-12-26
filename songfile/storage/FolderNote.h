@@ -70,8 +70,14 @@ struct FolderNote {
 
     /// What has been brought here or was left on purpose. It does not come again, even if somebody has deleted it here.
     std::set<Checksum> known;
-    /// The same for what has come from others, by the name that it got.
-    std::map<std::string, Checksum> brought;
+    /// One file that has come from another home folder.
+    struct Brought {
+        NotedFolder from;      ///< That folder. Empty when the note does not say it.
+        std::string nameThere; ///< As in HomeOfSongs, and so is the next one.
+        std::string name;
+        Checksum content;
+    };
+    std::vector<Brought> brought; ///< The last one has come last.
     /// What another home folder already had from others. What somebody has changed or deleted there does not come here
     /// from an even older one.
     struct KnownThrough {

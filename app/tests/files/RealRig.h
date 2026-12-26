@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DeskRig.h"
+#include "files/LastFolders.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
 
@@ -8,21 +9,32 @@ namespace iconsequence::test {
 
 // The app with the real keeper and real files, in a folder that is there for one test.
 struct RealRig {
-    explicit RealRig(const AppFolders& usedFolders) : folders(usedFolders), model(settings(), files())
+    // Whatever goes wrong with these disks has to be set before the app starts, because they are used on other threads.
+    explicit RealRig(const AppFolders& usedFolders, const std::function<void(DiskWithOthers&)>& prepareSpare = {},
+                     const std::function<void(DiskWithOthers&)>& prepareKeeper = {})
+        : folders(usedFolders), model(settings(), files(prepareKeeper))
     {
+        if (prepareSpare)
+            prepareSpare(spareDisk);
+        constexpr int longEnoughForASlowComputer = 60'000;
+        desk.millisecondsForSongs = longEnoughForASlowComputer;
         model.songDesk().start();
     }
 
     static std::unique_ptr<juce::PropertySet> settings() { return std::make_unique<juce::PropertySet>(); }
 
-    SongFiles files()
+    SongFiles files(const std::function<void(DiskWithOthers&)>& prepareKeeper)
     {
+        if (prepareKeeper)
+            prepareKeeper(keeperDisk);
         auto fakeWindows = std::make_unique<FakeWindows>();
         windows = fakeWindows.get();
         return {.folders = folders,
                 .disk = spareDisk,
-                .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
-                                         [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
+                .keeper = makeSongKeeper(
+                    pathTo(folders.recovery), soundRulesOf(controlTable()),
+                    [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home),
+                    userFolders(folders), keeperDisk),
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
@@ -92,6 +104,7 @@ struct RealRig {
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
     DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.
+    DiskWithOthers keeperDisk;
     Rig::NoPanels panels;
     AppModel model;
     AppContext app = model.contextWith(panels);

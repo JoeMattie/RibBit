@@ -161,6 +161,12 @@ void FakeKeeper::letDropGo()
     later(std::exchange(heldDrop, nullptr));
 }
 
+// No song was ever brought over here.
+void FakeKeeper::findFile(std::function<void(bool)> then)
+{
+    later([then = std::move(then)] { then(true); });
+}
+
 // It has to look at the disk first, so the dot comes a moment later.
 void FakeKeeper::fileWasDeleted(const std::filesystem::path& path, std::function<void()> then)
 {
