@@ -1,5 +1,6 @@
 // The middle and the right button, Ctrl and the second press in the song, for one pattern at a time.
 
+#include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
@@ -353,32 +354,93 @@ TEST_CASE("a column goes away with its last pattern, and the frame stays on its 
     }
 }
 
-TEST_CASE("a second right click right after one that took out a column does nothing, and one after a rest counts")
+TEST_CASE("a double right click on a pattern only takes it out, and one after a rest puts a copy into the empty slot")
 {
-    const int atOnce = 100, limit = juce::MouseEvent::getDoubleClickTimeout();
+    constexpr int atOnce = 100;
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}});
+        const auto before = rig.app.editor.snapshot();
+        const auto pattern = rig.middleOf(OrderSlot{2, row});
+        rig.click(right, pattern);
+        const auto without = rig.order();
+        CHECK(rig.boxesInView() == without);
+        for (const auto shaken : {pattern, pattern.translated(7, 0), pattern.translated(-5, 5)})
+            rig.click(right, shaken, atOnce);
+        CHECK(rig.order() == without);
+        CHECK(rig.ear.last.isEmpty());
+        rig.undo(); // One step
+        CHECK(*rig.app.editor.snapshot() == *before);
+
+        rig.click(right, pattern, atOnce); // Undo has brought it back, so this is no second one.
+        CHECK(rig.order() == without);
+        rig.tap(framed);
+        rig.click(right, pattern);
+        CHECK(rig.patternAt({2, row}).slots == rig.patternAt(framed).slots);
+    }
+}
+
+TEST_CASE("right after a right click that took out a pattern, one on another pattern of the column counts")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}, {12}});
+    for (int row = rowCount; --row > 0;)
+        rig.rightClick({2, row}, 100);
+    CHECK(rig.order() == "00/01 04/05 08 12");
+    rig.rightClick({3, 1}, 100); // Or on an empty slot.
+    CHECK(rig.order() == "00/01 04/05 08 12/02");
+}
+
+TEST_CASE("after a right click that took out a column, one on what has moved up counts after half a second at most")
+{
+    // How long a double click may take, and how long a right click on another column does nothing
+    for (const auto& [doubleClick, elsewhere] : {std::pair{400, 400}, {900, 500}}) {
+        CAPTURE(doubleClick);
+        const test::DoubleClickTime time{doubleClick};
+        const auto takenOut = [] {
+            auto rig = std::make_unique<MouseRig>(Columns{{0}, {4, 5}, {8}, {9}, {10}});
+            rig->rightClick({2, 0});
+            REQUIRE(rig->order() == "00 04/05 09 10");
+            return rig;
+        };
+        const auto other = takenOut();
+        other->rightClick({3, 0}, elsewhere);
+        CHECK(other->order() == "00 04/05 09 10");
+        other->rightClick({3, 0}, 1);
+        CHECK(other->order() == "00 04/05 09");
+
+        const auto same = takenOut();
+        same->rightClick({2, 0}, doubleClick);
+        CHECK(same->order() == "00 04/05 09 10");
+        same->rightClick({2, 0}, 1);
+        CHECK(same->order() == "00 04/05 10");
+        same->undo();
+        same->undo();
+        CHECK(same->order() == "00 04/05 08 09 10");
+        CHECK_FALSE(same->app.editor.canUndo());
+    }
+}
+
+TEST_CASE("after a right click that took out a column, one to the left of it counts at once")
+{
     MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
     rig.rightClick({2, 0});
-    REQUIRE(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, atOnce);
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.rightClick({3, 0}, limit - atOnce); // At another place too, because everything there has moved.
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, atOnce);
-    CHECK(rig.order() == "00 04/05 10");
-    rig.undo();
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.undo();
-    CHECK(rig.order() == "00 04/05 08 09 10");
-    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.rightClick({1, 0}, 100); // Nothing has moved there.
+    CHECK(rig.order() == "00 --/05 09 10");
+}
 
-    SUBCASE("a pattern that others stand below moves nothing, so there the second one counts")
-    {
-        rig.tap(framed); // Undo has shown what came back.
-        rig.rightClick({1, 0});
-        CHECK(rig.order() == "00 --/05 08 09 10");
-        rig.rightClick({1, 0}, atOnce);
-        CHECK(rig.order() == "00 01/05 08 09 10"); // An empty slot by now, as in the grid of notes.
-    }
+TEST_CASE("when a right click finds the song shorter and takes nothing out, the next one counts at once")
+{
+    MouseRig rig(Columns{{0}, {4, 5}, {8}});
+    rig.rightClick({3, 0});
+    REQUIRE(rig.order() == "00 04/05 08 01");
+    rig.pressHolding(right, {0, 0});
+    rig.app.workspace.undo();
+    REQUIRE(rig.boxesInView() == "00 04/05 08 01"); // The strip has not heard of it when the button goes up.
+    rig.mouse.release();
+    rig.deliverChanges();
+    REQUIRE(rig.order() == "00 04/05 08");
+    rig.rightClick({2, 0}, 100);
+    CHECK(rig.order() == "00 04/05");
 }
 
 TEST_CASE("the time for a second right click begins when the column goes, however long the button was held")
@@ -1430,6 +1492,24 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
     }
 }
 
+TEST_CASE("a click somewhere else on the page between the two presses ends the pair, so the drag moves the pattern")
+{
+    for (const bool clicksElsewhere : {false, true}) {
+        CAPTURE(clicksElsewhere);
+        PageRig rig(Columns{{0, 1}, {4, 5}, {8}});
+        const auto pattern = test::pointInStrip({1, 1}), to = test::pointInStrip({2, 3});
+        const juce::Point beside{5.0f, pattern.y}; // On the names of the rows
+        rig.window.clickAt(rig.stripOnPage, pattern, rig.time += 2000);
+        if (clicksElsewhere)
+            rig.window.clickAt(rig.stripOnPage, beside, rig.time += 100);
+        rig.window.pressAt(rig.stripOnPage, pattern, rig.time += 100);
+        rig.window.dragTo(rig.stripOnPage, to, rig.time += 50);
+        rig.window.releaseAt(rig.stripOnPage, to, rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.order() == (clicksElsewhere ? "00/01 04 08/--/--/05" : "00/01 04/05 08/--/--/02"));
+    }
+}
+
 TEST_CASE("a right click copies the pattern that had the frame when the button went down")
 {
     MouseRig rig(Columns{{4, 5}, {6, 7}, {8}});
@@ -1444,6 +1524,7 @@ TEST_CASE("a right click copies the pattern that had the frame when the button w
     REQUIRE(rig.order() == "04/05 06/07 08/--/00");
     CHECK(rig.patternAt({2, 2}).slots == rig.patternAt({0, 1}).slots);
     rig.rightClick({2, 3}); // The next one copies what has the frame now.
+    REQUIRE(rig.order() == "04/05 06/07 08/--/00/01");
     CHECK(rig.patternAt({2, 3}).slots == rig.patternAt({1, 1}).slots);
 }
 
