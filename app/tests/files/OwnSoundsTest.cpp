@@ -148,6 +148,12 @@ TEST_CASE("an app that lies in its folder in Documents and cannot write there sh
     SUBCASE("which has one name") {}
     rig.restart();
     CHECK(rig.names() == "Air");
+
+    REQUIRE(rig.fileCalled("Air").copyFileTo(rig.fileCalled("Water")));
+    rig.own->lookForNew();
+    rig.settle();
+    CHECK(rig.own->all().size() == 2);
+    CHECK(rig.asked.empty());
 }
 
 TEST_CASE("of two sounds with one name in two folders, only the right file is changed")

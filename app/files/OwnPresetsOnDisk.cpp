@@ -105,10 +105,8 @@ public:
         settleSaver(); // First, because a save that a crash cut short can still give a file its name.
         Found found;
         found.news = takeNews();
-        const auto& first = places.front();
-        for (const auto& place : places)
-            if (place == first || disk.isSameFile(place, first) != true) // The app can lie in its folder in Documents.
-                read(place, found);
+        for (const auto& place : differentPlaces())
+            read(place, found);
         return found;
     }
 
@@ -116,7 +114,7 @@ public:
     std::vector<KnownSound> findNew()
     {
         std::vector<KnownSound> sounds;
-        for (const auto& place : places) {
+        for (const auto& place : differentPlaces()) {
             auto inside = foldersInside(place);
             inside.insert(inside.begin(), std::string{});
             for (const auto& folder : inside) {
@@ -443,6 +441,16 @@ private:
         if (!folders.homeTakesFiles)
             all.push_back(pathTo(folders.homeInDocuments.getChildFile(folders.sounds.getFileName())));
         return all;
+    }
+
+    // The app can lie in its folder in Documents. Then both places are one folder, perhaps with two names.
+    std::vector<std::filesystem::path> differentPlaces()
+    {
+        const auto& first = places.front();
+        const auto& last = places.back();
+        if (first == last || disk.isSameFile(first, last) == true)
+            return {first};
+        return places;
     }
 
     static std::filesystem::path pathOf(const std::filesystem::path& place, const std::string& folder)
