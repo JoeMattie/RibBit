@@ -1869,6 +1869,15 @@ TEST_CASE("spare copies: somebody drops them")
             CHECK(rig.copies() == Names{"bus"}); // Of the older folder.
         }
     }
+    SUBCASE("but nobody can look at them")
+    {
+        rig.disk.failEvery("list", "Songs", DiskResult::notAllowed);
+        CHECK(rig.app(newer).drop(*asked) != DiskResult::done);
+        rig.disk.repair();
+        CHECK(rig.copies().size() == 3);
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+        CHECK(rig.copies() == Names{"bus"});
+    }
     SUBCASE("but another copy of the app is at work")
     {
         rig.disk.refuseLock(spare / "lock", DiskResult::inUse);
@@ -2375,6 +2384,37 @@ TEST_CASE("spare copies: there is no room for more of them, and the app says so 
         CHECK(mustTell());
         CHECK(!mustTell());
     }
+    SUBCASE("another home folder has copies of all its songs, and nobody hears it again")
+    {
+        CHECK(rig.save(newer, "Songs/E.rib", "e"));
+        rig.put(older, "Songs/F.rib", "ffff");
+        CHECK(mustTell());
+        rig.app(newer).tidy();
+        CHECK(!mustTell());
+    }
+}
+
+TEST_CASE("spare copies: after somebody has made room on a stick, the app says it again when that is full, too")
+{
+    Rig rig;
+    rig.limit = 10;
+    rig.isOnRemovableDrive = [](const fs::path& folder) { return Rig::isIn(folder, onStick.folder); };
+    const auto saveAndHear = [&](const std::string& name, const std::string& contents) {
+        SpareCopies app = rig.app(onStick);
+        CHECK(rig.save(app, onStick, name, contents));
+        const bool must = app.mustTellOfNoRoom();
+        app.toldOfNoRoom();
+        return must;
+    };
+    CHECK(!saveAndHear("Songs/A.rib", "aaaaaa"));
+    CHECK(saveAndHear("Songs/B.rib", "bbbbbb"));
+    CHECK(!saveAndHear("Songs/B.rib", "BBBBBB"));
+    CHECK(!saveAndHear("Songs/C.rib", "c"));
+    CHECK(rig.deleteInApp(onStick, "Songs/A.rib"));
+    CHECK(!saveAndHear("Songs/B.rib", "bbbbbb"));
+    CHECK(rig.copies() == Names{"bbbbbb", "c"});
+    CHECK(saveAndHear("Songs/D.rib", "dddddd"));
+    CHECK(!saveAndHear("Songs/D.rib", "DDDDDD"));
 }
 
 TEST_CASE("spare copies: a file that is damaged right after a save does not replace the good copy")

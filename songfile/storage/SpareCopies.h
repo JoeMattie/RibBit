@@ -118,7 +118,7 @@ public:
     /// After tidy() or keep(). True when the copies of the songs in the home folders have filled their room, so that
     /// the app makes no new ones, and nobody has read that yet.
     bool mustTellOfNoRoom();
-    /// Somebody has read it. Now it is not said again until all songs had room once more.
+    /// Somebody has read it. Now it is not said again until there was room for such a copy.
     void toldOfNoRoom();
 
 private:
@@ -213,6 +213,8 @@ private:
     std::vector<Copy> newOnesBesideTheOthers(std::vector<Copy> news,
                                              const std::map<std::filesystem::path, Copy>& there);
     bool hasRoomFor(const std::filesystem::path& copy, std::uint64_t size);
+    bool fits(std::uint64_t size, std::uint64_t last, std::uint64_t& bytes);
+    void removeOldMessage(std::uint64_t bytes);
     void removeThoseWithoutRoom();
 
     Disk& disk;
@@ -224,7 +226,7 @@ private:
     GivenUp given;
     bool hasLooked = false;
     bool isUnsure = false; ///< Look again whether songs are gone from the home folder in use.
-    bool isFull = false;   ///< There was no room for a new copy.
+    std::optional<std::uint64_t> missingRoom; ///< What the smallest new copy needs for which there was no room.
     std::vector<Gone> notAside; ///< These have no place of their own yet.
 };
 

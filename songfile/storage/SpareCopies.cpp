@@ -830,8 +830,9 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
     std::erase_if(deleted, [&](const Checksum& each) { return here.canHave(each); }); // It may be back.
     if (!given.add(deleted, GivenUp::Why::deleted, lost.turn))
         return DiskResult::failed;
-    bool areGone = true;
-    for (const FileInFolder& song : songsBelow(disk, lost.copies).files) {
+    const auto [copies, isComplete] = songsBelow(disk, lost.copies);
+    bool areGone = isComplete;
+    for (const FileInFolder& song : copies) {
         const fs::path copy = lost.copies.at(song.name);
         Checksum content;
         const bool isRead = disk.checksum(copy, content) == DiskResult::done;
@@ -1029,41 +1030,66 @@ std::vector<SpareCopies::Copy> SpareCopies::newOnesBesideTheOthers(std::vector<C
     std::uint64_t bytes = 0;
     for (const auto& [file, copy] : there)
         bytes += copy.isKept() ? copy.size : 0;
+    missingRoom.reset();
+    removeOldMessage(bytes);
     std::ranges::sort(news, isWorthMore);
     std::vector<Copy> withRoom;
     for (Copy& copy : news) {
         const auto last = there.find(copy.file);
-        const std::uint64_t others = bytes - (last == there.end() ? 0 : last->second.size);
-        if (others + copy.size > mostBytes)
+        if (!fits(copy.size, last == there.end() ? 0 : last->second.size, bytes))
             continue;
-        bytes = others + copy.size;
         withRoom.push_back(std::move(copy));
     }
-    isFull = withRoom.size() < news.size();
-    if (!isFull)
-        static_cast<void>(disk.remove(folder / toldName));
     return withRoom;
 }
 
 bool SpareCopies::hasRoomFor(const fs::path& copy, std::uint64_t size)
 {
-    std::uint64_t bytes = size;
-    for (const Copy& each : allCopies())
-        bytes += each.isKept() && each.file != copy ? each.size : 0;
-    const bool hasRoom = bytes <= mostBytes;
-    isFull = isFull || !hasRoom;
-    return hasRoom;
+    std::uint64_t bytes = 0;
+    std::uint64_t last = 0;
+    for (const Copy& each : allCopies()) {
+        bytes += each.isKept() ? each.size : 0;
+        last = each.file == copy ? each.size : last;
+    }
+    removeOldMessage(bytes);
+    return fits(size, last, bytes);
+}
+
+/// Whether a copy has room in the place of the last one. If so, it counts from now on.
+bool SpareCopies::fits(std::uint64_t size, std::uint64_t last, std::uint64_t& bytes)
+{
+    if (bytes - last + size <= mostBytes) {
+        bytes = bytes - last + size;
+        return true;
+    }
+    const std::uint64_t more = size - std::min(size, last);
+    missingRoom = std::min(missingRoom.value_or(more), more);
+    return false;
+}
+
+/// The last message was about a copy that needed so many bytes. When it would have room now, the next message is a new
+/// one, whatever has made that room.
+void SpareCopies::removeOldMessage(std::uint64_t bytes)
+{
+    const auto isRoomFor = [&](std::uint64_t others) { return bytes + others <= mostBytes; };
+    if (missingRoom && isRoomFor(*missingRoom))
+        missingRoom.reset();
+    std::string told;
+    constexpr std::size_t longestNumber = 20;
+    if (disk.read(folder / toldName, longestNumber, told) == DiskResult::done &&
+        isRoomFor(numberIn<std::uint64_t>(told)))
+        static_cast<void>(disk.remove(folder / toldName));
 }
 
 bool SpareCopies::mustTellOfNoRoom()
 {
-    return isFull && disk.look(folder / toldName) == Found::nothing;
+    return missingRoom && disk.look(folder / toldName) == Found::nothing;
 }
 
 void SpareCopies::toldOfNoRoom()
 {
-    if (const auto locked = lock())
-        static_cast<void>(writeNewFile(disk, folder / toldName, "yes")); // Or else the next start says it again.
+    if (const auto locked = lock(); locked && missingRoom) // If it fails, the next start says it again.
+        static_cast<void>(writeNewFile(disk, folder / toldName, std::to_string(*missingRoom)));
 }
 
 void SpareCopies::removeThoseWithoutRoom()
