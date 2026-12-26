@@ -199,16 +199,6 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
         CHECK(markOf(rig.disk, onOtherLetter.folder) == own);
         CHECK(markOf(rig.disk, onComputer.folder) == mark);
         CHECK(rig.used() == Paths{onStick.folder, onComputer.folder}); // Nothing was saved in it yet.
-
-        // Both can have been noted while nobody could compare them. Then the next start sees it.
-        rig.disk.put(noteIn(onOtherLetter.folder), *rig.disk.at(noteIn(onComputer.folder)));
-        rig.disk.failComparisons();
-        REQUIRE(rig.save(onOtherLetter, "Songs/Bus.rib"));
-        REQUIRE(markOf(rig.disk, onOtherLetter.folder) == mark);
-        rig.disk.repair();
-        CHECK(folders.isHere(onComputer));
-        CHECK(markOf(rig.disk, onComputer.folder) != mark);
-        CHECK(markOf(rig.disk, onOtherLetter.folder) == mark);
     }
     SUBCASE("there is a copy of the copy")
     {
@@ -233,7 +223,19 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
     {
         rig.disk.failComparisons();
         CHECK(folders.isHere(onOtherLetter));
-        CHECK(markOf(rig.disk, onOtherLetter.folder) == mark);
+        CHECK(markOf(rig.disk, onOtherLetter.folder) != mark);
+    }
+    SUBCASE("nobody can read the note of the first one")
+    {
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            rig.disk.repair();
+            if (kind == "read" && path == noteIn(onComputer.folder))
+                rig.disk.failEvery("read", "about", DiskResult::inUse);
+        };
+        CHECK(folders.isHere(onOtherLetter));
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        CHECK(markOf(rig.disk, onOtherLetter.folder) != mark);
     }
     SUBCASE("it cannot be noted")
     {
@@ -294,7 +296,6 @@ TEST_CASE("used folders: a home folder on another drive is another one, also whi
         rig.copy(onStick, onComputer);
         rig.disk.removedDrives.insert(stick);
         rig.disk.driveNumbers.erase(driveOf(onComputer));
-        isAnother = false;
     }
     FakeDisk withoutLook = rig.disk; // Somebody saves before the app has looked where it is.
     withoutLook.put(home.at("Songs/Tram.rib"), "song");
@@ -307,6 +308,46 @@ TEST_CASE("used folders: a home folder on another drive is another one, also whi
     CHECK(rig.save(home, "Songs/Tram.rib"));
     CHECK(folders.isHere(home));
     CHECK(markOf(rig.disk, home.folder) == own); // And it stays.
+}
+
+TEST_CASE("used folders: only the last place of a home folder says whether it has moved again or was copied")
+{
+    for (const bool isKnown : {true, false}) { // The numbers of the drives.
+        CAPTURE(isKnown);
+        const fs::path stick = onStick.folder.parent_path();
+        Rig rig;
+        if (isKnown)
+            rig.disk.driveNumbers = {{stick, "2"}, {onComputer.folder.parent_path(), "1"}};
+        const auto start = [&](const HomeOfSongs& home) {
+            CHECK(UsedFolders(rig.disk, listFile).isHere(home));
+            return markOf(rig.disk, home.folder);
+        };
+        REQUIRE(rig.save(onComputer, "Songs/Bus.rib"));
+        const std::string mark = markOf(rig.disk, onComputer.folder);
+        rig.move(onComputer, onStick);
+        REQUIRE(start(onStick) == mark);
+        const HomeOfSongs again{onComputer.folder.parent_path() / "Music" / "App"};
+
+        FakeDisk before = rig.disk;
+        // It goes back to where it was before, and nobody can look on the stick.
+        rig.copy(onStick, onComputer);
+        rig.disk.removedDrives.insert(stick);
+        const std::string own = start(onComputer);
+        CHECK(own != mark);
+        rig.disk.removedDrives.clear();
+        CHECK(start(onStick) == mark);
+        CHECK(start(onComputer) == own);
+
+        // It is only on the computer again, moves once more there, and the stick is out.
+        rig.disk = std::move(before);
+        rig.move(onStick, onComputer);
+        CHECK(start(onComputer) == mark);
+        rig.disk.removedDrives.insert(stick);
+        CHECK(start(onComputer) == mark);
+        rig.move(onComputer, again);
+        CHECK(start(again) == mark);
+        CHECK(rig.used() == Paths{again.folder});
+    }
 }
 
 TEST_CASE("used folders: to start the app in a folder does not make it the one that was used last")

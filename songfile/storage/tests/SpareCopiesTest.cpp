@@ -2580,8 +2580,10 @@ TEST_CASE("spare copies: another drive with the same letter keeps its copies whe
             rig.makeFolder(onStick.at("Songs"));
             rig.put(onStick, "Songs/Bus.rib", "bus");
             CHECK(rig.save(onStick, "Songs/Bus.rib", "bus with a roof"));
+            CHECK(rig.copies() == Names{"bus", "bus with a roof"});
+            // Or else it is the same drive, and the first folder is gone from there.
             const bool canBeAnother = isStick || isNumberKnown;
-            CHECK(rig.copies() == (canBeAnother ? Names{"bus", "bus with a roof"} : Names{"bus with a roof"}));
+            CHECK(rig.copies(spare / "missing") == (canBeAnother ? Names{} : Names{"bus"}));
         }
 }
 
@@ -2603,6 +2605,212 @@ TEST_CASE("spare copies: a copied home folder has copies of its own, also while 
     rig.deleteFolder(onDrive.folder);
     rig.app(newer).start();
     CHECK(countOf(rig.songsIn(spare), "bus") == 1);
+}
+
+TEST_CASE("spare copies: a copied home folder cannot get its own mark, and what is done there changes no other copy")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    for (const fs::path& file : rig.disk.filesIn(older.folder)) // In Explorer.
+        rig.put(moved, Rig::nameIn(file, older.folder), *rig.disk.at(file));
+    rig.disk.failEvery("append", "about", DiskResult::inUse);
+    SpareCopies app = rig.app(moved);
+    app.start();
+    app.tidy();
+    REQUIRE(markOf(rig.disk, moved.folder) == markOf(rig.disk, older.folder));
+    bool isShort = false;
+    SUBCASE("only for a moment") { isShort = true; }
+    SUBCASE("for longer") {}
+    if (isShort)
+        rig.disk.repair();
+    const auto copiesOfOlder = [&] { return rig.copies(spare / "kept" / markOf(rig.disk, older.folder)); };
+    rig.disk.takeAway(moved.at("Songs/Bus.rib"));
+    CHECK(app.forget(moved.at("Songs/Bus.rib"), checksumOf("bus")) == isShort);
+    CHECK(copiesOfOlder() == Names{"bus", "tram"});
+    CHECK(rig.save(app, moved, "Songs/Tram.rib", "tram with a roof") == isShort);
+    CHECK(copiesOfOlder() == Names{"bus", "tram"});
+
+    rig.disk.repair();
+    CHECK(app.forget(moved.at("Songs/Bus.rib"), checksumOf("bus")));
+    CHECK(markOf(rig.disk, moved.folder) != markOf(rig.disk, older.folder));
+    CHECK(copiesOfOlder() == Names{"bus", "tram"});
+}
+
+TEST_CASE("spare copies: any one call fails while a song is deleted in a copied folder, and the first keeps its copies")
+{
+    const fs::path drive = fs::path("/") / "d";
+    const HomeOfSongs onDrive{drive / "App"};
+    for (const bool isOut : {false, true})
+        for (const bool startsFirst : {true, false}) {
+            bool hasFailed = true;
+            for (int call = 1; hasFailed; ++call) {
+                CAPTURE(isOut);
+                CAPTURE(startsFirst);
+                CAPTURE(call);
+                Rig rig;
+                rig.disk.driveNumbers = {{computer, "1"}, {drive, "2"}};
+                rig.makeFolder(onDrive.at("Songs"));
+                const HomeOfSongs& first = isOut ? onDrive : older;
+                for (const char* name : {"Bus", "Tram", "Car"})
+                    CHECK(rig.save(first, "Songs/" + std::string(name) + ".rib", name));
+                const std::string mark = markOf(rig.disk, first.folder);
+                for (const fs::path& file : rig.disk.filesIn(first.folder)) // In Explorer.
+                    rig.put(moved, Rig::nameIn(file, first.folder), *rig.disk.at(file));
+                if (isOut)
+                    rig.disk.removedDrives.insert(drive);
+
+                SpareCopies app = rig.app(moved);
+                int calls = 0;
+                hasFailed = false;
+                rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                    if (++calls == call)
+                        rig.disk.failEvery("", "", DiskResult::inUse);
+                    else if (calls == call + 1)
+                        rig.disk.repair();
+                    hasFailed = hasFailed || calls == call;
+                };
+                if (startsFirst)
+                    app.start();
+                const fs::path bus = moved.at("Songs/Bus.rib");
+                rig.disk.takeAway(bus);
+                const bool isDone = app.forget(bus, checksumOf("Bus"));
+                rig.disk.beforeCall = {};
+                rig.disk.repair();
+                CHECK((isDone || app.forget(bus, checksumOf("Bus"))));
+                CHECK(rig.copies(spare / "kept" / mark) == Names{"Bus", "Car", "Tram"});
+            }
+        }
+}
+
+TEST_CASE("spare copies: nobody knows the number of a drive that is out, so its copies stay whatever happens here")
+{
+    const HomeOfSongs onDrive{fs::path("/") / "d" / "App"};
+    Rig rig;
+    rig.disk.driveNumbers = {{computer, "1"}};
+    rig.makeFolder(onDrive.at("Songs"));
+    for (const char* name : {"Bus", "Tram", "Car"})
+        CHECK(rig.save(onDrive, "Songs/" + std::string(name) + ".rib", name));
+    for (const fs::path& file : rig.disk.filesIn(onDrive.folder)) // In Explorer.
+        rig.put(moved, Rig::nameIn(file, onDrive.folder), *rig.disk.at(file));
+    SUBCASE("somebody has copied the folder") {}
+    SUBCASE("somebody has moved the folder, which looks the same") { rig.deleteFolder(onDrive.folder); }
+    rig.disk.removedDrives.insert(fs::path("/") / "d");
+    const std::string mark = markOf(rig.disk, moved.folder);
+    CHECK(rig.askedAt(moved).empty());
+    CHECK(rig.deleteInApp(moved, "Songs/Bus.rib"));
+    CHECK(rig.save(moved, "Songs/Tram.rib", "Tram with a roof"));
+    CHECK(rig.askedAt(moved).empty());
+    rig.app(moved).tidy();
+    CHECK(rig.copies(spare / "kept" / mark) == Names{"Bus", "Car", "Tram"});
+    CHECK(rig.copies() == Names{"Bus", "Car", "Car", "Tram", "Tram with a roof"});
+}
+
+TEST_CASE("spare copies: a home folder goes to another drive and is copied back, and each has copies of its own")
+{
+    const fs::path drive = fs::path("/") / "d";
+    const HomeOfSongs onDrive{drive / "App"};
+    for (const bool isKnown : {true, false}) { // The number of the other drive.
+        CAPTURE(isKnown);
+        Rig rig;
+        rig.disk.driveNumbers = {{computer, "1"}};
+        if (isKnown)
+            rig.disk.driveNumbers[drive] = "2";
+        rig.makeFolder(onDrive.at("Songs"));
+        CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+        const std::string mark = markOf(rig.disk, older.folder);
+        rig.moveFolder(older, onDrive);
+        CHECK(rig.askedAt(onDrive).empty());
+        CHECK(rig.save(onDrive, "Songs/Tram.rib", "tram"));
+        CHECK(rig.save(onDrive, "Songs/Car.rib", "car"));
+        for (const fs::path& file : rig.disk.filesIn(onDrive.folder)) // In Explorer.
+            rig.put(older, Rig::nameIn(file, onDrive.folder), *rig.disk.at(file));
+        rig.disk.removedDrives.insert(drive);
+
+        CHECK(rig.askedAt(older).empty());
+        CHECK(rig.deleteInApp(older, "Songs/Tram.rib"));
+        CHECK(rig.save(older, "Songs/Car.rib", "car with a roof"));
+        rig.app(older).tidy();
+        CHECK(rig.copies(spare / "kept" / mark) == Names{"bus", "car", "tram"});
+        rig.disk.removedDrives.clear();
+        CHECK(rig.askedAt(onDrive).empty());
+        CHECK(rig.copies(spare / "kept" / mark) == Names{"bus", "car", "tram"});
+    }
+}
+
+TEST_CASE("spare copies: a folder has moved without its app, and another one in its old place saves the same song")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    rig.moveFolder(older, moved);
+    rig.put(older, "Songs/Bus.rib", "bus"); // Out of a new copy of the app, which has not looked for lost songs yet.
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus with a roof"));
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus with two floors")); // Of this one, nobody wants the last state.
+    CHECK(rig.copies() == Names{"bus", "bus with two floors", "tram"});
+    SUBCASE("the first folder is gone before its app has run again")
+    {
+        rig.deleteFolder(moved.folder);
+        rig.app(newer).start();
+        CHECK(rig.copies() == Names{"bus", "bus with two floors", "tram"});
+    }
+    SUBCASE("its app runs again")
+    {
+        CHECK(rig.askedAt(moved).empty());
+        rig.app(moved).tidy();
+        CHECK(rig.copies(spare / "kept" / markOf(rig.disk, moved.folder)) == Names{"bus", "tram"});
+    }
+}
+
+TEST_CASE("spare copies: a folder that cannot get its own mark yet asks about no songs of the first one")
+{
+    Rig rig;
+    rig.disk.driveNumbers = {{computer, "1"}, {fs::path("/") / "e", "2"}};
+    CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(onStick, "Songs/Tram.rib", "tram"));
+    rig.put(moved, "about-this-folder.txt", *rig.disk.at(noteIn(onStick.folder))); // Copied without the songs.
+    rig.makeFolder(moved.at("Songs"));
+    rig.disk.removedDrives.insert(fs::path("/") / "e");
+    rig.disk.failEvery("append", "about", DiskResult::inUse);
+    CHECK(rig.askedAt(moved).empty());
+    rig.disk.repair();
+    CHECK(rig.askedAt(moved).empty());
+    CHECK(rig.copies(spare / "kept") == Names{"bus", "tram"});
+}
+
+TEST_CASE("spare copies: a folder that somebody has moved is the only one with its mark, and Delete removes the copy")
+{
+    Rig rig;
+    rig.disk.driveNumbers = {{computer, "1"}, {fs::path("/") / "e", "2"}};
+    const auto saveBoth = [&](const HomeOfSongs& home) {
+        CHECK(rig.save(home, "Songs/Bus.rib", "bus"));
+        CHECK(rig.save(home, "Songs/Tram.rib", "tram"));
+    };
+    SUBCASE("from a stick that is out by now")
+    {
+        saveBoth(onStick);
+        rig.moveFolder(onStick, moved);
+        CHECK(rig.askedAt(moved).empty());
+        rig.disk.removedDrives.insert(fs::path("/") / "e");
+    }
+    SUBCASE("on the computer")
+    {
+        saveBoth(older);
+        rig.moveFolder(older, moved);
+    }
+    SUBCASE("on the computer, and another folder is in its old place")
+    {
+        saveBoth(older);
+        rig.moveFolder(older, moved);
+        rig.makeFolder(older.at("Songs"));
+        CHECK(rig.save(older, "Songs/Car.rib", "car"));
+    }
+    CHECK(rig.askedAt(moved).empty());
+    CHECK(rig.deleteInApp(moved, "Songs/Bus.rib"));
+    CHECK(rig.save(moved, "Songs/Tram.rib", "tram with a roof"));
+    const Names copies = rig.copies();
+    CHECK(std::ranges::find(copies, "bus") == copies.end());
+    CHECK(std::ranges::find(copies, "tram") == copies.end());
 }
 
 TEST_CASE("spare copies: a moved home folder loses Songs before its app has started again")
@@ -2658,6 +2866,8 @@ struct RandomWork {
         rig.isOnRemovableDrive = [](const fs::path& folder) { return Rig::isIn(folder, stick); };
         rig.isWhole = [](const std::string&, const std::string& contents) { return contents.ends_with("."); };
         rig.disk.driveNumbers = {{computer, "1"}, {secondDrive, "2"}, {stick, "3"}};
+        if (seed % 4 == 0) // The system does not say it for every drive.
+            rig.disk.driveNumbers.erase(secondDrive);
         rig.limit = any(3) == 0 ? 60 : SpareCopies::usualLimit;
         for (const HomeOfSongs& home : homes)
             rig.makeFolder(home.at("Songs"));
@@ -2699,7 +2909,7 @@ struct RandomWork {
     static std::string keyOf(const FakeDisk& disk, const HomeOfSongs& home)
     {
         const fs::path drive = home.folder.root_path() / *home.folder.relative_path().begin();
-        return disk.driveNumbers.at(drive) + textOf(home.folder);
+        return (drive == secondDrive ? "2" : disk.driveNumbers.at(drive)) + textOf(home.folder);
     }
     std::string keyOf(const HomeOfSongs& home) const { return keyOf(rig.disk, home); }
     /// A copied folder has the mark of the first one until the app has started in it. Then it is not its own yet.
@@ -2731,12 +2941,11 @@ struct RandomWork {
         addAll(std::move(other));
         return all;
     }
+    /// It does not count for a folder with another mark that has been in this place before.
     void say(const HomeOfSongs& home, const std::string& contents)
     {
         noteMarkOf(home);
-        for (const auto& [mark, owner] : ownerOf)
-            if (owner == keyOf(home))
-                said.emplace(mark, contents);
+        said.emplace(markOf(rig.disk, home.folder), contents);
     }
     /// What somebody has said about a song does not count any more when it is there again.
     void forgetWhatIsThereAgain()
@@ -2764,16 +2973,16 @@ struct RandomWork {
         }
         return all;
     }
-    void check()
+    /// The app can have read the same song only among the copies and in the home folder in which it was at work.
+    void checkAfterWorkIn(const HomeOfSongs& home)
     {
         const Copies now = copies();
         std::set<std::string> there;
         for (const auto& [mark, contents] : now)
             there.insert(contents);
-        for (const HomeOfSongs& home : homes)
-            for (const fs::path& song : songsIn(home.folder))
-                if (isIn(home) && !rig.disk.onlyInCloud.contains(song))
-                    there.insert(*rig.disk.at(song));
+        for (const fs::path& song : songsIn(home.folder))
+            if (isIn(home) && !rig.disk.onlyInCloud.contains(song))
+                there.insert(*rig.disk.at(song));
         for (const auto& [mark, contents] : before) {
             CAPTURE(mark);
             CAPTURE(contents);
@@ -3024,7 +3233,7 @@ struct RandomWork {
         } else {
             start(home);
         }
-        check();
+        checkAfterWorkIn(home);
     }
     /// In the end, everything is there again, and all lost songs come back.
     void finish()
@@ -3040,7 +3249,7 @@ struct RandomWork {
         for (const HomeOfSongs& home : homes) {
             forgetWhatIsThereAgain();
             rig.bringAllBack(home);
-            check();
+            checkAfterWorkIn(home);
         }
         CAPTURE(story);
         CHECK(rig.copies(spare / "lost").empty());

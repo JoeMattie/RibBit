@@ -177,7 +177,7 @@ private:
     // What is gone from the home folders gets a place of its own.
     bool lookAtHomes(const std::string& changedHere);
     bool lookAgain(const std::string& changedHere);
-    bool clearPlaceFor(const std::string& name, const std::string& mark, const std::optional<Checksum>& replaced);
+    bool clearPlaceFor(const std::string& name, const std::string& mark);
     bool isOurPlace(const UsedFolder& used) const;
     bool isInOurPlace(const std::vector<UsedFolder>& places) const;
     bool canBeOnOtherDrive(const UsedFolder& used);

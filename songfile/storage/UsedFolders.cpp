@@ -95,6 +95,24 @@ bool addAtEnd(Disk& disk, const fs::path& file, const Entry& entry)
     return (!entries->empty() && isKnown(entries->back())) || add(disk, file, entry);
 }
 
+bool isPlaceOf(Disk& disk, const fs::path& folder, const Entry& entry)
+{
+    const std::string drive = disk.numberOfDrive(folder);
+    return entry.home.folder == folder && (drive.empty() || entry.drive.empty() || drive == entry.drive);
+}
+
+/// Whether a home folder is certainly not in this place any more, now that one with its mark is somewhere else.
+bool hasLeft(Disk& disk, const Entry& entry, const fs::path& now)
+{
+    const fs::path& before = entry.home.folder;
+    if (!entry.drive.empty() && numberOfDriveAround(disk, before) != entry.drive)
+        return disk.numberOfDrive(now) == entry.drive; // Then its own drive has another letter, or else it is out.
+    FolderNote there;
+    return isDeleted(disk, before) || disk.isSameFile(before, now).value_or(false) ||
+           (disk.look(before) == Found::folder && readFolderNote(disk, before, there) == DiskResult::done &&
+            there.mark != entry.mark);
+}
+
 } // namespace
 
 UsedFolders::UsedFolders(Disk& usedDisk, fs::path itsFile) : disk(usedDisk), file(std::move(itsFile)) {}
@@ -141,32 +159,22 @@ bool UsedFolders::hasNo()
 
 bool UsedFolders::isHere(const HomeOfSongs& home)
 {
-    const std::string mark = markOf(disk, home.folder);
+    FolderNote note; // Without it, a copied folder would keep the mark of the first one.
     const auto entries = readAll(disk, file);
-    if (!entries)
+    if (!entries || readFolderNote(disk, home.folder, note) != DiskResult::done)
         return false;
-    const std::string drive = disk.numberOfDrive(home.folder);
+    const std::string mark = note.mark;
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
-    const auto isOnOtherDrive = [&](const Entry& each) {
-        return !drive.empty() && !each.drive.empty() && each.drive != drive;
-    };
-    const auto isInThisPlace = [&](const Entry& each) {
-        return isIt(each) && each.home.folder == home.folder && !isOnOtherDrive(each);
-    };
-    const auto isOut = [&](const Entry& each) {
-        return isIt(each) && isOnOtherDrive(each) && numberOfDriveAround(disk, each.home.folder) != each.drive;
-    };
     // Only what is certain counts: two paths can also lead to the same folder.
     const auto isAnother = [&](const Entry& each) {
         return isIt(each) && each.home.folder != home.folder && markOf(disk, each.home.folder) == mark &&
                disk.isSameFile(each.home.folder, home.folder) == std::optional(false);
     };
-    const bool isKnownHere = std::ranges::any_of(*entries, isInThisPlace);
-    if (std::ranges::any_of(*entries, isAnother) || (!isKnownHere && std::ranges::any_of(*entries, isOut)))
+    const auto last = std::find_if(entries->rbegin(), entries->rend(), isIt);
+    const bool isMoved = last != entries->rend() && !isPlaceOf(disk, home.folder, *last);
+    if (std::ranges::any_of(*entries, isAnother) || (isMoved && !hasLeft(disk, *last, home.folder)))
         return giveNewMark(disk, home.folder, mark) != mark;
-    if (isKnownHere || std::ranges::none_of(*entries, isIt))
-        return true;
-    return add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
+    return !isMoved || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
 }
 
 std::vector<UsedFolder> UsedFolders::newestFirst()
