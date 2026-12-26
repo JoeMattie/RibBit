@@ -361,6 +361,34 @@ TEST_CASE("the person hears of each own sound that cannot be opened, also when o
     CHECK(newsAfterDamageTo(inDocuments).isEmpty());
 }
 
+TEST_CASE("an update does not tell again of an own sound that the last release told without its folder")
+{
+    SoundsWithOthers rig;
+    const auto newsAtStart = [&] {
+        rig.asked.clear();
+        rig.start();
+        return rig.asked.empty() ? juce::StringArray{} : rig.asked.front().first.lines;
+    };
+    const auto put = [&](const juce::String& name) {
+        const auto sound = rig.folders.sounds.getChildFile(name);
+        REQUIRE(sound.getParentDirectory().createDirectory().wasOk());
+        REQUIRE(sound.replaceWithText("not a sound"));
+    };
+    put("Band/Horn.bit");
+    const auto told = newsAtStart();
+    REQUIRE(told.size() == 1);
+    REQUIRE(told[0].startsWith("Band/Horn.bit: "));
+    rig.settings.clear();
+    rig.settings.setValue("files.unreadableSounds", told[0].fromFirstOccurrenceOf("/", false, false));
+    CHECK(newsAtStart().isEmpty());
+
+    // The old line does not stand for any other sound with this name.
+    put("Horn.bit");
+    put("Drums/Horn.bit");
+    CHECK(newsAtStart().size() == 2);
+    CHECK(newsAtStart().isEmpty());
+}
+
 TEST_CASE("the person hears again of a folder with own sounds that closes a second time")
 {
     SoundsWithOthers rig;

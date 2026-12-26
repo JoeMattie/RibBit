@@ -6,8 +6,9 @@
 namespace iconsequence {
 
 namespace {
-const juce::String unreadableSoundsSetting = "files.unreadableSounds";
-const juce::String soundsThatOpenedAgainSetting = "files.soundsThatOpenedAgain"; // The same lines.
+const juce::String toldSoundsSetting = "files.toldSounds";
+const juce::String olderToldSoundsSetting = "files.unreadableSounds";
+const juce::String hasOpenedAgain = "\t"; // At the end of such a line.
 
 Error stillReading()
 {
@@ -36,6 +37,12 @@ juce::String nameInFolder(const std::string& folder, const std::filesystem::path
 {
     const auto name = fileOf(file).getFileName();
     return folder.empty() ? name : toText(folder) + "/" + name;
+}
+
+// Why a sound or a folder with sounds cannot be opened.
+juce::String lineAbout(const juce::String& name, const Error& error)
+{
+    return name + ": " + toText(error.message).replaceCharacter('\n', ' ');
 }
 } // namespace
 
@@ -851,34 +858,47 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
+// What the person has heard so far. The builds for testers up to number 33 did not say in which folder a sound is.
+juce::StringArray OwnPresetsOnDisk::toldSoFar(const Found& found) const
+{
+    if (settings.containsKey(toldSoundsSetting))
+        return juce::StringArray::fromLines(settings.getValue(toldSoundsSetting));
+    auto older = juce::StringArray::fromLines(settings.getValue(olderToldSoundsSetting));
+    juce::StringArray told;
+    for (const auto& [name, error] : found.unreadable) {
+        const auto line = lineAbout(name, error);
+        const auto place = older.contains(line) ? line : line.substring(name.lastIndexOfAnyOf("/\\") + 1);
+        if (older.contains(place))
+            told.add(line);
+        older.removeString(place); // It stands for one sound, also if another folder has one with the same name.
+    }
+    return told;
+}
+
 // Once for each file and reason, and again only if the file was there for a whole start in between, so that two starts
 // in a row could open it. A sound on a stick or in the cloud can be back at one start and gone at the next.
 void OwnPresetsOnDisk::tellAboutUnreadable(const Found& found)
 {
-    const auto linesIn = [&](const juce::String& setting) {
-        return juce::StringArray::fromLines(settings.getValue(setting));
-    };
     const auto isOpen = [&](const juce::String& line) {
         return std::ranges::any_of(found.opened, [&](const auto& name) { return line.startsWith(name + ": "); });
     };
-    const auto openedLastTime = linesIn(soundsThatOpenedAgainSetting);
     juce::StringArray told;
-    juce::StringArray openedAgain;
-    for (const auto& line : linesIn(unreadableSoundsSetting)) {
-        if (isOpen(line) && openedLastTime.contains(line))
-            continue;
-        told.add(line);
-        if (isOpen(line))
-            openedAgain.add(line);
+    juce::StringArray toKeep; // The same with their marks. It is one setting, so that both come from the same copy.
+    for (const auto& kept : toldSoFar(found)) {
+        const auto openedLastTime = kept.endsWith(hasOpenedAgain);
+        const auto line = openedLastTime ? kept.dropLastCharacters(1) : kept;
+        const auto opensNow = isOpen(line);
+        if (!(opensNow && openedLastTime) && told.addIfNotAlreadyThere(line))
+            toKeep.add(opensNow ? line + hasOpenedAgain : line);
     }
     juce::StringArray news;
     for (const auto& [name, error] : found.unreadable) {
-        const auto line = name + ": " + toText(error.message).replaceCharacter('\n', ' ');
+        const auto line = lineAbout(name, error);
         if (told.addIfNotAlreadyThere(line))
             news.add(line);
     }
-    settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
-    settings.setValue(soundsThatOpenedAgainSetting, openedAgain.joinIntoString("\n"));
+    toKeep.addArray(news);
+    settings.setValue(toldSoundsSetting, toKeep.joinIntoString("\n"));
     if (!news.isEmpty())
         ask(questions::soundsNotOpened(news), {});
 }
