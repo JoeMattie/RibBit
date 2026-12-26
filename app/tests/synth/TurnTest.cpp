@@ -120,6 +120,58 @@ TEST_CASE("a real wheel notch steps a typed Width at once, also back from an end
     check(0.25f);         // A Windows wheel may report this.
 }
 
+TEST_CASE("a batch of real wheel notches moves Width by all of them away from the limits")
+{
+    const auto eightNotches = [](float notchSize) {
+        CAPTURE(notchSize);
+        for (const auto direction : {1.0f, -1.0f}) {
+            CAPTURE(direction);
+            TurnRig rig;
+            rig.set("width", 30.0);
+            Pointer{rig.knob("width")}.turnWheelBy(direction * 8.0f * notchSize);
+            CHECK(rig.valueOf("width") == 30.0 + direction * 8.0);
+        }
+    };
+    eightNotches(15.0f / 64.0f);
+    eightNotches(0.25f);
+    for (const auto direction : {1.0f, -1.0f}) {
+        CAPTURE(direction);
+        TurnRig rig;
+        rig.set("width", 30.0);
+        Pointer{rig.knob("width")}.turnWheelBy(direction * 2.0f); // Eight Windows notches in one event.
+        CHECK(rig.valueOf("width") == 30.0 + direction * 8.0);
+    }
+}
+
+TEST_CASE("a wheel notch split in two halves steps back from an end to the next stop")
+{
+    for (const auto notchSize : {15.0f / 64.0f, 0.25f}) {
+        CAPTURE(notchSize);
+        const auto wheel = [](TurnRig& rig, float movement) { Pointer{rig.knob("width")}.turnWheelBy(movement); };
+        {
+            TurnRig rig;
+            rig.set("width", 48.5);
+            wheel(rig, notchSize);
+            wheel(rig, notchSize);
+            REQUIRE(rig.valueOf("width") == 50.0);
+            wheel(rig, -notchSize / 2.0f);
+            wheel(rig, -notchSize / 2.0f);
+            CHECK(rig.valueOf("width") == 49.0);
+        }
+        {
+            TurnRig rig;
+            rig.set("width", 6.125);
+            REQUIRE(rig.valueOf("width") == 6.125);
+            wheel(rig, -notchSize);
+            wheel(rig, -notchSize);
+            REQUIRE(rig.valueOf("width") == 5.0);
+            wheel(rig, notchSize / 2.0f);
+            wheel(rig, notchSize / 2.0f);
+            CHECK(rig.valueOf("width") == 6.0);
+        }
+    }
+}
+
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
 {
     const auto byWheel = [](std::string_view id) {
