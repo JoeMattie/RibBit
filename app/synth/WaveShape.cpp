@@ -32,6 +32,19 @@ juce::Path curve(juce::Rectangle<float> area, const std::vector<double>& heights
     return path;
 }
 
+// Straight lines, because the overshoot of the real wave at its edges would make the picture flicker while Width moves.
+juce::Path pulse(juce::Rectangle<float> area, double width)
+{
+    const auto edge = area.getX() + static_cast<float>(width / 100) * area.getWidth();
+    juce::Path path;
+    path.startNewSubPath(area.getX(), area.getCentreY());
+    path.lineTo(area.getTopLeft());
+    path.lineTo(edge, area.getY());
+    path.lineTo(edge, area.getBottom());
+    path.lineTo(area.getBottomRight());
+    return path;
+}
+
 // Random, but the same every time, so that the picture does not flicker.
 std::vector<double> randomHeights(int count)
 {
@@ -71,13 +84,14 @@ std::vector<double> clapBursts()
 }
 } // namespace
 
-juce::Path waveShape(Waveform waveform, juce::Rectangle<float> area)
+juce::Path waveShape(Waveform waveform, double pulseWidth, juce::Rectangle<float> area)
 {
     const auto& wave = waveOf(waveform);
     switch (wave.kind) {
     case Wave::Kind::table:
-    case Wave::Kind::pulse:
         return curve(area, oneCycle(wave));
+    case Wave::Kind::pulse:
+        return pulse(area, pulseWidth);
     case Wave::Kind::crunch:
         return curve(area, crunchSteps());
     case Wave::Kind::hiss:

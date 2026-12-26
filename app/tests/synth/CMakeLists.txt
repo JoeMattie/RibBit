@@ -12,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     SynthPageTest.cpp
     SynthRig.cpp
     ValueTextTest.cpp
+    WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp
     DoubleClickTest.cpp)

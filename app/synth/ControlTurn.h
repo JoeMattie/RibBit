@@ -21,7 +21,7 @@ public:
     // Returns whether it was a key for this. Up and down move by a row where the choices stand in rows.
     bool pressKey(const juce::KeyPress&, int choicesInRow = 1);
 
-    // How far one step of a control with whole steps is. 0 when it has none.
+    // How far one step of a control with whole steps or stops is. 0 when it has none.
     double stepDistance() const;
 
 private:

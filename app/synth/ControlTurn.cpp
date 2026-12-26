@@ -34,6 +34,8 @@ ControlTurn::~ControlTurn()
 
 double ControlTurn::stepDistance() const
 {
+    if (info.scale == ControlScale::stops)
+        return 1 / static_cast<double>(info.stops.size() - 1);
     const auto hasSteps = info.scale == ControlScale::choice || info.scale == ControlScale::whole;
     return hasSteps && info.highest > info.lowest ? 1 / (info.highest - info.lowest) : 0;
 }

@@ -3,26 +3,21 @@
 #include "WaveShape.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace iconsequence {
 
 namespace {
 constexpr float waveLineThickness = 1.5f;
 
-void drawWave(juce::Graphics& g, int waveform, juce::Rectangle<float> area)
+double widthOfPulse(const OpenInstrument& instrument)
 {
-    g.strokePath(waveShape(static_cast<Waveform>(waveform), area),
-                 juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
-}
-
-ChoiceButtons::DrawPicture pictureFor(const ControlInfo& info)
-{
-    return info.control == Control::waveform ? ChoiceButtons::DrawPicture{drawWave} : nullptr;
+    return instrument.value(controlInfo(Control::width));
 }
 } // namespace
 
 ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview)
-    : instrument(openInstrument), preview(notePreview)
+    : instrument(openInstrument), preview(notePreview), pulseWidth(widthOfPulse(openInstrument))
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -48,6 +43,26 @@ void ControlsView::refresh()
         tile->refresh();
     for (const auto& choices : buttons)
         choices->refresh();
+    showWidthOfPulse();
+}
+
+void ControlsView::showWidthOfPulse()
+{
+    if (const auto now = widthOfPulse(instrument); std::exchange(pulseWidth, now) == now)
+        return;
+    for (const auto& choices : buttons)
+        if (choices->control().control == Control::waveform)
+            choices->redrawPicture(static_cast<int>(Waveform::pulse));
+}
+
+ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) const
+{
+    if (info.control != Control::waveform)
+        return nullptr;
+    return [this](juce::Graphics& g, int waveform, juce::Rectangle<float> area) {
+        g.strokePath(waveShape(static_cast<Waveform>(waveform), pulseWidth, area),
+                     juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
+    };
 }
 
 void ControlsView::letGo()

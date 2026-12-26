@@ -20,6 +20,14 @@ std::optional<double> readableValue(const Instrument* sound, const ControlInfo& 
     return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
 }
 
+// Whether another value makes it another sound. Width does not where the wave is no pulse, and then no file keeps it.
+bool matters(const ControlInfo& info, const Instrument& sound)
+{
+    const auto& wave = controlInfo(Control::waveform);
+    return info.control != Control::width
+        || readableValue(&sound, wave).value_or(wave.defaultValue) == static_cast<double>(Waveform::pulse);
+}
+
 bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> controls)
 {
     return std::ranges::any_of(sound.controls, [&](const auto& setting) {
@@ -203,7 +211,7 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
 {
     return one.isDrum == other.isDrum && std::ranges::all_of(allControls, [&](const ControlInfo& info) {
-               return readableValue(&one, info) == readableValue(&other, info);
+               return !matters(info, one) || readableValue(&one, info) == readableValue(&other, info);
            });
 }
 

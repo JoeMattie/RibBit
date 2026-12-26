@@ -106,6 +106,13 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("playing-synth-open");
+    const auto keepWith = [&](const char* control, const ControlValue& value, const juce::String& name) {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, control, value)));
+        deliverMessages();
+        rig.keepInEverySize(name);
+    };
+    keepWith("width", 10.0, "playing-synth-open-narrow-pulse");
+    keepWith("waveform", "saw", "playing-synth-open-saw");
     click(*rig.page, "Options");
     pressText(*rig.page, "Sound settings");
     rig.keepInEverySize("playing-sound-settings-open");
