@@ -27,6 +27,7 @@ struct Entry {
     bool wasOnlyStarted = false; ///< For the first time, and nothing was saved.
     bool hasNo = false;          ///< Somebody did not want the songs from another folder there.
     std::string drive = {};      ///< Its number, see Disk.
+    std::string placeOnDrive = {}; ///< Without the letter, which can be another one later.
 
     bool isUse() const { return !wasOnlyMoved && !wasOnlyStarted; }
 };
@@ -46,6 +47,8 @@ std::string lineOf(const Entry& entry)
         line.add("saidNo", "yes");
     if (!entry.drive.empty())
         line.add("drive", entry.drive);
+    if (!entry.placeOnDrive.empty())
+        line.add("placeOnDrive", entry.placeOnDrive);
     return line.finish();
 }
 
@@ -67,6 +70,8 @@ std::vector<Entry> entriesIn(std::string_view text)
             entry.hasNo = entry.hasNo || name == "saidNo";
             if (name == "drive")
                 entry.drive = value;
+            if (name == "placeOnDrive")
+                entry.placeOnDrive = value;
         }
         if (!entry.home.folder.empty() && !entry.mark.empty())
             entries.push_back(std::move(entry));
@@ -78,16 +83,41 @@ std::vector<Entry> entriesIn(std::string_view text)
 std::optional<std::vector<Entry>> readAll(Disk& disk, const fs::path& file)
 {
     std::string text;
-    const auto canRead = [&] { return disk.read(file, longestList, text) == DiskResult::done; };
+    const auto canRead = [&] { return disk.readPatiently(file, longestList, text) == DiskResult::done; };
     // When it is there after all, another copy of the app may have made it just now.
-    if (!canRead() && disk.look(file) == Found::file && !canRead())
+    if (!canRead() && !isFileDeleted(disk, file) && !canRead())
         return std::nullopt;
     return entriesIn(text);
+}
+
+/// The top folder of the drive with this one, without links. Nothing when nobody can say.
+std::optional<fs::path> topOfDrive(Disk& disk, const fs::path& folder)
+{
+    fs::path top = disk.resolved(folder);
+    const std::string drive = disk.numberOfDrive(top);
+    if (drive.empty())
+        return std::nullopt;
+    for (fs::path above = top.parent_path(); above != top; above = top.parent_path()) {
+        const std::string next = disk.numberOfDrive(above);
+        if (next.empty() && above.has_root_name()) // Nobody may look at it.
+            return std::nullopt;
+        if (next != drive)
+            break;
+        top = above;
+    }
+    return top;
+}
+
+std::string placeOnDrive(Disk& disk, const fs::path& folder)
+{
+    const auto top = topOfDrive(disk, folder);
+    return top ? textOf(disk.resolved(folder).lexically_relative(*top)) : std::string();
 }
 
 bool add(Disk& disk, const fs::path& file, Entry entry)
 {
     entry.drive = disk.numberOfDrive(entry.home.folder);
+    entry.placeOnDrive = placeOnDrive(disk, entry.home.folder);
     static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
     return addToNote(disk, file, lineOf(entry)) == DiskResult::done;
 }
@@ -110,12 +140,26 @@ bool isPlaceOf(Disk& disk, const fs::path& folder, const Entry& entry)
     return entry.home.folder == folder && (drive.empty() || entry.drive.empty() || drive == entry.drive);
 }
 
+/// Where the folder of this entry would be now. If its drive has another letter, only a folder on the same drive can
+/// show which one. Nothing while its drive is out, or when nobody knows the numbers.
+std::optional<fs::path> placeNow(Disk& disk, const Entry& entry, const fs::path& onTheDrive)
+{
+    if (entry.drive.empty())
+        return std::nullopt;
+    if (numberOfDriveAround(disk, entry.home.folder) == entry.drive)
+        return entry.home.folder;
+    if (entry.placeOnDrive.empty() || disk.numberOfDrive(onTheDrive) != entry.drive)
+        return std::nullopt;
+    const auto top = topOfDrive(disk, onTheDrive);
+    return top ? std::optional((*top / pathOf(entry.placeOnDrive)).lexically_normal()) : std::nullopt;
+}
+
 /// Whether a home folder is certainly not in this place any more, now that one with its mark is somewhere else.
 bool hasLeft(Disk& disk, const Entry& entry, const fs::path& now)
 {
-    const fs::path& before = entry.home.folder;
-    if (!entry.drive.empty() && numberOfDriveAround(disk, before) != entry.drive)
-        return disk.numberOfDrive(now) == entry.drive; // Then its own drive has another letter, or else it is out.
+    const fs::path before = placeNow(disk, entry, now).value_or(fs::path());
+    if (before.empty()) // Two paths can lead to the same folder. Nothing else is certain without a number.
+        return entry.drive.empty() && disk.isSameFile(entry.home.folder, now).value_or(false);
     FolderNote there;
     return isDeleted(disk, before) || disk.isSameFile(before, now).value_or(false) ||
            (disk.look(before) == Found::folder && readFolderNote(disk, before, there) == DiskResult::done &&
@@ -175,9 +219,13 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
     std::string mark = note.mark;
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
     // Only what is certain counts: two paths can also lead to the same folder.
+    const auto isAnotherAt = [&](const fs::path& place) {
+        return place != home.folder && markOf(disk, place) == mark &&
+               disk.isSameFile(place, home.folder) == std::optional(false);
+    };
     const auto isAnother = [&](const Entry& each) {
-        return isIt(each) && each.home.folder != home.folder && markOf(disk, each.home.folder) == mark &&
-               disk.isSameFile(each.home.folder, home.folder) == std::optional(false);
+        return isIt(each) && (isAnotherAt(each.home.folder) ||
+                              isAnotherAt(placeNow(disk, each, home.folder).value_or(home.folder)));
     };
     const auto last = std::find_if(entries->rbegin(), entries->rend(), isIt);
     const bool isKnown = last != entries->rend();
@@ -196,12 +244,21 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
     return !mark.empty() && add(disk, file, {.home = home, .mark = mark, .wasOnlyStarted = true});
 }
 
-std::vector<UsedFolder> UsedFolders::newestFirst()
+bool UsedFolders::isAlwaysOnThisDrive(const HomeOfSongs& home, const std::string& mark)
 {
-    return newestFirstIfReadable().value_or(std::vector<UsedFolder>());
+    const auto entries = readAll(disk, file);
+    const std::string drive = disk.numberOfDrive(home.folder);
+    const auto isThisPlace = [&](const Entry& each) { return each.mark == mark && each.home.folder == home.folder; };
+    return entries && !drive.empty() && std::ranges::any_of(*entries, isThisPlace) &&
+           std::ranges::all_of(*entries, [&](const Entry& each) { return !isThisPlace(each) || each.drive == drive; });
 }
 
-std::optional<std::vector<UsedFolder>> UsedFolders::newestFirstIfReadable()
+DiskResult UsedFolders::look()
+{
+    return lookAtNote(disk, file);
+}
+
+std::optional<std::vector<UsedFolder>> UsedFolders::newestFirst()
 {
     const auto all = readAll(disk, file);
     if (!all)

@@ -58,6 +58,8 @@ public:
     /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
     /// still uses the disk while it closes.
     std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
+    /// Called while readPatiently() waits for a file that another program has.
+    std::function<void()> whileWaiting;
 
     void put(const std::filesystem::path& path, std::string contents);
     void takeAway(const std::filesystem::path& path) { files.erase(path); }
@@ -87,6 +89,7 @@ public:
     Found look(const std::filesystem::path& path) override;
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
     DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
+    DiskResult readPatiently(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
     DiskResult checksum(const std::filesystem::path& path, Checksum& result) override;
     bool isOnlyInCloud(const std::filesystem::path& path) override { return onlyInCloud.contains(path); }
     std::optional<std::uint64_t> sizeOf(const std::filesystem::path& path) override;

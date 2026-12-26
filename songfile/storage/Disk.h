@@ -98,6 +98,12 @@ public:
 
     /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
+    /// The same for the app's own lists, without which it would forget something. When another program has the file, such
+    /// as one that looks for viruses, this waits, but not for ever.
+    virtual DiskResult readPatiently(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents)
+    {
+        return read(path, mostBytes, contents);
+    }
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
     /// Whether somebody who reads this file has to wait until the system has fetched it from the cloud.
     virtual bool isOnlyInCloud(const std::filesystem::path&) { return false; }

@@ -56,10 +56,14 @@ public:
     /// in Documents does not get a turn from this. Every copy of the app looks there anyway, after all others.
     bool isHere(const HomeOfSongs& home);
 
+    /// Whether every use of the folder with this mark in this place was on the drive that is there now. If not, or if
+    /// nobody can tell, it can have been on another stick with the same letter.
+    bool isAlwaysOnThisDrive(const HomeOfSongs& home, const std::string& mark);
+
+    /// Whether the list can be read. done also when there is none yet.
+    DiskResult look();
     /// The one that was used last comes first. Nothing when the list cannot be read just now.
-    std::optional<std::vector<UsedFolder>> newestFirstIfReadable();
-    /// The same for those to whom this makes no difference.
-    std::vector<UsedFolder> newestFirst();
+    std::optional<std::vector<UsedFolder>> newestFirst();
 
 private:
     bool addAtEndWithMark(const HomeOfSongs& home, bool hasNo);

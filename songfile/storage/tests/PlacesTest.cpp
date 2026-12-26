@@ -10,6 +10,7 @@
 #include <future>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -29,12 +30,18 @@ const HomeOfSongs onComputer{fs::path("/") / "c" / "App"};
 const HomeOfSongs documents{fs::path("/") / "c" / "Documents" / "App", true};
 const fs::path listFile = fs::path("/") / "c" / "private" / "Places" / "used-folders";
 
+fs::path driveOf(const HomeOfSongs& home)
+{
+    return home.folder.root_path() / *home.folder.relative_path().begin();
+}
+
 struct Rig {
     Rig()
     {
         for (const HomeOfSongs& home : {onStick, onOtherLetter, onComputer, documents})
             static_cast<void>(disk.makeFolder(home.at("Songs")));
         static_cast<void>(disk.makeFolder(listFile.parent_path().parent_path()));
+        disk.driveNumbers = {{driveOf(onComputer), "1"}, {driveOf(onStick), "2"}, {driveOf(onOtherLetter), "3"}};
         disk.restart();
     }
 
@@ -68,7 +75,8 @@ struct Rig {
     Paths used()
     {
         Paths paths;
-        for (const UsedFolder& folder : UsedFolders(disk, listFile).newestFirst())
+        const std::vector<UsedFolder> all = UsedFolders(disk, listFile).newestFirst().value();
+        for (const UsedFolder& folder : all)
             if (folder.isThere)
                 paths.push_back(folder.home.folder);
         return paths;
@@ -91,7 +99,7 @@ TEST_CASE("used folders: the one where something was saved last comes first")
     CHECK(*rig.disk.at(listFile) == list); // It does not grow with every save.
     CHECK(rig.save(documents, "Songs/Bus.rib"));
     CHECK(rig.used() == Paths{documents.folder, onComputer.folder});
-    const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+    const auto folders = UsedFolders(rig.disk, listFile).newestFirst().value();
     CHECK(folders.at(0).home.isOnlyOurs);
     CHECK(!folders.at(1).home.isOnlyOurs);
 
@@ -145,18 +153,18 @@ TEST_CASE("used folders: another stick with the same letter is not the one that 
         const std::string second = *rig.disk.at(noteIn(onStick.folder));
         rig.disk.put(noteIn(onStick.folder), first);
         CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
-        const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+        const auto folders = UsedFolders(rig.disk, listFile).newestFirst().value();
         REQUIRE(folders.size() == 3);
         CHECK(!folders[0].isThere); // The second stick.
         CHECK(folders[1].isThere);
         rig.disk.put(noteIn(onStick.folder), second);
-        CHECK(UsedFolders(rig.disk, listFile).newestFirst()[0].isThere);
+        CHECK(UsedFolders(rig.disk, listFile).newestFirst().value()[0].isThere);
     }
     SUBCASE("no stick is there")
     {
         rig.disk.removedDrives = {fs::path("/") / "e"};
         CHECK(rig.used() == Paths{onComputer.folder});
-        const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+        const auto folders = UsedFolders(rig.disk, listFile).newestFirst().value();
         REQUIRE(folders.size() == 2);
         CHECK(folders[0].home.folder == onStick.folder);
         CHECK(!folders[0].isThere);
@@ -167,7 +175,7 @@ TEST_CASE("used folders: another stick with the same letter is not the one that 
         CHECK(rig.used() == Paths{onComputer.folder});
         CHECK(rig.save(onOtherLetter, "Songs/Bus.rib"));
         CHECK(rig.used() == Paths{onOtherLetter.folder, onComputer.folder});
-        CHECK(UsedFolders(rig.disk, listFile).newestFirst().size() == 2);
+        CHECK(UsedFolders(rig.disk, listFile).newestFirst().value().size() == 2);
     }
     SUBCASE("somebody has copied the whole folder, and goes on in both")
     {
@@ -273,7 +281,6 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
 
 TEST_CASE("used folders: a home folder on another drive is another one, also while the first drive is out")
 {
-    const auto driveOf = [](const HomeOfSongs& home) { return home.folder.parent_path(); };
     const fs::path stick = driveOf(onStick);
     const fs::path otherLetter = driveOf(onOtherLetter);
     Rig rig;
@@ -331,6 +338,96 @@ TEST_CASE("used folders: a home folder on another drive is another one, also whi
     CHECK(rig.save(home, "Songs/Tram.rib"));
     CHECK(folders.isHere(home));
     CHECK(markOf(rig.disk, home.folder) == own); // And it stays.
+}
+
+TEST_CASE("used folders: a folder was always on this drive only if every use of it had the number of the drive")
+{
+    Rig rig;
+    const auto isAlways = [&] {
+        return UsedFolders(rig.disk, listFile).isAlwaysOnThisDrive(onStick, markOf(rig.disk, onStick.folder));
+    };
+    REQUIRE(!giveMark(rig.disk, onStick.folder).empty());
+    CHECK(!isAlways()); // Nobody has used it yet.
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+    CHECK(isAlways());
+    const auto numbers = std::exchange(rig.disk.driveNumbers, {});
+    CHECK(!isAlways());
+    rig.disk.driveNumbers[driveOf(onStick)] = "another one";
+    CHECK(!isAlways());
+    rig.disk.driveNumbers = numbers;
+    CHECK(isAlways());
+}
+
+TEST_CASE("used folders: two folders on a stick have one mark in the list already, and the stick gets another letter")
+{
+    const fs::path stick = driveOf(onStick);
+    const fs::path letterNow = driveOf(onOtherLetter);
+    const HomeOfSongs second{letterNow / "Second"};
+    Rig rig;
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+    const std::string mark = markOf(rig.disk, onStick.folder);
+    // As a release has done it that did not look for the first folder under the new letter.
+    const std::string first = *rig.disk.at(listFile);
+    rig.move(onStick, {stick / "Second"});
+    REQUIRE(UsedFolders(rig.disk, listFile).isHere({stick / "Second"}));
+    const std::string both = *rig.disk.at(listFile);
+    REQUIRE(both.starts_with(first));
+    REQUIRE(both != first);
+    rig.copy({stick / "Second"}, onStick);
+
+    rig.move({stick}, {letterNow});
+    rig.disk.driveNumbers[letterNow] = rig.disk.driveNumbers.at(stick);
+    rig.disk.driveNumbers.erase(stick);
+    rig.disk.removedDrives.insert(stick);
+    CHECK(UsedFolders(rig.disk, listFile).isHere(second));
+    CHECK(markOf(rig.disk, second.folder) != mark);
+    CHECK(markOf(rig.disk, letterNow / onStick.folder.lexically_relative(stick)) == mark);
+}
+
+TEST_CASE("used folders: a copy on the same stick is another one, also when the stick has another letter by then")
+{
+    const fs::path stick = driveOf(onStick);
+    const fs::path letterNow = driveOf(onOtherLetter);
+    const HomeOfSongs secondThen{stick / "Second"};
+    const HomeOfSongs second{letterNow / "Second"};
+    const HomeOfSongs firstNow{letterNow / onStick.folder.lexically_relative(stick)};
+    for (const bool isNumberKnown : {true, false})
+        for (const bool isAnotherInPlace : {true, false})
+            for (const bool isMoved : {true, false}) {
+                CAPTURE(isNumberKnown);
+                CAPTURE(isAnotherInPlace);
+                CAPTURE(isMoved);
+                Rig rig;
+                if (!isNumberKnown)
+                    rig.disk.driveNumbers.erase(stick);
+                REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+                REQUIRE(rig.save(onComputer, "Songs/Tram.rib"));
+                const std::string mark = markOf(rig.disk, onStick.folder);
+                isMoved ? rig.move(onStick, secondThen) : rig.copy(onStick, secondThen);
+                rig.move({stick}, {letterNow});
+                rig.disk.driveNumbers.erase(letterNow);
+                if (isNumberKnown)
+                    rig.disk.driveNumbers[letterNow] = "2";
+                rig.disk.driveNumbers.erase(stick);
+                if (isAnotherInPlace) {
+                    static_cast<void>(rig.disk.makeFolder(stick));
+                    if (isNumberKnown)
+                        rig.disk.driveNumbers[stick] = "4";
+                } else {
+                    rig.disk.removedDrives.insert(stick);
+                }
+                UsedFolders folders(rig.disk, listFile);
+                CHECK(folders.isHere(second));
+                const bool isCertainlyTheSame = isMoved && isNumberKnown;
+                CHECK((markOf(rig.disk, second.folder) == mark) == isCertainlyTheSame);
+                if (isCertainlyTheSame)
+                    CHECK(rig.used() == Paths{onComputer.folder, second.folder}); // Its turn stays.
+                if (isMoved)
+                    continue;
+                CHECK(folders.isHere(firstNow)); // The first one keeps its mark when it is certain.
+                CHECK((markOf(rig.disk, firstNow.folder) == mark) == isNumberKnown);
+                CHECK(markOf(rig.disk, firstNow.folder) != markOf(rig.disk, second.folder));
+            }
 }
 
 TEST_CASE("used folders: only the last place of a home folder says whether it has moved again or was copied")
@@ -399,7 +496,7 @@ TEST_CASE("used folders: to start the app in a folder does not make it the one t
         CHECK(rig.used() == Paths{onStick.folder});
         CHECK(folders.isHere(onOtherLetter));
         CHECK(rig.used() == Paths{onStick.folder, onOtherLetter.folder});
-        CHECK(folders.newestFirst().size() == 2); // The old place does not count any more.
+        CHECK(folders.newestFirst().value().size() == 2); // The old place does not count any more.
         const std::string longer = *rig.disk.at(listFile);
         CHECK(folders.isHere(onOtherLetter));
         CHECK(*rig.disk.at(listFile) == longer);
@@ -407,7 +504,7 @@ TEST_CASE("used folders: to start the app in a folder does not make it the one t
         rig.move(onOtherLetter, onComputer); // And back again.
         CHECK(folders.isHere(onComputer));
         CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
-        CHECK(folders.newestFirst().size() == 2);
+        CHECK(folders.newestFirst().value().size() == 2);
         CHECK(rig.save(onComputer, "Songs/Tram.rib"));
         CHECK(rig.used() == Paths{onComputer.folder, onStick.folder});
     }
@@ -449,7 +546,7 @@ TEST_CASE("used folders: each has the number of its drive from when it was used"
     rig.disk.driveNumbers.clear();
     CHECK(rig.save(documents, "Songs/Bus.rib"));
     rig.disk.driveNumbers[drive] = "815"; // Another one is in its place.
-    const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+    const auto folders = UsedFolders(rig.disk, listFile).newestFirst().value();
     REQUIRE(folders.size() == 2);
     CHECK(folders.at(0).drive.empty());
     CHECK(folders.at(1).drive == "4711");
@@ -462,7 +559,8 @@ TEST_CASE("used folders: a folder with songs gets its turn from the first start 
     UsedFolders folders(rig.disk, listFile);
     const auto wereOnlyStarted = [&] {
         Paths paths;
-        for (const UsedFolder& each : folders.newestFirst())
+        const std::vector<UsedFolder> all = folders.newestFirst().value();
+        for (const UsedFolder& each : all)
             if (each.wasOnlyStarted)
                 paths.push_back(each.home.folder);
         return paths;

@@ -375,6 +375,18 @@ DiskResult FakeDisk::read(const fs::path& asked, std::size_t mostBytes, std::str
     });
 }
 
+DiskResult FakeDisk::readPatiently(const fs::path& path, std::size_t mostBytes, std::string& contents)
+{
+    constexpr int mostTries = 3; // The real one has more, see Patience.
+    for (int tries = 1;; ++tries) {
+        const DiskResult result = read(path, mostBytes, contents);
+        if ((result != DiskResult::inUse && result != DiskResult::notAllowed) || tries == mostTries)
+            return result;
+        if (whileWaiting)
+            whileWaiting();
+    }
+}
+
 DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
 {
     std::string contents;

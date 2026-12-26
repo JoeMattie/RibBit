@@ -243,6 +243,11 @@ public:
         return result == DiskResult::done && contents.size() > mostBytes ? DiskResult::tooBig : result;
     }
 
+    DiskResult readPatiently(const fs::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return patience.tryUntilFree(path, [&] { return read(path, mostBytes, contents); });
+    }
+
     DiskResult checksum(const fs::path& path, Checksum& result) override
     {
         result = {};

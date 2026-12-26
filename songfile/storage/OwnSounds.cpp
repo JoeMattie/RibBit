@@ -162,7 +162,7 @@ Status removeOwnSound(Disk& disk, const OwnSound& sound)
     switch (disk.removeOurs(sound.file, sound.content)) {
     case DiskResult::done:
     case DiskResult::missing: return Done{};
-    case DiskResult::notOurs: return because("Something else has changed the file of this sound, so it was not deleted.");
+    case DiskResult::notOurs: return because("It has changed since the app asked. The file is still there.");
     case DiskResult::inUse: return because("This sound is in use by another program. Close it there and try again.");
     case DiskResult::notAllowed: return because("Deleting this sound is not allowed.");
     default: return because("The sound could not be deleted.");
