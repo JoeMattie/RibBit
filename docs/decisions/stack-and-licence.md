@@ -110,7 +110,7 @@ An app aimed at children must also meet children's privacy law (1.16).
 
 ### Question to send to JUCE
 
-Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing-faq) for licence questions, though JUCE says it [can't confirm compliance or give legal advice](https://github.com/juce-framework/JUCE/blob/master/LICENSE.md).
+JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing-faq) for licence questions, though JUCE says it [can't confirm compliance or give legal advice](https://github.com/juce-framework/JUCE/blob/master/LICENSE.md).
 
 > I am an individual using JUCE 9 under the Starter licence for a free app. My own source code is public under Apache-2.0. The repository links to JUCE but does not contain it. I publish the finished app under Starter terms, including on the App Store.
 >
@@ -126,10 +126,10 @@ Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing
 - Never commit JUCE files, or files generated from them, to our repository.
 - Never attach JUCE's source to a release.
 
-**What our files should say** (to be added in the grid task):
+**What our files should say:**
 
 - **LICENSE:** the unmodified Apache-2.0 text.
-- **NOTICE and README:** "Apache-2.0 covers only the code in this repository. JUCE is not included and is not covered. It is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence. Anyone who builds this app must choose one and follow it. Our released apps use JUCE under the JUCE 9 Starter licence."
+- **NOTICE and README:** both say that Apache-2.0 covers only the code in this repository, that JUCE is not included and is not covered, that it is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence, that anyone who builds this app must choose one and follow it, and that our released apps use JUCE under the JUCE 9 Starter licence. In NOTICE, the sentences about the name, the frog and the logo stand among these.
 - **NOTICE alone:** that Apache-2.0 does not cover the name RibBit, the frog and the logo, and when a copy may carry them. The owner decided this on 2026-12-25.
 - **CONTRIBUTING:** the volunteer rule above.
 
@@ -210,7 +210,7 @@ The risk is unchanged: notes that drift, or sound that crackles or lags on an or
 
 ## Windows builds and the tester
 
-- **Cost:** GitHub charges [$0.010 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing) for a standard Windows machine on a private repository. The free plan's [$12 a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions) covers 1,200 minutes. Public repositories pay nothing.
+- **Cost:** Public repositories pay nothing for standard hosted machines. For a private repository, GitHub charges [$0.010 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing) for a standard Windows machine; the free plan's [$12 a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions) covers 1,200 minutes.
 - **Warning on first run:** the builds are unsigned, so Louie must choose ["Run anyway"](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) for each new version.
 - **Possible blocker:** Windows 11's Smart App Control [can block unsigned apps completely](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). Check whether it is on first.
 - **Later:** the Microsoft Store avoids these warnings, and [individual registration is free](https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer).
@@ -241,7 +241,7 @@ Its advantages were simpler licensing for volunteers and better automatic testin
 ## What we could not confirm
 
 - **Volunteers under JUCE's terms**, as explained above. Only JUCE or a lawyer can settle it.
-- **Anything about real sound or builds.** Nothing has been built or measured yet.
+- **Real sound on every computer.** The timing and export tests and test builds now exist (see above), but they cannot prove that sound will keep up on every PC.
 - **MP3 on hosted build machines.** This was open when the page was written. Since 2026-12-25 we know that their Windows Server has the encoder: a test made an MP3 with it there.
 - **Apple's view of Apache-2.0.** We found no statement naming it. Apple's [developer agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) says open-source terms must be followed and must not conflict with app signing.
 - **Name and design.** Apple [rejects copycat apps and names](https://developer.apple.com/app-store/review/guidelines/) (section 4.1). Ours need a review before the iPad release.
