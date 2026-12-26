@@ -84,8 +84,9 @@ public:
     /// Nobody wants them, and they are not offered again. False when some of them are still there: try again.
     bool drop(const SongsToBringBack& songs);
 
-    /// Then this makes the copies fit the songs that are in the home folder now.
-    void tidy();
+    /// Then this makes the copies fit the songs that are in the home folder now. If it is stopped between two songs, the
+    /// next start goes on.
+    void tidy(const GoOn& goOn = {});
 
     /// After a song was saved. Files outside the home folder have no copy. Give what was in the file that it replaced.
     /// If the copy is of another state, that song was gone before, and its copy stays for longestMissing. False when it
@@ -165,7 +166,7 @@ private:
     void removeOldMissing();
     void removeEmptyGroups();
 
-    void addMissing();
+    void addMissing(const GoOn& goOn);
     std::vector<Copy> allCopies();
     std::vector<Copy> thoseWithRoom(std::vector<Copy> copies) const;
     void removeThoseWithoutRoom();

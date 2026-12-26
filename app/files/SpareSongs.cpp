@@ -43,8 +43,12 @@ std::chrono::sys_days today()
 
 SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(thoseForNewFiles(appFolders))
 {
-    if (folders.home == juce::File{} || folders.spareSongs == juce::File{})
-        return;
+    if (keepsCopies()) // The drive can take a while to say whether two folders are the same.
+        background.run([this, &disk] { return makeCopies(disk), true; }, [](bool) {});
+}
+
+void SpareSongs::makeCopies(Disk& disk)
+{
     copies =
         std::make_unique<SpareCopies>(disk, pathTo(folders.spareSongs), homeOf(disk, folders), userFolders(folders));
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
@@ -65,7 +69,7 @@ SpareSongs::~SpareSongs()
 
 void SpareSongs::start()
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     constexpr int millisecondsBetweenTries = 30'000;
     startTimer(millisecondsBetweenTries);
@@ -79,7 +83,7 @@ void SpareSongs::start()
 
 void SpareSongs::askAboutLostSongs()
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this] { return copies->nextToBringBack([this] { return !isClosing; }); },
                    [this](const std::optional<SongsToBringBack>& found) {
@@ -130,7 +134,7 @@ void SpareSongs::tidy()
 {
     background.run(
         [this] {
-            copies->tidy();
+            copies->tidy([this] { return !isClosing; });
             return true;
         },
         [](bool) {});
@@ -138,7 +142,7 @@ void SpareSongs::tidy()
 
 void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& replaced)
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this, path = pathTo(song), replaced] { return copies->keep(path, replaced); },
                    [this, song, replaced](bool isKept) {
@@ -149,7 +153,7 @@ void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& re
 
 void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& content)
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this, path = pathTo(song), content] { return copies->forget(path, content); },
                    [this, song, content](bool isForgotten) {

@@ -26,7 +26,7 @@ public:
     std::function<void()> songsCameBack;
     std::function<void()> soundsCameBack = [] {};
 
-    bool keepsCopies() const { return copies != nullptr; } // Only with a home folder.
+    bool keepsCopies() const { return folders.home != juce::File{} && folders.spareSongs != juce::File{}; }
 
     // Before anything is saved. It asks nothing yet.
     void start();
@@ -42,6 +42,7 @@ public:
     bool isWorking() const { return background.isRunning(); }
 
 private:
+    void makeCopies(Disk&);
     void bringBack(const SongsToBringBack&);
     void tellAbout(const SongsToBringBack&, const BroughtOver&);
     void drop(const SongsToBringBack&);
@@ -49,7 +50,7 @@ private:
     void timerCallback() override;
 
     const AppFolders folders;
-    std::unique_ptr<SpareCopies> copies; // Null without a home folder. Used on the thread of `background` only.
+    std::unique_ptr<SpareCopies> copies;                   // Made and used on the thread of `background` only.
     std::map<juce::File, std::optional<Checksum>> notKept; // These did not work, and it tries again.
     std::map<juce::File, std::optional<Checksum>> notForgotten;
     std::atomic<bool> isClosing = false;

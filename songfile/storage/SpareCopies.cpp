@@ -762,12 +762,14 @@ bool SpareCopies::removeFrom(std::string_view group, const Checksum& content)
 
 // Making the copies fit the songs
 
-void SpareCopies::tidy()
+void SpareCopies::tidy(const GoOn& goOn)
 {
     const auto locked = lock();
     if (!locked || !areAllAside())
         return;
-    addMissing();
+    addMissing(goOn);
+    if (goOn && !goOn())
+        return;
     removeOldMissing();
     removeThoseWithoutRoom();
     removeEmptyGroups();
@@ -775,7 +777,7 @@ void SpareCopies::tidy()
 
 /// Songs that were brought here, or that somebody has put here by hand. No more than there is room for. When the app is
 /// on a stick, the computer may belong to somebody else, so it gets only what is saved there.
-void SpareCopies::addMissing()
+void SpareCopies::addMissing(const GoOn& goOn)
 {
     if (isOnRemovableDrive && isOnRemovableDrive(home.folder))
         return;
@@ -817,7 +819,8 @@ void SpareCopies::addMissing()
     if (!all.empty() && !use(all.front().nameAtHome))
         return;
     for (const Copy& copy : all) // If one fails, the next start tries again.
-        static_cast<void>(copySong(copy.nameAtHome, copy.changed, note));
+        if (!goOn || goOn())
+            static_cast<void>(copySong(copy.nameAtHome, copy.changed, note));
 }
 
 /// Those that are back, and those that have been missing for too long.

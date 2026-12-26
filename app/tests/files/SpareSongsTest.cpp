@@ -1,3 +1,4 @@
+#include "DiskWithOthers.h"
 #include "SoundsRig.h"
 #include "files/LastFolders.h"
 
@@ -353,6 +354,40 @@ TEST_CASE("spare songs: a person finds the copy of a song that they deleted in E
     const auto date = juce::Time::getCurrentTime().formatted("%Y-%m-%d");
     const auto copy = copies.in(copies.older).spareSongs.getChildFile("missing/" + date + "/Songs/Bus.rib");
     CHECK(copy.loadFileAsString() == "Bus");
+}
+
+TEST_CASE("spare songs: closing the app does not wait for the first copies of all songs")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies};
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.settle();
+    }
+    constexpr int songs = 200;
+    for (int number = 0; number < songs; ++number)
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/" + juce::String{number} + ".rib"), "a song");
+    DiskWithOthers slowDisk;
+    std::atomic<int> begun = 0;
+    slowDisk.beforeMakeFile = [&](const std::filesystem::path&) {
+        ++begun;
+        juce::Thread::sleep(5);
+    };
+    {
+        SpareSongs spare{copies.in(copies.newer), slowDisk};
+        spare.start();
+        spare.askAboutLostSongs();
+        const auto end = juce::Time::getMillisecondCounter() + 5000;
+        while (begun < 5) {
+            REQUIRE(juce::Time::getMillisecondCounter() < end);
+            deliverMessages();
+            juce::Thread::sleep(1);
+        }
+    }
+    CHECK(copies.kept().size() < songs / 2);
+    const Started rig{copies};
+    CHECK(copies.kept().size() == songs + 1);
 }
 
 TEST_CASE("spare songs: a song that was deleted just before the app closes does not come back")
