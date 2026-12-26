@@ -110,6 +110,9 @@ public:
     virtual DiskResult listLinksToMissingDrives(const std::filesystem::path& folder,
                                                 std::vector<std::string>& names) = 0;
 
+    /// Tells the drive of this folder from another one that has the same letter at another time. Empty when the system
+    /// does not say, or when there is no such folder.
+    virtual std::string numberOfDrive(const std::filesystem::path&) { return {}; }
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
     /// For new files in this folder, as far as the system says.

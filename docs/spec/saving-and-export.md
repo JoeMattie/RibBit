@@ -293,7 +293,7 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 
 **It also does not ask**
 
-- while only the drive is out, or for a folder that is gone from a USB stick, because another stick can have the same letter. If the folder itself is there and its songs are gone, it asks.
+- while only the drive is out, or for a folder that is gone from a USB stick, because another stick can have the same letter. If the folder itself is there and its songs are gone, it asks. It also asks if the app itself runs from the same stick, such as after somebody has unpacked a new release there and deleted the old one. The app knows the stick by the number that a drive gets when it is formatted, and notes it in its private folder next to the path. If Windows does not say the number, the app does not ask.
 - if somebody has moved the home folder and starts the app there, or has given songs other names in it.
 - for songs and sounds that are here.
 
@@ -306,7 +306,7 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 - If somebody deletes a song in Explorer and then the whole folder, without a start of the app in between, the app cannot tell the two apart and offers that song, too.
 - If somebody deletes a song in Explorer and gives its name to another file, the app only notices it at the next start in this folder. Until then the copy of the deleted song stays, but it is not in `missing` yet.
 - On Windows, a network drive counts as a USB stick here, because another one can have the same letter.
-- A computer on which somebody has saved a song from a USB stick keeps its copy. If the folder is gone from that stick, the app does not ask. So the copy only goes when there is no room, or when the song is deleted in the app.
+- A computer on which somebody has saved a song from a USB stick keeps its copy. If the folder is gone from that stick, only an app on the same stick asks, and only if the stick has the same letter as then. Otherwise the copy only goes when there is no room, or when the song is deleted in the app.
 - The copies and the paths of the home folders stay on the computer when somebody deletes the app and its folders. Other people with the same account can see them. To remove them, delete the folder `Spare` in the app's private folder.
 - The first start with many songs takes a while to copy them, in the background: about 5 seconds for 500 songs. If somebody closes the app before that, the rest is copied at the next start.
 

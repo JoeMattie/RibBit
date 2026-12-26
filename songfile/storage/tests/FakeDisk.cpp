@@ -305,6 +305,12 @@ bool FakeDisk::isReachable(const fs::path& folder) const
     return folders.contains(folder) && failureOf("look", folder) != DiskResult::unreachable;
 }
 
+std::string FakeDisk::numberOfDrive(const fs::path& folder)
+{
+    const auto number = driveNumbers.find(driveOf(folder));
+    return number == driveNumbers.end() || !isReachable(folder) ? std::string() : number->second;
+}
+
 fs::path FakeDisk::nameOf(int identity) const
 {
     const auto file = std::ranges::find_if(files, [&](const auto& each) { return each.second.identity == identity; });

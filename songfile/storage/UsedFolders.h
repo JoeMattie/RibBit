@@ -18,6 +18,7 @@ struct UsedFolder {
     bool isThere = false;
     /// The larger it is, the later something was saved in this folder. It begins at 1.
     std::size_t turn = 0;
+    std::string drive = {}; ///< The number of the drive that it was on. Empty when nobody knows.
 };
 
 /// The home folders in which songs and sounds were saved on this computer, so that a new copy of the app knows from

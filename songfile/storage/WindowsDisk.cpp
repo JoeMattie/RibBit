@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace iconsequence {
@@ -273,6 +274,14 @@ public:
     DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
     {
         return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
+    std::string numberOfDrive(const fs::path& folder) override
+    {
+        const OpenFile open(folder, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
+        BY_HANDLE_FILE_INFORMATION facts{};
+        const bool isKnown = open && ::GetFileInformationByHandle(open.get(), &facts);
+        return isKnown && facts.dwVolumeSerialNumber != 0 ? std::to_string(facts.dwVolumeSerialNumber) : std::string();
     }
 
     bool canRenameSafely(const fs::path&) override { return true; }

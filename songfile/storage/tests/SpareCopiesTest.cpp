@@ -1497,6 +1497,89 @@ TEST_CASE("spare copies: nobody is asked while only a drive is out")
     CHECK(asked->lost.isHomeThere);
 }
 
+TEST_CASE("spare copies: the old release is deleted on the stick from which the new one runs")
+{
+    Rig rig;
+    const fs::path stick = fs::path("/") / "e";
+    const fs::path otherLetter = fs::path("/") / "f";
+    const HomeOfSongs newOnStick{stick / "App 2"};
+    const auto isOnStick = [&](const fs::path& folder) {
+        return Rig::isIn(folder, stick) || Rig::isIn(folder, otherLetter);
+    };
+    const auto askedIn = [&](const HomeOfSongs& home) {
+        SpareCopies app = rig.app(home);
+        app.isOnRemovableDrive = isOnStick;
+        return app.nextToBringBack();
+    };
+    rig.makeFolder(newOnStick.at("Songs"));
+    rig.disk.driveNumbers = {{stick, "4711"}, {computer, "1"}};
+
+    SUBCASE("it asks, and the songs that come back have a copy again")
+    {
+        CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+        rig.deleteFolder(onStick.folder);
+        SpareCopies app = rig.app(newOnStick);
+        app.isOnRemovableDrive = isOnStick;
+        const auto asked = app.nextToBringBack();
+        REQUIRE(asked);
+        CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Bus.rib"});
+        CHECK(!asked->lost.isHomeThere);
+        CHECK(app.bringBack(*asked).isComplete);
+        app.tidy();
+        CHECK(rig.songsIn(newOnStick.folder) == Songs{{"Songs/Bus.rib", "bus"}});
+        CHECK(rig.copies() == Names{"bus"});
+        rig.deleteFolder(newOnStick.folder);
+        const HomeOfSongs newest{stick / "App 3"};
+        rig.makeFolder(newest.at("Songs"));
+        CHECK(askedIn(newest));
+    }
+    SUBCASE("it does not ask while it is not certain")
+    {
+        HomeOfSongs home = newOnStick;
+        SUBCASE("the system never says the number")
+        {
+            rig.disk.driveNumbers.clear();
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("the system did not say the number when the song was saved")
+        {
+            rig.disk.driveNumbers.erase(stick);
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers[stick] = "4711";
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("the system does not say it now")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers.erase(stick);
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("it runs from another stick with the same letter")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers[stick] = "815";
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("it runs from the same stick, but another one has the letter that this one had")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers = {{otherLetter, "4711"}, {stick, "815"}, {computer, "1"}};
+            home = {otherLetter / "App 2"};
+            rig.makeFolder(home.at("Songs"));
+            rig.moveFolder(onStick, {otherLetter / "App"}); // The song is still there.
+        }
+        SUBCASE("it runs from the computer, which can be the one of somebody else")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.deleteFolder(onStick.folder);
+            home = newer;
+        }
+        CHECK(!askedIn(home));
+        CHECK(rig.copies() == Names{"bus"});
+    }
+}
+
 TEST_CASE("spare copies: songs that are still in their place are not lost, whatever happens to the note there")
 {
     Rig rig;

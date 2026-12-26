@@ -71,7 +71,7 @@ public:
 
     // Set these before anything else.
     /// On such a drive nobody can tell a folder that was deleted from one that is on another stick. So the app takes it
-    /// for lost only if a part of it is still there.
+    /// for lost only if a part of it is still there, or if the app itself runs from the same drive.
     std::function<bool(const std::filesystem::path&)> isOnRemovableDrive;
     /// Whether the app could open a file with this name and content. If not, it does not replace a copy.
     std::function<bool(const std::string& name, const std::string& contents)> isWhole;
@@ -159,6 +159,7 @@ private:
     bool clearPlaceFor(const std::string& name, const std::string& mark, const std::optional<Checksum>& replaced);
     bool isInOurPlace(const std::vector<UsedFolder>& places) const;
     std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& changedHere);
+    bool canBeGone(const UsedFolder& used);
     IsThere isThere(const UsedFolder& used, const FileInFolder& song);
     void divide(const Songs& songs, const Songs& away, const Songs& unknown, Gone& gone);
     void followNewNames(const UsedFolder& used, Songs& away);

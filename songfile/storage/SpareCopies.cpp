@@ -372,7 +372,7 @@ std::optional<SpareCopies::Gone> SpareCopies::goneFrom(const std::vector<UsedFol
         const bool canTell = isDeleted(disk, used.home.folder) ||
                              (disk.look(used.home.folder) == Found::folder &&
                               readFolderNote(disk, used.home.folder, noteThere) == DiskResult::done);
-        if (!canTell || noteThere.mark == used.mark || (isOnRemovableDrive && isOnRemovableDrive(used.home.folder)))
+        if (!canTell || noteThere.mark == used.mark || !canBeGone(used))
             return std::nullopt;
     }
 
@@ -417,6 +417,20 @@ void SpareCopies::divide(const Songs& songs, const Songs& away, const Songs& unk
         else if (!areMany(countOf(away) + countOf(unknown)))
             std::ranges::copy_if(away, std::back_inserter(gone.missing), isInPart);
     }
+}
+
+/// Another stick can have the same letter. Only the one from which the app itself runs is certain, if its number is
+/// still the same: somebody has a new release there and has deleted the old one. If the stick has another letter now,
+/// nobody has looked whether the folder is still on it.
+bool SpareCopies::canBeGone(const UsedFolder& used)
+{
+    if (!isOnRemovableDrive || !isOnRemovableDrive(used.home.folder))
+        return true;
+    fs::path there = used.home.folder;
+    while (disk.look(there) != Found::folder && there != there.parent_path())
+        there = there.parent_path();
+    return !used.drive.empty() && disk.numberOfDrive(there) == used.drive &&
+           disk.numberOfDrive(home.folder) == used.drive;
 }
 
 SpareCopies::IsThere SpareCopies::isThere(const UsedFolder& used, const FileInFolder& song)
@@ -749,7 +763,6 @@ std::vector<NotBrought> SpareCopies::notBack(const SongsToBringBack& songs, cons
 void SpareCopies::handOver(const LostSongs& lost, const BroughtOver& end)
 {
     const std::string mark = markOf(disk, home.folder);
-    const bool canKeep = canBeFolder(mark) && !(isOnRemovableDrive && isOnRemovableDrive(home.folder));
     const SongsByContent here(disk, home, songsAt(disk, home));
     for (const FileInFolder& song : songsBelow(disk, lost.copies).files) {
         const fs::path copy = lost.copies.at(song.name);
@@ -762,7 +775,7 @@ void SpareCopies::handOver(const LostSongs& lost, const BroughtOver& end)
         const bool isHere = !here.nameOf(content).empty() ||
                             (end.contents.contains(content) && disk.look(home.at(name)) == Found::file);
         if (isHere &&
-            !(canKeep && areEqual(disk, copy, home.at(name)) && moveCopy(copy, copiesOf(mark).at(name))))
+            !(canBeFolder(mark) && areEqual(disk, copy, home.at(name)) && moveCopy(copy, copiesOf(mark).at(name))))
             static_cast<void>(disk.remove(copy));
     }
     removeEmptyGroups();
