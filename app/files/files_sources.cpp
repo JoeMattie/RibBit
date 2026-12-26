@@ -16,6 +16,7 @@
 #include "SharedSettings.cpp"
 #include "SongDesk.cpp"
 #include "SongFiles.cpp"
+#include "SongFinder.cpp"
 #include "SongList.cpp"
 #include "SongWindow.cpp"
 #include "SoundExport.cpp"
