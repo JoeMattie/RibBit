@@ -28,6 +28,12 @@ private:
     struct Running {
         double position;  // Not rounded to a step, so that slow movements add up.
         double lastValue; // What the control was set to. Another value means that somebody else changed it.
+        // A stop control that started between two stops, while its typed value still stands.
+        bool betweenStops = false;
+        int lowerStop = 0;
+        int upperStop = 0;
+        int moveDirection = 0; // 1 up, -1 down.
+        double traveled = 0;   // In stops, from the stop behind the typed value, in moveDirection.
     };
 
     void start();

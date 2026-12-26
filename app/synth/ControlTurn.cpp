@@ -47,6 +47,30 @@ void ControlTurn::moveBy(double distance)
     if (!running)
         start();
 
+    if (running->betweenStops) {
+        const auto stopCount = static_cast<double>(info.stops.size() - 1);
+        const double moved = distance * stopCount;
+        if (moved != 0) {
+            const int direction = moved > 0 ? 1 : -1;
+            if (direction != running->moveDirection) {
+                running->moveDirection = direction;
+                running->traveled = 0;
+            }
+            running->traveled += moved * direction;
+            // A wheel notch comes in a little under one stop, because JUCE gives its delta as float.
+            constexpr double oneStop = 1 - 1e-6;
+            if (running->traveled >= oneStop) {
+                const double behind = direction > 0 ? running->lowerStop : running->upperStop;
+                const double index = behind + direction * running->traveled;
+                running->position = std::clamp(index / stopCount, 0.0, 1.0);
+                running->betweenStops = false;
+                instrument.set(info, valueAt(info, running->position));
+                running->lastValue = instrument.value(info);
+            }
+        }
+        return;
+    }
+
     running->position = std::clamp(running->position + distance, 0.0, 1.0);
     instrument.set(info, valueAt(info, running->position));
     running->lastValue = instrument.value(info);
@@ -56,7 +80,16 @@ void ControlTurn::start()
 {
     instrument.beginTurn();
     const auto value = instrument.value(info);
-    running = Running{positionOf(info, value), value};
+    Running next{positionOf(info, value), value};
+    if (info.scale == ControlScale::stops) {
+        const auto above = std::ranges::lower_bound(info.stops, value);
+        if (above == info.stops.end() || *above != value) {
+            next.betweenStops = true;
+            next.upperStop = static_cast<int>(above - info.stops.begin());
+            next.lowerStop = next.upperStop - 1;
+        }
+    }
+    running = next;
 }
 
 void ControlTurn::end()
