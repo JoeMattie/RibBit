@@ -29,6 +29,8 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
     std::function<bool(const Path&)> cannotCompare;
+    std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
+    std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
     std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
@@ -36,13 +38,20 @@ public:
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
-    Found look(const Path& path) override { return real.look(path); }
+    Found look(const Path& path) override { return isOut && isOut(path) ? Found::unreachable : real.look(path); }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
     bool isOnlyInCloud(const Path& path) override { return isInCloud ? isInCloud(path) : real.isOnlyInCloud(path); }
-    std::string numberOfDrive(const Path& folder) override { return real.numberOfDrive(folder); }
+    std::string numberOfDrive(const Path& folder) override
+    {
+        if (isOut && isOut(folder))
+            return {};
+        return driveNow ? driveNow(folder) : real.numberOfDrive(folder);
+    }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {
+        if (isOut && isOut(path))
+            return DiskResult::unreachable;
         const auto answer = beforeRead ? beforeRead(path) : std::nullopt;
         return answer ? *answer : real.read(path, mostBytes, contents);
     }

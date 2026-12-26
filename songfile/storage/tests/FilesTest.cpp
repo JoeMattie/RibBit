@@ -304,3 +304,87 @@ TEST_CASE("saving or renaming a sound fails at any call: no sound is lost")
             }
         }
 }
+
+TEST_CASE("renaming over the file of an earlier try fails at any call: that file stays until the new one is complete")
+{
+    const fs::path bass = folder / "Bass.bit";
+    const fs::path kick = folder / "Kick.bit";
+    const auto textFor = [](const Instrument& sound) { return soundToText(sound, synthRules()).value(); };
+    int failed = 0;
+    for (const bool oldFileIsGone : {true, false})
+        for (const DiskResult failure : {DiskResult::full, DiskResult::inUse, DiskResult::unreachable}) {
+            for (int call = 1; call < 60; ++call) {
+                CAPTURE(call);
+                CAPTURE(oldFileIsGone);
+                Rig rig;
+                OwnSound old = *rig.save("Bass").sound;
+                const OwnSound earlierTry = *rig.save("Kick").sound;
+                if (oldFileIsGone)
+                    rig.disk.takeAway(bass);
+                old.sound.isDrum = !old.sound.isDrum; // It has been changed since the earlier try.
+                rig.disk.restart();
+                rig.disk.failFrom(call, failure);
+                const SavedSound end =
+                    renameOwnSound(rig.disk, rig.saver, folder, old, "Kick", synthRules(), &earlierTry);
+                rig.disk.repair();
+                static_cast<void>(rig.saver.settle());
+
+                Instrument wanted = old.sound;
+                wanted.name = "Kick";
+                const bool isNew = rig.disk.at(kick) == textFor(wanted);
+                REQUIRE((isNew || rig.disk.at(kick) == textFor(earlierTry.sound)));
+                CHECK(end.end.saved == end.sound.has_value());
+                CHECK((isNew || !end.end.saved));
+                if (!oldFileIsGone)
+                    CHECK(rig.disk.has(bass) == (!end.end.saved || end.oldOneStays));
+                failed += end.end.saved ? 0 : 1;
+            }
+        }
+    CHECK(failed > 60);
+}
+
+TEST_CASE("when an earlier try has written the very sound after all, renaming writes nothing and removes the old file")
+{
+    Rig rig;
+    const OwnSound old = *rig.save("Bass").sound;
+    const OwnSound earlierTry = *rig.save("Kick").sound;
+    const auto rename = [&] {
+        return renameOwnSound(rig.disk, rig.saver, folder, old, "Kick", synthRules(), &earlierTry);
+    };
+    rig.disk.failEvery("make file", "", DiskResult::full);
+
+    SUBCASE("it is on the disk")
+    {
+        const SavedSound end = rename();
+        CHECK(end.end.saved);
+        CHECK(end.end.note.empty());
+        CHECK(end.end.content == earlierTry.content);
+        CHECK(end.end.file == folder / "Kick.bit");
+        CHECK_FALSE(end.oldOneStays);
+        CHECK(rig.names() == Names{"Kick"});
+    }
+    SUBCASE("nobody knows whether it would be there after a power cut: the old file stays")
+    {
+        rig.disk.failEvery("flush", "Kick.bit", DiskResult::failed);
+        CHECK_FALSE(rename().end.saved);
+        CHECK(rig.names() == Names{"Bass", "Kick"});
+    }
+    SUBCASE("another program has changed it: both files stay")
+    {
+        rig.disk.put(folder / "Kick.bit", "something else");
+        CHECK_FALSE(rename().end.saved);
+        CHECK(rig.disk.at(folder / "Kick.bit") == "something else");
+        CHECK(rig.disk.has(folder / "Bass.bit"));
+    }
+}
+
+TEST_CASE("renaming removes no file when the app cannot tell whether the two names lead to one")
+{
+    Rig rig;
+    const OwnSound old = *rig.save("Bass").sound;
+    rig.disk.failComparisons();
+    const SavedSound end = renameOwnSound(rig.disk, rig.saver, folder, old, "Kick", synthRules());
+    CHECK(end.end.saved);
+    CHECK(end.oldOneStays);
+    CHECK(rig.names() == Names{"Bass", "Kick"});
+}

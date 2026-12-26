@@ -71,6 +71,29 @@ SaveEnd writeNewSound(Disk& disk, FileSaver& saver, const std::string& text, con
     return end;
 }
 
+/// Nothing when the file holds something else, or when that is not sure to be on the disk.
+std::optional<SavedSound> writtenBefore(Disk& disk, const OwnSound& earlier, const Instrument& sound,
+                                        const SoundRules& rules)
+{
+    const auto text = soundToText(sound, rules);
+    const Checksum content = text ? checksumOf(text.value()) : Checksum{};
+    if (!text || disk.flush(earlier.file) != DiskResult::done || contentNow(disk, earlier.file) != content)
+        return std::nullopt;
+    return SavedSound{.end = {.saved = true, .file = disk.resolved(earlier.file), .content = content},
+                      .sound = OwnSound{finishedSound(sound, rules), {}, earlier.file, content}};
+}
+
+/// Only call this when the new file is complete. False when the old one is still there.
+bool removeOldFile(Disk& disk, const OwnSound& old, const fs::path& newFile)
+{
+    const auto isSame = disk.isSameFile(newFile, old.file);
+    if (isSame == true)
+        return true;
+    if (!isSame && disk.look(old.file) == Found::file)
+        return false;
+    return !old.report.keepOriginal() && isGone(disk.removeOurs(old.file, old.content));
+}
+
 } // namespace
 
 Result<SoundsInFolder> readOwnSounds(Disk& disk, const fs::path& folder, const SoundRules& rules)
@@ -134,7 +157,7 @@ SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
 }
 
 SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const OwnSound& sound,
-                          const std::string& newName, const SoundRules& rules)
+                          const std::string& newName, const SoundRules& rules, const OwnSound* earlierTry)
 {
     // Otherwise the sound would move to the new name, and the link would go or still lead to the old one.
     if (disk.isLink(sound.file))
@@ -148,9 +171,11 @@ SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, 
     const bool sameName = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
                           withSmallLetters(textOf(sound.file.filename()));
     const bool sameFile = sameName && disk.isSameFile(folder, sound.file.parent_path()).value_or(false);
-    SavedSound saved = saveOwnSound(disk, saver, folder, renamed, rules, sameFile ? &sound : nullptr);
-    if (saved.sound && !disk.isSameFile(saved.sound->file, sound.file).value_or(false))
-        saved.oldOneStays = sound.report.keepOriginal() || !isGone(disk.removeOurs(sound.file, sound.content));
+    const OwnSound* inPlaceOf = sameFile ? &sound : earlierTry;
+    auto before = !sameFile && earlierTry ? writtenBefore(disk, *earlierTry, renamed, rules) : std::nullopt;
+    SavedSound saved = before ? std::move(*before) : saveOwnSound(disk, saver, folder, renamed, rules, inPlaceOf);
+    if (saved.sound)
+        saved.oldOneStays = !removeOldFile(disk, sound, saved.sound->file);
     return saved;
 }
 
