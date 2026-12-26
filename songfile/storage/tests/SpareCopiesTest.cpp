@@ -2231,6 +2231,60 @@ TEST_CASE("spare copies: the app is stopped or a call fails while it replaces a 
     }
 }
 
+TEST_CASE("spare copies: the app is stopped while it replaces a copy, and the new one cannot have its name at once")
+{
+    const auto prepare = [](Rig& rig) {
+        REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+        REQUIRE(rig.save(older, "Songs/Tram.rib", "tram"));
+        rig.put(older, "Songs/Bus.rib", "bus with a roof");
+        rig.disk.restart();
+    };
+    const auto keep = [](Rig& rig) {
+        return rig.app(older).keep(older.at("Songs/Bus.rib"), checksumOf("bus"), checksumOf("bus with a roof"));
+    };
+    Rig whole;
+    prepare(whole);
+    CHECK(keep(whole));
+    int timesBetween = 0;
+    for (int call = 1; call <= whole.disk.calls(); ++call)
+        for (const bool isNameTaken : {false, true}) {
+            CAPTURE(whole.disk.call(call));
+            CAPTURE(isNameTaken);
+            Rig rig;
+            prepare(rig);
+            const fs::path copy = spare / "kept" / markOf(rig.disk, older.folder) / "Songs" / "Bus.rib";
+            rig.disk.restart(); // It counts the calls from here.
+            rig.disk.stopAt(call, Moment::before);
+            CHECK_THROWS_AS(static_cast<void>(keep(rig)), Stopped);
+            rig.disk.restart();
+            rig.disk.killApp();
+            if (rig.disk.has(copy))
+                continue; // Only between the two steps, neither of them has the name.
+            ++timesBetween;
+            int tries = 0; // The first one does not work, and any other one does.
+            rig.disk.failEvery("rename", "Bus.rib", DiskResult::inUse);
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+                if (kind == "rename" && path == copy && ++tries == 2)
+                    rig.disk.repair();
+            };
+            if (isNameTaken) { // In Explorer.
+                rig.put(older, "Songs/Bus.rib", "tram");
+                rig.disk.takeAway(older.at("Songs/Tram.rib"));
+            } else {
+                rig.deleteFolder(older.folder);
+            }
+            rig.app(isNameTaken ? older : newer).start();
+            rig.disk.beforeCall = {};
+            rig.disk.repair();
+            for (int start = 0; start < 2; ++start)
+                rig.app(isNameTaken ? older : newer).tidy();
+            const Names copies = rig.copies();
+            CHECK(std::ranges::find(copies, "bus with a roof") != copies.end());
+            CHECK(std::ranges::find(copies, "tram") != copies.end());
+        }
+    CHECK(timesBetween > 0);
+}
+
 TEST_CASE("spare copies: the app is stopped at every step while songs come back")
 {
     // Once the whole folder is gone, and once only Songs.

@@ -157,7 +157,7 @@ private:
     // One copy.
     DiskResult put(const std::filesystem::path& file, const std::string& contents,
                    std::optional<std::filesystem::file_time_type> changed);
-    void finishPut(const std::filesystem::path& file);
+    bool finishPut(const std::filesystem::path& file);
     void finishAll();
     DiskResult copyNote(const HomeOfSongs& from, const HomeOfSongs& to);
     struct SavedNow {

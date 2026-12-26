@@ -177,7 +177,8 @@ bool SpareCopies::canBeAtHome(const Checksum& content)
 DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
                             std::optional<fs::file_time_type> changed)
 {
-    finishPut(file);
+    if (!finishPut(file))
+        return DiskResult::inUse;
     Checksum there;
     if (disk.checksum(file, there) == DiskResult::done && there == checksumOf(contents)) {
         if (changed)
@@ -199,22 +200,25 @@ DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
         result = disk.rename(next, file);
     else
         result = setAside;
-    finishPut(file);
+    static_cast<void>(finishPut(file));
     return result;
 }
 
-/// The last state goes aside only when the next one is complete. So one of the two always gets the name.
-void SpareCopies::finishPut(const fs::path& file)
+/// The last state goes aside only when the next one is complete. So one of the two always gets the name: the last one
+/// only if the next one is gone. False while neither can have it yet. Then both stay, and nothing else may take it.
+bool SpareCopies::finishPut(const fs::path& file)
 {
     const fs::path next = with(file, nextEnding);
     const fs::path last = with(file, lastEnding);
-    if (disk.look(last) != Found::nothing && disk.look(file) == Found::nothing &&
-        disk.rename(next, file) != DiskResult::done)
+    const auto hasLast = [&] { return !isFileDeleted(disk, last); };
+    if (hasLast() && disk.look(file) == Found::nothing && disk.rename(next, file) != DiskResult::done &&
+        disk.look(next) == Found::nothing)
         static_cast<void>(disk.rename(last, file));
-    if (disk.look(last) != Found::nothing && disk.look(file) != Found::file)
-        return;
+    if (hasLast() && disk.look(file) != Found::file)
+        return false;
     static_cast<void>(disk.remove(last));
     static_cast<void>(disk.remove(next));
+    return true;
 }
 
 void SpareCopies::finishAll()
@@ -225,8 +229,8 @@ void SpareCopies::finishAll()
         for (const std::string_view ending : {nextEnding, lastEnding})
             if (file.name.ends_with(ending))
                 begun.insert(all.at(std::string_view(file.name).substr(0, file.name.size() - ending.size())));
-    for (const fs::path& file : begun)
-        finishPut(file);
+    for (const fs::path& file : begun) // If one does not work, the next call for this file tries again.
+        static_cast<void>(finishPut(file));
 }
 
 DiskResult SpareCopies::copyNote(const HomeOfSongs& from, const HomeOfSongs& to)
@@ -244,7 +248,8 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
     const DiskResult read = disk.read(home.at(name), largestFile, contents);
     if (read == DiskResult::missing || read == DiskResult::tooBig || contents.size() > mostBytes)
         return Copied::no;
-    finishPut(copy);
+    if (!finishPut(copy))
+        return Copied::notNow;
     Checksum there;
     const bool hasLast = disk.checksum(copy, there) == DiskResult::done;
     if (read != DiskResult::done || (!hasLast && !isFileDeleted(disk, copy)))
@@ -285,6 +290,8 @@ bool SpareCopies::keepOldState(const std::string& name, const std::string& mark)
 bool SpareCopies::moveCopy(const fs::path& copy, const fs::path& to)
 {
     static_cast<void>(disk.makeFolder(to.parent_path())); // If that fails, renaming fails too.
+    if (!finishPut(to))
+        return false;
     const DiskResult result = disk.rename(copy, to);
     if (result == DiskResult::taken && copy != to && areEqual(disk, copy, to))
         return isGone(disk.remove(copy));
@@ -1169,7 +1176,8 @@ bool SpareCopies::giveUpDeleted(const Checksum& content, const FolderNote& note)
 bool SpareCopies::removeCopyOf(const std::string& name, const std::string& mark, const std::optional<Checksum>& content)
 {
     const fs::path copy = copiesOf(mark).at(name);
-    finishPut(copy);
+    if (!finishPut(copy))
+        return false;
     if (isFileDeleted(disk, copy))
         return true;
     Checksum last;
