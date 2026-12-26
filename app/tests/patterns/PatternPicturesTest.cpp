@@ -66,16 +66,12 @@ TEST_CASE("a pattern keeps the very same picture until one of its colours change
         pictures.change(setVelocity(place, SlotRect{0, 4, 1, 1}, Velocity{20}));
         pictures.change(setSlot(place, inSecond, Note{.pitch = Pitch{50}})); // Another pattern.
         pictures.change(repeatPattern({place, 0}));
+        pictures.change(setSlot(place, inFirst, Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}}));
         CHECK(pictures.of(first) == before);
     }
     SUBCASE("a pitch")
     {
         pictures.change(transposeSlots(place, SlotRect{0, 4, 1, 1}, 12));
-        CHECK_FALSE(lookAlike(pictures.of(first), before));
-    }
-    SUBCASE("an instrument")
-    {
-        pictures.change(setSlot(place, inFirst, Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}}));
         CHECK_FALSE(lookAlike(pictures.of(first), before));
     }
     SUBCASE("one more note")

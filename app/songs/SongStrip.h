@@ -51,7 +51,10 @@ public:
     std::function<void(OrderSlot)> onTapSlot;
     std::function<void(int from, int to)> onMoveColumn;
     // The place after the last column is possible, too, also for a right click.
-    std::function<void(OrderSlot from, OrderSlot to)> onMovePattern, onCopyPattern;
+    std::function<void(OrderSlot from, OrderSlot to)> onMovePattern;
+    std::function<void(OrderSlot from, CopyTarget to)> onCopyPattern;
+    // Whether the song has room for it. Only then does the strip show that the copy would land there.
+    std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<void(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
@@ -101,6 +104,8 @@ private:
         PressKind kind;
         Part from;
         Part to;
+        bool isBetween = false; // A copy gets a column of its own there. Not for what is moved.
+        bool hasRoom = true;    // For a copy, in the song
         std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
@@ -108,6 +113,8 @@ private:
         bool isLifted = false;
         bool hasMoved = false;
         DragAction action = DragAction::move; // Settled when it is lifted. Keys make no difference after that.
+
+        bool changesNothing() const { return to == from && !isBetween; }
     };
 
     // The last press, if it was a tap and nothing has changed since.
@@ -130,6 +137,10 @@ private:
     bool isReadyToLift(const juce::MouseEvent&);
     void lift(const juce::ModifierKeys&);
     void moveWhatIsLifted(const juce::MouseEvent&);
+    void aimAtPointer(const juce::MouseEvent&);
+    void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
+    CopyTarget copyTarget() const;
+    void showWhereCopyLands();
     void finish(const Press&, const PressTime& now);
     void tap(const Part&);
     void rightClick(const Press&, const PressTime& now);

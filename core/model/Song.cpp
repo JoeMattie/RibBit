@@ -120,7 +120,7 @@ std::optional<std::string> findProblem(const Song& song)
     if (song.patterns.size() > mostPatterns)
         return limitReached("A song", mostPatterns, "patterns");
     if (song.order.size() > mostOrderEntries)
-        return limitReached("A song", mostOrderEntries, "positions");
+        return limitReached("A song", mostOrderEntries, "columns");
     if (song.instruments.size() > InstrumentNumber::highest)
         return limitReached("A song", InstrumentNumber::highest, "instruments");
 

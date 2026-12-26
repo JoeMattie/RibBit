@@ -61,7 +61,7 @@ juce::Colour borderOf(const Note& note)
 
 juce::Colour fillOf(const Note& note)
 {
-    return look::noteFill(note.pitch, borderOf(note));
+    return look::noteFill(note.pitch);
 }
 
 // Where the line runs: at one height, however high the note stands.
