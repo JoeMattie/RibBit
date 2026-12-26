@@ -30,7 +30,10 @@ void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
     if (!(isPreview ? engine.previewDown(track, alone) : engine.keyDown(track, alone)))
         return;
     Place& place = at(isPreview ? trackCount + track : track);
-    if (joins && !place.owners.empty() && place.pitch == note.pitch) {
+    const bool samePitch = !place.owners.empty() && place.pitch == note.pitch;
+    if (atMost && samePitch && !place.endsAt)
+        return; // A preview beside a held key leaves the key in its place.
+    if (joins && samePitch && !place.endsAt) {
         if (std::ranges::find(place.owners, press) == place.owners.end())
             place.owners.push_back(press);
     } else {
