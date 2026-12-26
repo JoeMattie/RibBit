@@ -786,3 +786,85 @@ TEST_CASE("the piano's letters write a melody as fingers do")
     CHECK(rig.notesWritten() == 4);
     CHECK(rig.cursor() == "1:5");
 }
+
+TEST_CASE("Cut takes a waiting key with it, so that Paste brings back the whole chord")
+{
+    MelodyRig rig;
+    rig.app.workspace.select({.track = 0, .step = 0, .tracks = 2, .steps = 1});
+    rig.goTo(1000);
+    rig.touch(1, 48);
+    rig.goTo(1500);
+    rig.touch(2, 52);
+    REQUIRE(rig.slotsOn(1) == "C-1 - - -"); // The second one still waits.
+    rig.goTo(1510);
+    rig.app.workspace.cut();
+    CHECK(rig.slotsOn(1) == "- - - -");
+    rig.letGoOfFingers(2);
+    rig.cursorOn(1, 9);
+    rig.app.workspace.paste();
+    CHECK(rig.slotsOn(9) == "C-1 E-1 - -");
+}
+
+TEST_CASE("a key that was only tapped belongs to the chord before, also when the next note is down by then")
+{
+    MelodyRig rig;
+    rig.goTo(1000);
+    rig.touch(1, 48);
+    rig.goTo(1930);
+    rig.touch(2, 52);
+    rig.goTo(1985);
+    rig.touch(3, 55);
+    rig.goTo(1995);
+    rig.lift(3);
+    rig.goTo(2036);
+    rig.touch(4, 59);
+    rig.goTo(2050);
+    rig.lift(1);
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 -");
+    CHECK(rig.slotsOn(2) == "B-1 - - -");
+    CHECK(rig.cursor() == "1:2"); // The key of the last note is still down.
+    rig.goTo(2055);
+    rig.touch(5, 62);
+    CHECK(rig.slotsOn(2) == "B-1 D-2 - -");
+    rig.lift(2);
+    rig.lift(4);
+    rig.lift(5);
+    CHECK(rig.cursor() == "1:3");
+}
+
+TEST_CASE("a key that comes right after a finger has slid is one more note of the new chord")
+{
+    MelodyRig rig;
+    rig.goTo(1000);
+    rig.touch(1, 48);
+    rig.goTo(1200);
+    rig.touch(1, 50); // The finger slides.
+    rig.goTo(1210);
+    rig.touch(2, 52);
+    rig.goTo(1220);
+    rig.lift(1);
+    rig.goTo(1500);
+    rig.lift(2);
+    CHECK(rig.slotsOn(1) == "C-1 - - -");
+    CHECK(rig.slotsOn(2) == "D-1 E-1 - -");
+    CHECK(rig.cursor() == "1:3");
+    CHECK(rig.undoAll() == 2);
+}
+
+TEST_CASE("a finger whose key was one too many stays silent when it slides onto a key that is held")
+{
+    MelodyRig rig;
+    rig.goTo(1000);
+    rig.holdFingers(4);
+    rig.goTo(1500);
+    rig.touch(5, 62);
+    rig.goTo(1520);
+    rig.touch(5, 48); // On the key of the first finger.
+    rig.goTo(1800);
+    rig.letGoOfFingers(4);
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.cursor() == "1:2");
+    rig.lift(5);
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
+}

@@ -301,3 +301,37 @@ TEST_CASE("a note with two owners keeps sounding when one goes, and another pitc
     rig.workspace.letGo(other);
     CHECK_FALSE(rig.soundsAfter(1)); // And the old owners do not come back.
 }
+
+TEST_CASE("a key on the pitch and track of a sound that is tried out ends it when it goes up")
+{
+    for (const bool isWriting : {true, false}) {
+        CAPTURE(isWriting);
+        HeldRig rig;
+        rig.workspace.setWriting(isWriting);
+        const Press first = rig.workspace.pressKey(Pitch(60));
+        const Press other = rig.workspace.pressKey(Pitch(64));
+        rig.workspace.letGo(first);
+        rig.workspace.hearChosenSound(noteWith(60)); // For half a second, on the track of the cursor.
+        const Press again = rig.workspace.pressKey(Pitch(60));
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(again);
+        rig.workspace.letGo(other);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
+}
+
+TEST_CASE("a key on the pitch and track of a step that sounds for its beat ends it when it goes up")
+{
+    for (const bool isWriting : {true, false}) {
+        CAPTURE(isWriting);
+        HeldRig rig;
+        rig.app.toggles.set(Toggle::hearStep, true);
+        rig.put(0, 1, noteWith(60));
+        rig.workspace.setWriting(isWriting);
+        rig.workspace.stepForward();
+        const Press key = rig.workspace.pressKey(Pitch(60));
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(key);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
+}
