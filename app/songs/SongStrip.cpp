@@ -94,7 +94,7 @@ SongStrip::SongStrip() : columns(std::make_unique<Columns>(*this)), window(std::
 
 SongStrip::~SongStrip()
 {
-    listenForKeys(nullptr);
+    stopListening();
 }
 
 void SongStrip::paint(juce::Graphics& g)
@@ -131,6 +131,7 @@ void SongStrip::show(const StripState& next)
     if (state.order != before.order || !areSamePlaces(state.order, before.order)) {
         letGo(); // What is in hand may be something else now.
         lastClick.reset();
+        columnTakenOut.reset(); // It can be Undo, which brings the column back under the pointer.
     }
     setWidthForSong();
     if (state.playing && !before.playing)
@@ -183,11 +184,9 @@ bool SongStrip::canTurnPage(int direction) const
     return !isInView(direction < 0 ? 0 : count() - 1) && count() > 0;
 }
 
-// All places behind the last column are the same one, because the song has no gaps.
 SongStrip::Part SongStrip::partAt(juce::Point<float> point) const
 {
-    const int column = static_cast<int>(std::floor(point.x / static_cast<float>(ColumnBox::width)));
-    const int place = std::min(column, count());
+    const int place = static_cast<int>(std::floor(point.x / static_cast<float>(ColumnBox::width)));
     const float underNumber = point.y - static_cast<float>(NumberBox::height);
     if (underNumber < 0)
         return {place, std::nullopt};
@@ -228,7 +227,7 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
         const bool wasMeantForWhatIsGone = columnTakenOut && now.isSoonAfter(*columnTakenOut);
         return wasMeantForWhatIsGone ? std::nullopt : std::optional(PressKind::rightClick);
     }
-    if (part.place == count() || !event.mods.isLeftButtonDown())
+    if (part.place >= count() || !event.mods.isLeftButtonDown())
         return std::nullopt;
     const bool isPlain = !event.mods.isAnyModifierKeyDown();
     const bool isSecond = isPlain && earlier && earlier->part == part && now.isSecondAfter(earlier->pressed);
@@ -255,7 +254,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event)};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
-    listenForKeys(getTopLevelComponent());
+    listenForKeys();
 }
 
 void SongStrip::drag(const juce::MouseEvent& event)
@@ -355,10 +354,10 @@ void SongStrip::release(const juce::MouseEvent& event)
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
     const auto done = *held;
     letGo();
-    finish(done);
+    finish(done, PressTime::of(event));
 }
 
-void SongStrip::finish(const Press& done)
+void SongStrip::finish(const Press& done, const PressTime& now)
 {
     if (done.hasMoved) {
         if (done.to != done.from)
@@ -367,7 +366,7 @@ void SongStrip::finish(const Press& done)
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
     } else if (!done.hasLeft) {
-        rightClick(done);
+        rightClick(done, now);
     }
 }
 
@@ -379,12 +378,13 @@ void SongStrip::tap(const Part& part)
         onTapNumber(part.place);
 }
 
-void SongStrip::rightClick(const Press& done)
+void SongStrip::rightClick(const Press& done, const PressTime& now)
 {
     const int columnsBefore = count();
-    onRightClick(slotOf(done.from), done.selected);
+    // All places behind the last column are the same one, because the song has no gaps.
+    onRightClick({std::min(done.from.place, columnsBefore), *done.from.row}, done.selected);
     if (count() < columnsBefore)
-        columnTakenOut = done.pressed;
+        columnTakenOut = now;
 }
 
 void SongStrip::drop(const Press& done)
@@ -395,13 +395,22 @@ void SongStrip::drop(const Press& done)
     dropPattern(slotOf(done.from), slotOf(done.to));
 }
 
-void SongStrip::listenForKeys(juce::Component* source)
+// A key goes to the part with the focus first, and an open panel would take Escape there and close. What nothing takes
+// comes to the whole window, also when no part has the focus. In both, the listener that came last is asked first.
+void SongStrip::listenForKeys()
 {
-    if (keySource != nullptr)
-        keySource->removeKeyListener(this);
-    keySource = source;
-    if (keySource != nullptr)
-        keySource->addKeyListener(this); // The one that came last is asked first.
+    keySources = {getCurrentlyFocusedComponent(), getTopLevelComponent()};
+    for (auto& source : keySources)
+        if (source != nullptr)
+            source->addKeyListener(this);
+}
+
+void SongStrip::stopListening()
+{
+    for (auto& source : keySources)
+        if (source != nullptr)
+            source->removeKeyListener(this);
+    keySources = {};
 }
 
 bool SongStrip::keyPressed(const juce::KeyPress& key, juce::Component*)
@@ -418,7 +427,7 @@ void SongStrip::letGo()
     if (!held)
         return;
     held.reset();
-    listenForKeys(nullptr);
+    stopListening();
     columns->setViewportIgnoreDragFlag(false);
     columns->putDown();
     columns->updateMouseCursor();

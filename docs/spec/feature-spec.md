@@ -1306,7 +1306,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 
 ### The mouse in the song
 
-The mouse works here as in the grid of notes (**Decided**, asked for by the first tester). This is the first part of it, for one pattern at a time. A box around several patterns, and doing something with all of them, come later.
+The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wish of the first tester). This is the first part of it, for one pattern at a time. A box around several patterns, and doing something with all of them, come later.
 
 | Topic | What ours does |
 |---|---|
@@ -1316,9 +1316,9 @@ The mouse works here as in the grid of notes (**Decided**, asked for by the firs
 | What a copy is | A new pattern with a number of its own, as with CLONE. An edit of one leaves the other alone. Still open: the same pattern again, as with REPEAT. |
 | A right click on an empty slot | **Decided:** puts a copy of the selected pattern there. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
 | A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
-| Another right click right after a column has disappeared | Does nothing within the time of a double click, because other patterns lie under the pointer by then. |
+| Another right click right after a column has disappeared | Does nothing within the time of a double click, because other patterns lie under the pointer by then. After Undo it counts at once. |
 | When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
-| When a drag begins | After 4 pixels. Letting go where it began changes nothing, and Escape ends it without a change. |
+| When a drag begins | After 4 pixels. Letting go where it began changes nothing, and Escape ends it without a change. An open panel, such as the mixer, stays open then. |
 | What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. |
 | Hearing it | A copy makes no sound of its own. The music goes on where it is. |
 | Dragging while LOOP repeats the column on screen | What is dropped in another column is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |

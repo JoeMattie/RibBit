@@ -8,7 +8,7 @@ enum class DragAction { move, copy };
 /// The right button copies, and so does Ctrl, or Option on a Mac, whatever the Move/Copy button says.
 DragAction dragActionWith(const juce::ModifierKeys& held, DragAction chosen);
 
-/// When a finger or a mouse button came down.
+/// When a finger or a mouse button came down or was let go.
 struct PressTime {
     juce::Time time;
     int clickCounter = 0; ///< Of the whole app, so that a press on another control between two shows.

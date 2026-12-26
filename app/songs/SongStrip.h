@@ -128,13 +128,14 @@ private:
     bool isReadyToLift(const juce::MouseEvent&);
     void lift(const juce::ModifierKeys&);
     void moveWhatIsLifted(const juce::MouseEvent&);
-    void finish(const Press&);
+    void finish(const Press&, const PressTime& now);
     void tap(const Part&);
-    void rightClick(const Press&);
+    void rightClick(const Press&, const PressTime& now);
     void drop(const Press&);
     DropSign signForDrop() const;
     juce::MouseCursor cursorNow() const;
-    void listenForKeys(juce::Component* source);
+    void listenForKeys();
+    void stopListening();
 
     void scrolled();
     void bringIntoView(int place, bool withWhatComesNext);
@@ -151,8 +152,9 @@ private:
     StripState state;
     std::optional<Press> held;
     std::optional<Click> lastClick;
-    std::optional<PressTime> columnTakenOut; // By this right click, so that the later ones have moved up.
-    SafePointer<juce::Component> keySource;  // While something is held
+    // When a right click did so, and the later ones moved up. None once the order has changed again.
+    std::optional<PressTime> columnTakenOut;
+    std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;
 
