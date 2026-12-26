@@ -48,15 +48,15 @@ Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibB
 
 Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in `Documents\RibBit`, and unpacking does not touch them.
 
-The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue.
+The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue. For a security hole, do not use a public issue: report it privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 
 The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 
-**Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**.
+**Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**. For a security hole, report it privately through GitHub's private vulnerability reporting, not in a public issue, as [SECURITY.md](SECURITY.md) says.
 
 If the sound crackles, open **Options** and choose **Sound settings**, then choose a larger buffer. **Sound settings** shows the device, the buffer, the delay and how often the sound dropped out.
 
-Please report bugs and other problems on the [issues page](../../issues), with the version and commit from **About**.
+Please report bugs and other problems on the [issues page](../../issues), with the version and commit from **About**. Do not report security holes in a public issue: report them privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 
 ## Build it
 
