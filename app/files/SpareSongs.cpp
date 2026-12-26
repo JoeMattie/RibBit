@@ -16,7 +16,8 @@ AppFolders thoseForNewFiles(AppFolders folders)
 {
     if (folders.homeTakesFiles)
         return folders;
-    folders.songs = folders.homeInDocuments.getChildFile(folders.songs.getRelativePathFrom(folders.home));
+    for (auto* folder : {&folders.songs, &folders.sounds})
+        *folder = folders.homeInDocuments.getChildFile(folder->getRelativePathFrom(folders.home));
     folders.home = folders.homeInDocuments;
     return folders;
 }

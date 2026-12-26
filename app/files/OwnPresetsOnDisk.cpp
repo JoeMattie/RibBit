@@ -86,7 +86,7 @@ public:
 
     Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
         : disk(usedDisk),
-          allSounds(pathTo(folders.sounds)),
+          places(placesOf(folders)),
           rules(std::move(soundRules)),
           saver(disk, pathTo(folders.saves)),
           savedPlaces(disk, folders)
@@ -98,31 +98,26 @@ public:
         settleSaver(); // First, because a save that a crash cut short can still give a file its name.
         Found found;
         found.news = takeNews();
-        if (const auto wasRead = read({}, found); !wasRead) {
-            found.error = wasRead.error();
-            return found;
-        }
-        for (const auto& name : foldersInside())
-            if (const auto wasRead = read(name, found); wasRead)
-                found.opened.add(toText(name));
-            else
-                found.unreadable.push_back({toText(name), wasRead.error()});
+        for (const auto& place : places)
+            read(place, found);
         return found;
     }
 
     // Sounds that have come since then. The next start tells about those that cannot be read.
     std::vector<KnownSound> findNew()
     {
-        auto inside = foldersInside();
-        inside.insert(inside.begin(), std::string{});
         std::vector<KnownSound> sounds;
-        for (const auto& folder : inside) {
-            auto read = readOwnSounds(disk, pathOf(folder), rules);
-            if (!read)
-                continue;
-            for (auto& sound : read.value().sounds)
-                if (!hasSoundIn(sound.file) && withoutNumber.insert(sound.file).second)
-                    sounds.push_back({std::move(sound), folder});
+        for (const auto& place : places) {
+            auto inside = foldersInside(place);
+            inside.insert(inside.begin(), std::string{});
+            for (const auto& folder : inside) {
+                auto read = readOwnSounds(disk, pathOf(place, folder), rules);
+                if (!read)
+                    continue;
+                for (auto& sound : read.value().sounds)
+                    if (!hasSoundIn(sound.file) && withoutNumber.insert(sound.file).second)
+                        sounds.push_back({std::move(sound), folder});
+            }
         }
         return sounds;
     }
@@ -146,7 +141,7 @@ public:
         const auto old = known.find(preset.number);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second.sound;
         const auto number = ++newestSave;
-        auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
+        auto saved = saveOwnSound(disk, saver, pathOf(places.back(), preset.folder), preset.sound, rules, inPlaceOf);
         auto result = remember(preset, std::move(saved), number);
         result.newNameWasTaken = isNew && wanted != preset.sound.name;
         return result;
@@ -175,7 +170,7 @@ public:
 
         const auto old = known.find(renamed.number);
         const auto earlier = lateOne == renamed.number ? known.end() : known.find(lateOne); // From an earlier try.
-        const auto folder = pathOf(renamed.folder);
+        const auto folder = pathOf(places.back(), renamed.folder);
         const auto oldFile = old == known.end() ? std::filesystem::path{} : disk.resolved(old->second.sound.file);
         const auto oldContent = old == known.end() ? Checksum{} : old->second.sound.content;
         const auto number = ++newestSave;
@@ -432,15 +427,24 @@ private:
             found->second.sound.file = file;
     }
 
-    std::filesystem::path pathOf(const std::string& folder) const
+    // New sounds go into the last one.
+    static std::vector<std::filesystem::path> placesOf(const AppFolders& folders)
     {
-        return folder.empty() ? allSounds : allSounds / iconsequence::pathOf(folder);
+        std::vector<std::filesystem::path> all{pathTo(folders.sounds)};
+        if (!folders.homeTakesFiles)
+            all.push_back(pathTo(folders.homeInDocuments.getChildFile(folders.sounds.getFileName())));
+        return all;
     }
 
-    std::vector<std::string> foldersInside()
+    static std::filesystem::path pathOf(const std::filesystem::path& place, const std::string& folder)
+    {
+        return folder.empty() ? place : place / iconsequence::pathOf(folder);
+    }
+
+    std::vector<std::string> foldersInside(const std::filesystem::path& place)
     {
         std::vector<std::string> names;
-        static_cast<void>(disk.listFolders(allSounds, names)); // When there is no folder yet, there are none in it.
+        static_cast<void>(disk.listFolders(place, names)); // When there is no folder yet, there are none in it.
         std::erase_if(names, [](const std::string& name) { return name.starts_with('.'); });
         std::ranges::sort(names);
         return names;
@@ -454,16 +458,31 @@ private:
                std::ranges::any_of(waiting, [&](const auto& one) { return one.second.end.file == real; });
     }
 
-    Status read(const std::string& folder, Found& found)
+    void read(const std::filesystem::path& place, Found& found)
     {
-        auto read = readOwnSounds(disk, pathOf(folder), rules);
+        if (const auto wasRead = read(place, {}, found); !wasRead) {
+            found.error = wasRead.error();
+            return;
+        }
+        for (const auto& name : foldersInside(place))
+            if (const auto wasRead = read(place, name, found); wasRead)
+                found.opened.add(toText(name));
+            else
+                found.unreadable.push_back({toText(name), wasRead.error()});
+    }
+
+    Status read(const std::filesystem::path& place, const std::string& folder, Found& found)
+    {
+        auto read = readOwnSounds(disk, pathOf(place, folder), rules);
         if (!read)
             return read.error();
         for (const auto& [file, error] : read.value().notOpened)
             found.unreadable.push_back({nameInFolder(folder, file), error});
-        for (auto& own : read.value().sounds) {
+        for (auto own : read.value().sounds) {
             found.opened.add(nameInFolder(folder, own.file));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
+            if (place != places.front()) // One there can have the same name.
+                own.sound.name = freeName({own.sound, folder, own.report, number});
             found.sounds.push_back({own.sound, folder, own.report, number});
             known.insert_or_assign(number, KnownSound{std::move(own), folder});
         }
@@ -486,7 +505,7 @@ private:
     }
 
     Disk& disk;
-    const std::filesystem::path allSounds;
+    const std::vector<std::filesystem::path> places;
     const SoundRules rules;
     FileSaver saver;
     std::map<OwnPresetNumber, KnownSound> known;

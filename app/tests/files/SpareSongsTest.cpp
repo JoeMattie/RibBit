@@ -391,6 +391,47 @@ TEST_CASE("spare songs: when the app cannot write beside itself, songs come back
     CHECK_FALSE(copies.newer.getChildFile("Songs/Bus.rib").exists());
 }
 
+TEST_CASE("spare songs: when the app cannot write beside itself, sounds come back into Documents and into the list")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.saveSound("Bass");
+    }
+    copies.deleteOlder();
+    {
+        Started rig{copies};
+        rig.saveSound("Bass", 0.75); // One beside the app with the same name.
+        rig.answer("Later");
+    }
+    AppFolders folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false;
+    const auto sounds = folders.homeInDocuments.getChildFile("Sounds");
+    const auto namesIn = [](const DeskRig& rig) {
+        juce::StringArray names;
+        for (const auto& preset : rig.app.ownPresets.all())
+            names.add(toText(preset.sound.name));
+        names.sort(false);
+        return names.joinIntoString(", ");
+    };
+    {
+        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+        rig.desk.start();
+        rig.settle();
+        REQUIRE(rig.asked() == "Bring back the sound " + questions::quoted("Bass") + "?");
+        CHECK(rig.askedText().contains("Bring back puts the copy into " + sounds.getFullPathName() + " and"));
+        rig.answer("Bring back");
+        CHECK(sounds.getChildFile("Bass.bit").existsAsFile());
+        CHECK(namesIn(rig) == "Bass, Bass 2");
+        REQUIRE(rig.app.ownPresets.save({soundCalled("Air")}));
+        rig.settle();
+        CHECK(sounds.getChildFile("Air.bit").existsAsFile());
+    }
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    rig.settle();
+    CHECK(namesIn(rig) == "Air, Bass, Bass 2");
+}
+
 TEST_CASE("spare songs: without folders beside the app, nothing is kept")
 {
     TwoCopies copies;
