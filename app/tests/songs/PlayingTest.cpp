@@ -492,14 +492,14 @@ TEST_CASE("Undo of a deleted group shows the playing column when it came back, a
         {
             INFO("the column that plays came back with the group");
             PlayingRig rig({0, 1, 2, 3});
-            rig.app.workspace.setLooping(isLooping);
             while (rig.playingBoxes() != std::vector{2})
                 rig.runSteps(1);
+            rig.app.workspace.setLooping(isLooping);
             const Identity playing = rig.app.editor.song().order.at(2).identity;
             const PatternId playedPattern = rig.app.editor.song().order.at(2).at(0).value();
             const Identity firstOfGroup = rig.app.editor.song().order.at(1).identity;
             rig.app.workspace.setGroup(PlaceRange{1, 2});
-            rig.app.workspace.showPlace(1);
+            rig.app.workspace.showPlace(0);
             rig.press("Delete");
             REQUIRE(rig.order() == "00 03");
             rig.undo();
@@ -516,16 +516,18 @@ TEST_CASE("Undo of a deleted group shows the playing column when it came back, a
         }
         {
             INFO("the column that plays is outside the group");
-            PlayingRig rig({0, 1, 2, 3});
+            PlayingRig rig({0, 1, 2, 3, 4});
+            while (rig.playingBoxes() != std::vector{3})
+                rig.runSteps(1);
             rig.app.workspace.setLooping(isLooping);
             const Identity firstOfGroup = rig.app.editor.song().order.at(1).identity;
             const PatternId firstPattern = rig.app.editor.song().order.at(1).at(0).value();
             rig.app.workspace.setGroup(PlaceRange{1, 2});
-            rig.app.workspace.showPlace(1);
+            rig.app.workspace.showPlace(0);
             rig.press("Delete");
-            REQUIRE(rig.order() == "00 03");
+            REQUIRE(rig.order() == "00 03 04");
             rig.undo();
-            CHECK(rig.order() == "00 01 02 03");
+            CHECK(rig.order() == "00 01 02 03 04");
             CHECK(rig.shown() == 1);
             CHECK(rig.app.workspace.shownColumn().identity == firstOfGroup);
             rig.app.workspace.enterNote(Pitch{100});
@@ -533,7 +535,7 @@ TEST_CASE("Undo of a deleted group shows the playing column when it came back, a
             const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(firstPattern)->at({0, 0}));
             REQUIRE(note != nullptr);
             CHECK(note->pitch == Pitch{100});
-            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{1, 1, 1} : std::vector{1, 2, 3}));
+            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{1, 1, 1} : std::vector{4, 0, 1}));
         }
     }
 }
