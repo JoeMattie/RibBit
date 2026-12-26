@@ -166,19 +166,6 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
 }
 
-std::optional<std::vector<fs::path>> filesFrom(Disk& disk, const fs::path& home, const UserFolders& user,
-                                               const fs::path& file)
-{
-    const auto noted = notedAbout(disk, home, user, file);
-    if (!noted)
-        return std::nullopt;
-    std::vector<fs::path> all;
-    for (const Noted& each : *noted)
-        if (!each.isReplaced)
-            all.push_back(home / pathOf(each.name));
-    return all;
-}
-
 std::optional<bool> isInOtherHome(Disk& disk, const std::vector<fs::path>& ownHomes, const fs::path& homeInDocuments,
                                   const fs::path& file)
 {

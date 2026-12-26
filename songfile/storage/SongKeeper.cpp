@@ -5,6 +5,7 @@
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/OldSongCopy.h"
+#include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongPlace.h"
 #include "songfile/storage/WorkQueue.h"
@@ -114,34 +115,12 @@ std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& ot
     return false;
 }
 
-/// Whether this is one of the files that were brought over from the one that must stay. They have the same parts that the
-/// app could not read. Nothing while nobody can say.
-std::optional<bool> cameFromOriginal(const KeeperParts& parts, const SaveRequest& request)
+/// Without a reliable import note, any existing file in the app's folder could have come from the original.
+bool canComeFromOriginal(const KeeperParts& parts, const SaveRequest& request)
 {
-    if (parts.disk.look(request.file) == Found::nothing)
-        return false;
-    const auto files = filesFrom(parts.disk, parts.home, parts.user, request.original);
-    std::optional<bool> isOne = files ? std::optional(false) : std::nullopt;
-    for (const fs::path& each : files.value_or(std::vector<fs::path>{})) {
-        const auto leadsThere = leadsTo(parts.disk, request.file, each);
-        if (leadsThere.value_or(false))
-            return true;
-        if (!leadsThere)
-            isOne = std::nullopt;
-    }
-    return isOne;
-}
-
-/// Whether a file must stay as it is, because not all of it could be read. Nothing while nobody can say.
-std::optional<bool> mustStay(const KeeperParts& parts, const SaveRequest& request, bool isMadeBySave)
-{
-    if (request.original.empty())
-        return false;
-    const auto isOriginal = leadsTo(parts.disk, request.file, request.original);
-    if (isMadeBySave || isOriginal.value_or(false))
-        return isOriginal;
-    const auto cameFromIt = cameFromOriginal(parts, request);
-    return cameFromIt.value_or(false) || isOriginal ? cameFromIt : std::nullopt;
+    const fs::path target = parts.disk.resolved(request.file);
+    return parts.disk.look(target) != Found::nothing && !nameInHome(parts.disk, parts.home, request.original) &&
+           isFileInFolder(parts.disk, parts.home, target).value_or(true);
 }
 
 /// Whether the file holds this content now. Nothing while nobody can say.
@@ -190,11 +169,14 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool isOwnFile = isOwn.value_or(false);
     const bool ownMustStay = isOwnFile && request.ownFileMustStay && !own.isFromHere;
     const bool isMadeBySave = isOwnFile && request.newestCopy && !ownMustStay;
-    const auto stays = ownMustStay ? std::optional(true) : mustStay(parts, request, isMadeBySave);
+    const auto stays = ownMustStay ? std::optional(true) : leadsTo(disk, request.file, request.original);
     if (stays.value_or(false))
         return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could "
                                                            "be read. So the file must stay as it is. Choose another "
                                                            "name."});
+    if (!isMadeBySave && !request.original.empty() && canComeFromOriginal(parts, request))
+        return notSaved(request.file, {ErrorKind::refused, "The song came from outside the app's folder, and not all of "
+                                                           "it could be read. Choose a name that is not taken."});
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
