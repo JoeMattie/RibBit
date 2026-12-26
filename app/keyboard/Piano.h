@@ -49,7 +49,11 @@ private:
     const KeyLayout* layout;
     Pitch first;
     std::vector<ComputerKey> letters;
-    std::map<int, std::optional<Key>> pressed; // By finger. No key for one that stays silent until it goes up.
+    struct Finger {
+        std::optional<Key> isOn;
+        std::optional<Key> holds; ///< Can be the key that it came from. None when it stays silent until it goes up.
+    };
+    std::map<int, Finger> fingers; // Only those that are down.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Piano)
 };

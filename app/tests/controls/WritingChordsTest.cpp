@@ -1210,6 +1210,24 @@ TEST_CASE("a held key whose chord is over sounds on when its finger slides onto 
     CHECK(rig.tracksHeard() == "");
 }
 
+TEST_CASE("a finger that moves about on a key with no instrument gets the message once, and can go back to its own key")
+{
+    WritingRig rig;
+    rig.touch(1, 52);
+    rig.app.workspace.setInstrument(InstrumentNumber(9));
+    const Everything before(rig);
+    Ear ear(rig.app.workspace);
+    rig.touch(1, 53);
+    CHECK(ear.message == "Choose a sound first.");
+    ear.message.clear();
+    rig.touch(1, 53); // It only moves a little.
+    rig.touch(1, 52); // Back on the key that it has held all the time.
+    CHECK(ear.message.isEmpty());
+    CHECK(Everything(rig) == before);
+    rig.touch(1, 53);
+    CHECK(ear.message == "Choose a sound first.");
+}
+
 TEST_CASE("a finger that slides onto a key with no instrument keeps the written E sounding until it goes up")
 {
     WritingRig rig;
