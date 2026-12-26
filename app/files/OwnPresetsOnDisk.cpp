@@ -448,7 +448,8 @@ private:
     {
         const auto& first = places.front();
         const auto& last = places.back();
-        if (first == last || disk.isSameFile(first, last) == true)
+        // Some network drives cannot compare two folders, but they can say where each name leads.
+        if (first == last || disk.isSameFile(first, last).value_or(disk.resolved(first) == disk.resolved(last)))
             return {first};
         return places;
     }
