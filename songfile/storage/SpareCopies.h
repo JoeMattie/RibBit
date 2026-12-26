@@ -75,7 +75,8 @@ public:
     SpareCopies(Disk& disk, std::filesystem::path folder, HomeOfSongs home, UserFolders user,
                 std::uint64_t mostBytes = usualLimit);
 
-    /// Whether there is a copy of exactly this content in the folder with the copies. Any thread may ask that.
+    /// Whether there is a copy of exactly this content that certainly belongs to this home folder, and not to one from
+    /// which somebody has copied it. Any thread may ask that.
     static bool hasCopyOf(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& home,
                           const std::filesystem::path& song, const Checksum& content);
 
@@ -98,6 +99,8 @@ public:
     /// Every other function does this too if it comes first, but call this one before somebody can save something.
     /// False while another running copy of the app is at work here: try again.
     bool start();
+    /// Whether the last call that needed the copies could do nothing for that reason.
+    bool wasAnotherAtWork() const { return isAnotherAtWork; }
     /// What the app has noted about the copies, if it cannot read that just now. Then nobody can tell which songs are
     /// lost and which were deleted on purpose. So no copy changes, and nobody is asked about any song.
     std::optional<NotBrought> unreadableList();
@@ -190,6 +193,7 @@ private:
     bool isCopyOfThisSong(const std::string& name, const std::string& mark, const Checksum& last);
     bool isAmongMissing(const Checksum& content);
     bool keepOldState(const std::string& name, const std::string& mark);
+    bool copyOldState(const std::string& name, const std::string& mark);
     bool giveUpDeleted(const Checksum& content, const FolderNote& note);
     bool moveCopy(const std::filesystem::path& copy, const std::filesystem::path& to);
 
@@ -204,18 +208,26 @@ private:
     std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& changedHere);
     bool canBeGone(const UsedFolder& used);
     IsThere isThere(const UsedFolder& used, const FileInFolder& song);
-    void divide(const Songs& songs, const Songs& away, const Songs& unknown, Gone& gone);
+    bool divide(const Songs& songs, const Songs& away, const Songs& unknown, Gone& gone);
     void followNewNames(const UsedFolder& used, Songs& away);
     bool areAllAside();
     bool putAside(const Gone& gone);
     bool putThoseFromBefore(const Gone& gone);
     bool giveUpMissing(const Gone& gone);
     bool moveAside(const LostSongs& from, const FileInFolder& song, const std::string& missingSince);
+    DiskResult putIntoGroup(const LostSongs& from, const std::string& name, const std::string& missingSince,
+                            const std::function<DiskResult(const std::filesystem::path& to)>& put);
     DiskResult describe(const HomeOfSongs& aside, const LostSongs& from, const std::string& missingSince);
+    struct PutAside {
+        std::vector<LostSongs> all;
+        bool isComplete; ///< False when something in there could not be read.
+    };
+    PutAside lookIn(std::string_view group);
     std::vector<LostSongs> allIn(std::string_view group);
 
     // Then they come back, or they go.
     bool takeOutThoseWithoutQuestion(const LostSongs& lost);
+    bool isGivenUp(const Checksum& content, const LostSongs& lost) const;
     bool areOnlySongs(const HomeOfSongs& copies, const std::vector<NotBrought>& all);
     bool isInItsPlace(const LostSongs& lost, const FileInFolder& song);
     bool hasSongs(const HomeOfSongs& copies);

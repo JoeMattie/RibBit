@@ -56,6 +56,10 @@ public:
     /// in Documents does not get a turn from this. Every copy of the app looks there anyway, after all others.
     bool isHere(const HomeOfSongs& home);
 
+    /// Whether the mark of this folder certainly belongs to it alone. Changes nothing. So it is false for a folder that
+    /// somebody has moved or copied, until isHere() has noted that.
+    bool isOnlyHere(const std::filesystem::path& home);
+
     /// Whether every use of the folder with this mark in this place was on the drive that is there now. If not, or if
     /// nobody can tell, it can have been on another stick with the same letter.
     bool isAlwaysOnThisDrive(const HomeOfSongs& home, const std::string& mark);

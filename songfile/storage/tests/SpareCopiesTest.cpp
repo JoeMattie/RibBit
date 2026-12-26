@@ -205,6 +205,49 @@ auto countOf(const Songs& songs, const std::string& contents)
     return std::ranges::count(songs, contents, &Songs::value_type::second);
 }
 
+/// Does the work once for each way in which the app can stop or a drive can fail at one of its calls, each time with
+/// everything as it is in `ready`. When `then` looks, the app is closed and the drive works again.
+void withTroubleAtEachCall(const Rig& ready, const std::function<void(Rig&)>& work,
+                           const std::function<void(Rig&)>& then)
+{
+    Rig whole = ready;
+    work(whole);
+    REQUIRE(whole.disk.calls() > 0);
+    for (const auto& [call, moment] : whole.disk.stops()) {
+        CAPTURE(whole.disk.call(call));
+        CAPTURE(static_cast<int>(moment));
+        Rig rig = ready;
+        rig.disk.stopAt(call, moment);
+        CHECK_THROWS_AS(work(rig), Stopped);
+        rig.disk.restart();
+        rig.disk.killApp();
+        then(rig);
+    }
+    for (const DiskResult result : {DiskResult::full, DiskResult::inUse, DiskResult::unreachable})
+        for (int call = 1; call <= whole.disk.calls(); ++call) {
+            CAPTURE(whole.disk.call(call));
+            CAPTURE(static_cast<int>(result));
+            Rig rig = ready;
+            rig.disk.failFrom(call, result);
+            work(rig);
+            rig.disk.repair();
+            then(rig);
+        }
+}
+
+/// Without their order.
+Names sorted(Names names)
+{
+    std::ranges::sort(names);
+    return names;
+}
+
+/// Each of these contents is still somewhere in the app's private folder.
+bool hasCopiesOf(const Rig& rig, const Names& contents)
+{
+    return std::ranges::includes(rig.copies(), contents);
+}
+
 } // namespace
 
 TEST_CASE("spare copies: the newest state of each song is kept")
@@ -695,6 +738,76 @@ TEST_CASE("spare copies: half of the songs are gone, and the app is stopped befo
             std::ranges::sort(asked);
             CHECK(asked == Names{"Songs/A.rib", "Songs/B.rib"});
         }
+}
+
+TEST_CASE("spare copies: one song was missing already, the whole folder goes, and the next start stops or fails")
+{
+    const Names contents{"A", "B", "C", "D", "E"};
+    Rig ready;
+    for (const std::string& name : contents)
+        REQUIRE(ready.save(older, "Songs/" + name + ".rib", name));
+    ready.disk.takeAway(older.at("Songs/A.rib"));
+    REQUIRE(ready.askedAt(older).empty());
+    REQUIRE(ready.copies(spare / "missing") == Names{"A"});
+    ready.deleteFolder(older.folder);
+    ready.disk.restart();
+
+    const auto start = [](Rig& rig) { static_cast<void>(rig.start(newer)); };
+    withTroubleAtEachCall(ready, start, [&](Rig& rig) {
+        start(rig);
+        CHECK(sorted(rig.askedAt(newer)) ==
+              Names{"Songs/A.rib", "Songs/B.rib", "Songs/C.rib", "Songs/D.rib", "Songs/E.rib"});
+        CHECK(hasCopiesOf(rig, contents));
+    });
+}
+
+TEST_CASE("spare copies: a start stops or fails while it puts missing songs aside")
+{
+    const Names contents{"A", "B", "C", "D", "E"};
+    Rig ready;
+    for (const std::string& name : contents)
+        REQUIRE(ready.save(older, "Songs/" + name + ".rib", name));
+    ready.disk.takeAway(older.at("Songs/A.rib"));
+    ready.disk.takeAway(older.at("Songs/B.rib"));
+    ready.disk.restart();
+
+    bool isFolderGone = false;
+    SUBCASE("then the whole folder goes, and the question names them, too") { isFolderGone = true; }
+    SUBCASE("the folder stays, and nobody is asked about them") {}
+    withTroubleAtEachCall(
+        ready, [](Rig& rig) { static_cast<void>(rig.start(older)); },
+        [&](Rig& rig) {
+            if (isFolderGone)
+                rig.deleteFolder(older.folder);
+            const Names all{"Songs/A.rib", "Songs/B.rib", "Songs/C.rib", "Songs/D.rib", "Songs/E.rib"};
+            CHECK(sorted(rig.askedAt(isFolderGone ? newer : older)) == (isFolderGone ? all : Names{}));
+            CHECK(hasCopiesOf(rig, contents));
+        });
+}
+
+TEST_CASE("spare copies: a song was changed outside the app, its next copy fails, and then the folder goes")
+{
+    Rig ready;
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(ready.save(older, "Songs/Tram.rib", "tram"));
+    ready.put(older, "Songs/Bus.rib", "a bus from another program");
+    ready.disk.restart();
+
+    bool isKept = false;
+    const auto save = [&isKept](Rig& rig) {
+        isKept = false; // Also when the app is stopped.
+        isKept = rig.save(older, "Songs/Bus.rib", "bus with a roof");
+    };
+    withTroubleAtEachCall(ready, save, [&isKept](Rig& rig) {
+        rig.deleteFolder(older.folder);
+        CHECK(sorted(rig.askedAt(newer)) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+        CHECK(hasCopiesOf(rig, isKept ? Names{"bus", "bus with a roof", "tram"} : Names{"bus", "tram"}));
+        rig.bringAllBack(newer);
+        const Songs here = rig.songsIn(newer.folder);
+        CHECK(countOf(here, "bus") + countOf(here, "bus with a roof") == 1);
+        CHECK((!isKept || countOf(here, "bus with a roof") == 1));
+        CHECK(countOf(here, "tram") == 1);
+    });
 }
 
 TEST_CASE("spare copies: nobody can say yet whether half of the songs are gone")
@@ -3350,6 +3463,24 @@ TEST_CASE("spare copies: a folder that cannot get its own mark yet asks about no
     rig.disk.repair();
     CHECK(rig.askedAt(moved).empty());
     CHECK(rig.copies(spare / "kept") == Names{"bus", "tram"});
+}
+
+TEST_CASE("spare copies: the app says that a song has a copy only when that surely belongs to this folder")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    const auto hasCopy = [&](const HomeOfSongs& home, const char* contents = "bus") {
+        return SpareCopies::hasCopyOf(rig.disk, spare, home.folder, home.at("Songs/Bus.rib"), checksumOf(contents));
+    };
+    CHECK(hasCopy(older));
+    CHECK(!hasCopy(older, "bus with a roof"));
+    SUBCASE("a copied folder has the mark of the first one until its own first start") { rig.copyFolder(older, moved); }
+    SUBCASE("somebody has moved the folder, and no app has been started there yet") { rig.moveFolder(older, moved); }
+    CHECK(!hasCopy(moved));
+    rig.app(moved).start();
+    rig.app(moved).tidy();
+    CHECK(hasCopy(moved));
+    CHECK(rig.copies(spare / "kept") == Names(rig.disk.has(older.at("Songs/Bus.rib")) ? 2 : 1, "bus"));
 }
 
 TEST_CASE("spare copies: a folder that somebody has moved is the only one with its mark, and has the copies for itself")
