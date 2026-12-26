@@ -891,7 +891,7 @@ All of these are **Proposal**, for the first version:
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, and then [beside it](#details-that-follow-from-those-decisions). A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. On a note, it is a drag as soon as it [changes the pitch or carries a stop](#how-long-notes-ring), also inside the slot. |
 | Ctrl with a click | On a Mac it is a right click, and a drag with it copies. On Windows it stays a normal click. |
-| Undo | Each click is one undo step, [except during live recording](#undo). Undo of a copy also selects what was selected before the click, and Redo selects the copy again. Neither does so when something else has been selected since. |
+| Undo | Each right click that changes something is one undo step, [except during live recording](#undo). Undo of a copy also selects what was selected before the click, and Redo selects the copy again. Neither does so when something else has been selected since. |
 
 ### Details that follow from those decisions
 
