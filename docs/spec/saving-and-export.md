@@ -287,7 +287,7 @@ This changes no file. The old folder stays as it is, the file here has the saved
 | What the app finds | What happens |
 |---|---|
 | Nothing is noted about the file, for example after **Later**, **Leave them there** or an error | The song keeps its old file. Save asks before it replaces that one, and then says: "Saved Lake.rib, but not in the Songs folder beside the app. It is in …" |
-| It was brought over, but the file here was deleted or renamed since then, or another file has its name now | The song has no file any more. Save asks for a name and begins beside the app. |
+| It was brought over, but the file here was deleted or renamed since then, or another file has its name now, also one that was brought over later from somewhere else | The song has no file any more. Save asks for a name and begins beside the app. |
 | In the place of its file, or of a folder around it in the Songs folder, there is a link to something else now | The same. Capital letters alone make no difference, unless the disk has both names. A link to the folder of the app itself, or to one around it, changes nothing. |
 | Something cannot be read just now | That is no answer. Save says "Nothing was saved.", with **Try again** and **Other name**. The dot and the recovery copy stay. |
 

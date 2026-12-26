@@ -140,12 +140,34 @@ SongPlace lookHere(Disk& disk, const fs::path& home, const std::string& name)
     return {.is = isFileDeleted(disk, here) ? Is::gone : Is::nobodyKnows};
 }
 
+/// Whether two different songs were brought over under this name, one after the other, because the first one was
+/// deleted here. Nobody can tell to which of them a recovered song belongs. Nothing while the note cannot be read.
+std::optional<bool> isNotedForTwo(Disk& disk, const fs::path& home, const std::string& name)
+{
+    FolderNote note;
+    if (readFolderNote(disk, home, note) != DiskResult::done)
+        return std::nullopt;
+    const Brought* first = nullptr;
+    for (const Brought& each : note.brought) {
+        const auto isIt = isOneFile(disk, home, each.name, name);
+        if (!isIt)
+            return std::nullopt;
+        const bool isFromSame = first && !each.from.name.empty() && each.from == first->from;
+        if (*isIt && first && !(isFromSame && each.nameThere == first->nameThere))
+            return true;
+        first = *isIt ? &each : first;
+    }
+    return false;
+}
+
 } // namespace
 
 SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user, const fs::path& file)
 {
-    if (const auto name = nameInPath(disk, home, file))
-        return lookHere(disk, home, *name);
+    if (const auto name = nameInPath(disk, home, file)) {
+        const auto isOfTwo = isNotedForTwo(disk, home, *name);
+        return isOfTwo == false ? lookHere(disk, home, *name) : SongPlace{.is = isOfTwo ? Is::gone : Is::nobodyKnows};
+    }
     const auto noted = notedAbout(disk, home, user, file);
     if (!noted)
         return {.is = Is::nobodyKnows};
