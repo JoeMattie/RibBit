@@ -1303,7 +1303,7 @@ TEST_CASE("another copy of the app saves the same song on a stick with the same 
                 for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
                     CAPTURE(call);
                     CAPTURE(stopAgainAt);
-                    TwoSticks rig(true, call, moment);
+                    TwoSticks rig(replaces, call, moment);
                     wasStopped = rig.wasStopped;
                     rig.exchange();
                     // An older release can have written this without a look at the backup.
