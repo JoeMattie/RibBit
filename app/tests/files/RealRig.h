@@ -8,8 +8,12 @@ namespace iconsequence::test {
 
 // The app with the real keeper and real files, in a folder that is there for one test.
 struct RealRig {
-    explicit RealRig(const AppFolders& usedFolders) : folders(usedFolders), model(settings(), files())
+    // Whatever goes wrong with spareDisk has to be set before the app starts, because it is used on other threads.
+    explicit RealRig(const AppFolders& usedFolders, const std::function<void(DiskWithOthers&)>& prepare = {})
+        : folders(usedFolders), model(settings(), files())
     {
+        if (prepare)
+            prepare(spareDisk);
         model.songDesk().start();
     }
 
@@ -21,8 +25,9 @@ struct RealRig {
         windows = fakeWindows.get();
         return {.folders = folders,
                 .disk = spareDisk,
-                .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
-                                         [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
+                .keeper = makeSongKeeper(
+                    pathTo(folders.recovery), soundRulesOf(controlTable()),
+                    [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home)),
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
