@@ -188,8 +188,10 @@ public:
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
     void paste(); ///< At the cursor, which then moves right by the width of the block.
-    /// Places a copy of the selected slots with its top left here, by the rules of paste(). What copy() holds, the
-    /// cursor and the selection stay as they are.
+    /// Places a copy of the selected slots with its top left here, by the rules of paste(), and selects the part that
+    /// fits on the grid. A single note sounds for a beat. Does nothing when neither a note nor a stop is selected. The
+    /// selection stays when none of them fits. What copy() holds stays as it is.
+    /// Undo then selects what was selected before, and Redo the copy, unless something else has been selected since.
     void copySelectionTo(SlotPosition topLeft);
     void transpose(int semitones);
     void rotate(int steps);      ///< Right when positive.
@@ -253,6 +255,16 @@ private:
         Pitch pitch;
     };
 
+    /// What was selected in which song, right before copySelectionTo() and right after it.
+    struct PlacedCopy {
+        struct Side {
+            std::shared_ptr<const Song> song;
+            SlotPosition cursor;
+            SlotRect slots;
+        };
+        Side before, after;
+    };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void playTriedPitches();
     void forgetTriedPitches();
@@ -278,6 +290,8 @@ private:
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
+    PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
+    void crossPlacedCopy(const Song& left, bool isUndo);
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -312,6 +326,7 @@ private:
     std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
+    std::deque<PlacedCopy> placedCopies;
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};

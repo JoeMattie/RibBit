@@ -43,6 +43,13 @@ Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
     return found == song.patterns.end() ? nullptr : std::get_if<Note>(&found->at(inPattern(position)));
 }
 
+bool holdsNoteOrStop(const SlotBlock& block)
+{
+    return std::ranges::any_of(block.slots, [](const Slot& slot) {
+        return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
+    });
+}
+
 /// Whether Undo or Redo brought this column into the order, or a pattern into the column.
 bool hasSomethingBack(const Column& column, const std::vector<Column>& before)
 {
@@ -268,6 +275,7 @@ Status Workspace::openSong(Song song)
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
+    placedCopies.clear();
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
@@ -567,8 +575,41 @@ void Workspace::paste()
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
-    if (pasteAt(topLeft, copySlots(shownSlots(), selectedSlots)))
-        showVelocityOfNoteAtCursor();
+    const SlotBlock block = copySlots(shownSlots(), selectedSlots);
+    if (!holdsNoteOrStop(block))
+        return; // Gaps alone would only erase what lies beside this slot.
+    const SlotRect landed =
+        SlotRect::spanning(topLeft, {topLeft.track + block.tracks - 1, topLeft.step + block.steps - 1});
+    const SlotBlock fitting =
+        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landed.tracks, landed.steps});
+    const PlacedCopy::Side before = selectedNow();
+    const bool isSingle = block.slots.size() == 1;
+    const bool isPlaced =
+        isSingle ? change(setSlot(shownPlace(), topLeft, block.slots.front())) : pasteAt(topLeft, block);
+    if (!isPlaced || !holdsNoteOrStop(fitting))
+        return;
+    select(landed);
+    placedCopies.push_back({before, selectedNow()});
+    if (placedCopies.size() > EditorOptions{}.mostUndoSteps)
+        placedCopies.pop_front();
+    if (isSingle)
+        soundSlotForABeat(topLeft);
+}
+
+/// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
+/// The songs are compared by what is in them, because a wheel that is turned and turned back leaves an equal one.
+void Workspace::crossPlacedCopy(const Song& left, bool isUndo)
+{
+    for (const auto& [before, after] : placedCopies) {
+        const auto& from = isUndo ? after : before;
+        const auto& to = isUndo ? before : after;
+        if (cursorPosition != from.cursor || selectedSlots != from.slots)
+            continue;
+        if (left == *from.song && editor.song() == *to.song) {
+            placeCursor(to.cursor, to.slots);
+            return showVelocityOfNoteAtCursor();
+        }
+    }
 }
 
 bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
@@ -594,12 +635,16 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
+    const auto left = editor.snapshot();
     goThroughHistory([this] { return editor.undo(); });
+    crossPlacedCopy(*left, true);
 }
 
 void Workspace::redo()
 {
+    const auto left = editor.snapshot();
     goThroughHistory([this] { return editor.redo(); });
+    crossPlacedCopy(*left, false);
 }
 
 void Workspace::togglePlay()

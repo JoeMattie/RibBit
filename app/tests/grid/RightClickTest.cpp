@@ -1,8 +1,13 @@
+#include "HiddenWindow.h"
 #include "TestGrid.h"
 
 #include "keyboard/KeyboardArea.h"
 
 #include <doctest/doctest.h>
+
+#include <functional>
+#include <string>
+#include <vector>
 
 using namespace iconsequence;
 using Mods = juce::ModifierKeys;
@@ -12,6 +17,21 @@ const Note low{.pitch = Pitch{48}, .instrument = InstrumentNumber{7}, .velocity 
 const Note high{.pitch = Pitch{72}};
 const Slot empty{Empty{}};
 constexpr SlotPosition original{2, 2};
+
+Slot higher(Note note, int semitones)
+{
+    note.pitch = Pitch{note.pitch.value() + semitones};
+    return note;
+}
+
+juce::MouseWheelDetails notches(int count)
+{
+    return {.deltaX = 0,
+            .deltaY = static_cast<float>(count) * 60.0f / 256.0f,
+            .isReversed = false,
+            .isSmooth = true,
+            .isInertial = false};
+}
 
 struct RightClickGrid : test::SevenInstrumentGrid {
     RightClickGrid() { finger.held = Mods{Mods::rightButtonModifier}; }
@@ -24,6 +44,17 @@ struct RightClickGrid : test::SevenInstrumentGrid {
     void selectWithLeftButton(SlotPosition from, SlotPosition to)
     {
         dragHolding(Mods::leftButtonModifier | Mods::shiftModifier, from, to);
+    }
+    void turnWheel(SlotPosition over, int count)
+    {
+        finger.turnWheel(centreOf(over), notches(count));
+        settle();
+    }
+    void checkSelected(SlotPosition slot) const
+    {
+        CHECK(context.workspace.selection() == SlotRect::single(slot));
+        CHECK(context.workspace.cursor() == slot);
+        CHECK(grid.shownPicture().selection == SlotRect::single(slot));
     }
     // A timer ends a beat, so it takes real time, however much sound is made meanwhile.
     static void waitForABeat()
@@ -75,7 +106,7 @@ TEST_CASE("a right click erases what is in its slot, and moves neither the curso
         }
 }
 
-TEST_CASE("right clicks on empty slots place exact copies of the selected note or stop, one after the other")
+TEST_CASE("three right clicks in a row place three exact copies of a note or a stop, and the newest is selected")
 {
     for (const auto& selected : {Slot{low}, Slot{Stop{}}}) {
         GridWithSelectedNote t;
@@ -87,9 +118,9 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note o
         for (const auto place : places) {
             t.rightClick(place);
             CHECK(t.slots().at(place) == selected);
-            CHECK(t.context.workspace.selection() == SlotRect::single(original));
-            CHECK(t.context.workspace.cursor() == original);
+            t.checkSelected(place);
             CHECK(t.context.workspace.playhead().step == 0);
+            CHECK(t.context.workspace.instrument() == InstrumentNumber{3});
         }
         CHECK(t.slots().at(original) == selected);
 
@@ -100,6 +131,196 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note o
         CHECK(t.slots().at({2, 9}) == empty);
         CHECK(t.slots().at({2, 3}) == selected);
     }
+}
+
+TEST_CASE("a placed copy can be changed at once, and the next right click copies it as it is then")
+{
+    struct Way {
+        std::string name;
+        std::function<void(RightClickGrid&, SlotPosition, int semitones)> change;
+    };
+    const Way ways[] = {
+        {"the wheel", [](RightClickGrid& t, SlotPosition slot, int semitones) { t.turnWheel(slot, semitones); }},
+        {"a right drag that begins soon after the click",
+         [](RightClickGrid& t, SlotPosition slot, int semitones) {
+             const auto way = static_cast<float>(semitones) * 8.0f; // Pixels for each semitone.
+             t.finger.press(t.centreOf(slot), 100);
+             t.finger.dragTo(t.centreOf(slot).translated(0, semitones < 0 ? 2 - way : -2 - way));
+             t.finger.release();
+         }},
+        {"the pitch buttons",
+         [](RightClickGrid& t, SlotPosition, int semitones) { t.context.workspace.transpose(semitones); }},
+    };
+    for (const auto& way : ways)
+        for (const auto isPlaying : {false, true}) {
+            CAPTURE(way.name);
+            CAPTURE(isPlaying);
+            GridWithSelectedNote t;
+            if (isPlaying)
+                t.context.workspace.togglePlay();
+            auto expected = t.slots();
+            int semitones = 0;
+            for (const auto& [slot, change] :
+                 {std::pair{SlotPosition{2, 6}, 3}, {SlotPosition{2, 10}, -5}, {SlotPosition{9, 0}, 12}}) {
+                t.rightClick(slot);
+                expected.at(slot) = higher(low, semitones);
+                CHECK(t.slots() == expected);
+
+                way.change(t, slot, change);
+                semitones += change;
+                expected.at(slot) = higher(low, semitones);
+                CHECK(t.slots() == expected);
+                t.checkSelected(slot);
+            }
+            CHECK(t.context.workspace.isPlaying() == isPlaying);
+        }
+}
+
+TEST_CASE("through a window of JUCE, right clicks and the wheel make a row of notes without a left click")
+{
+    GridWithSelectedNote t;
+    test::HiddenWindow window{t.grid};
+    window.button = Mods{Mods::rightButtonModifier};
+    juce::int64 time = 5000;
+    int semitones = 0;
+    for (const auto slot : {SlotPosition{2, 6}, SlotPosition{2, 10}, SlotPosition{3, 14}}) {
+        window.clickAt(t.grid, t.centreOf(slot), time += 100); // Faster than a double click.
+        CHECK(t.slots().at(slot) == higher(low, semitones));
+        window.turnWheelAt(t.grid, t.centreOf(slot), notches(1), time += 100);
+        CHECK(t.slots().at(slot) == higher(low, ++semitones));
+        t.checkSelected(slot);
+    }
+    CHECK(t.slots().at(original) == Slot{low});
+    CHECK(t.slots().at({2, 6}) == higher(low, 1));
+    CHECK(t.slots().at({2, 10}) == higher(low, 2));
+}
+
+TEST_CASE("Undo of a placed copy selects what was selected before the click, and Redo selects the copy again")
+{
+    for (const auto isPlaying : {false, true}) {
+        GridWithSelectedNote t;
+        if (isPlaying)
+            t.context.workspace.togglePlay();
+        auto& workspace = t.context.workspace;
+        t.rightClick({2, 6});
+        t.turnWheel({2, 6}, 2);
+        t.rightClick({2, 10});
+        const auto all = t.slots();
+
+        workspace.undo();
+        CHECK(t.slots().at({2, 10}) == empty);
+        t.checkSelected({2, 6});
+        workspace.undo();
+        CHECK(t.slots().at({2, 6}) == Slot{low}); // The wheel is a step of its own.
+        t.checkSelected({2, 6});
+        workspace.undo();
+        CHECK(t.slots().at({2, 6}) == empty);
+        t.checkSelected(original);
+
+        workspace.redo();
+        t.checkSelected({2, 6});
+        workspace.redo();
+        t.checkSelected({2, 6});
+        workspace.redo();
+        t.checkSelected({2, 10});
+        CHECK(t.slots() == all);
+
+        workspace.undo();
+        t.checkSelected({2, 6});
+        t.rightClick({5, 5}); // The next copy is of what Undo has selected.
+        CHECK(t.slots().at({5, 5}) == higher(low, 2));
+    }
+}
+
+TEST_CASE("a wheel that comes back to where it was leaves no step, and Undo still selects the original")
+{
+    GridWithSelectedNote t;
+    t.rightClick({2, 6});
+    t.turnWheel({2, 6}, 1);
+    t.turnWheel({2, 6}, -1);
+    REQUIRE(t.slots().at({2, 6}) == Slot{low});
+    t.context.workspace.undo();
+    CHECK(t.slots().at({2, 6}) == empty);
+    t.checkSelected(original);
+}
+
+TEST_CASE("Undo of a placed copy leaves a selection alone that was made since then")
+{
+    GridWithSelectedNote t;
+    t.put({4, 4}, high);
+    t.context.workspace.select(SlotRect::single(original));
+    t.rightClick({2, 6});
+    t.context.workspace.select(SlotRect::single({4, 4}));
+    t.context.workspace.undo();
+    CHECK(t.slots().at({2, 6}) == empty);
+    t.checkSelected({4, 4});
+    t.context.workspace.redo();
+    CHECK(t.slots().at({2, 6}) == Slot{low});
+    t.checkSelected({4, 4});
+}
+
+TEST_CASE("Undo and Redo of erasing a placed copy leave the selection alone")
+{
+    GridWithSelectedNote t;
+    const auto before = t.slots();
+    t.rightClick({2, 6});
+    t.rightClick({2, 6});
+    t.context.workspace.undo();
+    t.checkSelected({2, 6});
+    t.context.workspace.redo();
+    CHECK(t.slots() == before);
+    t.checkSelected({2, 6});
+
+    t.context.workspace.select(SlotRect::single(original));
+    t.context.workspace.undo();
+    CHECK(t.slots().at({2, 6}) == Slot{low});
+    t.checkSelected(original);
+}
+
+TEST_CASE("Undo of another edit in the slot of a copy that is gone again does not move the selection")
+{
+    GridWithSelectedNote t;
+    t.rightClick({2, 6});
+    t.context.workspace.undo();
+    t.context.workspace.select(SlotRect::single({2, 6}));
+    t.context.workspace.enterNote(Pitch{60});
+    t.context.workspace.undo();
+    CHECK(t.slots().at({2, 6}) == empty);
+    t.checkSelected({2, 6});
+}
+
+TEST_CASE("a second right click by mistake erases the new copy, and one Undo brings it back as the selection")
+{
+    for (const auto& selected : {Slot{low}, Slot{Stop{}}}) {
+        GridWithSelectedNote t;
+        t.put(original, selected);
+        const auto before = t.slots();
+        t.rightClick({5, 5});
+        t.finger.press(t.centreOf({5, 5}), 100);
+        t.finger.release();
+        t.settle();
+        CHECK(t.slots() == before);
+        t.checkSelected({5, 5});
+
+        t.context.workspace.undo();
+        CHECK(t.slots().at({5, 5}) == selected);
+        t.checkSelected({5, 5});
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
+        t.checkSelected(original);
+    }
+}
+
+TEST_CASE("a right drag sideways that begins on a new copy carries a stop out of it")
+{
+    GridWithSelectedNote t;
+    t.rightClick({2, 6});
+    t.finger.press(t.centreOf({2, 6}), 100);
+    t.finger.dragTo(t.centreOf({2, 9}));
+    t.finger.release();
+    CHECK(t.slots().at({2, 6}) == Slot{low});
+    CHECK(t.slots().at({2, 9}) == Slot{Stop{}});
+    t.checkSelected({2, 9}); // Like any stop that is dropped.
 }
 
 TEST_CASE("a right click on an empty slot copies a selected note or stop in one undo step, stopped and while playing")
@@ -118,8 +339,7 @@ TEST_CASE("a right click on an empty slot copies a selected note or stop in one 
             CHECK(t.slots().at({5, 5}) == selected);
             CHECK(t.grid.shownPicture().slots.at({5, 5}) == selected);
             CHECK(t.slots().at(original) == selected);
-            CHECK(t.context.workspace.selection() == SlotRect::single(original));
-            CHECK(t.context.workspace.cursor() == original);
+            t.checkSelected(selected == empty ? original : SlotPosition{5, 5});
             CHECK(t.context.workspace.isPlaying() == isPlaying);
 
             if (selected == empty) {
@@ -160,6 +380,19 @@ TEST_CASE("a right click on an empty slot does nothing unless the selected slot 
         CHECK(t.context.editor.snapshot() == song);
         CHECK(t.context.workspace.selection() == SlotRect::single({4, 8}));
     }
+}
+
+TEST_CASE("when a copy is refused, the selection stays")
+{
+    test::TestGrid t;
+    SlotGrid pattern;
+    pattern.at(original) = low; // The song does not have its instrument.
+    t.openPattern(pattern);
+    t.context.workspace.select(SlotRect::single(original));
+    t.pressRight({5, 5});
+    t.finger.release();
+    CHECK(t.slots() == pattern);
+    CHECK(t.context.workspace.selection() == SlotRect::single(original));
 }
 
 TEST_CASE("once the selected note is erased, there is nothing left to copy")
@@ -244,7 +477,7 @@ TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewher
     t.finger.held = Mods{Mods::leftButtonModifier | Mods::ctrlModifier};
     t.rightClick({5, 5});
     CHECK((t.slots().at({5, 5}) == Slot{low}) == isRightClick);
-    CHECK((t.context.workspace.selection() == SlotRect::single(original)) == isRightClick);
+    t.checkSelected({5, 5}); // The copy or the empty slot.
 }
 
 TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the press on")
@@ -344,7 +577,7 @@ TEST_CASE("while playing, a right click works in the column that was pressed, ev
         CHECK(t.slotsAt(second) == secondBefore);
         CHECK(t.context.workspace.shownPlace() == second);
         CHECK(t.context.workspace.isPlaying());
-        CHECK(t.context.workspace.selection() == SlotRect::single(original));
+        t.checkSelected({3, 8});
         t.playUntilHeard(first);
     }
 }
