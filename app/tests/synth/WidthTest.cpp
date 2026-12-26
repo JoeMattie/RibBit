@@ -2,6 +2,8 @@
 #include "files/SynthRules.h"
 #include "songfile/format/SoundText.h"
 
+#include <array>
+#include <random>
 #include <set>
 
 using namespace iconsequence;
@@ -379,7 +381,7 @@ TEST_CASE("a drag of a typed Width leaves it until the next stop, then reaches t
         CHECK(rig.value() == 37.9);
         pointer.moveBy(1, 0);
         CHECK(rig.value() == 37.9);
-        pointer.moveBy(4, 0);
+        pointer.moveBy(8, 0);
         CHECK(rig.value() == 38);
         pointer.release();
         rig.settle();
@@ -469,5 +471,133 @@ TEST_CASE("one step from every typed Width goes the right way and reaches the ne
         rig.pressKey(juce::KeyPress::downKey);
         CHECK(rig.value() <= typed);
         CHECK(rig.value() == nextBelow(typed));
+    }
+}
+
+TEST_CASE("a drag that comes back to its start returns a typed Width")
+{
+    WidthRig rig;
+    const auto roundTrip = [&](const juce::String& text, double start, float out, float back, double reached) {
+        CAPTURE(text);
+        CAPTURE(out);
+        CAPTURE(back);
+        rig.type(text);
+        REQUIRE(rig.value() == doctest::Approx(start));
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(out, 0);
+        CHECK(rig.value() == reached);
+        pointer.moveBy(back, 0);
+        CHECK(rig.value() == doctest::Approx(start));
+        pointer.release();
+        rig.settle();
+        CHECK(rig.value() == doctest::Approx(start));
+    };
+
+    roundTrip("37.9", 37.9, 5, -5, 38);
+    roundTrip("37.9", 37.9, -5, 5, 37);
+    roundTrip("12.3", 12.3, 5, -5, 12.5);
+    roundTrip("12.3", 12.3, -5, 5, 12);
+    roundTrip("6.1", 6.1, 5, -5, 6.25);
+    roundTrip("6.1", 6.1, -5, 5, 6);
+    roundTrip("12.3", 12.3, 10, -10, 13);
+    roundTrip("12.3", 12.3, -10, 10, 11);
+    roundTrip("6.1", 6.1, 10, -10, 7);
+    roundTrip("6.1", 6.1, -10, 10, 5);
+}
+
+TEST_CASE("a drag of Pulse Width down and back to 50 leaves no stored Width and no undo step")
+{
+    WidthRig rig;
+    CHECK(rig.value() == 50);
+    REQUIRE_FALSE(rig.sound().controls.contains("width"));
+    REQUIRE_FALSE(rig.app.editor.canUndo());
+
+    Pointer pointer{rig.knob()};
+    pointer.press();
+    pointer.moveBy(-5, 0);
+    CHECK(rig.value() == 49);
+    pointer.moveBy(5, 0);
+    CHECK(rig.value() == 50);
+    pointer.release();
+    rig.settle();
+
+    CHECK_FALSE(rig.sound().controls.contains("width"));
+    CHECK(rig.value() == 50);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("one notch down and up in the same wheel turn returns the Width and leaves no setting")
+{
+    WidthRig rig;
+    {
+        Pointer wheel{rig.knob()};
+        wheel.turnWheel(-1);
+        rig.settle();
+        CHECK(rig.value() == 49);
+        wheel.turnWheel(1);
+        rig.settle();
+        CHECK(rig.value() == 50);
+        rig.knob().letGo();
+        rig.settle();
+        CHECK_FALSE(rig.sound().controls.contains("width"));
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+
+    rig.type("12.3");
+    {
+        Pointer wheel{rig.knob()};
+        wheel.turnWheel(1);
+        rig.settle();
+        CHECK(rig.value() == 12.5);
+        wheel.turnWheel(-1);
+        rig.settle();
+        CHECK(rig.value() == 12.3);
+        rig.knob().letGo();
+        rig.settle();
+        CHECK(rig.value() == 12.3);
+    }
+}
+
+TEST_CASE("many random drags whose sum is 0 leave the sound and Undo as they were")
+{
+    std::mt19937 dice(240);
+    const auto pick = [&](int lowest, int highest) {
+        return std::uniform_int_distribution<int>{lowest, highest}(dice);
+    };
+    const std::array starts{10.4, 12.3, 21.7, 25.0, 37.9, 41.3};
+
+    for (int trial = 0; trial < 30; ++trial) {
+        CAPTURE(trial);
+        WidthRig rig;
+        const double start = starts[static_cast<std::size_t>(trial) % starts.size()];
+        rig.setWidth(start);
+        const auto beforeSound = rig.sound();
+        const auto beforeSteps = test::undoStepsIn(rig.app.editor);
+        REQUIRE(rig.value() == doctest::Approx(start));
+
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        int total = 0;
+        const int first = (pick(0, 1) ? 1 : -1) * pick(4, 6);
+        pointer.moveBy(static_cast<float>(first), 0);
+        total += first;
+        const int more = pick(2, 5);
+        for (int move = 0; move < more; ++move) {
+            const int pixels = (pick(0, 1) ? 1 : -1) * pick(1, 4);
+            pointer.moveBy(static_cast<float>(pixels), 0);
+            total += pixels;
+        }
+        if (total == 0) {
+            pointer.moveBy(1, 0);
+            total += 1;
+        }
+        pointer.moveBy(static_cast<float>(-total), 0);
+        pointer.release();
+        rig.settle();
+
+        CHECK(rig.value() == doctest::Approx(start));
+        CHECK(rig.sound() == beforeSound);
+        CHECK(test::undoStepsIn(rig.app.editor) == beforeSteps);
     }
 }
