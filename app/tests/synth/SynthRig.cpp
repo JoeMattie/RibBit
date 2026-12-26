@@ -225,7 +225,7 @@ void Pointer::doubleTap()
 
 void Pointer::turnWheel(float notches)
 {
-    turnWheelBy(notches * 0.234f); // What JUCE reports for one click of an ordinary wheel.
+    turnWheelBy(notches * (15.0f / 64.0f)); // One logical wheel action on the pinned Windows path.
 }
 
 void Pointer::turnWheelBy(float deltaY)

@@ -47,6 +47,7 @@ struct TurnRig : test::SynthRig {
     Editor& editor() { return app.editor; }
 };
 
+constexpr float wheelStep = 15.0f / 64.0f;
 constexpr int untilTurnEnds = 400; // Milliseconds. A turn by wheel or keys ends after 300.
 } // namespace
 
@@ -91,88 +92,53 @@ TEST_CASE("a drag past the end finds its start again when it comes back")
 
 TEST_CASE("a real wheel notch steps a typed Width at once, also back from an end")
 {
-    const auto check = [](float notchSize) {
-        CAPTURE(notchSize);
-        TurnRig rig;
-        rig.set("width", 48.5);
-        const auto before = rig.sound();
-        REQUIRE(rig.valueOf("width") == 48.5);
+    TurnRig rig;
+    rig.set("width", 48.5);
+    const auto before = rig.sound();
+    REQUIRE(rig.valueOf("width") == 48.5);
+    Pointer pointer{rig.knob("width")};
 
-        const std::vector<double> expected{49.0, 50.0, 49.0, 48.5};
-        for (std::size_t notch = 0; notch < expected.size(); ++notch) {
-            Pointer{rig.knob("width")}.turnWheelBy((notch < 2 ? 1.0f : -1.0f) * notchSize);
-            CHECK(rig.valueOf("width") == expected[notch]);
-        }
-        CHECK(rig.sound() == before);
-        CHECK(test::undoStepsIn(rig.editor()) == 1); // Only the typed width; the round turn left none.
-
-        rig.knob("width").letGo();
-        Pointer{rig.knob("width")}.turnWheelBy(3.0f * notchSize);
-        CHECK(rig.valueOf("width") == 50.0); // Several notches at once still stop at the end.
-        Pointer{rig.knob("width")}.turnWheelBy(-notchSize);
-        CHECK(rig.valueOf("width") == 49.0);
-        Pointer{rig.knob("width")}.turnWheelBy(notchSize);
-        CHECK(rig.valueOf("width") == 50.0);
-        Pointer{rig.knob("width")}.turnWheelBy(notchSize);
-        CHECK(rig.valueOf("width") == 50.0);
-    };
-    check(15.0f / 64.0f); // What JUCE reports for a notch on a Mac.
-    check(0.25f);         // A Windows wheel may report this.
-}
-
-TEST_CASE("a batch of real wheel notches moves Width by all of them away from the limits")
-{
-    const auto eightNotches = [](float notchSize) {
-        CAPTURE(notchSize);
-        for (const auto direction : {1.0f, -1.0f}) {
-            CAPTURE(direction);
-            TurnRig rig;
-            rig.set("width", 30.0);
-            Pointer{rig.knob("width")}.turnWheelBy(direction * 8.0f * notchSize);
-            CHECK(rig.valueOf("width") == 30.0 + direction * 8.0);
-        }
-    };
-    eightNotches(15.0f / 64.0f);
-    eightNotches(0.25f);
-    for (const auto direction : {1.0f, -1.0f}) {
-        CAPTURE(direction);
-        TurnRig rig;
-        rig.set("width", 30.0);
-        Pointer{rig.knob("width")}.turnWheelBy(direction * 2.0f); // Eight Windows notches in one event.
-        CHECK(rig.valueOf("width") == 30.0 + direction * 8.0);
+    const std::array expected{49.0, 50.0, 49.0, 48.5};
+    for (std::size_t notch = 0; notch < expected.size(); ++notch) {
+        pointer.turnWheelBy((notch < 2 ? 1.0f : -1.0f) * wheelStep);
+        CHECK(rig.valueOf("width") == expected[notch]);
     }
+    CHECK(rig.sound() == before);
+    CHECK(test::undoStepsIn(rig.editor()) == 1); // Only the typed width; the round turn left none.
+
+    rig.knob("width").letGo();
+    pointer.turnWheelBy(3.0f * wheelStep);
+    CHECK(rig.valueOf("width") == 50.0);
+    pointer.turnWheelBy(-wheelStep);
+    CHECK(rig.valueOf("width") == 49.0);
+    pointer.turnWheelBy(wheelStep);
+    CHECK(rig.valueOf("width") == 50.0);
+    pointer.turnWheelBy(wheelStep);
+    CHECK(rig.valueOf("width") == 50.0);
 }
 
-TEST_CASE("a wheel notch split in two halves steps back from an end to the next stop")
+TEST_CASE("batched and individual wheel packets deliver the same Width travel")
 {
-    for (const auto notchSize : {15.0f / 64.0f, 0.25f}) {
-        CAPTURE(notchSize);
-        const auto wheel = [](TurnRig& rig, float movement) { Pointer{rig.knob("width")}.turnWheelBy(movement); };
-        {
-            TurnRig rig;
-            rig.set("width", 48.5);
-            wheel(rig, notchSize);
-            wheel(rig, notchSize);
-            REQUIRE(rig.valueOf("width") == 50.0);
-            wheel(rig, -notchSize / 2.0f);
-            wheel(rig, -notchSize / 2.0f);
-            CHECK(rig.valueOf("width") == 49.0);
-        }
-        {
-            TurnRig rig;
-            rig.set("width", 6.125);
-            REQUIRE(rig.valueOf("width") == 6.125);
-            wheel(rig, -notchSize);
-            wheel(rig, -notchSize);
-            REQUIRE(rig.valueOf("width") == 5.0);
-            wheel(rig, notchSize / 2.0f);
-            wheel(rig, notchSize / 2.0f);
-            CHECK(rig.valueOf("width") == 6.0);
-        }
-    }
+    for (const auto& [packet, stops] : {std::pair{wheelStep, 8.0}, std::pair{0.25f, 9.0}})
+        for (const auto direction : {1.0f, -1.0f})
+            for (const auto batch : {false, true}) {
+                CAPTURE(packet);
+                CAPTURE(direction);
+                CAPTURE(batch);
+                TurnRig rig;
+                rig.set("width", 30.0);
+                Pointer pointer{rig.knob("width")};
+                if (batch) {
+                    pointer.turnWheelBy(direction * 8.0f * packet);
+                } else {
+                    for (int notch = 0; notch < 8; ++notch)
+                        pointer.turnWheelBy(direction * packet);
+                }
+                CHECK(rig.valueOf("width") == 30.0 + direction * stops);
+            }
 }
 
-TEST_CASE("a split wheel notch steps back from a Width limit after clipped movement")
+TEST_CASE("a split wheel step leaves either Width limit after clipped outward movement")
 {
     struct Limit {
         double start;
@@ -180,65 +146,57 @@ TEST_CASE("a split wheel notch steps back from a Width limit after clipped movem
         double next;
         float outward;
     };
+    const std::vector<std::vector<float>> splits{{wheelStep / 2, wheelStep / 2},
+                                                {1.0f / 64.0f, 14.0f / 64.0f},
+                                                {14.0f / 64.0f, 1.0f / 64.0f}};
     for (const auto& [start, end, next, outward] : {Limit{48.5, 50.0, 49.0, 1.0f}, Limit{6.125, 5.0, 6.0, -1.0f}})
-        for (const auto notchSize : {15.0f / 64.0f, 0.25f}) {
-            CAPTURE(start);
-            CAPTURE(notchSize);
-            TurnRig rig;
-            rig.set("width", start);
-            REQUIRE(rig.valueOf("width") == start);
-            Pointer pointer{rig.knob("width")};
-            pointer.turnWheelBy(outward * notchSize);
-            pointer.turnWheelBy(outward * notchSize);
-            REQUIRE(rig.valueOf("width") == end);
-            pointer.turnWheelBy(outward * notchSize / 2.0f);
-            CHECK(rig.valueOf("width") == end);
-            pointer.turnWheelBy(-outward * notchSize / 2.0f);
-            pointer.turnWheelBy(-outward * notchSize / 2.0f);
-            CHECK(rig.valueOf("width") == next);
-        }
-}
-
-TEST_CASE("a wheel notch split unequally steps back from a Width limit by one stop")
-{
-    struct Limit {
-        double start;
-        double end;
-        float outward;
-        std::array<double, 3> inwardStops;
-    };
-    const std::array limits{Limit{48.5, 50.0, 1.0f, {49.0, 48.5, 48.0}},
-                            Limit{6.125, 5.0, -1.0f, {6.0, 6.125, 6.25}}};
-    const std::vector<std::vector<float>> splits{{1.0f / 64.0f, 15.0f / 64.0f},
-                                                {15.0f / 64.0f, 1.0f / 64.0f},
-                                                {1.0f / 128.0f, 15.0f / 64.0f, 1.0f / 128.0f}};
-    for (const auto& [start, end, outward, inwardStops] : limits)
-        for (const auto withOutwardHalf : {false, true})
+        for (const auto clipped : {false, true})
             for (const auto& split : splits) {
                 CAPTURE(start);
-                CAPTURE(withOutwardHalf);
+                CAPTURE(clipped);
                 CAPTURE(split.front());
                 TurnRig rig;
                 rig.set("width", start);
-                REQUIRE(rig.valueOf("width") == start);
                 Pointer pointer{rig.knob("width")};
-                pointer.turnWheelBy(outward * 0.25f);
-                pointer.turnWheelBy(outward * 0.25f);
+                pointer.turnWheelBy(outward * wheelStep);
+                pointer.turnWheelBy(outward * wheelStep);
                 REQUIRE(rig.valueOf("width") == end);
-                if (withOutwardHalf) {
-                    pointer.turnWheelBy(outward * 0.125f);
+                if (clipped) {
+                    pointer.turnWheelBy(outward * wheelStep / 2.0f);
                     CHECK(rig.valueOf("width") == end);
                 }
-                for (const auto stop : inwardStops) {
-                    CAPTURE(stop);
-                    for (const auto piece : split)
-                        pointer.turnWheelBy(-outward * piece);
-                    CHECK(rig.valueOf("width") == stop);
-                }
+                for (const auto piece : split)
+                    pointer.turnWheelBy(-outward * piece);
+                CHECK(rig.valueOf("width") == next);
             }
 }
 
-TEST_CASE("repeated Mac-size wheel notches reach the same Width stops however they are split")
+TEST_CASE("rounded 0.25 wheel packets keep their extra Width travel however they are split")
+{
+    const std::vector<std::vector<float>> partitions{{0.25f},
+                                                     {0.125f, 0.125f},
+                                                     {1.0f / 64.0f, wheelStep},
+                                                     {wheelStep, 1.0f / 64.0f},
+                                                     {1.0f / 128.0f, wheelStep, 1.0f / 128.0f}};
+    for (const auto direction : {1.0f, -1.0f})
+        for (const auto& packets : partitions) {
+            CAPTURE(direction);
+            CAPTURE(packets.front());
+            TurnRig rig;
+            const auto typed = direction > 0 ? 48.5 : 6.125;
+            const auto limit = direction > 0 ? 50.0 : 5.0;
+            rig.set("width", typed);
+            Pointer pointer{rig.knob("width")};
+            pointer.turnWheelBy(direction * 2.0f * wheelStep);
+            REQUIRE(rig.valueOf("width") == limit);
+            for (const auto packet : packets)
+                pointer.turnWheelBy(-direction * packet);
+            // One step would leave the limit at the adjacent stop. The extra 1/15 step reaches the typed value.
+            CHECK(rig.valueOf("width") == typed);
+        }
+}
+
+TEST_CASE("repeated 15/64 wheel steps reach the same Width stops however they are split")
 {
     struct Limit {
         double start;
@@ -248,7 +206,7 @@ TEST_CASE("repeated Mac-size wheel notches reach the same Width stops however th
     };
     const std::array limits{Limit{48.5, 50.0, 1.0f, {49.0, 48.5, 48.0}},
                             Limit{6.125, 5.0, -1.0f, {6.0, 6.125, 6.25}}};
-    const std::vector<std::vector<float>> partitions{{15.0f / 64.0f},
+    const std::vector<std::vector<float>> partitions{{wheelStep},
                                                      {1.0f / 64.0f, 14.0f / 64.0f},
                                                      {14.0f / 64.0f, 1.0f / 64.0f}};
     for (const auto& [start, end, outward, inwardStops] : limits)
@@ -258,10 +216,10 @@ TEST_CASE("repeated Mac-size wheel notches reach the same Width stops however th
             TurnRig rig;
             rig.set("width", start);
             Pointer pointer{rig.knob("width")};
-            pointer.turnWheelBy(outward * 15.0f / 64.0f);
-            pointer.turnWheelBy(outward * 15.0f / 64.0f);
+            pointer.turnWheelBy(outward * wheelStep);
+            pointer.turnWheelBy(outward * wheelStep);
             REQUIRE(rig.valueOf("width") == end);
-            pointer.turnWheelBy(outward * 15.0f / 128.0f);
+            pointer.turnWheelBy(outward * wheelStep / 2.0f);
             REQUIRE(rig.valueOf("width") == end);
             for (const auto stop : inwardStops) {
                 CAPTURE(stop);
@@ -272,21 +230,20 @@ TEST_CASE("repeated Mac-size wheel notches reach the same Width stops however th
         }
 }
 
-TEST_CASE("a two-notch wheel reversal reaches the same Width however the batch is split")
+TEST_CASE("a 0.50 wheel reversal reaches the same Width however the batch is split")
 {
     struct Reversal {
         double start;
         float outward;
         double afterThree;
-        double afterTwoBack;
     };
-    const std::array reversals{Reversal{47.5, 1.0f, 50.0, 48.0}, Reversal{6.5, -1.0f, 5.0, 6.25},
-                               Reversal{30.5, 1.0f, 33.0, 31.0}, Reversal{30.5, -1.0f, 28.0, 30.0}};
+    const std::array reversals{Reversal{47.5, 1.0f, 50.0}, Reversal{6.5, -1.0f, 5.0},
+                               Reversal{30.5, 1.0f, 33.0}, Reversal{30.5, -1.0f, 28.0}};
     const std::vector<std::vector<float>> partitions{{0.5f},
                                                      {1.0f / 32.0f, 15.0f / 32.0f},
                                                      {15.0f / 32.0f, 1.0f / 32.0f},
                                                      {0.25f, 0.25f}};
-    for (const auto& [start, outward, afterThree, afterTwoBack] : reversals)
+    for (const auto& [start, outward, afterThree] : reversals)
         for (const auto& packets : partitions) {
             CAPTURE(start);
             CAPTURE(outward);
@@ -295,12 +252,54 @@ TEST_CASE("a two-notch wheel reversal reaches the same Width however the batch i
             rig.set("width", start);
             Pointer pointer{rig.knob("width")};
             for (int notch = 0; notch < 3; ++notch)
-                pointer.turnWheelBy(outward * 0.25f);
+                pointer.turnWheelBy(outward * wheelStep);
             REQUIRE(rig.valueOf("width") == afterThree);
             for (const auto packet : packets)
                 pointer.turnWheelBy(-outward * packet);
-            CHECK(rig.valueOf("width") == afterTwoBack);
+            CHECK(rig.valueOf("width") == start);
         }
+}
+
+TEST_CASE("signed fractions retain their travel across wheel direction changes")
+{
+    constexpr float fraction = 1.0f / 64.0f;
+    for (const auto direction : {1.0f, -1.0f}) {
+        CAPTURE(direction);
+        TurnRig rig;
+        rig.set("width", 30.5);
+        const auto before = rig.sound();
+        Pointer pointer{rig.knob("width")};
+        pointer.turnWheelBy(direction * 0.25f);
+        CHECK(rig.valueOf("width") == (direction > 0 ? 31.0 : 30.0));
+        pointer.turnWheelBy(-direction * fraction);
+        CHECK(rig.valueOf("width") == (direction > 0 ? 31.0 : 30.0));
+        pointer.turnWheelBy(-direction * fraction);
+        CHECK(rig.valueOf("width") == 30.5);
+        pointer.turnWheelBy(-direction * (wheelStep - fraction));
+        CHECK(rig.sound() == before);
+        CHECK(test::undoStepsIn(rig.editor()) == 1);
+    }
+}
+
+TEST_CASE("splitting a wheel move at a midpoint does not change which Width stop is selected")
+{
+    for (const auto direction : {1.0f, -1.0f}) {
+        CAPTURE(direction);
+        const auto start = direction > 0 ? 10.0 : 11.0;
+        TurnRig intact;
+        intact.set("width", start);
+        Pointer{intact.knob("width")}.turnWheelBy(direction * wheelStep / 2.0f);
+        const auto atHalf = intact.valueOf("width");
+
+        TurnRig split;
+        split.set("width", start);
+        Pointer pointer{split.knob("width")};
+        pointer.turnWheelBy(direction / 64.0f);
+        pointer.turnWheelBy(direction * (wheelStep / 2.0f - 1.0f / 64.0f));
+        CHECK(split.valueOf("width") == atHalf);
+        pointer.turnWheelBy(direction / 64.0f);
+        CHECK(split.valueOf("width") == (direction > 0 ? 11.0 : 10.0));
+    }
 }
 
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
@@ -442,7 +441,7 @@ TEST_CASE("only a real movement begins a turn, and without one the turn of anoth
 namespace {
 constexpr double pixelsForStep = 5;
 constexpr double pixelsForRange = 220; // Of a control without steps.
-constexpr double notch = 0.03;
+constexpr double notch = 0.03 * wheelStep / 0.234;
 constexpr double key = 0.01;
 
 bool isAlike(std::optional<double> one, std::optional<double> other)
