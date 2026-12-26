@@ -8,6 +8,7 @@
 #include <chrono>
 #include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <set>
@@ -921,6 +922,55 @@ TEST_CASE("bringing over: another stick takes the place of the old one at any mo
         CHECK(std::ranges::count(here, "tram") == 1);
     }
     CHECK(told > 10);
+}
+
+TEST_CASE("bringing over: the drive goes out at any moment, and a song was saved there after the question")
+{
+    int completeWithoutLook = 0;
+    for (const bool hasMark : {false, true}) {
+        bool wentOut = true;
+        for (int step = 1; wentOut; ++step) {
+            CAPTURE(hasMark);
+            CAPTURE(step);
+            Rig rig;
+            if (hasMark)
+                REQUIRE(!giveMark(rig.disk, older.folder).empty());
+            rig.put(older, "Songs/Bus.rib", "bus");
+            rig.put(newer, "Songs/Own.rib", "own"); // So the app has to ask.
+            const SongsElsewhere found = rig.look(older, newer);
+            REQUIRE(found.next == Next::ask);
+            REQUIRE(found.files == Names{"Songs/Bus.rib"});
+            rig.put(older, "Songs/Tram.rib", "tram");
+            int calls = 0;
+            wentOut = false;
+            rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                if (++calls != step)
+                    return;
+                wentOut = true;
+                rig.disk.removedDrives = {fs::path("/") / "old"};
+            };
+            const BroughtOver end = rig.app(newer).bring(found);
+            rig.disk.beforeCall = {};
+            rig.disk.removedDrives.clear();
+            CHECK(end.isComplete == end.missing.empty());
+            completeWithoutLook += end.isComplete && !end.othersAreThere;
+
+            // Everything on the list can be here, but the app never takes that for all that is there.
+            SongsElsewhere next = rig.look(older, newer);
+            if (next.next == Next::bring) { // The answer was noted.
+                CHECK(!end.isComplete);
+                CHECK(next.files == Names{"Songs/Bus.rib"});
+                CHECK(rig.app(newer).bring(next).isComplete);
+                next = rig.look(older, newer);
+            }
+            const bool hasCome = rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Own.rib"};
+            CHECK((hasCome || !end.isComplete));
+            CHECK((hasCome || rig.namesIn(newer) == Names{"Songs/Own.rib"}));
+            CHECK(next.next == Next::ask);
+            CHECK(next.files == (hasCome ? Names{"Songs/Tram.rib"} : Names{"Songs/Bus.rib", "Songs/Tram.rib"}));
+        }
+    }
+    CHECK(completeWithoutLook > 0);
 }
 
 TEST_CASE("bringing over: a song gets another name while another one fails")
@@ -4053,8 +4103,10 @@ TEST_CASE("bringing over: random work in four folders, with stops and failures" 
           doctest::skip())
 {
     int completed = 0;
-    constexpr unsigned runs = 300;
-    for (unsigned seed = 1; seed <= runs; ++seed) {
+    std::vector<unsigned> seeds(300);
+    std::iota(seeds.begin(), seeds.end(), 1u);
+    seeds.insert(seeds.end(), {191'417, 191'753, 191'808}); // In these, the drive went out at a bad moment.
+    for (const unsigned seed : seeds) {
         CAPTURE(seed);
         RandomWork work(seed);
         CAPTURE(work.story);
@@ -4065,6 +4117,6 @@ TEST_CASE("bringing over: random work in four folders, with stops and failures" 
         work.checkNotesArePrivate();
         completed += work.completed;
     }
-    MESSAGE(runs, " runs, in which everything came ", completed, " times");
+    MESSAGE(seeds.size(), " runs, in which everything came ", completed, " times");
     CHECK(completed > 2'000);
 }
