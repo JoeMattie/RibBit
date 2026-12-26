@@ -436,10 +436,7 @@ struct Homes {
         std::erase_if(missing.notReadable, [&](const auto& each) {
             return isStranger(each.first, each.second.content) && strangers.notReadable.insert(each).second;
         });
-        std::erase_if(missing.hidden, [&](const auto& each) {
-            return isStranger(each.first, each.second) && strangers.hidden.insert(each).second;
-        });
-        return strangers;
+        return strangers; // What is hidden is on that list, so somebody was asked about it.
     }
 
     /// What cannot come while that folder is not there, as far as an earlier start has noted it.
