@@ -275,8 +275,9 @@ bool SongStrip::isMeantForWhatIsGone(const juce::MouseEvent& event, const Part& 
         return false;
     if (placeOnStrip(event).getDistanceFrom(lastTakenOut->pointer) < reachOfDoubleClick)
         return true;
-    const bool hasMovedUp = lastTakenOut->what == TakenOut::column && part.place >= lastTakenOut->place;
-    return hasMovedUp && (now.time - lastTakenOut->time.time).inMilliseconds() <= timeToSeeWhatMovedUp;
+    const bool isOnMovedUpColumn =
+        lastTakenOut->what == TakenOut::column && part.place >= lastTakenOut->place && part.place < count();
+    return isOnMovedUpColumn && (now.time - lastTakenOut->time.time).inMilliseconds() <= timeToSeeWhatMovedUp;
 }
 
 juce::Point<float> SongStrip::placeOnStrip(const juce::MouseEvent& event) const
