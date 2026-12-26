@@ -68,8 +68,16 @@ void ControlTurn::moveBy(double distance, bool isDrag)
 
     running->position += distance;
     // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
-    if (!isDrag || stepDistance() == 0)
-        running->position = std::clamp(running->position, -running->toStepAbove, 1 + running->toStepBelow);
+    if (!isDrag || stepDistance() == 0) {
+        const auto first = -running->toStepAbove;
+        const auto last = 1 + running->toStepBelow;
+        running->position = std::clamp(running->position, first, last);
+        if (running->position == first || running->position == last) {
+            // A fraction stopped at the limit cannot count towards the next notch.
+            running->wheelRaw = 0;
+            running->wheelSteps = 0;
+        }
+    }
     const auto value = valueNow();
     instrument.put(info, value == running->value ? running->setting : toStore(info, value), running->turn.get());
 }
@@ -120,20 +128,32 @@ void ControlTurn::moveWheelBy(double movement, double step)
         end();
     if (!running && !start(false))
         return;
-    if (const auto whole = wholeNotchesOf(movement); whole != 0) {
+    auto& raw = running->wheelRaw;
+    auto& applied = running->wheelSteps;
+    // Keep a counted notch while another piece can still belong to it.
+    if (const auto counted = wholeNotchesOf(raw);
+        counted != 0 && (raw * movement < 0 || wholeNotchesOf(raw + movement) != counted)) {
+        raw = 0;
+        applied = 0;
+    }
+    if (const auto whole = wholeNotchesOf(movement); whole != 0 && raw != 0) {
         moveBy(whole * step, false);
         return;
     }
-    running->wheelRaw += movement;
-    if (const auto whole = wholeNotchesOf(running->wheelRaw); whole != 0) {
-        const auto moved = whole * step - running->wheelSteps;
-        running->wheelRaw = 0;
-        running->wheelSteps = 0;
+    raw += movement;
+    if (const auto whole = wholeNotchesOf(raw); whole != 0) {
+        const auto exact = whole * step;
+        const auto moved = exact - applied;
+        applied = exact;
+        if (std::abs(whole) > 1) {
+            raw = 0;
+            applied = 0;
+        }
         moveBy(moved, false);
         return;
     }
     const auto moved = movement / deltaOfOneNotch * step;
-    running->wheelSteps += moved;
+    applied += moved;
     moveBy(moved, false);
 }
 
