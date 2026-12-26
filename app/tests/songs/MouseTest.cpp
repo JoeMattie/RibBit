@@ -447,6 +447,18 @@ TEST_CASE("after a right click that took out a column, one to the left of it cou
     CHECK(rig.order() == "00 --/05 09 10");
 }
 
+TEST_CASE("after the last column goes, a right click in the blank space behind it puts a copy there at once")
+{
+    const test::DoubleClickTime time{500};
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    REQUIRE(rig.selected() == "2:2");
+    rig.rightClick({2, 0});
+    REQUIRE(rig.order() == "00/01 04/05");
+    rig.rightClick({6, 2}, 100);
+    REQUIRE(rig.order() == "00/01 04/05 --/--/02");
+    CHECK(rig.patternAt({2, 2}).slots == rig.patternAt(framed).slots);
+}
+
 TEST_CASE("when a right click finds the song shorter and takes nothing out, the next one counts at once")
 {
     MouseRig rig(Columns{{0}, {4, 5}, {8}});
