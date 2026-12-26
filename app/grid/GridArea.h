@@ -62,8 +62,7 @@ private:
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
-        juce::Time pressed;
-        int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
+        PressTime pressed;
         PressKind kind;
         bool isPlain = true; // No key was held.
 
@@ -81,9 +80,8 @@ private:
 
     struct Click {
         ShownPatterns patterns;
-        int clickCounter = 0;
         SlotPosition slot;
-        juce::Time pressed;
+        PressTime pressed;
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
@@ -102,8 +100,7 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&,
-                          int clickCounter) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void beginRightDrag(juce::Point<float>);

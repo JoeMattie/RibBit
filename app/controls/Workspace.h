@@ -4,6 +4,7 @@
 #include "../options/Toggles.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
+#include "MousePress.h"
 #include "PlaceGroup.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
@@ -18,9 +19,6 @@
 #include <vector>
 
 namespace iconsequence {
-
-/// What happens to the original when notes are dragged to another place.
-enum class DragAction { move, copy };
 
 /// A slider that is being dragged, or the grid while the wheel turns over a note. Null for any other edit.
 using HeldSlider = const juce::Component*;
