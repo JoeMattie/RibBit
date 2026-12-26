@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -2809,6 +2810,107 @@ TEST_CASE("spare copies: nobody knows the number of a drive that is out, so its 
     rig.app(moved).tidy();
     CHECK(rig.copies(spare / "kept" / mark) == Names{"Bus", "Car", "Tram"});
     CHECK(rig.copies() == Names{"Bus", "Car", "Car", "Tram", "Tram with a roof"});
+}
+
+namespace {
+
+/// A hard disk with a cable, which is no stick for the system. Its home folder was copied to the computer, it is out,
+/// and something else is in its place.
+struct DiskWithCable {
+    explicit DiskWithCable(const char* numberInItsPlace)
+    {
+        rig.disk.driveNumbers = {{computer, "1"}, {place, "2"}, {away, "2"}};
+        rig.makeFolder(first.at("Songs"));
+        for (const char* name : {"Bus", "Tram", "Car"})
+            CHECK(rig.save(first, "Songs/" + std::string(name) + ".rib", name));
+        mark = markOf(rig.disk, first.folder);
+        for (const fs::path& file : rig.disk.filesIn(first.folder)) // In Explorer.
+            rig.put(moved, Rig::nameIn(file, first.folder), *rig.disk.at(file));
+        rig.moveFolder(first, {away / "App"});
+        rig.disk.removedDrives.insert(away);
+        rig.makeFolder(place);
+        rig.disk.driveNumbers[place] = numberInItsPlace;
+    }
+
+    Names copiesOfFirst() const { return rig.copies(spare / "kept" / mark); }
+
+    void checkThatNothingIsLostWhenItIsInAgain()
+    {
+        rig.disk.removedDrives.clear();
+        rig.deleteFolder(first.folder);
+        rig.moveFolder({away / "App"}, first);
+        rig.disk.driveNumbers[place] = "2";
+        CHECK(rig.askedAt(first).empty());
+        rig.app(first).tidy();
+        CHECK(copiesOfFirst() == Names{"Bus", "Car", "Tram"});
+        CHECK(rig.songsIn(first.folder).size() == 3);
+    }
+
+    const fs::path place = fs::path("/") / "d";
+    const fs::path away = fs::path("/") / "f"; ///< Nobody can reach this one while it is out.
+    const HomeOfSongs first{place / "App"};
+    std::string mark;
+    Rig rig;
+};
+
+/// Another disk, a folder on the disk of the computer, and one of which the system does not say the number.
+constexpr std::array<const char*, 3> numbersInItsPlace{"3", "1", ""};
+
+} // namespace
+
+TEST_CASE("spare copies: another drive is in the place of the first folder, and somebody deletes a song in its copy")
+{
+    for (const char* number : numbersInItsPlace) {
+        CAPTURE(number);
+        DiskWithCable disk(number);
+        Rig& rig = disk.rig;
+        CHECK(rig.askedAt(moved).empty());
+        CHECK(disk.copiesOfFirst() == Names{"Bus", "Car", "Tram"});
+        rig.app(moved).tidy();
+        CHECK(rig.deleteInApp(moved, "Songs/Tram.rib"));
+        for (int start = 0; start < 3; ++start) {
+            CHECK(rig.askedAt(moved).empty());
+            CHECK(disk.copiesOfFirst() == Names{"Bus", "Car"});
+            CHECK(rig.copies(spare / "missing") == Names{"Tram"});
+            rig.app(moved).tidy();
+        }
+        disk.checkThatNothingIsLostWhenItIsInAgain();
+    }
+}
+
+TEST_CASE("spare copies: another drive is in the place of the first folder, and one of its songs is not here")
+{
+    for (const char* number : numbersInItsPlace) {
+        CAPTURE(number);
+        DiskWithCable disk(number);
+        Rig& rig = disk.rig;
+        rig.disk.takeAway(moved.at("Songs/Bus.rib"));
+        CHECK(rig.askedAt(moved) == Names{"Songs/Bus.rib"}); // The first disk can also be broken.
+        CHECK(rig.bringAllBack(moved).empty());
+        CHECK(rig.songsIn(moved.folder).size() == 3);
+        CHECK(rig.askedAt(moved).empty());
+        CHECK(disk.copiesOfFirst() == Names{"Car", "Tram"});
+        disk.checkThatNothingIsLostWhenItIsInAgain();
+    }
+}
+
+TEST_CASE("spare copies: another drive with the same songs is in the place of the first folder")
+{
+    for (const char* number : numbersInItsPlace) {
+        CAPTURE(number);
+        DiskWithCable disk(number);
+        Rig& rig = disk.rig;
+        for (const char* name : {"Bus", "Tram", "Car"})
+            rig.put(disk.first, "Songs/" + std::string(name) + ".rib", name);
+        CHECK(rig.askedAt(disk.first).empty());
+        rig.app(disk.first).tidy();
+        CHECK(disk.copiesOfFirst() == Names{"Bus", "Car", "Tram"});
+        CHECK(rig.deleteInApp(disk.first, "Songs/Tram.rib"));
+        CHECK(rig.askedAt(disk.first).empty());
+        CHECK(disk.copiesOfFirst() == Names{"Bus", "Car"});
+        CHECK(rig.copies(spare / "missing") == Names{"Tram"});
+        disk.checkThatNothingIsLostWhenItIsInAgain();
+    }
 }
 
 TEST_CASE("spare copies: a home folder goes to another drive and is copied back, and each has copies of its own")

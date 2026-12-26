@@ -342,6 +342,8 @@ The app asks about one folder after the other. An answer is only about the songs
 
 **Two open copies of the app** ask about the same songs. When one of them has the answer, the other one only says that this is answered.
 
+**Another hard disk in the same place.** A disk with a cable is often no USB stick for the system. If another one has its letter, the app sees that by the number, but the first one can be broken as well as only out. So the app asks about the songs that are not here. The copies of those that are here stay with the first folder, and nothing that somebody does here changes them.
+
 **A copy of a whole home folder** gets a mark of its own at the first start in it, and so it has spare copies of its own. A folder that somebody has moved keeps its mark, but only if the app can see that it is gone from its last place. While nobody can tell, such as when that drive is out or another drive has its letter, the app takes the folder for a copy. If it was moved, nothing is lost: the copies of the first folder stay. As long as a copied folder cannot take its new mark, the app does nothing with the spare copies there, and tries again.
 
 **Known limits**

@@ -26,6 +26,7 @@ struct LostSongs {
     std::string mark;         ///< Of that folder.
     std::size_t turn = 0;     ///< When it was used last, as in UsedFolder.
     bool isHomeThere = false; ///< Songs are gone from it, but the folder itself is there.
+    std::string drive = {};   ///< The number of its drive, as in UsedFolder. Only while the app asks about them.
     /// A date such as 2026-12-25. Empty when the app asks about them.
     std::string missingSince;
     /// In the app's private folder. Those that the app asks about have the note of the lost folder, so BringOver takes
