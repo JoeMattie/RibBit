@@ -122,7 +122,7 @@ The folder that holds the three is the **home folder**. The app looks for it at 
 
 **[Bringing songs over](#bringing-songs-over).** If there is no Songs folder beside a new copy of the app, or an empty one, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is something in the Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied. One folder can have two names, so the app compares the folders themselves. If it cannot tell whether they are the same, it copies nothing either.
 
-**[Spare copies](#spare-copies).** After each Save, the app keeps the newest state of the song in its private folder too, at most 100 MB in all. If a home folder is gone, it offers them.
+**[Spare copies](#spare-copies).** After each Save, the app keeps the newest state of the song in its private folder too. The copies of the songs that are in their folders take up at most 100 MB. If a home folder is gone, the app offers them. In this release, it removes no copy by itself.
 
 ### Six rules that are always true
 
@@ -264,32 +264,46 @@ Songs that are being brought over from a stick with a mark only come from the on
 
 **Built, but not switched on yet,** like bringing songs over. With the songs beside the app, somebody who deletes the folder of an old release deletes them, too. So the app's private folder has the newest state of each song and each own sound once more, with its date.
 
-**What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, or that have changed, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. A song that is not in the home folder has no copy, and neither does an export. A file that is only in the cloud is not fetched for a copy, and its last copy stays. The app never takes such a file for a lost song only because it has the same size. A file that is damaged does not replace a good copy.
+**What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, or that have changed, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. A song that is not in the home folder has no copy, and neither does an export. A file that is only in the cloud is not fetched for a copy, and its last copy stays. The app never takes such a file for a lost song only because it has the same size.
 
-**When a last copy goes.** Only in these four cases:
+A file that is damaged does not replace a good copy. If it is damaged right after a save, the good copy stays, and the app tries again until it closes and at the next start. A copy that cannot be read just now is not written over either. When a save replaces a song with 8 tracks, the [file that the app keeps](#songs-of-version-1) beside it has a copy of its own.
 
-1. Somebody has deleted the song in the app.
-2. Somebody has answered **Delete the copies**.
-3. The song has been missing for 30 days, and the app did not have to ask about it.
-4. The copies need more than 100 MB. First those go that are still in their folder, sounds before songs and the oldest first, because this is not the last copy. Then those that are missing without a question, those that have been missing longest first. A copy that the app still has to ask about never goes for this reason. One that is too large on its own is left out, and no smaller one goes because of it.
+**In this release, the app removes no copy by itself.** A copy only goes, or is written over, for one of two reasons:
 
-Nothing else removes a last copy, neither an empty folder nor another home folder in the same place. In every other case a copy only goes when the app has just read the same song in another file. If a file here cannot be read, or is only in the cloud, the app asks about the lost song anyway. Then a song can be there twice, but none is missing.
+1. The app has read the same song in another file a moment before, either in the home folder or among the copies.
+2. Somebody has said so in the app, for this home folder and for exactly what is in the copy:
 
-**When the app asks.** At a start, after the questions about recovered songs, it looks into every home folder that it knows on this computer. If at least half of the songs of a folder are gone since the last look, it asks: "Bring back 3 songs and 1 sound?" It does not matter whether the folder is gone, empty or new. Songs and own sounds are counted apart. So one song that is gone out of one or two is enough. Songs of the same folder that were missing already are part of the question, as long as their copies are there. Those that nobody has answered about yet count as gone, too. While the app cannot look for a song and that could change whether it asks, it decides nothing and looks again. If somebody has only given the folder Songs another name, the app does not find the songs there and asks, too. The app asks about one folder after the other. An answer is only about the songs that the question has shown.
+| What they do | Which copy goes |
+|---|---|
+| They save the song again | The one of the state that this save has replaced. |
+| They delete the song in the app | The one from this home folder with exactly that song. If other home folders had the same song, their copies stay. The app does not offer those from folders that were used before this one. |
+| They answer **Delete the copies** | Those that the question has shown. |
+
+In every other case the copy is only put aside, into the folder `missing`, and stays there until somebody deletes it. This is also so when another folder or another drive is in the same place. So a song can be there twice, but none is missing.
+
+**Room.** The copies of the songs and sounds that are in their home folders may take up 100 MB. If there is no room for all of them, songs come before sounds and the newest ones first, and one that is too large keeps no smaller one away. What has a copy already keeps it, also if the song has grown since then and its new state has no room. The app says once: "No room for more spare copies". It says that again only if all songs had room at a start in between. A song that takes up more than 100 MB on its own has no copy, and the app does not say so.
+
+Copies in `missing` and those that the app still has to ask about do not count, also not one that somebody has changed there. Nobody can say when they go, and they must not keep a new song from having a copy. So the folder `Spare` can take up more than 100 MB.
+
+**A later release** removes the copies of missing songs after 30 days on which the app was used, and the oldest ones when there is no room. It must count these days from its own first run, and not from the date in the name of the folder. Otherwise copies that nobody has heard about would go at its first start. The code for the removal is there and has its tests, but it is switched off and still goes by the date.
+
+**When the app asks.** At a start, after the questions about recovered songs, it looks into every home folder that it knows on this computer. If at least half of the songs of a folder are gone since the last look, it asks: "Bring back 3 songs and 1 sound?" It does not matter whether the folder is gone, empty or new. What it counts are the copies: a song that has none, such as one that somebody has put there since the last start, counts neither as there nor as gone. The folders Songs and Sounds are counted apart. So one song that is gone out of one or two is enough. Songs of the same folder that were missing already are part of the question, as long as their copies are there. So the app can offer a song that somebody has deleted in Explorer. That is better than losing another one. Those that nobody has answered about yet count as gone, too. While the app cannot look for a song and that could change whether it asks, it decides nothing and looks again. If somebody has only given the folder Songs another name, the app does not find the songs there and asks, too. If a folder inside Songs cannot be opened, this can take until it can. To find out which of the lost songs are here, the app reads those here that have the same size. This also fetches them if they are only in the cloud. If one cannot be read, the app asks about the lost song anyway.
+
+The app asks about one folder after the other. An answer is only about the songs that the question has shown.
 
 | Answer | What happens |
 |---|---|
 | **Bring back** | They come into the home folder of this app, or into the one in Documents if the app cannot write beside itself. This works in the same way as when songs are [brought over](#bringing-songs-over): nothing is replaced, and if a name is taken, the app says which new one the song or sound has and where it is. The copies stay until everything is here. Sounds are in the list at once. If the app stops before that, the next start goes on without asking, also when somebody has deleted the folder again. If some cannot come back, the app names them and why. |
-| **Delete the copies** | It has the warning sign and needs two presses, because there may be no other copy. After the first one it says **Really delete?** in the same place, and Return is for Later. That also holds when it happens while another window is in front or this one is minimised. A press in the next half second does not count. Then the copies are deleted. If that does not work, the app says so and asks again at the next start. |
+| **Delete the copies** | It has the warning sign and needs two presses, because there may be no other copy. After the first one it says **Really delete?** in the same place, and Return is for Later. That also holds when it happens while another window is in front or this one is minimised. A press that comes too early does not count, as with [every question](#answers). After one that counts, the copies are deleted. If that does not work for all of them, or if one cannot be read, the app says so and asks again at the next start. |
 | **Later** | The next start asks again. Until then, these copies stay as they are, also if somebody saves another song with the same name. The app does not ask about any other folder at this start, because the newest one knows best which songs were deleted on purpose. |
 
-**When the app does not ask.** If fewer than half are gone, somebody has probably deleted them in Explorer or Finder. Then their copies stay for 30 days, and nobody has to do anything. The same is true of the last state of a song if another file has its name now and the app cannot tell where the old one went. To put one back by hand:
+**When the app does not ask.** If fewer than half are gone, somebody has probably deleted them in Explorer or Finder. Then their copies are put aside, and nobody has to do anything. The app does not say that they are there. The same is true of the last state of a song if another file has its name now and the app cannot tell where the old one went. To put one back by hand:
 
-1. Start the app, wait a moment and close it, because it notices at its start what is gone. Then open the folder `Spare` in the app's private folder. On Windows this is `%LOCALAPPDATA%\PatternSequencer\Spare`.
+1. Start the app, wait a moment and close it, because it notices at its start what is gone. Then open the folder `Spare` in the app's private folder. On Windows this is `%LOCALAPPDATA%\PatternSequencer\Spare`, and on a Mac `~/Library/Application Support/PatternSequencer/Spare`.
 2. Open `missing`, and there the folder with the day on which the app noticed it, such as `2026-12-25`. If there are more on that day, the next one is `2026-12-25 2`. Inside are `Songs` and `Sounds`, and the files have their old names.
 3. Copy the file into the folder Songs or Sounds beside the app, and start the app again.
 
-**What counts as deleted.** A song that was deleted in the app or is missing without a question is not offered from an older home folder either. This ends when the song is there again or is saved again, or when somebody saves something in a home folder that still has it. If two songs are equal, deleting one of them changes nothing for the other. A song from another home folder that somebody has changed and saved in this app is not offered in its old state.
+**What counts as deleted.** A song that was deleted in the app or is missing without a question is not offered from an older home folder either. This ends when the song is there again or is saved again, or when somebody saves something in a home folder that still has it. If two songs are equal, deleting one of them changes nothing for the other. When somebody deletes a song in the app that is only in the cloud, the app does not know what was in it. Then its copy is put aside, and an older home folder can offer the song once more. A song from another home folder that somebody has changed and saved in this app is not offered in its old state.
 
 **It also does not ask**
 
@@ -305,9 +319,11 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 
 - If somebody deletes a song in Explorer and then the whole folder, without a start of the app in between, the app cannot tell the two apart and offers that song, too.
 - If somebody deletes a song in Explorer and gives its name to another file, the app only notices it at the next start in this folder. Until then the copy of the deleted song stays, but it is not in `missing` yet.
+- If somebody deletes a song in the app, and a home folder that was used after this one has the same song, the app still offers it when that folder goes. It can be a newer release, or a copy of this folder. The app cannot tell whether somebody has only tidied up the older folder.
+- If somebody deletes songs little by little and always fewer than half, the app never asks. Of nine songs, four can go, then two, then one. The copies of all of them are in `missing`.
 - On Windows, a network drive counts as a USB stick here, because another one can have the same letter.
-- A computer on which somebody has saved a song from a USB stick keeps its copy. If the folder is gone from that stick, only an app on the same stick asks, and only if the stick has the same letter as then. Otherwise the copy only goes when there is no room, or when the song is deleted in the app.
-- The copies and the paths of the home folders stay on the computer when somebody deletes the app and its folders. Other people with the same account can see them. To remove them, delete the folder `Spare` in the app's private folder.
+- A computer on which somebody has saved a song from a USB stick keeps its copy. If the folder is gone from that stick, only an app on the same stick asks, and only if the stick has the same letter as then. Otherwise the copy stays, and nobody is asked about it.
+- The copies and the paths of the home folders stay on the computer when somebody deletes the app and its folders. Other people with the same account can see them. To remove them, close the app and delete the folder `Spare` in its private folder. To remove only the copies of missing songs, delete what is in `missing`.
 - The first start with many songs takes a while to copy them, in the background: about 5 seconds for 500 songs. If somebody closes the app before that, the rest is copied at the next start.
 
 ---
