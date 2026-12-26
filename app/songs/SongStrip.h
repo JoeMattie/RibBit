@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/MousePress.h"
 #include "../controls/PlaceGroup.h"
 #include "ColumnBox.h"
 #include "Places.h"
@@ -21,13 +22,14 @@ struct StripState {
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
     bool staysAtEmptySlot = false;    // The strip does not scroll along with the music then
+    DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
     {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.staysAtEmptySlot == other.staysAtEmptySlot;
+               one.staysAtEmptySlot == other.staysAtEmptySlot && one.dragAction == other.dragAction;
     }
 };
 
@@ -35,7 +37,7 @@ struct StripState {
 // says what was tapped or dragged.
 //
 // Only the columns in view exist, so a long song costs no more than a short one.
-class SongStrip final : public juce::Component {
+class SongStrip final : public juce::Component, private juce::KeyListener, private juce::FocusChangeListener {
 public:
     SongStrip();
     ~SongStrip() override;
@@ -48,8 +50,10 @@ public:
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
     std::function<void(int from, int to)> onMoveColumn;
-    // The place after the last column is possible, too.
-    std::function<void(OrderSlot from, OrderSlot to)> onMovePattern;
+    // The place after the last column is possible, too, also for a right click.
+    std::function<void(OrderSlot from, OrderSlot to)> onMovePattern, onCopyPattern;
+    // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
+    std::function<void(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
     // Goes on by as many columns as fit, to the left with -1 and to the right with 1.
     void turnPage(int direction);
@@ -70,6 +74,8 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    using juce::Component::keyPressed;
+    bool keyPressed(const juce::KeyPress&, juce::Component*) override; // Escape ends what the mouse has begun.
 
 private:
     class Columns;
@@ -83,28 +89,56 @@ private:
         friend bool operator==(const Part&, const Part&) = default;
     };
 
+    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button.
+    //   secondPress: on what was just tapped. It always copies.
+    //   middleClick: on a pattern. Does nothing unless it becomes a drag, which always copies.
+    enum class PressKind { tap, secondPress, middleClick, rightClick };
+
     // A finger or the mouse button that is down.
     struct Press {
         juce::MouseInputSource source;
+        PressButton button;
+        PressKind kind;
         Part from;
         Part to;
-        juce::Point<float> grabbedAt; // Distance from the top left of the slot or the column
+        std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
+        juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
+        PressTime pressed;
+        bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
         bool hasMoved = false;
+        DragAction action = DragAction::move; // Settled when it is lifted. Keys make no difference after that.
+    };
+
+    // The last press, if it was a tap and nothing has changed since.
+    struct Click {
+        Part part;
+        PressTime pressed;
     };
 
     Part partAt(juce::Point<float>) const;
+    static OrderSlot slotOf(const Part&); // Not for a number.
+    bool isOn(const Part&, juce::Point<float>) const;
     static juce::Point<int> topLeftOf(const Part&);
     bool canBeDragged(const Part&) const;
+    std::optional<PressKind> kindOfPress(const juce::MouseEvent&, const Part&, const std::optional<Click>&) const;
 
     void press(const juce::MouseEvent&);
     void drag(const juce::MouseEvent&);
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
+    void lift(const juce::ModifierKeys&);
     void moveWhatIsLifted(const juce::MouseEvent&);
+    void finish(const Press&, const PressTime& now);
     void tap(const Part&);
-    void move(const Part& from, const Part& to);
+    void rightClick(const Press&, const PressTime& now);
+    void drop(const Press&);
+    DropSign signForDrop() const;
+    juce::MouseCursor cursorNow() const;
+    void listenForKeys(juce::Component* focused);
+    void stopListening();
+    void globalFocusChanged(juce::Component* focused) override;
 
     void scrolled();
     void bringIntoView(int place, bool withWhatComesNext);
@@ -114,11 +148,16 @@ private:
     NumberFace numberFace(int place, int position) const;
     SlotFace slotFace(OrderSlot shownAt, OrderSlot slot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
+    std::optional<OrderSlot> selectedSlot() const;
     bool isSelected(OrderSlot) const;
     int count() const { return static_cast<int>(state.order.size()); }
 
     StripState state;
     std::optional<Press> held;
+    std::optional<Click> lastClick;
+    // When a right click did so, and the later ones moved up. None once the order has changed again.
+    std::optional<PressTime> columnTakenOut;
+    std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;
 

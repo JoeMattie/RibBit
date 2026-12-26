@@ -80,7 +80,7 @@ TEST_CASE(
     };
     checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
-              "Select all", "Dragging moves notes", "Options", "Mixer"});
+              "Select all", "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
     const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
@@ -280,13 +280,13 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
 TEST_CASE("one button switches dragging between move and copy")
 {
     ControlsRig rig;
-    auto& button = find(rig.area, "Dragging moves notes");
+    auto& button = find(rig.area, "Dragging moves notes and patterns");
     CHECK(button.getButtonText() == "Drag: Move");
-    rig.press("Dragging moves notes");
+    rig.press("Dragging moves notes and patterns");
     CHECK(rig.app.workspace.dragAction() == DragAction::copy);
     CHECK(button.getButtonText() == "Drag: Copy");
     checkButtons(rig.area); // The longer word fits as well.
-    rig.press("Dragging copies notes");
+    rig.press("Dragging copies notes and patterns");
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
 
