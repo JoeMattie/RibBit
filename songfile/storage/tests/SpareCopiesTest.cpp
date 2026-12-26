@@ -2585,3 +2585,466 @@ TEST_CASE("spare copies: a moved home folder loses Songs before its app has star
     rig.bringAllBack(moved);
     CHECK(countOf(rig.songsIn(moved.folder), "car") == 1);
 }
+
+namespace {
+
+/// Somebody works with the app in home folders on two drives and on two sticks with the same letter, and with Explorer,
+/// in any order. The app stops and calls fail. Songs are only in the cloud, damaged, or changed by other programs.
+///
+/// This keeps a book of its own: who has said about which song in which home folder that nobody wants its copy. A copy
+/// may go only then, or when the same is in another file that can be read.
+struct RandomWork {
+    using Copies = std::set<std::pair<std::string, std::string>>; ///< The mark of the home folder, and what is in it.
+    using Files = std::map<fs::path, test::FakeFile>;
+
+    struct Question {
+        SongsToBringBack asked;
+        std::set<std::string> shown; ///< What is in those songs.
+    };
+    struct NotKept {
+        std::optional<std::string> replaced;
+        std::string saved;
+    };
+    /// What one copy of the app knows as long as it is open.
+    struct OpenApp {
+        SpareCopies copies;
+        std::optional<Question> question;
+        std::map<std::string, NotKept> notKept;
+        std::map<std::string, std::optional<std::string>> notForgotten;
+    };
+
+    explicit RandomWork(unsigned seed) : random(seed)
+    {
+        rig.isOnRemovableDrive = [](const fs::path& folder) { return Rig::isIn(folder, stick); };
+        rig.isWhole = [](const std::string&, const std::string& contents) { return contents.ends_with("."); };
+        rig.disk.driveNumbers = {{computer, "1"}, {secondDrive, "2"}, {stick, "3"}};
+        rig.limit = any(3) == 0 ? 60 : SpareCopies::usualLimit;
+        for (const HomeOfSongs& home : homes)
+            rig.makeFolder(home.at("Songs"));
+    }
+
+    std::size_t any(std::size_t choices)
+    {
+        return std::uniform_int_distribution<std::size_t>(0, choices - 1)(random);
+    }
+    std::string letter() { return std::string(1, static_cast<char>('A' + any(5))); }
+    std::string anyName() { return (any(4) == 0 ? "Sounds/" + letter() + ".bit" : "Songs/" + letter() + ".rib"); }
+    bool isIn(const HomeOfSongs& home) const
+    {
+        return std::ranges::none_of(rig.disk.removedDrives,
+                                    [&](const fs::path& drive) { return Rig::isIn(home.folder, drive); });
+    }
+    const HomeOfSongs& anyHome()
+    {
+        const HomeOfSongs& home = homes[any(homes.size())];
+        return isIn(home) ? home : homes.front();
+    }
+    std::vector<fs::path> songsIn(const fs::path& folder) const
+    {
+        std::vector<fs::path> all;
+        for (const fs::path& file : rig.disk.filesIn(folder))
+            if (Rig::isSong(file))
+                all.push_back(file);
+        return all;
+    }
+    std::optional<fs::path> anySongIn(const HomeOfSongs& home)
+    {
+        const auto all = songsIn(home.folder);
+        return all.empty() ? std::nullopt : std::optional(all[any(all.size())]);
+    }
+
+    // The book.
+
+    /// Two sticks have the same path.
+    static std::string keyOf(const FakeDisk& disk, const HomeOfSongs& home)
+    {
+        const fs::path drive = home.folder.root_path() / *home.folder.relative_path().begin();
+        return disk.driveNumbers.at(drive) + textOf(home.folder);
+    }
+    std::string keyOf(const HomeOfSongs& home) const { return keyOf(rig.disk, home); }
+    /// A copied folder has the mark of the first one until the app has started in it. Then it is not its own yet.
+    void noteMarkOf(const HomeOfSongs& home)
+    {
+        const std::string mark = markOf(rig.disk, home.folder);
+        const auto list = rig.disk.at(spare / "homes");
+        if (mark.empty() || !list || list->find(mark) == std::string::npos)
+            return;
+        const auto owner = ownerOf.find(mark);
+        if (owner == ownerOf.end() || !marksThatAreThere().contains({owner->second, mark}))
+            ownerOf[mark] = keyOf(home);
+    }
+    /// With those on the stick that is out, and on a drive that is out.
+    std::set<std::pair<std::string, std::string>> marksThatAreThere()
+    {
+        std::set<std::pair<std::string, std::string>> all;
+        const auto addAll = [&](FakeDisk disk) {
+            disk.removedDrives.clear();
+            for (const HomeOfSongs& home : homes)
+                if (const std::string mark = markOf(disk, home.folder); !mark.empty())
+                    all.emplace(keyOf(disk, home), mark);
+        };
+        addAll(rig.disk);
+        FakeDisk other = rig.disk;
+        other.driveNumbers[stick] = otherStick.number;
+        other.files = otherStick.files;
+        other.folders.insert(onStick.folder);
+        addAll(std::move(other));
+        return all;
+    }
+    void say(const HomeOfSongs& home, const std::string& contents)
+    {
+        noteMarkOf(home);
+        for (const auto& [mark, owner] : ownerOf)
+            if (owner == keyOf(home))
+                said.emplace(mark, contents);
+    }
+    /// What somebody has said about a song does not count any more when it is there again.
+    void forgetWhatIsThereAgain()
+    {
+        for (const HomeOfSongs& home : homes)
+            for (const fs::path& song : songsIn(home.folder))
+                std::erase_if(said, [&](const auto& each) {
+                    const auto owner = ownerOf.find(each.first);
+                    return each.second == *rig.disk.at(song) && owner != ownerOf.end() && owner->second == keyOf(home);
+                });
+    }
+    Copies copies() const
+    {
+        Copies all;
+        for (const fs::path& file : songsIn(spare)) {
+            const std::string name = Rig::nameIn(file, spare);
+            const auto afterGroup = name.find('/') + 1;
+            const std::string place = name.substr(afterGroup, name.find('/', afterGroup) - afterGroup);
+            std::string mark = name.starts_with("lost/") ? place.substr(0, place.rfind('-')) : place;
+            if (name.starts_with("missing/"))
+                for (const auto& line : linesOfNote(rig.disk.at(spare / "missing" / place / "where").value_or("")))
+                    for (const auto& [key, value] : line)
+                        mark = key == "mark" ? value : mark;
+            all.emplace(mark, *rig.disk.at(file));
+        }
+        return all;
+    }
+    void check()
+    {
+        const Copies now = copies();
+        std::set<std::string> there;
+        for (const auto& [mark, contents] : now)
+            there.insert(contents);
+        for (const HomeOfSongs& home : homes)
+            for (const fs::path& song : songsIn(home.folder))
+                if (isIn(home) && !rig.disk.onlyInCloud.contains(song))
+                    there.insert(*rig.disk.at(song));
+        for (const auto& [mark, contents] : before) {
+            CAPTURE(mark);
+            CAPTURE(contents);
+            CAPTURE(story);
+            REQUIRE((there.contains(contents) || said.contains({mark, contents})));
+        }
+        before = now;
+    }
+
+    // Explorer, other programs, and the drives.
+
+    void put(const HomeOfSongs& home, const std::string& name, const std::string& contents)
+    {
+        rig.put(home, name, contents);
+        rig.disk.onlyInCloud.erase(home.at(name));
+    }
+    void copyOrMoveSong(const HomeOfSongs& home)
+    {
+        const auto song = anySongIn(home);
+        const HomeOfSongs& to = anyHome();
+        const std::string name = "Songs/" + letter() + letter() + ".rib";
+        if (!song || rig.disk.onlyInCloud.contains(*song) || song->extension() != ".rib" || rig.disk.has(to.at(name)))
+            return;
+        put(to, name, *rig.disk.at(*song));
+        if (any(2) == 0)
+            rig.disk.takeAway(*song);
+    }
+    void copyOrMoveHome(const HomeOfSongs& from)
+    {
+        const HomeOfSongs& to = anyHome();
+        if (from.folder == to.folder || !rig.disk.filesIn(to.folder).empty() || rig.disk.filesIn(from.folder).empty())
+            return;
+        story += " to " + textOf(to.folder);
+        const std::string last = keyOf(from);
+        for (const fs::path& file : rig.disk.filesIn(from.folder)) {
+            put(to, Rig::nameIn(file, from.folder), *rig.disk.at(file));
+            rig.disk.files.at(to.at(Rig::nameIn(file, from.folder))).changed = rig.disk.files.at(file).changed;
+        }
+        if (any(2) == 0)
+            return;
+        story += ", moved";
+        rig.deleteFolder(from.folder);
+        for (auto& [mark, owner] : ownerOf)
+            if (owner == last)
+                owner = keyOf(to);
+    }
+    void exchangeSticks()
+    {
+        open.erase(textOf(onStick.folder));
+        Files files;
+        for (const fs::path& file : rig.disk.filesIn(stick))
+            files[file] = rig.disk.files.at(file);
+        rig.deleteFolder(onStick.folder);
+        rig.makeFolder(onStick.at("Songs"));
+        rig.disk.files.insert(otherStick.files.begin(), otherStick.files.end());
+        for (const auto& [file, contents] : otherStick.files)
+            rig.makeFolder(file.parent_path());
+        otherStick.files = std::move(files);
+        std::swap(otherStick.number, rig.disk.driveNumbers[stick]);
+    }
+    void takeOutOrPutIn(const fs::path& drive)
+    {
+        if (rig.disk.removedDrives.erase(drive) == 0)
+            rig.disk.removedDrives.insert(drive);
+    }
+
+    // The app.
+
+    /// Sometimes the app is stopped in the middle of it, or a call fails.
+    void work(const HomeOfSongs& home, const std::function<void(OpenApp&)>& what)
+    {
+        const std::string key = textOf(home.folder);
+        if (!open.contains(key))
+            open.emplace(key, std::unique_ptr<OpenApp>(new OpenApp{rig.app(home), {}, {}, {}}));
+        rig.disk.restart();
+        const std::size_t how = any(8);
+        if (how == 0)
+            rig.disk.stopAt(static_cast<int>(any(150)) + 1, static_cast<Moment>(any(3)));
+        if (how == 1)
+            rig.disk.failFrom(static_cast<int>(any(150)) + 1, any(2) == 0 ? DiskResult::full : DiskResult::inUse);
+        story += how == 0 ? ", stopped" : how == 1 ? ", with failures" : "";
+        bool isStopped = false;
+        try {
+            what(*open.at(key));
+        } catch (const Stopped&) {
+            isStopped = true;
+        }
+        rig.disk.repair();
+        rig.disk.restart();
+        rig.disk.killApp();
+        if (isStopped || any(2) == 0)
+            open.erase(key);
+        noteMarkOf(home);
+    }
+    void save(const HomeOfSongs& home)
+    {
+        const std::string name = anyName();
+        const auto replaced = rig.disk.at(home.at(name));
+        const std::string contents = "song " + std::to_string(++count) + ".";
+        const bool isCutShort = any(8) == 0;
+        story += " " + name + ": " + contents + (isCutShort ? ", cut short" : "");
+        put(home, name, isCutShort ? contents.substr(0, 4) : contents);
+        work(home, [&](OpenApp& app) { keep(app, home, name, {replaced, contents}); });
+        if (replaced && !isCutShort)
+            say(home, *replaced);
+    }
+    static std::optional<Checksum> checksumOfAny(const std::optional<std::string>& contents)
+    {
+        return contents ? std::optional(checksumOf(*contents)) : std::nullopt;
+    }
+    void keep(OpenApp& app, const HomeOfSongs& home, const std::string& name, const NotKept& saved)
+    {
+        if (app.copies.keep(home.at(name), checksumOfAny(saved.replaced), checksumOf(saved.saved)))
+            return;
+        app.notKept.try_emplace(name, saved).first->second.saved = saved.saved;
+    }
+    void deleteInApp(const HomeOfSongs& home)
+    {
+        const auto song = anySongIn(home);
+        if (!song)
+            return;
+        const std::string name = Rig::nameIn(*song, home.folder);
+        const bool isRead = !rig.disk.onlyInCloud.contains(*song);
+        const auto contents = isRead ? rig.disk.at(*song) : std::nullopt;
+        story += " " + name + (isRead ? "" : ", in the cloud");
+        rig.disk.takeAway(*song);
+        work(home, [&](OpenApp& app) { forget(app, home, name, contents); });
+        if (contents)
+            say(home, *contents);
+    }
+    static void forget(OpenApp& app, const HomeOfSongs& home, const std::string& name,
+                       const std::optional<std::string>& contents)
+    {
+        if (!app.copies.forget(home.at(name), checksumOfAny(contents)))
+            app.notForgotten[name] = contents;
+    }
+    void tryAgain(const HomeOfSongs& home)
+    {
+        const auto app = open.find(textOf(home.folder));
+        if (app == open.end())
+            return;
+        const auto kept = std::exchange(app->second->notKept, {});
+        const auto forgotten = std::exchange(app->second->notForgotten, {});
+        for (const auto& [name, contents] : forgotten)
+            if (contents)
+                say(home, *contents);
+        for (const auto& [name, saved] : kept)
+            if (const auto now = rig.disk.at(home.at(name)); saved.replaced && now && now->ends_with("."))
+                say(home, *saved.replaced);
+        work(home, [&](OpenApp& same) {
+            for (const auto& [name, contents] : forgotten)
+                forget(same, home, name, contents);
+            for (const auto& [name, saved] : kept)
+                keep(same, home, name, saved);
+        });
+    }
+    void bringOver(const HomeOfSongs& home)
+    {
+        const HomeOfSongs& from = anyHome();
+        if (from.folder == home.folder)
+            return;
+        story += " from " + textOf(from.folder);
+        work(home, [&](OpenApp& app) {
+            if (UsedFolders(rig.disk, spare / "homes").isInUse(home))
+                static_cast<void>(BringOver(rig.disk, home, user).bringAll(from));
+            app.copies.tidy();
+        });
+    }
+    void start(const HomeOfSongs& home)
+    {
+        open.erase(textOf(home.folder));
+        work(home, [&](OpenApp& app) {
+            app.copies.start();
+            ask(app);
+        });
+    }
+    void ask(OpenApp& app)
+    {
+        auto asked = app.copies.nextToBringBack();
+        while (asked && asked->isAgreed)
+            asked = app.copies.bringBack(*asked).isComplete ? app.copies.nextToBringBack() : std::nullopt;
+        if (!asked)
+            return app.copies.tidy();
+        CHECK(!asked->songs.empty());
+        std::set<std::string> shown;
+        for (const FileInFolder& song : asked->songs)
+            if (const auto contents = rig.disk.at(asked->lost.copies.at(song.name)))
+                shown.insert(*contents);
+        app.question = Question{std::move(*asked), std::move(shown)};
+    }
+    void answer(const HomeOfSongs& home)
+    {
+        const auto isAsked = open.find(textOf(home.folder));
+        if (isAsked == open.end() || !isAsked->second->question)
+            return;
+        const Question question = *std::exchange(isAsked->second->question, std::nullopt);
+        const std::size_t choice = any(4);
+        story += choice == 0 ? " Later" : choice == 1 ? " Delete" : " Bring back";
+        if (choice == 1)
+            for (const std::string& contents : question.shown)
+                said.emplace(question.asked.lost.mark, contents);
+        work(home, [&](OpenApp& app) {
+            const bool isDone = choice == 1 ? app.copies.drop(question.asked) == DiskResult::done
+                                            : choice > 1 && app.copies.bringBack(question.asked).isComplete;
+            isDone ? ask(app) : app.copies.tidy();
+        });
+    }
+
+    void step()
+    {
+        std::erase_if(rig.disk.onlyInCloud, [&](const fs::path& song) { return !rig.disk.has(song); });
+        forgetWhatIsThereAgain();
+        const HomeOfSongs& home = anyHome();
+        const std::size_t what = any(24);
+        story += "\n" + std::to_string(what) + " in " + textOf(home.folder);
+        if (what < 6) {
+            save(home);
+        } else if (what < 8) {
+            if (const auto song = anySongIn(home)) {
+                story += " " + textOf(song->filename());
+                rig.disk.takeAway(*song);
+            }
+        } else if (what == 8) {
+            rig.deleteFolder(any(2) == 0 ? home.at("Songs") : home.folder);
+        } else if (what == 9) {
+            copyOrMoveSong(home);
+        } else if (what < 12) {
+            deleteInApp(home);
+        } else if (what == 12) {
+            rig.today += std::chrono::days(static_cast<int>(any(800)) - 400); // The clock can be wrong.
+        } else if (what == 13) {
+            put(home, anyName(), any(3) == 0 ? "cut" : "from elsewhere " + std::to_string(++count) + ".");
+        } else if (what == 14) {
+            if (const auto song = anySongIn(home); song && Rig::isIn(*song, computer))
+                rig.disk.onlyInCloud.insert(*song);
+        } else if (what == 15) {
+            rig.disk.onlyInCloud.clear();
+        } else if (what == 16) {
+            copyOrMoveHome(home);
+        } else if (what == 17) {
+            any(2) == 0 ? exchangeSticks() : takeOutOrPutIn(any(2) == 0 ? stick : secondDrive);
+        } else if (what == 18) {
+            bringOver(home);
+        } else if (what == 19) {
+            tryAgain(home);
+        } else if (what < 22) {
+            answer(home);
+        } else {
+            start(home);
+        }
+        check();
+    }
+    /// In the end, everything is there again, and all lost songs come back.
+    void finish()
+    {
+        story += "\nthe end";
+        open.clear();
+        rig.disk.removedDrives.clear();
+        rig.disk.onlyInCloud.clear();
+        homes.push_back(HomeOfSongs{computer / "user" / "Last"});
+        rig.makeFolder(homes.back().at("Songs"));
+        std::swap(homes.front(), homes.back());
+        // If another song has the name now, only the app in that folder finds out.
+        for (const HomeOfSongs& home : homes) {
+            forgetWhatIsThereAgain();
+            rig.bringAllBack(home);
+            check();
+        }
+        CAPTURE(story);
+        CHECK(rig.copies(spare / "lost").empty());
+    }
+
+    static inline const fs::path secondDrive = fs::path("/") / "d";
+    static inline const fs::path stick = fs::path("/") / "e";
+
+    std::mt19937 random;
+    Rig rig;
+    std::vector<HomeOfSongs> homes{older, newer, moved, {secondDrive / "App"}, onStick};
+    struct {
+        std::string number = "4";
+        Files files;
+    } otherStick; ///< The one that is not in.
+    std::map<std::string, std::unique_ptr<OpenApp>> open; ///< By the folder.
+    int count = 0;
+    std::string story; ///< What has happened, for whoever has to find out why a copy is missing.
+    std::map<std::string, std::string> ownerOf; ///< The place of the home folder with each mark.
+    Copies said;                                ///< Somebody does not want the copy of this home folder any more.
+    Copies before;                              ///< Before the last step.
+};
+
+void workAtRandom(unsigned firstSeed, unsigned lastSeed)
+{
+    for (unsigned seed = firstSeed; seed <= lastSeed; ++seed) {
+        CAPTURE(seed);
+        RandomWork work(seed);
+        for (int step = 0; step < 60; ++step)
+            work.step();
+        work.finish();
+    }
+}
+
+} // namespace
+
+TEST_CASE("spare copies: random work in five folders, with stops and failures: no copy goes without a reason"
+          * doctest::test_suite("slow") * doctest::skip())
+{
+    workAtRandom(1, 150);
+}
+
+TEST_CASE("spare copies: more random work in five folders: no copy goes without a reason" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    workAtRandom(151, 300);
+}
