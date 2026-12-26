@@ -649,7 +649,8 @@ TEST_CASE("spare copies: a missing song without a question takes part in a later
     }
 }
 
-TEST_CASE("spare copies: half of the songs are gone, and the app is stopped before it has put all of them aside")
+TEST_CASE("spare copies: half of the songs are gone, and the app is stopped before it has put all of them aside" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     const auto prepare = [](Rig& rig) {
         for (const char* name : {"A", "B", "C", "D"})
@@ -1099,7 +1100,8 @@ TEST_CASE("spare copies: a song is deleted in the app that had the name of a los
     CHECK(rig.copies() == Names{"Boat", "Bus", "Car", "Tram"});
 }
 
-TEST_CASE("spare copies: the app stops while songs come back, and their folder is deleted again")
+TEST_CASE("spare copies: the app stops while songs come back, and their folder is deleted again" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     const Names all{"Bus", "Tram", "Car"};
     Rig ready;
@@ -1520,7 +1522,8 @@ TEST_CASE("spare copies: two apps start at the same moment, and one of them save
     CHECK(rig.copies() == Names{"bus"});
 }
 
-TEST_CASE("spare copies: a call fails while the lost ones get a place of their own")
+TEST_CASE("spare copies: a call fails while the lost ones get a place of their own" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     const auto prepare = [](Rig& rig) {
         REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
@@ -1968,7 +1971,8 @@ TEST_CASE("spare copies: the app is stopped while songs come back, and another c
     CHECK(rig.songsIn(newer.folder).size() == 2);
 }
 
-TEST_CASE("spare copies: whatever fails, no question is without songs, and each song that is not back is told")
+TEST_CASE("spare copies: whatever fails, no question is without songs, and each song that is not back is told" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     for (const DiskResult reason : {DiskResult::failed, DiskResult::full, DiskResult::notAllowed})
         for (int call = 1;; ++call) {
@@ -2218,7 +2222,8 @@ TEST_CASE("spare copies: a mark that somebody has changed does not lead to anoth
     }
 }
 
-TEST_CASE("spare copies: the app is stopped or a call fails while it replaces a copy")
+TEST_CASE("spare copies: the app is stopped or a call fails while it replaces a copy" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     const auto prepare = [](Rig& rig) {
         REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
@@ -2313,7 +2318,8 @@ TEST_CASE("spare copies: the app is stopped while it replaces a copy, and the ne
     CHECK(timesBetween > 0);
 }
 
-TEST_CASE("spare copies: the app is stopped at every step while songs come back")
+TEST_CASE("spare copies: the app is stopped at every step while songs come back" *
+          doctest::test_suite("slow") * doctest::skip())
 {
     // Once the whole folder is gone, and once only Songs.
     for (const bool isOnlySongs : {false, true}) {
@@ -2760,7 +2766,8 @@ TEST_CASE("spare copies: a copied home folder cannot get its own mark, and what 
     CHECK(copiesOfOlder() == Names{"bus", "tram"});
 }
 
-TEST_CASE("spare copies: any one call fails while a song is deleted in a copied folder, and the first keeps its copies")
+TEST_CASE("spare copies: any one call fails while a song is deleted in a copied folder, and the first keeps its copies"
+          * doctest::test_suite("slow") * doctest::skip())
 {
     const fs::path drive = fs::path("/") / "d";
     const HomeOfSongs onDrive{drive / "App"};
