@@ -251,23 +251,32 @@ DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
 
 /// The next state is complete as soon as it has its name, and the last one may go. So the next one gets the place, and
 /// the last one only if the next one is gone. False while that does not work. Then both stay, and nothing else may take
-/// the place.
+/// the place. The last one can be the only one that is left. So it goes only when another state was really seen in the
+/// place, or has just been put there. That nobody can look there proves nothing.
 bool SpareCopies::finishPut(const fs::path& file)
 {
     const fs::path next = with(file, nextEnding);
     const fs::path last = with(file, lastEnding);
-    const auto isThere = [&](const fs::path& each) { return !isFileDeleted(disk, each); };
     static_cast<void>(disk.remove(with(file, begunEnding)));
-    if (isThere(next)) {
-        if (disk.look(next) != Found::file) // Nobody can say whether it is there, so the last one stays in its place.
+    if (!isFileDeleted(disk, next)) {
+        if (disk.look(next) != Found::file)
             return false;
-        if (isThere(file) && !(isGone(disk.remove(last)) && isGone(disk.rename(file, last))))
+        if (disk.look(file) == Found::file && !isGone(disk.remove(last)))
             return false;
-        if (disk.rename(next, file) != DiskResult::done && isThere(next))
+        // If the last one is still there, it is in the way of this.
+        if (!isFileDeleted(disk, file) && !isGone(disk.rename(file, last)))
+            return false;
+        if (disk.rename(next, file) == DiskResult::done) {
+            static_cast<void>(disk.remove(last));
+            return true;
+        }
+        if (!isFileDeleted(disk, next))
             return false;
     }
-    if (isThere(last) && !isThere(file))
-        return disk.rename(last, file) == DiskResult::done;
+    if (isFileDeleted(disk, last))
+        return true;
+    if (disk.look(file) != Found::file)
+        return isFileDeleted(disk, file) && disk.rename(last, file) == DiskResult::done;
     static_cast<void>(disk.remove(last));
     return true;
 }

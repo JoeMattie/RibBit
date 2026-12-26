@@ -1852,6 +1852,42 @@ TEST_CASE("spare copies: the app is stopped while it replaces a copy, and the ne
     CHECK(rig.copies() == Names{"bus"});
 }
 
+TEST_CASE("spare copies: replacing a copy was stopped, and one look fails at the next start: nothing that is left goes")
+{
+    Rig ready;
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "bus"));
+    ready.put(older, "Songs/Bus.rib", "bus with a roof");
+    const fs::path copy = spare / "kept" / markOf(ready.disk, older.folder) / "Songs" / "Bus.rib";
+    ready.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == copy)
+            throw Stopped{};
+    };
+    CHECK_THROWS_AS(static_cast<void>(ready.app(older).keep(older.at("Songs/Bus.rib"), checksumOf("bus"))), Stopped);
+    ready.disk.beforeCall = {};
+    std::string left = "bus with a roof";
+    SUBCASE("both states are there") {}
+    SUBCASE("only the last one is there")
+    {
+        for (const fs::path& file : ready.disk.filesIn(spare))
+            if (ready.disk.at(file) == left)
+                ready.disk.takeAway(file);
+        left = "bus";
+    }
+    ready.deleteFolder(older.folder);
+    ready.disk.restart();
+    ready.disk.killApp();
+    const auto start = [](Rig& rig) {
+        rig.app(newer).start();
+        rig.app(newer).tidy();
+    };
+    const auto isStillOffered = [&](Rig& rig) {
+        CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib"});
+        CHECK(std::ranges::count(rig.copies(), left) == 1); // The last one can stay a little longer.
+    };
+    withOneFailure(ready, start, isStillOffered);
+    withTroubleAtEachCall(ready, start, isStillOffered);
+}
+
 TEST_CASE("spare copies: a damaged song does not replace a good copy")
 {
     Rig rig;
