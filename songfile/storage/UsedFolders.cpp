@@ -95,14 +95,6 @@ bool addAtEnd(Disk& disk, const fs::path& file, const Entry& entry)
     return (!entries->empty() && isKnown(entries->back())) || add(disk, file, entry);
 }
 
-/// It gets a mark, and is made if nobody has done that yet.
-bool addWithMark(Disk& disk, const fs::path& file, const HomeOfSongs& home, bool hasNo)
-{
-    static_cast<void>(disk.makeFolder(home.folder)); // If that fails, giving it a mark fails too.
-    const std::string mark = giveMark(disk, home.folder);
-    return !mark.empty() && addAtEnd(disk, file, {.home = home, .mark = mark, .hasNo = hasNo});
-}
-
 } // namespace
 
 UsedFolders::UsedFolders(Disk& usedDisk, fs::path itsFile) : disk(usedDisk), file(std::move(itsFile)) {}
@@ -112,19 +104,33 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
     const auto name = nameInHome(disk, home.folder, saved);
     if (!name)
         return true;
-    const std::string mark = giveMark(disk, home.folder);
+    const std::string mark = ownMarkOf(home);
     return !mark.empty() && noteSavedIn(disk, home.folder, folderOfName(*name)) &&
            addAtEnd(disk, file, {.home = home, .mark = mark});
 }
 
 bool UsedFolders::isInUse(const HomeOfSongs& home)
 {
-    return addWithMark(disk, file, home, false);
+    return addAtEndWithMark(home, false);
 }
 
 bool UsedFolders::saidNo(const HomeOfSongs& home)
 {
-    return addWithMark(disk, file, home, true);
+    return addAtEndWithMark(home, true);
+}
+
+/// The home folder is made if nobody has done that yet.
+bool UsedFolders::addAtEndWithMark(const HomeOfSongs& home, bool hasNo)
+{
+    static_cast<void>(disk.makeFolder(home.folder)); // If that fails, giving it a mark fails too.
+    const std::string mark = ownMarkOf(home);
+    return !mark.empty() && addAtEnd(disk, file, {.home = home, .mark = mark, .hasNo = hasNo});
+}
+
+/// Not the one of a folder that somebody has copied. Empty when it did not work.
+std::string UsedFolders::ownMarkOf(const HomeOfSongs& home)
+{
+    return isHere(home) ? giveMark(disk, home.folder) : std::string();
 }
 
 bool UsedFolders::hasNo()
@@ -139,16 +145,26 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
     const auto entries = readAll(disk, file);
     if (!entries)
         return false;
+    const std::string drive = disk.numberOfDrive(home.folder);
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
-    const auto isInThisPlace = [&](const Entry& each) { return isIt(each) && each.home.folder == home.folder; };
+    const auto isOnOtherDrive = [&](const Entry& each) {
+        return !drive.empty() && !each.drive.empty() && each.drive != drive;
+    };
+    const auto isInThisPlace = [&](const Entry& each) {
+        return isIt(each) && each.home.folder == home.folder && !isOnOtherDrive(each);
+    };
+    const auto isOut = [&](const Entry& each) {
+        return isIt(each) && isOnOtherDrive(each) && numberOfDriveAround(disk, each.home.folder) != each.drive;
+    };
     // Only what is certain counts: two paths can also lead to the same folder.
     const auto isAnother = [&](const Entry& each) {
         return isIt(each) && each.home.folder != home.folder && markOf(disk, each.home.folder) == mark &&
                disk.isSameFile(each.home.folder, home.folder) == std::optional(false);
     };
-    if (std::ranges::any_of(*entries, isAnother))
+    const bool isKnownHere = std::ranges::any_of(*entries, isInThisPlace);
+    if (std::ranges::any_of(*entries, isAnother) || (!isKnownHere && std::ranges::any_of(*entries, isOut)))
         return giveNewMark(disk, home.folder, mark) != mark;
-    if (std::ranges::none_of(*entries, isIt) || std::ranges::any_of(*entries, isInThisPlace))
+    if (isKnownHere || std::ranges::none_of(*entries, isIt))
         return true;
     return add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
 }

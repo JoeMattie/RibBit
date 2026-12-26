@@ -299,7 +299,7 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 
 **Two open copies of the app** ask about the same songs. When one of them has the answer, the other one only says that this is answered.
 
-**A copy of a whole home folder** gets a mark of its own at the first start in it, and so it has spare copies of its own.
+**A copy of a whole home folder** gets a mark of its own at the first start in it, and so it has spare copies of its own. This is also so while the drive of the first folder is out or another drive has its letter. Then the app cannot tell a folder that was copied from one that was moved, and takes it for a copy. If it was moved, nothing is lost: the copies of the first folder stay.
 
 **Known limits**
 

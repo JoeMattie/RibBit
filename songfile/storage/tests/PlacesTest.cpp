@@ -200,10 +200,12 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
         CHECK(markOf(rig.disk, onComputer.folder) == mark);
         CHECK(rig.used() == Paths{onStick.folder, onComputer.folder}); // Nothing was saved in it yet.
 
-        // Both can have been noted while the drive of the first one was out. Then the next start sees it.
+        // Both can have been noted while nobody could compare them. Then the next start sees it.
         rig.disk.put(noteIn(onOtherLetter.folder), *rig.disk.at(noteIn(onComputer.folder)));
+        rig.disk.failComparisons();
         REQUIRE(rig.save(onOtherLetter, "Songs/Bus.rib"));
         REQUIRE(markOf(rig.disk, onOtherLetter.folder) == mark);
+        rig.disk.repair();
         CHECK(folders.isHere(onComputer));
         CHECK(markOf(rig.disk, onComputer.folder) != mark);
         CHECK(markOf(rig.disk, onOtherLetter.folder) == mark);
@@ -242,6 +244,69 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
         CHECK(folders.isHere(onOtherLetter));
         CHECK(markOf(rig.disk, onOtherLetter.folder) != mark);
     }
+}
+
+TEST_CASE("used folders: a home folder on another drive is another one, also while the first drive is out")
+{
+    const auto driveOf = [](const HomeOfSongs& home) { return home.folder.parent_path(); };
+    const fs::path stick = driveOf(onStick);
+    const fs::path otherLetter = driveOf(onOtherLetter);
+    Rig rig;
+    rig.disk.driveNumbers = {{stick, "4711"}, {otherLetter, "815"}, {driveOf(onComputer), "1"}};
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+    const std::string mark = markOf(rig.disk, onStick.folder);
+    UsedFolders folders(rig.disk, listFile);
+    HomeOfSongs home = onComputer;
+    bool isAnother = true;
+    SUBCASE("the stick is out")
+    {
+        rig.copy(onStick, onComputer);
+        rig.disk.removedDrives.insert(stick);
+    }
+    SUBCASE("another stick has its letter")
+    {
+        rig.copy(onStick, onComputer);
+        std::erase_if(rig.disk.files, [](const auto& file) { return Rig::isIn(file.first, onStick.folder); });
+        rig.disk.driveNumbers[stick] = "815";
+    }
+    SUBCASE("another stick has its letter and a copy of the folder")
+    {
+        rig.disk.driveNumbers[stick] = "815";
+        home = onStick;
+    }
+    SUBCASE("it is the same stick with another letter")
+    {
+        rig.copy(onStick, onOtherLetter);
+        rig.disk.removedDrives.insert(stick);
+        rig.disk.driveNumbers[otherLetter] = "4711";
+        home = onOtherLetter;
+        isAnother = false;
+    }
+    SUBCASE("it was moved, because it is gone from the stick")
+    {
+        rig.copy(onStick, onComputer);
+        std::erase_if(rig.disk.files, [](const auto& file) { return Rig::isIn(file.first, onStick.folder); });
+        std::erase_if(rig.disk.folders, [](const fs::path& folder) { return Rig::isIn(folder, onStick.folder); });
+        isAnother = false;
+    }
+    SUBCASE("nobody knows the number of its drive")
+    {
+        rig.copy(onStick, onComputer);
+        rig.disk.removedDrives.insert(stick);
+        rig.disk.driveNumbers.erase(driveOf(onComputer));
+        isAnother = false;
+    }
+    FakeDisk withoutLook = rig.disk; // Somebody saves before the app has looked where it is.
+    withoutLook.put(home.at("Songs/Tram.rib"), "song");
+    CHECK(UsedFolders(withoutLook, listFile).savedIn(home, home.at("Songs/Tram.rib")));
+    CHECK((markOf(withoutLook, home.folder) != mark) == isAnother);
+
+    CHECK(folders.isHere(home));
+    const std::string own = markOf(rig.disk, home.folder);
+    CHECK((own != mark) == isAnother);
+    CHECK(rig.save(home, "Songs/Tram.rib"));
+    CHECK(folders.isHere(home));
+    CHECK(markOf(rig.disk, home.folder) == own); // And it stays.
 }
 
 TEST_CASE("used folders: to start the app in a folder does not make it the one that was used last")

@@ -5,6 +5,8 @@
 #include "files/SavedPlaces.h"
 #include "songfile/storage/UsedFolders.h"
 
+#include <utility>
+
 namespace iconsequence::test {
 
 namespace {
@@ -478,33 +480,35 @@ TEST_CASE("remembered places: after each failure, the app waits longer before it
     const auto song = homes.make(homes.newer.getChildFile("Songs")).getChildFile("Bus.rib");
     const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
     DiskWithOthers disk;
-    auto tries = 0;
+    auto reads = 0;
     disk.beforeRead = [&](const std::filesystem::path& file) -> std::optional<DiskResult> {
-        tries += file == pathTo(inPlaceOfTheList) ? 1 : 0;
+        reads += file == pathTo(inPlaceOfTheList) ? 1 : 0;
         return std::nullopt;
     };
     SavedPlaces places{disk, homes.in(homes.newer)};
     std::vector<int> triedAfter;
     const auto wait = [&](int calls) {
         for (auto call = 1; call <= calls; ++call) {
-            tries = 0;
+            reads = 0;
             CHECK_FALSE(places.tryWhenDue());
-            if (tries > 0)
+            if (reads > 0)
                 triedAfter.push_back(call);
         }
     };
     CHECK_FALSE(places.saved(pathTo(song)));
+    const auto readsOfEachTry = std::exchange(reads, 0);
+    REQUIRE(readsOfEachTry > 0);
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
-    CHECK(tries == 4); // One for each folder that waits, at each call.
+    CHECK(reads == 3 * readsOfEachTry); // One try for each folder that waits, at each call.
     wait(200);
     CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
 
     REQUIRE(inPlaceOfTheList.deleteFile());
     CHECK(places.tryNow());
-    tries = 0;
+    reads = 0;
     CHECK(places.tryWhenDue());
-    CHECK(tries == 0);
+    CHECK(reads == 0);
     CHECK(homes.used().size() == 1);
 }
 
