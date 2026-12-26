@@ -172,6 +172,48 @@ TEST_CASE("a wheel notch split in two halves steps back from an end to the next 
     }
 }
 
+TEST_CASE("a split wheel notch steps back from a Width limit after clipped movement")
+{
+    struct Limit {
+        double start;
+        double end;
+        double next;
+        float outward;
+    };
+    for (const auto& [start, end, next, outward] : {Limit{48.5, 50.0, 49.0, 1.0f}, Limit{6.125, 5.0, 6.0, -1.0f}})
+        for (const auto notchSize : {15.0f / 64.0f, 0.25f}) {
+            CAPTURE(start);
+            CAPTURE(notchSize);
+            TurnRig rig;
+            rig.set("width", start);
+            REQUIRE(rig.valueOf("width") == start);
+            Pointer pointer{rig.knob("width")};
+            pointer.turnWheelBy(outward * notchSize);
+            pointer.turnWheelBy(outward * notchSize);
+            REQUIRE(rig.valueOf("width") == end);
+            pointer.turnWheelBy(outward * notchSize / 2.0f);
+            CHECK(rig.valueOf("width") == end);
+            pointer.turnWheelBy(-outward * notchSize / 2.0f);
+            pointer.turnWheelBy(-outward * notchSize / 2.0f);
+            CHECK(rig.valueOf("width") == next);
+        }
+}
+
+TEST_CASE("a wheel notch split unequally steps back from a Width limit by one stop")
+{
+    TurnRig rig;
+    rig.set("width", 48.5);
+    REQUIRE(rig.valueOf("width") == 48.5);
+    Pointer pointer{rig.knob("width")};
+    pointer.turnWheelBy(0.25f);
+    pointer.turnWheelBy(0.25f);
+    REQUIRE(rig.valueOf("width") == 50.0);
+    pointer.turnWheelBy(-15.0f / 64.0f);
+    CHECK(rig.valueOf("width") == 49.0);
+    pointer.turnWheelBy(-1.0f / 64.0f);
+    CHECK(rig.valueOf("width") == 49.0);
+}
+
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
 {
     const auto byWheel = [](std::string_view id) {
