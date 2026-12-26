@@ -1,5 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
+#include "../grid/HiddenWindow.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -105,4 +106,21 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing-mixer-open");
     click(*rig.page, "Options");
     rig.keepInEverySize("mixer-and-options-open");
+}
+
+TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows where the keyboard is")
+{
+    PageWithNotes rig;
+    HiddenWindow window{*rig.page};
+    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Clear", "ring-on-clear"}}) {
+        auto& button = find(*rig.page, title);
+        button.grabKeyboardFocus();
+        REQUIRE(button.hasKeyboardFocus(false));
+        rig.keepInEverySize(name);
+    }
+    window.grabKeyboardFocus();
+    rig.app.workspace.tapSlot({3, 9});
+    deliverMessages();
+    REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
+    rig.keepInEverySize("clear-greyed-out");
 }

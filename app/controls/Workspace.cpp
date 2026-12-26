@@ -465,7 +465,10 @@ void Workspace::enterNote(Pitch pitch)
 
 void Workspace::enterStop()
 {
-    if (change(setSlot(shownPlace(), cursorPosition, Stop{})))
+    std::vector<NewSlot> stops;
+    for (int track = selectedSlots.track; track < selectedSlots.track + selectedSlots.tracks; ++track)
+        stops.push_back({{track, cursorPosition.step}, Stop{}});
+    if (change(setSlots(shownPlace(), std::move(stops))))
         moveCursorAfterEntry();
 }
 

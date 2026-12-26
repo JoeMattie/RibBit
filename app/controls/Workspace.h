@@ -164,6 +164,7 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
+    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor.
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;

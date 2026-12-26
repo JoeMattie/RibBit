@@ -33,6 +33,12 @@ struct NotePitch {
     friend bool operator==(const NotePitch&, const NotePitch&) = default;
 };
 
+/// What a slot gets in place of all that was there.
+struct NewSlot {
+    SlotPosition position;
+    Slot slot;
+};
+
 /// Fills the clipboard. It changes nothing in the song.
 SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect);
 
@@ -41,6 +47,9 @@ SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect);
 
 /// Writes one slot, replacing all that was there. A note is refused when the song does not have its instrument.
 Command setSlot(int place, SlotPosition position, Slot slot);
+
+/// Does the same for several slots in one change, or for none of them when one is refused.
+Command setSlots(int place, std::vector<NewSlot> newSlots);
 
 Command clearSlots(int place, const SlotRect& rect);
 

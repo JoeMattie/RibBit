@@ -4,12 +4,45 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <vector>
 
 using namespace iconsequence;
 using grid::GridPicture;
 using test::drawGrid;
 using test::keepToLookAt;
+
+namespace {
+// How many rows of pixels are black from one side of the grid to the other, for each track the ones from its middle to
+// the middle of the next track. Black anywhere else counts as -1000.
+std::array<int, trackCount> blackRowsUnderTracks(const juce::Image& image, float scale)
+{
+    const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
+    const auto halfTrack = places.slot({0, 0}).getHeight() / 2;
+    std::array<int, trackCount> found{};
+    for (int y = 0; y < image.getHeight(); ++y) {
+        int black = 0;
+        for (int x = 0; x < image.getWidth(); ++x)
+            black += image.getPixelAt(x, y) == juce::Colours::black ? 1 : 0;
+        if (black > 0)
+            found[static_cast<size_t>(
+                places.nearestSlot({0, (static_cast<float>(y) + 0.5f) / scale - halfTrack}).track)] +=
+                black == image.getWidth() ? 1 : -1000;
+    }
+    return found;
+}
+} // namespace
+
+TEST_CASE("solid black lines go from the track numbers to the last step after tracks 4, 8 and 12, and nowhere else")
+{
+    for (const auto& [scale, thickness] : {std::pair{0.75f, 2}, {1.0f, 2}, {1.25f, 3}, {1.5f, 3}, {2.0f, 4}}) {
+        CAPTURE(scale);
+        const auto image = drawGrid({.slots = {}, .cursor = {}, .selection = {}}, scale);
+        std::array<int, trackCount> expected{};
+        expected[3] = expected[7] = expected[11] = thickness;
+        CHECK(blackRowsUnderTracks(image, scale) == expected);
+    }
+}
 
 TEST_CASE("pictures to check by eye")
 {
