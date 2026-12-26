@@ -607,6 +607,7 @@ TEST_CASE("what is held when the drag begins decides, and nothing later")
         rig.deliverChanges();
         const auto order = rig.order();
         rig.undo();
+        rig.mouse.held = Mods{left};
         rig.tap(framed);
         return order;
     };

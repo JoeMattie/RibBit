@@ -22,11 +22,13 @@ public:
     }
     void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
+        isDragging = true;
         point(target, localPoint, button, time);
     }
     void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        isDragging = false;
     }
     void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
@@ -48,8 +50,10 @@ private:
                juce::int64 time)
     {
         const auto place = getLocalPoint(&target, localPoint);
-        // JUCE also asks where the real mouse is. So the window lies where that is over the same place.
-        corner = juce::Desktop::getMousePosition() - place.roundToInt();
+        // JUCE also asks where the real mouse is. So the window lies where that is over the same place. During a drag it
+        // stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
+        if (!isDragging)
+            corner = juce::Desktop::getMousePosition() - place.roundToInt();
         getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, place, buttons,
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
                                     time);
@@ -97,6 +101,7 @@ private:
     }
 
     juce::Point<int> corner;
+    bool isDragging = false;
 };
 
 } // namespace iconsequence::test
