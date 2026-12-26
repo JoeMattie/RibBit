@@ -396,6 +396,37 @@ TEST_CASE("not all of a song could be read, and neither can the note: no file at
     CHECK(rig.app->save(desktop / "Free.rib").saved); // It has made this one itself.
 }
 
+TEST_CASE("not all of a song could be read, and the note here is deleted: the file that came from it still stays")
+{
+    for (const bool isRecovered : {false, true})
+        for (const bool hasNewNote : {false, true}) {
+            CAPTURE(isRecovered);
+            CAPTURE(hasNewNote);
+            DamagedRig rig;
+            rig.bringOver(documents);
+            if (isRecovered)
+                rig.leaveWork("Work", oldLake, true);
+            rig.disk.takeAway(noteIn(newer.folder));
+            if (hasNewNote)
+                REQUIRE(!giveMark(rig.disk, newer.folder).empty());
+            rig.start();
+            if (isRecovered)
+                rig.recover();
+            else
+                rig.app->openFile(oldLake);
+            CHECK(rig.findFile());
+            CHECK(rig.save(here).error.kind == ErrorKind::refused);
+            CHECK(rig.app->saveCopy(here, rig.app->agree(here)).error.kind == ErrorKind::refused);
+            CHECK(rig.disk.at(here) == rig.damaged);
+            CHECK(rig.disk.at(oldLake) == rig.damaged);
+            const fs::path free = newer.at("Songs/Free.rib");
+            CHECK(rig.app->save(free).saved);
+            rig.app->change("More work");
+            CHECK(rig.app->save(free).saved); // It has made this one itself.
+            CHECK(songIn(rig.disk, free) == "More work");
+        }
+}
+
 TEST_CASE("not all of a song could be read, and after Save as to another place, both files still stay")
 {
     DamagedRig rig;
