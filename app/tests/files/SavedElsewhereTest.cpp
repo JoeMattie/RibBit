@@ -2,6 +2,8 @@
 #include "TwoCopies.h"
 #include "files/SpareSongs.h"
 
+#include <algorithm>
+
 namespace iconsequence::test {
 
 namespace {
@@ -47,13 +49,15 @@ struct InOlder {
         spare->saved(write(name, contents));
         wait();
     }
-    void deleteSong(const juce::String& name)
+    void deleteSong(const juce::String& name) { deleteIn(copies.older, name); }
+    void deleteIn(const juce::File& home, const juce::String& name)
     {
-        DeletedFile file{pathTo(song(name)), {}, homeNow(disk, pathTo(copies.older), pathTo(song(name)))};
+        const auto itsSong = home.getChildFile("Songs/" + name + ".rib");
+        DeletedFile file{pathTo(itsSong), {}, homeNow(disk, pathTo(home), pathTo(itsSong))};
         Checksum content;
         REQUIRE(realDisk().checksum(file.file, content) == DiskResult::done);
         file.content = content;
-        REQUIRE(song(name).deleteFile());
+        REQUIRE(itsSong.deleteFile());
         spare->deleted(file);
         wait();
     }
@@ -167,6 +171,54 @@ TEST_CASE("a song that was saved and then deleted in the folder of another copy 
     CHECK(Started{copies}.asked().isEmpty());
 }
 
+TEST_CASE("to save in the folder of another copy gives up no song of the folder in which somebody works")
+{
+    const TwoCopies copies;
+    copies.putIntoDocuments("Songs/Bus.rib", "bus");
+    for (const auto& home : {copies.older, copies.newer}) { // It came over from one to the next, as after two updates.
+        Started rig{copies, home};
+        REQUIRE(rig.asked() == "Brought over 1 song.");
+        rig.answer("OK");
+    }
+    {
+        InOlder app{copies};
+        SUBCASE("in its next state")
+        {
+            app.save("Bus", "bus with a roof");
+        }
+        SUBCASE("as another song, so this is the last one")
+        {
+            app.save("Bus", "car");
+        }
+    }
+    REQUIRE(copies.newer.deleteRecursively());
+    const auto third = copies.disk.folder.getChildFile("App 3");
+    Started rig{copies, third};
+    REQUIRE(rig.asked() == askedForBus);
+    rig.answer("Bring back");
+    CHECK(third.getChildFile("Songs/Bus.rib").loadFileAsString() == "bus");
+}
+
+TEST_CASE("a song that was deleted here is in no question after another one was saved in the folder of another copy")
+{
+    const TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.saveInOlder("Car", "car");
+    {
+        Started rig{copies};
+        REQUIRE(rig.asked() == "Brought over 2 songs.");
+        rig.answer("OK");
+    }
+    {
+        InOlder app{copies};
+        app.deleteIn(copies.newer, "Bus");
+        app.save("Car", "car with a roof");
+    }
+    copies.deleteOlder();
+    const Started rig{copies};
+    CHECK(rig.asked() == juce::String{"Bring back "} + questions::quoted("Car") + "?");
+}
+
 TEST_CASE("a save in the folder of another copy that cannot be followed at first gets its copy later")
 {
     const BusInOlder copies;
@@ -252,6 +304,13 @@ TEST_CASE("a save on the stick of another copy gets its copy when that stick is 
         stick = Stick::second;
         app.save("Bus", "bus with a window");
         CHECK(markOf(realDisk(), pathTo(copies.older)) != mark);
+        // The next copy of the app still finds it.
+        const auto row = UsedFolders{app.disk, pathTo(copies.in(copies.newer).usedHomes)}.newestFirst();
+        REQUIRE(row);
+        const auto found = std::ranges::find_if(
+            *row, [&](const UsedFolder& each) { return each.isThere && each.home.folder == pathTo(copies.older); });
+        REQUIRE(found != row->end());
+        CHECK(found->turn == 1); // Nobody has gone back to it.
         app.save("Bus", "bus with a roof");
         CHECK(copies.kept() == juce::StringArray{"bus with a door", "bus with a roof", "car"});
         CHECK(copies.songsPutAside().isEmpty());
