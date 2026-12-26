@@ -393,6 +393,82 @@ TEST_CASE("arranger right click shows a copy without scrolling or taking playbac
     }
 }
 
+TEST_CASE("a tap that the sequencer refuses leaves the playing section looping")
+{
+    MouseRig rig(Columns{{0}, {1, none}, {2}});
+    Song song = rig.app.editor.song();
+    song.findPattern(test::numbered(1))->at({tracksInPattern - 1, 6}) = PatternBreak{};
+    rig.open(song);
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{1, 1});
+    REQUIRE(rig.selectedInView() == "2:2");
+    REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+    rig.app.workspace.tapSlot({0, 8});
+    rig.deliverChanges();
+    rig.runSteps(stepCount + 1);
+    CHECK(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    CHECK(rig.app.workspace.playhead().place == 0);
+}
+
+TEST_CASE("a tap that the sequencer accepts moves the loop to the shown column")
+{
+    MouseRig rig(Columns{{0}, {1, none}, {2}});
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{1, 1});
+    REQUIRE(rig.selectedInView() == "2:2");
+    REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+    rig.app.workspace.tapSlot({0, 8});
+    rig.deliverChanges();
+    rig.runSteps(stepCount + 1);
+    CHECK(rig.app.workspace.loopedPlaces() == PlaceRange{1, 1});
+    CHECK(rig.app.workspace.playhead().place == 1);
+}
+
+TEST_CASE("copy dragging into the shown column keeps the playing section looping")
+{
+    MouseRig rig(Columns{{0}, {1, none, none}, {2}});
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{1, 2});
+    REQUIRE(rig.selectedInView() == "2:3");
+    REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    rig.dragHolding(withCtrl, OrderSlot{0, 0}, OrderSlot{1, 1});
+    CHECK(rig.selectedInView() == "2:2");
+    CHECK(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    rig.runSteps(stepCount + 1);
+    CHECK(rig.app.workspace.playhead().place == 0);
+}
+
+TEST_CASE("stopping brings the selected copy into view")
+{
+    MouseRig rig(Columns{{0}, {4}, {8}, {9}, {10}});
+    constexpr int labelsWidth = 23;
+    rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{3, 1});
+    REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    REQUIRE(rig.strip.isInView(0));
+    REQUIRE_FALSE(rig.strip.isInView(3));
+    REQUIRE(rig.selected() == "4:2");
+    rig.app.workspace.togglePlay();
+    rig.deliverChanges();
+    CHECK(rig.strip.isInView(3));
+    CHECK(rig.selected() == "4:2");
+}
+
 TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")
 {
     inEachRowAndSituation([](int row, const Situation& situation) {
