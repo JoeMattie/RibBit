@@ -35,7 +35,7 @@ public:
         static_cast<void>(homes.isHere(home));
         // The note of the folder where somebody said it can be gone, or that folder comes later in the row.
         mustAsk = mustAsk || homes.hasNo();
-        const auto row = homes.newestFirst();
+        const auto row = homes.newestFirst(home.folder);
         if (!row) {
             const DiskResult why = homes.look();
             next.unreadableList = {listOfHomes, why == DiskResult::done ? DiskResult::inUse : why, {}};

@@ -17,7 +17,7 @@ if(TARGET songfile_tests)
     set_tests_properties(songfile_tests_crash PROPERTIES LABELS songfile
         FAIL_REGULAR_EXPRESSION "test cases: +0 ") # So that nobody loses them by giving them another name.
 
-    # The slow ones have the mark "slow" and eight runs of their own beside the others. Each is in exactly one of them.
+    # The slow ones have the mark "slow" and ten runs of their own beside the others. Each is in exactly one of them.
     set(slow "--no-skip" "--test-suite=slow")
     set(random "spare copies: random work*")
     set(more "spare copies: more random work*")
@@ -27,13 +27,18 @@ if(TARGET songfile_tests)
         COMMAND songfile_tests ${slow} "--test-case=spare copies:*" "--test-case-exclude=${random},${more}")
     add_test(NAME songfile_tests_slow_bringing COMMAND songfile_tests ${slow} "--test-case=bringing over:*")
     add_test(NAME songfile_tests_slow_start COMMAND songfile_tests ${slow} "--test-case=at the start:*"
-        "--test-case-exclude=at the start: whatever *,at the start: more *")
+        "--test-case-exclude=at the start: whatever *,at the start: more *,at the start: trouble *")
+    add_test(NAME songfile_tests_slow_trouble
+        COMMAND songfile_tests ${slow} "--test-case=at the start: trouble while *")
+    add_test(NAME songfile_tests_slow_more_trouble
+        COMMAND songfile_tests ${slow} "--test-case=at the start: trouble after *")
     add_test(NAME songfile_tests_slow_people COMMAND songfile_tests ${slow} "--test-case=at the start: whatever *")
     add_test(NAME songfile_tests_slow_more_people COMMAND songfile_tests ${slow} "--test-case=at the start: more *")
     add_test(NAME songfile_tests_slow_songs
         COMMAND songfile_tests ${slow} "--test-case-exclude=spare copies:*,bringing over:*,at the start:*")
     set_tests_properties(songfile_tests_slow_copies songfile_tests_slow_more_copies songfile_tests_slow_failing_copies
         songfile_tests_slow_bringing songfile_tests_slow_start songfile_tests_slow_people
-        songfile_tests_slow_more_people songfile_tests_slow_songs
+        songfile_tests_slow_more_people songfile_tests_slow_trouble songfile_tests_slow_more_trouble
+        songfile_tests_slow_songs
         PROPERTIES LABELS songfile FAIL_REGULAR_EXPRESSION "test cases: +0 ")
 endif()

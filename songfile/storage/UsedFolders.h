@@ -67,7 +67,10 @@ public:
     /// Whether the list can be read. done also when there is none yet.
     DiskResult look();
     /// The one that was used last comes first. Nothing when the list cannot be read just now.
-    std::optional<std::vector<UsedFolder>> newestFirst();
+    ///
+    /// A stick can have another letter now. If the app runs in a home folder on it, name that one here. Then the others
+    /// on the same stick are found, too.
+    std::optional<std::vector<UsedFolder>> newestFirst(const std::filesystem::path& runsIn = {});
 
 private:
     bool addAtEndWithMark(const HomeOfSongs& home, bool hasNo);

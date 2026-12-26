@@ -338,22 +338,18 @@ TEST_CASE("at the start: the app cannot put the copies of the last folder aside,
     CHECK(next.lost->names().size() == 2);
 }
 
-TEST_CASE("at the start: something fails, and still no deleted song comes from an older folder" *
-          doctest::test_suite("slow") * doctest::skip())
+namespace {
+
+/// One step of a start fails, or all of them from there on. Each step gets its turn.
+void checkThatNoDeletedSongComes(bool isLastGone, bool isOnlyOneCall)
 {
-    bool isShort = false;
-    bool isGone = false;
-    SUBCASE("one call, and the last folder is there") { isShort = true; }
-    SUBCASE("the rest of the start, and the last folder is there") {}
-    SUBCASE("one call, and the last folder is gone") { isShort = isGone = true; }
-    SUBCASE("the rest of the start, and the last folder is gone") { isGone = true; }
     Rig ready;
     ready.save(first, bus, "bus");
     ready.save(first, tram, "tram");
     REQUIRE(ready.start(second).cameByThemselves.size() == 2);
     ready.save(second, car, "car");
     ready.deleteInApp(second, bus);
-    if (isGone)
+    if (isLastGone)
         ready.deleteFolder(second.folder);
     ready.disk.restart();
     Rig whole = ready;
@@ -364,7 +360,7 @@ TEST_CASE("at the start: something fails, and still no deleted song comes from a
             CAPTURE(call);
             CAPTURE(static_cast<int>(result));
             Rig rig = ready;
-            isShort ? rig.disk.failOnly(call, result) : rig.disk.failFrom(call, result);
+            isOnlyOneCall ? rig.disk.failOnly(call, result) : rig.disk.failFrom(call, result);
             const Told told = rig.start(third);
             CAPTURE(rig.disk.call(std::min(call, rig.disk.calls())));
             CHECK(std::ranges::find(told.asked, bus) == told.asked.end());
@@ -375,6 +371,52 @@ TEST_CASE("at the start: something fails, and still no deleted song comes from a
             rig.start(third);
             CHECK(rig.in(third) == whole.in(third));
         }
+}
+
+} // namespace
+
+// These are two runs, because each of them takes long.
+TEST_CASE("at the start: trouble while the last folder is there brings no deleted song from an older one" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    SUBCASE("with one call") { checkThatNoDeletedSongComes(false, true); }
+    SUBCASE("until the app closes") { checkThatNoDeletedSongComes(false, false); }
+}
+
+TEST_CASE("at the start: trouble after the last folder is gone brings no deleted song from an older one" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    SUBCASE("with one call") { checkThatNoDeletedSongComes(true, true); }
+    SUBCASE("until the app closes") { checkThatNoDeletedSongComes(true, false); }
+}
+
+TEST_CASE("at the start: the note of the last folder cannot be read for a moment, and there are no spare copies")
+{
+    Rig ready;
+    ready.save(first, bus, "bus");
+    ready.save(first, tram, "tram");
+    REQUIRE(ready.start(second).cameByThemselves.size() == 2);
+    ready.save(second, car, "car");
+    ready.deleteInApp(second, bus);
+    ready.deleteFolder(spareFolder); // The releases before this one made none.
+    ready.disk.restart();
+    Rig whole = ready;
+    whole.start(third);
+    int tries = 0;
+    for (int call = 1; call <= whole.disk.calls(); ++call) {
+        if (whole.disk.call(call) != "read about-this-folder.txt")
+            continue;
+        ++tries;
+        CAPTURE(call);
+        Rig rig = ready;
+        rig.disk.failOnly(call, DiskResult::inUse);
+        const Told told = rig.start(third);
+        CHECK(std::ranges::find(told.asked, bus) == told.asked.end());
+        CHECK(!rig.in(third).contains(bus));
+        rig.start(third);
+        CHECK(rig.in(third) == Files{{car, "car"}, {tram, "tram"}});
+    }
+    CHECK(tries > 0);
 }
 
 TEST_CASE("at the start: a copy of the app in which nothing was saved also knows what was deleted in it")
@@ -612,6 +654,48 @@ TEST_CASE("at the start: a No about a folder whose drive is out counts for that 
         rig.save(onStick, tram, "tram");
         rig.disk.removedDrives = {drive};
         CHECK(rig.start(first).missing == Names{pathInText(onStick.folder)});
+    }
+}
+
+TEST_CASE("at the start: the stick has another letter now, and the last copy of the app was never started there")
+{
+    const fs::path drive = onStick.folder.parent_path();
+    const fs::path now = fs::path("/") / "f";
+    const HomeOfSongs old{now / "App"};
+    const HomeOfSongs next{now / "App 2"};
+    Rig rig;
+    rig.disk.driveNumbers[drive] = "4711";
+    rig.save(onStick, bus, "bus");
+    rig.save(onStick, tram, "tram");
+    rig.deleteInApp(onStick, tram);
+    rig.moveFolder(onStick, old);
+    rig.makeFolder(next.folder);
+    rig.disk.removedDrives = {drive};
+    rig.disk.driveNumbers = {{computer, "computer"}, {now, "4711"}};
+
+    SUBCASE("a new copy on the same stick")
+    {
+        const Told told = rig.start(next);
+        CHECK(told.missing.empty());
+        CHECK(told.cameByThemselves == Names{bus});
+        CHECK(rig.in(next) == Files{{bus, "bus"}});
+        CHECK(rig.in(old) == Files{{bus, "bus"}});
+        CHECK(rig.start(next).isNothing());
+    }
+    SUBCASE("another folder is in its place there")
+    {
+        rig.disk.files.erase(noteIn(old.folder));
+        REQUIRE(!giveMark(rig.disk, old.folder).empty());
+        CHECK(rig.start(next, Answer::later).missing == Names{pathInText(onStick.folder)});
+    }
+    SUBCASE("it is another stick with the same folder")
+    {
+        rig.disk.driveNumbers[now] = "815";
+        CHECK(rig.start(next, Answer::later).missing == Names{pathInText(onStick.folder)});
+    }
+    SUBCASE("a new copy on the computer cannot know the letter")
+    {
+        CHECK(rig.start(first, Answer::later).missing == Names{pathInText(onStick.folder)});
     }
 }
 

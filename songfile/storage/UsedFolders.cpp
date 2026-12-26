@@ -278,7 +278,7 @@ DiskResult UsedFolders::look()
     return lookAtNote(disk, file);
 }
 
-std::optional<std::vector<UsedFolder>> UsedFolders::newestFirst()
+std::optional<std::vector<UsedFolder>> UsedFolders::newestFirst(const fs::path& runsIn)
 {
     const auto all = readAll(disk, file);
     if (!all)
@@ -300,13 +300,19 @@ std::optional<std::vector<UsedFolder>> UsedFolders::newestFirst()
     std::set<std::string> marksThatAreThere;
     std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
     for (const auto& [use, at] : row) {
-        const HomeOfSongs& home = entries[at].home;
+        HomeOfSongs home = entries[at].home;
         const std::string& mark = entries[at].mark;
+        bool isThere = markOf(disk, home.folder) == mark;
+        if (!isThere && !runsIn.empty()) {
+            const auto now = placeNow(disk, entries[at], runsIn);
+            isThere = now && markOf(disk, *now) == mark; // Only the mark says that it is the same one.
+            home.folder = isThere ? *now : home.folder;
+        }
         if (!seen.emplace(home.folder, mark).second)
             continue;
         folders.push_back({.home = home,
                            .mark = mark,
-                           .isThere = markOf(disk, home.folder) == mark,
+                           .isThere = isThere,
                            .turn = use + 1,
                            .wasOnlyStarted = !inUse.contains(mark),
                            .drive = entries[at].drive});
