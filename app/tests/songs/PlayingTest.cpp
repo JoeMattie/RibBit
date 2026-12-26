@@ -33,6 +33,15 @@ struct PlayingRig : SongRig {
         return places;
     }
 
+    // Lets the song go on until this column, and no other, is marked as playing.
+    void playUntilBoxIsMarked(int place)
+    {
+        const int longest = (static_cast<int>(app.editor.song().order.size()) + 1) * patternSteps;
+        for (int step = 0; step < longest && playingBoxes() != std::vector{place}; ++step)
+            runSteps(1);
+        REQUIRE_MESSAGE(playingBoxes() == std::vector{place}, "Never marked as playing: the box of column ", place + 1);
+    }
+
     // What the first row of the column on screen plays.
     std::optional<PatternId> shownPattern() const { return app.workspace.shownColumn().at(0); }
 };
@@ -383,8 +392,8 @@ TEST_CASE("Redo shows the column that plays again after Undo and Redo while the 
         rig.drag(OrderSlot{0, 1}, OrderSlot{3, 0});
         REQUIRE(rig.order() == "00 02 03 01");
         const Identity played = rig.app.editor.song().order.at(3).identity;
-        while (rig.playingBoxes() != std::vector{3})
-            rig.runSteps(1);
+        rig.tap(3); // With Loop, a drag leaves the music where it is.
+        rig.playUntilBoxIsMarked(3);
         return played;
     };
     const auto placesFrom = [](PlayingRig& rig, int count) {
@@ -529,8 +538,7 @@ TEST_CASE("Undo of a deleted group shows the playing column when it came back, a
         {
             INFO("the column that plays came back with the group");
             PlayingRig rig({0, 1, 2, 3});
-            while (rig.playingBoxes() != std::vector{2})
-                rig.runSteps(1);
+            rig.playUntilBoxIsMarked(2);
             rig.app.workspace.setLooping(isLooping);
             const Identity playing = rig.app.editor.song().order.at(2).identity;
             const PatternId playedPattern = rig.app.editor.song().order.at(2).at(0).value();
@@ -554,8 +562,7 @@ TEST_CASE("Undo of a deleted group shows the playing column when it came back, a
         {
             INFO("the column that plays is outside the group");
             PlayingRig rig({0, 1, 2, 3, 4});
-            while (rig.playingBoxes() != std::vector{3})
-                rig.runSteps(1);
+            rig.playUntilBoxIsMarked(3);
             rig.app.workspace.setLooping(isLooping);
             const Identity firstOfGroup = rig.app.editor.song().order.at(1).identity;
             const PatternId firstPattern = rig.app.editor.song().order.at(1).at(0).value();
