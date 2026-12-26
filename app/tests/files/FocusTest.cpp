@@ -230,12 +230,12 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
             rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options"))); // Which does not take the keyboard.
             REQUIRE(partOf<Drawer>(rig.page) != nullptr);
 
-            auto& twoRows = rig.button("Two rows");
+            auto& keytar = rig.button("Keytar");
             if (isByMouse) {
-                rig.click(rig.placeOf(twoRows));
+                rig.click(rig.placeOf(keytar));
                 rig.clickInGrid(5, 8); // Only closes the drawer.
             } else {
-                twoRows.grabKeyboardFocus();
+                keytar.grabKeyboardFocus();
                 rig.type(returnKey);
                 rig.type(escape);
             }
@@ -270,7 +270,7 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 choice.grabKeyboardFocus();
                 rig.openByScreenReader(panel);
                 rig.openOptions();
-                rig.click(rig.placeOf(rig.button("Two rows")));
+                rig.click(rig.placeOf(rig.button("Keytar")));
                 rig.type(escape);
                 CHECK(rig.isInPanel());
                 if (isByMouse)
