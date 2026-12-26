@@ -377,9 +377,9 @@ Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders
     const auto gone = (isOne ? "This " + kinds.one() + " is" : "These " + kinds.all() + " are") + " no longer in " +
                       kinds.placeIn(found.lost.home, names).getFullPathName() + ".";
     const auto date = found.songs.front().changed;
-    const auto made = !isOne ? juce::String{"RibBit has a copy of each one from when it was last saved."}
-                      : date ? "RibBit has a copy from " + dayAndTime(timeOf(*date)) + ", when it was last saved."
-                             : juce::String{"RibBit has a copy, but it is not known from when."};
+    const auto made = !isOne ? juce::String{"The app has a copy of each one."}
+                      : date ? "The app has a copy from " + dayAndTime(timeOf(*date)) + "."
+                             : juce::String{"The app has a copy, but it is not known from when."};
     const auto isInDocuments = folders.home == folders.homeInDocuments;
     const auto target = isInDocuments ? kinds.pathIn(folders) : "the " + kinds.folderBeside() + " beside the app";
     const auto one = juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
@@ -402,7 +402,7 @@ Question noRoomForCopies()
 {
     static_assert(SpareCopies::usualLimit == 100'000'000);
     return {.title = "No room for more spare copies",
-            .text = "The spare copies of your songs take up 100 MB. RibBit makes no new ones until there is room. "
+            .text = "The spare copies of your songs take up 100 MB. The app makes no new ones until there is room. "
                     "Your songs are saved as usual.",
             .answers = {{"OK"}}};
 }
@@ -416,7 +416,7 @@ Question copiesNotDeleted(const SongsToBringBack& found, DiskResult why)
     else if (why == DiskResult::inUse)
         reason = juce::String{"Another program is using "} + (isOne ? "it" : "them") + " right now.";
     return {.title = isOne ? "The copy could not be deleted." : "The copies could not be deleted.",
-            .text = reason + "\nThe app asks again at the next start.",
+            .text = reason + "\nThe app asks again later.",
             .answers = {{"Try again"}, {"Later"}},
             .escape = 1};
 }

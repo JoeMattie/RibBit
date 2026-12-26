@@ -97,7 +97,7 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     REQUIRE(rig.asked() == askedForBus);
     CHECK(rig.askedText().startsWith("This song is no longer in " +
                                      copies.older.getChildFile("Songs").getFullPathName() + ".\n"));
-    CHECK(rig.askedText().contains("RibBit has a copy from "));
+    CHECK(rig.askedText().contains("The app has a copy from "));
     CHECK(rig.askedText().endsWith("\nBring back puts the copy into the Songs folder beside the app and replaces no "
                                    "other song."));
     const auto& answers = rig.desk.question()->answers;
@@ -138,7 +138,7 @@ TEST_CASE("spare songs: the app says where a song is that has another name now")
         CHECK(rig.asked() == "Bring back 2 songs?");
         CHECK(rig.askedText().startsWith("These songs are no longer in " +
                                          copies.older.getChildFile("Songs").getFullPathName() +
-                                         ".\nRibBit has a copy of each one from when it was last saved.\n"));
+                                         ".\nThe app has a copy of each one.\n"));
         REQUIRE(rig.desk.question()->lines.size() == 2);
         CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Band/Tram, "));
         rig.answer("Bring back");
@@ -263,7 +263,7 @@ TEST_CASE("spare songs: when the copies cannot be deleted, the app says so and a
     REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);
     rig.answer("Delete the copy");
     CHECK(rig.asked() == "The copy could not be deleted.");
-    CHECK(rig.askedText() == "Another program is using it right now.\nThe app asks again at the next start.");
+    CHECK(rig.askedText() == "Another program is using it right now.\nThe app asks again later.");
     const auto& answers = rig.desk.question()->answers;
     REQUIRE(answers.size() == 2);
     CHECK(answers[static_cast<size_t>(rig.desk.question()->escape)].label == "Later");
