@@ -39,6 +39,9 @@ public:
 private:
     using Paths = std::vector<std::filesystem::path>;
 
+    // Not on the account of an administrator that somebody has only borrowed for this start. The private file there is
+    // of that person.
+    bool mayUseList() const { return folders.usedHomes != juce::File{} && !folders.found.isOnOtherAccount; }
     void noteThem();
     void putTogether();
 

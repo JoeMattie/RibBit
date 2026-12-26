@@ -55,6 +55,22 @@ AppFolders asOnMac(const TwoCopies& copies)
 }
 } // namespace
 
+TEST_CASE("folders of songs: under the account of another person, its list is neither shown nor changed")
+{
+    const TwoCopies copies;
+    auto folders = copies.in(copies.newer);
+    Remembering{copies, folders}.use("Private");
+    const auto noted = folders.usedHomes.loadFileAsString();
+    REQUIRE(noted.isNotEmpty());
+    folders.found.isOnOtherAccount = true;
+    Remembering app{copies, folders};
+    CHECK(app.shown().isEmpty());
+    app.use("Music/Band");
+    app.look();
+    CHECK(app.shown() == "Music/Band");
+    CHECK(folders.usedHomes.loadFileAsString() == noted);
+}
+
 TEST_CASE("folders of songs: those that were used are there at the next start, the last one first")
 {
     TwoCopies copies;

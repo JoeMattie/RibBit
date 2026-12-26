@@ -155,7 +155,7 @@ void SongFolders::used(const juce::File& song)
 
 void SongFolders::noteThem()
 {
-    if (folders.usedHomes == juce::File{} || notNoted.empty())
+    if (!mayUseList() || notNoted.empty())
         return;
     background.run(
         [&usedDisk = disk, places = folders, these = std::exchange(notNoted, {})] {
@@ -180,12 +180,13 @@ void SongFolders::lookAgain()
     if (std::exchange(isLooking, true)) // A slow drive must not collect a queue of these.
         return;
     noteThem();
-    background.run([&usedDisk = disk, file = pathTo(folders.usedHomes)] { return readNoted(usedDisk, file); },
-                   [this](const std::optional<std::vector<NotedSongs>>& entries) {
-                       if (entries)
-                           noted = foldersFor(folders, *entries);
-                       putTogether();
-                   });
+    if (mayUseList())
+        background.run([&usedDisk = disk, file = pathTo(folders.usedHomes)] { return readNoted(usedDisk, file); },
+                       [this](const std::optional<std::vector<NotedSongs>>& entries) {
+                           if (entries)
+                               noted = foldersFor(folders, *entries);
+                           putTogether();
+                       });
     // Apart, because the drive with the home folder can be a slow one.
     background.run([&usedDisk = disk, places = folders] { return foldersNotedBesideSongs(usedDisk, places); },
                    [this](Paths found) {
