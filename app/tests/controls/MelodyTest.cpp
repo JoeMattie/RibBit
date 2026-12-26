@@ -473,12 +473,12 @@ TEST_CASE("a pitch that is tapped twice beside another key takes no place from i
     CHECK(rig.notesWritten() == 4);
 }
 
-TEST_CASE("a chord of keys that were all up before it was written ends, too")
+TEST_CASE("a tapped key belongs to the chord before, and the note after it ends when its key is up")
 {
     MelodyRig rig;
     rig.play({{48, 1000, 2050}, {52, 1930, 2100}, {55, 1985, 1995}, {59, 2036, 2060}});
-    CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
-    CHECK(rig.slotsOn(2) == "G-1 B-1 - -");
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 -");
+    CHECK(rig.slotsOn(2) == "B-1 - - -");
     CHECK(rig.cursor() == "1:3");
 }
 
