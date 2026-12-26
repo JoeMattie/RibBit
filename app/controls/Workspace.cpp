@@ -479,7 +479,7 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
     if (!edit(next.command())) {
         if (chord->isEmpty())
             closeChord();
-        return press;
+        return slidFrom;
     }
     chord = std::move(next);
     held.sound(press, *track, note, Layer::main, std::nullopt, joins);
