@@ -14,6 +14,7 @@
 #include "songfile/storage/RunFolder.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/SpareCopies.h"
 #include "songfile/storage/WorkQueue.h"
 #include "songfile/storage/tests/KilledProcess.h"
 #include "songfile/storage/tests/WatchedDisk.h"
@@ -841,9 +842,9 @@ TEST_CASE("real files: songs and sounds are brought over with their dates")
         std::unique_ptr<FolderLock> lock;
         fs::create_directories(folder.path / "private");
         REQUIRE(realDisk().lock(folder.path / "private" / "bringing", lock) == DiskResult::done);
-        CHECK(homes.app.bring(homes.older).anotherIsAtIt);
+        CHECK(homes.app.bringAll(homes.older).anotherIsAtIt);
     }
-    const BroughtOver end = homes.app.bring(homes.older);
+    const BroughtOver end = homes.app.bringAll(homes.older);
     CHECK(end.isComplete);
     CHECK(end.files == 4);
     CHECK(textIn(homes.newer.at("Songs/Bus.rib")) == "bus");
@@ -859,6 +860,24 @@ TEST_CASE("real files: songs and sounds are brought over with their dates")
     CHECK(textIn(homes.older.at("Songs/Bus.rib")) == "bus");
     CHECK((fs::last_write_time(homes.older.at("Songs/Bus.rib")) == date));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: a file has the name of the folder for lost songs, and the app does not try forever")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    const fs::path spare = folder.path / "private" / "Spare";
+    const auto appIn = [&](const HomeOfSongs& home) {
+        return SpareCopies(homes.disk, spare, home, {folder.path, folder.path / "Documents", folder.path / "private"});
+    };
+    REQUIRE(appIn(homes.older).keep(homes.older.at("Songs/Bus.rib")));
+    fs::remove_all(homes.older.folder);
+    put(spare / "lost", "a file");
+    CHECK(!appIn(homes.newer).nextToBringBack());
+    appIn(homes.newer).tidy();
+    fs::remove(spare / "lost");
+    CHECK(appIn(homes.newer).nextToBringBack()); // The copy is still there.
 }
 
 TEST_CASE("real files: songs are brought over from folders with links that lead out of them and back into them")
@@ -885,7 +904,7 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     CHECK(has("Songs/Bus.rib"));
     CHECK(has("Songs/Shared/Choir/Mass.rib"));
     CHECK((has("Songs/Band/Tour.rib") || has("Songs/Tours/Tour.rib"))); // The system says which one it lists first.
-    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(homes.app.bringAll(homes.older).isComplete);
     CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
     CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
@@ -1029,9 +1048,8 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     if (!isOpen)
         return;
     fs::create_directories(folder.path / "Songs");
-    if (!linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing") ||
-        !linkFolder(awayOnDrive(), folder.path / "Songs" / "Away"))
-        return;
+    REQUIRE(linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing"));
+    REQUIRE(linkFolder(awayOnDrive(), folder.path / "Songs" / "Away"));
     std::vector<std::string> names;
     CHECK(realDisk().listLinksToMissingDrives(shared / "Songs", names) == DiskResult::done);
     CHECK(names == Names{"Away"});
@@ -1116,7 +1134,7 @@ TEST_CASE("real files: closed folders and songs are told when songs are brought 
     std::string text;
     const bool areClosed = realDisk().look(band / "2024") == Found::unreachable &&
                            realDisk().read(here, 100, text) == DiskResult::notAllowed;
-    const BroughtOver first = homes.app.bring(homes.older);
+    const BroughtOver first = homes.app.bringAll(homes.older);
     fs::permissions(band, fs::perms::owner_all);
     fs::permissions(here, fs::perms::owner_all);
     if (areClosed) { // Not on Windows, where these only keep somebody from writing.
@@ -1127,7 +1145,7 @@ TEST_CASE("real files: closed folders and songs are told when songs are brought 
         CHECK(first.missing[1].file == homes.older.at("Songs/Bus.rib"));
         CHECK(first.missing[1].because == here);
     }
-    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(homes.app.bringAll(homes.older).isComplete);
     CHECK(textIn(homes.newer.at("Band/2024/Tour.rib")) == "tour");
     CHECK(namesIn(homes.newer.at("Songs")) == Names{"My bus.rib", "Tram.rib"});
 }
@@ -1189,7 +1207,7 @@ TEST_CASE("to be killed: songs are brought over" * doctest::skip())
         return;
     TwoHomes homes(fs::current_path());
     test::timeStartsNow();
-    homes.app.bring(homes.older);
+    homes.app.bringAll(homes.older);
     std::this_thread::sleep_for(std::chrono::minutes(1));
 }
 
@@ -1218,7 +1236,7 @@ TEST_CASE("crash: a real process is killed at random moments while it brings son
             CHECK((name.ends_with(".bringing") || isWhole(name)));
         inTheMiddle += !here.empty() && here.size() < songsToBring;
 
-        const BroughtOver end = homes.app.bring(homes.older);
+        const BroughtOver end = homes.app.bringAll(homes.older);
         CHECK(end.isComplete);
         here = namesIn(homes.newer.at("Songs"));
         CHECK(here == namesIn(homes.older.at("Songs")));

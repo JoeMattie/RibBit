@@ -7,6 +7,7 @@ namespace iconsequence {
 
 namespace {
 const juce::String unreadableSoundsSetting = "files.unreadableSounds";
+const juce::String soundsThatOpenedAgainSetting = "files.soundsThatOpenedAgain"; // The same lines.
 
 Error stillReading()
 {
@@ -29,11 +30,24 @@ Error nameIsStillInUse()
     return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
                                 "Try again in a moment, or choose another name."};
 }
+
+// "Band/Horn.bit" for a sound in a folder of its own.
+juce::String nameInFolder(const std::string& folder, const std::filesystem::path& file)
+{
+    const auto name = fileOf(file).getFileName();
+    return folder.empty() ? name : toText(folder) + "/" + name;
+}
 } // namespace
+
+struct OwnPresetsOnDisk::Unreadable {
+    juce::String name; // Of a sound, or of a folder with sounds.
+    Error error;
+};
 
 struct OwnPresetsOnDisk::Found {
     std::vector<OwnPreset> sounds;
-    std::vector<SoundThatDidNotOpen> unreadable;
+    juce::StringArray opened; // The names of sounds and folders, as in Unreadable.
+    std::vector<Unreadable> unreadable;
     std::vector<SaveEnd> news;
     std::optional<Error> error;
 };
@@ -43,12 +57,18 @@ struct OwnPresetsOnDisk::Saved {
     std::vector<SaveEnd> news; // About earlier tries and other files.
     std::string name = {};     // What the sound is called now.
     bool newNameWasTaken = false;
-    OwnPresetNumber lateOne = 0; // After a rename: the sound that has the new name when it ends late.
+    OwnPresetNumber lateOne = 0;        // After a rename: the sound that has the new name when it ends late.
+    std::filesystem::path oldFile = {}; // After a rename: the file that it had until then.
 };
 
 struct OwnPresetsOnDisk::LookedAgain {
     std::vector<SaveEnd> news;
     bool canStillEnd = false; // Or else the drive has answered.
+};
+
+struct OwnPresetsOnDisk::KnownSound {
+    OwnSound sound;
+    std::string folder;
 };
 
 // What is on the disk, and every step that touches it.
@@ -59,7 +79,8 @@ public:
     struct Removed {
         Status isGone;
         std::vector<SaveEnd> news;
-        std::string name = {}; // Of a sound that is still there.
+        std::string name = {};              // Of a sound that is still there.
+        std::optional<OwnSound> sound = {}; // That had a file, which is gone now.
     };
 
     Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
@@ -80,13 +101,38 @@ public:
             found.error = wasRead.error();
             return found;
         }
-        std::vector<std::string> names;
-        static_cast<void>(disk.listFolders(allSounds, names)); // When there is no folder yet, there are none in it.
-        std::ranges::sort(names);
-        for (const auto& name : names)
-            if (const auto wasRead = name.starts_with('.') ? Status{Done{}} : read(name, found); !wasRead)
-                found.unreadable.push_back({pathOf(name), wasRead.error()});
+        for (const auto& name : foldersInside())
+            if (const auto wasRead = read(name, found); wasRead)
+                found.opened.add(toText(name));
+            else
+                found.unreadable.push_back({toText(name), wasRead.error()});
         return found;
+    }
+
+    // Sounds that have come since then. The next start tells about those that cannot be read.
+    std::vector<KnownSound> findNew()
+    {
+        auto inside = foldersInside();
+        inside.insert(inside.begin(), std::string{});
+        std::vector<KnownSound> sounds;
+        for (const auto& folder : inside) {
+            auto read = readOwnSounds(disk, pathOf(folder), rules);
+            if (!read)
+                continue;
+            for (auto& sound : read.value().sounds)
+                if (!hasSoundIn(sound.file) && withoutNumber.insert(sound.file).second)
+                    sounds.push_back({std::move(sound), folder});
+        }
+        return sounds;
+    }
+
+    // The list has given them numbers.
+    void add(const std::map<OwnPresetNumber, KnownSound>& sounds)
+    {
+        for (const auto& [number, sound] : sounds) {
+            known.insert_or_assign(number, sound);
+            withoutNumber.erase(sound.sound.file);
+        }
     }
 
     // Goes into the file of this sound and of no other. Without one, it gets a new file and a name that is free.
@@ -147,7 +193,10 @@ public:
         auto written = renamed;
         if (!saved.end.saved && (oldFile.empty() || saved.end.file != oldFile))
             written.number = lateOne;
+        const auto oldOneIsGone = saved.end.saved && !saved.oldOneStays;
         auto result = remember(written, std::move(saved), number);
+        if (oldOneIsGone)
+            result.oldFile = oldFile;
         result.name = nameNow();
         result.lateOne = written.number;
         return result;
@@ -168,8 +217,9 @@ public:
         std::erase_if(news, [file = disk.resolved(old->second.sound.file)](const SaveEnd& end) {
             return end.finished && end.leftThere.empty() && end.file == file;
         });
+        auto removed = std::move(old->second.sound);
         known.erase(old);
-        return {Done{}, takeNews()};
+        return {Done{}, takeNews(), {}, std::move(removed)};
     }
 
     // For a name that a save may have given to its file, also after the person gave that save up.
@@ -218,11 +268,6 @@ public:
     void filesWereShown(const SaveEnd& save) { saver.filesWereShown(save); }
 
 private:
-    struct KnownSound {
-        OwnSound sound;
-        std::string folder;
-    };
-
     // A save that is not finished, or that the person gave up. One of an earlier run of the app has only the end.
     struct WaitingSave {
         SaveEnd end;
@@ -388,13 +433,32 @@ private:
         return folder.empty() ? allSounds : allSounds / iconsequence::pathOf(folder);
     }
 
+    std::vector<std::string> foldersInside()
+    {
+        std::vector<std::string> names;
+        static_cast<void>(disk.listFolders(allSounds, names)); // When there is no folder yet, there are none in it.
+        std::erase_if(names, [](const std::string& name) { return name.starts_with('.'); });
+        std::ranges::sort(names);
+        return names;
+    }
+
+    bool hasSoundIn(const std::filesystem::path& file) const
+    {
+        const auto real = disk.resolved(file);
+        return std::ranges::any_of(known,
+                                   [&](const auto& one) { return disk.resolved(one.second.sound.file) == real; }) ||
+               std::ranges::any_of(waiting, [&](const auto& one) { return one.second.end.file == real; });
+    }
+
     Status read(const std::string& folder, Found& found)
     {
         auto read = readOwnSounds(disk, pathOf(folder), rules);
         if (!read)
             return read.error();
-        std::ranges::move(read.value().notOpened, std::back_inserter(found.unreadable));
+        for (const auto& [file, error] : read.value().notOpened)
+            found.unreadable.push_back({nameInFolder(folder, file), error});
         for (auto& own : read.value().sounds) {
+            found.opened.add(nameInFolder(folder, own.file));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
             found.sounds.push_back({own.sound, folder, own.report, number});
             known.insert_or_assign(number, KnownSound{std::move(own), folder});
@@ -422,6 +486,7 @@ private:
     const SoundRules rules;
     FileSaver saver;
     std::map<OwnPresetNumber, KnownSound> known;
+    std::set<std::filesystem::path> withoutNumber;        // From findNew(), until add().
     std::map<std::filesystem::path, WaitingSave> waiting; // By the note of the SaveEnd.
     std::uint64_t newestSave = 0;
     std::map<OwnPresetNumber, std::uint64_t> newestKnown; // The save that `known` is from.
@@ -448,7 +513,7 @@ void OwnPresetsOnDisk::show(const Found& found)
     changes.sendChangeMessage();
     if (found.error)
         ask(questions::soundsNotRead(*found.error), {});
-    tellAboutUnreadable(found.unreadable);
+    tellAboutUnreadable(found);
     tell(found.news);
 }
 
@@ -493,6 +558,8 @@ void OwnPresetsOnDisk::write(const OwnPreset& preset)
         [this, preset](const Saved& saved) {
             const auto& end = saved.sound.end;
             rememberEnd(preset.number, end);
+            if (end.saved)
+                fileWasSaved(end.file);
             showName(preset.number, saved.name);
             if (saved.newNameWasTaken)
                 ask(questions::soundGotOtherName(toText(preset.sound.name), toText(saved.name)), {});
@@ -519,9 +586,12 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
             ask(questions::oldSoundStays(toText(id.name), toText(renamed.sound.name)), {});
         tellAboutFilesOf(end);
         tell(saved.news);
-        if (end.saved)
+        if (end.saved) {
             rememberEnd(renamed.number, end);
-        else if (!end.finished) {
+            fileWasSaved(end.file);
+            if (!saved.oldFile.empty())
+                fileIsGone(saved.oldFile, {});
+        } else if (!end.finished) {
             auto late = renamed;
             late.number = saved.lateOne;
             lateRenames.insert_or_assign(end.note, LateRename{late, renamed.number});
@@ -560,6 +630,8 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
             const auto& isGone = result.isGone;
             tell(result.news);
             if (isGone) {
+                if (result.sound)
+                    fileIsGone(result.sound->file, result.sound->content);
                 std::erase_if(notSaved, [&](const NotSaved& one) { return one.sound == removed.number; });
                 return;
             }
@@ -582,6 +654,28 @@ Status OwnPresetsOnDisk::mayTake(const OwnPresetId& id, OwnPresetNumber sound)
     if (late != lateRenames.end())
         lookAfterLateRename(late->second.renamed.number);
     return isOldName || late != lateRenames.end() ? Status{nameIsStillInUse()} : Status{Done{}};
+}
+
+void OwnPresetsOnDisk::lookForNew()
+{
+    background.run([this] { return files->findNew(); },
+                   [this](const std::vector<KnownSound>& found) {
+                       std::map<OwnPresetNumber, KnownSound> numbered;
+                       for (auto [own, folder] : found) {
+                           const auto isTaken = [&, inside = folder](const juce::String& name) {
+                               return list.find(OwnPresetId{name.toStdString(), inside}) != nullptr;
+                           };
+                           if (const auto name = toText(own.sound.name); isTaken(name))
+                               own.sound.name = nextFreeName(name, isTaken).toStdString();
+                           const auto number = list.newNumber();
+                           list.put({own.sound, folder, own.report, number});
+                           numbered.emplace(number, KnownSound{std::move(own), folder});
+                       }
+                       if (numbered.empty())
+                           return;
+                       changes.sendChangeMessage();
+                       background.run([this, numbered] { return files->add(numbered), true; }, [](bool) {});
+                   });
 }
 
 // Closing the app
@@ -653,8 +747,10 @@ void OwnPresetsOnDisk::timerCallback()
 void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
 {
     for (const auto& end : news) {
-        if (end.saved)
+        if (end.saved) {
             std::erase_if(notSaved, [&](const NotSaved& one) { return one.end.note == end.note; });
+            fileWasSaved(end.file);
+        }
         showLateRename(end);
         if (end.finished && end.leftThere.empty())
             ask(questions::saveEndedLater(end), {});
@@ -726,21 +822,36 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
-// Once for each file and reason. The settings keep all that was told: a sound on a stick can be back at one start and
-// out again at the next.
-void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>& unreadable)
+// Once for each file and reason, and again only if the file was there for a whole start in between, so that two starts
+// in a row could open it. A sound on a stick or in the cloud can be back at one start and gone at the next.
+void OwnPresetsOnDisk::tellAboutUnreadable(const Found& found)
 {
-    auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
+    const auto linesIn = [&](const juce::String& setting) {
+        return juce::StringArray::fromLines(settings.getValue(setting));
+    };
+    const auto isOpen = [&](const juce::String& line) {
+        return std::ranges::any_of(found.opened, [&](const auto& name) { return line.startsWith(name + ": "); });
+    };
+    const auto openedLastTime = linesIn(soundsThatOpenedAgainSetting);
+    juce::StringArray told;
+    juce::StringArray openedAgain;
+    for (const auto& line : linesIn(unreadableSoundsSetting)) {
+        if (isOpen(line) && openedLastTime.contains(line))
+            continue;
+        told.add(line);
+        if (isOpen(line))
+            openedAgain.add(line);
+    }
     juce::StringArray news;
-    for (const auto& [file, error] : unreadable) {
-        const auto line = fileOf(file).getFileName() + ": " + toText(error.message).replaceCharacter('\n', ' ');
+    for (const auto& [name, error] : found.unreadable) {
+        const auto line = name + ": " + toText(error.message).replaceCharacter('\n', ' ');
         if (told.addIfNotAlreadyThere(line))
             news.add(line);
     }
-    if (news.isEmpty())
-        return;
     settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
-    ask(questions::soundsNotOpened(news), {});
+    settings.setValue(soundsThatOpenedAgainSetting, openedAgain.joinIntoString("\n"));
+    if (!news.isEmpty())
+        ask(questions::soundsNotOpened(news), {});
 }
 
 } // namespace iconsequence

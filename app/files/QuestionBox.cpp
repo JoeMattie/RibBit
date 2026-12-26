@@ -6,7 +6,7 @@ namespace iconsequence {
 namespace {
 constexpr int lineHeight = 20;
 constexpr int mostLinesInView = 10;
-constexpr int answerWidth = 136;
+constexpr int usualAnswerWidth = 136;
 constexpr int contentWidth = card::width - 2 * card::padding;
 } // namespace
 
@@ -48,11 +48,22 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
             press->onEarlyPress = [this] { pressWasLost(); };
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
-                    give(index);
+                    pick(index, *press);
             };
         }
         addAndMakeVisible(button);
     }
+}
+
+void QuestionBox::pick(int answer, DeliberatePress& press)
+{
+    const auto& askAgain = question.answers[static_cast<size_t>(answer)].askAgain;
+    auto& button = *answers[answer];
+    if (askAgain.isEmpty() || button.getButtonText() == askAgain)
+        return give(answer);
+    button.setButtonText(askAgain);
+    press.warningAppears();
+    answers[question.escape]->grabKeyboardFocus(); // So that Return deletes nothing when it is held or comes again.
 }
 
 void QuestionBox::give(int answer)
@@ -105,6 +116,22 @@ int QuestionBox::choicesHeight() const
     return choices != nullptr ? choices->neededHeight(contentWidth) : 0;
 }
 
+// All are as wide as the widest one, with everything that it can say.
+int QuestionBox::answerWidth() const
+{
+    auto width = usualAnswerWidth;
+    for (int index = 0; index < answers.size(); ++index) {
+        const auto& answer = question.answers[static_cast<size_t>(index)];
+        auto& button = *answers[index];
+        const auto font = button.getLookAndFeel().getTextButtonFont(button, look::size::touchTarget);
+        const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;
+        for (const auto& words : {answer.label, answer.askAgain})
+            width =
+                std::max(width, juce::GlyphArrangement::getStringWidthInt(font, words) + sign + 2 * look::size::gap);
+    }
+    return width;
+}
+
 juce::Rectangle<int> QuestionBox::box() const
 {
     const auto details = lines.isVisible() ? linesHeight() + 2 * look::size::gap : 0;
@@ -154,9 +181,10 @@ void QuestionBox::resized()
 {
     auto area = box().reduced(card::padding);
     auto row = area.removeFromBottom(look::size::touchTarget);
-    row.removeFromLeft(row.getWidth() - answers.size() * (answerWidth + look::size::gap) + look::size::gap);
+    const auto width = answerWidth();
+    row.removeFromLeft(row.getWidth() - answers.size() * (width + look::size::gap) + look::size::gap);
     for (auto* answer : answers) {
-        answer->setBounds(row.removeFromLeft(answerWidth));
+        answer->setBounds(row.removeFromLeft(width));
         row.removeFromLeft(look::size::gap);
     }
     area.removeFromBottom(card::padding);

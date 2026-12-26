@@ -1,0 +1,368 @@
+#include "SoundsRig.h"
+#include "files/LastFolders.h"
+
+namespace iconsequence::test {
+
+namespace {
+// Two copies of the app on this computer, each with a folder of its own. The newer one is started.
+struct TwoCopies {
+    AppFolders in(const juce::File& home) const
+    {
+        return {.songs = home.getChildFile("Songs"),
+                .exports = home.getChildFile("Exports"),
+                .sounds = home.getChildFile("Sounds"),
+                .recovery = disk.folder.getChildFile("Recovery"),
+                .saves = disk.folder.getChildFile("Saves"),
+                .home = home,
+                .homeInDocuments = disk.folder.getChildFile("Documents/App"),
+                .usedHomes = disk.folder.getChildFile("Places/used-homes"),
+                .spareSongs = disk.folder.getChildFile("Spare")};
+    }
+    void saveInOlder(const juce::String& name, const juce::String& contents) const
+    {
+        const auto song = older.getChildFile("Songs/" + name + ".rib");
+        DeskRig::putOnDisk(song, contents);
+        const AppFolders folders = in(older);
+        SpareCopies copies{realDisk(), pathTo(folders.spareSongs), homeOf(realDisk(), folders), userFolders(folders)};
+        REQUIRE(copies.keep(pathTo(song)));
+    }
+    void deleteOlder() const { REQUIRE(older.deleteRecursively()); }
+
+    juce::StringArray keptSounds() const
+    {
+        juce::StringArray names;
+        for (const auto& file : in(newer).spareSongs.findChildFiles(juce::File::findFiles, true, "*.bit"))
+            names.add(file.getFileNameWithoutExtension());
+        names.sort(false);
+        return names;
+    }
+    // What is in all copies that are kept, one after the other.
+    juce::StringArray kept() const
+    {
+        juce::StringArray contents;
+        for (const auto& file : in(newer).spareSongs.findChildFiles(juce::File::findFiles, true, "*.rib"))
+            contents.add(file.loadFileAsString());
+        contents.sort(false);
+        return contents;
+    }
+    juce::String songInNewer(const juce::String& name) const
+    {
+        return newer.getChildFile("Songs/" + name + ".rib").loadFileAsString();
+    }
+
+    TemporaryFolder disk;
+    juce::File older = disk.folder.getChildFile("App 1");
+    juce::File newer = disk.folder.getChildFile("App 2");
+};
+
+struct Started : DeskRig {
+    explicit Started(const TwoCopies& copies) : Started(copies, copies.newer) {}
+    Started(const TwoCopies& copies, const juce::File& home)
+        : DeskRig(std::make_unique<juce::PropertySet>(), copies.in(home))
+    {
+        desk.start();
+        settle();
+    }
+
+    void saveSound(const char* name, double value = 0.25)
+    {
+        REQUIRE(app.ownPresets.save({soundCalled(name, value)}));
+        settle();
+    }
+    juce::String sounds() const
+    {
+        juce::StringArray names;
+        for (const auto& preset : app.ownPresets.all())
+            names.add(toText(preset.sound.name));
+        return names.joinIntoString(", ");
+    }
+};
+
+const juce::String askedForBus = juce::String{"Bring back "} + questions::quoted("Bus") + "?";
+} // namespace
+
+TEST_CASE("spare songs: a song whose folder is gone comes back")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    Started rig{copies};
+    REQUIRE(rig.asked() == askedForBus);
+    CHECK(rig.askedText().contains("is gone: " + copies.older.getFullPathName() + "\n"));
+    CHECK(rig.askedText().contains("There is a copy from "));
+    CHECK(rig.askedText().contains("the folder Songs beside the app. No other song is replaced."));
+    const auto& answers = rig.desk.question()->answers;
+    REQUIRE(answers.size() == 3);
+    CHECK(answers[1].label == "Delete the copy");
+    CHECK(answers[1].askAgain == "Really delete?");
+    CHECK(answers[1].losesSomething);
+    CHECK(answers[static_cast<size_t>(rig.desk.question()->escape)].label == "Later");
+
+    rig.answer("Bring back");
+    CHECK(rig.asked().isEmpty());
+    CHECK(copies.songInNewer("Bus") == "bus");
+    REQUIRE(rig.desk.songs().size() == 1); // The list shows it at once.
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+}
+
+TEST_CASE("spare songs: the app says where a song is that has another name now")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    SUBCASE("one song")
+    {
+        copies.deleteOlder();
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
+        Started rig{copies};
+        rig.answer("Bring back");
+        CHECK(rig.asked() == questions::quoted("Bus") + " is back as " + questions::quoted("Bus 2") + ".");
+        CHECK(rig.askedText().contains(copies.newer.getChildFile("Songs").getFullPathName()));
+        rig.answer("OK");
+        CHECK(rig.asked().isEmpty());
+    }
+    SUBCASE("one of several")
+    {
+        copies.saveInOlder("Band/Tram", "tram");
+        copies.deleteOlder();
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
+        Started rig{copies};
+        CHECK(rig.asked() == "Bring back 2 songs?");
+        REQUIRE(rig.desk.question()->lines.size() == 2);
+        CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Band/Tram, "));
+        rig.answer("Bring back");
+        CHECK(rig.asked() == "The songs are back, and some have new names.");
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus is now Bus 2"});
+        CHECK(copies.songInNewer("Band/Tram") == "tram");
+    }
+    CHECK(copies.songInNewer("Bus") == "another bus");
+    CHECK(copies.songInNewer("Bus 2") == "bus");
+}
+
+TEST_CASE("spare songs: whoever wants to decide later is asked at the next start")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    {
+        Started rig{copies};
+        rig.answer("Later");
+        CHECK(rig.asked().isEmpty());
+    }
+    Started rig{copies};
+    CHECK(rig.asked() == askedForBus);
+    rig.answer("Delete the copy");
+    CHECK(rig.asked().isEmpty());
+    CHECK(copies.kept().isEmpty());
+    CHECK_FALSE(copies.newer.getChildFile("Songs").exists());
+}
+
+TEST_CASE("spare songs: the questions about recovered songs come first")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    DeskRig rig{std::make_unique<juce::PropertySet>(), copies.in(copies.newer)};
+    LeftCopy left;
+    left.title = "Tram";
+    rig.keeper->leftCopies.push_back(left);
+    rig.desk.start();
+    rig.settle();
+    REQUIRE(rig.asked().startsWith("Recover "));
+    rig.answer("Later");
+    CHECK(rig.asked() == askedForBus);
+}
+
+TEST_CASE("spare songs: when a song cannot come back, the app says so and tries again")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    const auto inPlaceOfTheFolder = copies.newer.getChildFile("Songs");
+    DeskRig::putOnDisk(inPlaceOfTheFolder, "a file");
+    Started rig{copies};
+    rig.answer("Bring back");
+    CHECK(rig.asked() == questions::quoted("Bus") + " could not be brought back.");
+    CHECK(rig.askedText().contains("The copy is kept"));
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+    REQUIRE(inPlaceOfTheFolder.deleteFile());
+    SUBCASE("at once")
+    {
+        rig.answer("Try again");
+    }
+    SUBCASE("at the next start, without asking")
+    {
+        rig.answer("Later");
+        const Started next{copies};
+        CHECK(next.asked().isEmpty());
+    }
+    rig.settle();
+    CHECK(rig.asked().isEmpty());
+    CHECK(copies.songInNewer("Bus") == "bus");
+}
+
+TEST_CASE("spare songs: a copy is kept after Save, and goes when the song is deleted in the app")
+{
+    TwoCopies copies;
+    Started rig{copies};
+    rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+    DeskRig::putOnDisk(rig.song("Bus"), "bus"); // The keeper of the test writes no files.
+    rig.saveOpenSongAs("Bus");
+    rig.settle();
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+    rig.desk.exportProjectFile();
+    rig.settle();
+    const auto exported = copies.newer.getChildFile("Exports/Bus.rib");
+    DeskRig::putOnDisk(exported, "to pass on");
+    rig.windows->choose(exported);
+    rig.settle();
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+
+    rig.desk.deleteSong(rig.song("Bus"));
+    rig.answer("Delete");
+    CHECK(copies.kept().isEmpty());
+}
+
+TEST_CASE("spare songs: own sounds come back into the list")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.saveSound("Bass");
+    }
+    CHECK(copies.keptSounds() == juce::StringArray{"Bass"});
+
+    SUBCASE("one sound")
+    {
+        copies.deleteOlder();
+        Started rig{copies};
+        CHECK(rig.asked() == "Bring back the sound " + questions::quoted("Bass") + "?");
+        CHECK(rig.askedText().contains("The folder that this sound was in is gone: "));
+        CHECK(rig.askedText().contains("into the folder Sounds beside the app. No other sound is replaced."));
+        CHECK(rig.sounds().isEmpty());
+        rig.answer("Bring back");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.sounds() == "Bass");
+        // The list knows its file.
+        REQUIRE(rig.app.ownPresets.remove({"Bass"}));
+        rig.settle();
+        CHECK(rig.asked().isEmpty());
+        CHECK_FALSE(copies.newer.getChildFile("Sounds/Bass.bit").exists());
+        CHECK(copies.keptSounds().isEmpty());
+    }
+    SUBCASE("with songs, and one of each has another name now")
+    {
+        copies.saveInOlder("Bus", "bus");
+        copies.deleteOlder();
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
+        Started rig{copies};
+        REQUIRE(rig.asked() == "Bring back 1 song and 1 sound?");
+        CHECK(rig.askedText().contains("The folder that these songs and sounds were in is gone: "));
+        CHECK(rig.askedText().contains("the folders Songs and Sounds beside the app. No other song or sound is "));
+        CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Bass (sound), "));
+        rig.saveSound("Bass", 0.75); // While the person still decides.
+        rig.answer("Bring back");
+        CHECK(rig.asked() == "The songs and sounds are back, and some have new names.");
+        CHECK(rig.askedText().contains("Another song or sound has the old name. "));
+        CHECK(rig.askedText().contains(copies.newer.getFullPathName() + "."));
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus is now Bus 2", "Bass (sound) is now Bass 2"});
+        CHECK(rig.sounds() == "Bass, Bass 2");
+        CHECK(valueOf(rig.app.ownPresets.all()[0].sound) == valueOf(soundCalled("", 0.75)));
+        CHECK(valueOf(rig.app.ownPresets.all()[1].sound) == valueOf(soundCalled("")));
+    }
+}
+
+TEST_CASE("spare songs: the copy of an own sound follows what the person does with it")
+{
+    TwoCopies copies;
+    Started rig{copies};
+    rig.saveSound("Bass");
+    rig.saveSound("Air");
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Bass"});
+    REQUIRE(rig.app.ownPresets.rename({"Bass"}, "Low bass"));
+    rig.settle();
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Low bass"});
+    REQUIRE(rig.app.ownPresets.remove({"Air"}));
+    rig.settle();
+    CHECK(copies.keptSounds() == juce::StringArray{"Low bass"});
+}
+
+TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy")
+{
+    TwoCopies copies;
+    Started rig{copies};
+    rig.recycleBinWorks = false;
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
+    rig.saveOpenSongAs("Bus");
+    rig.desk.deleteSong(rig.song("Bus"));
+    rig.answer("Delete");
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+}
+
+TEST_CASE("spare songs: what was saved last is kept when the app closes right after it")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies};
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.edit();
+        rig.keeper->holdsSavesBack = true;
+        rig.desk.save();
+        DeskRig::putOnDisk(rig.song("Bus"), "bus with a roof");
+        rig.keeper->endSaveWell();
+        rig.keeper->deliver();
+    }
+    CHECK(copies.kept() == juce::StringArray{"bus with a roof"});
+}
+
+TEST_CASE("spare songs: a song that was deleted just before the app closes does not come back")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies};
+        rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.settle();
+        std::unique_ptr<FolderLock> anotherApp;
+        REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);
+        rig.desk.deleteSong(rig.song("Bus"));
+        rig.answer("Delete");
+        CHECK(copies.kept() == juce::StringArray{"bus"});
+    }
+    CHECK(copies.kept().isEmpty());
+}
+
+TEST_CASE("spare songs: when the app cannot write beside itself, songs come back into Documents")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    AppFolders folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false;
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    rig.desk.start();
+    rig.settle();
+    REQUIRE(rig.asked() == askedForBus);
+    const auto songs = folders.homeInDocuments.getChildFile("Songs");
+    CHECK(rig.askedText().contains(songs.getFullPathName()));
+    rig.answer("Bring back");
+    CHECK(songs.getChildFile("Bus.rib").loadFileAsString() == "bus");
+    CHECK_FALSE(copies.newer.getChildFile("Songs/Bus.rib").exists());
+}
+
+TEST_CASE("spare songs: without folders beside the app, nothing is kept")
+{
+    TwoCopies copies;
+    AppFolders folders = copies.in(copies.newer);
+    folders.home = juce::File{};
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    rig.desk.start();
+    rig.settle();
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
+    rig.saveOpenSongAs("Bus");
+    rig.settle();
+    CHECK_FALSE(folders.spareSongs.exists());
+}
+
+} // namespace iconsequence::test

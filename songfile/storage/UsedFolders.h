@@ -4,12 +4,14 @@
 #include "songfile/storage/FolderNote.h"
 
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace iconsequence {
 
 struct UsedFolder {
     HomeOfSongs home;
+    std::string mark;
     /// False when its drive is not there, somebody has moved it, or another stick has the same letter now.
     bool isThere = false;
 };
@@ -27,10 +29,16 @@ public:
     /// when it could not be noted. The next save tries again.
     bool savedIn(const HomeOfSongs& home, const std::filesystem::path& file);
 
+    /// This home folder is in use now, also if nothing is saved in it. So the app knows when somebody has moved it. It
+    /// must have a mark.
+    bool isHere(const HomeOfSongs& home);
+
     /// The one that was used last comes first.
     std::vector<UsedFolder> newestFirst();
 
 private:
+    bool addAtEnd(const HomeOfSongs& home, const std::string& mark);
+
     Disk& disk;
     const std::filesystem::path file;
 };

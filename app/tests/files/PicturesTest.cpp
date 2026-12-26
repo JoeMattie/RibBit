@@ -82,6 +82,15 @@ std::vector<std::pair<std::string, ExportOffer>> exportOffers()
             {"no-mp3-on-windows", onWindows}};
 }
 
+SongsToBringBack lostSongs()
+{
+    SongsToBringBack lost;
+    lost.lost.home.folder = pathOf("/Old/App");
+    for (const auto* name : {"Songs/Night bus.rib", "Songs/Day tram.rib", "Sounds/Deep bass.bit"})
+        lost.songs.push_back({name, std::filesystem::file_time_type::clock::now()});
+    return lost;
+}
+
 std::vector<std::pair<std::string, Question>> everyQuestion()
 {
     ReadReport repaired;
@@ -108,7 +117,11 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
     const juce::String file = "Night bus.rib";
-    return {{"save-changes", questions::saveChanges("Night bus")},
+    BroughtOver notBack;
+    notBack.missing = {{pathOf("/Spare/Songs/Night bus.rib"), DiskResult::unreachable, {}}};
+    return {{"bring-back-songs", questions::bringBackSongs(lostSongs(), exampleFolders())},
+            {"songs-not-back", questions::songsNotBack(notBack)},
+            {"save-changes", questions::saveChanges("Night bus")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
@@ -166,7 +179,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
 }
 
-const juce::StringArray answersThatLose{"Replace", "Don't save", "Give up", "Close anyway", "Delete", "Cancel export"};
+const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
+                                        "Delete",  "Cancel export", "Delete the copies"};
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")
@@ -282,8 +296,72 @@ TEST_CASE("only the answer that changes nothing counts before its question has b
         if (!one->isAnswered)
             one->pressByScreenReader();
         test::deliverMessages();
-        CHECK(one->isAnswered);
+        CHECK(one->isAnswered == (one->answer != "Delete the copies")); // That one asks again.
     }
+}
+
+TEST_CASE("the copies of songs go only after two presses that are both meant")
+{
+    const auto timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    juce::MouseEvent::setDoubleClickTimeout(0); // So that half a second is enough.
+    QuestionBox box{questions::bringBackSongs(lostSongs(), exampleFolders())};
+    box.setSize(layout::pageWidth, layout::pageHeight);
+    std::optional<int> given;
+    box.onAnswer = [&](int answer) { given = answer; };
+    test::HiddenWindow window{box};
+    auto& remove = dynamic_cast<juce::TextButton&>(PageRig::button(box, "Delete the copies"));
+    const auto placeBefore = remove.getBounds();
+    const auto click = [&](juce::int64 time) {
+        window.click(remove, time);
+        test::deliverMessages();
+    };
+    const auto type = [&](int key) {
+        window.getPeer()->handleKeyPress(juce::KeyPress{key});
+        test::deliverMessages();
+    };
+
+    click(1000); // Meant for what was there before the question.
+    CHECK(remove.getButtonText() == "Delete the copies");
+    juce::Thread::sleep(600);
+    click(2000);
+    REQUIRE(remove.getButtonText() == "Really delete?");
+    CHECK(remove.getBounds() == placeBefore);
+    CHECK(test::pointsUnlikeUsual(remove) > 100);
+    CHECK_FALSE(given);
+
+    std::optional<int> expected;
+    SUBCASE("a second click at once does not count")
+    {
+        click(2100);
+    }
+    SUBCASE("a press that began too early does not count, however long it is held")
+    {
+        window.press(remove, 2100);
+        juce::Thread::sleep(600);
+        window.release(remove, 2700);
+        test::deliverMessages();
+    }
+    SUBCASE("a second click later deletes")
+    {
+        juce::Thread::sleep(600);
+        click(3000);
+        expected = 1;
+    }
+    SUBCASE("Return is for Later now")
+    {
+        REQUIRE(PageRig::button(box, "Later").hasKeyboardFocus(false));
+        type(juce::KeyPress::returnKey);
+        type(juce::KeyPress::returnKey);
+        expected = 2;
+    }
+    SUBCASE("Escape keeps them")
+    {
+        type(juce::KeyPress::escapeKey);
+        expected = 2;
+    }
+    CHECK(given == expected);
+    CHECK(remove.getButtonText() == "Really delete?");
+    juce::MouseEvent::setDoubleClickTimeout(timeBefore);
 }
 
 TEST_CASE("every answer that loses something has a warning, no other has one, and nobody has to see its colour")
@@ -314,12 +392,15 @@ TEST_CASE("every question fits in its box")
         CAPTURE(name);
         QuestionBox box{question};
         box.setSize(layout::pageWidth, layout::pageHeight);
+        const auto shown = box.getLocalBounds().withSizeKeepingCentre(card::width, box.getHeight());
         for (const auto& answer : question.answers) {
             auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             CHECK(button.getHeight() >= look::size::touchTarget);
+            CHECK(shown.contains(button.getBounds()));
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
             const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;
-            CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
+            for (const auto& words : {answer.label, answer.askAgain})
+                CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, words) < button.getWidth());
         }
     }
 }

@@ -6,6 +6,7 @@ set(sources
     FolderNames.cpp
     FolderNote.cpp
     FolderWork.cpp
+    KeyedHash.cpp
     LeftCopies.cpp
     NoteLines.cpp
     NumberedName.cpp
@@ -19,6 +20,7 @@ set(sources
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    SpareCopies.cpp
     UsedFolders.cpp
     WorkQueue.cpp)
 if(WIN32)
@@ -32,6 +34,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/FolderNamesTest.cpp
+    tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
     tests/OldSongCopyTest.cpp
@@ -43,5 +46,6 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
+    tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
     tests/WatchedDisk.cpp)

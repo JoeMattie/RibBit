@@ -91,4 +91,20 @@ juce::File LastFolders::besides(const juce::File& file) const
     return forNewFiles(file.getParentDirectory()).getChildFile(file.getFileName());
 }
 
+HomeOfSongs homeOf(Disk& disk, const AppFolders& folders)
+{
+    const auto home = pathTo(folders.home);
+    // The same folder can have two names, such as a short one or one that leads through a link.
+    const auto isInDocuments =
+        folders.home == folders.homeInDocuments || disk.isSameFile(home, pathTo(folders.homeInDocuments)) == true;
+    return {home, isInDocuments};
+}
+
+UserFolders userFolders(const AppFolders& folders)
+{
+    return {.user = pathTo(juce::File::getSpecialLocation(juce::File::userHomeDirectory)),
+            .documents = pathTo(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)),
+            .places = pathTo(folders.usedHomes.getParentDirectory())};
+}
+
 } // namespace iconsequence

@@ -24,6 +24,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     std::function<void(const Path&)> beforeMakeFile;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfMakeFile;
+    std::function<std::optional<DiskResult>(const Path&)> insteadOfAppend;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfList;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
@@ -85,7 +86,11 @@ public:
             file = std::make_unique<FileThatGetsFull>(std::move(file), *writesUntilFull);
         return made;
     }
-    DiskResult append(const Path& path, std::string_view contents) override { return real.append(path, contents); }
+    DiskResult append(const Path& path, std::string_view contents) override
+    {
+        const auto answer = insteadOfAppend ? insteadOfAppend(path) : std::nullopt;
+        return answer ? *answer : real.append(path, contents);
+    }
     DiskResult flush(const Path& path) override { return real.flush(path); }
     DiskResult setChanged(const Path& path, std::filesystem::file_time_type time) override
     {
