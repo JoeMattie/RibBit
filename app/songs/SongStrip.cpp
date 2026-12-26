@@ -357,10 +357,10 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
     const auto furthest = left + static_cast<float>(window->getWidth() - ColumnBox::width);
     const auto corner = pointer.translated(left, 0) - held->grabbedAt;
     const auto x = juce::jlimit(left, juce::jmax(left, furthest), corner.x);
-    const int place = nearest(x, ColumnBox::width);
+
+    aimAtPointer(event);
 
     if (!held->from.row) {
-        held->to = {juce::jlimit(0, count() - 1, place), std::nullopt};
         auto face = columnFace(held->to.place);
         for (auto& slot : face.slots)
             slot.isGap = false;
@@ -372,9 +372,6 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
         constexpr auto firstRow = static_cast<float>(NumberBox::height);
         constexpr auto lastRow = static_cast<float>(ColumnBox::height - SlotBox::height);
         const auto y = juce::jlimit(firstRow, lastRow, corner.y);
-        const auto inView = window->getViewArea().toFloat().withTop(firstRow);
-        aimAt({juce::jlimit(inView.getX(), inView.getRight() - 1, pointer.x + left),
-               juce::jlimit(inView.getY(), inView.getBottom() - 1, pointer.y)});
         auto face = slotFace(slotOf(held->to), slotOf(held->from));
         face.isGap = false;
         face.isLifted = true;
@@ -387,12 +384,30 @@ void SongStrip::moveWhatIsLifted(const juce::MouseEvent& event)
     update();
 }
 
-// The pointer decides, and not the pattern under it, which can be half a slot away.
-void SongStrip::aimAt(juce::Point<float> point)
+// The real pointer decides the way, and the place where it lands is limited to the strip.
+void SongStrip::aimAtPointer(const juce::MouseEvent& event)
 {
-    const auto way = point - (topLeftOf(held->from).toFloat() + held->grabbedAt);
-    auto to = partAt(point);
-    auto border = borderAt(point.x);
+    const auto pointer = event.getEventRelativeTo(window.get()).position;
+    const auto left = static_cast<float>(window->getViewPositionX());
+    if (!held->from.row) {
+        const auto furthest = left + static_cast<float>(window->getWidth() - ColumnBox::width);
+        const auto x = juce::jlimit(left, juce::jmax(left, furthest), pointer.x + left - held->grabbedAt.x);
+        held->to = {juce::jlimit(0, count() - 1, nearest(x, ColumnBox::width)), std::nullopt};
+        return;
+    }
+    constexpr auto firstRow = static_cast<float>(NumberBox::height);
+    const auto inView = window->getViewArea().toFloat().withTop(firstRow);
+    const auto real = juce::Point<float>{pointer.x + left, pointer.y};
+    aimAt(real, {juce::jlimit(inView.getX(), inView.getRight() - 1, real.x),
+                 juce::jlimit(inView.getY(), inView.getBottom() - 1, real.y)});
+}
+
+// The pointer decides, and not the pattern under it, which can be half a slot away.
+void SongStrip::aimAt(juce::Point<float> pointer, juce::Point<float> landing)
+{
+    const auto way = pointer - (topLeftOf(held->from).toFloat() + held->grabbedAt);
+    auto to = partAt(landing);
+    auto border = borderAt(landing.x);
     if (std::abs(way.x) < reachOfStart) {
         to.place = held->from.place;
         border.reset();
@@ -429,6 +444,8 @@ void SongStrip::release(const juce::MouseEvent& event)
     if (!held || held->source != event.source)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
+    if (held->isLifted)
+        aimAtPointer(event);
     const auto done = *held;
     letGo();
     finish(done, PressTime::of(event));
