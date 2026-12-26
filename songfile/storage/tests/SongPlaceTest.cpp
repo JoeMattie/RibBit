@@ -341,6 +341,30 @@ TEST_CASE("place of a song: a file of this home folder is where it is, unless so
     CHECK(rig.placeOf(newer.at(lake)).is == Is::gone);
 }
 
+TEST_CASE("place of a song: its file here was deleted, and another song was brought over into the name")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.bringOver(documents);
+    rig.disk.takeAway(newer.at(lake));
+    SUBCASE("a later state of the same one")
+    {
+        rig.put(documents, lake, "a later lake");
+        rig.bringOver(documents);
+        CHECK(rig.placeOf(newer.at(lake)).is == Is::here);
+    }
+    SUBCASE("one from another folder")
+    {
+        rig.put(older, lake, "another lake");
+        rig.bringOver(older);
+        CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+        CHECK(rig.placeOf(newer.at(lake)).is == Is::gone);
+        CHECK(rig.placeOf(older.at(lake)).file == newer.at(lake));
+    }
+    REQUIRE(rig.disk.at(newer.at(lake)));
+    rig.checkFailures(newer.at(lake));
+}
+
 TEST_CASE("place of a song: it stays in the old folder, and only a link in its place counts as another file")
 {
     Rig rig;

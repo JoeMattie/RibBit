@@ -236,6 +236,14 @@ TEST_CASE("something happens to the file here before the first save of a recover
              disk.links[here] = sea;
          },
          Then::asksForName},
+        {"deleted, and another song was brought over into its name",
+         [&](FakeDisk& disk) {
+             disk.takeAway(here);
+             disk.put(older.at("Songs/Lake.rib"), textOfSong("Another"));
+             REQUIRE(BringOver(disk, newer, user).bringAll(older).isComplete);
+             REQUIRE(songIn(disk, here) == "Another");
+         },
+         Then::asksForName},
     };
     for (const Change& change : changes)
         for (const bool isKilled : {false, true}) {
