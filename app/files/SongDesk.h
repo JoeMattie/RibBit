@@ -84,7 +84,7 @@ public:
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
-               looksForFile > 0;
+               looksForFile > 0 || isStarting;
     }
 
 private:
