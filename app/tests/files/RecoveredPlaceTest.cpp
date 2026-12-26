@@ -25,6 +25,11 @@ int tempoIn(const juce::File& file)
     return read ? read.value().song.tempo.value() : 0;
 }
 
+juce::File realFile(const juce::File& file)
+{
+    return fileOf(realDisk().resolved(pathTo(file)));
+}
+
 struct NewRelease : RealRig {
     using RealRig::RealRig;
 
@@ -61,6 +66,38 @@ struct NewRelease : RealRig {
         REQUIRE(waitUntil([this] { return !desk.hasUnsavedChanges(); }));
         settle();
     }
+    // For a song whose file stays in the old folder.
+    void saveAndSayWhere(const juce::File& old)
+    {
+        CHECK(desk.file() == old);
+        saveAndReplace();
+        CHECK(ear.message == "Saved " + old.getFileName() + ", but not in the Songs folder beside the app. It is in " +
+                                 old.getParentDirectory().getFullPathName() + ".");
+    }
+    // The file window is open. Nobody may replace this file, whatever they answer.
+    void chooseInVain(const juce::File& file)
+    {
+        const auto before = file.loadFileAsString();
+        REQUIRE(waitUntil([this] { return windows->isOpen(); }));
+        windows->choose(file);
+        REQUIRE(waitUntil([this] {
+            if (asked().startsWith("There already is"))
+                answer("Replace");
+            return asked() == "Nothing was saved.";
+        }));
+        CHECK(desk.question()->text.contains("not all of it could be read"));
+        choose("Cancel");
+        CHECK(file.loadFileAsString() == before);
+    }
+    // The file window has to open by itself, and it has to suggest this name.
+    void nameBesideTheApp(const juce::File& expected)
+    {
+        REQUIRE(waitUntil([this] { return windows->isOpen(); }));
+        CHECK(realFile(windows->startedAt) == expected);
+        windows->choose(expected);
+        REQUIRE(waitUntil([this] { return !desk.hasUnsavedChanges(); }));
+        settle();
+    }
     juce::File whereSaveAsBegins()
     {
         desk.saveAs();
@@ -88,11 +125,18 @@ struct Releases {
                 put(old(name), tempo); // Releases before that have noted nothing.
     }
 
-    static juce::File real(const juce::File& file) { return fileOf(realDisk().resolved(pathTo(file))); }
-    juce::File old(const juce::String& name) const { return real(last.getChildFile("Songs/" + name + ".rib")); }
+    juce::File old(const juce::String& name) const { return realFile(last.getChildFile("Songs/" + name + ".rib")); }
     juce::File here(const juce::String& name) const
     {
-        return real(copies.newer.getChildFile("Songs/" + name + ".rib"));
+        return realFile(copies.newer.getChildFile("Songs/" + name + ".rib"));
+    }
+    // The same as Lake, under another name and in another folder.
+    void putEqualSongs() const
+    {
+        REQUIRE(old("Creek").deleteFile());
+        REQUIRE(old("Backup/Lake").getParentDirectory().createDirectory());
+        for (const auto& name : {"Creek", "Backup/Lake"})
+            REQUIRE(old("Lake").copyFileTo(old(name)));
     }
     static void put(const juce::File& file, int tempo)
     {
@@ -100,12 +144,17 @@ struct Releases {
     }
 
     // What the last release leaves behind when it is killed with unsaved work in this song.
-    void leaveWork(const juce::String& name, int tempo) const
+    void leaveWork(const juce::String& name, int tempo, bool mustStay = false) const
     {
         const auto home = last == documents ? juce::File{} : last;
         SongFolder stopped{realDisk(), RunFolder::make(realDisk(), pathTo(next().recovery)), pathTo(home)};
+        const auto file = pathTo(old(name));
         REQUIRE(stopped.copies.write(1, songAt(name, tempo),
-                                     {.title = name.toStdString(), .original = pathTo(old(name)), .songBegan = 0}));
+                                     {.title = name.toStdString(),
+                                      .original = file,
+                                      .keepOriginal = mustStay,
+                                      .protectedFile = mustStay ? file : std::filesystem::path{},
+                                      .songBegan = 0}));
     }
 
     // Every file in the old folder, with its date.
@@ -190,13 +239,12 @@ TEST_CASE("recovered song: another song beside the app has its name, and that on
     CHECK(releases.askedAtNextStart().isEmpty());
 }
 
-TEST_CASE("recovered song: its file was brought over at an earlier start, and somebody went on with it there")
+TEST_CASE("recovered song: its file was brought over at an earlier start, and somebody went on with it here")
 {
     Releases releases;
     CHECK(releases.askedAtNextStart() == "Brought over 2 songs.");
     releases.leaveWork("Lake", 133);
     const auto before = releases.oldFolder();
-    SUBCASE("nothing of that is replaced without a question, and Save as keeps both")
     {
         releases.put(releases.here("Lake"), 150);
         NewRelease app{releases.next()};
@@ -215,27 +263,6 @@ TEST_CASE("recovered song: its file was brought over at an earlier start, and so
         REQUIRE(app.waitUntil([&] { return !app.desk.hasUnsavedChanges(); }));
         CHECK(tempoIn(releases.here("Lake 2")) == 133);
         CHECK(tempoIn(releases.here("Lake")) == 150);
-    }
-    SUBCASE("it has another name now")
-    {
-        REQUIRE(releases.here("Lake").moveFileTo(releases.here("Sea")));
-        NewRelease app{releases.next()};
-        app.recover();
-        CHECK(app.desk.file() == releases.here("Sea"));
-        app.saveAndReplace();
-        CHECK(tempoIn(releases.here("Sea")) == 133);
-    }
-    SUBCASE("it is deleted, so Save asks for a name")
-    {
-        REQUIRE(releases.here("Lake").deleteFile());
-        NewRelease app{releases.next()};
-        app.recover();
-        CHECK(app.desk.file() == juce::File{});
-        app.desk.save();
-        REQUIRE(app.waitUntil([&] { return app.windows->isOpen(); }));
-        CHECK(app.windows->startedAt == releases.copies.newer.getChildFile("Songs/Lake.rib"));
-        app.windows->cancel();
-        CHECK(app.desk.hasUnsavedChanges());
     }
     CHECK(releases.oldFolder() == before);
 }
@@ -308,11 +335,8 @@ TEST_CASE("recovered song: its file does not come over, and Save says where the 
     REQUIRE(app.asked() == "Bring over 2 songs?");
     app.choose(answer);
     app.readNews();
-    CHECK(app.desk.file() == releases.old("Lake"));
     CHECK(app.whereSaveAsBegins().getParentDirectory() == releases.copies.newer.getChildFile("Songs"));
-    app.saveAndReplace();
-    CHECK(app.ear.message == "Saved Lake.rib, but not in the Songs folder beside the app. It is in " +
-                                 releases.old("Lake").getParentDirectory().getFullPathName() + ".");
+    app.saveAndSayWhere(releases.old("Lake"));
     CHECK(tempoIn(releases.old("Lake")) == 133);
     CHECK_FALSE(releases.here("Lake").exists());
 }
@@ -339,45 +363,37 @@ TEST_CASE("recovered song: there is no room for the songs, and Save says where t
         app.choose("Later");
     }
     CHECK(app.asked().isEmpty());
-    CHECK(app.desk.file() == releases.old("Lake"));
-    app.saveAndReplace();
-    CHECK(app.ear.message.startsWith("Saved Lake.rib, but not in the Songs folder beside the app. "));
+    app.saveAndSayWhere(releases.old("Lake"));
 }
 
-TEST_CASE("recovered song: its file is gone, and Save asks for a name beside the app")
+TEST_CASE("recovered song: its old file is deleted, and Save goes into the one that was brought over")
 {
     Releases releases;
     releases.leaveWork("Lake", 133);
-    juce::String freeName;
+    {
+        NewRelease app{releases.next()};
+        app.choose("Later");
+        app.readNews();
+    }
     SUBCASE("only the file")
     {
         REQUIRE(releases.old("Lake").deleteFile());
-        freeName = "Lake";
     }
-    SUBCASE("the whole folder, after its songs were brought over")
+    SUBCASE("the whole folder")
     {
-        {
-            NewRelease app{releases.next()};
-            app.choose("Later");
-            app.readNews();
-        }
         REQUIRE(releases.last.deleteRecursively());
-        freeName = "Lake 2";
     }
     const auto before = releases.oldFolder();
     NewRelease app{releases.next()};
     app.recover();
     app.readNews();
-    app.desk.save();
-    REQUIRE(app.waitUntil([&] { return app.windows->isOpen(); }));
-    CHECK(app.windows->startedAt == releases.copies.newer.getChildFile("Songs/" + freeName + ".rib"));
-    app.windows->choose(releases.here(freeName));
-    REQUIRE(app.waitUntil([&] { return !app.desk.hasUnsavedChanges(); }));
-    CHECK(tempoIn(releases.here(freeName)) == 133);
+    CHECK(app.desk.file() == releases.here("Lake"));
+    app.saveAndReplace();
+    CHECK(tempoIn(releases.here("Lake")) == 133);
     CHECK(releases.oldFolder() == before);
 }
 
-TEST_CASE("recovered song: the question about Replace is open while its file comes over, and Replace asks again")
+TEST_CASE("recovered song: somebody presses Save while the songs come over, and Save waits for them")
 {
     Releases releases;
     releases.leaveWork("Lake", 133);
@@ -389,15 +405,52 @@ TEST_CASE("recovered song: the question about Replace is open while its file com
     app.answer("Recover");
     REQUIRE(app.waitUntil([&] { return app.desk.hasUnsavedChanges(); }));
     app.desk.save();
+    deliverMessages();
+    CHECK(app.asked().isEmpty());
+    mayCome.signal();
+    app.waitForQuestion();
+    CHECK(app.asked() == "Brought over 2 songs.");
+    app.answer("OK");
     app.waitForQuestion();
     REQUIRE(app.asked() == replaceLake);
-    mayCome.signal();
-    app.settle();
-    app.answer("Replace"); // It was about the old file.
-    app.choose("OK");
-    CHECK(tempoIn(releases.here("Lake")) == 100);
+    app.choose("Replace");
+    CHECK(tempoIn(releases.here("Lake")) == 133);
+    CHECK(releases.oldFolder() == before);
+}
+
+TEST_CASE("recovered song: Replace is pressed when its file has just come, before the app has noticed that")
+{
+    Releases releases;
+    releases.put(releases.here("Car"), 77); // So that the app asks.
+    releases.leaveWork("Lake", 133);
+    const auto before = releases.oldFolder();
+    juce::WaitableEvent mayLook{true};
+    NewRelease app{releases.next(), [&](DiskWithOthers& disk) {
+                       disk.beforeChecksum = [&](const auto&) {
+                           mayLook.wait(10'000);
+                           return std::optional<DiskResult>{};
+                       };
+                   }};
     app.waitForQuestion();
-    CHECK(app.asked() == replaceLake);
+    app.answer("Recover");
+    REQUIRE(app.waitUntil([&] { return app.desk.hasUnsavedChanges(); }));
+    app.desk.save();
+    mayLook.signal();
+    app.waitForQuestion();
+    app.settle();
+    REQUIRE(app.asked() == "Bring over 2 songs?");
+    app.answer("Bring over");
+    REQUIRE(app.asked() == replaceLake);
+    // From here on without messages, so the app does not know that they have come.
+    const auto haveCome = [&] {
+        return tempoIn(releases.here("Creek")) == 90 && tempoIn(releases.here("Lake")) == 100;
+    };
+    for (auto tries = 0; tries < 5'000 && !haveCome(); ++tries)
+        juce::Thread::sleep(1);
+    REQUIRE(haveCome());
+    app.answer("Replace"); // That was about the old file.
+    REQUIRE(app.waitUntil([&] { return app.desk.file() == releases.here("Lake") && app.asked() == replaceLake; }));
+    CHECK(tempoIn(releases.here("Lake")) == 100);
     app.choose("Replace");
     CHECK(tempoIn(releases.here("Lake")) == 133);
     CHECK(releases.oldFolder() == before);
@@ -437,17 +490,185 @@ TEST_CASE("a song that somebody opens in the old folder stays there, and each Sa
     NewRelease app{releases.next()};
     app.settle();
     app.open(releases.old("Lake"));
-    app.edit(133);
-    app.desk.save();
-    REQUIRE(app.waitUntil([&] { return !app.desk.hasUnsavedChanges(); }));
-    app.settle();
-    CHECK(app.desk.file() == releases.old("Lake"));
-    CHECK(app.ear.message.startsWith("Saved Lake.rib, but not in the Songs folder beside the app. "));
-    CHECK(tempoIn(releases.old("Lake")) == 133);
+    auto tempo = 100;
+    SUBCASE("without a change, so that it is still equal to the one here") {}
+    SUBCASE("with a change")
+    {
+        tempo = 133;
+        app.edit(tempo);
+    }
+    for (int save = 1; save <= 2; ++save) {
+        CAPTURE(save);
+        app.ear.message.clear();
+        app.desk.save();
+        REQUIRE(app.waitUntil([&] { return app.ear.message.contains("but not in the Songs folder beside the app"); }));
+        app.settle();
+        CHECK(app.desk.file() == releases.old("Lake"));
+    }
+    CHECK(tempoIn(releases.old("Lake")) == tempo);
     CHECK(tempoIn(releases.here("Lake")) == 100);
 }
 
+TEST_CASE("recovered song: equal songs came with it, and Save goes into its own copy")
+{
+    Releases releases;
+    releases.putEqualSongs();
+    CHECK(releases.askedAtNextStart() == "Brought over 3 songs.");
+    juce::String name = "Lake";
+    SUBCASE("in the Songs folder") {}
+    SUBCASE("in a folder of its own, where another one has the same name")
+    {
+        name = "Backup/Lake";
+    }
+    releases.put(releases.here(name), 150); // Somebody has gone on with it here.
+    releases.leaveWork(name, 133);
+    NewRelease app{releases.next()};
+    app.recover();
+    app.readNews();
+    CHECK(app.desk.file() == releases.here(name));
+    app.saveAndReplace();
+    for (const auto& each : {"Lake", "Creek", "Backup/Lake"})
+        CHECK(tempoIn(releases.here(each)) == (name == each ? 133 : 100));
+}
+
+TEST_CASE("recovered song: its file here is not there any more, and Save asks for a name beside the app")
+{
+    Releases releases;
+    releases.putEqualSongs();
+    CHECK(releases.askedAtNextStart() == "Brought over 3 songs.");
+    const auto lake = releases.here("Lake");
+    const auto sea = releases.here("Sea");
+    SUBCASE("somebody has deleted it")
+    {
+        REQUIRE(lake.deleteFile());
+    }
+    SUBCASE("somebody has given it a new name")
+    {
+        REQUIRE(lake.moveFileTo(sea));
+    }
+    SUBCASE("somebody has given it a new name and has gone on with it")
+    {
+        REQUIRE(lake.moveFileTo(sea));
+        releases.put(sea, 150);
+    }
+    const auto seaBefore = tempoIn(sea);
+    releases.leaveWork("Lake", 133);
+    const auto before = releases.oldFolder();
+    NewRelease app{releases.next()};
+    app.recover();
+    app.readNews();
+    app.desk.save();
+    app.nameBesideTheApp(lake);
+    CHECK(tempoIn(lake) == 133);
+    CHECK(tempoIn(sea) == seaBefore);
+    CHECK(tempoIn(releases.here("Creek")) == 100);
+    CHECK(tempoIn(releases.here("Backup/Lake")) == 100);
+    CHECK(releases.oldFolder() == before);
+}
+
+TEST_CASE("recovered song: somebody went back to the last release and saved the song there, so it comes once more")
+{
+    Releases releases;
+    CHECK(releases.askedAtNextStart() == "Brought over 2 songs.");
+    releases.put(releases.old("Lake"), 120);
+    releases.leaveWork("Lake", 133);
+    const auto before = releases.oldFolder();
+    NewRelease app{releases.next()};
+    app.recover();
+    if (app.asked().startsWith("Bring over"))
+        app.choose("Bring over");
+    app.readNews();
+    CHECK(app.desk.file() == releases.here("Lake 2"));
+    CHECK(tempoIn(releases.here("Lake 2")) == 120);
+    app.saveAndReplace();
+    CHECK(tempoIn(releases.here("Lake 2")) == 133);
+    CHECK(tempoIn(releases.here("Lake")) == 100);
+    CHECK(releases.oldFolder() == before);
+}
+
+TEST_CASE("recovered song: a copy that somebody has made here by hand is not its file")
+{
+    Releases releases;
+    REQUIRE(releases.here("Band/Lake").getParentDirectory().createDirectory());
+    REQUIRE(releases.old("Lake").copyFileTo(releases.here("Band/Lake")));
+    releases.leaveWork("Lake", 133);
+    NewRelease app{releases.next()};
+    app.recover();
+    app.choose("Bring over"); // The other song.
+    app.readNews();
+    app.saveAndSayWhere(releases.old("Lake"));
+    CHECK(tempoIn(releases.here("Band/Lake")) == 100);
+}
+
+TEST_CASE("recovered song: not all of it could be read, and neither its old file nor the one here is ever replaced")
+{
+    Releases releases;
+    const auto damaged = releases.old("Lake").loadFileAsString().replace("\"tempo\": 100", "\"tempo\": 9999");
+    REQUIRE(damaged.contains("9999"));
+    REQUIRE(releases.old("Lake").replaceWithText(damaged, false, false, nullptr));
+    releases.leaveWork("Lake", 133, true);
+    for (int start = 1; start <= 2; ++start) { // Killed in between.
+        CAPTURE(start);
+        NewRelease app{releases.next()};
+        app.recover();
+        app.readNews();
+        CHECK(app.desk.file() == releases.here("Lake"));
+        for (const auto& file : {releases.here("Lake"), releases.old("Lake")}) {
+            app.desk.save();
+            app.chooseInVain(file);
+            app.desk.saveAs();
+            app.chooseInVain(file);
+            app.desk.exportProjectFile();
+            app.chooseInVain(file);
+            CHECK(file.loadFileAsString() == damaged);
+        }
+        CHECK(app.desk.hasUnsavedChanges());
+    }
+}
+
 #if !JUCE_WINDOWS // Only an administrator can make links there.
+TEST_CASE("recovered song: a link leads from the place of its file here to another one, and that is not replaced")
+{
+    Releases releases;
+    CHECK(releases.askedAtNextStart() == "Brought over 2 songs.");
+    releases.leaveWork("Lake", 133);
+    const auto before = releases.oldFolder();
+    const auto place = releases.here("Lake");
+    const auto other = releases.copies.disk.folder.getChildFile("Other/Lake.rib");
+    REQUIRE(other.getParentDirectory().createDirectory());
+    const auto putLink = [&] {
+        REQUIRE(place.moveFileTo(other));
+        REQUIRE(other.createSymbolicLink(place, false));
+    };
+    SUBCASE("before the song is recovered, so it needs a name")
+    {
+        putLink();
+        NewRelease app{releases.next()};
+        app.recover();
+        app.desk.save();
+        app.nameBesideTheApp(releases.here("Lake 2"));
+        CHECK(tempoIn(releases.here("Lake 2")) == 133);
+        CHECK(releases.oldFolder() == before);
+    }
+    SUBCASE("while the question is open")
+    {
+        NewRelease app{releases.next()};
+        app.recover();
+        app.desk.save();
+        app.waitForQuestion();
+        REQUIRE(app.asked() == replaceLake);
+        putLink();
+        app.answer("Replace");
+        app.waitForQuestion();
+        CHECK(app.asked() == "Nothing was saved.");
+        CHECK(app.desk.question()->text.contains("a link to another one"));
+        app.choose("Cancel");
+        CHECK(app.desk.hasUnsavedChanges());
+        CHECK(releases.oldFolder() == before);
+    }
+    CHECK(tempoIn(other) == 100);
+}
+
 TEST_CASE("recovered song: Documents has a second name, and Save as begins beside the app all the same")
 {
     Releases releases;
