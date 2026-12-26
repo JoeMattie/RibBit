@@ -301,8 +301,11 @@ void SafeSave::noteForOthers(const fs::path& target, const Content& there)
             if (disk.read(file, longestNote, text) != DiskResult::done)
                 continue;
             const auto note = noteFromText(text);
-            if (note && !note->saved && note->file() == target && there.is(note->checksum) &&
-                disk.flush(target) == DiskResult::done)
+            if (!note || note->saved || note->file() != target || !there.is(note->checksum))
+                continue;
+            // Without the backup, the file that this save replaced was on another stick with the same letter.
+            const bool isOfThisStick = !note->replaced || disk.look(note->backupFile()) == Found::file;
+            if (isOfThisStick && disk.flush(target) == DiskResult::done)
                 static_cast<void>(disk.append(file, savedLine()));
         }
 }

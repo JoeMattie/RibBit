@@ -1219,40 +1219,63 @@ TEST_CASE("a save that is complete, but not noted, also counts when another copy
     CHECK(contentsIn(rig.disk) == Names{textOf(other) + ": " + strange, textOf(target) + ": " + newest});
 }
 
+namespace {
+
+/// A save is stopped on one stick. Then another copy of the app saves over the same song on another stick, which has
+/// the same letter.
+struct TwoSticks : Rig {
+    TwoSticks(int call, Moment moment) : Rig(true)
+    {
+        disk.stopAt(call, moment);
+        wasStopped = !save();
+        disk.restart();
+        exchange();
+        disk.put(target, newSong);
+        SafeSave secondCopy(disk, fs::path("/") / "private" / "saves-two");
+        secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
+        const FileToSave later{.target = target,
+                               .mayReplace = {.agreed = checksumOf(newSong)},
+                               .write = [](const WriteBytes& write) {
+                                   return write(std::as_bytes(std::span(strange)));
+                               }};
+        REQUIRE(secondCopy.save(later).saved);
+    }
+    /// The files on the stick that is out come back, and the others go.
+    void exchange()
+    {
+        std::map<fs::path, test::FakeFile> last;
+        for (const fs::path& path : disk.filesIn(songs)) {
+            last[path] = disk.files.at(path);
+            disk.takeAway(path);
+        }
+        disk.files.insert(stickThatIsOut.begin(), stickThatIsOut.end());
+        stickThatIsOut = std::move(last);
+    }
+
+    std::map<fs::path, test::FakeFile> stickThatIsOut;
+    bool wasStopped = false;
+};
+
+} // namespace
+
 TEST_CASE("another copy of the app saves the same song on a stick with the same letter: the first stick loses nothing")
 {
-    const fs::path second = fs::path("/") / "private" / "saves-two";
-    int believedWrongly = 0;
+    int notedWrongly = 0;
     bool wasStopped = true;
     for (int call = 1; wasStopped; ++call)
         for (const Moment moment : moments)
             for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
                 CAPTURE(call);
                 CAPTURE(stopAgainAt);
-                Rig rig(true);
-                rig.disk.stopAt(call, moment);
-                wasStopped = !rig.save();
-                rig.disk.restart();
-                const auto firstStick = rig.disk.files;
-                for (const fs::path& path : rig.disk.filesIn(songs))
-                    rig.disk.takeAway(path);
-
-                rig.disk.put(target, newSong);
-                SafeSave secondCopy(rig.disk, second);
-                secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
-                FileToSave later{.target = target,
-                                 .mayReplace = {.agreed = checksumOf(newSong)},
-                                 .write = [](const WriteBytes& write) {
-                                     return write(std::as_bytes(std::span(strange)));
-                                 }};
-                REQUIRE(secondCopy.save(later).saved);
-
-                for (const fs::path& path : rig.disk.filesIn(songs))
-                    rig.disk.takeAway(path);
-                for (const auto& [path, file] : firstStick)
-                    if (path.parent_path() == songs)
-                        rig.disk.files[path] = file;
-                believedWrongly += rig.saidSaved() && rig.disk.at(target) != newSong;
+                TwoSticks rig(call, moment);
+                wasStopped = rig.wasStopped;
+                rig.exchange();
+                // An older release can have written this without a look at the backup.
+                for (const fs::path& path : rig.disk.filesIn(notes))
+                    if (const auto note = noteFromText(*rig.disk.at(path)); note && note->checksum && !note->saved) {
+                        REQUIRE(rig.disk.append(path, savedLine()) == DiskResult::done);
+                        notedWrongly += rig.disk.at(target) != newSong;
+                    }
                 rig.disk.restart();
                 rig.disk.stopAt(stopAgainAt, moment);
                 const bool stoppedAgain = !rig.start();
@@ -1262,7 +1285,23 @@ TEST_CASE("another copy of the app saves the same song on a stick with the same 
                 if (stopAgainAt > 0 && !stoppedAgain)
                     break;
             }
-    CHECK(believedWrongly > 10);
+    CHECK(notedWrongly > 10);
+}
+
+TEST_CASE("the wrong stick is still in when the app starts again: the recovery copies stay")
+{
+    bool wasStopped = true;
+    for (int call = 1; wasStopped; ++call)
+        for (const Moment moment : moments) {
+            CAPTURE(call);
+            TwoSticks rig(call, moment);
+            wasStopped = rig.wasStopped;
+            rig.startAgain();
+            CHECK(rig.disk.at(target) == strange);
+            rig.exchange();
+            rig.startAgain();
+            rig.checkNothingIsLost();
+        }
 }
 
 TEST_CASE("nobody can look on the stick whether a save is complete, as its note says: nothing goes")
