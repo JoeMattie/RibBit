@@ -23,6 +23,9 @@ struct NextSongs {
     /// Ask or bring them over, as it says. If it says neither, tell what is not readable.
     std::optional<SongsElsewhere> elsewhere = {};
     std::vector<GoneUnread> goneUnread = {}; ///< Say it once, for each home folder.
+    /// One of the app's own lists cannot be read, so nobody can say from where songs can come or which ones were deleted
+    /// on purpose. Say so. The next start looks again.
+    std::optional<NotBrought> unreadableList = {};
     bool isAnotherAtWork = false; ///< Another running copy of the app. Try again in a while.
 };
 
@@ -55,7 +58,8 @@ public:
     DiskResult drop(const SongsToBringBack& songs);
     /// Call it when somebody has deleted a song in the app. The next copy of the app must hear of that before it finds
     /// the same song in another folder.
-    bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content);
+    bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content,
+                const std::optional<HomeThen>& then = {});
 
 private:
     Disk& disk;
@@ -63,6 +67,7 @@ private:
     const HomeOfSongs home;
     const HomeOfSongs inDocuments;
     const UserFolders user;
+    const std::filesystem::path listOfHomes;
     UsedFolders homes;
 };
 

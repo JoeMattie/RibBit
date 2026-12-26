@@ -24,6 +24,8 @@ constexpr std::string_view keptGroup = "kept";
 constexpr std::string_view lostGroup = "lost";
 constexpr std::string_view missingGroup = "missing"; ///< People look into this one.
 constexpr std::string_view whereName = "where";
+constexpr std::string_view homesName = "homes";
+constexpr std::string_view givenUpName = "given-up";
 constexpr std::string_view toldName = "no-room-was-told";
 constexpr std::string_view begunEnding = ".begun";
 constexpr std::string_view nextEnding = ".next";
@@ -107,13 +109,39 @@ SpareCopies::SpareCopies(Disk& usedDisk, fs::path itsFolder, HomeOfSongs itsHome
     : isWhole([](const std::string&, const std::string& contents) { return !contents.empty(); }),
       today([] { return std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()); }),
       disk(usedDisk), folder(std::move(itsFolder)), home(std::move(itsHome)), user(std::move(itsUser)),
-      mostBytes(limit), homes(usedDisk, folder / "homes"), given(usedDisk, folder / "given-up")
+      mostBytes(limit), homes(usedDisk, folder / homesName), given(usedDisk, folder / givenUpName)
 {
+}
+
+bool SpareCopies::hasCopyOf(Disk& disk, const fs::path& folder, const fs::path& home, const fs::path& song,
+                            const Checksum& content)
+{
+    const std::string mark = markOf(disk, home);
+    const auto name = nameInHome(disk, home, song);
+    Checksum there;
+    return name && canBeFolder(mark) &&
+           disk.checksum(HomeOfSongs{folder / keptGroup / mark, true}.at(*name), there) == DiskResult::done &&
+           there == content;
 }
 
 bool SpareCopies::start()
 {
     return lock() != nullptr || !isAnotherAtWork;
+}
+
+std::optional<NotBrought> SpareCopies::unreadableList()
+{
+    const fs::path lost = folder / lostGroup;
+    std::vector<std::string> groups;
+    if (const DiskResult listed = disk.listFolders(lost, groups); listed != DiskResult::done && !isDeleted(disk, lost))
+        return NotBrought{lost, listed, {}};
+    std::vector<fs::path> lists{folder / givenUpName, folder / homesName};
+    for (const std::string& group : groups)
+        lists.push_back(lost / pathOf(group) / whereName);
+    for (const fs::path& list : lists)
+        if (const DiskResult read = lookAtNote(disk, list); read != DiskResult::done)
+            return NotBrought{list, read, {}};
+    return std::nullopt;
 }
 
 /// Only one copy of the app changes something here at a time. Nothing when another one does, and when the app cannot
@@ -150,7 +178,7 @@ HomeOfSongs SpareCopies::copiesOf(const std::string& mark) const
 /// There can be more than one with the same mark while nobody has started the app in a copy of a home folder.
 std::optional<std::vector<std::vector<UsedFolder>>> SpareCopies::homesByMark()
 {
-    const auto row = homes.newestFirstIfReadable();
+    const auto row = homes.newestFirst();
     if (!row)
         return std::nullopt;
     std::map<std::string, std::vector<UsedFolder>> all;
@@ -165,7 +193,7 @@ std::optional<std::vector<std::vector<UsedFolder>>> SpareCopies::homesByMark()
 
 std::optional<std::size_t> SpareCopies::turnOf(const std::string& mark)
 {
-    const auto all = homes.newestFirstIfReadable();
+    const auto all = homes.newestFirst();
     if (!all)
         return std::nullopt;
     const auto found = std::ranges::find(*all, mark, &UsedFolder::mark);
@@ -217,6 +245,8 @@ bool SpareCopies::finishPut(const fs::path& file)
     const auto isThere = [&](const fs::path& each) { return !isFileDeleted(disk, each); };
     static_cast<void>(disk.remove(with(file, begunEnding)));
     if (isThere(next)) {
+        if (disk.look(next) != Found::file) // Nobody can say whether it is there, so the last one stays in its place.
+            return false;
         if (isThere(file) && !(isGone(disk.remove(last)) && isGone(disk.rename(file, last))))
             return false;
         if (disk.rename(next, file) != DiskResult::done && isThere(next))
@@ -273,9 +303,14 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
         return Copied::no;
     // If something else is in the file than what was saved, nobody has said that the last copy may go for that.
     const bool isReplacedOnPurpose = saved && saved->replaced == there && (isWhatWasSaved || !saved->content);
-    if (!given.isBack(now) || (isChanged && !isReplacedOnPurpose && !keepOldState(name, note.mark)) ||
+    const auto mayGo = [&] {
+        return (isReplacedOnPurpose && isCopyOfThisSong(name, note.mark, there)) || isAmongMissing(there);
+    };
+    if (!given.isBack(now) || (isChanged && !mayGo() && !keepOldState(name, note.mark)) ||
         put(copy, contents, changed) != DiskResult::done)
         return Copied::notNow;
+    if (isChanged || !hasLast)
+        copiedHere[{{note.mark, disk.numberOfDrive(home.folder)}, name}] = now;
     return !saved || giveUpOldState(saved->replaced, now, note) ? Copied::yes : Copied::notNow;
 }
 
@@ -288,7 +323,27 @@ bool SpareCopies::giveUpOldState(const std::optional<Checksum>& old, const Check
     return turn && given.add({*old}, GivenUp::Why::deleted, *turn);
 }
 
-/// Nobody can tell whether the song that has the name now is the same one. So this copy is put aside.
+/// And not of the one on another stick that had the same letter and the same mark.
+bool SpareCopies::isCopyOfThisSong(const std::string& name, const std::string& mark, const Checksum& last)
+{
+    const auto ours = copiedHere.find({{mark, disk.numberOfDrive(home.folder)}, name});
+    return (ours != copiedHere.end() && ours->second == last) || isOnOwnDrive() || homes.isAlwaysOnThisDrive(home, mark);
+}
+
+bool SpareCopies::isAmongMissing(const Checksum& content)
+{
+    return std::ranges::any_of(allIn(missingGroup), [&](const LostSongs& missing) {
+        return std::ranges::any_of(songsBelow(disk, missing.copies).files, [&](const FileInFolder& song) {
+            const fs::path copy = missing.copies.at(song.name);
+            Checksum there;
+            return disk.sizeOf(copy) == content.size && disk.checksum(copy, there) == DiskResult::done &&
+                   there == content;
+        });
+    });
+}
+
+/// Nobody can tell whether the song that has the name now is the same one, or there is none any more. So this copy is
+/// put aside.
 bool SpareCopies::keepOldState(const std::string& name, const std::string& mark)
 {
     const LostSongs from{
@@ -315,6 +370,8 @@ bool SpareCopies::lookAtHomes(const std::string& changedHere)
 {
     notAside.clear();
     isUnsure = false;
+    if (unreadableList())
+        return false;
     // Somebody may have moved it. Then its songs are not gone. Or it is a copy, and has the mark of another one still.
     if (!homes.isHere(home))
         return false;
@@ -338,7 +395,7 @@ bool SpareCopies::lookAtHomes(const std::string& changedHere)
 bool SpareCopies::lookAgain(const std::string& changedHere)
 {
     const auto usedHomes = homesByMark();
-    if (!usedHomes)
+    if (!usedHomes || unreadableList())
         return false;
     isUnsure = false;
     for (const std::vector<UsedFolder>& places : *usedHomes) {
@@ -386,12 +443,17 @@ bool SpareCopies::isInOurPlace(const std::vector<UsedFolder>& places) const
     return std::ranges::any_of(places, [this](const UsedFolder& each) { return isOurPlace(each); });
 }
 
+/// On the one with the app's private folder. No other drive can have been in its place.
+bool SpareCopies::isOnOwnDrive()
+{
+    const std::string drive = disk.numberOfDrive(home.folder);
+    return !drive.empty() && drive == disk.numberOfDrive(folder);
+}
+
 /// Two sticks can have the same letter, one after the other.
 bool SpareCopies::canBeOnOtherDrive(const UsedFolder& used)
 {
-    if (used.drive.empty())
-        return isOnRemovableDrive && isOnRemovableDrive(home.folder);
-    return canBeOut(disk, used.drive, home.folder);
+    return used.drive.empty() ? !isOnOwnDrive() : canBeOut(disk, used.drive, home.folder);
 }
 
 /// Nothing while nobody can say so, such as when a drive is out.
@@ -677,7 +739,7 @@ std::vector<std::string> SpareCopies::marksOfLost()
 
 bool SpareCopies::isDoneWith(const std::string& mark)
 {
-    return std::ranges::none_of(allIn(lostGroup), [&](const LostSongs& lost) {
+    return !unreadableList() && std::ranges::none_of(allIn(lostGroup), [&](const LostSongs& lost) {
         return lost.mark == mark && !cannotBeRead.contains(lost.copies.folder);
     });
 }
@@ -694,7 +756,7 @@ bool SpareCopies::areOnlySongs(const HomeOfSongs& copies, const std::vector<NotB
 std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, const std::string& onlyWithMark)
 {
     const auto locked = lock();
-    if (!locked)
+    if (!locked || unreadableList())
         return std::nullopt;
     BringOver over(disk, home, user, goOn);
     endListWithoutCopies(over);
@@ -884,22 +946,33 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
         if (const auto shown = songs.found.asked.files.find(song.name); shown != songs.found.asked.files.end())
             contents.insert(shown->second);
     std::erase_if(contents, [&](const Checksum& each) { return !here.nameOf(each).empty(); }); // It is back already.
-    std::set<Checksum> deleted = contents;
-    std::erase_if(deleted, [&](const Checksum& each) { return here.canHave(each); }); // It may be back.
-    if (!given.add(deleted, GivenUp::Why::deleted, lost.turn))
-        return DiskResult::failed;
     const auto [copies, isComplete] = songsBelow(disk, lost.copies);
-    bool areGone = isComplete;
+    std::map<fs::path, Checksum> toDelete;
+    std::set<Checksum> stay; // Nobody can read these just now, so the app asks about them again.
     for (const FileInFolder& song : copies) {
         const fs::path copy = lost.copies.at(song.name);
         Checksum content;
-        const bool isRead = disk.checksum(copy, content) == DiskResult::done;
-        if (isRead ? !contents.contains(content) || isGone(disk.remove(copy)) : isFileDeleted(disk, copy))
+        if (disk.checksum(copy, content) == DiskResult::done) {
+            if (contents.contains(content))
+                toDelete.emplace(copy, content);
+        } else if (!isFileDeleted(disk, copy)) {
+            const auto shown = songs.found.asked.files.find(song.name);
+            stay.insert(shown == songs.found.asked.files.end() ? Checksum() : shown->second);
+        }
+    }
+    // Only what is really there to be deleted. If the app noted one that it could not list, it would never ask again.
+    std::set<Checksum> deleted;
+    for (const auto& [copy, content] : toDelete)
+        if (!stay.contains(content) && !here.canHave(content)) // It may be back.
+            deleted.insert(content);
+    if (!given.add(deleted, GivenUp::Why::deleted, lost.turn))
+        return DiskResult::failed;
+    bool areGone = isComplete && stay.empty();
+    for (const auto& [copy, content] : toDelete) {
+        if (isGone(disk.remove(copy)))
             continue;
-        areGone = false; // The app says that it asks again, also about one that nobody can read just now.
-        const auto shown = songs.found.asked.files.find(song.name);
-        if (isRead || shown != songs.found.asked.files.end())
-            static_cast<void>(given.isBack(isRead ? content : shown->second));
+        areGone = false; // The app says that it asks again.
+        static_cast<void>(given.isBack(content));
     }
     removeEmptyGroups();
     return areGone ? DiskResult::done : DiskResult::failed;
@@ -922,25 +995,6 @@ void SpareCopies::removeEmptyGroups()
             removeEmptyFolders(disk, each.folder);
         }
     }
-}
-
-/// Only those of the home folder in which somebody has deleted the song. Another one can have had the same song.
-bool SpareCopies::removeThosePutAside(const std::string& mark, const Checksum& content)
-{
-    bool areGone = true;
-    for (const std::string_view group : {lostGroup, missingGroup})
-        for (const LostSongs& aside : allIn(group)) {
-            if (aside.mark != mark)
-                continue;
-            for (const FileInFolder& song : songsBelow(disk, aside.copies).files) {
-                const fs::path copy = aside.copies.at(song.name);
-                Checksum there;
-                if (disk.sizeOf(copy) == content.size && disk.checksum(copy, there) == DiskResult::done &&
-                    there == content)
-                    areGone = isGone(disk.remove(copy)) && areGone;
-            }
-        }
-    return areGone;
 }
 
 // Making the copies fit the songs
@@ -980,7 +1034,7 @@ void SpareCopies::addMissing(const GoOn& goOn)
         return;
 
     std::map<fs::path, Copy> there;
-    for (const Copy& copy : allCopies())
+    for (const Copy& copy : keptCopies())
         there.emplace(copy.file, copy);
     std::vector<Copy> news;
     for (const FileInFolder& song : songs) {
@@ -1024,23 +1078,38 @@ void SpareCopies::removeOldMissing()
     }
 }
 
-std::vector<SpareCopies::Copy> SpareCopies::allCopies()
+std::vector<SpareCopies::Copy> SpareCopies::keptCopies()
 {
     std::vector<Copy> copies;
-    const auto add = [&](const HomeOfSongs& place, const std::optional<Copy::Kind>& kind, const std::string& since) {
-        for (const FileInFolder& song : songsBelow(disk, place).files)
-            copies.push_back({.kind = kind.value_or(isSong(song) ? Copy::Kind::song : Copy::Kind::sound),
-                              .file = place.at(song.name),
-                              .size = disk.sizeOf(place.at(song.name)).value_or(0),
-                              .missingSince = since,
-                              .changed = song.changed,
-                              .nameAtHome = {}});
+    const HomeOfSongs kept{folder / keptGroup, true};
+    for (const FileInFolder& song : songsBelow(disk, kept).files)
+        copies.push_back(copyAt(kept, song, isSong(song) ? Copy::Kind::song : Copy::Kind::sound));
+    return copies;
+}
+
+std::vector<SpareCopies::Copy> SpareCopies::allCopies()
+{
+    std::vector<Copy> copies = keptCopies();
+    const auto add = [&](const HomeOfSongs& place, Copy::Kind kind, const std::string& since) {
+        for (const FileInFolder& song : songsBelow(disk, place).files) {
+            copies.push_back(copyAt(place, song, kind));
+            copies.back().missingSince = since;
+        }
     };
-    add({folder / keptGroup, true}, {}, {});
     add({folder / lostGroup, true}, Copy::Kind::lost, {});
     for (const LostSongs& missing : allIn(missingGroup))
         add(missing.copies, Copy::Kind::missing, missing.missingSince);
     return copies;
+}
+
+SpareCopies::Copy SpareCopies::copyAt(const HomeOfSongs& place, const FileInFolder& song, Copy::Kind kind)
+{
+    return {.kind = kind,
+            .file = place.at(song.name),
+            .size = disk.sizeOf(place.at(song.name)).value_or(0),
+            .missingSince = {},
+            .changed = song.changed,
+            .nameAtHome = {}};
 }
 
 /// The app still has to ask about the lost ones, so they always stay. Then come those that are missing, because there
@@ -1070,7 +1139,7 @@ std::vector<SpareCopies::Copy> SpareCopies::thoseWithRoom(std::vector<Copy> copi
 std::vector<SpareCopies::Copy> SpareCopies::newOnesWithRoom(std::vector<Copy> news)
 {
     std::map<fs::path, Copy> all;
-    for (Copy& copy : allCopies())
+    for (Copy& copy : removesByItself ? allCopies() : keptCopies())
         all.emplace(copy.file, copy);
     if (!removesByItself)
         return newOnesBesideTheOthers(std::move(news), all);
@@ -1090,7 +1159,7 @@ std::vector<SpareCopies::Copy> SpareCopies::newOnesBesideTheOthers(std::vector<C
 {
     std::uint64_t bytes = 0;
     for (const auto& [file, copy] : there)
-        bytes += copy.isKept() ? copy.size : 0;
+        bytes += copy.size;
     missingRoom.reset();
     removeOldMessage(bytes);
     std::ranges::sort(news, isWorthMore);
@@ -1108,8 +1177,8 @@ bool SpareCopies::hasRoomFor(const fs::path& copy, std::uint64_t size)
 {
     std::uint64_t bytes = 0;
     std::uint64_t last = 0;
-    for (const Copy& each : allCopies()) {
-        bytes += each.isKept() ? each.size : 0;
+    for (const Copy& each : keptCopies()) {
+        bytes += each.size;
         last = each.file == copy ? each.size : last;
     }
     removeOldMessage(bytes);
@@ -1167,11 +1236,13 @@ void SpareCopies::removeThoseWithoutRoom()
 // While the app runs
 
 bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& replaced,
-                       const std::optional<Checksum>& content)
+                       const std::optional<Checksum>& content, const HomeThen& then)
 {
     const auto name = nameInHome(disk, home.folder, song);
     if (!name || !isSongOrSound({*name, {}}))
         return true;
+    if (isStillIn(disk, home.folder, song, then) == IsSame::no)
+        return false;
     const auto locked = lock(*name);
     if (!locked || !areAllAside() || !lookAgain(*name) || !homes.savedIn(home, song))
         return false;
@@ -1194,21 +1265,28 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
     return true;
 }
 
-bool SpareCopies::forget(const fs::path& song, const std::optional<Checksum>& content)
+bool SpareCopies::forget(const fs::path& song, const std::optional<Checksum>& content,
+                         const std::optional<HomeThen>& then)
 {
     const auto name = nameInHome(disk, home.folder, song);
     if (!name)
         return true;
+    if (then && isStillIn(disk, home.folder, song, *then) != IsSame::yes)
+        return false;
     const auto locked = lock(*name); // It is gone on purpose, so nobody asks about it.
+    Checksum there;
+    const bool isThere = disk.checksum(home.at(*name), there) == DiskResult::done && there == content;
     FolderNote note;
-    if (!locked || !homes.isHere(home) || readFolderNote(disk, home.folder, note) != DiskResult::done ||
+    if (!locked || isThere || !homes.isHere(home) ||
+        readFolderNote(disk, home.folder, note) != DiskResult::done ||
         (content && !giveUpDeleted(*content, note)) || !areAllAside())
         return false;
     // Somebody can have saved another one with this name since then.
     if (!canBeFolder(note.mark) || disk.look(home.at(*name)) == Found::file)
         return true;
     const HomeOfSongs copies = copiesOf(note.mark);
-    return removeCopyOf(*name, note.mark, content) &&
+    const fs::path copy = copies.at(*name);
+    return finishPut(copy) && (isFileDeleted(disk, copy) || keepOldState(*name, note.mark)) &&
            (isFileDeleted(disk, noteIn(copies.folder)) || copyNote(home, copies) == DiskResult::done);
 }
 
@@ -1222,23 +1300,7 @@ bool SpareCopies::giveUpDeleted(const Checksum& content, const FolderNote& note)
     auto turn = turnOf(note.mark);
     if (turn == 0 && homes.isInUse(home)) // Nothing was saved here before.
         turn = turnOf(markOf(disk, home.folder));
-    return turn && *turn != 0 && given.add({content}, GivenUp::Why::deleted, *turn) &&
-           removeThosePutAside(note.mark, content);
-}
-
-/// Somebody can have deleted another song in Explorer before, and this one got its name. That one is only put aside. So
-/// is the copy if nobody knows what was in this one, because it can be of the other one.
-bool SpareCopies::removeCopyOf(const std::string& name, const std::string& mark, const std::optional<Checksum>& content)
-{
-    const fs::path copy = copiesOf(mark).at(name);
-    if (!finishPut(copy))
-        return false;
-    if (isFileDeleted(disk, copy))
-        return true;
-    Checksum last;
-    if (disk.checksum(copy, last) != DiskResult::done)
-        return false;
-    return last == content ? isGone(disk.remove(copy)) : keepOldState(name, mark);
+    return turn && *turn != 0 && given.add({content}, GivenUp::Why::deleted, *turn);
 }
 
 } // namespace iconsequence

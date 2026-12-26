@@ -16,10 +16,10 @@ namespace fs = std::filesystem;
 /// One way along the row of home folders, up to the first one that is not done.
 class Search {
 public:
-    Search(Disk& usedDisk, SpareCopies& copies, UsedFolders& usedHomes, BringOver bringOver, HomeOfSongs itsHome,
-           bool itMustAsk)
-        : disk(usedDisk), spare(copies), homes(usedHomes), over(std::move(bringOver)), home(std::move(itsHome)),
-          mustAsk(itMustAsk)
+    Search(Disk& usedDisk, SpareCopies& copies, UsedFolders& usedHomes, fs::path itsList, BringOver bringOver,
+           HomeOfSongs itsHome, bool itMustAsk)
+        : disk(usedDisk), spare(copies), homes(usedHomes), listOfHomes(std::move(itsList)),
+          over(std::move(bringOver)), home(std::move(itsHome)), mustAsk(itMustAsk)
     {
     }
 
@@ -28,12 +28,20 @@ public:
         next.isAnotherAtWork = !spare.start();
         if (next.isAnotherAtWork)
             return next;
+        next.unreadableList = spare.unreadableList();
+        if (next.unreadableList)
+            return next;
         static_cast<void>(homes.isHere(home));
         // The note of the folder where somebody said it can be gone, or that folder comes later in the row.
         mustAsk = mustAsk || homes.hasNo();
-        const std::vector<UsedFolder> row = homes.newestFirst();
-        static_cast<void>(isDoneWithBegun(row, inDocuments, goOn) && isDoneWithLostParts(row, goOn) &&
-                          isDoneWithRow(row, goOn) && isDoneWithDocuments(row, inDocuments));
+        const auto row = homes.newestFirst();
+        if (!row) {
+            const DiskResult why = homes.look();
+            next.unreadableList = {listOfHomes, why == DiskResult::done ? DiskResult::inUse : why, {}};
+            return next;
+        }
+        static_cast<void>(isDoneWithBegun(*row, inDocuments, goOn) && isDoneWithLostParts(*row, goOn) &&
+                          isDoneWithRow(*row, goOn) && isDoneWithDocuments(*row, inDocuments));
         return next;
     }
 
@@ -48,6 +56,9 @@ private:
         next.lost = spare.nextToBringBack(goOn); // If that folder is gone since then.
         if (next.lost)
             return false;
+        static_cast<void>(readFolderNote(disk, home.folder, note));
+        if (!note.unfinished) // Its songs are here or deleted by now, and that was noted.
+            return true;
         // The note itself knows which one it is, but not where it is now if somebody has moved it.
         const auto isIt = [&](const UsedFolder& each) { return each.isThere && each.mark == note.unfinished->mark; };
         const auto found = std::ranges::find_if(row, isIt);
@@ -139,6 +150,7 @@ private:
     Disk& disk;
     SpareCopies& spare;
     UsedFolders& homes;
+    const fs::path listOfHomes;
     BringOver over;
     const HomeOfSongs home;
     bool mustAsk;
@@ -153,14 +165,14 @@ private:
 SongsAtStart::SongsAtStart(Disk& usedDisk, SpareCopies& copies, HomeOfSongs itsHome, HomeOfSongs documents,
                            UserFolders itsUser, fs::path usedFolders)
     : disk(usedDisk), spare(copies), home(std::move(itsHome)), inDocuments(std::move(documents)),
-      user(std::move(itsUser)), homes(usedDisk, std::move(usedFolders))
+      user(std::move(itsUser)), listOfHomes(std::move(usedFolders)), homes(usedDisk, listOfHomes)
 {
 }
 
 NextSongs SongsAtStart::next(const GoOn& goOn)
 {
     const bool isOnStick = isOnRemovableDrive && isOnRemovableDrive(home.folder);
-    return Search(disk, spare, homes, BringOver(disk, home, user, goOn), home, mustAsk || isOnStick)
+    return Search(disk, spare, homes, listOfHomes, BringOver(disk, home, user, goOn), home, mustAsk || isOnStick)
         .run(inDocuments, goOn);
 }
 
@@ -177,9 +189,10 @@ LeftThere SongsAtStart::leaveThere(const SongsElsewhere& found)
     return BringOver(disk, home, user).leaveThere(found);
 }
 
-bool SongsAtStart::forget(const fs::path& song, const std::optional<Checksum>& content)
+bool SongsAtStart::forget(const fs::path& song, const std::optional<Checksum>& content,
+                          const std::optional<HomeThen>& then)
 {
-    return spare.forget(song, content) && (!nameInHome(disk, home.folder, song) || homes.isInUse(home));
+    return spare.forget(song, content, then) && (!nameInHome(disk, home.folder, song) || homes.isInUse(home));
 }
 
 BroughtBack SongsAtStart::bringBack(const SongsToBringBack& songs, const GoOn& goOn)

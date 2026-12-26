@@ -77,6 +77,7 @@ struct Rig {
         makeFolder(documents.folder.parent_path());
         makeFolder(moved.folder.parent_path());
         makeFolder(user.places.parent_path());
+        disk.driveNumbers[computer] = "computer";
         disk.restart();
     }
 
@@ -171,7 +172,7 @@ private:
             for (const fs::path& file : files)
                 told.gone.push_back(nameIn(file, from.folder));
         told.wasAnotherAtWork = next.isAnotherAtWork;
-        if (next.isAnotherAtWork)
+        if (next.isAnotherAtWork || next.unreadableList)
             return false;
         if (next.lost)
             return bringBack(start, *next.lost, answer, told);
@@ -498,6 +499,7 @@ TEST_CASE("at the start: a No about a folder whose drive is out counts for that 
 {
     Rig rig;
     const auto drive = onStick.folder.parent_path();
+    rig.disk.driveNumbers[drive] = "4711";
     rig.save(onStick, bus, "bus");
     rig.disk.removedDrives = {drive};
     REQUIRE(rig.start(first, Answer::no).missing == Names{pathInText(onStick.folder)});
@@ -508,15 +510,17 @@ TEST_CASE("at the start: a No about a folder whose drive is out counts for that 
     {
         const HomeOfSongs otherLetter{fs::path("/") / "f" / "App"};
         rig.moveFolder(onStick, otherLetter);
+        rig.disk.driveNumbers = {{otherLetter.folder.parent_path(), "4711"}};
         rig.start(otherLetter, Answer::later);
         rig.disk.removedDrives = {drive, otherLetter.folder.parent_path()};
-        REQUIRE(UsedFolders(rig.disk, usedFolders).newestFirst().back().home.folder == otherLetter.folder);
+        REQUIRE(UsedFolders(rig.disk, usedFolders).newestFirst().value().back().home.folder == otherLetter.folder);
         CHECK(rig.start(first).isNothing());
         CHECK(rig.start(second, Answer::later).missing.empty());
     }
     SUBCASE("another stick had the letter for a while, and songs were saved on it")
     {
         rig.deleteFolder(onStick.folder);
+        rig.disk.driveNumbers[drive] = "815";
         rig.makeFolder(onStick.folder);
         rig.save(onStick, tram, "tram");
         rig.disk.removedDrives = {drive};
@@ -774,7 +778,7 @@ TEST_CASE("at the start: a spare copy that nobody can read does not hold up the 
     CHECK(rig.in(third) == Files{{bus, "bus"}, {tram, "tram"}});
 }
 
-TEST_CASE("at the start: a spare copy cannot be read, and what was deleted in its folder does not come from an older one")
+TEST_CASE("at the start: a spare copy cannot be read, and what was deleted there does not come from an older folder")
 {
     Rig rig;
     rig.save(first, bus, "bus");
@@ -805,6 +809,108 @@ TEST_CASE("at the start: a file that nobody could ever read is gone")
     rig.disk.takeAway(first.at(tram));
     CHECK(rig.start(second).gone == Names{tram});
     CHECK(rig.start(second).isNothing()); // It says so once.
+}
+
+TEST_CASE("at the start: the list of used folders cannot be read, and that is not the same as no folder")
+{
+    for (const DiskResult why : {DiskResult::inUse, DiskResult::notAllowed, DiskResult::failed}) {
+        CAPTURE(static_cast<int>(why));
+        Rig rig;
+        rig.save(first, bus, "bus");
+        const std::string list = *rig.disk.at(usedFolders);
+        rig.disk.failEvery("read", "used-folders", why);
+        SpareCopies spare(rig.disk, spareFolder, second, user);
+        SongsAtStart start(rig.disk, spare, second, documents, user, usedFolders);
+        for (int tries = 0; tries < 2; ++tries) { // Somebody chooses Try again.
+            const NextSongs next = start.next();
+            REQUIRE(next.unreadableList);
+            CHECK(next.unreadableList->file == usedFolders);
+            CHECK(next.unreadableList->why == why);
+            CHECK(!next.lost);
+            CHECK(!next.elsewhere);
+        }
+        // Nobody writes a new list over it.
+        CHECK(!UsedFolders(rig.disk, usedFolders).savedIn(second, second.at(bus)));
+        CHECK(!UsedFolders(rig.disk, usedFolders).isInUse(second));
+        CHECK(!UsedFolders(rig.disk, usedFolders).saidNo(second));
+        CHECK(!UsedFolders(rig.disk, usedFolders).isHere(second));
+        CHECK(*rig.disk.at(usedFolders) == list);
+        rig.disk.repair();
+        CHECK(start.next().elsewhere); // Try again helps now, or the next start does it.
+        CHECK(rig.start(second).cameByThemselves == Names{bus});
+    }
+}
+
+TEST_CASE("at the start: a list about the spare copies cannot be read, and the app says so and brings nothing")
+{
+    for (const std::string& list : {std::string("given-up"), std::string("homes")}) {
+        CAPTURE(list);
+        Rig rig;
+        rig.save(first, bus, "bus");
+        rig.save(first, tram, "tram");
+        rig.deleteInApp(first, tram);
+        REQUIRE(rig.disk.has(spareFolder / list));
+        rig.disk.failEvery("read", list, DiskResult::inUse);
+        SpareCopies spare(rig.disk, spareFolder, second, user);
+        const NextSongs next = SongsAtStart(rig.disk, spare, second, documents, user, usedFolders).next();
+        REQUIRE(next.unreadableList);
+        CHECK(next.unreadableList->file == spareFolder / list);
+        CHECK(!next.lost);
+        CHECK(!next.elsewhere);
+        CHECK(rig.in(second).empty());
+        rig.disk.repair();
+        CHECK(rig.start(second).cameByThemselves == Names{bus});
+    }
+}
+
+TEST_CASE("at the start: another program has the list of used folders only for a moment, and nobody is told")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.disk.failEvery("read", "used-folders", DiskResult::inUse);
+    bool hasWaited = false;
+    rig.disk.whileWaiting = [&] {
+        hasWaited = true;
+        rig.disk.repair();
+    };
+    CHECK(rig.start(second).cameByThemselves == Names{bus});
+    CHECK(hasWaited);
+}
+
+TEST_CASE("at the start: the folder with the list of used folders cannot be reached")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        rig.disk.repair();
+        if ((kind == "read" || kind == "look") && path == usedFolders)
+            rig.disk.failEvery("", "used-folders", DiskResult::unreachable);
+    };
+    SpareCopies spare(rig.disk, spareFolder, second, user);
+    SongsAtStart start(rig.disk, spare, second, documents, user, usedFolders);
+    CHECK(start.next().unreadableList);
+    rig.disk.beforeCall = {};
+}
+
+TEST_CASE("at the start: what was to come back is not needed any more, and the other folders keep their turn")
+{
+    Rig rig;
+    rig.put(documents, tram, "tram"); // In the oldest release.
+    CHECK(rig.start(first).cameByThemselves == Names{tram});
+    rig.deleteInApp(first, tram);
+    rig.save(first, car, "car");
+    rig.save(moved, bus, "bus");
+    rig.deleteFolder(moved.folder);
+    rig.disk.failEvery("make file", "Bus", DiskResult::full);
+    CHECK(rig.start(third).askedToBringBack == Names{bus}); // Somebody says yes, and it cannot come yet.
+    rig.disk.repair();
+    REQUIRE(folderNoteFromText(rig.disk.at(noteIn(third.folder)).value_or("")).unfinished);
+    rig.deleteFolder(spareFolder / "lost"); // Another open copy of the app has the answer Delete the copies.
+    const Told told = rig.start(third);
+    CHECK(std::ranges::count(told.asked, tram) == 0);
+    CHECK(std::ranges::count(told.cameByThemselves, tram) == 0);
+    CHECK(!rig.in(third).contains(tram));
+    CHECK(rig.in(third).contains(car));
 }
 
 TEST_CASE("at the start: another copy of the app is at work")
