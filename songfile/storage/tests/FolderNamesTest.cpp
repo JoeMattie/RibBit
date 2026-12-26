@@ -193,6 +193,7 @@ TEST_CASE("folder names: whatever byte of the private file is damaged, no finger
         FakeDisk damaged = withPrivateFolder();
         std::string text = whole;
         text[at] = '#';
+        REQUIRE(damaged.makeFolder(file.parent_path()) == DiskResult::done); // Or else the app cannot read it at first.
         damaged.put(file, text);
         FolderNames names(damaged, somebody);
         REQUIRE(names.makeMark() == DiskResult::done);
