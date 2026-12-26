@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -387,6 +388,71 @@ TEST_CASE("not all of a song could be read: neither its old file nor the one tha
     rig.killAndCheckBoth();
 }
 
+TEST_CASE("somebody recovers another song during the look for the first one's file: that answer does not count")
+{
+    Rig rig;
+    const fs::path oldCreek = documents.at("Songs/Creek.rib");
+    rig.disk.put(oldLake, textOfSong("Lake"));
+    rig.disk.put(oldCreek, textOfSong("Creek"));
+    rig.bringOver(documents);
+    rig.leaveWork("Lake work", oldLake);
+    rig.leaveWork("Creek work", oldCreek);
+    rig.start();
+    auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 2);
+    if (copies[0].original != oldLake)
+        std::swap(copies[0], copies[1]);
+    std::optional<ReadSong> creek;
+    rig.app->keeper->recover(copies[1], [&](Result<ReadSong> read) { creek = std::move(read).value(); });
+    rig.app->finishAll();
+    REQUIRE(creek);
+    rig.app->recover(copies[0]);
+    rig.app->keeper->findFile([](bool) {});
+    REQUIRE(rig.app->step(TestApp::Lane::saves)); // The look has ended, but its answer has not arrived yet.
+    rig.app->keeper->songOpened(std::make_shared<const Song>(creek->song), creek->origin);
+    rig.app->finishAll();
+    CHECK(rig.file() == oldCreek);
+    CHECK(rig.findFile());
+    CHECK(rig.file() == newer.at("Songs/Creek.rib"));
+}
+
+TEST_CASE("the songs come while a recovered song is saved into its old file: it stays there")
+{
+    Rig rig;
+    rig.disk.put(oldLake, textOfSong("Lake"));
+    rig.leaveWork("Work", oldLake);
+    rig.start();
+    rig.recover();
+    std::optional<SaveEnd> end;
+    rig.app->keeper->save(oldLake, rig.app->agree(oldLake), [&](const SaveEnd& each) { end = each; });
+    rig.app->keeper->findFile([](bool) {});
+    REQUIRE(rig.app->step(TestApp::Lane::saves)); // The save, and the look comes after it.
+    REQUIRE(songIn(rig.disk, oldLake) == "Work");
+    rig.bringOver(documents);
+    rig.app->finishAll();
+    REQUIRE(end);
+    CHECK(end->saved);
+    CHECK(rig.file() == oldLake);
+    rig.app->change("More work");
+    CHECK(rig.app->save(rig.file()).saved);
+    CHECK(songIn(rig.disk, oldLake) == "More work");
+    CHECK(songIn(rig.disk, here) == "Work");
+}
+
+TEST_CASE("a recovered song belongs to the file here: Export project file does not replace that one")
+{
+    Rig rig;
+    rig.disk.put(oldLake, textOfSong("Lake"));
+    rig.bringOver(documents);
+    rig.leaveWork("Work", oldLake);
+    rig.start();
+    rig.recover();
+    CHECK(rig.findFile());
+    REQUIRE(rig.file() == here);
+    CHECK(rig.app->saveCopy(here, rig.app->agree(here)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, here) == "Lake");
+}
+
 TEST_CASE("a link to an equal song comes right after the look for the file: Save replaces nothing")
 {
     for (const bool hasCome : {false, true}) {
@@ -470,6 +536,20 @@ TEST_CASE("not all of a song could be read, and the note here is deleted: the fi
             CHECK(rig.app->save(free).saved); // It has made this one itself.
             CHECK(songIn(rig.disk, free) == "More work");
         }
+}
+
+TEST_CASE("not all of a song could be read, and nobody can say whether another name leads to the file here: it stays")
+{
+    DamagedRig rig;
+    rig.recoverAndBringOver();
+    rig.disk.drivesThatIgnoreCase.insert(drive);
+    rig.disk.takeAway(oldLake); // So this cannot be the old file.
+    const fs::path small = newer.at("Songs/lake.rib");
+    const Agreed agreed = rig.app->agree(small);
+    REQUIRE(agreed);
+    rig.disk.failComparisons();
+    CHECK(rig.app->save(small, agreed).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(here) == rig.damaged);
 }
 
 TEST_CASE("not all of a song could be read, and after Save as to another place, both files still stay")

@@ -291,6 +291,22 @@ TEST_CASE("place of a song: capital letters are the only difference to where a l
     CHECK(rig.placeOf(documents.at(lake)).is == Is::nobodyKnows);
 }
 
+TEST_CASE("place of a song: another one may have its name here in small letters, and nobody can compare them")
+{
+    Rig rig;
+    const std::string small = "Songs/lake.rib";
+    rig.put(documents, lake, "lake");
+    rig.put(older, small, "a small lake");
+    rig.bringOver(documents);
+    rig.disk.takeAway(newer.at(lake));
+    rig.bringOver(older);
+    rig.disk.drivesThatIgnoreCase = {drive};
+    rig.disk.links[newer.at(lake)] = newer.at(small); // Such a disk answers with the names that it has.
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+    rig.disk.failComparisons();
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::nobodyKnows);
+}
+
 TEST_CASE("place of a song: the disk does not care about capital letters, and something here is written in another way")
 {
     Rig rig;
