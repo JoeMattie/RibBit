@@ -158,9 +158,10 @@ const SoundRules& synthRules()
     static const SoundRules rules{
         .settings = {
             choice("waveform",
-                   {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square", "pulse_25", "pulse_12", "pulse_6",
-                    "bump", "organ", "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"},
-                   "square"),
+                   {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ",
+                    "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"},
+                   "pulse"),
+            number("width", 5, 50, 50),
             whole("tune", -36, 36, 0),
             number("sub_level", 0, 100, 0),
             whole("sub_octave", 1, 2, 1),
@@ -211,6 +212,11 @@ std::string versionOneFile(std::string_view name)
 std::string sampleSong()
 {
     return testFile("version2/Sample.rib");
+}
+
+std::string fileWithWidth(std::string_view name)
+{
+    return testFile("version3/" + std::string(name));
 }
 
 std::string laterFile(std::string_view name)
