@@ -175,12 +175,20 @@ private:
         if (closing == nullptr || !closing->hasKeyboardFocus(true))
             return;
         closing->giveAwayKeyboardFocus();
-        if (before != nullptr && before->isShowing() && before->isEnabled())
+        if (before != nullptr && mayHaveFocus(*before))
             before->grabKeyboardFocus();
         else if (closing != panel.get() && panel != nullptr)
             focusPanel();
         else if (before != nullptr || before.wasObjectDeleted())
             grid.grabKeyboardFocus();
+    }
+
+    // A button can have turned into a question, such as Replace, while Options lay over it. Return must not answer that
+    // before somebody has gone there.
+    static bool mayHaveFocus(const juce::Component& part)
+    {
+        const auto* button = dynamic_cast<const juce::Button*>(&part);
+        return part.isShowing() && part.isEnabled() && (button == nullptr || !look::hasWarning(*button));
     }
 
     // Keys must not reach what is behind a window or a question, and beside a panel, Tab and Escape are for the panel.
