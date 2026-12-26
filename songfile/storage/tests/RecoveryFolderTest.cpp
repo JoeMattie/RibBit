@@ -277,6 +277,26 @@ TEST_CASE("a song file missing from one list and back in the next one is not del
     CHECK(copy->facts.original == song);
 }
 
+TEST_CASE("a folder of an earlier run that cannot be opened is told only when there may be work in it")
+{
+    FakeDisk disk;
+    const fs::path run = all / "app-1";
+    disk.folders = {fs::path("/"), all.parent_path(), all, run};
+    disk.failEvery("lock", "", DiskResult::notAllowed);
+    const auto told = [&] {
+        std::vector<fs::path> notReadable;
+        CHECK(RunFolder::leftBehind(disk, all, &notReadable));
+        return notReadable;
+    };
+    CHECK(told().empty());
+    disk.failEvery("list", "app-1", DiskResult::notAllowed);
+    CHECK(told() == std::vector{run});
+    disk.repair();
+    disk.failEvery("lock", "", DiskResult::notAllowed);
+    disk.put(run / "song-1.rib", "bus");
+    CHECK(told() == std::vector{run});
+}
+
 TEST_CASE("the numbers go on after those in the folder and in its notes")
 {
     Rig rig;

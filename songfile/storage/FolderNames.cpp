@@ -112,6 +112,26 @@ bool goesBack(const fs::path& path)
 
 } // namespace
 
+ReadablePath readablePartOf(const fs::path& path)
+{
+    ReadablePath readable;
+    for (const fs::path& part : path) {
+        const std::string name = textOf(part);
+        const bool isFirst = part == *path.begin();
+        if (isFirst && (name == inDocuments || name == inUser)) {
+            readable.isOfOtherAccount = true;
+            if (name == inDocuments)
+                readable.folder = pathOf(name.substr(1, name.size() - 2));
+        } else if (isFingerprint(name)) {
+            readable.isCut = true;
+            return readable;
+        } else {
+            readable.folder /= part;
+        }
+    }
+    return readable;
+}
+
 FolderNames::FolderNames(Disk& usedDisk, UserFolders folders)
     : disk(usedDisk), file(std::move(folders.places) / "account"), user(withOneSeparator(folders.user))
 {

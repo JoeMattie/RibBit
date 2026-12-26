@@ -112,6 +112,15 @@ std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& ot
     return false;
 }
 
+/// Whether the file holds this content now. Nothing while nobody can say.
+std::optional<bool> holdsNow(Disk& disk, const fs::path& file, const std::optional<Checksum>& content)
+{
+    Checksum there;
+    if (content && disk.checksum(file, there) == DiskResult::done)
+        return there == *content;
+    return isFileDeleted(disk, file) ? std::optional(false) : std::nullopt;
+}
+
 struct OldSongLook {
     fs::path file; ///< The file that the look found, resolved.
     fs::path copy; ///< The copy of the old song, if there is one.
@@ -263,6 +272,8 @@ private:
     void updateDot();
     void showDot(bool shows);
     void dropBeforeDotGoes();
+    void lookedForSaved(const SongState& song, std::optional<bool> isThere);
+    void dropNow();
     void dropEnded(const Folder& from, std::uint64_t newest, bool gone);
     void dropClosedSong();
 
@@ -284,7 +295,9 @@ private:
     OwnFile own;   ///< Only for the thread that saves.
 
     SongState current;
-    SongState saved; ///< What the song's own file holds. Empty when that is not known.
+    SongState saved; ///< What the song's own file held when it was opened or saved. Empty when that is not known.
+    std::optional<Checksum> savedContent; ///< Of that file.
+    bool savedNotSeen = false; ///< Nobody could say just now whether the file still holds it.
     fs::path ownFile;
     fs::path original; ///< The file that must not be replaced. Stays the same after Save as.
     NextSave next = NextSave::asksForName;
@@ -406,6 +419,8 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
            : recovered                     ? NextSave::asksToReplace
                                            : NextSave::goesAhead;
     saved = recovered ? nullptr : current;
+    savedContent = origin.content;
+    savedNotSeen = false;
     if (recovered && origin.recoveredIn != before) {
         useFolder(origin.recoveredIn);
         copied = current;
@@ -549,6 +564,8 @@ void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& 
         return;
     savedBy = save.number;
     saved = save.song;
+    savedContent = end.content;
+    savedNotSeen = false;
     ownFile = end.file;
     keepOriginal = false;
     next = NextSave::goesAhead;
@@ -710,10 +727,40 @@ void FileSongKeeper::showDot(bool shows)
         changedSomething();
 }
 
+/// That the song was saved once does not say that it is still in its file. Somebody may have removed that since then.
+/// So the recovery copies and the dot go only when the app has just read this song there. A new song has no file yet.
 void FileSongKeeper::dropBeforeDotGoes()
 {
     if (dropRunning)
         return;
+    if (ownFile.empty()) {
+        dropNow();
+        return;
+    }
+    dropRunning = true;
+    parts.saves([this, song = saved, file = ownFile, content = savedContent] {
+        post([this, song, isThere = holdsNow(parts.disk, file, content)] { lookedForSaved(song, isThere); });
+    });
+}
+
+void FileSongKeeper::lookedForSaved(const SongState& song, std::optional<bool> isThere)
+{
+    dropRunning = false;
+    if (song == saved && !songNeedsDot()) { // Or else the person has gone on.
+        savedNotSeen = !isThere;
+        if (isThere == false)
+            saved = nullptr;
+        if (isThere == true)
+            dropNow();
+    }
+    if (!savedNotSeen) // Or else the next try is a little later.
+        updateDot();
+    updateBehind();
+    tellThoseWaiting();
+}
+
+void FileSongKeeper::dropNow()
+{
     forgetCopy();
     if (!folder) {
         showDot(false);
@@ -743,7 +790,7 @@ void FileSongKeeper::dropEnded(const Folder& from, std::uint64_t newest, bool go
 
 void FileSongKeeper::updateBehind()
 {
-    const bool needsCopy = !closing && current && songNeedsDot() && !isSameSong(current, copied);
+    const bool needsCopy = !closing && current && (songNeedsDot() || savedNotSeen) && !isSameSong(current, copied);
     if (!needsCopy)
         behindSince.reset();
     else if (!behindSince)

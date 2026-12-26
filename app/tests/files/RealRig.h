@@ -20,6 +20,7 @@ struct RealRig {
         auto fakeWindows = std::make_unique<FakeWindows>();
         windows = fakeWindows.get();
         return {.folders = folders,
+                .disk = spareDisk,
                 .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
                                          [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
@@ -80,9 +81,17 @@ struct RealRig {
     void edit(int tempo) { REQUIRE(app.workspace.change(setTempo(Tempo{tempo}))); }
     Tempo tempo() const { return app.editor.song().tempo; }
 
+    // A message that still waits can hold the lock of the recovery folder. When a real app goes, the system ends that
+    // lock. Here the next app would find it taken, and nothing to recover.
+    struct LastMessages {
+        ~LastMessages() { deliverMessages(); }
+    };
+
+    LastMessages lastMessages; // First, so that it goes last, when the threads of the app have ended.
     const AppFolders folders;
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
+    DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.
     Rig::NoPanels panels;
     AppModel model;
     AppContext app = model.contextWith(panels);

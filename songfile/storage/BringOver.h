@@ -49,6 +49,9 @@ struct SongsElsewhere {
     /// Folders about which somebody has said No while they were away, or while their notes could not be read. A song
     /// that was deleted in one of them can be among files if that one was used after this one. Say so in the question.
     std::vector<std::filesystem::path> givenUpUnread;
+    /// Here is no song yet, and nobody has ever said No. The files can come without asking if nothing else is against
+    /// that.
+    bool isForNewCopy = false;
     /// Nothing is left to do for this folder. What it knew is noted here, or somebody has said No about it before
     /// anybody could read that. Only then look into an older one, also at a later start. Otherwise a song that somebody
     /// deleted in this folder could come from the older one without a word.
@@ -97,8 +100,9 @@ public:
     /// the same as if the app had been stopped.
     BringOver(Disk& disk, HomeOfSongs to, UserFolders user, GoOn goOn = {});
 
-    /// Reads all songs and sounds in both folders and changes nothing.
-    SongsElsewhere lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known = Known::staysAway);
+    /// Reads all songs and sounds in both folders and changes nothing. When it must ask, nothing comes without that
+    /// but what somebody has agreed to at an earlier start.
+    SongsElsewhere lookAt(const HomeOfSongs& from, bool mustAsk, Known known = Known::staysAway);
 
     /// Brings what lookAt() has found, and nothing else. Look again in any case: if a song was saved or changed since
     /// then, or a new file cannot be read, the app has to ask about that.
@@ -113,6 +117,9 @@ public:
     /// Only notes what is missing and what must not come again, so that the app still knows it when that folder is
     /// gone. If one of the songs can be read by now, the next start asks.
     void remember(const HomeOfSongs& from);
+    /// The same when only songs are left there that nobody can read. remember() begins a list with them, and then every
+    /// other folder waits for that one. This only notes what must not come again. False when that did not work.
+    bool rememberWithoutUnread(const HomeOfSongs& from);
 
     /// The person does not want them, or they cannot come any more. The app does not ask for them again, and neither
     /// does a later release that brings songs from this one. If their folder is away now, the same songs from another
@@ -123,7 +130,8 @@ public:
     LeftThere leaveThere(const SongsElsewhere& found);
 
 private:
-    BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known, std::optional<FolderNote::Unfinished> asked);
+    BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known, std::optional<FolderNote::Unfinished> asked,
+                     bool leavesUnread = false);
 
     Disk& disk;
     const HomeOfSongs to;

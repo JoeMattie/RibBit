@@ -212,9 +212,9 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
     {
         rig.press(window, "Delete");
         CHECK(rig.asked().contains("Old"));
-        REQUIRE(rig.song("Old").deleteFile());
+        rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         rig.answer("Delete");
-        CHECK(rig.recycled == std::vector{rig.song("Old")});
+        CHECK_FALSE(rig.song("Old").exists());
         CHECK(rig.list().getListBoxModel()->getNumRows() == 1);
         CHECK_FALSE(PageRig::button(window, "Delete").isEnabled()); // Never the next one by accident.
     }
@@ -756,8 +756,8 @@ TEST_CASE("an uneven run of presses does not save, also when the double-click ti
     LongListPage rig;
     rig.saveOpenSongAs("Bus");
     rig.edit(97);
-    const auto place = rig.page.getLocalPoint(&rig.list(), rig.list().getRowPosition(5, true).getTopLeft() +
-                                                               juce::Point{60, 22});
+    const auto place =
+        rig.page.getLocalPoint(&rig.list(), rig.list().getRowPosition(5, true).getTopLeft() + juce::Point{60, 22});
     rig.click(place);
     std::function<void(int)> press = [&](int pause) { rig.click(place, pause); };
     SUBCASE("clicks")

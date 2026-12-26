@@ -4,6 +4,7 @@
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderNote.h"
 #include "songfile/storage/NumberedName.h"
+#include "songfile/storage/Places.h"
 
 #include <algorithm>
 #include <memory>
@@ -114,6 +115,50 @@ std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& fo
     return numbers;
 }
 
+/// What is in the place of the home folder that the save was in.
+enum class HomeThere { same, withoutMark, other };
+
+HomeThere homeThere(Disk& disk, const SaveNote& note)
+{
+    FolderNote there;
+    if (!note.mark.empty())
+        static_cast<void>(readFolderNote(disk, note.home, there));
+    if (there.mark == note.mark || there.marksBefore.contains(note.mark))
+        return HomeThere::same;
+    return there.mark.empty() ? HomeThere::withoutMark : HomeThere::other;
+}
+
+/// Another stick can have the same letter, and the same song under this name. So something must show that this is the
+/// stick of that save: the backup of the file that it replaced, or the number of the drive. Before the save was
+/// complete, a file that was replaced needs the backup. The mark of the home folder is not enough, because somebody can
+/// have copied the whole stick.
+bool isOnThisStick(Disk& disk, const SaveNote& note)
+{
+    if (note.replaced && disk.look(note.backupFile()) == Found::file)
+        return true;
+    const bool needsBackup = note.replaced && !note.wasRead;
+    return !needsBackup && !note.drive.empty() && numberOfDriveAround(disk, note.folder) == note.drive &&
+           homeThere(disk, note) != HomeThere::other;
+}
+
+/// The notes of saves that have written this content into the file on this stick.
+std::vector<std::pair<fs::path, SaveNote>> notesAbout(Disk& disk, const std::vector<fs::path>& foldersForNotes,
+                                                      const fs::path& target, const Checksum& content)
+{
+    std::vector<std::pair<fs::path, SaveNote>> found;
+    for (const fs::path& folder : foldersForNotes)
+        for (const std::uint64_t number : notesIn(disk, folder).value_or(std::vector<std::uint64_t>{})) {
+            fs::path place = folder / pathOf(noteName.with(number));
+            std::string text;
+            if (disk.read(place, longestNote, text) != DiskResult::done)
+                continue;
+            auto note = noteFromText(text);
+            if (note && note->file() == target && note->checksum == content && isOnThisStick(disk, *note))
+                found.emplace_back(std::move(place), std::move(*note));
+        }
+    return found;
+}
+
 } // namespace
 
 std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
@@ -171,13 +216,33 @@ std::optional<SaveProblem> whyNotSave(Disk& disk, const fs::path& target, std::u
     return space && *space < bytes ? std::optional(problemOf(DiskResult::full, bytes)) : std::nullopt;
 }
 
+void noteThatItIsSaved(Disk& disk, const std::vector<fs::path>& foldersForNotes, const fs::path& file,
+                       const Checksum& content)
+{
+    const fs::path target = disk.resolved(file);
+    for (const auto& [place, note] : notesAbout(disk, foldersForNotes, target, content))
+        if (!note.wasRead && contentNow(disk, target) == content && disk.flush(target) == DiskResult::done)
+            static_cast<void>(disk.append(place, savedLine()));
+}
+
+void noteThatItMayGo(Disk& disk, const std::vector<fs::path>& foldersForNotes, const fs::path& file,
+                     const Checksum& content)
+{
+    for (const auto& [place, note] : notesAbout(disk, foldersForNotes, disk.resolved(file), content))
+        if (note.wasRead && !note.mayGo)
+            static_cast<void>(disk.append(place, mayGoLine()));
+}
+
 Status forgetSave(Disk& disk, const SaveEnd& save)
 {
     const DiskResult gone = save.note.empty() ? DiskResult::done : disk.remove(save.note);
     return isGone(gone) ? Status(Done{}) : Status(cannotStart(gone));
 }
 
-SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes) : disk(usedDisk), notes(std::move(folderForNotes)) {}
+SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes, fs::path homeOfSongs)
+    : disk(usedDisk), notes(std::move(folderForNotes)), ownHome(std::move(homeOfSongs))
+{
+}
 
 SaveEnd SafeSave::save(const FileToSave& file)
 {
@@ -198,12 +263,14 @@ SaveEnd SafeSave::save(const FileToSave& file)
         return refused(nameTaken(file.mayReplace));
 
     finishEarlier(target, there);
-    noteForOthers(target, there);
+    if (there.kind == Content::Kind::file && otherNotes)
+        noteThatItIsSaved(disk, otherNotes().value_or(std::vector<fs::path>{}), target, there.checksum);
     OpenNote open{.number = 0, .note = noteFor(target)};
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
         open.note.replaced = there.checksum;
     noteHome(open.note);
+    open.note.drive = disk.numberOfDrive(open.note.folder);
     if (const DiskResult started = start(open); started != DiskResult::done)
         return refused({SaveTrouble::other, cannotStart(started)});
 
@@ -227,9 +294,11 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
     auto note = noteFromText(text);
     if (!note)
         return std::nullopt;
+    const Since since = note->saved ? sinceSaved(*note) : Since::neverSaved;
+    note->saved = since == Since::stillThere || since == Since::mayGo || since == Since::gone;
     // The song is in its file, and only the app's own folder does not work.
-    note->saved = note->saved && isReallySaved(*note).value_or(false);
-    if (note->saved && note->newestCopy && dropCopies && !dropCopies(*note->newestCopy, note->file()))
+    if (note->saved && since != Since::gone && note->newestCopy && dropCopies &&
+        !dropCopies(*note->newestCopy, note->file()))
         return std::nullopt;
     givenUp.insert(save.number);
     SaveEnd end = notFinished({.number = save.number, .note = std::move(*note)}, DiskResult::failed);
@@ -259,6 +328,8 @@ std::uint64_t SafeSave::newestNote()
 
 void SafeSave::noteHome(SaveNote& note)
 {
+    if (!ownHome.empty() && nameInHome(disk, ownHome, note.folder))
+        static_cast<void>(giveMark(disk, ownHome)); // If that fails, the save goes on without one.
     fs::path home = note.folder;
     for (int up = 0; up <= mostFoldersUp && !isServer(home); ++up) {
         if (disk.look(noteIn(home)) == Found::file) {
@@ -273,7 +344,8 @@ void SafeSave::noteHome(SaveNote& note)
 }
 
 /// An earlier save of this file can be complete, and only its note does not say so yet, or could not be removed. After
-/// the next save, nobody could tell from the file any more that it was this one.
+/// the next save, nobody could tell from the file any more that it was this one. A save on another drive stays open,
+/// also when there is an equal file in the same place here, for example in a copy of the whole folder.
 void SafeSave::finishEarlier(const fs::path& target, const Content& there)
 {
     for (const std::uint64_t number : notesIn(disk, notes).value_or(std::vector<std::uint64_t>{})) {
@@ -281,31 +353,14 @@ void SafeSave::finishEarlier(const fs::path& target, const Content& there)
         if (givenUp.contains(number) || disk.read(pathOfNote(number), longestNote, text) != DiskResult::done)
             continue;
         auto note = noteFromText(text);
-        if (!note || note->file() != target || !there.is(note->checksum))
+        if (!note || note->file() != target || !there.is(note->checksum) || !isOnThisStick(disk, *note))
             continue;
         newestNumber = std::max(newestNumber, number); // The next save must not get the same one.
         OpenNote open{.number = number, .note = std::move(*note)};
-        if (SaveEnd end = finishSaved(open); end.finished && end.leftThere.empty()) // Or else its note still tells it.
+        SaveEnd end = finishSaved(open, Since::stillThere);
+        if (end.finished && end.leftThere.empty()) // Or else its note still tells it.
             finishedMeanwhile.push_back(std::move(end));
     }
-}
-
-/// The same for a save of another copy of the app, running or killed. That one or a later start does the rest, and
-/// tells the person.
-void SafeSave::noteForOthers(const fs::path& target, const Content& there)
-{
-    for (const fs::path& folder : otherNotes ? otherNotes().value_or(std::vector<fs::path>{}) : std::vector<fs::path>{})
-        for (const std::uint64_t number : notesIn(disk, folder).value_or(std::vector<std::uint64_t>{})) {
-            const fs::path file = folder / pathOf(noteName.with(number));
-            std::string text;
-            if (disk.read(file, longestNote, text) != DiskResult::done)
-                continue;
-            const auto note = noteFromText(text);
-            if (!note || note->saved || note->file() != target || !there.is(note->checksum))
-                continue;
-            if (isOnThisStick(*note) && disk.flush(target) == DiskResult::done)
-                static_cast<void>(disk.append(file, savedLine()));
-        }
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.
@@ -445,56 +500,57 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
     return ends;
 }
 
-/// Another stick can have the same letter, and the same song under this name. So something must show that this is the
-/// stick of that save: the backup of the file that it replaced, or for a new file the mark of the home folder.
-bool SafeSave::isOnThisStick(const SaveNote& note)
-{
-    return note.replaced ? disk.look(note.backupFile()) == Found::file
-                         : !note.mark.empty() && markOf(disk, note.home) == note.mark;
-}
-
-/// Another stick has the letter now, with a home folder in the same place. If anything from this save is there, it is
-/// the right one all the same, and only its mark is gone.
+/// Another stick has the letter now, with a home folder in the same place. If other files of this save are there, it is
+/// the right one all the same, and only its mark is gone, or somebody has copied everything to a new drive. The song
+/// itself does not tell that if there is another mark or drive, because the same song can be on both sticks.
 bool SafeSave::isOnOtherStick(const SaveNote& note)
 {
-    return !note.mark.empty() && markOf(disk, note.home) != note.mark &&
-           disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
-           !contentOf(note.file()).is(note.checksum);
+    const HomeThere home = homeThere(disk, note);
+    const std::string drive = note.drive.empty() ? std::string() : numberOfDriveAround(disk, note.folder);
+    const bool isOtherDrive = !drive.empty() && drive != note.drive;
+    if (!isOtherDrive && home == HomeThere::same)
+        return false;
+    return disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
+           (isOtherDrive || home == HomeThere::other || !contentOf(note.file()).is(note.checksum));
 }
 
-/// Another copy of the app also notes it, when the file has the content of this save. But that one can have been on
-/// another stick with the same letter. On the right one, the temporary file still shows that the save has stopped.
-std::optional<bool> SafeSave::isReallySaved(const SaveNote& note)
+/// An earlier release also noted it for a file on another stick with the same letter. On the right one, the temporary
+/// file still shows that the save has stopped. That it is not there proves nothing, because this can be the wrong one.
+SafeSave::Since SafeSave::sinceSaved(const SaveNote& note)
 {
+    if (note.mayGo)
+        return Since::mayGo;
     const Found temporary = disk.look(note.temporaryFile());
-    if (temporary == Found::nothing)
-        return true;
     const Content own = contentOf(note.file());
     if (temporary == Found::unreachable || own.kind == Content::Kind::notReadable)
-        return std::nullopt;
-    return note.checksum && own.is(note.checksum);
+        return Since::nobodyKnows;
+    if (note.checksum && own.is(note.checksum))
+        return Since::stillThere;
+    return note.wasRead && temporary == Found::nothing ? Since::gone : Since::neverSaved;
 }
 
 SaveEnd SafeSave::settle(OpenNote& open)
 {
     if (open.note.saved) {
-        const auto isSaved = isReallySaved(open.note);
-        if (isSaved == true)
-            return finishSaved(open);
-        open.note.saved = false;
-        const DiskResult noted =
-            isSaved ? disk.append(pathOfNote(open.number), notSavedLine()) : DiskResult::unreachable;
+        const Since since = sinceSaved(open.note);
+        if (since == Since::stillThere || since == Since::mayGo || since == Since::gone)
+            return finishSaved(open, since);
+        open.note.saved = since == Since::nobodyKnows && open.note.wasRead;
+        const DiskResult noted = since == Since::neverSaved ? disk.append(pathOfNote(open.number), notSavedLine())
+                                                            : DiskResult::unreachable;
         if (noted != DiskResult::done)
             return notFinished(open, noted);
     }
     const Content own = contentOf(open.note.file());
     if (own.kind == Content::Kind::notReadable)
         return notFinished(open, own.trouble);
-    return open.note.checksum && own.is(open.note.checksum) ? finishSaved(open) : takeBack(open, own);
+    return open.note.checksum && own.is(open.note.checksum) ? finishSaved(open, Since::stillThere)
+                                                                       : takeBack(open, own);
 }
 
-/// The new file has its name. What is left of the old one and of the save goes.
-SaveEnd SafeSave::finishSaved(OpenNote& open)
+/// The new file has its name. What is left of the old one and of the save goes. When the song is not in its file any
+/// more, nobody knows whether somebody has deleted it on purpose. So the old one stays then, as the recovery copies do.
+SaveEnd SafeSave::finishSaved(OpenNote& open, Since since)
 {
     if (!open.note.saved) {
         DiskResult result = disk.flush(open.note.file());
@@ -504,18 +560,46 @@ SaveEnd SafeSave::finishSaved(OpenNote& open)
             return notFinished(open, result);
         open.note.saved = true;
     }
+    if (since == Since::stillThere && open.note.replaced && otherNotes)
+        noteThatItMayGo(disk, otherNotes().value_or(std::vector<fs::path>{}), open.note.file(), *open.note.replaced);
     SaveEnd end = endOf(open);
-    if (open.note.replaced)
-        if (const DiskResult gone = removeOurs(open.note.backupFile(), open.note.replaced, end); !isGone(gone))
+    const fs::path backup = open.note.backupFile();
+    if (since == Since::gone && !isPutAside(open.note)) {
+        const Found there = disk.look(backup);
+        if (there == Found::unreachable)
+            return notFinished(open, DiskResult::unreachable);
+        if (open.note.replaced && there == Found::file)
+            end.leftThere.push_back(backup);
+    } else if (open.note.replaced) {
+        if (const DiskResult gone = removeOurs(backup, open.note.replaced, end); !isGone(gone))
             return notFinished(open, gone);
+    }
     if (const DiskResult gone = removeOurs(open.note.temporaryFile(), open.note.checksum, end); !isGone(gone))
         return notFinished(open, gone);
-    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy, open.note.file())) {
+    if (since != Since::gone && open.note.newestCopy && dropCopies &&
+        !dropCopies(*open.note.newestCopy, open.note.file())) {
         end = notFinished(open, DiskResult::failed);
         end.error.message = "The song is saved, but its recovery copy could not be deleted yet.";
         return end;
     }
     return withoutNote(open, std::move(end));
+}
+
+/// Whether the next save of this file, in another copy of the app, was stopped when it had put this content aside. Then
+/// it is still there, and that save gives it back or takes its place.
+bool SafeSave::isPutAside(const SaveNote& note)
+{
+    for (const fs::path& folder : otherNotes ? otherNotes().value_or(std::vector<fs::path>{}) : std::vector<fs::path>{})
+        for (const std::uint64_t number : notesIn(disk, folder).value_or(std::vector<std::uint64_t>{})) {
+            std::string text;
+            if (disk.read(folder / pathOf(noteName.with(number)), longestNote, text) != DiskResult::done)
+                continue;
+            const auto next = noteFromText(text);
+            if (next && next->file() == note.file() && next->replaced && next->replaced == note.checksum &&
+                contentNow(disk, next->backupFile()) == note.checksum)
+                return true;
+        }
+    return false;
 }
 
 /// The new file does not have its name. The old one gets it back, unless something else has it now.
@@ -555,7 +639,7 @@ SafeSave::Later SafeSave::laterOf(const SaveNote& other, const SaveNote& ours)
     const Found otherTemporary = disk.look(other.temporaryFile());
     const Found ourTemporary = disk.look(ours.temporaryFile());
     // It has put its new file in place, and somebody has put that aside since.
-    if (other.saved && otherTemporary == Found::nothing)
+    if (other.wasRead && otherTemporary == Found::nothing)
         return Later::ours;
     if (otherTemporary == Found::unreachable || ourTemporary == Found::unreachable)
         return Later::cannotLook;
@@ -659,6 +743,7 @@ SaveEnd SafeSave::endOf(const OpenNote& open) const
         end.error.message = "The app was stopped before the file was saved.";
     end.content = open.note.checksum;
     end.replaced = open.note.replaced;
+    end.home = {open.note.mark, open.note.drive};
     end.note = pathOfNote(open.number);
     end.number = open.number;
     end.newestCopy = open.note.newestCopy;

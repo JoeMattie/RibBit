@@ -98,11 +98,19 @@ public:
 
     /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
+    /// The same for the app's own lists, without which it would forget something. When another program has the file, such
+    /// as one that looks for viruses, this waits, but not for ever.
+    virtual DiskResult readPatiently(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents)
+    {
+        return read(path, mostBytes, contents);
+    }
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
     /// Whether somebody who reads this file has to wait until the system has fetched it from the cloud.
     virtual bool isOnlyInCloud(const std::filesystem::path&) { return false; }
     /// Works for many files that cannot be read, too. Empty when the app cannot tell.
     virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
+    /// This and the next two: when there is no such folder, Windows says the same as for a drive that is out, and a Mac
+    /// says `missing` for both. Only isDeleted() tells them apart.
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
     virtual DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) = 0;
     /// Links in this folder that lead to a drive that is out. Nobody can say what is there. The other calls that list
@@ -151,6 +159,9 @@ bool isDeleted(Disk& disk, std::filesystem::path folder);
 bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
 /// Of the drive on which this folder has its place now, also when there is no such folder.
 std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
+
+/// Nothing is in it but what the system itself puts there. A folder that cannot be read is not empty.
+bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);

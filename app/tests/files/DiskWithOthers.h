@@ -29,17 +29,29 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
     std::function<bool(const Path&)> cannotCompare;
+    std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
+    std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
+    std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
-    Found look(const Path& path) override { return real.look(path); }
+    Found look(const Path& path) override { return isOut && isOut(path) ? Found::unreachable : real.look(path); }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
+    bool isOnlyInCloud(const Path& path) override { return isInCloud ? isInCloud(path) : real.isOnlyInCloud(path); }
+    std::string numberOfDrive(const Path& folder) override
+    {
+        if (isOut && isOut(folder))
+            return {};
+        return driveNow ? driveNow(folder) : real.numberOfDrive(folder);
+    }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {
+        if (isOut && isOut(path))
+            return DiskResult::unreachable;
         const auto answer = beforeRead ? beforeRead(path) : std::nullopt;
         return answer ? *answer : real.read(path, mostBytes, contents);
     }
@@ -52,17 +64,17 @@ public:
     DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override
     {
         const auto answer = insteadOfList ? insteadOfList(folder) : std::nullopt;
-        return answer ? *answer : real.list(folder, files);
+        return answer ? *answer : asOnWindows(real.list(folder, files));
     }
     DiskResult listFolders(const Path& folder, std::vector<std::string>& names) override
     {
         const auto answer = insteadOfListFolders ? insteadOfListFolders(folder) : std::nullopt;
-        return answer ? *answer : real.listFolders(folder, names);
+        return answer ? *answer : asOnWindows(real.listFolders(folder, names));
     }
     DiskResult listLinksToMissingDrives(const Path& folder, std::vector<std::string>& names) override
     {
         const auto answer = insteadOfListLinks ? insteadOfListLinks(folder, names) : std::nullopt;
-        return answer ? *answer : real.listLinksToMissingDrives(folder, names);
+        return answer ? *answer : asOnWindows(real.listLinksToMissingDrives(folder, names));
     }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
@@ -112,6 +124,12 @@ public:
     DiskResult lock(const Path& file, std::unique_ptr<FolderLock>& lock) override { return real.lock(file, lock); }
 
 private:
+    // It says the same about a folder that is not there and about a drive that is out.
+    static DiskResult asOnWindows(DiskResult listed)
+    {
+        return listed == DiskResult::missing ? DiskResult::unreachable : listed;
+    }
+
     class FileThatGetsFull final : public NewFile {
     public:
         FileThatGetsFull(std::unique_ptr<NewFile> realFile, int writes) : file(std::move(realFile)), writesLeft(writes)
@@ -155,6 +173,43 @@ public:
 private:
     struct State {
         std::atomic<bool> isHeld = false;
+        juce::WaitableEvent mayGo{true};
+    };
+    std::shared_ptr<State> state = std::make_shared<State>(); // The other thread can need it for longer than this.
+};
+
+// The drive needs a while to read this file, such as one that is only in the cloud. The test lets it go on.
+class HeldFile {
+public:
+    // atTime 2 is the second time that the app reads it.
+    HeldFile(DiskWithOthers& disk, const std::filesystem::path& file, int atTime = 1)
+    {
+        disk.beforeChecksum =
+            disk.beforeRead = [state = state, file, atTime](const auto& path) -> std::optional<DiskResult> {
+            if (path != file || ++state->times < atTime)
+                return std::nullopt;
+            state->isHeld = true;
+            state->mayGo.wait();
+            return state->fails ? std::optional{DiskResult::unreachable} : std::nullopt;
+        };
+    }
+    ~HeldFile() { letGo(); }
+    HeldFile(const HeldFile&) = delete;
+    HeldFile& operator=(const HeldFile&) = delete;
+
+    bool isHeld() const { return state->isHeld; }
+    void letGo() { state->mayGo.signal(); }
+    void fail()
+    {
+        state->fails = true;
+        letGo();
+    }
+
+private:
+    struct State {
+        std::atomic<int> times = 0;
+        std::atomic<bool> isHeld = false;
+        std::atomic<bool> fails = false;
         juce::WaitableEvent mayGo{true};
     };
     std::shared_ptr<State> state = std::make_shared<State>(); // The other thread can need it for longer than this.

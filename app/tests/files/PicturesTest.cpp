@@ -119,7 +119,27 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     const juce::String file = "Night bus.rib";
     BroughtOver notBack;
     notBack.missing = {{pathOf("/Spare/Songs/Night bus.rib"), DiskResult::unreachable, {}}};
-    return {{"bring-back-songs", questions::bringBackSongs(lostSongs(), exampleFolders())},
+    SongsElsewhere elsewhere;
+    elsewhere.from.folder = pathOf("/Old/App");
+    elsewhere.files = lostSongs().names();
+    elsewhere.givenUpUnread = {pathOf("/Stick/App")};
+    BroughtOver over;
+    over.files = 3;
+    const std::vector<NotBrought> notOver{{pathOf("/Old/App/Songs/Night bus.rib"), DiskResult::notAllowed, {}}};
+    const std::vector<NotBrought> noFolder{{elsewhere.from.folder, DiskResult::unreachable, {}}};
+    return {{"bring-over-songs", questions::bringOverSongs(elsewhere, exampleFolders())},
+            {"songs-are-over", questions::songsAreOver(elsewhere, over, exampleFolders())},
+            {"songs-not-over", questions::songsNotOver(elsewhere.from, notOver, {})},
+            {"folder-not-readable", questions::songsNotOver(elsewhere.from, noFolder, {})},
+            {"songs-stay-there", questions::songsStayThere(elsewhere.from)},
+            {"answer-not-noted", questions::answerNotNoted(DiskResult::full)},
+            {"songs-were-never-read", questions::songsWereNeverRead({elsewhere.from, {notOver.front().file}})},
+            {"started-inside-zip", questions::startedInsideZip(exampleFolders())},
+            {"started-as-administrator", questions::startedAsAdministrator(exampleFolders())},
+            {"among-programs", questions::songsAreInDocuments(WhyDocuments::amongPrograms, exampleFolders())},
+            {"path-too-long", questions::songsAreInDocuments(WhyDocuments::pathTooLong, exampleFolders())},
+            {"cannot-write", questions::cannotWriteBesideTheApp(exampleFolders())},
+            {"bring-back-songs", questions::bringBackSongs(lostSongs(), exampleFolders())},
             {"songs-not-back", questions::songsNotBack(notBack)},
             {"save-changes", questions::saveChanges("Night bus")},
             {"copy-stays-behind", questions::copyStaysBehind()},
@@ -142,9 +162,11 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
             {"opened-newer", questions::openedWithReport(file, newer)},
-            {"delete-song", questions::deleteSong(file, false)},
-            {"delete-open-song", questions::deleteSong(file, true)},
+            {"delete-song", questions::deleteSong(file, false, false)},
+            {"delete-song-with-spare-copy", questions::deleteSong(file, false, true)},
+            {"delete-open-song", questions::deleteSong(file, true, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
+            {"changed-since-asked", questions::changedSinceAsked(file, true)},
             {"recover", questions::recoverSong(copy)},
             {"recover-unknown", questions::recoverSong(unknownCopy)},
             {"could-not-recover",
