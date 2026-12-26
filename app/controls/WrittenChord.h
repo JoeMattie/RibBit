@@ -24,11 +24,11 @@ public:
     /// `slidFrom` is the key that the same finger lets go of next. Its note goes, unless another key holds it too.
     /// A note does not sound on a track that another held key in `heldKeys` has.
     std::optional<int> press(Press, const Note&, Press slidFrom, const ChordTracks& heldKeys);
-    /// Another key that holds the same pitch as this one, or Press::none. Call before letGo().
-    Press holderOf(Press) const;
+    bool hasNote(Pitch) const;
     /// Gives the place of one key to another without changing any note, as when a key cannot write its new note.
-    /// Returns the track on which it sounds, or empty when the key is not in the chord.
-    std::optional<int> handOver(Press from, Press to);
+    bool handOver(Press from, Press to);
+    /// Adds a key that has no note, such as one whose number has no instrument. It counts until it goes.
+    void holdWithoutNote(Press);
     /// The note stays. Returns whether no other key of the chord is held.
     bool letGo(Press);
     bool isHeldOnlyBy(Press key) const { return keys.size() == 1 && keys.contains(key); }
@@ -43,13 +43,13 @@ private:
         int soundsOn;
     };
 
-    std::optional<int> freeTrack(std::optional<int> preferred, Press slidFrom, const ChordTracks& heldKeys) const;
+    std::optional<int> freeTrack(Press slidFrom, const ChordTracks& heldKeys) const;
 
     int place;
     SlotPosition cursor;
     SlotBlock before;               // On this step, the tracks that the chord can use.
     std::vector<WrittenNote> notes; // Also those whose keys are up.
-    std::map<Press, Pitch> keys;    // Those that are down.
+    std::map<Press, std::optional<Pitch>> keys; // Those that are down, empty when a key has no note.
 };
 
 } // namespace iconsequence

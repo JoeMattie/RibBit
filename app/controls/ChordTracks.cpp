@@ -8,8 +8,7 @@ static_assert(trackCount % ChordTracks::count == 0);
 
 std::optional<int> ChordTracks::trackFor(int cursorTrack, Press slidFrom) const
 {
-    const auto before = tracks.find(slidFrom);
-    const int wanted = before == tracks.end() ? cursorTrack : before->second;
+    const int wanted = trackOf(slidFrom).value_or(cursorTrack);
     for (int next = 0; next < count; ++next) {
         const int track = after(wanted, next);
         const auto isHeldHere = [&](const auto& key) { return key.first != slidFrom && key.second == track; };
@@ -27,6 +26,12 @@ void ChordTracks::hold(Press press, int track)
 void ChordTracks::letGo(Press press)
 {
     tracks.erase(press);
+}
+
+std::optional<int> ChordTracks::trackOf(Press press) const
+{
+    const auto found = tracks.find(press);
+    return found == tracks.end() ? std::nullopt : std::optional(found->second);
 }
 
 bool ChordTracks::holds(int track, Press except) const

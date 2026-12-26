@@ -24,6 +24,8 @@ public:
 
     void hold(Press, int track);
     void letGo(Press);
+    /// The track on which a key sounds, or empty when it has none.
+    std::optional<int> trackOf(Press) const;
     /// Whether a key other than this one holds this track.
     bool holds(int track, Press except = Press::none) const;
 

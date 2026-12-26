@@ -446,6 +446,8 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 
 Press Workspace::pressToWrite(const Note& note, Press slidFrom)
 {
+    if (!editor.song().findInstrument(note.instrument))
+        return pressWithoutInstrument(slidFrom);
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
     const bool beginsChord = !chord;
@@ -455,6 +457,7 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
     }
     WrittenChord next = *chord;
+    const bool joins = chord->hasNote(note.pitch);
     const Press press = held.newPress();
     const auto track = next.press(press, note, slidFrom, heldKeys);
     if (!track) {
@@ -463,23 +466,31 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
         return Press::none;
     }
     if (!edit(next.command())) {
-        // A key that cannot be written sounds and writes nothing. If a chord is open, the key still counts as one of
-        // it; a sliding finger takes over the note it came from, so sliding on changes only that note.
-        if (chord->isEmpty()) {
+        if (chord->isEmpty())
             closeChord();
-        } else if (!editor.song().findInstrument(note.instrument)) {
-            if (const auto oldTrack = chord->handOver(slidFrom, press)) {
-                held.handOver(slidFrom, press);
-                heldKeys.letGo(slidFrom);
-                heldKeys.hold(press, *oldTrack);
-                return press;
-            }
-        }
         return press;
     }
     chord = std::move(next);
-    held.sound(press, *track, note, Layer::main);
+    held.sound(press, *track, note, Layer::main, std::nullopt, joins);
     heldKeys.hold(press, *track);
+    return press;
+}
+
+Press Workspace::pressWithoutInstrument(Press slidFrom)
+{
+    say("Choose a sound first.");
+    const Press press = held.newPress();
+    if (!chord)
+        return press;
+    if (chord->handOver(slidFrom, press)) {
+        if (const auto oldTrack = heldKeys.trackOf(slidFrom)) {
+            held.handOver(slidFrom, press);
+            heldKeys.letGo(slidFrom);
+            heldKeys.hold(press, *oldTrack);
+        }
+    } else {
+        chord->holdWithoutNote(press);
+    }
     return press;
 }
 
@@ -501,10 +512,7 @@ void Workspace::finishChord()
 
 void Workspace::letGo(Press press)
 {
-    if (const Press keeper = chord ? chord->holderOf(press) : Press::none; keeper != Press::none)
-        held.handOver(press, keeper);
-    else
-        held.letGo(press);
+    held.letGo(press);
     heldKeys.letGo(press);
     if (chord && chord->letGo(press))
         finishChord();

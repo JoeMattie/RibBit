@@ -625,14 +625,15 @@ These details are **Proposal**:
 These details are **Proposal**:
 
 - **The order by pitch** is made at each new key, so notes can change places in the grid while the fingers go down. Nothing moves when they go up. It cannot be heard: a held key goes on sounding on the track where it began, and a step that sounds already plays its new notes the next time round.
-- **The same pitch again,** from another key or a second press, is not written twice. It sounds on the same track as before, and the last press sets the instrument and the velocity of the note.
+- **The same pitch again,** from another key or a second press, is not written twice. It sounds on the same track as before, and the note lasts until the last key that holds it is up. Each new press starts it again with the instrument and the velocity that are set then.
 - **A finger or the mouse that slides alone** writes each key that it crosses, each on a step of its own if the cursor moves on. If other keys of the chord are held, it changes only its own note, and what that note had replaced comes back if nothing else takes its slot.
 - **Moving the cursor, another selection, a press on the grid, or another pattern that somebody chooses** ends the chord as it is. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
 - **Any other change of the song** does the same, such as the velocity slider or Paste.
 - **Undo while keys are held** takes out all that they have written. They sound on, and the next key begins a new chord there.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
 - **Two keys that overlap,** as in fast playing, are a chord too, so both notes are on one step.
-- **A key whose number has no instrument** sounds and writes nothing, and a message says so. If a chord is open, it still counts as a key of it, and a sliding finger takes over the note it came from, so sliding on changes only that note.
+- **A key with no instrument** makes no sound and writes no note, and a message says so. It still counts as a held key in the chord.
+- **A finger or the mouse that slides onto such a key** keeps the note it came from: that note stays written and sounds on until the finger goes up or slides to a key that can play.
 
 ### Toggles and edit buttons
 

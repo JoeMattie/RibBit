@@ -283,6 +283,7 @@ private:
     bool edit(const Command&);
     void groupEditsOf(HeldSlider);
     Press pressToWrite(const Note&, Press slidFrom);
+    Press pressWithoutInstrument(Press slidFrom);
     void closeChord();
     void finishChord();
     void step(int steps);
