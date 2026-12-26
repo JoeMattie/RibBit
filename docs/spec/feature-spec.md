@@ -604,6 +604,7 @@ These details are **Proposal**:
 
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
 - **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new key sounds on the next track from the cursor on that no held key has.
+- **A key whose number has no instrument** does nothing at all, with **Write** on or off, and a message says: "Choose a sound first." A new press is silent, does not go down on the screen and is not one of the held keys. A finger or the mouse that slides onto such a key stays on the key that it came from. That one sounds on, on its track, and stays down on the screen, until the finger goes up or slides to a key that can play.
 - **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
 - **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 
@@ -620,7 +621,7 @@ These details are **Proposal**:
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
 | The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up**. This is the same for a single key. |
 | Undo | One chord is one step, and Undo gives back everything that it replaced. |
-| Instrument and velocity | Each note gets those that are set when its key goes down. When the current number has no instrument, the key writes nothing, and a message says so. |
+| Instrument and velocity | Each note gets those that are set when its key goes down. [A key whose number has no instrument](#holding-several-keys) does nothing. |
 
 These details are **Proposal**:
 
@@ -632,8 +633,6 @@ These details are **Proposal**:
 - **Undo while keys are held** takes out all that they have written. They sound on, and the next key begins a new chord there.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
 - **Two keys that overlap,** as in fast playing, are a chord too, so both notes are on one step.
-- **A key with no instrument** makes no sound and writes no note, and a message says so. It still counts as a held key in the chord.
-- **A finger or the mouse that slides onto such a key** keeps the note it came from: that note stays written and sounds on until the finger goes up or slides to a key that can play.
 
 ### Toggles and edit buttons
 

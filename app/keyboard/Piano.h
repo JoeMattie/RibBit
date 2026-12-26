@@ -13,9 +13,9 @@ class Piano final : public juce::Component {
 public:
     explicit Piano(const KeyLayout&);
 
-    /// A finger went to another key, or to none. Returns whether that key sounds. If not, it does not go down, and the
-    /// finger stays silent until it goes up.
-    std::function<bool(int finger, std::optional<Key>)> onTouch;
+    /// A finger went to another key, or to none. Returns the key that it holds from now on, and only that one is down.
+    /// It can still be the one before. Without one, the finger stays silent until it goes up.
+    std::function<std::optional<Key>(int finger, std::optional<Key>)> onTouch;
 
     /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
     /// another layout than before.

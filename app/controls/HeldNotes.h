@@ -32,9 +32,6 @@ public:
                bool joins = false);
     /// Does nothing where a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
-    /// Gives the places of one press to another, without ending them, so that the note sounds on without a new start.
-    /// Does nothing where another press has taken over, and where the note has ended by itself.
-    void handOver(Press from, Press to);
     /// Ends every note that sounds from a press, whoever began it.
     void letGoOfAll();
     /// How many commands letGo() sends for this press.

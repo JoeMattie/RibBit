@@ -442,20 +442,23 @@ Press Workspace::pressNote(const Note& note)
 Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 {
     followedInHistory.reset();
+    const Note note = nextNote(pitch);
+    if (!editor.song().findInstrument(note.instrument)) {
+        say("Choose a sound first.");
+        return slidFrom;
+    }
     if (writing && !dragging)
-        return pressToWrite(nextNote(pitch), slidFrom);
+        return pressToWrite(note, slidFrom);
     const auto track = heldKeys.trackFor(cursorPosition.track, slidFrom);
     if (!track)
         return Press::none;
-    const Press press = holdNote(*track, nextNote(pitch));
+    const Press press = holdNote(*track, note);
     heldKeys.hold(press, *track);
     return press;
 }
 
 Press Workspace::pressToWrite(const Note& note, Press slidFrom)
 {
-    if (!editor.song().findInstrument(note.instrument))
-        return pressWithoutInstrument(slidFrom);
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
     const bool beginsChord = !chord;
@@ -481,24 +484,6 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
     chord = std::move(next);
     held.sound(press, *track, note, Layer::main, std::nullopt, joins);
     heldKeys.hold(press, *track);
-    return press;
-}
-
-Press Workspace::pressWithoutInstrument(Press slidFrom)
-{
-    say("Choose a sound first.");
-    const Press press = held.newPress();
-    if (!chord)
-        return press;
-    if (chord->handOver(slidFrom, press)) {
-        if (const auto oldTrack = heldKeys.trackOf(slidFrom)) {
-            held.handOver(slidFrom, press);
-            heldKeys.letGo(slidFrom);
-            heldKeys.hold(press, *oldTrack);
-        }
-    } else {
-        chord->holdWithoutNote(press);
-    }
     return press;
 }
 

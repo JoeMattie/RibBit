@@ -51,9 +51,9 @@ void Piano::touch(int finger, std::optional<Key> key)
     const auto before = down == pressed.end() ? std::nullopt : down->second;
     if (isSilent || before == key)
         return;
-    const bool sounds = !onTouch || onTouch(finger, key);
+    const auto holds = onTouch ? onTouch(finger, key) : key;
     if (key)
-        pressed.insert_or_assign(finger, sounds ? key : std::nullopt);
+        pressed.insert_or_assign(finger, holds);
     else
         pressed.erase(finger);
     repaint();

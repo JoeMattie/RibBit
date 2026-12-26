@@ -60,21 +60,6 @@ void HeldNotes::letGo(Press press)
     }
 }
 
-void HeldNotes::handOver(Press from, Press to)
-{
-    if (from == Press::none || to == Press::none)
-        return;
-    for (Place& place : places) {
-        const auto found = std::ranges::find(place.owners, from);
-        if (found == place.owners.end())
-            continue;
-        if (std::ranges::find(place.owners, to) == place.owners.end())
-            *found = to;
-        else
-            place.owners.erase(found);
-    }
-}
-
 void HeldNotes::letGoOfAll()
 {
     for (int place = 0; place < placeCount; ++place)

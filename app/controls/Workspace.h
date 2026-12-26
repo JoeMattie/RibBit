@@ -139,7 +139,8 @@ public:
     /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
     /// the cursor moves on if that toggle is on. After any other edit, a move of the cursor or a new selection, the
     /// next key begins a new chord.
-    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track.
+    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
+    /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     Press pressKey(Pitch, Press slidFrom = Press::none);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -295,7 +296,6 @@ private:
     bool edit(const Command&);
     void groupEditsOf(HeldSlider);
     Press pressToWrite(const Note&, Press slidFrom);
-    Press pressWithoutInstrument(Press slidFrom);
     void closeChord();
     void finishChord();
     void step(int steps);

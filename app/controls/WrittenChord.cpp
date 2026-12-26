@@ -27,11 +27,9 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
 {
     WrittenChord next = *this;
     if (const auto left = next.keys.extract(slidFrom)) {
-        if (const auto pitch = left.mapped()) {
-            const auto isHeld = [&](const auto& other) { return other.second == pitch; };
-            if (std::ranges::none_of(next.keys, isHeld))
-                std::erase_if(next.notes, [&](const auto& one) { return one.note.pitch == *pitch; });
-        }
+        const auto isHeld = [&](const auto& other) { return other.second == left.mapped(); };
+        if (std::ranges::none_of(next.keys, isHeld))
+            std::erase_if(next.notes, [&](const auto& one) { return one.note.pitch == left.mapped(); });
     }
 
     auto same = std::ranges::find(next.notes, note.pitch, [](const auto& one) { return one.note.pitch; });
@@ -53,22 +51,6 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
 bool WrittenChord::hasNote(Pitch pitch) const
 {
     return std::ranges::find(notes, pitch, [](const auto& one) { return one.note.pitch; }) != notes.end();
-}
-
-bool WrittenChord::handOver(Press from, Press to)
-{
-    const auto found = keys.find(from);
-    if (found == keys.end())
-        return false;
-    const auto pitch = found->second;
-    keys.erase(found);
-    keys.emplace(to, pitch);
-    return true;
-}
-
-void WrittenChord::holdWithoutNote(Press key)
-{
-    keys.emplace(key, std::nullopt);
 }
 
 bool WrittenChord::letGo(Press key)
