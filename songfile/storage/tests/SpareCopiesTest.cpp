@@ -2129,12 +2129,9 @@ struct RandomWork {
     std::set<std::string> wantedNoMore; ///< Somebody has deleted them in the app or changed them, or wants no copy.
 };
 
-} // namespace
-
-TEST_CASE("spare copies: random work in three folders, with stops and failures, loses no last copy"
-          * doctest::test_suite("slow") * doctest::skip())
+void workAtRandom(unsigned firstSeed, unsigned lastSeed)
 {
-    for (unsigned seed = 1; seed <= 300; ++seed) {
+    for (unsigned seed = firstSeed; seed <= lastSeed; ++seed) {
         CAPTURE(seed);
         RandomWork work(seed);
         for (int step = 0; step < 60; ++step)
@@ -2143,11 +2140,33 @@ TEST_CASE("spare copies: random work in three folders, with stops and failures, 
         const auto owed = work.owed;
         const HomeOfSongs last{computer / "user" / "Last"};
         work.rig.bringAllBack(last);
+        // If another song has the name now, only the app in that folder finds out.
+        for (const HomeOfSongs& home : work.homes)
+            work.rig.bringAllBack(home);
         const Songs here = work.rig.songsIn(computer / "user");
         const Names missing = work.rig.copies(spare / "missing");
+        std::string left;
+        for (const auto& [name, contents] : work.rig.songsIn(spare))
+            left += "\n" + name + ": " + contents;
         for (const auto& [contents, since] : owed) {
             CAPTURE(contents);
+            CAPTURE(work.story);
+            CAPTURE(left);
             CHECK(countOf(here, contents) + std::ranges::count(missing, contents) >= 1);
         }
     }
+}
+
+} // namespace
+
+TEST_CASE("spare copies: random work in three folders, with stops and failures, loses no last copy"
+          * doctest::test_suite("slow") * doctest::skip())
+{
+    workAtRandom(1, 150);
+}
+
+TEST_CASE("spare copies: more random work in three folders loses no last copy" * doctest::test_suite("slow") *
+          doctest::skip())
+{
+    workAtRandom(151, 300);
 }
