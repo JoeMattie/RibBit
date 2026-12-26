@@ -76,10 +76,15 @@ public:
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);
 
+    // So long, the first Save of a recovered song waits for songs that are still coming. Then it says that nothing was
+    // saved. Their drive can be slow, or not answer at all.
+    int millisecondsForSongs = 5'000;
+
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking();
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
+               looksForFile > 0;
     }
 
 private:
@@ -157,8 +162,17 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
+    // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
+    // belongs to the one here.
+    void findFile(const std::function<void(bool isKnown)>& then = {});
+    // Each time before a recovered song may replace a file. Songs can still be on their way, and one of them can be its
+    // file.
+    void settleFile(const std::function<void(bool isKnown)>& then);
+    void tellCouldNotReplace(const ThenIfSaved&);
+    void tellWhereItIs(bool wasRecovered);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
     void exportSoundAs(const ExportChoices&, const SongState&);
     void startExport(const Export&);
@@ -222,12 +236,14 @@ private:
     SongsInFolder songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    int looksForFile = 0;
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
     int ticksOfLook = 0;
     bool looksForLong = false;
 
     // Last, so that they go first. No answer arrives after that.
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;

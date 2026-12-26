@@ -135,7 +135,7 @@ void addBrought(const Line& line, FolderNote& note)
     const NewName name{line.front().value, valueOf(line, as)};
     addFolder(folderOfName(name.got), note);
     for (const Checksum& each : contentsOf(line))
-        note.brought[name.got] = each;
+        note.brought.push_back({note.unfinished ? note.unfinished->from : NotedFolder{}, name.wanted, name.got, each});
     if (!note.unfinished)
         return;
     note.unfinished->files.erase(name.wanted);

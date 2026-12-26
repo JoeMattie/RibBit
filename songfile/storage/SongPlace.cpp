@@ -1,0 +1,193 @@
+#include "songfile/storage/SongPlace.h"
+
+#include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderNote.h"
+#include "songfile/storage/Places.h"
+
+#include <algorithm>
+#include <optional>
+#include <string>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+using Is = SongPlace::Is;
+using Brought = FolderNote::Brought;
+
+/// Whether this is what is noted about the file. Nothing while nobody can say.
+std::optional<bool> isAbout(Disk& disk, const FolderNames& folders, const Brought& each, const fs::path& file)
+{
+    const auto home = folders.find(each.from);
+    if (!home)
+        return folders.markFile().second == DiskResult::done ? std::optional(false) : std::nullopt;
+    if (nameInHome(disk, *home, file) == each.nameThere)
+        return true;
+    return readablePartOf(*home).isCut ? std::nullopt : std::optional(false);
+}
+
+bool haveSameName(const std::string& one, const std::string& other)
+{
+    return withSmallLetters(one) == withSmallLetters(other);
+}
+
+/// Whether both names here lead to one file. Many disks do not care about capital letters, but some do. Nothing while
+/// nobody can say.
+std::optional<bool> isOneFile(Disk& disk, const fs::path& home, const std::string& one, const std::string& other)
+{
+    if (one == other || !haveSameName(one, other))
+        return one == other;
+    const fs::path first = home / pathOf(one);
+    const fs::path second = home / pathOf(other);
+    const auto isOne = disk.isSameFile(first, second);
+    if (isOne || (disk.look(first) != Found::nothing && disk.look(second) != Found::nothing))
+        return isOne;
+    return false;
+}
+
+struct Noted {
+    std::string name; ///< Here.
+    Checksum content;
+    bool isReplaced = false; ///< Another file has got its name here later, so that one is in its place.
+};
+
+/// All that is noted about this very file, the last one at the end. Nothing while nobody can say.
+std::optional<std::vector<Noted>> notedAbout(Disk& disk, const fs::path& home, const UserFolders& user,
+                                             const fs::path& file)
+{
+    std::vector<Noted> all;
+    if (home.empty() || file.empty() || nameInHome(disk, home, file))
+        return all;
+    FolderNote note;
+    if (readFolderNote(disk, home, note) != DiskResult::done)
+        return std::nullopt;
+    const FolderNames folders(disk, user);
+    for (const Brought& each : note.brought) {
+        const bool hasItsName = pathOf(each.nameThere).filename() == file.filename();
+        const auto isIt = hasItsName ? isAbout(disk, folders, each, file) : std::optional(false);
+        if (!isIt)
+            return std::nullopt;
+        for (Noted& before : all) {
+            const auto isReplaced = *isIt ? std::optional(false) : isOneFile(disk, home, before.name, each.name);
+            if (!isReplaced)
+                return std::nullopt;
+            before.isReplaced = before.isReplaced || *isReplaced;
+        }
+        if (*isIt)
+            all.push_back({each.name, each.content});
+    }
+    return all;
+}
+
+/// Whether the folder lists something with exactly this name. Nothing when it cannot be listed.
+std::optional<bool> lists(Disk& disk, const fs::path& folder, const std::string& name)
+{
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    if (disk.list(folder, files) != DiskResult::done || disk.listFolders(folder, folders) != DiskResult::done)
+        return std::nullopt;
+    return std::ranges::find(files, name, &FileInFolder::name) != files.end() ||
+           std::ranges::find(folders, name) != folders.end();
+}
+
+/// Whether this name from the home folder leads to itself, and not through a link to something else. With other capital
+/// letters it is still itself, unless the folder has both. Nothing while nobody can say.
+std::optional<bool> leadsToItself(Disk& disk, const fs::path& home, const std::string& name)
+{
+    const std::string found = nameInHome(disk, home, home / pathOf(name)).value_or(std::string());
+    if (found == name || !haveSameName(found, name))
+        return found == name;
+    const fs::path noted = pathOf(name);
+    const fs::path real = pathOf(found);
+    fs::path folder = home;
+    for (auto one = noted.begin(), other = real.begin(); one != noted.end() && other != real.end(); ++one, ++other) {
+        const auto isAnother =
+            textOf(*one) == textOf(*other) ? std::optional(false) : lists(disk, folder, textOf(*one));
+        if (!isAnother || *isAnother)
+            return isAnother ? std::optional(false) : std::nullopt;
+        folder /= *other;
+    }
+    return true;
+}
+
+/// Whether somebody has put a link to another file in the place of this one, which was no link when it was noted.
+/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
+bool isLinkNow(Disk& disk, const fs::path& file)
+{
+    fs::path resolved = disk.resolved(file);
+    fs::path expected = disk.resolved(file.parent_path()) / file.filename();
+    return resolved != expected && !haveSameName(textOf(resolved.make_preferred()), textOf(expected.make_preferred()));
+}
+
+/// The name from the home folder as the path itself says it, without following a link in there.
+std::optional<std::string> nameInPath(Disk& disk, const fs::path& home, const fs::path& file)
+{
+    if (home.empty() || file.empty())
+        return std::nullopt;
+    const auto name = nameBelow(home, file);
+    return name ? name : nameBelow(disk.resolved(home), file);
+}
+
+/// The file under the noted name, unless somebody has deleted it or put a link to another one there.
+SongPlace lookHere(Disk& disk, const fs::path& home, const std::string& name)
+{
+    const auto isItself = leadsToItself(disk, home, name);
+    if (!isItself.value_or(false))
+        return {.is = isItself ? Is::gone : Is::nobodyKnows};
+    const fs::path here = disk.resolved(home / pathOf(name));
+    Checksum content;
+    if (disk.checksum(here, content) == DiskResult::done)
+        return {.is = Is::here, .file = here};
+    return {.is = isFileDeleted(disk, here) ? Is::gone : Is::nobodyKnows};
+}
+
+} // namespace
+
+SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user, const fs::path& file)
+{
+    if (const auto name = nameInPath(disk, home, file))
+        return lookHere(disk, home, *name);
+    const auto noted = notedAbout(disk, home, user, file);
+    if (!noted)
+        return {.is = Is::nobodyKnows};
+    const SongPlace before{.is = isLinkNow(disk, file) ? Is::gone : Is::asBefore};
+    if (noted->empty())
+        return before;
+    Checksum content;
+    const bool isRead = disk.checksum(file, content) == DiskResult::done;
+    if (!isRead && !isFileDeleted(disk, file))
+        return {.is = Is::nobodyKnows};
+    // A song that was changed there since then has not come in this state.
+    const auto last = std::find_if(noted->rbegin(), noted->rend(),
+                                   [&](const Noted& each) { return !isRead || each.content == content; });
+    if (last == noted->rend())
+        return before;
+    return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
+}
+
+std::optional<std::vector<fs::path>> filesFrom(Disk& disk, const fs::path& home, const UserFolders& user,
+                                               const fs::path& file)
+{
+    const auto noted = notedAbout(disk, home, user, file);
+    if (!noted)
+        return std::nullopt;
+    std::vector<fs::path> all;
+    for (const Noted& each : *noted)
+        if (!each.isReplaced)
+            all.push_back(home / pathOf(each.name));
+    return all;
+}
+
+std::optional<bool> isInOtherHome(Disk& disk, const std::vector<fs::path>& ownHomes, const fs::path& homeInDocuments,
+                                  const fs::path& file)
+{
+    if (std::ranges::any_of(ownHomes, [&](const fs::path& home) { return nameInHome(disk, home, file).has_value(); }))
+        return false;
+    if (nameInHome(disk, homeInDocuments, file)) // Older releases have left no note there.
+        return true;
+    const auto around = homeAround(disk, file.parent_path());
+    return around ? std::optional(!around->empty()) : std::nullopt;
+}
+
+} // namespace iconsequence
