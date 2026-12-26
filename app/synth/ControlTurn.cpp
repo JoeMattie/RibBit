@@ -1,6 +1,7 @@
 #include "ControlTurn.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace iconsequence {
 
@@ -40,69 +41,52 @@ double ControlTurn::stepDistance() const
     return hasSteps && info.highest > info.lowest ? 1 / (info.highest - info.lowest) : 0;
 }
 
-void ControlTurn::moveBy(double distance)
+void ControlTurn::moveBy(double distance, bool isDrag)
 {
-    if (running && running->lastValue != instrument.value(info))
-        end(); // Undone in the middle of the turn, for example. What follows is a new turn.
-    if (!running)
-        start();
-
-    if (running->betweenStops) {
-        const auto stopCount = static_cast<double>(info.stops.size() - 1);
-        const double moved = distance * stopCount;
-        running->stopsFromStart = std::clamp(running->stopsFromStart + moved,
-            -static_cast<double>(running->upperStop), stopCount - static_cast<double>(running->lowerStop));
-        // A wheel notch comes in a little under one stop, because JUCE gives its delta as float.
-        constexpr double oneStop = 1 - 1e-6;
-        double value = running->startValue;
-        if (running->stopsFromStart >= oneStop) {
-            const auto stop = running->lowerStop + static_cast<int>(std::round(running->stopsFromStart));
-            value = info.stops[static_cast<std::size_t>(stop)];
-        } else if (running->stopsFromStart <= -oneStop) {
-            const auto stop = running->upperStop + static_cast<int>(std::round(running->stopsFromStart));
-            value = info.stops[static_cast<std::size_t>(stop)];
-        }
-        instrument.set(info, value);
-        running->lastValue = instrument.value(info);
+    if (running && !instrument.isOpen(*running->turn))
+        end();
+    if (!running && !start(isDrag))
         return;
-    }
 
-    running->position = std::clamp(running->position + distance, 0.0, 1.0);
-    instrument.set(info, valueAt(info, running->position));
-    running->lastValue = instrument.value(info);
+    running->position += distance;
+    // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
+    if (!isDrag || stepDistance() == 0)
+        running->position = std::clamp(running->position, -running->toStepAbove, 1 + running->toStepBelow);
+    const auto value = valueNow();
+    instrument.put(info, value == running->value ? running->setting : toStore(info, value), running->turn.get());
 }
 
-void ControlTurn::start()
+bool ControlTurn::start(bool isDrag)
 {
-    instrument.beginTurn();
+    auto turn = instrument.beginTurn(isDrag);
+    if (!turn)
+        return false;
     const auto value = instrument.value(info);
-    Running next{positionOf(info, value), value};
-    if (info.scale == ControlScale::stops) {
-        next.startValue = value;
-        next.startedOn = instrument.soundHere();
-        if (const auto* sound = instrument.sound())
-            if (const auto stored = sound->controls.find(std::string{info.id}); stored != sound->controls.end())
-                next.startStored = stored->second;
-        const auto above = std::ranges::lower_bound(info.stops, value);
-        if (above == info.stops.end() || *above != value) {
-            next.betweenStops = true;
-            next.upperStop = static_cast<int>(above - info.stops.begin());
-            next.lowerStop = next.upperStop - 1;
-        }
+    const auto position = positionOf(info, value);
+    running = Running{std::move(turn), instrument.setting(info), value, position, position};
+    if (const auto step = stepDistance(); step > 0 && valueAt(info, position) != value) {
+        running->toStepBelow = position - std::floor(position / step) * step;
+        running->toStepAbove = step - running->toStepBelow;
     }
-    running = next;
+    return true;
+}
+
+double ControlTurn::valueNow() const
+{
+    constexpr double rounding = 1e-6; // JUCE gives the movement of the wheel as float.
+    const auto way = running->position - running->start;
+    // Leaving a value between two steps takes as long as a whole step, and leads to the next one on that side.
+    const auto isBetweenSteps = running->toStepBelow > 0;
+    if (std::abs(way) < (isBetweenSteps ? stepDistance() - rounding : rounding))
+        return running->value;
+    const auto position = running->position + (way > 0 ? -running->toStepBelow : running->toStepAbove);
+    return valueAt(info, std::clamp(position, 0.0, 1.0));
 }
 
 void ControlTurn::end()
 {
     stopTimer();
     heldKey.reset();
-    if (running) {
-        if (info.scale == ControlScale::stops && instrument.isStillOn(running->startedOn)
-            && instrument.value(info) == running->startValue)
-            instrument.putBack(info, running->startStored);
-        instrument.endTurn();
-    }
     running.reset();
 }
 
@@ -113,7 +97,7 @@ void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel)
     const auto sideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
     const auto movement = (sideways ? -wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0);
     const auto step = stepDistance();
-    moveBy(movement / deltaOfOneNotch * (step > 0 ? step : notchDistance));
+    moveBy(movement / deltaOfOneNotch * (step > 0 ? step : notchDistance), false);
     startTimer(millisecondsAfterLastMovement);
 }
 
@@ -128,10 +112,10 @@ bool ControlTurn::pressKey(const juce::KeyPress& key, int choicesInRow)
         const auto isVertical =
             key.getKeyCode() == juce::KeyPress::upKey || key.getKeyCode() == juce::KeyPress::downKey;
         // In rows, the next choice is to the right and below, so down goes forwards there.
-        moveBy(step * (choicesInRow > 1 && isVertical ? -direction * choicesInRow : direction));
+        moveBy(step * (choicesInRow > 1 && isVertical ? -direction * choicesInRow : direction), false);
     } else {
         const auto leavesOff = direction < 0 && isOff(info, instrument.value(info)); // Off is wider than a fine step.
-        moveBy(direction * (modifiers.isShiftDown() && !leavesOff ? fineKeyDistance : keyDistance));
+        moveBy(direction * (modifiers.isShiftDown() && !leavesOff ? fineKeyDistance : keyDistance), false);
     }
     heldKey = key.getKeyCode();
     startTimer(millisecondsAfterLastMovement);

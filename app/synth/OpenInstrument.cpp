@@ -1,7 +1,5 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
-#include "core/edit/Command.h"
-#include "core/edit/Refused.h"
 #include "ToText.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -46,6 +44,24 @@ juce::String newerSoundMessage()
 }
 
 } // namespace
+
+// To the workspace, each turn is a slider of its own.
+class OpenInstrument::Turn {
+public:
+    Turn(Workspace& changedWorkspace, const SoundAt& turnedSound) : sound(turnedSound), workspace(changedWorkspace)
+    {
+        workspace.hold(&slider);
+    }
+    ~Turn() { workspace.letGoOfSlider(&slider); }
+
+    const SoundAt sound;
+    const juce::Component slider;
+
+private:
+    Workspace& workspace;
+
+    JUCE_DECLARE_NON_COPYABLE(Turn)
+};
 
 OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
     : editor(context.editor),
@@ -142,48 +158,49 @@ double OpenInstrument::presetValue(const ControlInfo& info) const
 
 void OpenInstrument::set(const ControlInfo& info, double newValue)
 {
-    if (isEmptySlot() || newValue == readableValue(sound(), info))
+    if (newValue != readableValue(sound(), info))
+        put(info, toStore(info, newValue));
+}
+
+std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) const
+{
+    if (isEmptySlot())
+        return std::nullopt;
+    const auto stored = sound()->controls.find(std::string{info.id});
+    return stored == sound()->controls.end() ? std::nullopt : std::optional{stored->second};
+}
+
+void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlValue>& wanted, const Turn* turn)
+{
+    if (isEmptySlot() || wanted == setting(info))
         return;
     rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
-    workspace.change(setInstrumentControl(number(), std::string{info.id}, toStore(info, newValue)),
-                     turns > 0 ? &turnedControls : nullptr);
-}
-
-void OpenInstrument::putBack(const ControlInfo& info, const std::optional<ControlValue>& stored)
-{
-    if (isEmptySlot() || info.scale != ControlScale::stops)
-        return;
-    const auto& controls = sound()->controls;
-    const auto found = controls.find(std::string{info.id});
-    const std::optional<ControlValue> now =
-        found == controls.end() ? std::nullopt : std::optional<ControlValue>{found->second};
-    if (now == stored)
-        return;
-    const auto id = std::string{info.id};
-    const auto instrumentNumber = number();
-    const Command command{
-        "Instrument setting", std::nullopt, [instrumentNumber, id, stored](Song& song) -> Status {
-            if (!song.findInstrument(instrumentNumber))
-                return refused("There is no such instrument.");
-            auto& settings = song.instruments.at(instrumentNumber.value() - 1).controls;
-            if (stored)
-                settings[id] = *stored;
-            else
-                settings.erase(id);
+    const std::string id{info.id};
+    auto command = setInstrumentControl(number(), id, wanted.value_or(info.defaultValue));
+    if (!wanted)
+        command.change = [index = static_cast<size_t>(number().value() - 1), id](Song& song) -> Status {
+            song.instruments.at(index).controls.erase(id);
             return Done{};
-        }};
-    workspace.change(command, turns > 0 ? &turnedControls : nullptr);
+        };
+    workspace.change(command, turn != nullptr ? &turn->slider : nullptr);
 }
 
-void OpenInstrument::beginTurn()
+std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFinger)
 {
-    ++turns;
+    const auto here = soundHere();
+    if (!here)
+        return nullptr;
+    if (auto other = turnByFinger.lock(); byFinger && other && isOpen(*other))
+        return other;
+    auto turn = std::make_shared<const Turn>(workspace, *here);
+    if (byFinger)
+        turnByFinger = turn;
+    return turn;
 }
 
-void OpenInstrument::endTurn()
+bool OpenInstrument::isOpen(const Turn& turn) const
 {
-    if (--turns == 0)
-        workspace.letGoOfSlider(&turnedControls);
+    return workspace.isHeld(&turn.slider) && isStillOn(turn.sound);
 }
 
 bool OpenInstrument::isShown(const ControlInfo& info) const

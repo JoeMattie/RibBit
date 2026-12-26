@@ -272,6 +272,8 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
   | Pulse 6 | 6.25% |
 
 - **Dragging, the wheel and the arrow keys go through 48 widths:** the whole percents from 5 to 50, and 6.25 and 12.5 between them. So nobody misses one of the four by a little. Every other width can be typed, such as 37.4.
+- **A drag that comes back to its start gives back exactly the width from before,** also a typed one, and also when it went past an end on the way. So does a drag of every other control with steps, such as Tune.
+- **The wheel and the arrow keys stop at the ends,** so one notch back from there changes the width at once.
 - **With another wave,** Width is not on the page and changes nothing. It is still there when somebody comes back to Pulse, until the song is closed. A file [does not have it](saving-and-export.md#the-width-of-a-pulse-in-a-file). It does not count as a change of the sound either.
 - **How it is made:** at the four widths above, from a table of its own, as before. At all others from the Saw, read at two places of its cycle. The one minus the other is a pulse, and none of its harmonics is too high, because the Saw has none that is.
 - **Why not below 5%:** a narrower pulse gets quieter and quieter. At 1%, it would be 13 dB below the other waves.

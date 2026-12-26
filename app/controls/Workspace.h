@@ -203,6 +203,10 @@ public:
     /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
     /// it is held is one step, up to an edit from anywhere else.
     bool change(const Command&, HeldSlider = nullptr);
+    /// Begins the step of a slider already before its first change.
+    void hold(HeldSlider slider) { groupEditsOf(slider); }
+    /// Whether what this slider changes next still goes into the step that it began.
+    bool isHeld(HeldSlider slider) const { return groupedSlider == slider; }
     void letGoOfSlider(HeldSlider);
     /// These show the column that changed.
     void undo();
