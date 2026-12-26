@@ -39,6 +39,7 @@ struct SongsElsewhere {
     Next next = Next::nothing;
     HomeOfSongs from; ///< Where an earlier start has not finished, this is still the folder of that one.
     std::vector<std::string> files; ///< Names in that folder. Their endings tell songs from sounds.
+    FolderNote::Unfinished asked = {}; ///< The same with their contents, and what cannot be read. This is for bring().
     /// Nobody can say whether these are here. Say so, whatever comes next. One with the reason missing could never be
     /// read and is gone now. The app hears of it only until it has done what comes next.
     std::vector<NotBrought> notReadable;
@@ -60,6 +61,8 @@ struct BroughtOver {
     /// when nobody could look, for which stoppedBy has the reason.
     std::vector<NotBrought> missing;
     bool isComplete = false; ///< Everything that was to come is here, and noted. If not, the next start goes on.
+    /// Songs are left there about which nobody was asked. Look again, and that also finds what is missing.
+    bool othersAreThere = false;
     bool anotherIsAtIt = false; ///< Another running copy of the app is bringing songs over just now.
     /// Why nothing more could come, if it was not a single file. When nothing is missing, it is why the app could not
     /// note that. Until the next start has done so, a song that somebody deletes here can come again.
@@ -90,12 +93,15 @@ public:
     /// Reads all songs and sounds in both folders and changes nothing.
     SongsElsewhere lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known = Known::staysAway);
 
-    /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. Then
-    /// look again. When that folder has another path now, give the new one, and the app knows it by its mark.
+    /// Brings what lookAt() has found, and nothing else. Look again in any case: if a song was saved or changed since
+    /// then, or a new file cannot be read, the app has to ask about that.
     ///
-    /// Look again in any case. From a folder without a mark, only what was there at the first look comes, because
-    /// another stick could be there by now. If anything else is there, the app asks.
-    BroughtOver bring(const HomeOfSongs& from, Known known = Known::staysAway);
+    /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. When
+    /// that folder has another path now, look at the new one, and the app knows it by its mark.
+    BroughtOver bring(const SongsElsewhere& found);
+
+    /// The same with everything that is there at this moment. This is for a folder in which only the app itself writes.
+    BroughtOver bringAll(const HomeOfSongs& from, Known known = Known::staysAway);
 
     /// Only notes what is missing and what must not come again, so that the app still knows it when that folder is
     /// gone. If one of the songs can be read by now, the next start asks.
@@ -107,7 +113,7 @@ public:
     LeftThere leaveThere(const HomeOfSongs& from);
 
 private:
-    BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known);
+    BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known, std::optional<FolderNote::Unfinished> asked);
 
     Disk& disk;
     const HomeOfSongs to;

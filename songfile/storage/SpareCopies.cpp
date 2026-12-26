@@ -437,8 +437,8 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn)
 
 BroughtOver SpareCopies::bringBack(const LostSongs& lost, const GoOn& goOn)
 {
-    const BroughtOver end = BringOver(disk, home, user, goOn).bring(lost.copies, knownFor(lost));
-    if (!end.isComplete || end.from != lost.copies.folder)
+    const BroughtOver end = BringOver(disk, home, user, goOn).bringAll(lost.copies, knownFor(lost));
+    if (!end.isComplete || end.othersAreThere || end.from != lost.copies.folder)
         return end;
     const auto locked = lock();
     if (locked) // If they stay, the next start finds that all of them are here.

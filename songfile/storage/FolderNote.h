@@ -32,6 +32,8 @@ inline constexpr std::string_view exportsInHome = "Exports";
 
 /// The folder of a file or folder with such a name. Empty at the top.
 std::string folderOfName(std::string_view name);
+/// Whether it is one of these two folders, or something in it.
+bool isInSongsOrSounds(std::string_view name);
 
 /// A file could not get its own name, because another one has it.
 struct NewName {
