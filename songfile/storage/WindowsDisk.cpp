@@ -251,6 +251,13 @@ public:
         });
     }
 
+    bool isOnlyInCloud(const fs::path& path) override
+    {
+        constexpr DWORD isElsewhere = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str());
+        return facts != INVALID_FILE_ATTRIBUTES && (facts & isElsewhere) != 0;
+    }
+
     std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(longPath(path)); }
 
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override

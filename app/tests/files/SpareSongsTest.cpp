@@ -24,7 +24,7 @@ struct TwoCopies {
         DeskRig::putOnDisk(song, contents);
         const AppFolders folders = in(older);
         SpareCopies copies{realDisk(), pathTo(folders.spareSongs), homeOf(realDisk(), folders), userFolders(folders)};
-        REQUIRE(copies.keep(pathTo(song)));
+        REQUIRE(copies.keep(pathTo(song), {}));
     }
     void deleteOlder() const { REQUIRE(older.deleteRecursively()); }
 
@@ -317,10 +317,42 @@ TEST_CASE("spare songs: what was saved last is kept when the app closes right af
         rig.keeper->holdsSavesBack = true;
         rig.desk.save();
         DeskRig::putOnDisk(rig.song("Bus"), "bus with a roof");
-        rig.keeper->endSaveWell();
+        rig.keeper->endSaveWell(checksumOf("bus"));
         rig.keeper->deliver();
     }
     CHECK(copies.kept() == juce::StringArray{"bus with a roof"});
+}
+
+TEST_CASE("spare songs: a file that was cut short does not replace a good copy")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.saveSound("Bass");
+    }
+    const auto file = copies.older.getChildFile("Sounds/Bass.bit");
+    const auto whole = file.loadFileAsString();
+    DeskRig::putOnDisk(file, whole.substring(0, whole.length() / 2));
+    {
+        const Started rig{copies, copies.older};
+    }
+    copies.deleteOlder();
+    Started rig{copies};
+    rig.answer("Bring back");
+    CHECK(copies.newer.getChildFile("Sounds/Bass.bit").loadFileAsString() == whole);
+}
+
+TEST_CASE("spare songs: a person finds the copy of a song that they deleted in Explorer by its name and the date")
+{
+    TwoCopies copies;
+    for (const auto* name : {"Bus", "Tram", "Car"})
+        copies.saveInOlder(name, name);
+    REQUIRE(copies.older.getChildFile("Songs/Bus.rib").deleteFile());
+    const Started rig{copies, copies.older};
+    CHECK(rig.asked().isEmpty());
+    const auto date = juce::Time::getCurrentTime().formatted("%Y-%m-%d");
+    const auto copy = copies.in(copies.older).spareSongs.getChildFile("missing/" + date + "/Songs/Bus.rib");
+    CHECK(copy.loadFileAsString() == "Bus");
 }
 
 TEST_CASE("spare songs: a song that was deleted just before the app closes does not come back")

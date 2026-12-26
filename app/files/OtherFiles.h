@@ -1,6 +1,7 @@
 #pragma once
 
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/SaveEnd.h"
 
 #include <filesystem>
 #include <functional>
@@ -20,9 +21,8 @@ public:
     // Whether nothing new has come since then.
     virtual bool areFinished() const = 0;
 
-    // SongDesk sets these, to hear about every change. What was in a file that is gone is only known when the person
-    // has deleted it, and not when it only has another name now.
-    std::function<void(const std::filesystem::path&)> fileWasSaved = [](auto&&...) {};
+    // SongDesk sets these, to hear about every change. A file is also gone when it has another name now.
+    std::function<void(const SaveEnd&)> fileWasSaved = [](auto&&...) {};
     std::function<void(const std::filesystem::path&, const std::optional<Checksum>&)> fileIsGone = [](auto&&...) {};
     // Files have come into their folder, such as from the spare copies.
     virtual void lookForNew() {}

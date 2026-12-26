@@ -290,6 +290,17 @@ public:
         });
     }
 
+    bool isOnlyInCloud(const fs::path& path) override
+    {
+#ifdef SF_DATALESS
+        struct stat facts {};
+        return ::stat(path.c_str(), &facts) == 0 && (facts.st_flags & SF_DATALESS) != 0;
+#else
+        static_cast<void>(path);
+        return false;
+#endif
+    }
+
     std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(path); }
 
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
