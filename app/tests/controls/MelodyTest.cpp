@@ -1,5 +1,7 @@
 #include "WritingRig.h"
 
+#include "controls/WaitingKeys.h"
+
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -867,4 +869,39 @@ TEST_CASE("a finger whose key was one too many stays silent when it slides onto 
     CHECK(rig.cursor() == "1:2");
     rig.lift(5);
     CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
+}
+
+TEST_CASE("a waiting key that is up is not found by its pitch")
+{
+    WaitingKeys keys;
+    const auto at = [](int milliseconds) {
+        return WaitingKeys::Time{std::chrono::milliseconds{milliseconds}};
+    };
+    const Note c{.pitch = Pitch(60)};
+    REQUIRE(keys.press({.press = Press{1}, .note = c}, at(0), true));
+    REQUIRE(keys.press({.press = Press{2}, .note = c}, at(10), true));
+    keys.letGo(Press{1}, at(20));
+    CHECK(keys.keyWith(Pitch(60)) == Press{2});
+}
+
+TEST_CASE("choosing another scale does not decide a waiting key")
+{
+    for (const bool withLetters : {true, false}) {
+        CAPTURE(withLetters);
+        MelodyRig rig;
+        rig.app.toggles.setComputerKeysPlayNotes(withLetters);
+        rig.goTo(1000);
+        rig.touch(1, 48);
+        rig.goTo(1500);
+        rig.touch(2, 52);
+        REQUIRE(rig.slotsOn(1) == "C-1 - - -");
+        rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        rig.goTo(1510);
+        rig.lift(1);
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        CHECK(rig.slotsOn(2) == "E-1 - - -");
+        rig.lift(2);
+        CHECK(rig.tracksHeard() == "");
+    }
 }
