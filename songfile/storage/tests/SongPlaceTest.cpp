@@ -374,6 +374,13 @@ TEST_CASE("place of a song: it stays in the old folder, and only a link in its p
     CHECK(placeOfSong(rig.disk, {}, user, file).is == Is::gone);
 }
 
+TEST_CASE("place of a song: an extra directory separator does not make the old file a link")
+{
+    Rig rig;
+    rig.put(older, lake, "lake");
+    CHECK(rig.placeOf(older.at("Songs//Lake.rib")).is == Is::asBefore);
+}
+
 TEST_CASE("a song is in the folder of another copy of the app, or not, or nobody can say")
 {
     Rig rig;
