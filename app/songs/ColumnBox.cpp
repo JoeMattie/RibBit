@@ -53,6 +53,17 @@ void paintDashedEdge(juce::Graphics& g, juce::Rectangle<float> area)
     g.fillPath(dashes);
 }
 
+// Green, with a dark line that keeps it apart from any fill.
+void paintGreenFrame(juce::Graphics& g, juce::Rectangle<float> area, float thickness)
+{
+    const auto drawEdge = [&](juce::Colour colour, float width) {
+        g.setColour(colour);
+        g.drawRoundedRectangle(area.reduced(width / 2), slotCorner, width);
+    };
+    drawEdge(look::colour::page, thickness + 1.0f);
+    drawEdge(look::colour::active, thickness);
+}
+
 constexpr float signSize = 11.0f;
 
 // Two arrows that point away from each other, one above the other.
@@ -151,24 +162,23 @@ void SlotBox::paint(juce::Graphics& g)
     if (isFull) {
         paintChip(g, tile, shown.fill);
     } else {
-        g.setColour(colourOfEmptySlot(shown.slot.place));
+        const auto empty = colourOfEmptySlot(shown.slot.place);
+        g.setColour(shown.isLit ? empty.interpolatedWith(look::colour::active, 0.5f) : empty);
         g.fillRoundedRectangle(tile, slotCorner);
     }
 
+    if (shown.isLit) // The frame is above what is dragged.
+        return;
     if (shown.isGap) {
         g.setColour(look::colour::focus);
         return paintDashedEdge(g, tile);
     }
 
-    const auto drawEdge = [&](juce::Colour colour, float thickness) {
-        g.setColour(colour);
-        g.drawRoundedRectangle(tile.reduced(thickness / 2), slotCorner, thickness);
-    };
     if (shown.isLifted) {
-        drawEdge(look::colour::focus, 2.0f);
-    } else if (shown.isSelected) { // The dark line keeps the green apart from any fill.
-        drawEdge(look::colour::page, 3.0f);
-        drawEdge(look::colour::active, 2.0f);
+        g.setColour(look::colour::focus);
+        g.drawRoundedRectangle(tile.reduced(1.0f), slotCorner, 2.0f);
+    } else if (shown.isSelected) {
+        paintGreenFrame(g, tile, 2.0f);
     }
 
     if (isEmpty)
@@ -244,6 +254,44 @@ std::unique_ptr<juce::AccessibilityHandler> NumberBox::createAccessibilityHandle
         if (onAccessiblePress)
             onAccessiblePress(shown.place);
     });
+}
+
+DropMark::DropMark()
+{
+    setInterceptsMouseClicks(false, false);
+    setAccessible(false);
+}
+
+void DropMark::show(const CopyTarget& target)
+{
+    if (std::exchange(shown, target) == target && !getBounds().isEmpty())
+        return;
+    const juce::Point corner{target.slot.place * SlotBox::width, NumberBox::height + target.slot.row * SlotBox::height};
+    // The line is in the middle of its box.
+    setBounds(target.isNewColumn ? juce::Rectangle{corner.x - SlotBox::width / 2, 0, SlotBox::width, ColumnBox::height}
+                                 : juce::Rectangle{corner.x, corner.y, SlotBox::width, SlotBox::height});
+    repaint();
+}
+
+void DropMark::paint(juce::Graphics& g)
+{
+    if (!shown.isNewColumn)
+        return paintGreenFrame(g, SlotBox::chip(), 3.0f);
+
+    // Before the first column, half of the box is out of sight. So the line and its plus move in.
+    const auto firstInSight = static_cast<float>(-std::min(getX(), 0));
+    const auto border = static_cast<float>(SlotBox::width / 2);
+    const auto drawLine = [&](juce::Colour colour, float width) {
+        g.setColour(colour);
+        const auto left = std::max(border - width / 2, firstInSight);
+        g.fillRect(juce::Rectangle{left, 0.0f, border + width / 2 - left, static_cast<float>(getHeight())});
+    };
+    drawLine(look::colour::page, 5.0f);
+    drawLine(look::colour::active, 3.0f);
+    const auto top = static_cast<float>(NumberBox::height + shown.slot.row * SlotBox::height);
+    const juce::Rectangle slot{std::max(border - signSize / 2, firstInSight), top, signSize,
+                               static_cast<float>(SlotBox::height)};
+    paintSign(g, slot.withSizeKeepingCentre(signSize, signSize), DropSign::copy);
 }
 
 ColumnBox::ColumnBox()

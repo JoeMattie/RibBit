@@ -1,6 +1,7 @@
 #include "Rig.h"
 
 #include "controls/ButtonGrid.h"
+#include "controls/HeldNotes.h"
 #include "core/edit/SongCommands.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
@@ -23,6 +24,18 @@ struct HeldRig : Rig {
     static void waitForABeat() { waitForTimers(400); }
 
     Workspace& workspace = app.workspace;
+};
+
+/// A HeldNotes alone, with the sound engine of a Rig, for the owners of places and their deadlines.
+struct NoteRig : Rig {
+    bool sounds() { return run(1000) > 0.0001f; }
+    bool soundsAfterRelease()
+    {
+        runSteps(1);
+        return sounds();
+    }
+
+    HeldNotes notes{app.engine};
 };
 
 } // namespace
@@ -300,4 +313,86 @@ TEST_CASE("a note with two owners keeps sounding when one goes, and another pitc
     CHECK(rig.soundsAfter(1)); // The older owner does not end the newer note.
     rig.workspace.letGo(other);
     CHECK_FALSE(rig.soundsAfter(1)); // And the old owners do not come back.
+}
+
+TEST_CASE("a key that takes over a preview on its pitch leaves no owner when the keys are up")
+{
+    NoteRig rig;
+    const Note c = noteWith(48);
+    const Press preview = rig.notes.newPress();
+    const Press first = rig.notes.newPress();
+    const Press second = rig.notes.newPress();
+    rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
+    CHECK(rig.sounds());
+    rig.notes.sound(first, 0, c, Layer::main, std::nullopt, true);
+    rig.notes.sound(second, 0, c, Layer::main, std::nullopt, true);
+    rig.notes.letGo(first);
+    CHECK(rig.notes.isHeld(0));
+    rig.notes.letGo(second);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+    Rig::waitForTimers(600);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
+TEST_CASE("a key that has taken over a preview sounds on past its time and ends when the key is up")
+{
+    NoteRig rig;
+    const Note c = noteWith(48);
+    const Press preview = rig.notes.newPress();
+    const Press key = rig.notes.newPress();
+    rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
+    rig.notes.sound(key, 0, c, Layer::main, std::nullopt, true);
+    Rig::waitForTimers(600);
+    CHECK(rig.notes.isHeld(0));
+    CHECK(rig.sounds());
+    rig.notes.letGo(key);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
+TEST_CASE("a preview on a pitch that a key holds does not end the key, and the key ends it")
+{
+    NoteRig rig;
+    const Note c = noteWith(48);
+    const Press key = rig.notes.newPress();
+    const Press preview = rig.notes.newPress();
+    rig.notes.sound(key, 0, c, Layer::main);
+    rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
+    Rig::waitForTimers(600);
+    CHECK(rig.notes.isHeld(0));
+    CHECK(rig.sounds());
+    rig.notes.letGo(key);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
+TEST_CASE("a preview alone still ends by itself")
+{
+    NoteRig rig;
+    const Press preview = rig.notes.newPress();
+    rig.notes.sound(preview, 0, noteWith(48), Layer::main, std::chrono::milliseconds(500));
+    CHECK(rig.sounds());
+    Rig::waitForTimers(600);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
+TEST_CASE("a key on the pitch and track of a sound that is tried out ends it when it goes up")
+{
+    for (const bool isWriting : {true, false}) {
+        CAPTURE(isWriting);
+        HeldRig rig;
+        rig.workspace.setWriting(isWriting);
+        const Press first = rig.workspace.pressKey(Pitch(60));
+        const Press other = rig.workspace.pressKey(Pitch(64));
+        rig.workspace.letGo(first);
+        rig.workspace.hearChosenSound(noteWith(60)); // For half a second, on the track of the cursor.
+        const Press again = rig.workspace.pressKey(Pitch(60));
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(again);
+        rig.workspace.letGo(other);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
 }

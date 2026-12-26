@@ -3,21 +3,26 @@
 namespace iconsequence::look {
 
 namespace {
-// How the colours of the notes follow from the pitch and from the colour of the instrument, and those of the
-// instruments from their numbers. Everything to tune is here. What changes from the lowest note to the highest has a
-// value for both. Hues are degrees in OKLCH, and brightness is CIE L*, from 0 for black to 100 for white.
-struct Rule {
-    double lowestHue = 147.0, highestHue = 458.0; // From green through blue, purple and red to yellow, 98 + 360.
-    double lowestBrightness = 36.0, highestBrightness = 85.0;
-    double brightnessCurve = 1.75; // With 1 it rises evenly, and with more it rises later.
-    double lowestSaturation = 0.235, highestSaturation = 0.19; // OKLCH chroma, or as much as the screen can show.
-    double instrumentShare = 0.25; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
-    double paleBelow = 0.2; // An instrument with a smaller share of the full saturation moves the hue less.
+struct Section {
+    double brightness;
+    double mostSaturation; // Or as much as the screen can show, when that is less.
+};
 
-    // The instruments come in rows of 11: a light, a mid and a dark one, and then the same with less saturation.
+// How the colours of the notes follow from the pitch, and those of the instruments from their numbers. Everything to
+// tune is here. Hues are degrees in OKLCH, saturation is its chroma, and brightness is CIE L*, from 0 for black to 100
+// for white.
+struct Rule {
+    // The notes come in sections of two octaves, from the lowest up. Each goes from green on its first C through blue,
+    // purple and red to yellow on its last B. The first section has only its upper octave, and the last only C-7.
+    std::array<Section, 5> sections{{{35.0, 0.185}, {51.0, 0.215}, {67.0, 0.19}, {83.0, 0.19}, {90.0, 0.19}}};
+    double hueOfFirstC = 134.0, hueOfLastB = 464.0; // 104 + 360.
+
+    // The instruments come in rows of 11: a light, a mid and a dark one, and then the same with less saturation. Each
+    // row goes from green through blue, purple and red to yellow.
+    double lowestInstrumentHue = 147.0, highestInstrumentHue = 458.0; // 98 + 360.
     std::array<double, 3> instrumentBrightness{74.0, 51.5, 29.0};
     std::array<double, 3> instrumentSaturation{1.0, 0.5, 0.2}; // Shares of the full one.
-    double fullSaturation = 0.235;                             // OKLCH chroma, or as much as the screen can show.
+    double fullSaturation = 0.235;                             // The same as for a section.
 };
 constexpr Rule rule{};
 
@@ -86,59 +91,23 @@ double mostChromaOnScreen(double brightness, Direction hue, double wanted)
     });
 }
 
-// What an instrument's colour does to its notes.
-struct Tint {
-    double hue = 0.0;
-    double saturation = 0.0; // From 0 for white, grey and black to 1 for as much as there can be at this brightness.
-};
-
-Tint tintOf(juce::Colour colour)
+std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> workOutNoteFills()
 {
-    const auto [lightness, a, b] = oklabOf(colour);
-    const auto chroma = std::hypot(a, b);
-    constexpr double leastChroma = 0.001; // Any less is only from rounding.
-    if (chroma < leastChroma)
-        return {};
-    const auto hue = juce::radiansToDegrees(std::atan2(b, a));
-    const auto saturation = chroma / mostChromaOnScreen(brightnessOf(colour), directionOf(hue), rule.fullSaturation);
-    constexpr double full = 0.985; // The whole steps of a screen can take a little away.
-    return {hue, saturation > full ? 1.0 : saturation};
+    constexpr size_t octave = 12, notesInSection = 2 * octave;
+    std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> fills;
+    for (size_t note = 0; note < fills.size(); ++note) {
+        const auto place = note + octave; // Counts the octave that the first section does not have.
+        const auto& section = rule.sections[place / notesInSection];
+        const auto share = static_cast<double>(place % notesInSection) / (notesInSection - 1);
+        const auto hue = directionOf(between(rule.hueOfFirstC, rule.hueOfLastB, share));
+        const auto chroma = mostChromaOnScreen(section.brightness, hue, section.mostSaturation);
+        fills[note] = onScreen(withBrightness(section.brightness, chroma, hue));
+    }
+    return fills;
 }
 
-// From one hue to another there are two ways round. The hues of the pitches run past 360, so the hue of the instrument
-// counts as the one within half a turn of their middle.
-double nearTheMiddle(double hue)
-{
-    constexpr auto middle = (rule.lowestHue + rule.highestHue) / 2;
-    while (hue < middle - 180)
-        hue += 360;
-    return hue;
-}
-
-// The brightness comes from the pitch alone, so that low notes are dark and high ones light with every instrument.
-juce::Colour workOutFill(Pitch pitch, Tint instrument, double instrumentShare)
-{
-    constexpr double steps = Pitch::highest - Pitch::lowest;
-    const auto place = (pitch.value() - Pitch::lowest) / steps;
-    const auto brightness =
-        between(rule.lowestBrightness, rule.highestBrightness, std::pow(place, rule.brightnessCurve));
-    const auto ownHue = between(rule.lowestHue, rule.highestHue, place);
-    const auto wanted = between(rule.lowestSaturation, rule.highestSaturation, place);
-    const auto hueShare = instrumentShare * std::min(1.0, instrument.saturation / rule.paleBelow);
-    const auto hue = directionOf(between(ownHue, nearTheMiddle(instrument.hue), hueShare));
-    // The less of a hue the instrument has, the more it shows by taking saturation away.
-    const auto saturationShare = 1 - 0.8 * instrumentShare * (1 - instrument.saturation);
-    return onScreen(withBrightness(brightness, mostChromaOnScreen(brightness, hue, wanted) * saturationShare, hue));
-}
-
-// What is known so far about the notes of an instrument's colour.
-struct FillOfEachNote {
-    Tint tint;
-    std::array<std::optional<juce::Colour>, Pitch::highest - Pitch::lowest + 1> fills;
-};
-
-// The hues of the pitches in 99 even steps. Each row of 11 goes the whole way round, and the 9 rows share out the
-// steps, so that no two instruments have the same hue.
+// 99 hues in even steps. Each row of 11 goes the whole way round, and the 9 rows share out the steps, so that no two
+// instruments have the same hue.
 std::array<juce::Colour, InstrumentNumber::highest> workOutInstrumentColours()
 {
     std::array<juce::Colour, InstrumentNumber::highest> colours;
@@ -146,7 +115,8 @@ std::array<juce::Colour, InstrumentNumber::highest> workOutInstrumentColours()
         const auto inRow = index % 11, row = index / 11;
         const auto kind = row % 3, round = row / 3; // Light, mid or dark, and how often all three have been there.
         const auto step = 9 * inRow + 3 * ((kind + 2) % 3) + round;
-        const auto hue = directionOf(between(rule.lowestHue, rule.highestHue, static_cast<double>(step) / 98.0));
+        const auto hue = directionOf(
+            between(rule.lowestInstrumentHue, rule.highestInstrumentHue, static_cast<double>(step) / 98.0));
         const auto brightness = rule.instrumentBrightness[kind];
         const auto chroma =
             mostChromaOnScreen(brightness, hue, rule.fullSaturation) * rule.instrumentSaturation[round];
@@ -156,30 +126,10 @@ std::array<juce::Colour, InstrumentNumber::highest> workOutInstrumentColours()
 }
 } // namespace
 
-juce::Colour noteFill(Pitch pitch, juce::Colour instrument)
+juce::Colour noteFill(Pitch pitch)
 {
-    // Working one out takes much longer than drawing it, so each is kept from the first time on. The limit is for a day
-    // when people can drag through colours: it is more than the instruments of a song.
-    constexpr size_t mostKept = 200;
-    static_assert(mostKept > InstrumentNumber::highest);
-    static std::map<juce::uint32, FillOfEachNote> kept;
-
-    auto found = kept.find(instrument.getARGB());
-    if (found == kept.end()) {
-        if (kept.size() == mostKept)
-            kept.clear();
-        found = kept.emplace(instrument.getARGB(), FillOfEachNote{tintOf(instrument), {}}).first;
-    }
-    auto& [tint, fills] = found->second;
-    auto& fill = fills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
-    if (!fill)
-        fill = workOutFill(pitch, tint, rule.instrumentShare);
-    return *fill;
-}
-
-juce::Colour noteFill(Pitch pitch, juce::Colour instrument, double instrumentShare)
-{
-    return workOutFill(pitch, tintOf(instrument), juce::jlimit(0.0, 1.0, instrumentShare));
+    static const auto fills = workOutNoteFills();
+    return fills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
 juce::Colour instrumentColour(int instrumentNumber)

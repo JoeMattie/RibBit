@@ -34,7 +34,8 @@ void keepWholePage(SongRig& rig, const juce::String& name)
 }
 
 // The same while a pattern is being dragged there.
-void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, OrderSlot to, const juce::String& name)
+void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, OrderSlot to, const juce::String& name,
+                           juce::Point<float> besideMiddle = {9.0f, 3.0f})
 {
     for (const auto& [width, height] : {std::pair{960, 600}, std::pair{1280, 800}}) {
         PageView page{rig.model};
@@ -43,7 +44,7 @@ void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, Ord
         auto& strip = test::find<songs::SongStrip>(page, "Song");
         window.button = juce::ModifierKeys{keysAndButtons};
         window.pressAt(strip, test::pointInStrip(from), 1000);
-        window.dragTo(strip, test::pointInStrip(to).translated(9.0f, 3.0f), 1050);
+        window.dragTo(strip, test::pointInStrip(to) + besideMiddle, 1050);
         CHECK(strip.getComponentAt(test::pointInStrip(to))->getMouseCursor() ==
               (window.button.isCtrlDown() ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor));
         keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
@@ -136,9 +137,10 @@ TEST_CASE("pictures to check by eye")
     SUBCASE("a pattern and a column being dragged")
     {
         SongRig rig(shortSong);
-        const auto keepDragging = [&](auto from, auto to, const char* name) {
+        const auto keepDragging = [&](auto from, auto to, const char* name,
+                                      juce::Point<float> besideMiddle = {9.0f, 3.0f}) {
             rig.mouse.press(rig.middleOf(from));
-            rig.mouse.dragTo(rig.middleOf(to) + juce::Point{9.0f, 3.0f});
+            rig.mouse.dragTo(rig.middleOf(to) + besideMiddle);
             keepToLookAt(rig.area, name);
             rig.mouse.dragTo(rig.middleOf(from));
             rig.mouse.release();
@@ -149,6 +151,8 @@ TEST_CASE("pictures to check by eye")
         rig.mouse.held = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::ctrlModifier;
         keepDragging(OrderSlot{4, 3}, OrderSlot{2, 3}, "copying-onto-an-empty-slot");
         keepDragging(OrderSlot{4, 3}, OrderSlot{6, 1}, "copying-onto-a-pattern");
+        keepDragging(OrderSlot{4, 3}, OrderSlot{6, 1}, "copying-between-two-columns", {-16.0f, 3.0f});
+        keepDragging(OrderSlot{4, 3}, OrderSlot{0, 2}, "copying-before-the-first-column", {-16.0f, 3.0f});
     }
     SUBCASE("a pattern being dragged on the whole page")
     {
@@ -158,6 +162,8 @@ TEST_CASE("pictures to check by eye")
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {2, 3}, "page-copying-onto-an-empty-slot");
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-onto-a-pattern");
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {10, 2}, "page-copying-behind-the-last-column");
+        keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-between-two-columns", {-16.0f, 3.0f});
+        keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-exactly-onto-a-pattern", {});
         keepWholePageDragging(rig, left, {4, 3}, {2, 3}, "page-moving");
         keepWholePageDragging(rig, left, {4, 3}, {6, 1}, "page-swapping");
     }
