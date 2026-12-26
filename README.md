@@ -37,7 +37,7 @@ The [feature spec](docs/spec/feature-spec.md) describes what the first version m
 
 ## Test it on Windows
 
-Test builds are on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. The newest release is the one to try. Test builds are for 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. The newest pre-release is the one to try. Test builds are for 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
 1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
@@ -48,7 +48,7 @@ Test builds are on the [Releases](https://github.com/JoeMattie/RibBit/releases) 
 
 Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in `Documents\RibBit`, and unpacking does not touch them.
 
-The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and ask the maintainer.
+The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue.
 
 The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 

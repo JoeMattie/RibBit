@@ -60,4 +60,4 @@ Change only the files that your task gives you. Ask the coordinator for a change
 
 **The shared Mac.** Its owner is using it. Do not take the keyboard, pointer or screen. Keep any sound very low. Ask before installing a tool.
 
-**Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Hosted builds cost money, so test here first, and leave `.github/` to its owner. Before a merge, all tests must pass on this Mac as well, because GitHub runs them on Windows only: use the preset `app` in all three commands.
+**Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Test here first, and leave `.github/` to its owner. Before a merge, all tests must pass on this Mac as well, because GitHub runs them on Windows only: use the preset `app` in all three commands.

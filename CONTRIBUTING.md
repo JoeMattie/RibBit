@@ -2,7 +2,7 @@
 
 **Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, which version of Windows or macOS you have, and the version and commit that the app shows under **About**. For a sound problem, open **Options**, choose **Sound settings**, and add what it shows.
 
-**For now, we can only accept outside changes to code that does not use JUCE.** That is everything outside `app/`. It is not clear whether JUCE's licence lets us include a volunteer's changes to code that uses JUCE, so we wait until its makers have answered. [The licence decision](docs/decisions/stack-and-licence.md) explains why. Bug reports and ideas about any part are always welcome.
+**For now, bug reports and ideas in issues are welcome, while changes to the code have to wait a little.** For the first weeks, only Joe and Louie can open pull requests, because it is not clear yet whether JUCE licence covers volunteers.
 
 ## Changing code
 
@@ -25,4 +25,4 @@ Your contribution is under [Apache-2.0](LICENSE), like the rest of the code. The
 
 ## What the hosted builds do
 
-Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. A GitHub run for a first pull request from someone new starts only after a maintainer approves it. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. Please test on your own computer first.
+Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. For a pull request from outside, the run starts only after a maintainer approves it. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. Please test on your own computer first.
