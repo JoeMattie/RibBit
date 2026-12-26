@@ -33,6 +33,7 @@ private:
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     EngineSource engineSource{engine};
     SongDesk desk;
+    SongFinder songFinder;
     std::unique_ptr<OwnPresets> ownPresets;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 

@@ -96,7 +96,7 @@ void DeskRig::settle()
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
     const auto isLookingAtDisk = [&] {
-        return desk.isLookingAtDisk() || (ownSounds != nullptr && ownSounds->isWorking());
+        return desk.isLookingAtDisk() || app.songFinder.isLooking() || (ownSounds != nullptr && ownSounds->isWorking());
     };
     do {
         keeper->deliver();

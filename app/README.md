@@ -79,6 +79,7 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `SongDesk` | Decides what happens next, such as asking about unsaved changes before another song opens. It draws nothing |
 | `Question.cpp` | The words of every question and message |
 | `FilesArea`, `SongWindow`, `SongList`, `QuestionBox` | Show what the desk says, and pass on what the person chooses |
+| `SongFinder` | Finds the songs for the list, in the Songs folder and in others. It reads each folder on a thread of its own, so a drive that does not answer holds up only its own songs |
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
 | `ExportChoices` | What a person can choose for a sound file: WAV or MP3, the quality of each, and how the song ends. One table has the words for the settings file and the labels. `QuestionBox` shows the choices in the window before an export |
 | `SoundExport` | Makes a WAV or an MP3 file of the whole song on a thread and with a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |

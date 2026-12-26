@@ -49,6 +49,7 @@ public:
     // The songs in the Songs folder, newest first. Call the second one to look again.
     const std::vector<SongInFolder>& songs() const { return songsInFolder; }
     void lookForSongs();
+    std::function<void()> songsMayHaveChanged; // Called each time that it looks again.
     juce::File songsFolder() const { return folders.songs; }
 
     void newSong();

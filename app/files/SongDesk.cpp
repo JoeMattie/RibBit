@@ -122,6 +122,8 @@ juce::File SongDesk::file() const
 
 void SongDesk::lookForSongs()
 {
+    if (songsMayHaveChanged)
+        songsMayHaveChanged();
     background.run([folder = folders.songs] { return songsIn(folder); },
                    [this](std::vector<SongInFolder> found) {
                        songsInFolder = std::move(found);

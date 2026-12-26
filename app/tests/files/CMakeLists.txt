@@ -6,7 +6,7 @@ endif()
 
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
-    ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp FindingSongsTest.cpp HeldSoundsTest.cpp
+    ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp FindingSongsTest.cpp FoldersInListTest.cpp HeldSoundsTest.cpp
     HomeFolderTest.cpp
     NewerSoundsTest.cpp OpeningTest.cpp PicturesTest.cpp RecoveryTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
     SharedSettingsTest.cpp SmallPartsTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp

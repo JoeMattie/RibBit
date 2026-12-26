@@ -6,6 +6,7 @@
 #include "ExportChoices.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
+#include "FolderText.cpp"
 #include "HomeFolder.cpp"
 #include "LastFolders.cpp"
 #include "OwnPresetsOnDisk.cpp"

@@ -415,6 +415,35 @@ TEST_CASE("the tracks that a running export leaves out fit in the two lines that
     CHECK(lines.getNumLines() <= 2);
 }
 
+namespace {
+// The SONG window is open, with songs that have the same names in other folders. Then they go again.
+void saveSongsOfSeveralFolders(PictureRig& rig)
+{
+    const auto now = juce::Time::getCurrentTime();
+    const auto add = [&](const juce::String& path, double daysAgo) {
+        const auto song = rig.disk.folder.getChildFile(path);
+        REQUIRE(song.create().wasOk());
+        REQUIRE(song.setLastModificationTime(now - juce::RelativeTime::days(daysAgo)));
+        return pathTo(song.getParentDirectory());
+    };
+    const juce::String theatre = "Music/Rehearsals and concerts/Theatre in the old factory by the river/";
+    const juce::String unsorted = "Documents/Everything that nobody has put in order since the move to the new house, ";
+    const std::vector folders{add("Music/Band/Night bus.rib", 0.5),
+                              add(theatre + "Spring 2025, with the new singer/Songs/Night bus.rib", 1.5),
+                              add(theatre + "Spring 2026, with the new singer/Songs/Night bus.rib", 2.6),
+                              add(unsorted + "and more of the same kind/Songs/Rain on the tram.rib", 3.2)};
+    rig.app.songFinder.otherFolders = [folders] { return folders; };
+    auto& songs = *test::partOf<SongList>(rig.window);
+    songs.home = rig.disk.folder;
+    rig.desk.lookForSongs();
+    rig.settle();
+    rig.saveBothSizes("window-songs-of-several-folders");
+    rig.app.songFinder.otherFolders = {};
+    rig.desk.lookForSongs();
+    rig.settle();
+}
+} // namespace
+
 // Draws the files area, the SONG window and every question when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
 TEST_CASE("pictures of the files area")
@@ -445,6 +474,7 @@ TEST_CASE("pictures of the files area")
     REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     test::partOf<juce::ListBox>(rig.openSongWindow())->selectRow(2);
     rig.saveBothSizes("window-songs");
+    saveSongsOfSeveralFolders(rig);
 
     auto longSong = rig.app.editor.song();
     slotIn(longSong, 0, {2, 0}) = Note{};

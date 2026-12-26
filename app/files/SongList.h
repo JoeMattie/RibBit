@@ -1,13 +1,17 @@
 #pragma once
 
 #include "SongDesk.h"
+#include "SongFinder.h"
 
 namespace iconsequence {
 
-// The songs in the Songs folder, newest first. A tap chooses one, and a double tap opens it.
+// The songs that the finder has found, newest first. A tap chooses one, and a double tap opens it.
+//
+// Two songs in different folders can have the same name. So one that is not in the Songs folder shows its folder, and
+// everything here goes by the whole path.
 class SongList final : public juce::Component, private juce::ListBoxModel {
 public:
-    explicit SongList(SongDesk&);
+    SongList(SongDesk&, SongFinder&);
     ~SongList() override;
 
     std::optional<juce::File> chosen() const;
@@ -15,29 +19,37 @@ public:
     std::function<void()> onOpen;
     std::function<void()> onDelete;
 
-    // Call when the desk has changed. The same song stays chosen.
+    // Call when the desk or the finder has changed. The same song stays chosen.
     void refresh();
+
+    // Folders in this one are shown without the way to it. Change it only before the list is drawn.
+    juce::File home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
 
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
-    struct Row {
-        juce::File file;
-        juce::String saved;
-        bool isOpen;
-    };
-
     int getNumRows() override { return static_cast<int>(songs.size()); }
     juce::String getNameForRow(int row) override;
+    juce::String getTooltipForRow(int row) override;
     void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool isChosen) override;
     void selectedRowsChanged(int) override { onChoose(); }
-    void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override { onOpen(); }
+    void listBoxItemClicked(int row, const juce::MouseEvent&) override;
+    void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override;
     void returnKeyPressed(int) override { onOpen(); }
     void deleteKeyPressed(int) override { onDelete(); }
 
+    const FoundSong* songAt(int row) const;
+    int rowOf(const std::filesystem::path& song) const; // -1 when it is not in the list.
+    juce::String folderOf(const FoundSong&) const;      // Empty for the Songs folder.
+    juce::String shortFolderOf(const FoundSong&, int width);
+
     SongDesk& desk;
-    std::vector<Row> songs;
+    SongFinder& finder;
+    std::vector<FoundSong> songs;
+    std::filesystem::path firstClicked;
+    std::map<std::pair<juce::String, int>, juce::String> shortFolders; // As they are drawn in this width.
+    juce::StringArray folders; // Those that the short ones have to differ from. Songs is one of them.
     juce::ListBox list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongList)
