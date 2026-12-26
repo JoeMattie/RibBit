@@ -201,17 +201,41 @@ TEST_CASE("a split wheel notch steps back from a Width limit after clipped movem
 
 TEST_CASE("a wheel notch split unequally steps back from a Width limit by one stop")
 {
-    TurnRig rig;
-    rig.set("width", 48.5);
-    REQUIRE(rig.valueOf("width") == 48.5);
-    Pointer pointer{rig.knob("width")};
-    pointer.turnWheelBy(0.25f);
-    pointer.turnWheelBy(0.25f);
-    REQUIRE(rig.valueOf("width") == 50.0);
-    pointer.turnWheelBy(-15.0f / 64.0f);
-    CHECK(rig.valueOf("width") == 49.0);
-    pointer.turnWheelBy(-1.0f / 64.0f);
-    CHECK(rig.valueOf("width") == 49.0);
+    struct Limit {
+        double start;
+        double end;
+        float outward;
+        std::array<double, 3> inwardStops;
+    };
+    const std::array limits{Limit{48.5, 50.0, 1.0f, {49.0, 48.5, 48.0}},
+                            Limit{6.125, 5.0, -1.0f, {6.0, 6.125, 6.25}}};
+    const std::vector<std::vector<float>> splits{{1.0f / 64.0f, 15.0f / 64.0f},
+                                                {15.0f / 64.0f, 1.0f / 64.0f},
+                                                {1.0f / 128.0f, 15.0f / 64.0f, 1.0f / 128.0f}};
+    for (const auto& [start, end, outward, inwardStops] : limits)
+        for (const auto withOutwardHalf : {false, true})
+            for (const auto& split : splits) {
+                CAPTURE(start);
+                CAPTURE(withOutwardHalf);
+                CAPTURE(split.front());
+                TurnRig rig;
+                rig.set("width", start);
+                REQUIRE(rig.valueOf("width") == start);
+                Pointer pointer{rig.knob("width")};
+                pointer.turnWheelBy(outward * 0.25f);
+                pointer.turnWheelBy(outward * 0.25f);
+                REQUIRE(rig.valueOf("width") == end);
+                if (withOutwardHalf) {
+                    pointer.turnWheelBy(outward * 0.125f);
+                    CHECK(rig.valueOf("width") == end);
+                }
+                for (const auto stop : inwardStops) {
+                    CAPTURE(stop);
+                    for (const auto piece : split)
+                        pointer.turnWheelBy(-outward * piece);
+                    CHECK(rig.valueOf("width") == stop);
+                }
+            }
 }
 
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
