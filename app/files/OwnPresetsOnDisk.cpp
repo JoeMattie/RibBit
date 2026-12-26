@@ -40,7 +40,7 @@ juce::String nameInFolder(const std::string& folder, const std::filesystem::path
 } // namespace
 
 struct OwnPresetsOnDisk::Unreadable {
-    juce::String name; // Of a sound, or of a folder with sounds.
+    juce::String name; // Of a sound, or of a folder with sounds. No two are the same: each is told once.
     Error error;
 };
 
@@ -458,6 +458,12 @@ private:
                std::ranges::any_of(waiting, [&](const auto& one) { return one.second.end.file == real; });
     }
 
+    // With the whole path if it is not in the first place, because the same name can be in both.
+    juce::String nameToTell(const std::filesystem::path& place, const juce::String& name) const
+    {
+        return place == places.front() ? name : fileOf(place).getChildFile(name).getFullPathName();
+    }
+
     void read(const std::filesystem::path& place, Found& found)
     {
         if (const auto wasRead = read(place, {}, found); !wasRead) {
@@ -466,9 +472,9 @@ private:
         }
         for (const auto& name : foldersInside(place))
             if (const auto wasRead = read(place, name, found); wasRead)
-                found.opened.add(toText(name));
+                found.opened.add(nameToTell(place, toText(name)));
             else
-                found.unreadable.push_back({toText(name), wasRead.error()});
+                found.unreadable.push_back({nameToTell(place, toText(name)), wasRead.error()});
     }
 
     Status read(const std::filesystem::path& place, const std::string& folder, Found& found)
@@ -477,9 +483,9 @@ private:
         if (!read)
             return read.error();
         for (const auto& [file, error] : read.value().notOpened)
-            found.unreadable.push_back({nameInFolder(folder, file), error});
+            found.unreadable.push_back({nameToTell(place, nameInFolder(folder, file)), error});
         for (auto own : read.value().sounds) {
-            found.opened.add(nameInFolder(folder, own.file));
+            found.opened.add(nameToTell(place, nameInFolder(folder, own.file)));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
             if (place != places.front()) // One there can have the same name.
                 own.sound.name = freeName({own.sound, folder, own.report, number});
