@@ -530,7 +530,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | A major chord | Its root is in the bottom row, the third at the top left of it, and the fifth in the top row, three keys to the right of the third. That is the same for all 12 roots. |
 | Names | Each key has the name of its note. The octave stands only in the overview above the keys. |
 | Gold circle | It is on every C in both rows, above the name, and never moves. |
-| Colours | The notes of the chosen scale are light, and all others dark, in both rows. See [Root and scale](#root-and-scale). |
+| Colours | The notes of the chosen scale are light, and all others dark, in both rows. The dark keys are the same black in both (`#12161d`), with a thin grey edge, so that neighbours stay apart (**Decided** on 2026-12-25). See [Root and scale](#root-and-scale). |
 | The computer's keys | While **Computer** is on, two rows of the computer's keyboard play the two rows. They go **by the place of the key, not by its letter**, so that the shapes of chords are the same on every keyboard, also on a German or a French one. |
 
 These details are **Proposal**:

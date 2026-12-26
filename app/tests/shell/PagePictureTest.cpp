@@ -1,6 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../grid/HiddenWindow.h"
+#include "keyboard/Piano.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -106,6 +107,17 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing-mixer-open");
     click(*rig.page, "Options");
     rig.keepInEverySize("mixer-and-options-open");
+}
+
+TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
+{
+    PageWithNotes rig;
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+    auto& keys = find<Piano>(*rig.page, "Two rows of keys");
+    keys.touch(0, Key(Pitch(56)));
+    keys.touch(1, Key(Pitch(59), KeyRow::top));
+    rig.keepInEverySize("two-rows-d-minor-held");
 }
 
 TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows where the keyboard is")
