@@ -42,10 +42,10 @@ KeyColours coloursOf(Key key, bool isLight, bool isDown)
 {
     if (isDown)
         return {look::colour::active, look::colour::textOnActive};
+    if (!isLight)
+        return {look::colour::rowKeyDark, look::colour::textOnDark};
     const bool isTop = key.row == KeyRow::top;
-    if (isLight)
-        return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright};
-    return {isTop ? look::colour::topKeyDark : look::colour::bottomKeyDark, look::colour::textOnDark};
+    return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright};
 }
 
 constexpr float circleSize = 12.0f;
@@ -74,7 +74,8 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
                   const KeyState& state)
 {
     const bool isTop = key.row == KeyRow::top;
-    const auto colours = coloursOf(key, scale.contains(key.pitch), state.isDown);
+    const bool isLight = scale.contains(key.pitch);
+    const auto colours = coloursOf(key, isLight, state.isDown);
     // Keys hang from the top edge, so only their lower corners look round.
     constexpr float cornerOfKey = 3.0f;
     auto shape = whole.reduced(0.5f, 0).withTop(-look::size::corner);
@@ -82,8 +83,9 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
         shape.removeFromBottom(3.0f);
     g.setColour(colours.fill);
     g.fillRoundedRectangle(shape, cornerOfKey);
-    if (isTop) {
-        g.setColour(look::colour::topKeyEdge);
+    // The top row lies on other keys, and dark neighbours in the bottom row would look like one key.
+    if (isTop || (!isLight && !state.isDown)) {
+        g.setColour(look::colour::rowKeyEdge);
         g.drawRoundedRectangle(shape, cornerOfKey, look::size::outline);
     }
 

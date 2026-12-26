@@ -44,20 +44,33 @@ struct ColouredRows : TwoRowRig {
         const bool isTop = row == KeyRow::top;
         juce::StringArray light;
         for (int note = 0; note < 12; ++note) {
-            // E lies over the left edge of the first C, which is the second key.
-            const int place = isTop ? (note + 8) % 12 : note + 1;
+            const int place = firstPlaceOf(note, row);
             const auto colour = colourOf(image, row, place);
             CHECK(colour == colourOf(image, row, place + 12 < (isTop ? 24 : 25) ? place + 12 : place));
             const auto wanted = isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight;
-            const auto other = isTop ? look::colour::topKeyDark : look::colour::bottomKeyDark;
-            CHECK((colour == wanted || colour == other));
+            CHECK((colour == wanted || colour == look::colour::rowKeyDark));
             if (colour == wanted)
                 light.add(noteNames[note]);
         }
         return light.joinIntoString(" ");
     }
 
+    /// The colours of the keys that play none of these notes, each once, in both rows together.
+    juce::Array<juce::Colour> coloursOfOthers(const juce::StringArray& notes)
+    {
+        const auto image = picture();
+        juce::Array<juce::Colour> colours;
+        for (int note = 0; note < 12; ++note)
+            for (const auto row : {KeyRow::bottom, KeyRow::top})
+                if (!notes.contains(noteNames[note]))
+                    colours.addIfNotAlreadyThere(colourOf(image, row, firstPlaceOf(note, row)));
+        return colours;
+    }
+
 private:
+    /// E lies over the left edge of the first C, which is the second key.
+    static int firstPlaceOf(int note, KeyRow row) { return row == KeyRow::top ? (note + 8) % 12 : note + 1; }
+
     /// Beside the middle of the key, where neither a name nor a circle lies.
     juce::Colour colourOf(const juce::Image& image, KeyRow row, int place)
     {
@@ -138,6 +151,41 @@ TEST_CASE("the notes of the scale are the light keys, for all 12 roots and all s
             CHECK(rig.lightKeys(KeyRow::bottom) == expected.joinIntoString(" "));
             CHECK(rig.lightKeys(KeyRow::top) == expected.joinIntoString(" "));
         }
+}
+
+TEST_CASE("the dark keys of both rows are the same black, with any root and with a scale or a chord")
+{
+    struct Choice {
+        int root, scale;
+        const char* light;
+    };
+    ColouredRows rig;
+    for (const auto& [root, scale, light] : {Choice{0, 1, "C D E F G A B"}, Choice{2, 2, "C D E F G A A#"},
+                                             Choice{7, 3, "D F G B"}, Choice{10, 5, "C# F G# A#"}}) {
+        rig.choose(root, scale);
+        CAPTURE(rig.chosen());
+        CHECK(rig.coloursOfOthers(juce::StringArray::fromTokens(light, false)) ==
+              juce::Array<juce::Colour>{look::colour::rowKeyDark});
+    }
+}
+
+TEST_CASE("an edge keeps two dark keys apart that lie beside each other in the bottom row")
+{
+    ColouredRows rig;
+    rig.choose(7, 3); // G 7: D F G B
+    const auto image = rig.picture();
+    const int y = image.getHeight() * 3 / 4;
+    const float clearlyEdge = (look::colour::rowKeyDark.getBrightness() + look::colour::rowKeyEdge.getBrightness()) / 2;
+    for (const int place : {1, 4, 9, 10, 13, 16, 21, 22}) { // C, D#, G# and A, each with a dark key on its right
+        CAPTURE(place);
+        const int line = juce::roundToInt(static_cast<float>(place + 1) * rig.wideKey());
+        float brightest = 0;
+        for (int x = line - 2; x <= line + 1; ++x)
+            brightest = std::max(brightest, image.getPixelAt(x, y).getBrightness());
+        CHECK(brightest > clearlyEdge);
+        for (const int x : {line - 6, line + 6})
+            CHECK(image.getPixelAt(x, y) == look::colour::rowKeyDark);
+    }
 }
 
 TEST_CASE("the two rows start with C Major, and a few well-known scales and chords look right")
