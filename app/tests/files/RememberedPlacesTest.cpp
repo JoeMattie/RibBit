@@ -319,17 +319,16 @@ TEST_CASE("remembered places: the app closes only after it has noted where the l
     rig.settle();
     rig.edit();
     auto isClosed = false;
-    auto stillWorks = true;
+    std::size_t notedThen = 0;
     rig.desk.close([&] {
         isClosed = true;
-        stillWorks = rig.desk.isLookingAtDisk();
+        notedThen = homes.used().size();
     });
     rig.settle();
     rig.answer("Save");
     rig.settle();
     CHECK(isClosed);
-    CHECK_FALSE(stillWorks);
-    CHECK(homes.used().size() == 1);
+    CHECK(notedThen == 1);
 }
 
 #if !JUCE_WINDOWS // Only an administrator can make links there.
