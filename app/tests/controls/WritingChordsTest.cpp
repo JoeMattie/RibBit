@@ -1503,3 +1503,29 @@ TEST_CASE("random sequences keep the sounding pitches and tracks in step with th
         CHECK(tracks == 0);
     }
 }
+
+TEST_CASE("a preview on C that a key takes over does not outlive the deadline or the keys")
+{
+    for (const bool keysGoUpLater : {false, true}) {
+        CAPTURE(keysGoUpLater);
+        WritingRig rig;
+        rig.cursorOn(1, 1);
+        rig.touch(1, 48); // C.
+        rig.touch(2, 52); // E.
+        rig.lift(1);      // Keep E.
+        CHECK(rig.tracksHeard() == "2");
+        const auto note = rig.app.workspace.noteAtCursor();
+        REQUIRE(note.has_value());
+        rig.app.workspace.hearChosenSound(*note); // Previews C on the cursor's track for 500 ms.
+        rig.touch(1, 48);                         // C again, within that time.
+        if (keysGoUpLater) {
+            Rig::waitForTimers(600);
+            CHECK(rig.tracksHeard() == "1 2");
+        }
+        rig.lift(2);
+        rig.lift(1);
+        CHECK(rig.tracksHeard() == "");
+        Rig::waitForTimers(600);
+        CHECK(rig.tracksHeard() == "");
+    }
+}
