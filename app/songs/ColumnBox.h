@@ -15,10 +15,9 @@ struct SlotFace {
     bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;
-    bool sharesSelectedPattern = false; // Plays a selected pattern at another place
-    bool isGap = false;                 // Kept free for the pattern that is being dragged
-    bool isLifted = false;              // The pattern that is being dragged
-    DropSign sign = DropSign::none;     // On what is lifted. A pattern that only moves has none
+    bool isGap = false;             // Kept free for the pattern that is being dragged
+    bool isLifted = false;          // The pattern that is being dragged
+    DropSign sign = DropSign::none; // On what is lifted. A pattern that only moves has none
 
     friend bool operator==(const SlotFace&, const SlotFace&) = default;
 };

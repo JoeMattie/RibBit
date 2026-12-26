@@ -2,7 +2,9 @@
 
 #include "core/edit/SongCommands.h"
 
+#include <map>
 #include <set>
+#include <utility>
 
 using namespace iconsequence;
 using test::ColumnNumbers;
@@ -22,16 +24,20 @@ juce::Image pictureOf(const songs::SlotFace& face)
     return box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
 }
 
-// Two chips with these fills.
-bool looksLike(const juce::FillType& one, const juce::FillType& other)
+bool areSamePictures(const juce::Image& first, const juce::Image& second)
 {
-    const auto first = pictureOf({.slot = {0, 0}, .number = 7, .fill = one}),
-               second = pictureOf({.slot = {0, 0}, .number = 7, .fill = other});
     for (int y = 0; y < first.getHeight(); ++y)
         for (int x = 0; x < first.getWidth(); ++x)
             if (first.getPixelAt(x, y) != second.getPixelAt(x, y))
                 return false;
     return true;
+}
+
+// Two chips with these fills.
+bool looksLike(const juce::FillType& one, const juce::FillType& other)
+{
+    return areSamePictures(pictureOf({.slot = {0, 0}, .number = 7, .fill = one}),
+                           pictureOf({.slot = {0, 0}, .number = 7, .fill = other}));
 }
 
 std::vector<int> longSong(int positions)
@@ -169,7 +175,7 @@ TEST_CASE("the number is white on every chip")
         CHECK(brightest(pictureOf({.slot = {0, 0}, .number = 88, .fill = colour})) > 0.99f);
 }
 
-TEST_CASE("a selected pattern keeps what fills its chip and gets a green frame, which other places of it do not have")
+TEST_CASE("a selected pattern keeps what fills its chip and gets a green frame")
 {
     SongRig rig(threeColumns);
     rig.tap(OrderSlot{0, 1});
@@ -185,29 +191,52 @@ TEST_CASE("a selected pattern keeps what fills its chip and gets a green frame, 
         const auto inTheMiddleOf = [](const juce::Image& picture, int x) { return picture.getPixelAt(x, 17); };
         const auto plain = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill});
         const auto selected = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill, .isSelected = true});
-        const auto elsewhere = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill, .sharesSelectedPattern = true});
         const int last = plain.getWidth() - 1;
-        for (const int x : {4, last - 4}) { // Between the edge and the inside of the frame.
+        for (const int x : {4, last - 4}) // Between the edge and the inside of the frame.
             CHECK(inTheMiddleOf(selected, x) == look::colour::active);
-            CHECK(inTheMiddleOf(elsewhere, x) == inTheMiddleOf(plain, x));
-        }
         for (const int x : {12, last - 12})
             CHECK(inTheMiddleOf(selected, x) == inTheMiddleOf(plain, x));
     }
 }
 
-TEST_CASE("the strip marks the other places that play a selected pattern")
+TEST_CASE("only what is selected looks different, and not the other places of its pattern")
 {
-    SongRig rig({{0, 1}, {0, 2, 1}, {3}});
-    const auto shares = [&](OrderSlot slot) { return rig.slotInView(slot).sharesSelectedPattern; };
-    CHECK(shares({1, 0}));
-    CHECK(shares({1, 2})); // In another row.
-    CHECK_FALSE(shares({0, 0}));
-    CHECK_FALSE(shares({1, 1}));
-    rig.tap(OrderSlot{0, 1});
-    CHECK_FALSE(shares({1, 0}));
-    CHECK(shares({1, 2}));
-    CHECK(rig.columnInView(1)->slots[2].getDescription() == "same pattern as the selected one");
+    SongRig rig({{0, 2}, {1}, {0, 2}, {1}, {0}, {2, 0}});
+    constexpr int columns = 6;
+    const auto pictures = [&] {
+        std::map<std::pair<int, int>, juce::Image> all;
+        for (int place = 0; place < columns; ++place)
+            for (int row = 0; row < rowCount; ++row) {
+                auto& box = rig.columnInView(place)->slots.at(static_cast<std::size_t>(row));
+                all[{place, row}] = box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
+            }
+        return all;
+    };
+    rig.tap(OrderSlot{5, 3}); // An empty slot, so nothing else can be marked.
+    const auto plain = pictures();
+    // As in "3:1 3:2", in the order of the columns.
+    const auto marked = [&] {
+        std::string found;
+        for (const auto& [slot, picture] : pictures())
+            if (slot != std::pair{5, 3} && !areSamePictures(picture, plain.at(slot)))
+                found += (found.empty() ? "" : " ") + std::to_string(slot.first + 1) + ":" +
+                         std::to_string(slot.second + 1);
+        return found;
+    };
+    REQUIRE(marked().empty());
+
+    rig.tap(OrderSlot{2, 0});
+    CHECK(marked() == "3:1");
+    CHECK(rig.columnInView(2)->slots[0].getDescription() == "selected");
+    CHECK(rig.columnInView(0)->slots[0].getDescription().isEmpty());
+    rig.tap(2);
+    CHECK(marked() == "3:1 3:2");
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.togglePlay();
+    rig.runSteps(20);
+    CHECK(marked() == "1:1");
+    rig.runSteps(stepCount);
+    CHECK(marked() == "2:1"); // The frame goes along with the music.
 }
 
 TEST_CASE("the strip marks a selected group from its first to its last column")

@@ -35,10 +35,40 @@ struct FocusPage : test::QuickPage {
         click(page.getLocalPoint(&grid, slot).toInt());
     }
 
-    // A volume in the mixer opens a field for typing when Tab comes to it.
-    static bool isTypingVolume()
+    // Leaves the keyboard where it is until the panel takes it.
+    void openByScreenReader(const juce::String& name)
+    {
+        if (name == "Sound settings" || name == "About")
+            openOptions();
+        button(name).onClick();
+        settle();
+        REQUIRE(isInPanel());
+    }
+    void openOptions()
+    {
+        click(placeOf(test::find<juce::Button>(page, "Options"))); // Which does not take the keyboard.
+        REQUIRE(partOf<Drawer>(page) != nullptr);
+    }
+
+    // A number, such as a volume in the mixer, opens a field for typing when Tab comes to it.
+    static bool isTypingNumber()
     {
         return focused() != nullptr && dynamic_cast<juce::Label*>(focused()->getParentComponent()) != nullptr;
+    }
+    void tabToNumber()
+    {
+        for (int press = 0; press < 70 && !isTypingNumber(); ++press)
+            type(tab);
+        REQUIRE(isTypingNumber());
+    }
+
+    void checkThatTabGoesOnFromGrid()
+    {
+        auto* grid = partOf<GridArea>(page);
+        CHECK(focused() == grid);
+        type(tab);
+        CHECK(focused() != nullptr);
+        CHECK(focused() != grid);
     }
 
     juce::Button* opener = nullptr;
@@ -63,7 +93,7 @@ TEST_CASE("Tab goes round inside a window or a panel, and never to the page behi
             bool wasAlwaysOnOneOfThem = true;
             for (std::size_t press = 0; press < moreThanItHas; ++press) {
                 rig.type(key);
-                auto* now = rig.isTypingVolume() ? rig.focused()->getParentComponent() : rig.focused();
+                auto* now = rig.isTypingNumber() ? rig.focused()->getParentComponent() : rig.focused();
                 wasAlwaysOnOneOfThem = wasAlwaysOnOneOfThem && std::ranges::find(inside, now) != inside.end();
                 reached.insert(now);
             }
@@ -136,7 +166,7 @@ TEST_CASE("when a window or a panel closes, the keyboard goes back to where it w
             rig.open(name);
             for (int press = 0; press < presses; ++press)
                 rig.type(tab);
-            if (rig.isTypingVolume()) {
+            if (rig.isTypingNumber()) {
                 rig.type(escape); // Ends only the typing.
                 CHECK(rig.isInPanel());
             }
@@ -224,4 +254,90 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
             rig.type(tab);
             CHECK(rig.focused() != before);
         }
+}
+
+TEST_CASE("when the button that had the keyboard is gone by the time a panel closes, the grid gets it")
+{
+    for (const auto* name : {"Root", "Scale or chord"})
+        for (const auto* panel : {"Mixer", "Edit", "Sound settings", "About"})
+            for (const bool isByMouse : {false, true}) {
+                CAPTURE(std::string{name});
+                CAPTURE(std::string{panel});
+                CAPTURE(isByMouse);
+                FocusPage rig;
+                rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+                auto& choice = rig.button(name);
+                choice.grabKeyboardFocus();
+                rig.openByScreenReader(panel);
+                rig.openOptions();
+                rig.click(rig.placeOf(rig.button("Two rows")));
+                rig.type(escape);
+                CHECK(rig.isInPanel());
+                if (isByMouse)
+                    rig.click(rig.placeOf(rig.button(juce::String{panel} == "Mixer" ? "Mixer" : "Close")));
+                else
+                    rig.type(escape);
+                REQUIRE(rig.panel() == nullptr);
+                REQUIRE_FALSE(choice.isShowing());
+                rig.checkThatTabGoesOnFromGrid();
+            }
+}
+
+TEST_CASE("when the button that had the keyboard is off by the time a panel closes, the grid gets it")
+{
+    FocusPage rig;
+    rig.put(0, 1, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+    auto& undo = rig.button("Undo");
+    undo.grabKeyboardFocus();
+    REQUIRE(rig.focused() == &undo);
+    rig.openByScreenReader("Mixer");
+    rig.app.workspace.undo();
+    rig.settle();
+    REQUIRE_FALSE(undo.isEnabled());
+    rig.type(escape);
+    REQUIRE(rig.panel() == nullptr);
+    rig.checkThatTabGoesOnFromGrid();
+}
+
+TEST_CASE("when the field in which a number was typed has closed under a panel or Options, the grid gets the keyboard")
+{
+    for (const auto* name : {"Mixer", "Edit", "Song", "Options"}) {
+        CAPTURE(std::string{name});
+        FocusPage rig;
+        rig.button("Undo").grabKeyboardFocus();
+        rig.tabToNumber();
+        rig.button(name).onClick(); // As from a screen reader. A click beside the field would close it first.
+        rig.settle();
+        REQUIRE_FALSE(rig.isTypingNumber());
+        rig.type(escape);
+        REQUIRE(rig.panel() == nullptr);
+        REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+        rig.checkThatTabGoesOnFromGrid();
+    }
+}
+
+TEST_CASE("when what had the keyboard in a panel is gone by the time Options closes, the panel gets it")
+{
+    FocusPage rig;
+    rig.open("Mixer");
+    rig.tabToNumber();
+    test::find<juce::Button>(rig.page, "Options").onClick();
+    rig.settle();
+    REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+    rig.type(escape);
+    REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+    CHECK(rig.isInPanel());
+    rig.type(escape);
+    REQUIRE(rig.panel() == nullptr);
+    CHECK(rig.focused() == rig.opener);
+}
+
+TEST_CASE("when nothing had the keyboard before Options, nothing has it afterwards")
+{
+    FocusPage rig;
+    juce::Component::unfocusAllComponents();
+    rig.openOptions();
+    rig.type(escape);
+    REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+    CHECK(rig.focused() == nullptr);
 }

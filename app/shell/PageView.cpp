@@ -73,7 +73,7 @@ public:
 
     void closePanel() override
     {
-        giveFocusBack();
+        giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
         if (std::exchange(isWindowOpen, false))
             pauseClicks();
@@ -104,17 +104,9 @@ public:
 
     void closeDrawer() override
     {
-        const auto hadFocus = drawer != nullptr && drawer->hasKeyboardFocus(true);
+        giveFocusBack(drawer.get(), focusedBeforeDrawer);
         drawer.reset();
         guardKeys();
-        if (!hadFocus || focusedBeforeDrawer == nullptr)
-            return;
-        // A toggle can have taken it off the page. JUCE would then give the focus to the first button of the page. And
-        // when it is nowhere, Tab does nothing.
-        if (focusedBeforeDrawer->isShowing())
-            focusedBeforeDrawer->grabKeyboardFocus();
-        else
-            grid.grabKeyboardFocus();
     }
 
     bool isDrawerOpen() const override { return drawer != nullptr; }
@@ -176,15 +168,19 @@ private:
             panel->grabKeyboardFocus();
     }
 
-    // Not when somebody has clicked beside the panel. It can also have been nowhere before. JUCE would then give it to
-    // the first button of the page.
-    void giveFocusBack()
+    // Not when somebody has clicked beside what closes. The focus can also have been nowhere before. What had it can be
+    // gone, hidden or off by now. JUCE would then give it to some other button, or to none, and Tab would do nothing.
+    void giveFocusBack(juce::Component* closing, const juce::WeakReference<juce::Component>& before)
     {
-        if (panel == nullptr || !panel->hasKeyboardFocus(true))
+        if (closing == nullptr || !closing->hasKeyboardFocus(true))
             return;
-        panel->giveAwayKeyboardFocus();
-        if (focusedBeforePanel != nullptr && focusedBeforePanel->isShowing())
-            focusedBeforePanel->grabKeyboardFocus();
+        closing->giveAwayKeyboardFocus();
+        if (before != nullptr && before->isShowing() && before->isEnabled())
+            before->grabKeyboardFocus();
+        else if (closing != panel.get() && panel != nullptr)
+            focusPanel();
+        else if (before != nullptr || before.wasObjectDeleted())
+            grid.grabKeyboardFocus();
     }
 
     // Keys must not reach what is behind a window or a question, and beside a panel, Tab and Escape are for the panel.
@@ -252,7 +248,7 @@ private:
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
-    SafePointer<juce::Component> focusedBeforeDrawer, focusedBeforePanel;
+    juce::WeakReference<juce::Component> focusedBeforeDrawer, focusedBeforePanel; // They know if it was deleted.
     LastInput lastInput{*this, [this] { return question.get(); }};
     juce::uint32 clicksPausedAt = 0; // In JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;

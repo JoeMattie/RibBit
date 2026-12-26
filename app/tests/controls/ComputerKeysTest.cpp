@@ -56,12 +56,6 @@ struct TypingRig : KeyboardRig {
             return isUsed ? "nothing" : "unused";
         return piano::nameOf(note->pitch);
     }
-
-    juce::Image pictureOfKeys()
-    {
-        auto& keys = find<Piano>(area, "Two rows of keys");
-        return keys.createComponentSnapshot(keys.getLocalBounds());
-    }
 };
 
 juce::String labelsOn(const std::function<char32_t(char)>& letterAt)
@@ -70,16 +64,6 @@ juce::String labelsOn(const std::function<char32_t(char)>& letterAt)
     for (const auto& key : computerKeysForTwoRows(Pitch(48), letterAt))
         labels.add(key.label);
     return labels.joinIntoString(" ");
-}
-
-bool isSame(const juce::Image& one, const juce::Image& other, juce::Rectangle<float> part)
-{
-    const auto pixels = part.getSmallestIntegerContainer().getIntersection(one.getBounds());
-    for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
-        for (int x = pixels.getX(); x < pixels.getRight(); ++x)
-            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
-                return false;
-    return true;
 }
 
 } // namespace
