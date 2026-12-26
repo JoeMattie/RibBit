@@ -97,6 +97,37 @@ TEST_CASE("stops, breaks and empty slots can be written over a note")
     CHECK(corner(editor, 1, 3) == Rows{"-|."});
 }
 
+TEST_CASE("several slots are written in one change, and one Undo gives back all that was in them")
+{
+    Editor editor = editorWith({"ab.", "c|.", "-..", "..."});
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(setSlots(shown, {{{0, 1}, Stop{}}, {{1, 1}, slotFor('a')}, {{2, 0}, Empty{}}})).ok());
+    CHECK(corner(editor, 4, 3) == Rows{"a-.", "ca.", "...", "..."});
+    CHECK(editor.undo()->label == "Stop note");
+    CHECK(editor.song() == *before);
+    CHECK_FALSE(editor.canUndo());
+    checkChangesNothing(editor, setSlots(shown, {}));
+}
+
+TEST_CASE("when one of several slots cannot be written, none of them is")
+{
+    Editor editor = editorWith({"ab"});
+    checkRefused(editor, setSlots(shown, {{{0, 0}, Stop{}}, {{trackCount, 0}, Stop{}}}));
+    const Note withMissingSound{.instrument = InstrumentNumber{9}};
+    checkRefused(editor, setSlots(shown, {{{0, 0}, withMissingSound}, {{1, 0}, Stop{}}}));
+    checkRefused(editor, setSlots(1, {{{0, 0}, Stop{}}, {{1, 0}, Stop{}}}));
+
+    // One more pattern fits into the song, but the column has two empty slots.
+    Song full = songOf(drawn(PatternId{1}, {"ab"}));
+    full.order.at(0).at(1) = patternWithNumber(1);
+    for (int number = 1; number < mostPatterns - 1; ++number)
+        full.patterns.push_back(drawn(patternWithNumber(number), {"a"}));
+    Editor fullEditor{full};
+    constexpr int row3 = 2 * tracksInPattern, row4 = 3 * tracksInPattern;
+    checkRefused(fullEditor, setSlots(shown, {{{0, 0}, Stop{}}, {{row3, 0}, Stop{}}, {{row4, 0}, Stop{}}}));
+    CHECK(fullEditor.apply(setSlots(shown, {{{0, 0}, Stop{}}, {{row3, 0}, Stop{}}})).ok());
+}
+
 TEST_CASE("every corner of the grid can be written, and nothing beyond it")
 {
     Editor editor;
