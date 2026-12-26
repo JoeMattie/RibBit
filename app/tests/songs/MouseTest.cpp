@@ -639,6 +639,74 @@ TEST_CASE("a drag is never a right click")
     CHECK(rig.order() == "00 04/05 08");
 }
 
+TEST_CASE("a right drag inside one empty slot is not a right click")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    const auto start = rig.middleOf(OrderSlot{2, 2});
+    rig.pressHolding(right, {2, 2});
+    rig.mouse.dragTo(start.translated(10.0f, 0.0f));
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04/05 08");
+    CHECK(rig.boxesInView() == rig.order());
+    CHECK(rig.selected() == "2:2");
+    CHECK_FALSE(rig.app.editor.canUndo());
+    CHECK_FALSE(rig.app.editor.canRedo());
+}
+
+TEST_CASE("a right drag out of an empty slot and back again is not a right click")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    const auto start = rig.middleOf(OrderSlot{2, 2});
+    const auto elsewhere = rig.middleOf(OrderSlot{1, 2});
+    rig.pressHolding(right, {2, 2});
+    rig.mouse.dragTo(elsewhere);
+    rig.mouse.dragTo(start);
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04/05 08");
+    CHECK(rig.boxesInView() == rig.order());
+    CHECK(rig.selected() == "2:2");
+    CHECK_FALSE(rig.app.editor.canUndo());
+    CHECK_FALSE(rig.app.editor.canRedo());
+}
+
+TEST_CASE("a right drag behind the last column is not a right click")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    const auto start = rig.middleOf(OrderSlot{3, 2});
+    rig.pressHolding(right, {3, 2});
+    rig.mouse.dragTo(start.translated(10.0f, 0.0f));
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04/05 08");
+    CHECK(rig.boxesInView() == rig.order());
+    CHECK(rig.selected() == "2:2");
+    CHECK_FALSE(rig.app.editor.canUndo());
+    CHECK_FALSE(rig.app.editor.canRedo());
+}
+
+TEST_CASE("a still right click on an empty slot pastes, and so does one that slips up to four pixels")
+{
+    for (const float slip : {0.0f, 3.0f, 4.0f}) {
+        CAPTURE(slip);
+        MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+        const auto start = rig.middleOf(OrderSlot{2, 2});
+        rig.pressHolding(right, {2, 2});
+        if (slip > 0.0f)
+            rig.mouse.dragTo(start.translated(slip, 0.0f));
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08/--/02");
+        CHECK(rig.boxesInView() == rig.order());
+        CHECK(rig.selected() == "2:2");
+        CHECK(rig.app.editor.canUndo());
+        rig.undo();
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("a drag with the right button carries nothing yet")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
