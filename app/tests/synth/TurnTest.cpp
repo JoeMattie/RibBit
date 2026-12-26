@@ -238,6 +238,71 @@ TEST_CASE("a wheel notch split unequally steps back from a Width limit by one st
             }
 }
 
+TEST_CASE("repeated Mac-size wheel notches reach the same Width stops however they are split")
+{
+    struct Limit {
+        double start;
+        double end;
+        float outward;
+        std::array<double, 3> inwardStops;
+    };
+    const std::array limits{Limit{48.5, 50.0, 1.0f, {49.0, 48.5, 48.0}},
+                            Limit{6.125, 5.0, -1.0f, {6.0, 6.125, 6.25}}};
+    const std::vector<std::vector<float>> partitions{{15.0f / 64.0f},
+                                                     {1.0f / 64.0f, 14.0f / 64.0f},
+                                                     {14.0f / 64.0f, 1.0f / 64.0f}};
+    for (const auto& [start, end, outward, inwardStops] : limits)
+        for (const auto& packets : partitions) {
+            CAPTURE(start);
+            CAPTURE(packets.front());
+            TurnRig rig;
+            rig.set("width", start);
+            Pointer pointer{rig.knob("width")};
+            pointer.turnWheelBy(outward * 15.0f / 64.0f);
+            pointer.turnWheelBy(outward * 15.0f / 64.0f);
+            REQUIRE(rig.valueOf("width") == end);
+            pointer.turnWheelBy(outward * 15.0f / 128.0f);
+            REQUIRE(rig.valueOf("width") == end);
+            for (const auto stop : inwardStops) {
+                CAPTURE(stop);
+                for (const auto packet : packets)
+                    pointer.turnWheelBy(-outward * packet);
+                CHECK(rig.valueOf("width") == stop);
+            }
+        }
+}
+
+TEST_CASE("a two-notch wheel reversal reaches the same Width however the batch is split")
+{
+    struct Reversal {
+        double start;
+        float outward;
+        double afterThree;
+        double afterTwoBack;
+    };
+    const std::array reversals{Reversal{47.5, 1.0f, 50.0, 48.0}, Reversal{6.5, -1.0f, 5.0, 6.25},
+                               Reversal{30.5, 1.0f, 33.0, 31.0}, Reversal{30.5, -1.0f, 28.0, 30.0}};
+    const std::vector<std::vector<float>> partitions{{0.5f},
+                                                     {1.0f / 32.0f, 15.0f / 32.0f},
+                                                     {15.0f / 32.0f, 1.0f / 32.0f},
+                                                     {0.25f, 0.25f}};
+    for (const auto& [start, outward, afterThree, afterTwoBack] : reversals)
+        for (const auto& packets : partitions) {
+            CAPTURE(start);
+            CAPTURE(outward);
+            CAPTURE(packets.front());
+            TurnRig rig;
+            rig.set("width", start);
+            Pointer pointer{rig.knob("width")};
+            for (int notch = 0; notch < 3; ++notch)
+                pointer.turnWheelBy(outward * 0.25f);
+            REQUIRE(rig.valueOf("width") == afterThree);
+            for (const auto packet : packets)
+                pointer.turnWheelBy(-outward * packet);
+            CHECK(rig.valueOf("width") == afterTwoBack);
+        }
+}
+
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
 {
     const auto byWheel = [](std::string_view id) {
