@@ -298,6 +298,15 @@ TEST_CASE("Undo keeps the empty slot that holds the screen when another column l
 
 TEST_CASE("when Undo takes the column that plays out of the song, the screen goes to its patterns or to what came back")
 {
+    const auto placesAfterUndo = [](PlayingRig& rig, int count) {
+        std::vector<int> places;
+        for (int step = 0; step < (count + 2) * patternSteps && static_cast<int>(places.size()) < count; ++step) {
+            rig.runSteps(1);
+            if (rig.heard().step == 0)
+                places.push_back(rig.heard().place.value_or(-1));
+        }
+        return places;
+    };
     for (const bool isLooping : {false, true}) {
         CAPTURE(isLooping);
         {
@@ -312,6 +321,7 @@ TEST_CASE("when Undo takes the column that plays out of the song, the screen goe
             rig.undo();
             CHECK(rig.order() == "00 01");
             CHECK(rig.shown() == 0);
+            CHECK(placesAfterUndo(rig, 3) == (isLooping ? std::vector{0, 0, 0} : std::vector{1, 0, 1}));
         }
         {
             INFO("no other column has them, but one gets its pattern back");
@@ -324,6 +334,68 @@ TEST_CASE("when Undo takes the column that plays out of the song, the screen goe
             REQUIRE(rig.playingBoxes() == std::vector{2});
             rig.undo();
             CHECK(rig.order() == "00/01 02");
+            CHECK(rig.shown() == 0);
+            CHECK(placesAfterUndo(rig, 3) == (isLooping ? std::vector{0, 0, 0} : std::vector{0, 1, 0}));
+        }
+    }
+}
+
+TEST_CASE("Redo shows the column that plays again after Undo and Redo while the screen was following the music")
+{
+    const auto dragAndPlay = [](PlayingRig& rig) -> Identity {
+        rig.drag(OrderSlot{0, 1}, OrderSlot{3, 0});
+        REQUIRE(rig.order() == "00 02 03 01");
+        const Identity played = rig.app.editor.song().order.at(3).identity;
+        while (rig.playingBoxes() != std::vector{3})
+            rig.runSteps(1);
+        return played;
+    };
+    const auto placesFrom = [](PlayingRig& rig, int count) {
+        std::vector<int> places;
+        for (int step = 0; step < (count + 2) * patternSteps && static_cast<int>(places.size()) < count; ++step) {
+            rig.runSteps(1);
+            if (rig.heard().step == 0)
+                places.push_back(rig.heard().place.value_or(-1));
+        }
+        return places;
+    };
+    for (const bool isLooping : {false, true}) {
+        CAPTURE(isLooping);
+        {
+            INFO("the screen and a typed note");
+            PlayingRig rig({{0, 1}, {2}, {3}});
+            rig.app.workspace.setLooping(isLooping);
+            const Identity played = dragAndPlay(rig);
+            rig.undo();
+            REQUIRE(rig.shown() == 0);
+            rig.redo();
+            CHECK(rig.shown() == 3);
+            CHECK(rig.app.workspace.shownColumn().identity == played);
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(numbered(1))->at({0, 0}));
+            REQUIRE(note != nullptr);
+            CHECK(note->pitch == Pitch{100});
+        }
+        {
+            INFO("the music after the pattern ends");
+            PlayingRig rig({{0, 1}, {2}, {3}});
+            rig.app.workspace.setLooping(isLooping);
+            dragAndPlay(rig);
+            rig.undo();
+            REQUIRE(rig.shown() == 0);
+            rig.redo();
+            REQUIRE(rig.shown() == 3);
+            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{3, 3, 3} : std::vector{0, 1, 2}));
+        }
+        {
+            INFO("after a tap on another column before Undo");
+            PlayingRig rig({{0, 1}, {2}, {3}});
+            rig.app.workspace.setLooping(isLooping);
+            dragAndPlay(rig);
+            rig.tap(1);
+            rig.undo();
+            rig.redo();
             CHECK(rig.shown() == 0);
         }
     }

@@ -374,7 +374,7 @@ TEST_CASE("after undoing a change of the order, the pattern that plays is still 
     CHECK(workspace.shownPlace() == 1);
 }
 
-TEST_CASE("after undoing a change of the order while stopped, the same place is shown")
+TEST_CASE("after undoing a change of the order while stopped, the same column is shown")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
@@ -382,8 +382,8 @@ TEST_CASE("after undoing a change of the order while stopped, the same place is 
     rig.setOrder({second, first});
     workspace.showPlace(1);
     workspace.undo();
-    CHECK(shownId(rig) == second);
-    CHECK(workspace.shownPlace() == 1);
+    CHECK(shownId(rig) == first);
+    CHECK(workspace.shownPlace() == 0);
     workspace.redo();
     CHECK(shownId(rig) == first);
 }
