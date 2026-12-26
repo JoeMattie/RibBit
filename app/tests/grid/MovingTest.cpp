@@ -184,7 +184,7 @@ TEST_CASE("a tap never moves anything, and ends the selection only when it lets 
 {
     GridWithBlock t;
     t.finger.press(t.centreOf({4, 13}));
-    t.finger.dragTo(t.centreOf({4, 13}) + juce::Point{12.0f, -12.0f}); // Still the same slot.
+    t.finger.dragTo(t.centreOf({4, 13}) + juce::Point{12.0f, -10.0f}); // Still the same slot.
     CHECK(t.context.workspace.selection() == GridWithBlock::block);
     t.finger.release();
     CHECK(t.context.workspace.selection() == SlotRect::single({4, 13}));

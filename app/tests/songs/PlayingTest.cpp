@@ -1035,6 +1035,7 @@ TEST_CASE("the strip keeps the playing column in view until the person scrolls a
     for (int place = 1; place < 40; ++place) {
         playUntil(place);
         CHECK(rig.strip.isInView(place));
+        CHECK(rig.strip.isInView(place + 1));
     }
     playUntil(0); // Round again.
     CHECK(rig.strip.isInView(0));
@@ -1053,6 +1054,14 @@ TEST_CASE("the strip keeps the playing column in view until the person scrolls a
     playUntil(39);
     CHECK(rig.selected() == "26:2");
     CHECK(rig.strip.isInView(25));
+
+    rig.press("Scroll back");
+    REQUIRE_FALSE(rig.strip.isInView(25));
+    rig.tap(16);
+    playUntil(16);
+    playUntil(18);
+    CHECK(rig.strip.isInView(18));
+    CHECK(rig.strip.isInView(19));
 }
 
 namespace {

@@ -1413,6 +1413,40 @@ TEST_CASE("every button has a name and a tooltip, and they stand in three rows w
     CHECK(buttons == 12);
 }
 
+TEST_CASE("the words of every button fit, also the longest ones")
+{
+    SongRig rig(std::vector<int>(static_cast<std::size_t>(mostOrderEntries), 0));
+    std::vector<juce::TextButton*> buttons;
+    for (auto* child : rig.area.getChildren())
+        if (auto* button = dynamic_cast<juce::TextButton*>(child))
+            buttons.push_back(button);
+    REQUIRE(buttons.size() == 12);
+
+    look::AppLookAndFeel appLook;
+    const auto check = [&] {
+        for (auto* button : buttons) {
+            const auto words = button->getButtonText();
+            CAPTURE(words);
+            const auto room = button->getLocalBounds().toFloat().reduced(3.0f, 1.0f);
+            juce::GlyphArrangement drawn; // On two lines if they do not fit on one, as the look does it.
+            drawn.addFittedText(appLook.getTextButtonFont(*button, button->getHeight()), words, room.getX(),
+                                room.getY(), room.getWidth(), room.getHeight(), juce::Justification::centred, 2, 1.0f);
+            CHECK(drawn.getNumGlyphs() >= words.removeCharacters(" ").length()); // Nothing is left out.
+            CHECK((words.isEmpty() || room.contains(drawn.getBoundingBox(0, -1, true))));
+        }
+    };
+    check();
+    rig.press("Group");
+    check(); // "Tap the first"
+    rig.tap(0);
+    check(); // "Tap the last"
+    rig.press("Group");
+    rig.app.workspace.setGroup(PlaceRange{mostOrderEntries - 2, mostOrderEntries - 1});
+    rig.app.workspace.showPlace(mostOrderEntries - 1);
+    rig.deliverChanges();
+    check(); // "GROUP 499-500", and the same behind DELETE.
+}
+
 TEST_CASE("tapping a greyed out button says why, for fingers, which get no tooltip")
 {
     SongRig rig;

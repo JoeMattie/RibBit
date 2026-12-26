@@ -5,7 +5,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int buttonsWidth = 319;
+constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)
@@ -287,8 +287,8 @@ void SongsArea::resized()
     stripPanel.removeFromRight(gapBetweenPanels);
     strip.setBounds(stripPanel.reduced(1));
 
-    constexpr int columns = 4, width = 75, height = 23, gap = 3;
-    const juce::Point<int> topLeft = buttonsPanel.getTopLeft().translated(5, 4);
+    constexpr int columns = 4, width = 72, height = 30, gap = 3;
+    const juce::Point<int> topLeft = buttonsPanel.getTopLeft().translated(4, 5);
     const std::array all{&addNew, &clone,   &repeat,     &remove, //
                          &back,   &forward, &numberDown, &numberUp, &group, &copy, &pasteClones, &pasteRepeats};
     for (int index = 0; index < static_cast<int>(all.size()); ++index)
