@@ -12,7 +12,9 @@ public:
     // Opens a large panel over the lower part of the page. The grid, the upper row of controls, Options and Mixer stay
     // visible and usable. Only one panel or window is open at a time.
     //
-    // It gets the keyboard focus, and Tab goes round inside it. When it closes, the focus goes back to where it was.
+    // It gets the keyboard focus, and Tab goes round inside it. When it closes, the focus goes back to where it was, or
+    // to the grid if that part is gone, hidden or off by then. So do a window and a drawer. A drawer over a panel gives
+    // it to the panel then.
     // Tab and Escape are for the panel wherever the focus is. Other keys do what they always do, unless it uses them.
     //
     // Shows this content under a title and a Close button, which lie over the lower row of controls. Replaces a panel

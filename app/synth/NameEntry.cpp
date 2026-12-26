@@ -74,6 +74,8 @@ void NameEntry::showWhatNameMeans()
     if (others != toReplace) { // A warning about another sound is a new one.
         toReplace = others;
         replacing.warningAppears();
+        if (!toReplace.empty())
+            replacing.moveOldFocusTo(name);
     }
     look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));

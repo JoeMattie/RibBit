@@ -63,12 +63,7 @@ juce::Colour colourOfEmptySlot(int place)
 
 juce::String describe(const SlotFace& face)
 {
-    juce::StringArray words;
-    if (face.isSelected)
-        words.add("selected");
-    if (face.sharesSelectedPattern)
-        words.add("same pattern as the selected one");
-    return words.joinIntoString(", ");
+    return face.isSelected ? "selected" : "";
 }
 
 juce::String describe(const NumberFace& face)
@@ -149,8 +144,6 @@ void SlotBox::paint(juce::Graphics& g)
     } else if (shown.isSelected) { // The dark line keeps the green apart from any fill.
         drawEdge(look::colour::page, 3.0f);
         drawEdge(look::colour::active, 2.0f);
-    } else if (shown.sharesSelectedPattern) {
-        drawEdge(look::colour::active, 1.0f);
     }
 
     if (isEmpty)
