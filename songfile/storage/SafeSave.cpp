@@ -4,6 +4,7 @@
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderNote.h"
 #include "songfile/storage/NumberedName.h"
+#include "songfile/storage/Places.h"
 
 #include <algorithm>
 #include <memory>
@@ -177,7 +178,10 @@ Status forgetSave(Disk& disk, const SaveEnd& save)
     return isGone(gone) ? Status(Done{}) : Status(cannotStart(gone));
 }
 
-SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes) : disk(usedDisk), notes(std::move(folderForNotes)) {}
+SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes, fs::path homeOfSongs)
+    : disk(usedDisk), notes(std::move(folderForNotes)), ownHome(std::move(homeOfSongs))
+{
+}
 
 SaveEnd SafeSave::save(const FileToSave& file)
 {
@@ -259,6 +263,8 @@ std::uint64_t SafeSave::newestNote()
 
 void SafeSave::noteHome(SaveNote& note)
 {
+    if (!ownHome.empty() && nameInHome(disk, ownHome, note.folder))
+        static_cast<void>(giveMark(disk, ownHome)); // If that fails, the save goes on without one.
     fs::path home = note.folder;
     for (int up = 0; up <= mostFoldersUp && !isServer(home); ++up) {
         if (disk.look(noteIn(home)) == Found::file) {
@@ -453,13 +459,17 @@ bool SafeSave::isOnThisStick(const SaveNote& note)
                          : !note.mark.empty() && markOf(disk, note.home) == note.mark;
 }
 
-/// Another stick has the letter now, with a home folder in the same place. If anything from this save is there, it is
-/// the right one all the same, and only its mark is gone.
+/// Another stick has the letter now, with a home folder in the same place. If other files of this save are there, it is
+/// the right one all the same, and only its mark is gone. The song itself does not tell that if there is another mark,
+/// because the same song can be on both sticks.
 bool SafeSave::isOnOtherStick(const SaveNote& note)
 {
-    return !note.mark.empty() && markOf(disk, note.home) != note.mark &&
-           disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
-           !contentOf(note.file()).is(note.checksum);
+    FolderNote there;
+    static_cast<void>(readFolderNote(disk, note.home, there));
+    if (note.mark.empty() || there.mark == note.mark || there.marksBefore.contains(note.mark))
+        return false;
+    return disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
+           (!there.mark.empty() || !contentOf(note.file()).is(note.checksum));
 }
 
 /// Another copy of the app also notes it, when the file has the content of this save. But that one can have been on

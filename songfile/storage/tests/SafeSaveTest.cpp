@@ -101,7 +101,7 @@ struct Rig {
 
     SafeSave newRun()
     {
-        SafeSave saver(disk, notes);
+        SafeSave saver(disk, notes, home);
         saver.dropCopies = [this](std::uint64_t copy, const fs::path& file) {
             CHECK(copy == 7);
             CHECK(file == savedTo);
@@ -187,6 +187,7 @@ struct Rig {
     FakeDisk disk;
     bool hadOldSong;
     bool copyIsThere = true;
+    fs::path home;             ///< The app does not know one if this is empty.
     fs::path savedTo = target; ///< Of the last save.
     std::vector<fs::path> reported;
 };
@@ -455,15 +456,23 @@ TEST_CASE("stopped anywhere: the app is killed at any point of a save and of the
 TEST_CASE("another stick has the letter at the next start: the save waits for its own one")
 {
     using Stick = std::map<fs::path, test::FakeFile>;
-    for (const bool hasSameName : {false, true}) {
+    struct Case {
+        std::string songOnOther; ///< Under the same name. Empty for none.
+        bool hadMark = true;     ///< If not, this is the first save in that home folder.
+    };
+    const std::vector<Case> cases{{""}, {strange}, {newSong}, {"", false}, {strange, false}, {newSong, false}};
+    for (const Case& now : cases) {
         bool wasStopped = true;
         int waited = 0;
         for (int call = 1; wasStopped; ++call)
             for (const Moment moment : moments) {
-                CAPTURE(hasSameName);
+                CAPTURE(now.songOnOther);
+                CAPTURE(now.hadMark);
                 CAPTURE(call);
                 Rig rig(true);
-                REQUIRE(!giveMark(rig.disk, songs).empty());
+                rig.home = songs;
+                if (now.hadMark)
+                    REQUIRE(!giveMark(rig.disk, songs).empty());
                 rig.disk.restart();
                 rig.disk.stopAt(call, moment);
                 wasStopped = !rig.save();
@@ -479,8 +488,8 @@ TEST_CASE("another stick has the letter at the next start: the save waits for it
                 };
                 const Stick first = exchange({});
                 REQUIRE(!giveMark(rig.disk, songs).empty());
-                if (hasSameName)
-                    rig.disk.put(target, strange);
+                if (!now.songOnOther.empty())
+                    rig.disk.put(target, now.songOnOther);
                 const Names second = contentsIn(rig.disk);
                 rig.startAgain();
                 CHECK(contentsIn(rig.disk) == second);
@@ -534,7 +543,7 @@ TEST_CASE("the mark of a home folder is gone, but a save that was stopped there 
     CHECK(rig.disk.at(target) == oldSong);
 }
 
-TEST_CASE("only the last line of a complete save is missing, and then the mark of the home folder is gone")
+TEST_CASE("only the last line of a complete save is missing, and then the mark of the home folder is another one")
 {
     Rig rig(false);
     REQUIRE(!giveMark(rig.disk, songs).empty());
@@ -546,10 +555,18 @@ TEST_CASE("only the last line of a complete save is missing, and then the mark o
     rig.disk.beforeCall = {};
     rig.disk.killApp();
     REQUIRE(rig.disk.at(target) == newSong);
-    rig.disk.takeAway(noteIn(songs));
-    SUBCASE("the next start finds that it is complete") {}
-    SUBCASE("the song is saved again before that")
+    SUBCASE("it is gone, and the next start finds that the save is complete")
     {
+        rig.disk.takeAway(noteIn(songs));
+    }
+    SUBCASE("somebody has copied the home folder, and this one has a mark of its own now")
+    {
+        const std::string old = markOf(rig.disk, songs);
+        REQUIRE(giveNewMark(rig.disk, songs, old) != old);
+    }
+    SUBCASE("it is gone, and the song is saved again before the next start")
+    {
+        rig.disk.takeAway(noteIn(songs));
         FileToSave again = rig.file();
         again.mayReplace.agreed = checksumOf(newSong);
         again.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };

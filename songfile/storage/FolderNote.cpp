@@ -168,7 +168,7 @@ void apply(const Line& line, FolderNote& note)
     if (kind == mark && note.mark.empty())
         note.mark = line.front().value;
     else if (kind == newMark && !note.mark.empty() && note.mark == valueOf(line, insteadOf))
-        note.mark = line.front().value;
+        note.marksBefore.insert(std::exchange(note.mark, line.front().value));
     else if (kind == savedIn)
         addFolder(line.front().value, note);
     else if (kind == toBring)

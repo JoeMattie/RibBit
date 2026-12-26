@@ -7,13 +7,16 @@ namespace iconsequence {
 
 namespace fs = std::filesystem;
 
-FileSaver::Run::Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder)
-    : folder(std::move(itsFolder)), saves(disk, folder->notes())
+FileSaver::Run::Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder, const fs::path& home)
+    : folder(std::move(itsFolder)), saves(disk, folder->notes(), home)
 {
     saves.otherNotes = [this] { return folder->notesOfOthers(); };
 }
 
-FileSaver::FileSaver(Disk& usedDisk, fs::path privateFolder) : disk(usedDisk), allFolders(std::move(privateFolder)) {}
+FileSaver::FileSaver(Disk& usedDisk, fs::path privateFolder, fs::path homeOfSongs)
+    : disk(usedDisk), allFolders(std::move(privateFolder)), home(std::move(homeOfSongs))
+{
+}
 
 FileSaver::~FileSaver()
 {
@@ -25,7 +28,7 @@ bool FileSaver::haveOwn()
 {
     if (!own)
         if (auto folder = RunFolder::make(disk, allFolders))
-            own = std::make_unique<Run>(disk, std::move(folder));
+            own = std::make_unique<Run>(disk, std::move(folder), home);
     return own != nullptr;
 }
 
@@ -57,7 +60,7 @@ void FileSaver::settleAll()
     if (!earlier) {
         earlier.emplace();
         for (auto& folder : RunFolder::leftBehind(disk, allFolders).value_or(std::vector<std::unique_ptr<RunFolder>>{}))
-            earlier->push_back(std::make_unique<Run>(disk, std::move(folder)));
+            earlier->push_back(std::make_unique<Run>(disk, std::move(folder), home));
     }
     std::erase_if(*earlier, [this](const std::unique_ptr<Run>& run) {
         const auto ends = run->saves.settle();

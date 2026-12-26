@@ -95,7 +95,7 @@ public:
         : disk(usedDisk),
           places(placesOf(folders)),
           rules(std::move(soundRules)),
-          saver(disk, pathTo(folders.saves)),
+          saver(disk, pathTo(folders.saves), pathTo(folders.home)),
           savedPlaces(disk, folders)
     {
     }

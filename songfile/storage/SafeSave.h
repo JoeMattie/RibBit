@@ -49,7 +49,10 @@ struct FileToSave {
 class SafeSave {
 public:
     /// No other SafeSave may use the same folder for notes. It is made when it is needed.
-    SafeSave(Disk& usedDisk, std::filesystem::path folderForNotes);
+    ///
+    /// The home folder gets its mark before the first save in it, if it has none. Without one, the next start could
+    /// take another stick with the same letter for this one.
+    SafeSave(Disk& usedDisk, std::filesystem::path folderForNotes, std::filesystem::path homeOfSongs = {});
 
     /// Looks how every save ended that is not finished, and tidies up. Call it at the start, before the recovery
     /// copies are looked at, before each save, and every 10 seconds while something is not finished. Nothing comes back
@@ -125,6 +128,7 @@ private:
 
     Disk& disk;
     std::filesystem::path notes;
+    std::filesystem::path ownHome;
     std::uint64_t newestNumber = 0;
     std::set<std::uint64_t> givenUp;
     std::vector<SaveEnd> finishedMeanwhile; ///< The next settle() tells them.

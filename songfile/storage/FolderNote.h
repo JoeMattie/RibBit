@@ -52,6 +52,7 @@ struct FolderNote {
     /// Tells this home folder from every other one, also when they have the same path at different times. Empty when it
     /// has none yet.
     std::string mark;
+    std::set<std::string> marksBefore; ///< Of the folder from which somebody has copied this one.
 
     /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
