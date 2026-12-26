@@ -1146,8 +1146,9 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
     const auto slideLead = soundNamed("Slide Lead");
     const auto roundBass = soundNamed("Round Bass");
     const auto fresh = soundNamed("New Sound");
+    ButtonRig rig; // One is enough, because every case runs this function again. Ten would need 1 MB of stack.
 
-    const auto checkReplacementStands = [&](ButtonRig& rig) {
+    const auto checkReplacementStands = [&] {
         CHECK(rig.sound() == roundBass);
         rig.app.workspace.undo();
         rig.settle();
@@ -1162,7 +1163,6 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
     {
         SUBCASE("after the page refreshed")
         {
-            ButtonRig rig;
             auto& button = rig.button("Wave Sine");
             pressWithFinger(button);
             rig.chooseNextSound();
@@ -1170,22 +1170,20 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
             releaseClick(button);
             CHECK_FALSE(button.getToggleState());
             CHECK(rig.button("Wave Stair Triangle").getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("before the page refreshed")
         {
-            ButtonRig rig;
             auto& button = rig.button("Wave Sine");
             pressWithFinger(button);
             rig.chooseNextSound();
             releaseClick(button);
             CHECK_FALSE(button.getToggleState());
             CHECK(rig.button("Wave Stair Triangle").getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("after an undo brought the sound back during the press")
         {
-            ButtonRig rig;
             auto& button = rig.button("Wave Sine");
             pressWithFinger(button);
             rig.chooseNextSound();
@@ -1204,7 +1202,6 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
     {
         SUBCASE("after the page refreshed")
         {
-            ButtonRig rig;
             auto& button = rig.button("Chord Fifth");
             pressWithFinger(button);
             rig.chooseNextSound();
@@ -1212,22 +1209,20 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
             releaseClick(button);
             CHECK_FALSE(button.getToggleState());
             CHECK(rig.button("Chord Off").getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("before the page refreshed")
         {
-            ButtonRig rig;
             auto& button = rig.button("Chord Fifth");
             pressWithFinger(button);
             rig.chooseNextSound();
             releaseClick(button);
             CHECK_FALSE(button.getToggleState());
             CHECK(rig.button("Chord Off").getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("after an undo brought the sound back during the press")
         {
-            ButtonRig rig;
             auto& button = rig.button("Chord Fifth");
             pressWithFinger(button);
             rig.chooseNextSound();
@@ -1246,28 +1241,25 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
     {
         SUBCASE("after the page refreshed")
         {
-            ButtonRig rig;
             auto& drum = rig.drum();
             pressWithFinger(drum);
             rig.chooseNextSound();
             rig.settle();
             releaseClick(drum);
             CHECK_FALSE(drum.getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("before the page refreshed")
         {
-            ButtonRig rig;
             auto& drum = rig.drum();
             pressWithFinger(drum);
             rig.chooseNextSound();
             releaseClick(drum);
             CHECK_FALSE(drum.getToggleState());
-            checkReplacementStands(rig);
+            checkReplacementStands();
         }
         SUBCASE("when the new sound is a drum and the page refreshed")
         {
-            ButtonRig rig;
             auto& drum = rig.drum();
             pressWithFinger(drum);
             rig.instrument.load(soundNamed("Kick"));
@@ -1278,7 +1270,6 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
         }
         SUBCASE("after an undo brought the sound back during the press")
         {
-            ButtonRig rig;
             auto& drum = rig.drum();
             pressWithFinger(drum);
             rig.chooseNextSound();
