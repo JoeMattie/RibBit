@@ -401,6 +401,143 @@ TEST_CASE("Redo shows the column that plays again after Undo and Redo while the 
     }
 }
 
+TEST_CASE("Undo of a new column shows the column that plays again")
+{
+    const auto placesFrom = [](PlayingRig& rig, int count) {
+        std::vector<int> places;
+        for (int step = 0; step < (count + 2) * patternSteps && static_cast<int>(places.size()) < count; ++step) {
+            rig.runSteps(1);
+            if (rig.heard().step == 0)
+                places.push_back(rig.heard().place.value_or(-1));
+        }
+        return places;
+    };
+    for (const bool isLooping : {false, true}) {
+        CAPTURE(isLooping);
+        for (const auto* button : {"New", "Clone", "Repeat"}) {
+            CAPTURE(button);
+            PlayingRig rig({0, 1, 2});
+            rig.app.workspace.setLooping(isLooping);
+            const Identity playing = rig.app.editor.song().order.at(0).identity;
+            const PatternId playingPattern = rig.app.editor.song().order.at(0).at(0).value();
+            rig.press(button);
+            REQUIRE(rig.shown() == 1);
+            rig.undo();
+            CHECK(rig.shown() == 0);
+            CHECK(rig.app.workspace.shownColumn().identity == playing);
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(playingPattern)->at({0, 0}));
+            REQUIRE(note != nullptr);
+            CHECK(note->pitch == Pitch{100});
+            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{0, 0, 0} : std::vector{1, 2, 0}));
+        }
+    }
+}
+
+TEST_CASE("a tap on another column or an empty slot holds the screen while Undo takes away a new column")
+{
+    {
+        INFO("another column");
+        PlayingRig rig({0, 1, 2});
+        rig.press("New");
+        rig.tap(2);
+        const Identity clicked = rig.app.editor.song().order.at(2).identity;
+        const PatternId clickedPattern = rig.app.editor.song().order.at(2).at(0).value();
+        rig.undo();
+        CHECK(rig.order() == "00 01 02");
+        CHECK(rig.shown() == 1);
+        CHECK(rig.app.workspace.shownColumn().identity == clicked);
+        rig.app.workspace.enterNote(Pitch{100});
+        rig.deliverChanges();
+        const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(clickedPattern)->at({0, 0}));
+        REQUIRE(note != nullptr);
+        CHECK(note->pitch == Pitch{100});
+    }
+    {
+        INFO("an empty slot");
+        PlayingRig rig({{0}, {1}});
+        const Identity second = rig.app.editor.song().order.at(1).identity;
+        rig.press("New");
+        rig.tap(OrderSlot{2, 1});
+        rig.undo();
+        CHECK(rig.order() == "00 01");
+        CHECK(rig.shown() == 1);
+        CHECK(rig.app.workspace.shownColumn().identity == second);
+        CHECK(rig.app.workspace.selectedSlot() == OrderSlot{1, 1});
+        rig.app.workspace.enterNote(Pitch{100});
+        rig.deliverChanges();
+        CHECK(rig.app.workspace.shownColumn().identity == second);
+        const auto added = rig.app.workspace.shownColumn().at(1);
+        REQUIRE(added.has_value());
+        const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(*added)->at({0, 0}));
+        REQUIRE(note != nullptr);
+        CHECK(note->pitch == Pitch{100});
+    }
+}
+
+TEST_CASE("Undo of a deleted group shows the playing column when it came back, and otherwise the first that came back")
+{
+    const auto placesFrom = [](PlayingRig& rig, int count) {
+        std::vector<int> places;
+        for (int step = 0; step < (count + 2) * patternSteps && static_cast<int>(places.size()) < count; ++step) {
+            rig.runSteps(1);
+            if (rig.heard().step == 0)
+                places.push_back(rig.heard().place.value_or(-1));
+        }
+        return places;
+    };
+    for (const bool isLooping : {false, true}) {
+        CAPTURE(isLooping);
+        {
+            INFO("the column that plays came back with the group");
+            PlayingRig rig({0, 1, 2, 3});
+            rig.app.workspace.setLooping(isLooping);
+            while (rig.playingBoxes() != std::vector{2})
+                rig.runSteps(1);
+            const Identity playing = rig.app.editor.song().order.at(2).identity;
+            const PatternId playedPattern = rig.app.editor.song().order.at(2).at(0).value();
+            const Identity firstOfGroup = rig.app.editor.song().order.at(1).identity;
+            rig.app.workspace.setGroup(PlaceRange{1, 2});
+            rig.app.workspace.showPlace(1);
+            rig.press("Delete");
+            REQUIRE(rig.order() == "00 03");
+            rig.undo();
+            CHECK(rig.order() == "00 01 02 03");
+            CHECK(rig.shown() == 2);
+            CHECK(rig.app.workspace.shownColumn().identity == playing);
+            CHECK(rig.app.workspace.shownColumn().identity != firstOfGroup);
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(playedPattern)->at({0, 0}));
+            REQUIRE(note != nullptr);
+            CHECK(note->pitch == Pitch{100});
+            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{2, 2, 2} : std::vector{3, 0, 1}));
+        }
+        {
+            INFO("the column that plays is outside the group");
+            PlayingRig rig({0, 1, 2, 3});
+            rig.app.workspace.setLooping(isLooping);
+            const Identity firstOfGroup = rig.app.editor.song().order.at(1).identity;
+            const PatternId firstPattern = rig.app.editor.song().order.at(1).at(0).value();
+            rig.app.workspace.setGroup(PlaceRange{1, 2});
+            rig.app.workspace.showPlace(1);
+            rig.press("Delete");
+            REQUIRE(rig.order() == "00 03");
+            rig.undo();
+            CHECK(rig.order() == "00 01 02 03");
+            CHECK(rig.shown() == 1);
+            CHECK(rig.app.workspace.shownColumn().identity == firstOfGroup);
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            const auto* note = std::get_if<Note>(&rig.app.editor.song().findPattern(firstPattern)->at({0, 0}));
+            REQUIRE(note != nullptr);
+            CHECK(note->pitch == Pitch{100});
+            CHECK(placesFrom(rig, 3) == (isLooping ? std::vector{1, 1, 1} : std::vector{1, 2, 3}));
+        }
+    }
+}
+
 TEST_CASE("an empty slot that was tapped before Play does not hold the screen")
 {
     SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}});
