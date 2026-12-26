@@ -141,7 +141,7 @@ std::vector<Key> someKeys()
         const auto instrument = look::instrumentColour(number);
         for (const auto pitch : {Pitch::lowest, 77, Pitch::highest})
             for (const auto velocity : {loud, half, soft})
-                keys.push_back({noteOf(number, pitch, velocity), instrument, look::noteFill(Pitch{pitch}, instrument),
+                keys.push_back({noteOf(number, pitch, velocity), instrument, look::noteFill(Pitch{pitch}),
                                 lipOf(velocity)});
     }
     return keys;
@@ -229,7 +229,7 @@ TEST_CASE("the face has the same size on every note and leaves an equal border a
 
 TEST_CASE("the corners of the body and of the face are round")
 {
-    const auto body = look::instrumentColour(1), face = look::noteFill(Pitch{Pitch::lowest}, body);
+    const auto body = look::instrumentColour(1), face = look::noteFill(Pitch{Pitch::lowest});
     for (const auto velocity : {loud, half, soft}) {
         CAPTURE(velocity);
         const Tile tile{pictureOf(place, noteOf(1, Pitch::lowest, velocity)), 4.0f};
@@ -288,10 +288,11 @@ TEST_CASE("a note shines at the two lower corners of its face, and nowhere else"
 
 TEST_CASE("a shine touches the face at every size, with no line of the body between them")
 {
-    const auto body = look::instrumentColour(1), face = look::noteFill(Pitch{Pitch::lowest}, body);
+    constexpr auto pitch = Pitch::lowest + 13; // Its fill has no red.
+    const auto body = look::instrumentColour(1), face = look::noteFill(Pitch{pitch});
     for (const auto scale : {0.75f, 1.0f, 1.35f, 1.5f, 2.0f, 2.7f, 3.0f, 4.0f}) {
         CAPTURE(scale);
-        const Tile tile{pictureOf(place, noteOf(1, Pitch::lowest)), scale};
+        const Tile tile{pictureOf(place, noteOf(1, pitch)), scale};
         const auto lip = tile.heightOfKey() - faceHeight - topBorder;
         for (const auto isRight : {false, true}) {
             CAPTURE(isRight);
@@ -330,7 +331,7 @@ TEST_CASE("a stop is a low key, with its square in the middle of the face")
                  {std::pair{18.5f, middle - 5.5f}, {18.5f, middle + 5.5f}, {12.5f, middle}, {24.5f, middle}})
                 CHECK(difference(tile->at(x, up), sign) > 20);
         }
-        CHECK(difference(ofNote.at(8.0f, 9.0f), look::noteFill(note.pitch, instrument)) <= 2);
+        CHECK(difference(ofNote.at(8.0f, 9.0f), look::noteFill(note.pitch)) <= 2);
         CHECK(difference(ofNote.at(1.0f, 9.0f), instrument) <= (scale < 1 ? 60 : 2));
     }
 }
@@ -352,7 +353,7 @@ TEST_CASE("a note shows only its name, and beside it a curve when it glides, and
         CHECK(std::abs(curve.getStart() - (faceTop - 10.8f)) <= 0.5f);
         CHECK(std::abs(curve.getEnd() - (faceTop - 3.7f)) <= 0.5f);
 
-        const auto face = look::noteFill(note.pitch, look::instrumentColour(77));
+        const auto face = look::noteFill(note.pitch);
         for (const auto* tile : {&plain, &gliding})
             for (auto x = 5.5f; x < width - 5.5f; x += 0.5f) // Under the name, where the loudness once was.
                 CHECK(difference(tile->at(x, faceTop - 12.9f), face) <= 2);
@@ -366,7 +367,7 @@ TEST_CASE("the name does not touch the curve of a glide or the edge of the face"
         auto note = noteOf(12, pitch);
         note.glide = true;
         const Tile tile{pictureOf(place, note), 4.0f};
-        const auto face = look::noteFill(note.pitch, look::instrumentColour(12));
+        const auto face = look::noteFill(note.pitch);
         const auto isFree = [&](float x) {
             for (auto up = loudLip + 2.5f; up < loudLip + faceHeight - 2.5f; up += 0.25f) // Between the round corners.
                 if (difference(tile.at(x, up), face) > 24)
@@ -454,7 +455,7 @@ TEST_CASE("the lip of a note, and the free part above a soft one, belong to it f
 TEST_CASE("notes of one loudness have the same shape, wherever they lie between the pixels")
 {
     const auto instrument = look::instrumentColour(5);
-    const auto fill = look::noteFill(Pitch{60}, instrument);
+    const auto fill = look::noteFill(Pitch{60});
     for (const auto velocity : {loud, soft}) {
         CAPTURE(velocity);
         GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};

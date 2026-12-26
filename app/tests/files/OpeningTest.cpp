@@ -718,10 +718,12 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
     DeskRig rig;
     rig.saveOpenSongAs("Bus");
     const auto other = rig.addSong("Tram");
+    for (const auto* name : {"Bus", "Tram"}) // The desk looks at the real files.
+        DeskRig::putOnDisk(rig.song(name), name);
 
     SUBCASE("Delete")
     {
-        rig.desk.deleteSong(other);
+        rig.askToDelete(other);
         CHECK(rig.asked().contains("Move"));
         CHECK(rig.recycled.empty());
         rig.answer("Delete");
@@ -730,13 +732,13 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
     }
     SUBCASE("Cancel")
     {
-        rig.desk.deleteSong(other);
+        rig.askToDelete(other);
         rig.answer("Cancel");
         CHECK(rig.recycled.empty());
     }
     SUBCASE("the song that is open")
     {
-        rig.desk.deleteSong(rig.song("Bus"));
+        rig.askToDelete(rig.song("Bus"));
         CHECK(rig.askedText().contains("the song that is open"));
         rig.answer("Delete");
         CHECK(rig.desk.hasUnsavedChanges()); // It is nowhere on the disk now.
@@ -749,7 +751,7 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
     SUBCASE("it does not work")
     {
         rig.recycleBinWorks = false;
-        rig.desk.deleteSong(other);
+        rig.askToDelete(other);
         rig.answer("Delete");
         CHECK(rig.asked().contains("was not deleted"));
         CHECK(rig.keeper->files.contains(pathTo(other)));

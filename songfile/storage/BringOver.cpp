@@ -98,25 +98,6 @@ bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::functi
            std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
 }
 
-/// These appear by themselves when somebody only opens a folder.
-bool isMadeBySystem(const FileInFolder& file)
-{
-    const std::string name = withSmallLetters(file.name);
-    return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
-}
-
-/// One that cannot be read is not empty.
-bool isMissingOrEmpty(Disk& disk, const fs::path& folder)
-{
-    std::vector<FileInFolder> files;
-    std::vector<std::string> folders;
-    std::vector<std::string> links;
-    return disk.look(folder) == Found::nothing ||
-           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
-            disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
-            disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
-}
-
 /// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
 class Walk {
 public:
@@ -580,7 +561,8 @@ struct Homes {
         std::erase_if(names, [&](const std::string& name) { return !tells(found.notReadable, placeThere(name)); });
         if (!there.isThere) {
             names.insert(""); // The app does not tell again that this folder is not there.
-            return refusedLine({fromInNote, list ? list->mark : found.asked.mark, contents, names});
+            const std::string& mark = found.asked.mark.empty() ? from.mark : found.asked.mark;
+            return refusedLine({fromInNote, list ? list->mark : mark, contents, names});
         }
         return whatIsKnownThere(there) + knownLine(fromInNote, contents) +
                refusedLine({fromInNote, noteThere.mark, {}, names});
@@ -650,11 +632,11 @@ private:
     }
 
     /// Whether this is the folder from which songs are to come. With a mark, only a folder with the same one is. While
-    /// its drive is out, nobody can see the mark, and only its path is left.
+    /// its drive is out, nobody can read the mark there. If it is not known from before, only the path is left.
     bool isFrom(const NotedFolder& home, const std::string& mark) const
     {
-        if (!mark.empty() && !isAway)
-            return mark == noteThere.mark;
+        if (!mark.empty() && (!isAway || !from.mark.empty()))
+            return mark == (isAway ? from.mark : noteThere.mark);
         if (home == fromInNote) // Nobody finds the name for a fingerprint while the folder around it is out.
             return true;
         const auto folder = folderNames.find(home);
@@ -729,8 +711,8 @@ private:
                              markOf(disk, wanted.folder) == begun.mark;
         // While a drive is out, nobody finds the name for a fingerprint in the path, but it can be the wanted one.
         if (isMoved || folderNames.nameOf(wanted.folder) == begun.from)
-            return HomeOfSongs{wanted.folder, begun.isOnlyOurs || wanted.isOnlyOurs};
-        return before ? std::optional(HomeOfSongs{*before, begun.isOnlyOurs}) : std::nullopt;
+            return HomeOfSongs{wanted.folder, begun.isOnlyOurs || wanted.isOnlyOurs, begun.mark};
+        return before ? std::optional(HomeOfSongs{*before, begun.isOnlyOurs, begun.mark}) : std::nullopt;
     }
 
     /// Another stick can have the same letter now. If the folder had no mark, it is the same one if it has a song that
@@ -823,8 +805,8 @@ std::string unfinishedStart(const std::string& name)
 /// Notes what is missing, and copies it if somebody has agreed. Only one copy of the app does this at a time.
 class Copying {
 public:
-    Copying(Homes& usedHomes, bool itIsAgreed, BroughtOver& itsEnd)
-        : disk(usedHomes.disk), homes(usedHomes), isAgreed(itIsAgreed), end(itsEnd)
+    Copying(Homes& usedHomes, bool itIsAgreed, bool itLeavesUnread, BroughtOver& itsEnd)
+        : disk(usedHomes.disk), homes(usedHomes), isAgreed(itIsAgreed), leavesUnread(itLeavesUnread), end(itsEnd)
     {
     }
 
@@ -849,6 +831,8 @@ private:
             Missing missing = homes.missingOf(there);
             end.missing = missing.whyNotReadable();
             Missing strangers = homes.takeOutStrangers(missing);
+            if (leavesUnread && missing.files.empty() && strangers.files.empty())
+                return endList(there);
             if (!strangers.files.empty() ? missing.files.empty() : strangers.isWaiting() && missing.isEmpty())
                 return leaveForQuestion(there, std::move(missing), std::move(strangers));
             if (missing.isEmpty())
@@ -1122,6 +1106,12 @@ private:
         end.isComplete = true;
         end.contents = whatWasToCome();
         end.stoppedBy.reset(); // Whatever could not come a moment ago is gone now.
+        endList(there);
+    }
+
+    /// Without a list, no other folder waits for this one.
+    void endList(const FoundFiles& there)
+    {
         const std::string lines = homes.whatIsKnown(there);
         if (!homes.note.unfinished && lines.empty())
             return;
@@ -1132,6 +1122,7 @@ private:
     Disk& disk;
     Homes& homes;
     const bool isAgreed;
+    const bool leavesUnread;
     BroughtOver& end;
     std::string notWritten; ///< Lines that the note does not have yet.
     DiskResult whyNotWritten = DiskResult::done;
@@ -1159,7 +1150,7 @@ std::set<Checksum> SongsElsewhere::contents() const
     return all;
 }
 
-SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known)
+SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool mustAsk, Known known)
 {
     using Next = SongsElsewhere::Next;
     Homes homes(disk, goOn, to, user, known);
@@ -1195,8 +1186,8 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
     if (!found.files.empty())
         found.givenUpUnread = homes.givenUpUnread();
-    const bool isNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
-    if (homes.wasAgreed() || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
+    found.isForNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
+    if (homes.wasAgreed() || (!found.files.empty() && found.isForNewCopy && !mustAsk))
         found.next = Next::bring;
     else if (!found.files.empty())
         found.next = Next::ask;
@@ -1221,8 +1212,13 @@ void BringOver::remember(const HomeOfSongs& from)
     static_cast<void>(work(from, false, Known::staysAway, {}));
 }
 
+bool BringOver::rememberWithoutUnread(const HomeOfSongs& from)
+{
+    return !work(from, false, Known::staysAway, {}, true).stoppedBy;
+}
+
 BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known,
-                            std::optional<FolderNote::Unfinished> asked)
+                            std::optional<FolderNote::Unfinished> asked, bool leavesUnread)
 {
     BroughtOver end;
     end.from = from.folder;
@@ -1256,7 +1252,7 @@ BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known,
     homes.asked = std::move(asked);
     homes.lookHere();
     if (!homes.here.wasStopped)
-        Copying(homes, isAgreed, end).run();
+        Copying(homes, isAgreed, leavesUnread, end).run();
     return end;
 }
 

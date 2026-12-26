@@ -28,7 +28,8 @@ struct SongInFolder {
     std::filesystem::file_time_type changed;
 };
 
-/// The newest first. A folder that is not there has no songs. Use another thread than the screen's.
+/// The newest first. A folder that is not there has no songs, but one on a drive that is out cannot be read. Use
+/// another thread than the screen's.
 Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::path& folder);
 
 /// For the person who wants to open a file of ours that the app could not read.

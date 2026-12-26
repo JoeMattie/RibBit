@@ -18,6 +18,9 @@ struct UsedFolder {
     bool isThere = false;
     /// The larger it is, the later something was saved in this folder. It begins at 1.
     std::size_t turn = 0;
+    /// Songs are in it, but the app has only run there. Nobody has saved or deleted anything in the app, brought songs
+    /// there or said No.
+    bool wasOnlyStarted = false;
     std::string drive = {}; ///< The number of the drive that it was on. Empty when nobody knows.
 };
 
@@ -34,8 +37,8 @@ public:
     /// when it could not be noted. The next save tries again.
     bool savedIn(const HomeOfSongs& home, const std::filesystem::path& file);
 
-    /// Call this before songs are brought into this home folder. It counts like a save, because the next copy of the
-    /// app has to know from there what has come.
+    /// Call this before songs are brought into this home folder, and when somebody has deleted one there. It counts
+    /// like a save, because the next copy of the app has to know from there what has come and what is gone on purpose.
     bool isInUse(const HomeOfSongs& home);
     /// The same when somebody does not want songs of another copy of the app in this home folder.
     bool saidNo(const HomeOfSongs& home);
@@ -43,18 +46,31 @@ public:
     /// Whether anybody has ever said No, also in a folder that is gone now. True when nobody can tell.
     bool hasNo();
 
-    /// The app runs in this home folder. If it is one of those above, and somebody has moved it, this notes the new
-    /// place. It does not count as a save: somebody can also just look into an old copy of the app.
+    /// The app runs in this home folder. If there are songs in it and it is not on the list yet, it gets its turn from
+    /// now on. Later starts do not count: somebody can also just look into an old copy of the app. But if the folder
+    /// has been moved, this notes the new place.
     ///
     /// If somebody has made a copy of a home folder, this one gets a mark of its own, because from now on they are two
     /// different ones. That is certain when both are there. When the drive of the other one is out, or when another
-    /// drive has its letter now, nobody can tell a copy from a folder that was moved, so it counts as a copy.
+    /// drive has its letter now, nobody can tell a copy from a folder that was moved, so it counts as a copy. The one
+    /// in Documents does not get a turn from this. Every copy of the app looks there anyway, after all others.
     bool isHere(const HomeOfSongs& home);
 
+    /// Whether the mark of this folder certainly belongs to it alone. Changes nothing. So it is false for a folder that
+    /// somebody has moved or copied, until isHere() has noted that.
+    bool isOnlyHere(const std::filesystem::path& home);
+
+    /// Whether every use of the folder with this mark in this place was on the drive that is there now. If not, or if
+    /// nobody can tell, it can have been on another stick with the same letter.
+    bool isAlwaysOnThisDrive(const HomeOfSongs& home, const std::string& mark);
+
+    /// Whether the list can be read. done also when there is none yet.
+    DiskResult look();
     /// The one that was used last comes first. Nothing when the list cannot be read just now.
-    std::optional<std::vector<UsedFolder>> newestFirstIfReadable();
-    /// The same for those to whom this makes no difference.
-    std::vector<UsedFolder> newestFirst();
+    ///
+    /// A stick can have another letter now. If the app runs in a home folder on it, name that one here. Then the others
+    /// on the same stick are found, too.
+    std::optional<std::vector<UsedFolder>> newestFirst(const std::filesystem::path& runsIn = {});
 
 private:
     bool addAtEndWithMark(const HomeOfSongs& home, bool hasNo);

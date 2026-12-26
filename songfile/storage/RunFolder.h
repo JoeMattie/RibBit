@@ -26,6 +26,8 @@ public:
     std::filesystem::path notes() const { return notesIn(folder); } ///< For the notes of one SafeSave.
     /// The same of every other copy of the app, running or killed. Nothing when the app cannot look.
     std::optional<std::vector<std::filesystem::path>> notesOfOthers() const;
+    static std::optional<std::vector<std::filesystem::path>> notesOfAll(Disk& disk,
+                                                                        const std::filesystem::path& allFolders);
 
     /// Lets go of it and removes it, unless something is in it. Then it must not be used again.
     void removeIfEmpty();

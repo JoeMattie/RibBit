@@ -28,9 +28,15 @@ struct HomeFolder {
     std::filesystem::path folder;             // Need not be there yet.
     std::optional<WhyDocuments> whyDocuments; // Empty when it is the folder of the app.
     bool canWrite = true;                     // Else songs are beside the app, but it takes no new files.
-    bool leavesSongs = false;     // Songs or sounds lie beside an app inside a zip, and it does not show them.
-    bool isOfOtherPerson = false; // These Documents are of the administrator whose password was typed. Usual starts
-                                  // do not find what is saved there.
+    bool leavesSongs = false;       // Songs or sounds lie beside an app inside a zip, and it does not show them.
+    bool isOfOtherPerson = false;   // The Documents that take new files are those of another account, the one of an
+                                    // administrator. Usual starts do not find what is saved there.
+    bool isOnOtherAccount = false;  // The same account, also when the songs are beside the app and it can save there.
+                                    // The spare copies and the list of home folders are those of that person.
+    std::filesystem::path app = {}; // The folder of the program.
+
+    // Whether the next start will find the same one. If not, songs of other copies of the app must not come here.
+    bool isLasting() const;
 
     // Tries to write there. That can take a second, or longer on a drive that answers slowly. So ask once at the start
     // and not on every use.
@@ -44,9 +50,11 @@ struct HomeFolder {
 enum class Rights { unknown, onlyOneSet, smaller, raised };
 // These three are only for Windows.
 Rights rightsOfThisApp();
-// Whether the person whose desktop this is has started the app. Empty when Windows does not tell.
+// Whether the app runs on the account of the person whose desktop this is. Empty when Windows does not tell. It can
+// ask another computer that keeps the accounts, and that can take a while.
 std::optional<bool> isAccountOfSession();
-// After "Run as administrator" with the password of somebody else. The app is theirs then, with their Documents.
+// After "Run as administrator" with the password of somebody else, or when Windows has an account of its own for that.
+// The app has the Documents of that account then.
 bool isRunByOtherAdministrator();
 
 struct PlaceOfApp {
@@ -56,7 +64,8 @@ struct PlaceOfApp {
     std::vector<std::filesystem::path> programs; // Where the system wants programs.
     std::filesystem::path documents;             // The home folder there.
     Rights rights = Rights::unknown;             // Counts as a usual start, and so do all but the raised ones.
-    bool isOtherAdministrator = false;           // Than the person whose desktop this is.
+    // Than the person whose desktop this is. Asked at most once, and only when it matters.
+    std::function<bool()> isOtherAdministrator = [] { return false; };
 
     static PlaceOfApp ofThisApp(); // Only Windows gets all of it.
 };

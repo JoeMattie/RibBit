@@ -12,6 +12,11 @@ namespace iconsequence::test {
 namespace {
 const juce::String setting = "files.songFolder";
 
+std::vector<UsedFolder> usedFoldersIn(const juce::File& list)
+{
+    return UsedFolders{realDisk(), pathTo(list)}.newestFirst().value_or(std::vector<UsedFolder>{});
+}
+
 // Several copies of the app on this computer, and Documents.
 struct Homes {
     AppFolders in(const juce::File& home) const
@@ -31,7 +36,8 @@ struct Homes {
         return folder;
     }
     void giveMarkTo(const juce::File& home) const { REQUIRE(!giveMark(realDisk(), pathTo(make(home))).empty()); }
-    std::vector<UsedFolder> used() const { return UsedFolders{realDisk(), pathTo(in(newer).usedHomes)}.newestFirst(); }
+    // None while something else is in the place of the list.
+    std::vector<UsedFolder> used() const { return usedFoldersIn(in(newer).usedHomes); }
 
     TemporaryFolder disk;
     juce::File older = disk.folder.getChildFile("App 1");
@@ -524,7 +530,7 @@ TEST_CASE("remembered places: the app tries again when it could not note where a
     REQUIRE(rig.folders.usedHomes.createDirectory().wasOk()); // In the place of the file.
     REQUIRE(rig.own->save({soundCalled("Air")}));
     rig.settle();
-    const auto used = [&] { return UsedFolders{realDisk(), pathTo(rig.folders.usedHomes)}.newestFirst().size(); };
+    const auto used = [&] { return usedFoldersIn(rig.folders.usedHomes).size(); };
     CHECK(used() == 0);
     REQUIRE(rig.folders.usedHomes.deleteFile());
     SUBCASE("while it runs")

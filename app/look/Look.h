@@ -39,8 +39,7 @@ inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
 inline const juce::Colour textOnDark{0xffffffff};
 inline const juce::Colour textOnBright{0xff0a0d12};
-// The name and every sign on a note. Hard to read on the highest, about 2:1 at C-6 and 1.5:1 at C-7. That is decided,
-// and follows from how light these notes are.
+// The name and every sign on a note.
 inline const juce::Colour textOnNote{0xffffffff};
 } // namespace colour
 
@@ -64,14 +63,9 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
-// What fills a note. It shows the pitch, from dark for the lowest to light for the highest. Its hue is that of the
-// pitch, moved some of the way to that of the instrument's colour, which can be any colour. A pale one makes the note
-// paler too. Only for the message thread, because it keeps what it worked out.
-juce::Colour noteFill(Pitch, juce::Colour instrument);
-
-// The same with another share for the instrument, from 0 to 1. With 0, a note has the same fill with every instrument.
-// This one keeps nothing, so it is too slow for every note of a grid.
-juce::Colour noteFill(Pitch, juce::Colour instrument, double instrumentShare);
+// What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
+// light, in steps of two octaves, and neighbours have different hues.
+juce::Colour noteFill(Pitch);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. Each has a colour of its own, but some are nearly alike, so always show the number as well.

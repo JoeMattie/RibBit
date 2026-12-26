@@ -168,7 +168,7 @@ void apply(const Line& line, FolderNote& note)
     if (kind == mark && note.mark.empty())
         note.mark = line.front().value;
     else if (kind == newMark && !note.mark.empty() && note.mark == valueOf(line, insteadOf))
-        note.mark = line.front().value;
+        note.marksBefore.insert(std::exchange(note.mark, line.front().value));
     else if (kind == savedIn)
         addFolder(line.front().value, note);
     else if (kind == toBring)
@@ -318,6 +318,27 @@ std::string markOf(Disk& disk, const fs::path& home)
     FolderNote note;
     static_cast<void>(readFolderNote(disk, home, note));
     return note.mark;
+}
+
+HomeThen homeNow(Disk& disk, const fs::path& home, const fs::path& inside)
+{
+    return {home.empty() ? std::string() : markOf(disk, home),
+            numberOfDriveAround(disk, disk.resolved(inside).parent_path())};
+}
+
+IsSame isStillIn(Disk& disk, const fs::path& home, const fs::path& inside, const HomeThen& then)
+{
+    FolderNote note;
+    if (!home.empty() && readFolderNote(disk, home, note) != DiskResult::done)
+        return IsSame::unknown;
+    const std::string drive = homeNow(disk, home, inside).drive;
+    if (drive == then.drive && (note.mark == then.mark || (then.mark.empty() && !drive.empty())))
+        return IsSame::yes;
+    const auto areTwo = [](const std::string& one, const std::string& other) {
+        return !one.empty() && !other.empty() && one != other;
+    };
+    const bool hasNewMark = note.marksBefore.contains(then.mark);
+    return areTwo(drive, then.drive) || (areTwo(note.mark, then.mark) && !hasNewMark) ? IsSame::no : IsSame::unknown;
 }
 
 std::string giveMark(Disk& disk, const fs::path& home)
