@@ -426,13 +426,16 @@ TEST_CASE("remembered places: a link that can never be noted does not keep the a
     REQUIRE(tram.replaceWithText("a song"));
     const auto songs = homes.make(homes.newer.getChildFile("Songs"));
     const auto link = songs.getChildFile("Link.rib");
+    const auto anotherLink = songs.getChildFile("Another link.rib");
     REQUIRE(tram.createSymbolicLink(link, false));
+    REQUIRE(tram.createSymbolicLink(anotherLink, false));
     DiskWithOthers disk;
-    disk.insteadOfAppend = [&](const std::filesystem::path& file) { // The link needs a line of its own there.
+    disk.insteadOfAppend = [&](const std::filesystem::path& file) { // The links need lines of their own there.
         return file.parent_path() == pathTo(homes.newer) ? std::optional{DiskResult::notAllowed} : std::nullopt;
     };
     SavedPlaces places{disk, homes.in(homes.newer)};
     CHECK_FALSE(places.saved(pathTo(link)));
+    CHECK_FALSE(places.saved(pathTo(anotherLink)));
     CHECK_FALSE(places.saved(pathTo(songs.getChildFile("Bus.rib"))));
     CHECK_FALSE(places.tryNow());
     CHECK(homes.used().size() == 1);
