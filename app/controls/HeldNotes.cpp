@@ -17,12 +17,12 @@ Press HeldNotes::newPress()
 
 bool HeldNotes::isHeld(int track) const
 {
-    const auto isHeldAt = [this](int place) { return at(place).owner != Press::none && !at(place).endsAt; };
+    const auto isHeldAt = [this](int place) { return !at(place).owners.empty() && !at(place).endsAt; };
     return isHeldAt(track) || isHeldAt(trackCount + track);
 }
 
 void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
-                      std::optional<std::chrono::milliseconds> atMost)
+                      std::optional<std::chrono::milliseconds> atMost, bool joins, bool replacesHeldKey)
 {
     Note alone = note;
     alone.glide = false; // Only the song glides. A note that is tried out starts at its own pitch.
@@ -30,7 +30,18 @@ void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
     if (!(isPreview ? engine.previewDown(track, alone) : engine.keyDown(track, alone)))
         return;
     Place& place = at(isPreview ? trackCount + track : track);
-    place = {.owner = press};
+    const bool samePitch = !place.owners.empty() && place.pitch == note.pitch;
+    if (atMost && samePitch && !place.endsAt && !replacesHeldKey)
+        return; // A preview beside a held key leaves the key in its place.
+    if (joins && samePitch && !place.endsAt) {
+        if (std::ranges::find(place.owners, press) == place.owners.end())
+            place.owners.push_back(press);
+    } else {
+        place.owners = {press};
+    }
+    place.pitch = note.pitch;
+    place.endsAt.reset();
+    place.owesKeyUp = false;
     if (atMost) {
         place.endsAt = LiveEngine::Clock::now() + *atMost;
         startTimer(millisecondsBetweenChecks);
@@ -41,15 +52,21 @@ void HeldNotes::letGo(Press press)
 {
     if (press == Press::none)
         return;
-    for (int place = 0; place < placeCount; ++place)
-        if (at(place).owner == press)
+    for (int place = 0; place < placeCount; ++place) {
+        Place& here = at(place);
+        const auto found = std::ranges::find(here.owners, press);
+        if (found == here.owners.end())
+            continue;
+        here.owners.erase(found);
+        if (here.owners.empty())
             sendKeyUp(place);
+    }
 }
 
 void HeldNotes::letGoOfAll()
 {
     for (int place = 0; place < placeCount; ++place)
-        if (at(place).owner != Press::none)
+        if (!at(place).owners.empty())
             sendKeyUp(place);
 }
 
@@ -57,7 +74,13 @@ int HeldNotes::commandsToLetGo(Press press) const
 {
     if (press == Press::none)
         return 0;
-    return static_cast<int>(std::ranges::count(places, press, &Place::owner));
+    return static_cast<int>(std::ranges::count_if(
+        places, [press](const Place& place) { return place.owners.size() == 1 && place.owners.front() == press; }));
+}
+
+bool HeldNotes::hasOwners() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return !place.owners.empty(); });
 }
 
 void HeldNotes::sendKeyUp(int place)

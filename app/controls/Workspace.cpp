@@ -178,6 +178,7 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen)
 {
     if (!identityAt(editor.song().order, place))
         return;
+    closeChord();
     const bool isOtherRow = std::exchange(chosenRow, row) != row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place);
@@ -285,6 +286,7 @@ Status Workspace::openSong(Song song)
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
     followedInHistory.reset();
+    closeChord();
     const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
@@ -325,6 +327,7 @@ void Workspace::select(const SlotRect& rect)
     followedInHistory.reset();
     if (!isInGrid(rect))
         return;
+    closeChord();
     placeCursor({rect.track, rect.step}, rect);
     showVelocityOfNoteAtCursor();
 }
@@ -332,12 +335,14 @@ void Workspace::select(const SlotRect& rect)
 void Workspace::selectTrack()
 {
     followedInHistory.reset();
+    closeChord();
     placeCursor(cursorPosition, SlotRect::wholeTrack(cursorPosition.track));
 }
 
 void Workspace::selectAll()
 {
     followedInHistory.reset();
+    closeChord();
     placeCursor(cursorPosition, SlotRect::wholeGrid());
 }
 
@@ -406,7 +411,8 @@ void Workspace::soundSlotForABeat(SlotPosition position)
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
-    held.sound(beatPreviews, position.track, *note, layerOfGrid(), std::chrono::milliseconds(std::lround(beat)));
+    held.sound(beatPreviews, position.track, *note, layerOfGrid(), std::chrono::milliseconds(std::lround(beat)),
+               false, true); // A copy or a step sounds for its beat, even after a key on its pitch goes up.
 }
 
 void Workspace::step(int steps)
@@ -437,20 +443,213 @@ Press Workspace::pressNote(const Note& note)
 Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 {
     followedInHistory.reset();
-    const auto track = writing ? cursorPosition.track : heldKeys.trackFor(cursorPosition.track, slidFrom);
-    if (!track)
+    const Note note = nextNote(pitch);
+    if (!editor.song().findInstrument(note.instrument)) {
+        say("Choose a sound first.");
+        return slidFrom;
+    }
+    const auto when = keyClock();
+    if (slidFrom != Press::none) {
+        if (waitingKeys.waitsWithoutTrack(slidFrom)) {
+            if (const auto refused = waitingKeys.take(slidFrom))
+                refuse(*refused);
+            return Press::none; // A key that was one too many stays silent until its finger goes up.
+        }
+        holdTogether(); // Or it would not be clear yet which note the finger leaves.
+        waitingKeys.pressTime(when);
+    }
+    WaitingKeys::Key key{.press = held.newPress(), .note = note};
+    if (slidFrom == Press::none) {
+        settle({.sameChord = waitingKeys.takeSettled(when)});
+        if (needsMoreFingersThanAreDown(pitch)) {
+            const auto answer = waitingKeys.takeAllBefore(when);
+            settle(answer);
+            if (answer.next.empty())
+                beginNextChord({});
+        }
+        const auto track = trackWhileWaiting(pitch);
+        key.hasTrack = track.has_value();
+        if (waitingKeys.press(key, when, isWritingKeys() ? chord.has_value() : !heldKeys.isEmpty())) {
+            constexpr int millisecondsBetweenLooks = 10;
+            lastLook = when;
+            settleSoon.startTimer(millisecondsBetweenLooks);
+            if (track)
+                sound(key, *track); // At once, whatever it turns out to be.
+            return key.press;
+        }
+    }
+    if (isWritingKeys())
+        return pressToWrite(key, slidFrom);
+    return pressToHear(key, slidFrom) ? key.press : Press::none;
+}
+
+/// Returns false when the key is one too many.
+bool Workspace::pressToHear(const WaitingKeys::Key& key, Press slidFrom)
+{
+    if (!key.isDown || heldKeys.trackOf(key.press))
+        return true;
+    const auto track = heldKeys.trackFor(cursorPosition.track, slidFrom);
+    if (track)
+        sound(key, *track);
+    return track.has_value();
+}
+
+/// Returns the press that the key keeps, or Press::none when it is one too many or cannot be written.
+Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
+{
+    if (chord && chord->isHeldOnlyBy(slidFrom))
+        finishChord(); // A finger that slides alone writes each key on a step of its own.
+    const bool beginsChord = !chord;
+    if (beginsChord) {
+        groupEditsOf(nullptr);
+        editor.beginGroup();
+        chord.emplace(shownPlace(), cursorPosition, shownSlots());
+    }
+    WrittenChord next = *chord;
+    std::optional<int> track;
+    if (key.isDown)
+        track = next.press(key.press, key.note, slidFrom, heldKeys);
+    if (!track && (key.isDown || !next.add(key.note))) {
+        if (beginsChord)
+            endChord();
         return Press::none;
-    const Press press = holdNote(*track, nextNote(pitch));
-    heldKeys.hold(press, *track);
-    if (writing && !dragging)
-        enterNote(pitch);
-    return press;
+    }
+    if (!edit(next.command())) {
+        if (chord->isEmpty())
+            endChord();
+        return slidFrom;
+    }
+    chord = std::move(next);
+    if (track && !heldKeys.trackOf(key.press))
+        sound(key, *track);
+    return key.press;
+}
+
+void Workspace::sound(const WaitingKeys::Key& key, int track)
+{
+    constexpr bool joins = true; // Another key can hold the same pitch there.
+    held.sound(key.press, track, key.note, Layer::main, std::nullopt, joins);
+    heldKeys.hold(key.press, track);
+}
+
+std::optional<int> Workspace::trackWhileWaiting(Pitch pitch) const
+{
+    if (!chord)
+        return heldKeys.trackFor(cursorPosition.track, Press::none);
+    const auto same = heldKeys.trackOf(waitingKeys.keyWith(pitch));
+    return same ? same : chord->trackFor(pitch, heldKeys);
+}
+
+/// Whether there are more notes than tracks with this one, and somebody has let go of one of them already. Then the
+/// new key cannot be meant for the chord.
+bool Workspace::needsMoreFingersThanAreDown(Pitch added) const
+{
+    if (!chord || (chord->isWholeHeld() && waitingKeys.isWholeHeld()))
+        return false;
+    auto others = waitingKeys.pitches();
+    std::erase_if(others, [this](Pitch pitch) { return chord->hasNote(pitch); });
+    const bool isNew = !chord->hasNote(added) && std::ranges::find(others, added) == others.end();
+    return isNew && chord->size() + static_cast<int>(others.size()) >= ChordTracks::count;
+}
+
+/// Writes keys and gives them a track, now that it is known where they belong.
+void Workspace::settle(const WaitingKeys::Answer& answer)
+{
+    for (const auto& key : answer.sameChord)
+        key.hasTrack ? join(key) : refuse(key);
+    if (answer.next.empty())
+        return;
+    beginNextChord(answer.next);
+    for (const auto& key : answer.next)
+        join(key);
+    // Those that still wait can have been too many for the older chord.
+    waitingKeys.giveTracks([this](const WaitingKeys::Key& key) {
+        const auto track = trackWhileWaiting(key.note.pitch);
+        if (track && key.isDown)
+            sound(key, *track);
+        return track.has_value();
+    });
+}
+
+void Workspace::join(const WaitingKeys::Key& key)
+{
+    if (isWritingKeys()) {
+        if (pressToWrite(key, Press::none) == Press::none)
+            refuse(key);
+        return;
+    }
+    if (!pressToHear(key, Press::none))
+        refuse(key);
+}
+
+void Workspace::refuse(const WaitingKeys::Key& key)
+{
+    held.letGo(key.press);
+    heldKeys.letGo(key.press);
+    listeners.call([&key](Listener& listener) { listener.keyStaysSilent(key.press); });
+}
+
+void Workspace::holdTogether()
+{
+    settle({.sameChord = waitingKeys.takeAll()});
+}
+
+void Workspace::settleWaitingKeys()
+{
+    // A key can have gone up a little before we hear of it. After a moment in which the screen was busy, that can even
+    // come after this look. So only the time of the look before counts.
+    constexpr std::chrono::milliseconds longestWayOfKey{20};
+    settle({.sameChord = waitingKeys.takeSettled(std::exchange(lastLook, keyClock()) - longestWayOfKey)});
+    if (waitingKeys.isEmpty())
+        settleSoon.stopTimer();
+}
+
+/// Ends the undo group of the chord, and nothing else.
+void Workspace::endChord()
+{
+    editor.endGroup();
+    chord.reset();
+}
+
+/// No other key can join the chord, and what comes next is another undo step.
+void Workspace::closeChord()
+{
+    if (chord)
+        groupEditsOf(nullptr);
+}
+
+/// The same, and the cursor moves on, as after any note.
+void Workspace::finishChord()
+{
+    if (!chord)
+        return;
+    closeChord();
+    moveCursorAfterEntry();
+}
+
+/// The chord is over, although some of its keys can be down for another moment. What waits still waits.
+void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
+{
+    heldKeys.othersLeave([&](Press press) {
+        return waitingKeys.contains(press) ||
+               std::ranges::find(firstKeys, press, &WaitingKeys::Key::press) != firstKeys.end();
+    });
+    if (!chord)
+        return;
+    endChord();
+    moveCursorAfterEntry();
 }
 
 void Workspace::letGo(Press press)
 {
     held.letGo(press);
-    heldKeys.letGo(press);
+    const bool wasHeld = heldKeys.letGo(press);
+    const bool belongsToChord = isWritingKeys() ? chord && chord->contains(press) : wasHeld;
+    if (!belongsToChord && !waitingKeys.contains(press))
+        return;
+    settle(waitingKeys.letGo(press, keyClock()));
+    if (chord && chord->letGo(press))
+        finishChord();
 }
 
 void Workspace::setDragAction(DragAction action)
@@ -462,8 +661,11 @@ void Workspace::setDragAction(DragAction action)
 
 void Workspace::setDragging(bool isDragging)
 {
+    holdTogether();
     dragging = isDragging;
-    if (!dragging) {
+    if (dragging) {
+        closeChord(); // Or the cursor could move on in the middle of the drag.
+    } else {
         letGoOfNotes();
         forgetTriedPitches();
     }
@@ -472,6 +674,7 @@ void Workspace::setDragging(bool isDragging)
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 {
+    holdTogether();
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
     if (distance == SlotDistance{})
         return;
@@ -484,8 +687,12 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 void Workspace::setWriting(bool shouldWrite)
 {
     followedInHistory.reset();
-    if (std::exchange(writing, shouldWrite) != shouldWrite)
-        tellModeChanged();
+    if (writing == shouldWrite)
+        return;
+    holdTogether();
+    finishChord();
+    writing = shouldWrite;
+    tellModeChanged();
 }
 
 Note Workspace::nextNote(Pitch pitch) const
@@ -501,8 +708,11 @@ void Workspace::enterNote(Pitch pitch)
 
 void Workspace::enterStop()
 {
+    holdTogether();
+    const SlotRect tracks = selectedSlots; // When the cursor moves on from a chord, it selects a single slot.
+    finishChord();
     std::vector<NewSlot> stops;
-    for (int track = selectedSlots.track; track < selectedSlots.track + selectedSlots.tracks; ++track)
+    for (int track = tracks.track; track < tracks.track + tracks.tracks; ++track)
         stops.push_back({{track, cursorPosition.step}, Stop{}});
     if (change(setSlots(shownPlace(), std::move(stops))))
         moveCursorAfterEntry();
@@ -510,6 +720,7 @@ void Workspace::enterStop()
 
 void Workspace::enterBreak()
 {
+    finishChord();
     change(setSlot(shownPlace(), cursorPosition, PatternBreak{}));
 }
 
@@ -521,6 +732,7 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
+    holdTogether();
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
@@ -556,6 +768,7 @@ int Workspace::selectedNotes() const
 
 void Workspace::clear()
 {
+    holdTogether();
     change(clearSlots(shownPlace(), selectedSlots));
 }
 
@@ -568,6 +781,7 @@ void Workspace::cut()
 void Workspace::copy()
 {
     followedInHistory.reset();
+    holdTogether();
     clipboard = copySlots(shownSlots(), selectedSlots);
     tellModeChanged();
 }
@@ -584,6 +798,7 @@ void Workspace::paste()
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
+    holdTogether();
     const SlotBlock block = copySlots(shownSlots(), selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
@@ -678,6 +893,7 @@ void Workspace::togglePlay()
 
 void Workspace::backToStart()
 {
+    closeChord();
     PlayPosition start = startOfSong(editor.song());
     if (playing)
         start = firstPlayable(editor.song(), start, {}).value_or(start);
@@ -764,8 +980,13 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
-    followedInHistory.reset(); // The person changed something.
     groupEditsOf(slider);
+    return edit(command);
+}
+
+bool Workspace::edit(const Command& command)
+{
+    followedInHistory.reset(); // The person changed something.
     const Status status = editor.apply(command);
     if (!status)
         say(juce::String::fromUTF8(status.error().message.c_str()));
@@ -789,8 +1010,13 @@ void Workspace::letGoOfSlider(HeldSlider slider)
         groupEditsOf(nullptr);
 }
 
+/// Ends the undo group of a chord, too, and with it the chord.
 void Workspace::groupEditsOf(HeldSlider slider)
 {
+    if (chord) {
+        holdTogether();
+        endChord();
+    }
     if (groupedSlider == slider)
         return;
     if (groupedSlider)
@@ -908,6 +1134,7 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
 {
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
+    closeChord();
     cursorPosition = position;
     selectedSlots = newSelection;
     listeners.call([](Listener& listener) { listener.selectionChanged(); });

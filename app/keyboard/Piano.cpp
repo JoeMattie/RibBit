@@ -46,29 +46,37 @@ void Piano::showLetters(std::vector<ComputerKey> wanted)
 
 void Piano::touch(int finger, std::optional<Key> key)
 {
-    const auto down = pressed.find(finger);
-    const bool isSilent = down != pressed.end() && !down->second;
-    const auto before = down == pressed.end() ? std::nullopt : down->second;
-    if (isSilent || before == key)
+    const auto down = fingers.find(finger);
+    const Finger before = down != fingers.end() ? down->second : Finger{};
+    const bool isSilent = down != fingers.end() && !before.holds;
+    if (isSilent || before.isOn == key)
         return;
-    const bool sounds = !onTouch || onTouch(finger, key);
+    const bool changes = before.holds != key; // Or it is back on the key that it has held all the time.
+    const auto holds = changes && onTouch ? onTouch(finger, key) : key;
     if (key)
-        pressed.insert_or_assign(finger, sounds ? key : std::nullopt);
+        fingers.insert_or_assign(finger, Finger{.isOn = key, .holds = holds});
     else
-        pressed.erase(finger);
+        fingers.erase(finger);
     repaint();
 }
 
 void Piano::lift(int finger)
 {
     touch(finger, std::nullopt);
-    pressed.erase(finger);
+    fingers.erase(finger);
+}
+
+void Piano::silence(int finger)
+{
+    if (const auto down = fingers.find(finger); down != fingers.end())
+        down->second.holds = std::nullopt;
+    repaint();
 }
 
 void Piano::letGoOfAll()
 {
-    for (auto& [finger, key] : pressed)
-        if (std::exchange(key, std::nullopt) && onTouch)
+    for (auto& [finger, now] : fingers)
+        if (std::exchange(now.holds, std::nullopt) && onTouch)
             onTouch(finger, std::nullopt);
     repaint();
 }
@@ -89,10 +97,15 @@ void Piano::mouseUp(const juce::MouseEvent& event)
     lift(fingerOf(event));
 }
 
+bool Piano::hasHeldKeys() const
+{
+    return std::ranges::any_of(fingers, [](const auto& finger) { return finger.second.holds.has_value(); });
+}
+
 KeyState Piano::stateOf(Key key) const
 {
     const auto letter = std::ranges::find(letters, std::optional(key), &ComputerKey::plays);
-    return {.isDown = std::ranges::any_of(pressed, [key](const auto& finger) { return finger.second == key; }),
+    return {.isDown = std::ranges::any_of(fingers, [key](const auto& one) { return one.second.holds == key; }),
             .letter = letter != letters.end() ? letter->label : juce::String{}};
 }
 

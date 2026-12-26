@@ -18,6 +18,7 @@ struct Rig {
         : model(std::move(settings))
     {
         app.engine.prepare(sampleRate, 480);
+        app.workspace.keyClock = [this] { return clock; };
     }
 
     static constexpr double sampleRate = 48000;
@@ -158,6 +159,8 @@ struct Rig {
     };
 
     NoPanels panels;
+    /// The time at which keys go down and up. It stands still unless the test moves it, so all keys come together.
+    LiveEngine::Clock::time_point clock{};
     AppModel model;
     AppContext app = model.contextWith(panels);
 };
