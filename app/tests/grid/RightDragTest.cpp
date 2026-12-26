@@ -69,6 +69,12 @@ SlotGrid with(SlotGrid slots, SlotPosition slot, const Slot& contents)
     return slots;
 }
 
+juce::Point<float> oneUnitInsideLeftEdge(const test::TestGrid& t, SlotPosition slot)
+{
+    const auto rect = t.grid.slotPlaces().slot(slot);
+    return {rect.getX() + 1.0f, rect.getCentreY()};
+}
+
 void checkRelease(RightDragGrid& t, Does expected, const SlotGrid& before, SlotPosition target)
 {
     CHECK(t.grid.shownPicture().selectionBox.has_value() == (expected == Does::drawBox));
@@ -252,4 +258,92 @@ TEST_CASE("a right drag to the left from one of several selected notes draws a n
     t.finger.release();
     CHECK(t.context.editor.snapshot() == song);
     CHECK(t.context.workspace.selection() == SlotRect::spanning({3, 9}, {4, 10}));
+}
+
+TEST_CASE("a right drag from a stop or a break keeps its direction when it reverses below the shaking limit")
+{
+    for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
+        CAPTURE(filling.index());
+        const auto left = SlotPosition{origin.track, origin.step - 1};
+        {
+            RightDragGrid t{filling};
+            const auto before = t.slots();
+            const auto start = oneUnitInsideLeftEdge(t, origin);
+            t.finger.press(start);
+            t.finger.dragTo(start + juce::Point{5.0f, 0.0f});
+            t.finger.dragTo(start - juce::Point{2.0f, 0.0f});
+            t.finger.release();
+            CHECK(t.slots() == with(before, left, filling));
+        }
+        {
+            RightDragGrid t{filling};
+            const auto before = t.slots();
+            const auto start = oneUnitInsideLeftEdge(t, origin);
+            t.finger.press(start);
+            t.finger.dragTo(start + juce::Point{5.0f, 0.0f});
+            t.finger.dragTo(start - juce::Point{2.0f, 0.0f});
+            t.finger.dragTo(start);
+            t.finger.release();
+            CHECK(t.slots() == before);
+        }
+    }
+}
+
+TEST_CASE("a right click in the first step erases a stop or a break, and so does a shake under four units into the labels")
+{
+    constexpr SlotPosition firstStep{3, 0};
+    for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
+        CAPTURE(filling.index());
+        for (const auto way : {0.0f, -3.0f}) {
+            CAPTURE(way);
+            test::TestGrid t;
+            t.put(firstStep, filling);
+            t.finger.held = Mods{right};
+            auto expected = t.slots();
+            expected.at(firstStep) = Empty{};
+            const auto start = oneUnitInsideLeftEdge(t, firstStep);
+            t.finger.press(start);
+            if (way != 0.0f)
+                t.finger.dragTo(start + juce::Point{way, 0.0f});
+            t.finger.release();
+            CHECK(t.slots() == expected);
+        }
+    }
+}
+
+TEST_CASE("a right drag from the first step into the labels keeps a stop or a break and selects with the clamped slot")
+{
+    constexpr SlotPosition firstStep{3, 0};
+    for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
+        CAPTURE(filling.index());
+        {
+            test::TestGrid t;
+            t.put(firstStep, filling);
+            t.finger.held = Mods{right};
+            const auto before = t.slots();
+            const auto start = oneUnitInsideLeftEdge(t, firstStep);
+            t.finger.press(start);
+            t.finger.dragTo(start - juce::Point{5.0f, 0.0f});
+            t.finger.dragTo(start);
+            t.finger.release();
+            CHECK(t.slots() == before);
+        }
+        {
+            test::TestGrid t;
+            t.put(firstStep, filling);
+            t.finger.held = Mods{right};
+            const auto before = t.slots();
+            const auto places = t.grid.slotPlaces();
+            const auto start = oneUnitInsideLeftEdge(t, firstStep);
+            const auto inAnotherRow = places.trackLabel(6).getCentre();
+            t.finger.press(start);
+            t.finger.dragTo(start - juce::Point{5.0f, 0.0f});
+            t.finger.dragTo(inAnotherRow);
+            const auto expected = SlotRect::spanning(firstStep, SlotPosition{6, 0});
+            CHECK(t.grid.shownPicture().selection == expected);
+            t.finger.release();
+            CHECK(t.context.workspace.selection() == expected);
+            CHECK(t.slots() == before);
+        }
+    }
 }
