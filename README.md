@@ -15,7 +15,7 @@ A free, open-source pattern sequencer with a built-in synthesizer for Windows an
 
 ## What it can do
 
-- **Patterns and songs:** make patterns of 4 tracks and 32 steps, with four patterns playing together in four rows: 16 tracks in all. Arrange them in a song grid, drag patterns and columns, group columns, and clone or repeat patterns.
+- **Patterns and songs:** make patterns of 4 tracks and 32 steps, with four patterns playing together in four rows: 16 tracks in all. Arrange them in a song grid, drag patterns and columns, copy a pattern by dragging with Ctrl or the middle mouse button, right-click an empty slot to put a copy of the chosen pattern there, right-click a pattern to take it out, group columns, and clone or repeat patterns.
 - **Editing notes:** enter notes on the grid or with the clickable piano or the **Keytar**'s two rows of keys and computer keyboard; the dark keys of both rows are the same black, and above them is a small overview that is a copy of them, with no gaps, light and dark keys by root and scale, and a gold dot on every C; move or copy notes by dragging, right-click an empty slot to place and select a copy, change pitch with the mouse wheel or right button, cut, copy, paste or transpose selected notes, or use **Stop note** to put a stop on every selected track and end a chord.
 - **Sounds:** choose from 21 built-in sounds, edit them in the Synth panel, and save your own presets as `.bit` files.
 - **Mixer:** set the volume of each of the 16 tracks and Master, with MUTE and SOLO and a clear sign on every silent track.

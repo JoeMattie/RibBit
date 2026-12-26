@@ -42,6 +42,7 @@ public:
     void giveUp(std::uint64_t save) override { givenUp.push_back(save); }
     void filesWereShown(const SaveEnd& save) override { shown.push_back(save.file); }
     void fileWasDeleted(const std::filesystem::path&, std::function<void()> then) override;
+    void findFile(std::function<void(bool)> then) override;
 
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)>) override;
     void recover(const LeftCopy&, std::function<void(Result<ReadSong>)>) override;

@@ -38,7 +38,7 @@ std::optional<std::string> songIn(const FakeDisk& disk, const fs::path& file)
     return known[*contents] = opened.value().song.name;
 }
 
-TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home) : disk(usedDisk)
+TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const UserFolders& user) : disk(usedDisk)
 {
     const auto into = [](std::deque<std::function<void()>>& lane) {
         return [&lane](std::function<void()> work) { lane.push_back(std::move(work)); };
@@ -51,7 +51,8 @@ TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home) : disk(u
                              .screen = into(screen),
                              .clock = [this] { return now; },
                              .secondsSince1970 = [this] { return now.count() / 1'000; },
-                             .home = home});
+                             .home = home,
+                             .user = user});
     keeper->onTrouble = [this](const KeeperTrouble& trouble) { troubles.push_back(trouble); };
 }
 

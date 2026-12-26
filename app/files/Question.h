@@ -55,6 +55,8 @@ Question couldNotSave(const juce::String& fileName, const Error&);
 Question couldNotReplace(const juce::String& fileName);
 // Save as, Replace, Cancel
 Question replaceWithRecovered(const juce::String& fileName);
+// Not a question. For a song that stays in the folder of another copy of the app, where the list does not show it.
+juce::String savedElsewhere(const juce::File&, bool isAppBesideItsSongs);
 // Save as, Cancel
 Question savingLosesParts();
 

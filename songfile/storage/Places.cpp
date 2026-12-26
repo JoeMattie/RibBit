@@ -12,6 +12,13 @@ namespace fs = std::filesystem;
 /// So many recovery copies do without a mark before the drive is asked for one again.
 constexpr int betweenTries = 10;
 
+/// Only the computer in the network, and no folder on it yet.
+bool isServer(const fs::path& path)
+{
+    constexpr std::size_t lettersOfDrive = 2;
+    return !path.has_relative_path() && textOf(path.root_name()).size() > lettersOfDrive;
+}
+
 /// The home folder that the path had when it was noted. Empty when the name does not fit it.
 fs::path homeBefore(fs::path path, const std::string& name)
 {
@@ -24,19 +31,37 @@ fs::path homeBefore(fs::path path, const std::string& name)
 
 } // namespace
 
+std::optional<std::string> nameBelow(const fs::path& folder, const fs::path& path)
+{
+    const auto [endOfFolder, rest] = std::mismatch(folder.begin(), folder.end(), path.begin(), path.end());
+    if (endOfFolder != folder.end())
+        return std::nullopt;
+    std::string name;
+    for (auto part = rest; part != path.end(); ++part)
+        name += (name.empty() ? "" : "/") + textOf(*part);
+    return name;
+}
+
 std::optional<std::string> nameInHome(Disk& disk, const fs::path& home, const fs::path& path)
 {
     if (home.empty() || path.empty())
         return std::nullopt;
-    const fs::path realHome = disk.resolved(home);
-    const fs::path realPath = disk.resolved(path);
-    const auto [endOfHome, rest] = std::mismatch(realHome.begin(), realHome.end(), realPath.begin(), realPath.end());
-    if (endOfHome != realHome.end())
-        return std::nullopt;
-    std::string name;
-    for (auto part = rest; part != realPath.end(); ++part)
-        name += (name.empty() ? "" : "/") + textOf(*part);
-    return name;
+    return nameBelow(disk.resolved(home), disk.resolved(path));
+}
+
+std::optional<fs::path> homeAround(Disk& disk, fs::path folder, int mostFoldersUp)
+{
+    bool isCertain = true;
+    for (int up = 0; up <= mostFoldersUp && !isServer(folder); ++up) {
+        const Found note = disk.look(noteIn(folder));
+        if (note == Found::file)
+            return folder;
+        isCertain = isCertain && (note != Found::unreachable || isDeleted(disk, folder));
+        if (!folder.has_relative_path())
+            break;
+        folder = folder.parent_path();
+    }
+    return isCertain ? std::optional(fs::path{}) : std::nullopt;
 }
 
 Places::Places(Disk& usedDisk, fs::path itsHome) : disk(usedDisk), home(std::move(itsHome)) {}
