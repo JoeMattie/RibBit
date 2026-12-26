@@ -98,6 +98,25 @@ bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::functi
            std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
 }
 
+/// These appear by themselves when somebody only opens a folder.
+bool isMadeBySystem(const FileInFolder& file)
+{
+    const std::string name = withSmallLetters(file.name);
+    return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
+}
+
+/// One that cannot be read is not empty.
+bool isMissingOrEmpty(Disk& disk, const fs::path& folder)
+{
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    std::vector<std::string> links;
+    return disk.look(folder) == Found::nothing ||
+           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
+            disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
+            disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
+}
+
 /// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
 class Walk {
 public:
@@ -147,7 +166,9 @@ private:
         for (const auto& [file, changed] : files)
             lookAtFile(name, file, changed);
         for (const std::string& each : further)
-            if (depth != Depth::allButExports || withSmallLetters(each) != withSmallLetters(exportsInHome))
+            if (depth == Depth::onlyThis) // Its name says that it is a song. If it is a folder, it is not for us.
+                lookAtFile(name, each, std::nullopt);
+            else if (depth == Depth::all || withSmallLetters(each) != withSmallLetters(exportsInHome))
                 look(joined(name, each), Depth::all);
     }
 
@@ -179,7 +200,8 @@ private:
             if (listed != DiskResult::done)
                 break;
         }
-        std::erase_if(further, [&](const std::string& each) { return files.contains(each); });
+        // What nobody may look into is in both. Without the name of a song it must be a folder.
+        std::erase_if(further, [&](const std::string& each) { return files.contains(each) && isOurs(each); });
         return listed;
     }
 
@@ -256,6 +278,18 @@ std::optional<bool> areTheSame(Disk& disk, const fs::path& one, const fs::path& 
     return areBothThere ? std::nullopt : std::optional(false);
 }
 
+/// Whether one of the names is a folder around this one. The home folder itself is the empty name.
+template <typename AnyThing>
+bool isInsideAny(const std::map<std::string, AnyThing>& names, std::string name)
+{
+    while (!name.empty()) {
+        name = folderOfName(name);
+        if (names.contains(name))
+            return true;
+    }
+    return false;
+}
+
 /// What is in the other home folder and not in this one.
 struct Missing {
     std::vector<FoundFile> files;
@@ -315,10 +349,10 @@ struct Homes {
         for (const auto& [home, mark, contents] : note.knownThrough)
             if (!isFrom(home, mark))
                 knownThrough.insert(contents.begin(), contents.end());
-        for (const auto& [home, mark, contents, names] : refusalsIn(note))
-            if (isFrom(home, mark)) {
-                refused.insert(contents.begin(), contents.end());
-                refusedNames.insert(names.begin(), names.end());
+        for (const FolderNote::Refused& each : refusalsIn(note))
+            if (isAbout(each)) {
+                refused.insert(each.contents.begin(), each.contents.end());
+                refusedNames.insert(each.notReadable.begin(), each.notReadable.end());
             }
     }
 
@@ -331,7 +365,9 @@ struct Homes {
             return there;
         if (!isAnother)
             isAnother = note.unfinished && !isTheSameAsBefore(*note.unfinished, there);
-        if (*isAnother)
+        // Somebody can put another stick in at any moment, also after some songs have come. Only a mark tells that.
+        const bool wasExchanged = !noteThere.mark.empty() && markOf(disk, from.folder) != noteThere.mark;
+        if (*isAnother || wasExchanged)
             return {};
         if (!noteThereIsReadable)
             there.notReadable.push_back({nameOfNote(), DiskResult::failed, {}});
@@ -379,11 +415,10 @@ struct Homes {
     std::vector<NotBrought> goneUnread(const FoundFiles& there) const
     {
         std::vector<NotBrought> gone;
-        const auto isTold = [&](const std::string& name) { // Itself or a folder around it.
-            return std::ranges::any_of(there.notReadable, [&](const NotReadable& each) {
-                return each.name.empty() || name == each.name || name.starts_with(each.name + "/");
-            });
-        };
+        std::map<std::string, NotReadable> told;
+        for (const NotReadable& each : there.notReadable)
+            told.insert({each.name, each});
+        const auto isTold = [&](const std::string& name) { return told.contains(name) || isInsideAny(told, name); };
         const auto isGone = [&](const std::string& name) {
             return name != nameOfNote() && !isTold(name) && isFileDeleted(disk, from.at(name));
         };
@@ -407,15 +442,41 @@ struct Homes {
         }
         for (const auto& [name, why] : missing.notReadable)
             list.notReadable.insert(name);
+        if (note.unfinished) // A folder that is closed now hides what nobody could read in it before.
+            for (const std::string& name : note.unfinished->notReadable)
+                if (isInsideAny(missing.notReadable, name))
+                    list.notReadable.insert(name);
         return list;
     }
 
-    /// Somebody has agreed, or did not have to. That was not about a folder with a mark if the one on the list had
-    /// none. It is probably the same one, but another copy of the app can also lie in its place now.
+    /// Somebody has agreed, or did not have to. If the folder on the list had no mark, that was not about one with a
+    /// mark, and without any song that could be read, nobody knows whether it is the same one. It probably is, but
+    /// another copy of the app can also lie in its place now.
     bool wasAgreed() const
     {
         const auto& list = note.unfinished;
-        return list && list->isAgreed && (!list->mark.empty() || noteThere.mark.empty());
+        return list && list->isAgreed &&
+               (!list->mark.empty() || (noteThere.mark.empty() && !list->contents.empty()));
+    }
+
+    /// No start has noted a list here, and nobody has said No, also not in a release before this one. What nobody can
+    /// read may be a No.
+    bool isNew() const
+    {
+        const bool hasNo = !refusalsIn(note).empty() || !refusalsIn(noteThere).empty() || !noteThereIsReadable;
+        return note.known.empty() && !note.unfinished && !hasNo;
+    }
+
+    /// Other folders that somebody has given up while nobody could read what they knew.
+    std::vector<fs::path> givenUpUnread() const
+    {
+        std::set<fs::path> folders;
+        for (const FolderNote::Refused& no : refusalsIn(note)) {
+            const bool wasUnread = no.notReadable.contains("") || no.notReadable.contains(nameOfNote());
+            if (wasUnread && !isFrom(no.home, no.mark))
+                folders.insert(folderNames.find(no.home).value_or(pathOf(no.home.name)));
+        }
+        return {folders.begin(), folders.end()};
     }
 
     bool isNoted(const FolderNote::Unfinished& list) const
@@ -488,6 +549,12 @@ private:
         return folder && disk.isSameFile(*folder, from.folder).value_or(false);
     }
 
+    /// If the folder had no mark when somebody said No and has one now, another copy of the app can lie in its place.
+    bool isAbout(const FolderNote::Refused& no) const
+    {
+        return isFrom(no.home, no.mark) && (isAway || no.mark == noteThere.mark);
+    }
+
     static std::string nameOfNote() { return textOf(noteIn({})); }
 
     /// Without its note nobody knows in which other folders songs are. So they can be anywhere in there.
@@ -519,13 +586,15 @@ private:
         for (FolderNote::Refused each : refusalsIn(noteThere)) {
             if (isFrom(each.home, each.mark))
                 continue;
+            bool isFirst = true; // Also a No without any song in it counts, because the app always asks after that.
             for (const auto& [home, mark, contents, names] : ours) {
                 if (home != each.home || mark != each.mark)
                     continue;
+                isFirst = false;
                 std::erase_if(each.contents, [&](const Checksum& content) { return contents.contains(content); });
                 std::erase_if(each.notReadable, [&](const std::string& name) { return names.contains(name); });
             }
-            if (!each.contents.empty() || !each.notReadable.empty())
+            if (isFirst || !each.contents.empty() || !each.notReadable.empty())
                 lines += refusedThroughLine(each);
         }
         return lines;
@@ -552,19 +621,13 @@ private:
     }
 
     /// Another stick can have the same letter now. If the folder had no mark, it is the same one if it has a song that
-    /// was on the list, or something with a name from there if nobody could read any of them.
+    /// was on the list. If nobody could read any of them, its place is enough, and somebody has to agree once more.
     bool isTheSameAsBefore(const FolderNote::Unfinished& begun, const FoundFiles& there) const
     {
         if (!begun.mark.empty())
             return begun.mark == noteThere.mark;
         const auto wasListed = [&](const FoundFile& file) { return begun.contents.contains(file.content); };
-        const auto isThere = [&](const std::string& name) {
-            const Found found = disk.look(from.at(name));
-            return found == Found::file || found == Found::folder ||
-                   std::ranges::find(there.notReadable, name, &NotReadable::name) != there.notReadable.end();
-        };
-        return begun.contents.empty() ? std::ranges::any_of(begun.notReadable, isThere)
-                                      : std::ranges::any_of(there.files, wasListed);
+        return begun.contents.empty() || std::ranges::any_of(there.files, wasListed);
     }
 
     bool isListed(const FoundFile& file) const
@@ -599,6 +662,20 @@ std::vector<std::string> namesOf(const std::vector<FoundFile>& files)
     return names;
 }
 
+/// Cuts the name of a file between two letters, so that the end fits. No drive takes more than 255 letters, and some
+/// count bytes.
+std::string cutFor(const std::string& end, std::string start)
+{
+    const std::string folder = folderOfName(start);
+    std::size_t length = (folder.empty() ? 0 : folder.size() + 1) + 255 - end.size();
+    if (length >= start.size())
+        return start;
+    while ((static_cast<unsigned char>(start[length]) & 0xc0) == 0x80)
+        --length;
+    start.resize(length);
+    return start;
+}
+
 /// The name itself comes first, and then "Bus 2", "Bus 3" and so on. "Bus 2" goes on with "Bus 3", but "Tour 2024" with
 /// "Tour 2024 2".
 std::string nameInRow(const std::string& name, int place)
@@ -614,7 +691,8 @@ std::string nameInRow(const std::string& name, int place)
         number = std::stoi(last) + place - 1;
         start.resize(space);
     }
-    return start + " " + std::to_string(number) + name.substr(ending);
+    const std::string end = " " + std::to_string(number) + name.substr(ending);
+    return cutFor(end, start) + end;
 }
 
 /// The beginning of the name that a file has while it is written.
@@ -663,9 +741,9 @@ private:
                 return;
             if (round > mostRounds) // They change all the time.
                 return tellAll(missing.files, DiskResult::inUse);
-            isOneGone = false;
+            mustLookAgain = false;
             copy(missing.files);
-            if (wasStopped || (!end.missing.empty() && !isOneGone))
+            if (wasStopped || (!end.missing.empty() && !mustLookAgain))
                 return;
         }
     }
@@ -735,7 +813,7 @@ private:
     }
 
     /// taken when all names up to this place in the row belong to other files. Everything else is told in end.
-    DiskResult copy(FoundFile file, int lastPlace)
+    DiskResult copy(const FoundFile& file, int lastPlace)
     {
         wasStopped = wasStopped || (homes.goOn && !homes.goOn());
         if (wasStopped)
@@ -746,16 +824,15 @@ private:
         }
         std::string contents;
         DiskResult result = disk.read(homes.from.at(file.name), largestFile, contents);
-        // Somebody has deleted or renamed it just now, or its folder. The next look tells.
-        if (result == DiskResult::missing || (result == DiskResult::unreachable && isThere(homes.from))) {
-            isOneGone = true;
-            return result;
+        // Somebody has changed, deleted or renamed it just now, or another stick is there. The next look tells.
+        const bool isAnother = result == DiskResult::done && checksumOf(contents) != file.content;
+        if (isAnother || result == DiskResult::missing ||
+            (result == DiskResult::unreachable && isThere(homes.from))) {
+            mustLookAgain = true;
+            return DiskResult::missing;
         }
-        if (result == DiskResult::done) {
-            if (checksumOf(contents) != file.content)
-                file.changed = dateNow(file.name);
+        if (result == DiskResult::done)
             result = bring(file, contents, lastPlace);
-        }
         if (result == DiskResult::done || result == DiskResult::taken)
             return result;
         end.missing.push_back({homes.from.at(file.name), result, std::exchange(couldBeTheSame, {})});
@@ -767,32 +844,54 @@ private:
 
     bool isThere(const HomeOfSongs& home) const { return disk.look(home.folder) == Found::folder; }
 
-    std::optional<fs::file_time_type> dateNow(const std::string& name) const
-    {
-        const std::string folder = folderOfName(name);
-        std::vector<FileInFolder> files;
-        static_cast<void>(disk.list(homes.from.at(folder), files)); // A song with a new date is still better than none.
-        const auto file =
-            std::ranges::find_if(files, [&](const FileInFolder& each) { return joined(folder, each.name) == name; });
-        return file == files.end() ? std::nullopt : file->changed;
-    }
-
     DiskResult bring(const FoundFile& file, const std::string& contents, int lastPlace)
     {
-        if (const DiskResult made = disk.makeFolder(homes.to.at(folderOfName(file.name))); made != DiskResult::done)
+        const std::string folder = folderOfName(file.name);
+        std::string folderHere = folder;
+        DiskResult made = disk.makeFolder(homes.to.at(folder));
+        if (made != DiskResult::done && (folderHere = freeFolder(folder)) != folder)
+            made = disk.makeFolder(homes.to.at(folderHere));
+        if (made != DiskResult::done)
             return made;
-        removeUnfinished(file.name, contents);
+        FoundFile wanted = file;
+        wanted.name = joined(folderHere, file.name.substr(folder.empty() ? 0 : folder.size() + 1));
+        removeUnfinished(wanted.name, contents);
         for (int place = 1; place <= lastPlace; ++place) {
-            const std::string name = nameInRow(file.name, place);
-            if (place > 1 && isStillToCome(name))
+            const std::string name = nameInRow(wanted.name, place);
+            if (name != file.name && isStillToCome(name))
                 continue;
-            const DiskResult result = putAt(file, contents, name);
+            const DiskResult result = putAt(wanted, contents, name);
             if (result == DiskResult::done)
                 noteBrought({file.name, name}, checksumOf(contents));
             if (result != DiskResult::taken)
                 return result;
         }
         return DiskResult::taken;
+    }
+
+    /// A file or a link to something deleted can have the name of a folder here. Then its songs come into "Band 2".
+    /// Songs and Sounds keep their names, because nobody would see what is in "Songs 2".
+    std::string freeFolder(const std::string& folder) const
+    {
+        const auto isIt = [&](std::string_view name) { return withSmallLetters(folder) == withSmallLetters(name); };
+        if (folder.empty() || isIt(songsInHome) || isIt(soundsInHome))
+            return folder;
+        const std::string around = folderOfName(folder);
+        const std::string wanted = joined(freeFolder(around), folder.substr(around.empty() ? 0 : around.size() + 1));
+        std::string name = wanted;
+        for (int place = 2; canBeNoFolder(homes.to.at(name)) && place <= longestRow; ++place) {
+            name = nameInRow(wanted + ".", place); // As a file with an empty ending.
+            name.pop_back();
+        }
+        return name;
+    }
+
+    bool canBeNoFolder(const fs::path& path) const
+    {
+        if (!disk.isLink(path))
+            return disk.look(path) == Found::file;
+        std::vector<std::string> names;
+        return leadsToSomethingDeleted(disk, path, [&] { return disk.listFolders(path, names); });
     }
 
     /// Whether another file there has this name, so that it stays free for that one.
@@ -893,7 +992,7 @@ private:
     std::string notWritten; ///< Lines that the note does not have yet.
     DiskResult whyNotWritten = DiskResult::done;
     fs::path couldBeTheSame; ///< A file here that has the name of the song and cannot be read.
-    bool isOneGone = false; ///< A song that was there a moment ago.
+    bool mustLookAgain = false; ///< A song is not what it was a moment ago.
     bool wasStopped = false;
 };
 
@@ -936,9 +1035,9 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
     found.notReadable = there.isThere ? missing.whyNotReadable() : homes.missingWithoutFolder();
     if (there.isThere)
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
-    // Whoever has brought songs over or said No once has a copy that is not new, also without a song in it.
-    const bool isNewCopy = homes.note.known.empty() && homes.note.refused.empty() &&
-                           (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
+    if (!found.files.empty())
+        found.givenUpUnread = homes.givenUpUnread();
+    const bool isNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
     if (homes.wasAgreed() || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
         found.next = Next::bring;
     else if (!found.files.empty())

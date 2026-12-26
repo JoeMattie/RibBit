@@ -35,8 +35,9 @@ public:
     void finish(std::function<void(bool mayClose)> then) override;
     bool areFinished() const override;
 
-    // For tests, which have to wait for it.
+    // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
+    void tryAgainNow() { timerCallback(); }
 
 private:
     class Files;

@@ -94,11 +94,13 @@ private:
 
     using MaybeProblem = std::optional<SaveProblem>;
 
+    void noteHome(SaveNote& note);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
     MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
 
+    bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
     SaveEnd finishSaved(OpenNote& open);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
