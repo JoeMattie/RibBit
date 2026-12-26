@@ -87,7 +87,7 @@ SpareSongs::Home& SpareSongs::homeOfFile(const std::filesystem::path& file)
 
 std::vector<std::filesystem::path> SpareSongs::homes() const
 {
-    if (!keepsCopies())
+    if (folders.home == juce::File{})
         return {};
     std::vector<std::filesystem::path> all{pathTo(folders.home)};
     if (homeBesideTheApp != juce::File{})
@@ -129,6 +129,7 @@ void SpareSongs::lookForSongsElsewhere()
         return background.run(
             [this] {
                 NextSongs next{.lost = forNewSongs.copies->nextToBringBack(untilClosing())};
+                next.isAnotherAtWork = forNewSongs.copies->wasAnotherAtWork();
                 next.unreadableList = forNewSongs.copies->unreadableList();
                 return next;
             },

@@ -181,6 +181,32 @@ TEST_CASE("Delete: the song does not go into the Recycle Bin, and then it is los
     CHECK(save.copiesToAskAbout() == 1);
 }
 
+TEST_CASE("Delete: the question does not promise a spare copy that belongs to the folder this one was copied from")
+{
+    TwoCopies copies;
+    {
+        const WithBus first{copies};
+    }
+    const auto copied = copies.disk.folder.getChildFile("App 3");
+    REQUIRE(copies.newer.copyDirectoryTo(copied));
+    REQUIRE(markOf(copied) == markOf(copies.newer));
+    const auto song = copied.getChildFile("Songs/Bus.rib");
+    std::unique_ptr<FolderLock> anotherApp; // So the copied folder cannot get a mark of its own yet.
+    REQUIRE(realDisk().lock(pathTo(copies.in(copied).spareSongs) / "lock", anotherApp) == DiskResult::done);
+    {
+        Started rig{copies, copied};
+        REQUIRE(markOf(copied) == markOf(copies.newer));
+        rig.askToDelete(song);
+        REQUIRE(rig.asked().contains("Move"));
+        CHECK_FALSE(rig.askedText().contains("spare copy"));
+    }
+    anotherApp.reset();
+    Started rig{copies, copied};
+    CHECK(markOf(copied) != markOf(copies.newer));
+    rig.askToDelete(song);
+    CHECK(rig.askedText().endsWith("\n" + spareCopyStays)); // Now it has one.
+}
+
 TEST_CASE("Delete: nothing goes from another stick that came into the place of the first one meanwhile")
 {
     TwoCopies copies;

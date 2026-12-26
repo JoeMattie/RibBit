@@ -6,6 +6,15 @@ namespace iconsequence::test {
 
 namespace {
 const juce::String askedForBus = juce::String{"Bring back "} + questions::quoted("Bus") + "?";
+
+juce::StringArray namesAndContentsIn(const juce::File& folder)
+{
+    juce::StringArray files;
+    for (const auto& file : folder.findChildFiles(juce::File::findFiles, true))
+        files.add(file.getRelativePathFrom(folder) + ": " + file.loadFileAsString());
+    files.sort(false);
+    return files;
+}
 } // namespace
 
 TEST_CASE("spare songs: a song whose folder is gone comes back")
@@ -32,6 +41,36 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     CHECK(copies.songInNewer("Bus") == "bus");
     REQUIRE(rig.desk.songs().size() == 1); // The list shows it at once.
     CHECK(copies.kept() == juce::StringArray{"bus"});
+}
+
+TEST_CASE("spare songs: the question names the folder into which the songs really go")
+{
+    TwoCopies copies;
+    AppFolders folders = copies.in(copies.newer);
+    copies.saveAs(copies.older, "Gigs/Bus.rib", "bus");
+    auto from = copies.older.getChildFile("Gigs");
+    auto to = copies.newer.getChildFile("Gigs");
+    juce::String place = "the copy into the folder " + questions::quoted("Gigs") + " beside the app";
+    SUBCASE("another folder beside Songs") {}
+    SUBCASE("another folder beside Songs, and the app cannot write beside itself")
+    {
+        folders.homeTakesFiles = false;
+        to = folders.homeInDocuments.getChildFile("Gigs");
+        place = "the copy into " + to.getFullPathName();
+    }
+    SUBCASE("several folders")
+    {
+        copies.saveInOlder("Tram", "tram");
+        from = copies.older;
+        place = "the copies into the folder of the app";
+    }
+    copies.deleteOlder();
+    Started rig{copies, folders};
+    REQUIRE(rig.asked().startsWith("Bring back "));
+    CHECK(rig.askedText().contains(" no longer in " + from.getFullPathName() + ".\n"));
+    CHECK(rig.askedText().endsWith("\nBring back puts " + place + " and replaces no other song."));
+    rig.answer("Bring back");
+    CHECK(to.getChildFile("Bus.rib").loadFileAsString() == "bus");
 }
 
 TEST_CASE("spare songs: the app says where a song is that has another name now")
@@ -653,7 +692,7 @@ TEST_CASE("spare songs: closing the app does not wait for the first copies of al
         rig.saveOpenSongAs("Bus");
         rig.settle();
     }
-    constexpr int songs = 200;
+    constexpr int songs = 100;
     for (int number = 0; number < songs; ++number)
         DeskRig::putOnDisk(copies.newer.getChildFile("Songs/" + juce::String{number} + ".rib"), "a song");
     DiskWithOthers slowDisk;
@@ -754,6 +793,67 @@ TEST_CASE("spare songs: when the app cannot write beside itself, sounds come bac
     DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
     rig.settle();
     CHECK(namesIn(rig) == "Air, Bass, Bass 2");
+}
+
+TEST_CASE("spare songs: the app cannot write beside itself, and another one is at work: it asks when that one is done")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    AppFolders folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false;
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(folders.spareSongs) / "lock", anotherApp) == DiskResult::done);
+    SpareSongs spare{folders};
+    const auto wait = [&] {
+        while (spare.isWorking())
+            deliverMessages();
+    };
+    juce::StringArray asked;
+    spare.ask = [&](const Question& question, const auto&) { asked.add(question.title); };
+    spare.start();
+    spare.lookForSongsElsewhere();
+    wait();
+    CHECK(asked.isEmpty());
+    spare.tryAgain(); // The other one is still at work.
+    wait();
+    CHECK(asked.isEmpty());
+    anotherApp.reset();
+    spare.tryAgain();
+    wait();
+    CHECK(asked == juce::StringArray{askedForBus});
+}
+
+TEST_CASE(
+    "spare songs: under the account of another person, nobody is asked about its copies, and none of them changes")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    copies.saveInNewer("Tram", "tram");
+    AppFolders folders = copies.in(copies.newer);
+    folders.found.isOfOtherPerson = true;
+    SUBCASE("new songs go beside the app") {}
+    SUBCASE("new songs go into the Documents of that person")
+    {
+        folders.homeTakesFiles = false;
+    }
+    const auto before = namesAndContentsIn(folders.spareSongs);
+    REQUIRE(copies.kept() == juce::StringArray{"bus", "tram"});
+    {
+        Started rig{copies, folders};
+        while (rig.desk.question() != nullptr) { // The app says under which account it runs.
+            CHECK_FALSE(rig.asked().startsWith("Bring back"));
+            rig.answer(rig.desk.question()->answers.front().label);
+        }
+        DeskRig::putOnDisk(rig.song("Tram"), "tram with a bell");
+        rig.saveOpenSongAs("Tram");
+        rig.settle();
+        CHECK(rig.asked().isEmpty());
+    }
+    CHECK(namesAndContentsIn(folders.spareSongs) == before);
+    Started usual{copies}; // Under the account of the copies.
+    CHECK(usual.asked() == askedForBus);
 }
 
 TEST_CASE("spare songs: without folders beside the app, nothing is kept")

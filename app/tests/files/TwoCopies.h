@@ -25,7 +25,11 @@ struct TwoCopies {
     void saveInNewer(const juce::String& name, const juce::String& contents) const { saveIn(newer, name, contents); }
     void saveIn(const juce::File& homeFolder, const juce::String& name, const juce::String& contents) const
     {
-        const auto song = homeFolder.getChildFile("Songs/" + name + ".rib");
+        saveAs(homeFolder, "Songs/" + name + ".rib", contents);
+    }
+    void saveAs(const juce::File& homeFolder, const juce::String& nameInHome, const juce::String& contents) const
+    {
+        const auto song = homeFolder.getChildFile(nameInHome);
         DeskRig::putOnDisk(song, contents);
         const AppFolders folders = in(homeFolder);
         const auto home = homeOf(realDisk(), folders);

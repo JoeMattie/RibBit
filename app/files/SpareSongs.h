@@ -28,7 +28,12 @@ public:
     std::function<void()> songsHaveCome;
     std::function<void()> soundsHaveCome = [] {};
 
-    bool keepsCopies() const { return folders.home != juce::File{} && folders.spareSongs != juce::File{}; }
+    // Not on the account of an administrator that somebody has only borrowed for this start. Its copies are of other
+    // songs, and only its own person can say what happens to them.
+    bool keepsCopies() const
+    {
+        return folders.home != juce::File{} && folders.spareSongs != juce::File{} && !folders.found.isOfOtherPerson;
+    }
 
     // Before anything is saved. It asks nothing yet.
     void start();
@@ -39,8 +44,8 @@ public:
     void saved(const SaveEnd&);
     void deleted(const DeletedFile&);
 
-    // The folders whose songs have copies: the one that new songs go into, and the one beside the app if that is
-    // another one.
+    // The home folders of this start: the one that new songs go into, and the one beside the app if that is another
+    // one.
     std::vector<std::filesystem::path> homes() const;
 
     // What did not work before. It does this itself from time to time.
