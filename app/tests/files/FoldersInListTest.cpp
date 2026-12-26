@@ -159,9 +159,49 @@ TEST_CASE("only the open one of songs with the same name is marked, and a save m
     CHECK(rig.openSong() == "Band/Bus");
 }
 
-TEST_CASE("a double click opens the song of its first click, also when the rows move in between")
+TEST_CASE("a double click opens only a song that was under the pointer in both clicks")
 {
     TwoBuses rig;
+    const auto rowAt = [&rig](int row) {
+        return rig.page.getLocalArea(&rig.list(), rig.list().getRowPosition(row, true));
+    };
+    const auto first = rowAt(0);
+    const auto last = rowAt(2);
+    rig.click(first.getCentre()); // Long before, and on another song than most of what follows.
+
+    juce::Point<int> firstClick;
+    juce::Point<int> secondClick;
+    std::string opened = rig.openSong();
+    SUBCASE("in a row, near its edge")
+    {
+        firstClick = last.getCentre().withY(last.getBottom() - 6);
+        secondClick = firstClick.translated(0, 4);
+        opened = "Band/Old/Bus";
+    }
+    SUBCASE("below the last row, then on it")
+    {
+        firstClick = last.getCentre().withY(last.getBottom() + 3);
+        secondClick = firstClick.translated(0, -6);
+    }
+    SUBCASE("above the list, then on the first row")
+    {
+        firstClick = first.getCentre().withY(first.getY() - 4);
+        secondClick = firstClick.translated(0, 7);
+    }
+    SUBCASE("on two songs, where their rows meet")
+    {
+        firstClick = last.getCentre().withY(last.getY() - 3);
+        secondClick = firstClick.translated(0, 6);
+    }
+    rig.click(firstClick);
+    rig.click(secondClick, 150);
+    CHECK(rig.openSong() == opened);
+}
+
+TEST_CASE("a double click opens nothing when another song comes under the pointer in between")
+{
+    TwoBuses rig;
+    const auto before = rig.openSong();
     rig.click(rig.placeOfRow(1));
     rig.add("Songs/New", -1);
     rig.desk.lookForSongs();
@@ -169,7 +209,8 @@ TEST_CASE("a double click opens the song of its first click, also when the rows 
     REQUIRE(rig.rows().getNumRows() == 4);
     CHECK(rig.list().getSelectedRow() == 2);
     rig.click(rig.placeOfRow(1), 150);
-    CHECK(rig.openSong() == "Band/Bus");
+    REQUIRE(rig.openSong() == before);
+    CHECK(rig.list().getSelectedRow() == 1); // The second click chooses, like any other.
 }
 
 TEST_CASE("songs that arrive do not move the list of somebody who has scrolled away from the chosen song")

@@ -77,13 +77,18 @@ void SongList::refresh()
 void SongList::listBoxItemClicked(int row, const juce::MouseEvent& click)
 {
     if (const auto* song = songAt(row); song != nullptr && click.getNumberOfClicks() == 1)
-        firstClicked = song->file;
+        firstClick = {song->file, juce::Desktop::getInstance().getMouseButtonClickCounter()};
 }
 
-// Songs of a slow folder can arrive between the two clicks and move the others down. The first click counts.
-void SongList::listBoxItemDoubleClicked(int, const juce::MouseEvent&)
+// JUCE looks only at the time and the place. So the first click can have been beside the list, or on another song: next
+// to this one, or in this place until songs of a slow folder arrived.
+void SongList::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
 {
-    list.selectRow(rowOf(firstClicked));
+    const auto* song = songAt(row);
+    const auto clickBefore = juce::Desktop::getInstance().getMouseButtonClickCounter() - 1;
+    if (song == nullptr || firstClick != Click{song->file, clickBefore})
+        return;
+    list.selectRow(row);
     onOpen();
 }
 

@@ -65,7 +65,7 @@ It shows the songs in the Songs folder, and those in other folders in which the 
 - **Only the files right in a folder** are in the list. Songs in a folder inside Songs show when that one is among the other folders.
 - **Each song comes once,** also when a folder is there in two ways, such as in small letters and in capitals, or when a link leads to a song that is in the list itself.
 - **A song from another folder shows that folder** below its name, from the person's own folder on, such as `Music/Band`. If the text is too long, "…" takes the place of what is in the middle. The folder's own name stays, and so does what tells it from the other folders in the list. The whole path shows when the pointer rests on the song, and a screen reader says the folder.
-- **Two songs can have the same name** in different folders. Open, Delete and the keys go by the song that was chosen, with its folder. If songs arrive between the two clicks of a double click, the song of the first click opens.
+- **Two songs can have the same name** in different folders. Open, Delete and the keys go by the song that was chosen, with its folder. A double click opens a song only when both clicks are on it. If the first one is beside the list, or songs arrive in between and move another one under the pointer, nothing opens.
 - **Nobody waits for a slow drive.** The app reads each folder on its own, in the background. Songs show as soon as their own folder has answered. A folder or drive that is gone is left out without a message.
 - **It looks again** when the SONG window opens, after each save and export, and after a song was deleted. While a folder does not answer, its songs from the last time stay.
 

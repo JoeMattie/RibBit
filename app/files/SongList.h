@@ -35,7 +35,7 @@ private:
     void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool isChosen) override;
     void selectedRowsChanged(int) override { onChoose(); }
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
-    void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override;
+    void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
     void returnKeyPressed(int) override { onOpen(); }
     void deleteKeyPressed(int) override { onDelete(); }
 
@@ -44,10 +44,17 @@ private:
     juce::String folderOf(const FoundSong&) const;      // Empty for the Songs folder.
     juce::String shortFolderOf(const FoundSong&, int width);
 
+    struct Click {
+        std::filesystem::path song;
+        int number = 0; // JUCE counts every click in the app.
+
+        bool operator==(const Click&) const = default;
+    };
+
     SongDesk& desk;
     SongFinder& finder;
     std::vector<FoundSong> songs;
-    std::filesystem::path firstClicked;
+    Click firstClick; // The last one on a song that can be the first half of a double click.
     std::map<std::pair<juce::String, int>, juce::String> shortFolders; // As they are drawn in this width.
     juce::StringArray folders; // Those that the short ones have to differ from. Songs is one of them.
     juce::ListBox list;
