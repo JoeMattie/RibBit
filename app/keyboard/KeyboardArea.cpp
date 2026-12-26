@@ -43,7 +43,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Key> key) { play(finger, key); };
+    piano.onTouch = [this](int finger, std::optional<Key> key) { return play(finger, key); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
@@ -59,7 +59,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
     keys.onUp = [this](int keyCode) {
-        piano.touch(firstComputerFinger + keyCode, std::nullopt);
+        piano.lift(firstComputerFinger + keyCode);
         if (noticeKeyboard())
             isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
     };
@@ -75,23 +75,28 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 
     workspace.addListener(this);
     toggles.addListener(this);
+    juce::Desktop::getInstance().addFocusChangeListener(this);
     modeChanged();
     togglesChanged();
 }
 
 KeyboardArea::~KeyboardArea()
 {
+    juce::Desktop::getInstance().removeFocusChangeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
     for (const auto& [finger, press] : presses)
         workspace.letGo(press);
 }
 
-void KeyboardArea::play(int finger, std::optional<Key> key)
+/// Returns whether the key sounds.
+bool KeyboardArea::play(int finger, std::optional<Key> key)
 {
+    Press& held = presses[finger];
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(key->pitch) : Press::none;
-    workspace.letGo(std::exchange(presses[finger], press));
+    const Press press = key ? workspace.pressKey(key->pitch, held) : Press::none;
+    workspace.letGo(std::exchange(held, press));
+    return press != Press::none;
 }
 
 void KeyboardArea::showFrom(int pitch)
@@ -171,6 +176,19 @@ void KeyboardArea::togglesChanged()
         stopTimer();
         keys.letGoOfAll();
     }
+}
+
+/// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.
+void KeyboardArea::globalFocusChanged(juce::Component*)
+{
+    if (const auto* window = getPeer(); window != nullptr && !window->isFocused())
+        letGoOfAll();
+}
+
+void KeyboardArea::letGoOfAll()
+{
+    keys.letGoOfAll();
+    piano.letGoOfAll();
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)

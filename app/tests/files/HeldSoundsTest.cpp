@@ -1,5 +1,6 @@
-#include "DeskRig.h"
+#include "QuickPage.h"
 #include "files/Paths.h"
+#include "keyboard/Piano.h"
 
 using namespace iconsequence;
 using test::DeskRig;
@@ -85,4 +86,28 @@ TEST_CASE("a song that could not be opened ends nothing that is held")
     rig.settle();
     CHECK(rig.asked().contains("was not opened"));
     CHECK(rig.soundsOn());
+}
+
+TEST_CASE("the Song window that opens while keys are held leaves no note behind")
+{
+    test::QuickPage rig;
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    rig.app.workspace.setWriting(false);
+    const auto isHeard = [&rig] {
+        rig.hear(3);
+        return rig.hear(0.5) > silent;
+    };
+    auto& keys = *test::partOf<Piano>(rig.page);
+    const juce::Point<int> lowOnKey{0, keys.getHeight() / 2 - 5};
+    rig.window.press(keys, rig.time += 5000, lowOnKey);
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{'A', {}, 'a'});
+    REQUIRE(isHeard());
+
+    rig.button("Song").onClick();
+    rig.settle();
+    REQUIRE(test::partOf<SongWindow>(rig.page) != nullptr);
+    rig.window.release(keys, rig.time += 1000, lowOnKey);
+    CHECK(isHeard()); // The letter.
+    rig.window.getPeer()->handleKeyUpOrDown(false);
+    CHECK_FALSE(isHeard());
 }

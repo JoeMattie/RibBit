@@ -406,17 +406,25 @@ Press Workspace::pressStep(int steps)
 
 Press Workspace::pressNote(const Note& note)
 {
-    const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, note, Layer::main);
-    return press;
+    return holdNote(cursorPosition.track, note);
 }
 
-Press Workspace::pressKey(Pitch pitch)
+Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 {
-    const Press press = pressNote(nextNote(pitch));
+    const auto track = writing ? cursorPosition.track : heldKeys.trackFor(cursorPosition.track, slidFrom);
+    if (!track)
+        return Press::none;
+    const Press press = holdNote(*track, nextNote(pitch));
+    heldKeys.hold(press, *track);
     if (writing && !dragging)
         enterNote(pitch);
     return press;
+}
+
+void Workspace::letGo(Press press)
+{
+    held.letGo(press);
+    heldKeys.letGo(press);
 }
 
 void Workspace::setDragAction(DragAction action)
@@ -984,6 +992,13 @@ Press Workspace::holdNotes(const SlotRect& slots)
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))
             held.sound(press, track, *note, layerOfGrid());
+    return press;
+}
+
+Press Workspace::holdNote(int track, const Note& note)
+{
+    const Press press = held.newPress();
+    held.sound(press, track, note, Layer::main);
     return press;
 }
 

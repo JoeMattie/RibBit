@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "ButtonGrid.cpp"
+#include "ChordTracks.cpp"
 #include "ControlsArea.cpp"
 #include "DeliberatePress.cpp"
 #include "HeardPlace.cpp"
