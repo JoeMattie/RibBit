@@ -40,33 +40,34 @@ void DeliberatePress::warningAppears()
 
 void DeliberatePress::moveOldFocusTo(juce::Component& part)
 {
-    if (!hasFocusOrMayGetItBack())
-        return;
     partForOldFocus = &part;
+    hasBeenGoneTo = false;
     moveOldFocus();
 }
 
-bool DeliberatePress::hasFocusOrMayGetItBack() const
+// When nothing has the focus and the window comes back, JUCE gives it to the part that had it the last time the window
+// went behind. That can be long ago, so it does not mean that somebody has gone there.
+void DeliberatePress::globalFocusChanged(juce::Component* focused)
 {
-    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
     const auto* window = button.getPeer();
-    if (focused == nullptr && window != nullptr && window->isMinimised())
-        return true; // JUCE does not say then what gets it back. That shows as soon as the window is there again.
-    if (focused == nullptr && window != nullptr)
-        focused = window->getLastFocusedSubcomponent();
-    return focused == &button;
+    const auto isGivenBack =
+        !isFocusElsewhere && window != nullptr && window->getLastFocusedSubcomponent() == &button;
+    if (focused != nullptr)
+        hasBeenGoneTo = focused == &button && (hasBeenGoneTo || !isGivenBack);
+    isFocusElsewhere = focused != nullptr && focused != &button;
+    moveOldFocus();
 }
 
 // Not while the window is behind. JUCE would then give the focus to the button instead, and not tell when it is back.
 void DeliberatePress::moveOldFocus()
 {
     const auto* window = button.getPeer();
-    if (partForOldFocus == nullptr || window == nullptr || !window->isFocused())
+    const auto isOld = partForOldFocus != nullptr && !hasBeenGoneTo && button.hasKeyboardFocus(false);
+    if (!isOld || window == nullptr || !window->isFocused())
         return;
+    partForOldFocus->grabKeyboardFocus();
     if (button.hasKeyboardFocus(false))
-        partForOldFocus->grabKeyboardFocus();
-    if (juce::Component::getCurrentlyFocusedComponent() != nullptr)
-        partForOldFocus = nullptr;
+        button.giveAwayKeyboardFocus(); // Nothing in a minimised window can take it.
 }
 
 void DeliberatePress::pressWasLost()
