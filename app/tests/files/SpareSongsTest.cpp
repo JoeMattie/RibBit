@@ -456,9 +456,83 @@ TEST_CASE("spare songs: a person finds the copy of a song that they deleted in E
     REQUIRE(copies.older.getChildFile("Songs/Bus.rib").deleteFile());
     const Started rig{copies, copies.older};
     CHECK(rig.asked().isEmpty());
-    const auto date = juce::Time::getCurrentTime().formatted("%Y-%m-%d");
-    const auto copy = copies.in(copies.older).spareSongs.getChildFile("missing/" + date + "/Songs/Bus.rib");
-    CHECK(copy.loadFileAsString() == "Bus");
+    const auto missing = copies.in(copies.older).spareSongs.getChildFile("missing");
+    const auto copyOf = [&](const juce::Time& day) {
+        return missing.getChildFile(day.formatted("%Y-%m-%d") + "/Songs/Bus.rib").loadFileAsString();
+    };
+    const auto now = juce::Time::getCurrentTime();
+    CHECK((copyOf(now) == "Bus" || copyOf(now - juce::RelativeTime::minutes(5)) == "Bus")); // It can be midnight.
+}
+
+TEST_CASE("spare songs: after several saves that could not be kept, the copy of the state before them goes")
+{
+    TwoCopies copies;
+    Started rig{copies};
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
+    rig.saveOpenSongAs("Bus");
+    rig.settle();
+    SpareSongs spare{copies.in(copies.newer)};
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);
+    SaveEnd end;
+    end.saved = true;
+    end.file = pathTo(rig.song("Bus"));
+    end.content = checksumOf("bus");
+    for (const auto* state : {"bus with a roof", "bus with a door"}) {
+        end.replaced = end.content;
+        end.content = checksumOf(state);
+        DeskRig::putOnDisk(rig.song("Bus"), state);
+        spare.saved(end);
+        while (spare.isWorking())
+            deliverMessages();
+    }
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+    anotherApp.reset();
+    spare.tryAgain();
+    while (spare.isWorking())
+        deliverMessages();
+    CHECK(copies.kept() == juce::StringArray{"bus with a door"});
+}
+
+TEST_CASE("spare songs: when there is no room for more copies, the app says so once")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Long", "long");
+    const auto spare = copies.in(copies.older).spareSongs;
+    const auto longCopy = spare.findChildFiles(juce::File::findFiles, true, "Long.rib");
+    REQUIRE(longCopy.size() == 1);
+    DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Long.rib"), "long");        // This one still has room.
+    std::filesystem::resize_file(pathTo(longCopy[0]), SpareCopies::usualLimit - 4); // Nobody reads it.
+    const auto spareCopyOfBus = [&] { return !spare.findChildFiles(juce::File::findFiles, true, "Bus.rib").isEmpty(); };
+    const juce::String title = "No room for more spare copies";
+    {
+        Started rig{copies};
+        CHECK(rig.asked().isEmpty());
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.settle();
+        CHECK(rig.asked() == title);
+        CHECK(rig.askedText().endsWith("Your songs are saved as usual."));
+        CHECK_FALSE(spareCopyOfBus());
+        SUBCASE("somebody has read it")
+        {
+            rig.answer("OK");
+            rig.edit();
+            rig.desk.save();
+            rig.settle();
+            CHECK(rig.asked().isEmpty());
+        }
+        SUBCASE("somebody closes the app before they have read it")
+        {
+            const Started next{copies};
+            CHECK(next.asked() == title);
+            rig.answer("OK");
+        }
+    }
+    CHECK(Started{copies}.asked().isEmpty());
+    REQUIRE(longCopy[0].replaceWithText("long"));
+    CHECK(Started{copies}.asked().isEmpty());
+    CHECK(spareCopyOfBus());
 }
 
 TEST_CASE("spare songs: closing the app does not wait for the first copies of all songs")

@@ -142,20 +142,46 @@ void SpareSongs::tidy()
     background.run(
         [this] {
             copies->tidy([this] { return !isClosing; });
-            return true;
+            return copies->mustTellOfNoRoom();
         },
-        [](bool) {});
+        [this](bool mustTell) {
+            if (mustTell)
+                tellOfNoRoom();
+        });
 }
 
-void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& replaced)
+void SpareSongs::tellOfNoRoom()
+{
+    if (std::exchange(hasToldOfNoRoom, true))
+        return;
+    ask(questions::noRoomForCopies(),
+        {[this] { background.run([this] { return copies->toldOfNoRoom(), true; }, [](bool) {}); }});
+}
+
+void SpareSongs::saved(const SaveEnd& end)
 {
     if (!keepsCopies())
         return;
-    background.run([this, path = pathTo(song), replaced] { return copies->keep(path, replaced); },
-                   [this, song, replaced](bool isKept) {
-                       if (!isKept) // Of several saves, the first one has replaced what was kept last.
-                           notKept.emplace(song, replaced);
-                   });
+    keep(fileOf(end.file), {.replaced = end.replaced, .content = end.content});
+}
+
+void SpareSongs::keep(const juce::File& song, const SavedNow& now)
+{
+    struct Kept {
+        bool isKept;
+        bool mustTell;
+    };
+    background.run(
+        [this, path = pathTo(song), now] {
+            const auto isKept = copies->keep(path, now.replaced, now.content);
+            return Kept{isKept, copies->mustTellOfNoRoom()};
+        },
+        [this, song, now](const Kept& end) {
+            if (!end.isKept) // Of several saves, the first one has replaced what was kept last.
+                notKept.try_emplace(song, now).first->second.content = now.content;
+            if (end.mustTell)
+                tellOfNoRoom();
+        });
 }
 
 void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& content)
@@ -169,14 +195,14 @@ void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& 
                    });
 }
 
-void SpareSongs::timerCallback()
+void SpareSongs::tryAgain()
 {
     if (background.isRunning())
         return;
     for (const auto& [song, content] : std::exchange(notForgotten, {}))
         deleted(song, content);
-    for (const auto& [song, replaced] : std::exchange(notKept, {}))
-        saved(song, replaced);
+    for (const auto& [song, now] : std::exchange(notKept, {}))
+        keep(song, now);
 }
 
 } // namespace iconsequence

@@ -92,6 +92,8 @@ Question copyNotDeleted();
 // Songs whose folder is gone. Bring back, Delete the copies (asks again), Later
 Question bringBackSongs(const SongsToBringBack&, const AppFolders&);
 juce::String areBack(const SongsToBringBack&); // Not a question, but the same words.
+// OK
+Question noRoomForCopies();
 // Try again, Later
 Question copiesNotDeleted(const SongsToBringBack&, DiskResult why);
 // OK. For songs that have another name now.
