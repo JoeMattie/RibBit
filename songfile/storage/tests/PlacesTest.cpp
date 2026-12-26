@@ -926,3 +926,22 @@ TEST_CASE("places: files outside the home folder have none, and without a home f
     CHECK(!Places(rig.disk, {}).placeOf(onStick.at("Songs/Bus.rib")));
     CHECK(rig.disk.files.empty());
 }
+
+TEST_CASE("places: a file is inside a folder, whatever path leads there, and nobody guesses")
+{
+    Rig rig;
+    const std::string lake = "Songs/Band/Lake.rib";
+    for (const HomeOfSongs& home : {onComputer, onStick, onOtherLetter})
+        rig.put(home.at(lake), "lake");
+    rig.disk.links[onOtherLetter.folder] = onComputer.folder; // A mapped drive.
+    const auto isIn = [&](const fs::path& folder, const fs::path& file) { return isInside(rig.disk, folder, file); };
+    CHECK(isIn(onComputer.folder, onComputer.at(lake)) == true);
+    CHECK(isIn(onComputer.folder, onComputer.at("Songs/Not there.rib")) == true);
+    CHECK(isIn(onComputer.folder, onOtherLetter.at(lake)) == true);
+    CHECK(isIn(onComputer.folder, onStick.at(lake)) == false);
+    CHECK(isIn({}, onStick.at(lake)) == false);
+    CHECK(isIn(onComputer.at("Not there"), onStick.at(lake)) == false);
+    rig.disk.failComparisons();
+    CHECK(isIn(onComputer.folder, onComputer.at(lake)) == true);
+    CHECK_FALSE(isIn(onComputer.folder, onStick.at(lake)).has_value());
+}

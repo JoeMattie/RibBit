@@ -32,6 +32,10 @@ std::optional<std::string> nameInHome(Disk& disk, const std::filesystem::path& h
 std::optional<std::filesystem::path> homeAround(Disk& disk, std::filesystem::path folder,
                                                 int mostFoldersUp = std::numeric_limits<int>::max());
 
+/// Whether a file is somewhere in this folder, also when another path leads to one of them, such as a mapped drive.
+/// Nothing when nobody can say.
+std::optional<bool> isInside(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& file);
+
 /// Notes where files are, and finds them again at a later start. Any thread may use it.
 class Places {
 public:

@@ -64,6 +64,24 @@ std::optional<fs::path> homeAround(Disk& disk, fs::path folder, int mostFoldersU
     return isCertain ? std::optional(fs::path{}) : std::nullopt;
 }
 
+std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path& file)
+{
+    if (folder.empty() || disk.look(folder) == Found::nothing)
+        return false;
+    if (nameInHome(disk, folder, file))
+        return true;
+    bool isCertain = true;
+    for (fs::path around = disk.resolved(file).parent_path(); !isServer(around); around = around.parent_path()) {
+        const auto isIt = disk.isSameFile(around, folder);
+        if (isIt.value_or(false))
+            return true;
+        isCertain = isCertain && (isIt || disk.look(around) == Found::nothing);
+        if (!around.has_relative_path())
+            break;
+    }
+    return isCertain ? std::optional(false) : std::nullopt;
+}
+
 Places::Places(Disk& usedDisk, fs::path itsHome) : disk(usedDisk), home(std::move(itsHome)) {}
 
 std::optional<PlaceInHome> Places::placeOf(const fs::path& file)

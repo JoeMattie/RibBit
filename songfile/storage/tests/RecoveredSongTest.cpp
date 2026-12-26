@@ -134,7 +134,8 @@ struct DamagedRig : Rig {
             for (const SaveEnd& end : {save(each), app->saveCopy(each, app->agree(each))}) {
                 CHECK_FALSE(end.saved);
                 CHECK(end.error.kind == ErrorKind::refused);
-                CHECK(end.error.message.find("not all of it could be read") != std::string::npos);
+                const bool isItsFile = each == oldLake || each == file();
+                CHECK((end.error.message.find("not all of it could be read") != std::string::npos) == isItsFile);
             }
             CHECK(disk.at(each) == damaged);
         }
@@ -378,22 +379,32 @@ TEST_CASE("not all of a song could be read: neither its old file nor the one tha
     rig.killAndCheckBoth();
 }
 
-TEST_CASE("not all of a song could be read, and neither can the note: no file at all may be replaced")
+TEST_CASE("not all of a song could be read: no file of the app's folder is replaced, whatever the note says")
 {
-    DamagedRig rig;
-    rig.recoverAndBringOver();
-    const fs::path other = desktop / "Other.rib";
-    rig.disk.put(other, textOfSong("Other"));
-    const Agreed agreed = rig.app->agree(here);
-    const Agreed agreedToOther = rig.app->agree(other);
-    rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
-    CHECK(rig.app->save(here, agreed).error.kind == ErrorKind::refused);
-    CHECK(rig.app->save(other, agreedToOther).error.kind == ErrorKind::refused);
-    CHECK(rig.disk.at(here) == rig.damaged);
-    CHECK(songIn(rig.disk, other) == "Other");
-    CHECK(rig.app->save(desktop / "Free.rib").saved);
-    rig.app->change("Even more work");
-    CHECK(rig.app->save(desktop / "Free.rib").saved); // It has made this one itself.
+    for (const bool canReadNote : {false, true}) {
+        CAPTURE(canReadNote);
+        DamagedRig rig;
+        rig.recoverAndBringOver();
+        const fs::path sea = newer.at("Songs/Sea.rib");
+        const fs::path outside = desktop / "Other.rib";
+        const fs::path otherWay = desktop / "Way.rib"; // It leads into the folder.
+        rig.disk.put(sea, textOfSong("Sea"));
+        rig.disk.put(outside, textOfSong("Other"));
+        rig.disk.links[otherWay] = sea;
+        rig.disk.failComparisons();
+        CHECK(rig.save(outside).error.kind == ErrorKind::refused);
+        rig.disk.repair();
+        if (!canReadNote)
+            rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
+        for (const fs::path& each : {here, sea, otherWay})
+            CHECK(rig.save(each).error.kind == ErrorKind::refused);
+        CHECK(rig.disk.at(here) == rig.damaged);
+        CHECK(songIn(rig.disk, sea) == "Sea");
+        CHECK(rig.save(outside).saved);
+        CHECK(rig.app->save(desktop / "Free.rib").saved);
+        rig.app->change("Even more work");
+        CHECK(rig.app->save(desktop / "Free.rib").saved); // It has made this one itself.
+    }
 }
 
 TEST_CASE("not all of a song could be read, and the note here is deleted: the file that came from it still stays")

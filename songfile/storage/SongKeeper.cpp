@@ -5,6 +5,7 @@
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/OldSongCopy.h"
+#include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongPlace.h"
 #include "songfile/storage/WorkQueue.h"
@@ -114,22 +115,13 @@ std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& ot
     return false;
 }
 
-/// Whether this is one of the files that were brought over from the one that must stay. They have the same parts that the
-/// app could not read. Nothing while nobody can say.
-std::optional<bool> cameFromOriginal(const KeeperParts& parts, const SaveRequest& request)
+/// Whether this file can have been brought over from the one that must stay. Then it has the same parts that the app
+/// could not read. All those files are in the home folder, and only the note there tells which ones they are. But
+/// somebody can have deleted it.
+bool canComeFromOriginal(const KeeperParts& parts, const SaveRequest& request)
 {
-    if (parts.disk.look(request.file) == Found::nothing)
-        return false;
-    const auto files = filesFrom(parts.disk, parts.home, parts.user, request.original);
-    std::optional<bool> isOne = files ? std::optional(false) : std::nullopt;
-    for (const fs::path& each : files.value_or(std::vector<fs::path>{})) {
-        const auto leadsThere = leadsTo(parts.disk, request.file, each);
-        if (leadsThere.value_or(false))
-            return true;
-        if (!leadsThere)
-            isOne = std::nullopt;
-    }
-    return isOne;
+    return parts.disk.look(request.file) != Found::nothing && !nameInHome(parts.disk, parts.home, request.original) &&
+           isInside(parts.disk, parts.home, request.file).value_or(true);
 }
 
 /// Whether a file must stay as it is, because not all of it could be read. Nothing while nobody can say.
@@ -140,8 +132,7 @@ std::optional<bool> mustStay(const KeeperParts& parts, const SaveRequest& reques
     const auto isOriginal = leadsTo(parts.disk, request.file, request.original);
     if (isMadeBySave || isOriginal.value_or(false))
         return isOriginal;
-    const auto cameFromIt = cameFromOriginal(parts, request);
-    return cameFromIt.value_or(false) || isOriginal ? cameFromIt : std::nullopt;
+    return canComeFromOriginal(parts, request) ? std::nullopt : isOriginal;
 }
 
 /// Whether the file holds this content now. Nothing while nobody can say.
