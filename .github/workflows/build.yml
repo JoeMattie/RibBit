@@ -1,59 +1,58 @@
-# Tests every code change on Windows, builds the Windows app and proves that it starts. mac.yml runs the tests on a Mac.
+# PR 252 diagnostic overlay. This ref builds only the Windows app-files test executable.
 name: Build
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-  # A Windows build of exactly one commit, as testers get it. A run for a pull request builds the merge
-  # with the branch it goes into, which is another commit than the one its page names.
-  #   git push origin <commit>:refs/heads/windows-build/<name>
-  push:
-    branches: ['windows-build/**']
   workflow_dispatch:
-
-# A newer push makes the run for the older one pointless.
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    name: Windows
-    # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
+    name: Windows spare-copy diagnostic
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: true
           persist-credentials: false
 
-      - name: Say which commit is built
+      - name: Record exact checkout
         shell: bash
-        run: echo "Built from commit $(git rev-parse HEAD). The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          git show -s --format='commit %H%ntree %T%nparent %P'
 
-      - uses: ./.github/actions/windows-app
+      - uses: ./.github/actions/windows-build-folder
 
-      # As in a release, so that a mistake there shows here first.
-      - name: Zip it as one folder, and check that nothing else is in it
+      - name: Configure app-release
+        shell: pwsh
+        run: cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+
+      - name: Build app_files_tests
+        shell: pwsh
+        run: cmake --build --preset app-release --target app_files_tests -- -k 0
+
+      - name: Diagnose the spare-copy wait
         shell: pwsh
         run: |
-          Compress-Archive out/RibBit RibBit-Windows.zip
-          python app/standalone/check_zip.py RibBit-Windows.zip
+          $test = 'build/app-release/app/tests/files/app_files_tests.exe'
+          $case = 'spare songs: a copy cannot be written*'
+          for ($attempt = 1; $attempt -le 12; ++$attempt) {
+              Write-Host "Disk-full subcase, attempt $attempt of 12"
+              $lines = & $test "--test-case=$case" '--subcase=the disk is full'
+              $code = $LASTEXITCODE
+              $lines | ForEach-Object { Write-Host $_ }
+              if ($code -ne 0) { exit $code }
+              if (-not ($lines -match 'test cases:\s+1\s+\|') -or
+                  -not ($lines -match 'assertions:\s+[1-9][0-9]*\s+\|')) {
+                  throw 'The targeted subcase did not execute.'
+              }
+          }
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: RibBit-Windows.zip
-          archive: false # It keeps its own name and is not zipped again.
-          if-no-files-found: error
-          retention-days: 14
+          Write-Host 'SpareSongsTest.cpp in its registered order'
+          & $test '--source-file=*SpareSongsTest.cpp'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Picture-of-the-app-on-Windows
-          path: out/RibBit-on-Windows.png
-          if-no-files-found: error
-          retention-days: 14
+          Write-Host 'Original registered app_files_tests target'
+          ctest --preset app-release -R '^app_files_tests$' --timeout 120 --output-on-failure --no-tests=error

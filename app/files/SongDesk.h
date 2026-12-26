@@ -86,6 +86,13 @@ public:
                spare.isWorking() || looksForFile > 0;
     }
 
+    unsigned spareDiagnosticDiskFlags() const
+    {
+        return (background.isRunning() ? 1u : 0u) | (noting.isRunning() ? 2u : 0u) |
+               (songFolders.isWorking() ? 4u : 0u) | (sound->isWorking() ? 8u : 0u) |
+               (spare.isWorking() ? 16u : 0u) | (looksForFile > 0 ? 32u : 0u);
+    }
+
 private:
     using Then = std::function<void()>;
     using ThenIfSaved = std::function<void(const SongState& saved)>; // Null when it was not.

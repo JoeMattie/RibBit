@@ -25,6 +25,7 @@ set(sources
     SongPlace.cpp
     SongsAtStart.cpp
     SpareCopies.cpp
+    SpareDiagnostic.h
     UsedFolders.cpp
     WorkQueue.cpp)
 if(WIN32)

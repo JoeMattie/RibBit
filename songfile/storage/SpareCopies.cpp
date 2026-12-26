@@ -1,4 +1,5 @@
 #include "songfile/storage/SpareCopies.h"
+#include "songfile/storage/SpareDiagnostic.h"
 
 #include "songfile/format/FileLimits.h"
 #include "songfile/storage/HomeFiles.h"
@@ -162,9 +163,15 @@ std::unique_ptr<FolderLock> SpareCopies::lock(const std::string& changedHere)
 {
     std::unique_ptr<FolderLock> taken;
     static_cast<void>(disk.makeFolder(folder)); // If that fails, there is no lock either.
-    isAnotherAtWork = disk.lock(folder / "lock", taken) == DiskResult::inUse;
-    if (!taken || !given.read())
+    const auto locked = disk.lock(folder / "lock", taken);
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "Spare/<lock> result", static_cast<int>(locked));
+    isAnotherAtWork = locked == DiskResult::inUse;
+    if (!taken)
         return nullptr;
+    if (!given.read()) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "spare list read failed");
+        return nullptr;
+    }
     if (!hasLooked) {
         finishAll();
         hasLooked = lookAtHomes(changedHere);
@@ -226,10 +233,13 @@ std::optional<bool> SpareCopies::canBeAtHome(const Checksum& content)
 DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
                             std::optional<fs::file_time_type> changed)
 {
-    if (!finishPut(file))
+    if (!finishPut(file)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "put stopped at staged file");
         return DiskResult::inUse;
+    }
     Checksum there;
     if (disk.checksum(file, there) == DiskResult::done && there == checksumOf(contents)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "put skipped equal bytes");
         if (changed)
             static_cast<void>(disk.setChanged(file, *changed));
         return DiskResult::done;
@@ -237,8 +247,12 @@ DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
 
     const fs::path begun = with(file, begunEnding);
     DiskResult result = disk.makeFolder(file.parent_path());
-    if (result == DiskResult::done)
-        result = writeNewFile(disk, begun, contents);
+    if (result != DiskResult::done) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "spare parent mkdir failed", static_cast<int>(result));
+        return result;
+    }
+    result = writeNewFile(disk, begun, contents);
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "put new file result", static_cast<int>(result));
     if (result != DiskResult::done)
         return result;
     if (changed) // With another date, the next start copies it again.
@@ -297,6 +311,7 @@ DiskResult SpareCopies::copyNote(const HomeOfSongs& from, const HomeOfSongs& to)
 {
     std::string note;
     const DiskResult read = disk.read(noteIn(from.folder), longestNote, note);
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "home/<note> copy read", static_cast<int>(read));
     return read == DiskResult::done ? put(noteIn(to.folder), note, {}) : read;
 }
 
@@ -306,31 +321,51 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
     const fs::path copy = copiesOf(note.mark).at(name);
     std::string contents;
     const DiskResult read = disk.read(home.at(name), largestFile, contents);
-    if (read == DiskResult::missing || read == DiskResult::tooBig || contents.size() > mostBytes)
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "Songs/Bus.rib read", static_cast<int>(read));
+    if (read == DiskResult::missing || read == DiskResult::tooBig || contents.size() > mostBytes) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "source missing or too large");
         return Copied::no;
-    if (!finishPut(copy))
+    }
+    if (!finishPut(copy)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "Spare/<mark>/Songs/Bus.rib staged file could not settle");
         return Copied::notNow;
+    }
     Checksum there;
-    const bool hasLast = disk.checksum(copy, there) == DiskResult::done;
-    if (read != DiskResult::done || (!hasLast && !isFileDeleted(disk, copy)))
-        return Copied::notNow; // Nobody may write over a copy that nobody can read.
+    const auto checksum = disk.checksum(copy, there);
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "Spare/<mark>/Songs/Bus.rib checksum", static_cast<int>(checksum));
+    const bool hasLast = checksum == DiskResult::done;
+    if (read != DiskResult::done || (!hasLast && !isFileDeleted(disk, copy))) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "source or old spare unreadable");
+        return Copied::notNow;
+    } // Nobody may write over a copy that nobody can read.
 
     const Checksum now = checksumOf(contents);
     const bool isChanged = hasLast && there != now;
     const bool isWhatWasSaved = saved && saved->content == now;
     // Without a copy, even a damaged song is better than nothing. But after a save, the app tries again.
     const bool mustBeWhole = isChanged || (!hasLast && saved && saved->content);
-    if (mustBeWhole && !isWhatWasSaved && !isWhole(name, contents))
+    if (mustBeWhole && !isWhatWasSaved && !isWhole(name, contents)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "source differs from saved content and is incomplete");
         return saved ? Copied::notNow : Copied::no;
-    if (saved && !removesByItself && !hasRoomFor(copy, contents.size()))
+    }
+    if (saved && !removesByItself && !hasRoomFor(copy, contents.size())) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "spare room check skipped copy");
         return Copied::no;
+    }
     // If something else is in the file than what was saved, nobody has said that the last copy may go for that.
     const bool isReplacedOnPurpose = saved && saved->replaced == there && (isWhatWasSaved || !saved->content);
     const auto mayGo = [&] {
         return (isReplacedOnPurpose && isCopyOfThisSong(name, note.mark, there)) || isAmongMissing(there);
     };
-    if (!given.isBack(now) || (isChanged && !mayGo() && !copyOldState(name, note.mark)) ||
-        put(copy, contents, changed) != DiskResult::done)
+    if (!given.isBack(now)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "could not update given-up list");
+        return Copied::notNow;
+    }
+    if (isChanged && !mayGo() && !copyOldState(name, note.mark)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "could not retain previous spare");
+        return Copied::notNow;
+    }
+    if (put(copy, contents, changed) != DiskResult::done)
         return Copied::notNow;
     if (isChanged || !hasLast)
         copiedHere[{{note.mark, disk.numberOfDrive(home.folder)}, name}] = now;
@@ -1393,21 +1428,37 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
                        const std::optional<Checksum>& content, const HomeThen& then)
 {
     const auto name = nameInHome(disk, home.folder, song);
-    if (!name || !isSongOrSound({*name, {}}))
+    if (!name || !isSongOrSound({*name, {}})) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "path/type skipped");
         return true;
-    if (isStillIn(disk, home.folder, song, then) == IsSame::no)
+    }
+    const auto evaluated = [this](bool ok, std::string_view reason) {
+        if (!ok)
+            spareDiagnostic::record(disk, spareDiagnostic::worker, reason);
+        return ok;
+    };
+    if (!evaluated(isStillIn(disk, home.folder, song, then) != IsSame::no, "home or drive differs"))
         return false;
     const auto locked = lock(*name);
-    if (!locked || !areAllAside() || !lookAgain(*name) ||
-        !(isOfAnotherCopy ? homes.savedInOther(home, song) : homes.savedIn(home, song)))
+    if (!locked || !evaluated(areAllAside(), "pending copies not aside") ||
+        !evaluated(lookAgain(*name), "could not finish looking for used homes") ||
+        !evaluated(isOfAnotherCopy ? homes.savedInOther(home, song) : homes.savedIn(home, song),
+                   "could not note used home"))
         return false;
     FolderNote note;
-    if (readFolderNote(disk, home.folder, note) != DiskResult::done)
+    const auto noted = readFolderNote(disk, home.folder, note);
+    if (noted != DiskResult::done) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "home/<note> could not read", static_cast<int>(noted));
         return false;
-    if (!canBeFolder(note.mark))
+    }
+    if (!canBeFolder(note.mark)) {
+        spareDiagnostic::record(disk, spareDiagnostic::worker, "invalid home mark skipped");
         return true;
+    }
     const auto changed = dateOf(disk, home.at(*name));
-    if (copyNote(home, copiesOf(note.mark)) != DiskResult::done)
+    const auto copiedNote = copyNote(home, copiesOf(note.mark));
+    spareDiagnostic::record(disk, spareDiagnostic::worker, "Spare/<note> copy result", static_cast<int>(copiedNote));
+    if (copiedNote != DiskResult::done)
         return false;
     const Copied copied = copySong(*name, changed, note, SavedNow{replaced, content});
     if (copied == Copied::notNow || (copied == Copied::yes && !clearPlaceFor(*name, note.mark)))

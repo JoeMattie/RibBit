@@ -1,4 +1,5 @@
 #include "SpareSongs.h"
+#include "songfile/storage/SpareDiagnostic.h"
 #include "LastFolders.h"
 #include "Paths.h"
 #include "SynthRules.h"
@@ -418,7 +419,9 @@ void SpareSongs::tellOfNoRoom()
 
 void SpareSongs::saved(const SaveEnd& end)
 {
-    if (!keepsCopies())
+    const bool keeps = keepsCopies();
+    spareDiagnostic::record(disk, spareDiagnostic::screen, "save completed; copies enabled", keeps);
+    if (!keeps)
         return;
     if (!end.oldSong.empty())
         follow({.file = end.oldSong, .home = end.home, .content = end.replaced, .replaced = {}});
@@ -433,22 +436,28 @@ void SpareSongs::deleted(const DeletedFile& file)
 
 void SpareSongs::follow(const Change& change)
 {
+    spareDiagnostic::record(disk, spareDiagnostic::screen, "spare job enqueued");
     struct Followed {
         bool isDone;
         bool mustTell;
     };
     background.run(
         [this, change] {
+            spareDiagnostic::record(disk, spareDiagnostic::worker, "spare job entered");
             const auto home = homeOfFile(change);
+            spareDiagnostic::record(disk, spareDiagnostic::worker, "home: 0 unknown, 1 skip, 2 found",
+                                    !home ? 0 : (*home == nullptr ? 1 : 2));
             if (!home || *home == nullptr)
                 return Followed{home.has_value(), false};
             if (change.isDeleted)
                 return Followed{forget(**home, change), false};
             auto& copies = *(*home)->copies;
             const auto isKept = copies.keep(change.file, change.replaced, change.content, change.home);
+            spareDiagnostic::record(disk, spareDiagnostic::worker, "keep returned success", isKept);
             return Followed{isKept, copies.mustTellOfNoRoom()};
         },
         [this, change](const Followed& end) {
+            spareDiagnostic::record(disk, spareDiagnostic::screen, "spare callback; retry needed", !end.isDone);
             if (!end.isDone)
                 tryLater(change);
             if (end.mustTell)

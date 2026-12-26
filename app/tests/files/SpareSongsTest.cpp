@@ -1,6 +1,7 @@
 #include "DiskWithOthers.h"
 #include "RealRig.h"
 #include "TwoCopies.h"
+#include "songfile/storage/SpareDiagnostic.h"
 
 namespace iconsequence::test {
 
@@ -615,22 +616,66 @@ TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the 
         states.add(song.loadFileAsString());
         REQUIRE(copies.kept() == states);
 
-        rig.spareDisk.beforeMakeFile = [&](const auto&) { ++tries; };
+        spareDiagnostic::Session diagnostic(rig.spareDisk);
+        rig.spareDisk.beforeMakeFile = [&](const auto& file) {
+            ++tries;
+            const auto name = textOf(file.filename());
+            const auto kind = name.starts_with("Bus.rib") ? "makeFile spare Bus.rib"
+                              : name.starts_with("about-this-folder") ? "makeFile folder note"
+                                                                    : "makeFile other private file";
+            spareDiagnostic::record(rig.spareDisk, spareDiagnostic::worker, kind);
+        };
+        const char* failure = "no subcase selected";
         SUBCASE("the disk is full")
         {
+            failure = "makeFile full";
             rig.spareDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::full; };
         }
         SUBCASE("the disk gets full while the app writes the copy")
         {
+            failure = "write full";
             rig.spareDisk.writesUntilFull = 0;
         }
         SUBCASE("nobody may write there")
         {
+            failure = "makeFile not allowed";
             rig.spareDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::notAllowed; };
         }
         rig.edit(99);
+        spareDiagnostic::record(rig.spareDisk, spareDiagnostic::screen, "Save requested");
         rig.desk.save();
-        REQUIRE(rig.waitUntil([&] { return isDone(rig) && tries > 0; }));
+        struct {
+            int dirty = -1;
+            int saving = -1;
+            int looking = -1;
+            int tries = -1;
+        } evaluated;
+        const bool finished = rig.waitUntil([&] {
+            evaluated = {};
+            return !(evaluated.dirty = rig.desk.hasUnsavedChanges()) &&
+                   !(evaluated.saving = rig.desk.isSaving()) &&
+                   !(evaluated.looking = rig.desk.isLookingAtDisk()) &&
+                   (evaluated.tries = tries.load()) > 0;
+        });
+        diagnostic.stop();
+        if (!finished) {
+            const unsigned jobs = rig.desk.spareDiagnosticDiskFlags();
+            const bool ownPath = rig.desk.file() == song;
+            const auto trace = spareDiagnostic::snapshot();
+            MESSAGE("[spare-diagnostic] ", failure, " path: ", ownPath ? "Songs/Bus.rib" : "<other>",
+                    " editor tempo=", rig.tempo().value(), " chooser=", rig.windows->isOpen(),
+                    " question=", rig.desk.questionNumber(), " dirty=", evaluated.dirty,
+                    " saving=", evaluated.saving, " looking=", evaluated.looking,
+                    " tries at predicate=", evaluated.tries, " tries at snapshot=", tries.load(),
+                    " jobs mask (desk/notes/list/sound/spare/file)= ", jobs, trace);
+            const auto original = checksumOf(states[0].toStdString());
+
+            Checksum later;
+            const auto result = realDisk().checksum(pathTo(song), later);
+            MESSAGE("[spare-diagnostic] later checksum Songs/Bus.rib result=", static_cast<int>(result),
+                    " original=", original.toText(), " later=", later.toText());
+        }
+        REQUIRE(finished);
         CHECK(rig.desk.question() == nullptr);
         CHECK(copies.kept() == states); // The last copy is still there.
         states.add(song.loadFileAsString());
