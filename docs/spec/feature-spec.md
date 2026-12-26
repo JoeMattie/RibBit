@@ -452,7 +452,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
-| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of everything that is selected.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
+| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of everything that is selected, and selects the copy.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
 | Tapping a note | The velocity slider stays where it was, and so does the instrument unless an option is on | **The slider moves to that note's loudness, and its instrument becomes the current one.** A toggle leaves the instrument alone. See [A tap shows the instrument](#a-tap-shows-the-instrument). | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -855,7 +855,7 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 - With one slot selected, what is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." The same goes for a selected stop (decided by Louie, 2026-12-23). If the selected slot holds neither, also because it was just erased, a right click on an empty slot does nothing.
 - **With several slots selected, the whole block is copied** (decided by Louie, 2026-12-24), such as a note and the stop after it. Its top left goes into the clicked slot. The rest follows the rules of Paste: the "Gaps erase" toggle decides whether the empty slots of the block erase, and what does not fit at the right or the lower edge is left out. What the Copy command holds is kept.
 - The copy is exact: the same pitch, instrument, velocity and glide.
-- The selection stays on the original, so several copies can be placed one after the other.
+- **The copy is selected then, with the cursor on it** (decided on 2026-12-26, as a wish of the first tester). So the wheel, a right drag up or down and the pitch buttons change it at once, and the next right click copies the copy: right click, wheel, right click, wheel, without a left click in between. After a block, the cursor is on its top left slot, as after a drag that copies. What does not fit at the right or the lower edge is not part of the selection.
 
 All of these are **Proposal**, for the first version:
 
@@ -863,11 +863,14 @@ All of these are **Proposal**, for the first version:
 |---|---|
 | A selection without a note or a stop | Copies nothing, whatever its size, and makes no undo step. END marks alone do not count. A block that has at least one note or stop is copied with its gaps, stops and END marks. |
 | Breaks | Are erased like a note. |
-| What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
+| What stays where it is | The playhead, also when "Tapping the grid moves the playhead" is on, and the chosen instrument. After a click that erases, the selection and the cursor stay too, also when the click is inside a selection. |
+| When no note or stop of a block fits at the edge | The selection stays, so the next right click copies the same block. |
+| "Gaps erase" is off | Notes that were there already, under the gaps of the block, are selected with it. So the next right click copies them too. |
+| A second right click on the same slot, as in a double click by mistake | Erases the note or the stop that the first click has put there. The selection stays. If only this note or stop was copied, the selection is then an empty slot, so the next right click copies nothing. Undo brings the copy back, still selected. |
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, and then [beside it](#details-that-follow-from-those-decisions). A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. On a note, it is a drag as soon as it [changes the pitch or carries a stop](#how-long-notes-ring), also inside the slot. |
 | Ctrl with a click | On a Mac it is a right click, and a drag with it copies. On Windows it stays a normal click. |
-| Undo | Each click is one undo step, [except during live recording](#undo). |
+| Undo | Each click is one undo step, [except during live recording](#undo). Undo of a copy also selects what was selected before the click, and Redo selects the copy again. Neither does so when something else has been selected since. |
 
 ### Details that follow from those decisions
 
@@ -1144,7 +1147,7 @@ All of this is **Proposal**, for the first version, with one exception that is *
 | Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
-| What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
+| What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. There is one exception: Undo and Redo of a copy that [a right click](#right-click-erase-or-place-a-copy) has placed also change the selection. |
 | What counts as one change | One action by the person. A whole drag, one paste or one turn of a knob is one change, however many slots or values it touches. So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |
 | Showing what changed | If something in the notes of another pattern changed, the grid switches to that pattern, also from the column that plays. A column that comes back into the song is shown too, and so is one that gets a pattern back. But Undo and Redo leave the same column on screen, also while the song is stopped, and stay on one that has changed itself, however many others have the same patterns. When Undo or Redo takes away the column on screen while the song plays, the screen shows the column that plays. If the column that plays had left the song and this Undo or Redo brings it back, the screen shows it again, unless the person tapped, typed or changed something in between. When the column that plays goes out of the song, the screen shows the nearest one with the same patterns, or else what came back. |
 | During playback | Works without stopping playback. |
