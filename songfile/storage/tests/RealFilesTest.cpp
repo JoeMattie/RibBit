@@ -100,7 +100,7 @@ SongState songNamed(const std::string& name)
 class RealApp {
 public:
     /// A clock that runs faster makes a test shorter.
-    explicit RealApp(const fs::path& folder, int speed = 1)
+    explicit RealApp(const fs::path& folder, int speed = 1, fs::path home = {}, UserFolders user = {})
     {
         const auto newLane = [] {
             return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
@@ -120,7 +120,9 @@ public:
                                          const auto now = std::chrono::steady_clock::now().time_since_epoch();
                                          return std::chrono::duration_cast<milliseconds>(now * speed);
                                      },
-                                 .secondsSince1970 = [] { return std::int64_t{1'000}; }});
+                                 .secondsSince1970 = [] { return std::int64_t{1'000}; },
+                                 .home = std::move(home),
+                                 .user = std::move(user)});
         keeper->songOpened(songNamed("New song"), {});
     }
 
@@ -154,6 +156,14 @@ public:
     {
         std::optional<SaveEnd> answer;
         keeper->save(file, agreed, [&](const SaveEnd& end) { answer = end; });
+        REQUIRE(workUntil([&] { return answer.has_value(); }));
+        return *answer;
+    }
+
+    SaveEnd saveCopy(const fs::path& file, Agreed agreed = {})
+    {
+        std::optional<SaveEnd> answer;
+        keeper->saveCopy(keeper->songToExport(), file, agreed, [&](const SaveEnd& end) { answer = end; });
         REQUIRE(workUntil([&] { return answer.has_value(); }));
         return *answer;
     }
@@ -417,6 +427,60 @@ TEST_CASE("real files: the original of a repaired song stays, whatever name lead
         CHECK(app.save(name, contentNow(realDisk(), name)).error.kind == ErrorKind::refused);
         CHECK(textIn(original) == damaged);
     }
+}
+
+TEST_CASE("real files: an imported copy of a partly read song stays through a linked Songs folder")
+{
+    const TemporaryFolder folder;
+    const std::string damaged = test::with(songToText(*songNamed("Lake"), synthRules()).value(), "\"tempo\": 120",
+                                           "\"tempo\": 9999");
+    for (const bool hasNote : {true, false})
+        for (const bool isExport : {false, true}) {
+            CAPTURE(hasNote);
+            CAPTURE(isExport);
+            const std::string name = hasNote ? (isExport ? "with note export" : "with note save")
+                                             : (isExport ? "without note export" : "without note save");
+            const fs::path base = folder.path / name;
+            const HomeOfSongs older{base / "Documents" / "Old", true};
+            const HomeOfSongs home{base / "RibBit"};
+            const UserFolders user{base, base / "Documents", base / "Private" / "Places"};
+            fs::create_directories(older.at("Songs"));
+            fs::create_directories(home.at("Songs"));
+            const fs::path original = older.at("Songs/Lake.rib");
+            const fs::path imported = home.at("Songs/Lake.rib");
+            put(original, damaged);
+            REQUIRE(!giveMark(realDisk(), home.folder).empty());
+            REQUIRE(BringOver(realDisk(), home, user).bringAll(older).isComplete);
+            REQUIRE(textIn(imported) == damaged);
+            const fs::path exported = home.at("Exports/Existing.rib");
+            fs::create_directories(exported.parent_path());
+            put(exported, songToText(*songNamed("Existing"), synthRules()).value());
+
+            const fs::path relocated = base / "Relocated";
+            fs::rename(home.at("Songs"), relocated);
+            REQUIRE(linkFolder(relocated, home.at("Songs")));
+            if (!hasNote)
+                fs::remove(noteIn(home.folder));
+
+            RealApp app(base / "Private" / "Recovery", 1, home.folder, user);
+            const ReadSong song = app.read(original);
+            REQUIRE(song.origin.keepOriginal);
+            app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
+            for (const fs::path& target : {exported, imported}) {
+                CAPTURE(target);
+                const std::string before = textIn(target);
+                const Agreed agreed = contentNow(realDisk(), target);
+                const SaveEnd end = isExport ? app.saveCopy(target, agreed) : app.save(target, agreed);
+                CHECK(end.error.kind == ErrorKind::refused);
+                CHECK(textIn(target) == before);
+            }
+            CHECK(textIn(original) == damaged);
+            const fs::path freeInSongs = home.at("Songs/Free.rib");
+            CHECK(app.save(freeInSongs).saved);
+            app.keeper->songChanged(songNamed("More work"));
+            CHECK(app.save(freeInSongs).saved); // It is the song's own file now.
+            CHECK(app.saveCopy(home.at("Exports/Free.rib")).saved);
+        }
 }
 
 TEST_CASE("real files: a song from a later version, with four oscillators and drawn waves, is changed and saved")
