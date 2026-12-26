@@ -50,8 +50,8 @@ Command removeFromColumn(OrderSlot slot);
 Command movePattern(OrderSlot from, OrderSlot to);
 /// Whether a pattern that is copied to another slot gets a number of its own, or plays there under the one it has.
 enum class CopyOfPattern { withNewNumber, withSameNumber };
-/// Puts a copy here and takes nothing away there. A pattern that stands here already leaves the slot. The place after the
-/// last column counts, too.
+/// The original stays where it is. A pattern that was in the other slot is no longer there, but still in the song. The
+/// place after the last column counts, too.
 Command copyPatternTo(OrderSlot from, OrderSlot to, CopyOfPattern kind);
 /// Plays another pattern in this slot. An id that is not in the song yet becomes an empty pattern.
 Command setInOrder(OrderSlot slot, PatternId pattern);

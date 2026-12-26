@@ -51,8 +51,8 @@ private:
                juce::int64 time)
     {
         const auto place = getLocalPoint(&target, localPoint);
-        // JUCE also asks where the real mouse is. So the window lies where that is over the same place. During a drag it
-        // stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
+        // JUCE also asks where the real mouse is. So the window lies where that is over the same place. During a drag
+        // it stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
         if (!isDragging)
             corner = juce::Desktop::getMousePosition() - place.roundToInt();
         // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
