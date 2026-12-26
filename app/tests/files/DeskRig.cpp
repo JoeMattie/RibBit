@@ -62,7 +62,8 @@ Song songCalled(const std::string& title)
 }
 
 DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppFolders> otherFolders)
-    : folders(otherFolders.value_or(disk.appFolders())), model(std::move(settings), files())
+    : folders(otherFolders.value_or(disk.appFolders())),
+      ownModel(std::make_unique<AppModel>(std::move(settings), files()))
 {
     settle();
     keeper->events.clear();
