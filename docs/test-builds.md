@@ -14,7 +14,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
 ## Cut a release
 
-1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because GitHub runs them on Windows only. Check the commit out and run:
+1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because the release run tests on Windows only. Check the commit out and run:
 
    ```sh
    cmake --preset app && cmake --build --preset app && ctest --preset app
@@ -22,7 +22,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
 2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
 
-3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet) and that reports go to the [issues page](../../../issues).
+3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet) and that reports go to the [issues page](../../../issues). Also say that security holes should be reported privately through GitHub's private vulnerability reporting, not in public issues, as [SECURITY.md](../SECURITY.md) says.
 
 4. **Make the Windows half** and the release itself:
 
@@ -44,7 +44,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
    - It does not build, or a test fails.
    - The zip is not right: it holds more than the app and its licence texts, such as a song, or the app does not start from it, or shows another version or commit.
 
-5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. There is no hosted Mac build, because those minutes cost much more.
+5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. The hosted Mac runs the tests and makes no zip.
 
    ```sh
    app/mac/make_app.sh --release 0.1.0-test.2

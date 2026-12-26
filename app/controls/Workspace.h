@@ -2,6 +2,7 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "ChordTracks.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "MousePress.h"
@@ -130,13 +131,15 @@ public:
     /// The same for a button that can be held down: the notes sound until letGo().
     Press pressStep(int steps);
 
-    /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on, but never during a drag on the grid.
-    Press pressKey(Pitch);
+    /// A piano key goes down: sounds nextNote() until letGo(). While writing is on, it sounds on the cursor's track, and
+    /// is written unless something is dragged on the grid. While writing is off, each held key has a track of its own.
+    /// ChordTracks says which. When other keys hold them all, the key is silent, and this returns Press::none.
+    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track.
+    Press pressKey(Pitch, Press slidFrom = Press::none);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
-    void letGo(Press press) { held.letGo(press); }
+    void letGo(Press);
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
@@ -233,7 +236,7 @@ public:
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
-        virtual void stopPressed() {}                          ///< Not when the song ends by itself.
+        virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
         /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
@@ -292,6 +295,7 @@ private:
     void tellOfRefusal();
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
+    Press holdNote(int track, const Note&);
     Layer layerOfGrid() const;
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
@@ -343,6 +347,7 @@ private:
     bool dragging = false;
 
     HeldNotes held;
+    ChordTracks heldKeys;
     Press slotPress = Press::none;
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
