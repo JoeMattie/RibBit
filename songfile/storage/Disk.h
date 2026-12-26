@@ -40,6 +40,7 @@ enum class Found { nothing, file, folder, unreachable };
 struct FileInFolder {
     std::string name;
     std::optional<std::filesystem::file_time_type> changed; ///< Empty when it cannot be read.
+    bool isLink = false; ///< The name only leads to a file in another place, and changed is about that one.
 };
 
 /// Tells one content from another. It is no protection against somebody who wants to deceive us.
