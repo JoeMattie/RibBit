@@ -15,11 +15,6 @@ SlotGrid afterChange(Song song, int place, const Command& command)
     return command.change(song) ? slotsOf(song, song.order.at(static_cast<size_t>(place))) : before;
 }
 
-bool isNoteOrStop(const Slot& slot)
-{
-    return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
-}
-
 SlotPosition topLeft(const SlotRect& rect)
 {
     return {rect.track, rect.step};
@@ -329,23 +324,13 @@ std::optional<SlotPosition> GridArea::landingOfStop(const GridPress& drag) const
     return slot == drag.from ? std::nullopt : slot;
 }
 
-// The cursor and the selection stay where they are, so that copies of one note or stop can be placed in a row.
-// The same goes for copies of several slots.
+// The copy is selected then, so that the next right click copies it. Erasing leaves the selection where it is.
 void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
-    const auto place = workspace.shownPlace();
-    const auto slots = workspace.shownSlots();
-    if (!std::holds_alternative<Empty>(slots.at(slot))) {
-        workspace.change(clearSlots(place, SlotRect::single(slot)));
-        return;
-    }
-    const auto selected = copySlots(slots, workspace.selection()).slots;
-    if (std::ranges::none_of(selected, isNoteOrStop))
-        return; // Gaps alone would only erase what lies beside the clicked slot.
-    if (selected.size() > 1)
+    if (std::holds_alternative<Empty>(workspace.shownSlot(slot)))
         workspace.copySelectionTo(slot);
-    else if (workspace.change(setSlot(place, slot, selected.front())))
-        workspace.soundSlotForABeat(slot);
+    else
+        workspace.change(clearSlots(workspace.shownPlace(), SlotRect::single(slot)));
 }
 
 // A box that starts on a filled slot holds that whole slot, so the slot is always selected.

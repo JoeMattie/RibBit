@@ -186,3 +186,42 @@ TEST_CASE("dragging a position past an equal one is an undo step, also in a grou
     editor.endGroup();
     CHECK_FALSE(editor.canUndo()); // It ended where it began.
 }
+
+TEST_CASE("a step keeps its number through Undo and Redo, and a new step after Undo gets another number")
+{
+    Editor editor{makeNewSong()};
+    REQUIRE(editor.apply(setSlot(0, {0, 0}, Stop{})).ok());
+    const auto first = editor.undoStepNumber();
+    REQUIRE(first.has_value());
+    CHECK(editor.holdsStep(*first));
+    const auto undone = editor.undo();
+    REQUIRE(undone.has_value());
+    CHECK(undone->number == *first);
+    CHECK(editor.holdsStep(*first));
+
+    const auto redone = editor.redo();
+    REQUIRE(redone.has_value());
+    CHECK(redone->number == *first);
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.canRedo());
+
+    REQUIRE(editor.apply(setSlot(0, {0, 0}, Stop{})).ok());
+    CHECK_FALSE(editor.canRedo());
+    const auto next = editor.undoStepNumber();
+    REQUIRE(next.has_value());
+    CHECK(*next != *first);
+    CHECK_FALSE(editor.holdsStep(*first));
+    CHECK(editor.holdsStep(*next));
+    const auto secondUndone = editor.undo();
+    REQUIRE(secondUndone.has_value());
+    CHECK(secondUndone->number == *next);
+
+    editor.beginGroup();
+    REQUIRE(editor.apply(setSlot(0, {0, 1}, Stop{})).ok());
+    const auto grouped = editor.undoStepNumber();
+    REQUIRE(grouped.has_value());
+    editor.endGroup();
+    const auto groupUndone = editor.undo();
+    REQUIRE(groupUndone.has_value());
+    CHECK(groupUndone->number == *grouped);
+}

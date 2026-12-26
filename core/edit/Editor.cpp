@@ -40,7 +40,7 @@ Status Editor::apply(const Command& command)
     if (isUnchanged(*current, *next))
         return Done{};
 
-    Entry before{current, {command.label, command.place}};
+    Entry before{current, {command.label, command.place, nextStepNumber++}};
     if (!groupOpen)
         addUndoStep(std::move(before));
     else if (!groupStart)
@@ -81,6 +81,28 @@ std::optional<HistoryStep> Editor::redo()
         return std::nullopt;
     finishStep();
     return swapWithHistory(redoSteps, undoSteps);
+}
+
+std::optional<std::size_t> Editor::undoStepNumber() const
+{
+    if (!canUndo())
+        return std::nullopt;
+    if (groupChangedSong())
+        return groupStart->step.number;
+    return undoSteps.back().step.number;
+}
+
+bool Editor::holdsStep(std::size_t number) const
+{
+    if (groupChangedSong() && groupStart->step.number == number)
+        return true;
+    for (const auto& entry : undoSteps)
+        if (entry.step.number == number)
+            return true;
+    for (const auto& entry : redoSteps)
+        if (entry.step.number == number)
+            return true;
+    return false;
 }
 
 Status Editor::open(Song song)

@@ -1080,6 +1080,49 @@ TEST_CASE("a right drag behind the last column is not a right click")
     CHECK_FALSE(rig.app.editor.canRedo());
 }
 
+TEST_CASE("a Control drag in an empty slot is no right click, and a Control click there pastes only on a Mac")
+{
+    const Columns columns{{0, 1}, {4, 5}, {8}};
+    const OrderSlot empty{2, 2};
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{withCtrl};
+        rig.mouse.press(rig.middleOf(empty));
+        rig.mouse.dragTo(rig.middleOf(empty).translated(10.0f, 0.0f));
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{withCtrl};
+        rig.mouse.press(rig.middleOf(empty));
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+#if JUCE_MAC
+        CHECK(rig.order() == "00/01 04/05 08/--/02");
+        CHECK(rig.app.editor.canUndo());
+#else
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK_FALSE(rig.app.editor.canUndo());
+#endif
+    }
+    {
+        MouseRig rig(columns);
+        rig.mouse.held = Mods{withCtrl};
+        rig.mouse.press(rig.middleOf(framed));
+        rig.mouse.dragTo(rig.middleOf(empty));
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08/--/02");
+        CHECK(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("a still right click on an empty slot pastes, and so does one that slips up to four pixels")
 {
     for (const float slip : {0.0f, 3.0f, 4.0f}) {
