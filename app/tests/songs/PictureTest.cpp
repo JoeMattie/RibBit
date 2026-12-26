@@ -44,7 +44,8 @@ void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, Ord
         window.button = juce::ModifierKeys{keysAndButtons};
         window.pressAt(strip, test::pointInStrip(from), 1000);
         window.dragTo(strip, test::pointInStrip(to).translated(9.0f, 3.0f), 1050);
-        CHECK(strip.getComponentAt(test::pointInStrip(to))->getMouseCursor() != juce::MouseCursor::NormalCursor);
+        CHECK(strip.getComponentAt(test::pointInStrip(to))->getMouseCursor() ==
+              (window.button.isCtrlDown() ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor));
         keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
         window.dragTo(strip, test::pointInStrip(from), 1100);
         window.releaseAt(strip, test::pointInStrip(from), 1150);

@@ -15,6 +15,7 @@ public:
         setVisible(true);
         addToDesktop(0);
     }
+    ~HiddenWindow() override { juce::ModifierKeys::currentModifiers = {}; }
 
     void pressAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
@@ -43,7 +44,7 @@ public:
                                     time, wheel);
     }
 
-    juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier;
+    juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier; // And the keys that are held.
 
 private:
     void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
@@ -54,6 +55,8 @@ private:
         // stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
         if (!isDragging)
             corner = juce::Desktop::getMousePosition() - place.roundToInt();
+        // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
+        juce::ModifierKeys::currentModifiers = button.withoutMouseButtons();
         getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, place, buttons,
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
                                     time);
