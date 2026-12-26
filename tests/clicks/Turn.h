@@ -23,7 +23,7 @@ inline Change setControl(const std::string& control, const ControlValue& value)
 {
     return [=](Tape& tape) {
         Song song = tape.song;
-        song.instruments[0].controls[control] = value;
+        put(song.instruments[0].controls, control, value);
         tape.change(song);
     };
 }

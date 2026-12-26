@@ -4,7 +4,6 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <iterator>
 #include <numbers>
 #include <utility>
 
@@ -92,16 +91,22 @@ WaveTable::WaveTable(std::span<const Harmonic> harmonics)
     for (const std::size_t count : harmonicsInLayer)
         layers.emplace_back(lowest(count));
 
-    const auto evenPower = static_cast<float>(usualPower / powerOf(lowest(mostHarmonics)));
-    const float factor = std::min(evenPower, highestPeak / layers.back().peak());
+    const float factor = evenGain(powerOf(lowest(mostHarmonics)), layers.back().peak());
     for (WaveLayer& layer : layers)
         layer.scale(factor);
 }
 
-const WaveLayer& WaveTable::layerFor(double loopsPerSample) const
+std::size_t WaveTable::layerNumberFor(double loopsPerSample) const
 {
-    const auto isSafe = [=](const WaveLayer& layer) { return layer.isSafeAt(loopsPerSample * roomToRise); };
-    return *std::find_if(layers.rbegin(), std::prev(layers.rend()), isSafe);
+    std::size_t number = layers.size() - 1;
+    while (number > 0 && !layers[number].isSafeAt(loopsPerSample * roomToRise))
+        --number;
+    return number;
+}
+
+float evenGain(double power, float peak)
+{
+    return std::min(static_cast<float>(usualPower / power), highestPeak / peak);
 }
 
 } // namespace iconsequence

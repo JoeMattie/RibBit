@@ -343,7 +343,7 @@ TEST_CASE("a glide note right at the end of the length slides, also when the tem
         Song stopped = songWith(ringing, notes);
         stopped.patterns[0].at({0, step + 2}) = Stop{};
         for (Song* song : {&timed, &stopped}) {
-            song->instruments.push_back(instrumentWith({{"waveform", "square"}, {"attack", 50.0}}));
+            song->instruments.push_back(instrumentWith({{"waveform", "pulse"}, {"attack", 50.0}}));
             song->tempo = Tempo{from};
         }
         const int oneStep = static_cast<int>(framesPerStep(timed.tempo, rate));

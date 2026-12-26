@@ -60,12 +60,41 @@ public:
     /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
     explicit WaveTable(std::span<const Harmonic> harmonics);
 
-    /// The fullest layer that is safe at this pitch, and a little above it, so that it can still fade out
-    /// while the pitch rises. Above the highest pitch no layer is safe.
-    const WaveLayer& layerFor(double loopsPerSample) const;
+    /// The number of the fullest layer that is safe at this pitch, and a little above it, so that it can still fade
+    /// out while the pitch rises. Above the highest pitch no layer is safe. Tables with all harmonics have the same
+    /// layers.
+    std::size_t layerNumberFor(double loopsPerSample) const;
+
+    const WaveLayer& layer(std::size_t number) const { return layers[number]; }
+    const WaveLayer& layerFor(double loopsPerSample) const { return layer(layerNumberFor(loopsPerSample)); }
 
 private:
     std::vector<WaveLayer> layers;
+};
+
+/// What makes a wave as loud as the others: they have the same power, unless the peak would get too high.
+/// The power is the root mean square.
+float evenGain(double power, float peak);
+
+/// How an oscillator reads a wave.
+struct WaveSource {
+    const WaveTable* table = nullptr; ///< None for silence.
+    double loopsPerCycle = 1;         ///< How much of the loop plays in one cycle of the note.
+
+    /// Not 0 for a pulse that is made of a saw: the difference between two places in it, this part of the loop apart.
+    double pulseWidth = 0;
+    float gain = 1; ///< Only for such a pulse.
+
+    /// `phase` is the place in the loop, from 0 up to but not including 1. The layer is one of the table.
+    float at(const WaveLayer& layer, double phase) const
+    {
+        if (pulseWidth == 0)
+            return layer.at(phase);
+        const double later = phase + (1 - pulseWidth);
+        return gain * (layer.at(later < 1 ? later : later - 1) - layer.at(phase));
+    }
+
+    friend bool operator==(const WaveSource&, const WaveSource&) = default;
 };
 
 /// Replaces values[n] with the sum over k of values[k] * e^(2 pi i k n / size), a Fourier transform.

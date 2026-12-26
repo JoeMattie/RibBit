@@ -76,6 +76,7 @@ juce::Path waveShape(Waveform waveform, juce::Rectangle<float> area)
     const auto& wave = waveOf(waveform);
     switch (wave.kind) {
     case Wave::Kind::table:
+    case Wave::Kind::pulse:
         return curve(area, oneCycle(wave));
     case Wave::Kind::crunch:
         return curve(area, crunchSteps());
