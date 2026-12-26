@@ -27,9 +27,10 @@ public:
     bool isHeld(int track) const;
     /// Sounds a note until letGo(), or for this long at most, and without its glide. One press can sound on
     /// several tracks. With `joins`, a place that already sounds this pitch gains this press as another owner;
-    /// otherwise the press takes the place over from all its owners.
+    /// otherwise the press takes the place over from all its owners. A sound that ends by itself leaves a held key
+    /// of its pitch in its place, unless `replacesHeldKey` says that it sounds for its beat as a copy or a step.
     void sound(Press, int track, const Note&, Layer, std::optional<std::chrono::milliseconds> atMost = std::nullopt,
-               bool joins = false);
+               bool joins = false, bool replacesHeldKey = false);
     /// Does nothing where a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
     /// Ends every note that sounds from a press, whoever began it.

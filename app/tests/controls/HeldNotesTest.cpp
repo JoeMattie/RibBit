@@ -368,6 +368,36 @@ TEST_CASE("a preview on a pitch that a key holds does not end the key, and the k
     CHECK_FALSE(rig.soundsAfterRelease());
 }
 
+TEST_CASE("a preview on the pitch a key holds leaves nothing when the key goes up first")
+{
+    NoteRig rig;
+    const Note c = noteWith(48);
+    const Press key = rig.notes.newPress();
+    const Press preview = rig.notes.newPress();
+    rig.notes.sound(key, 0, c, Layer::main);
+    rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
+    rig.notes.letGo(key);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+    Rig::waitForTimers(600);
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
+TEST_CASE("a copy on the pitch a key holds sounds for its beat after the key goes up")
+{
+    NoteRig rig;
+    const Note c = noteWith(48);
+    const Press key = rig.notes.newPress();
+    const Press copy = rig.notes.newPress();
+    rig.notes.sound(key, 0, c, Layer::main);
+    rig.notes.sound(copy, 0, c, Layer::main, std::chrono::milliseconds(500), false, true);
+    rig.notes.letGo(key);
+    CHECK(rig.soundsAfterRelease());
+    Rig::waitForTimers(600);
+    CHECK_FALSE(rig.notes.isHeld(0));
+    CHECK_FALSE(rig.soundsAfterRelease());
+}
+
 TEST_CASE("a preview alone still ends by itself")
 {
     NoteRig rig;

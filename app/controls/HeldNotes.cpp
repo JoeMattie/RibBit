@@ -22,7 +22,7 @@ bool HeldNotes::isHeld(int track) const
 }
 
 void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
-                      std::optional<std::chrono::milliseconds> atMost, bool joins)
+                      std::optional<std::chrono::milliseconds> atMost, bool joins, bool replacesHeldKey)
 {
     Note alone = note;
     alone.glide = false; // Only the song glides. A note that is tried out starts at its own pitch.
@@ -31,7 +31,7 @@ void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
         return;
     Place& place = at(isPreview ? trackCount + track : track);
     const bool samePitch = !place.owners.empty() && place.pitch == note.pitch;
-    if (atMost && samePitch && !place.endsAt)
+    if (atMost && samePitch && !place.endsAt && !replacesHeldKey)
         return; // A preview beside a held key leaves the key in its place.
     if (joins && samePitch && !place.endsAt) {
         if (std::ranges::find(place.owners, press) == place.owners.end())
