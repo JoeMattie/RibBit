@@ -61,12 +61,6 @@ bool staysInside(std::string_view name)
            between.find("/../") == std::string::npos;
 }
 
-bool isInSongsOrSounds(std::string_view folder)
-{
-    const std::string small = withSmallLetters(folder.substr(0, folder.find('/')));
-    return small == withSmallLetters(songsInHome) || small == withSmallLetters(soundsInHome);
-}
-
 std::string valueOf(const Line& line, std::string_view name)
 {
     for (const NoteValue& each : line)
@@ -110,8 +104,12 @@ void begin(const Line& line, FolderNote& note)
     // The same list goes on, perhaps with another path of that folder.
     if (auto& last = note.unfinished;
         last && (last->from == next.from || (!next.mark.empty() && last->mark == next.mark))) {
-        next.names = std::move(last->names);
-        next.contents.merge(last->contents);
+        // Everything on that one is here, and this one is about something else.
+        const bool isFinished = last->isAgreed && !next.isAgreed && last->mark == next.mark;
+        if (!isFinished)
+            next.names = std::move(last->names);
+        if (!isFinished && last->isAgreed == next.isAgreed) // An answer is only about what is in its own line.
+            next.contents.merge(last->contents);
     }
     auto newest = next.files.end();
     for (const NoteValue& each : line) {
@@ -218,6 +216,12 @@ std::string folderOfName(std::string_view name)
 {
     const std::size_t end = name.rfind('/');
     return std::string(name.substr(0, end == std::string_view::npos ? 0 : end));
+}
+
+bool isInSongsOrSounds(std::string_view name)
+{
+    const std::string small = withSmallLetters(name.substr(0, name.find('/')));
+    return small == withSmallLetters(songsInHome) || small == withSmallLetters(soundsInHome);
 }
 
 std::string savedInLine(std::string_view folder)

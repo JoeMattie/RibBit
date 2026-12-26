@@ -497,7 +497,8 @@ Question soundsNotRead(const Error& error)
 Question soundsNotOpened(const juce::StringArray& filesAndReasons)
 {
     return message("Some of your own sounds could not be opened.",
-                   "The files stay as they are. The app does not mention them again.", filesAndReasons);
+                   "The files stay as they are. The app mentions them again only if they work in between.",
+                   filesAndReasons);
 }
 
 Question soundNotSaved(const juce::String& name, const Error& error)

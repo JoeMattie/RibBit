@@ -246,7 +246,7 @@ TEST_CASE("spare copies: only the Songs folder is gone")
     Rig rig;
     // One has come from an older release, so the note says that it is known here.
     CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
-    CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+    CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
     CHECK(rig.save(newer, "Songs/Bus.rib", "bus"));
     CHECK(rig.save(newer, "Beside the app.rib", "beside"));
     rig.app(newer).tidy();
@@ -299,7 +299,7 @@ TEST_CASE("spare copies: only the Songs folder is gone, and then somebody moves 
     Rig rig;
     CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
     CHECK(rig.save(older, "Songs/Car.rib", "car"));
-    CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+    CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
     CHECK(rig.save(newer, "Songs/Bus.rib", "bus"));
     rig.app(newer).tidy();
     CHECK(rig.deleteInApp(newer, "Songs/Car.rib"));
@@ -354,7 +354,7 @@ TEST_CASE("spare copies: nobody is asked when somebody deletes an old release af
     CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
     CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
     CHECK(rig.save(older, "Songs/Car.rib", "car"));
-    CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+    CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
     CHECK(rig.save(newer, "Songs/Bus.rib", "bus with a roof")); // The old state is still in the old copy.
     CHECK(rig.deleteInApp(newer, "Songs/Tram.rib"));
     rig.app(newer).tidy();
@@ -421,7 +421,7 @@ TEST_CASE("spare copies: a song that was deleted in the app never comes back")
     }
     SUBCASE("when both folders are gone, and the older one still had it")
     {
-        CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+        CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
         rig.app(newer).tidy();
         CHECK(rig.deleteInApp(newer, "Songs/Bus.rib"));
         CHECK(rig.save(newer, "Songs/Car.rib", "car"));
@@ -483,7 +483,7 @@ TEST_CASE("spare copies: a song that somebody deletes in the app and takes out o
                         Rig rig;
                         rig.makeFolder(moved.folder);
                         CHECK(rig.save(older, comesFromOlder, "bus"));
-                        CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+                        CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
                         CHECK(rig.save(newer, bus, "bus"));
                         CHECK(rig.deleteInApp(newer, bus));
                         rig.put(newer, bus, "bus");
@@ -905,13 +905,44 @@ TEST_CASE("spare copies: when not all can come back, the next start goes on with
     CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Car.rib"});
 }
 
+TEST_CASE("spare copies: a song joins the lost ones after somebody has agreed, and stays until it was asked about")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    rig.deleteFolder(older.folder);
+    auto asked = rig.start(newer);
+    REQUIRE(asked);
+    rig.disk.failEvery("make file", "Tram", DiskResult::full);
+    REQUIRE(!rig.app(newer).bringBack(asked->lost).isComplete);
+    rig.disk.repair();
+    rig.put(asked->lost.copies, "Songs/Car.rib", "car"); // It could not be moved there at first.
+
+    asked = rig.start(newer);
+    REQUIRE(asked);
+    CHECK(asked->isAgreed);
+    CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Tram.rib"});
+    const BroughtOver end = rig.app(newer).bringBack(asked->lost);
+    CHECK(end.isComplete);
+    CHECK(end.othersAreThere);
+    CHECK(rig.songsIn(newer.folder) == Songs{{"Songs/Bus.rib", "bus"}, {"Songs/Tram.rib", "tram"}});
+
+    asked = rig.start(newer);
+    REQUIRE(asked);
+    CHECK(!asked->isAgreed);
+    CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Car.rib"});
+    CHECK(!rig.app(newer).bringBack(asked->lost).othersAreThere);
+    CHECK(rig.songsIn(newer.folder).size() == 3);
+    CHECK(!rig.start(newer));
+}
+
 TEST_CASE("spare copies: bringing over was not finished when the old folder went")
 {
     Rig rig;
     CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
     CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
     rig.disk.failEvery("make file", "Tram", DiskResult::full);
-    CHECK(!BringOver(rig.disk, newer, user).bring(older).isComplete);
+    CHECK(!BringOver(rig.disk, newer, user).bringAll(older).isComplete);
     rig.disk.repair();
     rig.deleteFolder(older.folder);
     const auto asked = rig.start(newer);

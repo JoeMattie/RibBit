@@ -7,6 +7,7 @@ namespace iconsequence {
 
 namespace {
 const juce::String unreadableSoundsSetting = "files.unreadableSounds";
+const juce::String soundsThatOpenedAgainSetting = "files.soundsThatOpenedAgain"; // The same lines.
 
 Error stillReading()
 {
@@ -29,11 +30,24 @@ Error nameIsStillInUse()
     return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
                                 "Try again in a moment, or choose another name."};
 }
+
+// "Band/Horn.bit" for a sound in a folder of its own.
+juce::String nameInFolder(const std::string& folder, const std::filesystem::path& file)
+{
+    const auto name = fileOf(file).getFileName();
+    return folder.empty() ? name : toText(folder) + "/" + name;
+}
 } // namespace
+
+struct OwnPresetsOnDisk::Unreadable {
+    juce::String name; // Of a sound, or of a folder with sounds.
+    Error error;
+};
 
 struct OwnPresetsOnDisk::Found {
     std::vector<OwnPreset> sounds;
-    std::vector<SoundThatDidNotOpen> unreadable;
+    juce::StringArray opened; // The names of sounds and folders, as in Unreadable.
+    std::vector<Unreadable> unreadable;
     std::vector<SaveEnd> news;
     std::optional<Error> error;
 };
@@ -88,8 +102,10 @@ public:
             return found;
         }
         for (const auto& name : foldersInside())
-            if (const auto wasRead = read(name, found); !wasRead)
-                found.unreadable.push_back({pathOf(name), wasRead.error()});
+            if (const auto wasRead = read(name, found); wasRead)
+                found.opened.add(toText(name));
+            else
+                found.unreadable.push_back({toText(name), wasRead.error()});
         return found;
     }
 
@@ -439,8 +455,10 @@ private:
         auto read = readOwnSounds(disk, pathOf(folder), rules);
         if (!read)
             return read.error();
-        std::ranges::move(read.value().notOpened, std::back_inserter(found.unreadable));
+        for (const auto& [file, error] : read.value().notOpened)
+            found.unreadable.push_back({nameInFolder(folder, file), error});
         for (auto& own : read.value().sounds) {
+            found.opened.add(nameInFolder(folder, own.file));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
             found.sounds.push_back({own.sound, folder, own.report, number});
             known.insert_or_assign(number, KnownSound{std::move(own), folder});
@@ -495,7 +513,7 @@ void OwnPresetsOnDisk::show(const Found& found)
     changes.sendChangeMessage();
     if (found.error)
         ask(questions::soundsNotRead(*found.error), {});
-    tellAboutUnreadable(found.unreadable);
+    tellAboutUnreadable(found);
     tell(found.news);
 }
 
@@ -804,21 +822,36 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
-// Once for each file and reason. The settings keep all that was told: a sound on a stick can be back at one start and
-// out again at the next.
-void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>& unreadable)
+// Once for each file and reason, and again only if the file was there for a whole start in between, so that two starts
+// in a row could open it. A sound on a stick or in the cloud can be back at one start and gone at the next.
+void OwnPresetsOnDisk::tellAboutUnreadable(const Found& found)
 {
-    auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
+    const auto linesIn = [&](const juce::String& setting) {
+        return juce::StringArray::fromLines(settings.getValue(setting));
+    };
+    const auto isOpen = [&](const juce::String& line) {
+        return std::ranges::any_of(found.opened, [&](const auto& name) { return line.startsWith(name + ": "); });
+    };
+    const auto openedLastTime = linesIn(soundsThatOpenedAgainSetting);
+    juce::StringArray told;
+    juce::StringArray openedAgain;
+    for (const auto& line : linesIn(unreadableSoundsSetting)) {
+        if (isOpen(line) && openedLastTime.contains(line))
+            continue;
+        told.add(line);
+        if (isOpen(line))
+            openedAgain.add(line);
+    }
     juce::StringArray news;
-    for (const auto& [file, error] : unreadable) {
-        const auto line = fileOf(file).getFileName() + ": " + toText(error.message).replaceCharacter('\n', ' ');
+    for (const auto& [name, error] : found.unreadable) {
+        const auto line = name + ": " + toText(error.message).replaceCharacter('\n', ' ');
         if (told.addIfNotAlreadyThere(line))
             news.add(line);
     }
-    if (news.isEmpty())
-        return;
     settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
-    ask(questions::soundsNotOpened(news), {});
+    settings.setValue(soundsThatOpenedAgainSetting, openedAgain.joinIntoString("\n"));
+    if (!news.isEmpty())
+        ask(questions::soundsNotOpened(news), {});
 }
 
 } // namespace iconsequence

@@ -3,8 +3,9 @@
 #include "AppFolders.h"
 #include "songfile/storage/Disk.h"
 
+#include <chrono>
 #include <filesystem>
-#include <map>
+#include <vector>
 
 namespace iconsequence {
 
@@ -14,7 +15,8 @@ namespace iconsequence {
 // Each function says whether everything is noted.
 class SavedPlaces {
 public:
-    SavedPlaces(Disk&, AppFolders);
+    // After a failure that took longer than longTry, the others have to wait for the next try.
+    SavedPlaces(Disk&, AppFolders, std::chrono::milliseconds longTry = std::chrono::seconds{1});
 
     bool saved(const std::filesystem::path& file);
     bool tryNow();
@@ -27,7 +29,9 @@ private:
 
     Disk& disk;
     const AppFolders folders;
-    std::map<std::filesystem::path, std::filesystem::path> notNoted; // By folder. One file from each is enough.
+    const std::chrono::milliseconds longTry;
+    // Files, because two in the same folder can be links to different places. Those that failed last are at the end.
+    std::vector<std::filesystem::path> notNoted;
     int callsBetween = 1;
     int callsToGo = 0;
 };

@@ -66,7 +66,9 @@ private:
     const std::filesystem::path user;
     std::vector<Word> words;
     std::string mark; ///< Of this account. It is a random one and has nothing to do with the user.
-    std::string key;  ///< No note has it. Without it nobody can try whether a fingerprint fits a name.
+    /// No note has it. Without it nobody can calculate back from a fingerprint, or try whether one fits a name. Its
+    /// 32 letters are as good as 150 random bits.
+    std::string key;
     DiskResult markRead;
 };
 

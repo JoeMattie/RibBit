@@ -22,6 +22,10 @@ constexpr std::size_t longestNote = 1'000'000;
 /// More saves than there can be while the app does not close.
 constexpr std::uint64_t farAboveAnyNote = 1'000'000;
 
+/// A home folder is around Songs, and most songs are not deeper in there than three folders. The save waits for each
+/// look, which can take a while in the network.
+constexpr int mostFoldersUp = 5;
+
 /// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
 constexpr std::uint64_t bytesPerFlush = 4'000'000;
 
@@ -87,6 +91,13 @@ fs::path keptFile(const SaveNote& note, int number)
     const fs::path backup = note.backupFile();
     return backup.parent_path() /
            pathOf(textOf(backup.stem()) + " " + std::to_string(number) + textOf(backup.extension()));
+}
+
+/// Only the computer in the network, and no folder on it yet.
+bool isServer(const fs::path& path)
+{
+    constexpr std::size_t lettersOfDrive = 2;
+    return !path.has_relative_path() && textOf(path.root_name()).size() > lettersOfDrive;
 }
 
 /// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
@@ -186,6 +197,7 @@ SaveEnd SafeSave::save(const FileToSave& file)
     if (!mayUseName)
         return refused(nameTaken(file.mayReplace));
 
+    finishEarlier(target, there);
     OpenNote open{.number = 0, .note = noteFor(target)};
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
@@ -245,13 +257,35 @@ std::uint64_t SafeSave::newestNote()
 
 void SafeSave::noteHome(SaveNote& note)
 {
-    note.home = note.folder;
-    while (disk.look(noteIn(note.home)) != Found::file) {
-        if (!note.home.has_relative_path())
+    fs::path home = note.folder;
+    for (int up = 0; up <= mostFoldersUp && !isServer(home); ++up) {
+        if (disk.look(noteIn(home)) == Found::file) {
+            note.mark = markOf(disk, home);
+            note.home = std::move(home);
             return;
-        note.home = note.home.parent_path();
+        }
+        if (!home.has_relative_path())
+            return;
+        home = home.parent_path();
     }
-    note.mark = markOf(disk, note.home);
+}
+
+/// An earlier save of this file can be complete, and only its note does not say so yet, or could not be removed. After
+/// the next save, nobody could tell from the file any more that it was this one.
+void SafeSave::finishEarlier(const fs::path& target, const Content& there)
+{
+    for (const std::uint64_t number : notesIn(disk, notes).value_or(std::vector<std::uint64_t>{})) {
+        std::string text;
+        if (givenUp.contains(number) || disk.read(pathOfNote(number), longestNote, text) != DiskResult::done)
+            continue;
+        auto note = noteFromText(text);
+        if (!note || note->file() != target || !there.is(note->checksum))
+            continue;
+        newestNumber = std::max(newestNumber, number); // The next save must not get the same one.
+        OpenNote open{.number = number, .note = std::move(*note)};
+        if (SaveEnd end = finishSaved(open); end.finished && end.leftThere.empty()) // Or else its note still tells it.
+            finishedMeanwhile.push_back(std::move(end));
+    }
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.
@@ -352,7 +386,7 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
     auto numbers = notesIn(disk, notes);
     if (!numbers)
         return std::nullopt;
-    std::vector<SaveEnd> ends;
+    std::vector<SaveEnd> ends = std::exchange(finishedMeanwhile, {});
     std::ranges::sort(*numbers, std::ranges::greater{});
     // The newest comes first. While one cannot finish, an older one must not give the file an older content back.
     std::set<fs::path> unfinished;
