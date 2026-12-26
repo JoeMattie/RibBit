@@ -126,7 +126,7 @@ void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
     const auto shownNow = findPlace(editor.song().order, shownBefore);
     if (musicFollowsScreen && shownNow && *shownNow != landing.place)
         workspace.selectInOrder(*shownNow, workspace.selectedRow());
-    else if (isNew)
+    else if (isNew && !(musicFollowsScreen && shownNow))
         workspace.selectNew(landing.place, landing.row);
     else
         workspace.selectInOrder(landing.place, landing.row);

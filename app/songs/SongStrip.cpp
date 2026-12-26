@@ -207,6 +207,8 @@ void SongStrip::show(const StripState& next)
         bringIntoView(state.shownPlace, false);
     } else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtEmptySlot) {
         bringIntoView(*playingPlace, true);
+    } else if (before.playing && !state.playing) {
+        bringIntoView(state.shownPlace, false);
     }
     update();
 }

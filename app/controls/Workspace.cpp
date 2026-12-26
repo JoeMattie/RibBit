@@ -1040,9 +1040,9 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
 
 void Workspace::movePlayheadTo(int step)
 {
-    if (loopBeforeCopy)
-        showPlace(shownPlace());
     const PlayPosition wanted{shownPlace(), step};
+    if (loopBeforeCopy && canPlay(editor.song(), wanted))
+        showPlace(shownPlace());
     if (playing)
         jump(wanted.place, [&] { return engine.jumpTo(wanted); });
     else
