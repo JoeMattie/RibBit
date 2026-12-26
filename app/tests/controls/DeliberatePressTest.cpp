@@ -239,3 +239,22 @@ TEST_CASE("a click leaves the keyboard where it is, so that Return never presses
     rig.pressReturn();
     CHECK(rig.losses == 0);
 }
+
+TEST_CASE("the keyboard comes back to a button only when it does not warn any more")
+{
+    for (const bool stillWarns : {true, false}) {
+        CAPTURE(stillWarns);
+        WarningButton rig;
+        rig.window.setWantsKeyboardFocus(true);
+        REQUIRE(rig.button.hasKeyboardFocus(false));
+        rig.window.loseFocus();
+        rig.press.warningAppears();
+        rig.press.moveOldFocusTo(rig.window);
+        if (!stillWarns)
+            rig.press.warningAppears(); // As when it says Delete again.
+        rig.window.regainFocus();
+        test::deliverMessages();
+        CHECK(rig.button.hasKeyboardFocus(false) == !stillWarns);
+        CHECK(rig.window.hasKeyboardFocus(false) == stillWarns);
+    }
+}

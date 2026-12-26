@@ -168,3 +168,21 @@ TEST_CASE("in no question does Return after a press that did not count give an a
         CHECK(hasLost == false);
     }
 }
+
+TEST_CASE("a click into the list of details moves the keyboard there, and Return gives no answer from there")
+{
+    RefusingPage rig;
+    int given = 0;
+    const auto count = [&given] { ++given; };
+    const Error why{ErrorKind::cannotWrite, "Because."};
+    rig.desk.ask(questions::soundsWouldBeLost({"Bass", "Air"}, why), {count, count, count});
+    rig.settle();
+    REQUIRE(rig.isAsking());
+    auto& details = *test::partOf<juce::TextEditor>(rig.box());
+    rig.click(rig.placeOf(details));
+    CHECK(details.hasKeyboardFocus(false));
+    rig.waitUntilAnswersCount();
+    rig.pressReturn();
+    CHECK(given == 0);
+    CHECK(rig.isAsking());
+}
