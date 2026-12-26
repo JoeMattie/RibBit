@@ -43,6 +43,16 @@ struct WithList : Started {
         REQUIRE(desk.file() == song);
     }
 
+    void openThatIsThere(const juce::String& path)
+    {
+        const auto song = file(path);
+        REQUIRE(song.existsAsFile());
+        keeper->files.insert_or_assign(pathTo(song), ReadSong{songCalled("A song"), {}, {}});
+        desk.open(song); // With Open other.
+        settle();
+        REQUIRE(desk.file() == song);
+    }
+
     juce::File file(const juce::String& path) const { return copies.disk.folder.getChildFile(path + ".rib"); }
     // By their names, because all of them are new. Such as "App 2/Songs/Bus, Music/Band/Tram".
     juce::String shown()
@@ -153,7 +163,7 @@ TEST_CASE("the list says that the Songs folder cannot be read, also when it show
 }
 #endif
 
-TEST_CASE("a song that somebody deletes in the folder of another copy keeps its spare copy, and nobody asks about it")
+TEST_CASE("a song that was deleted in the folder of another copy is in no later question, and its copy stays")
 {
     TwoCopies copies;
     for (const auto* name : {"Bus", "Tram"})
@@ -172,26 +182,76 @@ TEST_CASE("a song that somebody deletes in the folder of another copy keeps its 
         if (!wasBrought)
             rig.answer("OK"); // The app has said where they are.
         CHECK_FALSE(rig.shown().contains("App 1"));
-        const auto bus = rig.file("App 1/Songs/Bus");
-        rig.keeper->files.insert_or_assign(pathTo(bus), ReadSong{songCalled("Bus"), {}, {}});
-        rig.desk.open(bus); // With Open other.
-        rig.settle();
+        rig.openThatIsThere("App 1/Songs/Bus");
         CHECK(rig.shown().startsWith("App 1/Songs/Bus, App 1/Songs/Tram, App 2/Songs/"));
 
         const auto kept = copies.kept();
+        const auto row = copies.row(), rowOfCopies = copies.rowOfCopies();
         const auto tram = rig.file("App 1/Songs/Tram");
         rig.askToDelete(tram);
-        CHECK_FALSE(rig.askedText().contains("spare copy"));
+        CHECK(rig.askedText().contains("spare copy"));
         rig.answer("Delete");
         CHECK(rig.recycled == std::vector{tram});
         CHECK_FALSE(rig.shown().contains("App 1/Songs/Tram"));
         CHECK(rig.shown().contains("App 2/Songs/Tram") == wasBrought);
         CHECK(copies.kept() == kept);
+        CHECK(copies.songsPutAside() == juce::StringArray{"Tram"});
+        CHECK(copies.row() == row); // Nobody has gone back to that copy.
+        CHECK(copies.rowOfCopies() == rowOfCopies);
     }
-    WithList rig{copies, folders};
+    const WithList rig{copies, folders};
     CAPTURE(rig.askedText());
     CHECK(rig.asked().isEmpty());
     CHECK(copies.kept().contains("Tram"));
+}
+
+TEST_CASE("a song that was deleted in the folder of another copy is still offered from the folder of this one")
+{
+    TwoCopies copies;
+    for (const auto* name : {"Bus", "Tram"})
+        copies.saveInNewer(name, name);
+    for (const auto* name : {"Bus", "Tram"}) // Somebody has gone back to the older one since then.
+        copies.saveInOlder(name, name);
+    {
+        WithList rig{copies, copies.in(copies.newer)};
+        REQUIRE(rig.asked().isEmpty());
+        rig.openThatIsThere("App 1/Songs/Bus");
+        rig.askToDelete(rig.file("App 1/Songs/Tram"));
+        rig.answer("Delete");
+        CHECK(rig.shown() == "App 1/Songs/Bus, App 2/Songs/Bus, App 2/Songs/Tram");
+    }
+    REQUIRE(copies.newer.deleteRecursively());
+    WithList rig{copies, copies.in(copies.disk.folder.getChildFile("App 3"))};
+    if (rig.asked().startsWith("Brought over"))
+        rig.answer("OK"); // Bus has come from the older one.
+    CHECK(rig.asked() == "Bring back " + questions::quoted("Tram") + "?");
+    CHECK(rig.askedText().contains("App 2"));
+    rig.answer("Bring back");
+    CHECK(rig.file("App 3/Songs/Tram").loadFileAsString() == "Tram");
+}
+
+TEST_CASE("to delete a song in the folder of a copy that is not noted here does not note that folder")
+{
+    TwoCopies copies;
+    copies.saveInNewer("Tram", "tram");
+    const auto unused = copies.disk.folder.getChildFile("App 3");
+    for (const auto* name : {"Bus", "Car"})
+        DeskRig::putOnDisk(unused.getChildFile("Songs").getChildFile(name).withFileExtension("rib"), name);
+    REQUIRE_FALSE(giveMark(realDisk(), pathTo(unused)).empty());
+    const auto row = copies.row(), rowOfCopies = copies.rowOfCopies();
+    {
+        WithList rig{copies, copies.in(copies.newer)};
+        rig.openThatIsThere("App 3/Songs/Bus");
+        rig.askToDelete(rig.file("App 3/Songs/Car"));
+        rig.answer("Delete");
+        CHECK(rig.shown() == "App 2/Songs/Tram, App 3/Songs/Bus");
+    }
+    CHECK(copies.row() == row);
+    CHECK(copies.rowOfCopies() == rowOfCopies);
+    CHECK(copies.kept() == juce::StringArray{"tram"});
+    WithList rig{copies, copies.in(copies.newer)};
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.shown() == "App 2/Songs/Tram, App 3/Songs/Bus");
 }
 
 } // namespace iconsequence::test

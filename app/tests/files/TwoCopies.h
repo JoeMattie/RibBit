@@ -23,18 +23,20 @@ struct TwoCopies {
     }
     void saveInOlder(const juce::String& name, const juce::String& contents) const { saveIn(older, name, contents); }
     void saveInNewer(const juce::String& name, const juce::String& contents) const { saveIn(newer, name, contents); }
-    void saveIn(const juce::File& homeFolder, const juce::String& name, const juce::String& contents) const
+    void saveIn(const juce::File& homeFolder, const juce::String& name, const juce::String& contents,
+                Disk& itsDisk = realDisk()) const
     {
-        saveAs(homeFolder, "Songs/" + name + ".rib", contents);
+        saveAs(homeFolder, "Songs/" + name + ".rib", contents, itsDisk);
     }
-    void saveAs(const juce::File& homeFolder, const juce::String& nameInHome, const juce::String& contents) const
+    void saveAs(const juce::File& homeFolder, const juce::String& nameInHome, const juce::String& contents,
+                Disk& itsDisk = realDisk()) const
     {
         const auto song = homeFolder.getChildFile(nameInHome);
         DeskRig::putOnDisk(song, contents);
         const AppFolders folders = in(homeFolder);
-        const auto home = homeOf(realDisk(), folders);
-        REQUIRE(UsedFolders{realDisk(), pathTo(folders.usedHomes)}.savedIn(home, pathTo(song)));
-        SpareCopies copies{realDisk(), pathTo(folders.spareSongs), home, userFolders(folders)};
+        const auto home = homeOf(itsDisk, folders);
+        REQUIRE(UsedFolders{itsDisk, pathTo(folders.usedHomes)}.savedIn(home, pathTo(song)));
+        SpareCopies copies{itsDisk, pathTo(folders.spareSongs), home, userFolders(folders)};
         REQUIRE(copies.keep(pathTo(song), {}));
     }
     void deleteOlder() const { REQUIRE(older.deleteRecursively()); }
@@ -43,6 +45,19 @@ struct TwoCopies {
     {
         const AppFolders folders = in(home);
         return {realDisk(), pathTo(folders.spareSongs), homeOf(realDisk(), folders), userFolders(folders)};
+    }
+    // The home folders from which the next copy of the app brings songs, the first one first.
+    juce::StringArray row() const { return namesIn(in(newer).usedHomes); }
+    // Those that have spare copies. They are in a list of their own.
+    juce::StringArray rowOfCopies() const { return namesIn(in(newer).spareSongs.getChildFile("homes")); }
+    static juce::StringArray namesIn(const juce::File& list)
+    {
+        const auto used = UsedFolders{realDisk(), pathTo(list)}.newestFirst();
+        REQUIRE(used);
+        juce::StringArray names;
+        for (const auto& each : *used)
+            names.add(fileOf(each.home.folder).getFileName() + " " + juce::String(each.turn));
+        return names;
     }
     // As a release that notes nothing.
     void putIntoDocuments(const juce::String& name, const juce::String& contents) const

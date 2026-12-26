@@ -490,6 +490,15 @@ void saveSongsOfSeveralFolders(PictureRig& rig)
     rig.press(*rig.songWindow(), "Delete");
     rig.saveBothSizes("delete-song-of-several-folders");
     rig.answer("Cancel");
+#if !JUCE_WINDOWS
+    const auto songsFolder = pathTo(rig.folders.songs);
+    std::filesystem::permissions(songsFolder, std::filesystem::perms::none);
+    rig.desk.lookForSongs();
+    rig.settle();
+    CHECK(songs.textAboutUnreadable().isNotEmpty());
+    rig.saveBothSizes("window-songs-folder-not-readable");
+    std::filesystem::permissions(songsFolder, std::filesystem::perms::owner_all);
+#endif
     rig.app.songFinder.otherFolders = {};
     rig.desk.lookForSongs();
     rig.settle();

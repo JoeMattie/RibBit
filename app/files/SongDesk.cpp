@@ -765,10 +765,10 @@ void SongDesk::deleteSong(const juce::File& song, const juce::String& folderToNa
     };
     ++filesToLookInto;
     background.run(
-        [path = pathTo(song), homes = spare.homes(), keepsCopies = spare.keepsCopies(),
+        [path = pathTo(song), homes = spare.homesFor(song), keepsCopies = spare.keepsCopies(),
          copies = pathTo(folders.spareSongs)] {
             auto& disk = realDisk();
-            const auto now = fileNow(disk, homes, path);
+            const auto now = fileNow(disk, homes(), path);
             return Looked{now, keepsCopies && now.content && !now.homeFolder.empty() &&
                                   SpareCopies::hasCopyOf(disk, copies, now.homeFolder, path, *now.content)};
         },
