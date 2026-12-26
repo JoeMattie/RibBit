@@ -702,6 +702,33 @@ TEST_CASE("spare copies: nobody can say yet whether half of the songs are gone")
     CHECK(rig.copies(spare / "missing") == (expected.empty() ? Names{"Bus"} : Names{}));
 }
 
+TEST_CASE("spare copies: while a folder inside Songs is closed the app decides nothing, and asks once it opens")
+{
+    Rig rig;
+    for (const char* name : {"Bus", "Tram", "Band/Car", "Band/Boat"})
+        CHECK(rig.save(older, "Songs/" + std::string(name) + ".rib", name));
+    rig.disk.takeAway(older.at("Songs/Bus.rib"));
+    rig.disk.failEvery("list", "Band", DiskResult::notAllowed);
+    for (const char* name : {"Car", "Boat"})
+        rig.disk.failEvery("look", name, DiskResult::notAllowed);
+    for (int start = 0; start < 2; ++start) {
+        CHECK(rig.askedAt(older).empty());
+        rig.app(older).tidy();
+        CHECK(rig.copies(spare / "kept").size() == 4);
+    }
+    bool isCarGone = false;
+    SUBCASE("then a song in there is gone as well") { isCarGone = true; }
+    SUBCASE("then the others are there") {}
+    if (isCarGone)
+        rig.disk.takeAway(older.at("Songs/Band/Car.rib"));
+    rig.disk.repair();
+    Names asked = rig.askedAt(older);
+    std::ranges::sort(asked);
+    CHECK(asked == (isCarGone ? Names{"Songs/Band/Car.rib", "Songs/Bus.rib"} : Names{}));
+    CHECK(rig.copies(spare / "missing") == (isCarGone ? Names{} : Names{"Bus"}));
+    CHECK(rig.copies().size() == 4);
+}
+
 TEST_CASE("spare copies: another home folder with the same song does not shorten the 30 days")
 {
     Rig rig;
@@ -2370,6 +2397,30 @@ TEST_CASE("spare copies: in this release, the app removes no copy by itself")
     const Names kept = rig.copies(spare / "kept");
     for (const char* name : {"A", "B", "C"})
         CHECK(std::ranges::count(kept, std::string(name)) == 1);
+}
+
+TEST_CASE("spare copies: what somebody has saved among the copies of missing songs stays, whatever happens then")
+{
+    Rig rig;
+    for (const char* name : {"A", "B", "C"})
+        CHECK(rig.save(older, "Songs/" + std::string(name) + ".rib", name));
+    rig.disk.takeAway(older.at("Songs/A.rib"));
+    rig.app(older).tidy();
+    const fs::path copy = spare / "missing" / "2027-01-05" / "Songs" / "A.rib";
+    REQUIRE(rig.disk.at(copy) == "A");
+    rig.disk.put(copy, "A with a roof");
+    CHECK(rig.app(older).keep(copy, checksumOf("A"), checksumOf("A with a roof")));
+    rig.today += std::chrono::days(400);
+    rig.app(older).tidy();
+    CHECK(rig.disk.at(copy) == "A with a roof");
+
+    rig.deleteFolder(older.folder);
+    const auto asked = rig.start(newer);
+    REQUIRE(asked);
+    CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+    rig.app(newer).tidy();
+    CHECK(rig.disk.at(copy) == "A with a roof"); // The question has not shown it.
+    CHECK(rig.copies() == Names{"A with a roof"});
 }
 
 TEST_CASE("spare copies: there is no room for more of them, and the app says so once")
