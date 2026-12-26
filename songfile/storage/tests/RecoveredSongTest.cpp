@@ -387,6 +387,32 @@ TEST_CASE("not all of a song could be read: neither its old file nor the one tha
     rig.killAndCheckBoth();
 }
 
+TEST_CASE("a link to an equal song comes right after the look for the file: Save replaces nothing")
+{
+    for (const bool hasCome : {false, true}) {
+        CAPTURE(hasCome);
+        Rig rig;
+        rig.disk.put(oldLake, textOfSong("Lake"));
+        if (hasCome)
+            rig.bringOver(documents);
+        rig.leaveWork("Work", oldLake);
+        rig.start();
+        rig.recover();
+        CHECK(rig.findFile());
+        const fs::path file = rig.file();
+        REQUIRE(file == (hasCome ? here : oldLake));
+        const fs::path sea = file.parent_path() / "Sea.rib";
+        rig.disk.put(sea, textOfSong("Lake"));
+        rig.disk.links[file] = sea;
+        CHECK(rig.save(file).error.kind == ErrorKind::refused);
+        CHECK(songIn(rig.disk, sea) == "Lake");
+        CHECK(songIn(rig.disk, oldLake) == "Lake");
+        CHECK(rig.app->keeper->hasUnsavedChanges());
+        CHECK(rig.findFile());
+        CHECK(rig.app->keeper->nextSave() == NextSave::asksForName);
+    }
+}
+
 TEST_CASE("not all of a song could be read: no file of the app's folder is replaced, whatever the note says")
 {
     for (const bool canReadNote : {false, true}) {
