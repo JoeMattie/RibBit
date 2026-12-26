@@ -113,7 +113,7 @@ TEST_CASE("a song holds up to 1,000 patterns and 500 positions")
 
     Song longer = song;
     longer.order.push_back(Column::with(PatternId{1}));
-    CHECK(findProblem(longer) == "A song can have 500 positions at most.");
+    CHECK(findProblem(longer) == "A song can have 500 columns at most.");
     song.patterns.push_back({.id = patternWithNumber(1000)});
     CHECK(findProblem(song) == "A song can have 1000 patterns at most.");
 }

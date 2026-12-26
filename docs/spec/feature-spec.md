@@ -1327,7 +1327,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | REPEAT | **Decided:** the same with the same number. | **Decided:** adds a column right after it with the same numbers. |
 | DELETE | Empties the slot. | Removes the column. |
 | ▲ and ▼ | Show the next higher or lower number in this slot. Numbers that are not used yet appear as empty patterns. | Greyed out: "Tap one pattern in the song first." |
-| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. With Ctrl, it is [copied](#the-mouse-in-the-song) instead. | Dragging the number above a column moves the column. The others shift to make room. |
+| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. With Ctrl, it is [copied](#the-mouse-in-the-song) instead, also between two columns. | Dragging the number above a column moves the column. The others shift to make room. |
 | A right click | On a pattern, takes this one out of its slot. On an empty slot, [puts a copy](#the-mouse-in-the-song) of the selected pattern there. | On a pattern, the same. On an empty slot, nothing happens yet, and a message says: "Tap one pattern in the song first." |
 
 After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
@@ -1360,17 +1360,19 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. |
 | A copy on an empty slot, or behind the last column | It gets the slot, or a column of its own. |
 | A copy on another pattern | Replaces it there. That pattern stays in the song, as after DELETE. |
+| A copy between two columns | **Decided** by the first tester, 2026-12-26: it gets a new column of its own there, in the row under the pointer, and the later columns move along. "Between" is the outer 20% of a slot on either side. Before the first column and behind the last one it works too. What is only moved never makes a column between two others. |
+| Where something is dropped | The pointer decides, and not the picture that hangs on it. |
 | What a copy is | A new pattern with a number of its own, as with CLONE. An edit of one leaves the other alone (**Decided**, 2026-12-26). |
 | A right click on an empty slot | **Decided:** puts a copy of the selected pattern there. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
 | A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
 | Another right click right after a column has disappeared | Does nothing within the time of a double click, because other patterns lie under the pointer by then. After Undo it counts at once. |
 | When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
-| When a drag begins | After 4 pixels. Letting go where it began changes nothing, and Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
-| What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. |
+| When a drag begins | After 4 pixels. Letting go where it began changes nothing. So does letting go less than 9 units from there, where a slot is 35 wide and 17 high. What is dragged up or down and less than 9 units sideways stays in its column. Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
+| What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. The slot that a copy will go into lights up green. Between two columns there is a green line instead, with the plus in its row, and the columns make room only after the drop. Where a copy cannot go, nothing lights up. |
 | Hearing it | A copy makes no sound of its own. The music goes on where it is. |
-| Dragging while LOOP repeats the column on screen | What is dropped in another column is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
-| A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. |
-| At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. |
+| Dragging while LOOP repeats the column on screen | What is dropped in another column, also a new one, is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
+| A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. A new column between two columns of the group belongs to it. One at its edge stays outside. |
+| At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. With 500 columns, a copy can still go into a slot. |
 | Undo | Each right click and each drag is one step. |
 
 ### How the song looks
