@@ -114,7 +114,9 @@ TEST_CASE("a song that was saved in the folder of another copy comes back in its
     {
         RealRig rig{copies.in(copies.newer)};
         rig.answer("OK"); // Bus was brought over.
-        const auto row = copies.row();
+        // Both folders have a copy of it by then, and nothing more is noted.
+        REQUIRE(rig.waitUntil([&] { return copies.kept().size() == 2; }));
+        const auto row = copies.row(), rowOfCopies = copies.rowOfCopies();
         rig.open(bus);
         for (int save = 0; save < saves; ++save) {
             rig.edit(100 + save);
@@ -125,6 +127,7 @@ TEST_CASE("a song that was saved in the folder of another copy comes back in its
             CHECK(rig.waitUntil([&] { return copies.kept() == both(); }));
         }
         CHECK(copies.row() == row); // Nobody has gone back to that copy.
+        CHECK(copies.rowOfCopies() == rowOfCopies);
         CHECK(copies.songsPutAside().isEmpty());
     }
     copies.deleteOlder();
@@ -340,12 +343,15 @@ TEST_CASE(
     SUBCASE("the others there stay as they are")
     {
         DeskRig::putOnDisk(app.song("Tram"), "tram"); // Nobody has saved it in this release.
+        const auto row = copies.row(), rowOfCopies = copies.rowOfCopies();
         app.save("Bus", "bus with a roof");
         CHECK(copies.kept() == juce::StringArray{"bus with a roof", "car"});
+        CHECK(copies.row() == row); // Nobody has gone back to that copy.
+        CHECK(copies.rowOfCopies() == rowOfCopies);
     }
     SUBCASE("the folder is not noted on this computer")
     {
-        const auto row = copies.row();
+        const auto row = copies.row(), rowOfCopies = copies.rowOfCopies();
         const auto unused = copies.disk.folder.getChildFile("App 3");
         SUBCASE("and is a place of its own")
         {
@@ -365,6 +371,7 @@ TEST_CASE(
         app.tryAgain();
         CHECK(copies.kept() == juce::StringArray{"bus", "car"});
         CHECK(copies.row() == row);
+        CHECK(copies.rowOfCopies() == rowOfCopies);
     }
     SUBCASE("a folder that is noted is inside another one")
     {
