@@ -123,9 +123,9 @@ ShownPatterns Workspace::shownPatterns() const
 
 void Workspace::showPlace(int place)
 {
+    followedInHistory.reset(); // The person looked at a column or slot.
     if (shownPlace() == place || !identityAt(editor.song().order, place))
         return;
-    followedInHistory.reset(); // The person looked at another column.
     shown = place;
     columnToFill.reset();
     sendPlayOptions();
@@ -228,6 +228,7 @@ std::optional<PlaceRange> Workspace::groupToDelete() const
 
 void Workspace::setGroup(std::optional<PlaceRange> places)
 {
+    followedInHistory.reset();
     const auto& order = editor.song().order;
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
@@ -274,6 +275,7 @@ Status Workspace::openSong(Song song)
 
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
+    followedInHistory.reset();
     const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
@@ -311,6 +313,7 @@ std::optional<InstrumentNumber> Workspace::instrumentAt(SlotPosition position) c
 
 void Workspace::select(const SlotRect& rect)
 {
+    followedInHistory.reset();
     if (!isInGrid(rect))
         return;
     placeCursor({rect.track, rect.step}, rect);
@@ -319,11 +322,13 @@ void Workspace::select(const SlotRect& rect)
 
 void Workspace::selectTrack()
 {
+    followedInHistory.reset();
     placeCursor(cursorPosition, SlotRect::wholeTrack(cursorPosition.track));
 }
 
 void Workspace::selectAll()
 {
+    followedInHistory.reset();
     placeCursor(cursorPosition, SlotRect::wholeGrid());
 }
 
@@ -397,6 +402,7 @@ void Workspace::soundSlotForABeat(SlotPosition position)
 
 void Workspace::step(int steps)
 {
+    followedInHistory.reset();
     moveCursorBy(steps);
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
@@ -406,6 +412,7 @@ void Workspace::step(int steps)
 
 Press Workspace::pressStep(int steps)
 {
+    followedInHistory.reset();
     moveCursorBy(steps);
     const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
     const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
@@ -422,6 +429,7 @@ Press Workspace::pressNote(const Note& note)
 
 Press Workspace::pressKey(Pitch pitch)
 {
+    followedInHistory.reset();
     const Press press = pressNote(nextNote(pitch));
     if (writing && !dragging)
         enterNote(pitch);
@@ -430,6 +438,7 @@ Press Workspace::pressKey(Pitch pitch)
 
 void Workspace::setDragAction(DragAction action)
 {
+    followedInHistory.reset();
     if (std::exchange(chosenDragAction, action) != action)
         tellModeChanged();
 }
@@ -457,6 +466,7 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 
 void Workspace::setWriting(bool shouldWrite)
 {
+    followedInHistory.reset();
     if (std::exchange(writing, shouldWrite) != shouldWrite)
         tellModeChanged();
 }
@@ -505,6 +515,7 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
+    followedInHistory.reset();
     if (std::exchange(currentInstrument, instrument) != instrument)
         tellModeChanged();
 }
@@ -536,6 +547,7 @@ void Workspace::cut()
 
 void Workspace::copy()
 {
+    followedInHistory.reset();
     clipboard = copySlots(shownSlots(), selectedSlots);
     tellModeChanged();
 }
@@ -611,6 +623,7 @@ void Workspace::backToStart()
 
 void Workspace::setLooping(bool shouldLoop)
 {
+    followedInHistory.reset();
     if (looping == shouldLoop)
         return;
     looping = shouldLoop;
@@ -684,6 +697,7 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
+    followedInHistory.reset(); // The person changed something.
     groupEditsOf(slider);
     const Status status = editor.apply(command);
     if (!status)
@@ -894,10 +908,9 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     if (!chosePlace) {
         if (change->place && identityAt(order, change->place)) {
             // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
-            if (order[static_cast<std::size_t>(*change->place)] != shownColumn()) {
+            if (order[static_cast<std::size_t>(*change->place)] != shownColumn())
                 showPlaceKeepingFollow(*change->place);
-                chosePlace = true;
-            }
+            chosePlace = true;
         } else if (!watched || screenColumnGone) {
             // The place that is watched stays on screen while it is in the song, also when others have the same patterns.
             // When it is gone, its patterns can still play at another one.
@@ -907,7 +920,7 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
                 if (place && playing) {
                     // A column that plays and came back with the group is shown instead of the first one that came back.
                     const auto played = placeOfTag(order, followed);
-                    if (played && hasSomethingBack(order[static_cast<std::size_t>(*played)], songBefore->order))
+                    if (played && !findPlace(songBefore->order, order[static_cast<std::size_t>(*played)].identity))
                         place = played;
                 }
             }
@@ -917,8 +930,9 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
             }
         }
     }
-    if (!chosePlace && playing && followedInHistory && followedInHistory->tag() == followed) {
-        // A column that plays came back while the screen was following it before these steps.
+    if (!chosePlace && playing && followedInHistory && followedInHistory->tag() == followed
+        && !findPlace(songBefore->order, *followedInHistory)) {
+        // A column that plays had left the song and this step brought it back while the screen was following it.
         if (const auto place = findPlace(order, *followedInHistory)) {
             showPlaceKeepingFollow(*place);
             chosePlace = true;
