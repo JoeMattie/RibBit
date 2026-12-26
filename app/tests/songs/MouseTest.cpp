@@ -128,7 +128,7 @@ struct MouseRig : SongRig {
         deliverChanges();
     }
 
-    // So many units from the left edge of a slot, at half its height. A slot is 35 wide.
+    // So many units from the left edge of a slot, at half its height. A slot is 39 wide.
     juce::Point<float> inSlot(OrderSlot slot, float units)
     {
         const auto middleOfWidth = static_cast<float>(songs::SlotBox::width / 2);
@@ -652,11 +652,11 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
     CHECK_FALSE(rig.marked());
     for (int row = 0; row < rowCount; ++row)
         for (const int place : {0, 2, 3})
-            for (const int units : {0, 6, 7, 17, 28, 29, 34}) {
+            for (const int units : {0, 7, 8, 19, 31, 32, 38}) {
                 CAPTURE(row);
                 CAPTURE(place);
                 CAPTURE(units);
-                const bool isLeft = units < 7, isRight = units > 28 && place < 3; // The song ends there.
+                const bool isLeft = units < 8, isRight = units > 31 && place < 3; // The song ends there.
                 const OrderSlot under{place + (isRight ? 1 : 0), row};
                 rig.mouse.dragTo(rig.inSlot({place, row}, static_cast<float>(units)));
                 CHECK(rig.marked() == CopyTarget{under, isLeft || isRight});
@@ -672,7 +672,7 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
 
     rig.pressHolding(left, {1, 1}); // A plain drag knows only slots.
     for (const int place : {0, 1, 2, 3})
-        for (const int units : {0, 17, 34}) {
+        for (const int units : {0, 19, 38}) {
             CAPTURE(place);
             CAPTURE(units);
             rig.mouse.dragTo(rig.inSlot({place, 2}, static_cast<float>(units)));
@@ -694,8 +694,8 @@ TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it
          {Case{30, 5, asBefore, asBefore}, Case{30, 8, asBefore, asBefore}, Case{30, 9, newAfter, "00/01 04/09 08/05"},
           Case{5, -5, asBefore, asBefore}, Case{5, -8, asBefore, asBefore}, Case{5, -9, newBefore, "00/05 04/01 08/09"},
           // From the middle, the border is further away than that.
-          Case{17, 11, asBefore, asBefore}, Case{17, 12, newAfter, asBefore}, Case{17, -10, asBefore, asBefore},
-          Case{17, -11, newBefore, asBefore}})
+          Case{19, 12, asBefore, asBefore}, Case{19, 13, newAfter, asBefore}, Case{19, -11, asBefore, asBefore},
+          Case{19, -12, newBefore, asBefore}})
         for (const int button : {middle, left}) {
             CAPTURE(from);
             CAPTURE(by);
@@ -714,7 +714,7 @@ TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it
 TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a straight drag in its column")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
-    for (const float units : {1.0f, 17.0f, 33.0f}) {
+    for (const float units : {1.0f, 19.0f, 37.0f}) {
         CAPTURE(units);
         const auto start = rig.inSlot(framed, units).translated(0, 7); // Near the lower edge
         rig.mouse.held = Mods{middle};
@@ -723,7 +723,7 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         CHECK_FALSE(rig.marked());
         rig.mouse.dragTo(start.translated(0, 9));
         CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
-        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
+        rig.mouse.dragTo(start.translated(8 * (units < 19 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
         CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
         rig.mouse.dragTo(start);
         CHECK_FALSE(rig.marked());
@@ -732,7 +732,7 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         CHECK(rig.order() == "00/01 04/05 08");
         rig.mouse.held = Mods{left}; // A plain drag the same
         rig.mouse.press(start);
-        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9));
+        rig.mouse.dragTo(start.translated(8 * (units < 19 ? -1.0f : 1.0f), 9));
         CHECK(rig.slotInView({1, 2}).isGap);
         rig.type(KeyPress{KeyPress::escapeKey});
         rig.mouse.release();
@@ -839,7 +839,8 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
         rig.mouse.held = Mods{copies ? middle : left};
         rig.mouse.press(corner.translated(within(songs::SlotBox::width), within(songs::SlotBox::height)));
         for (int movement = 0; movement < 4; ++movement)
-            rig.mouse.dragTo(firstCorner.translated(within(12 * songs::SlotBox::width) - 20, within(100) - 20));
+            rig.mouse.dragTo(firstCorner.translated(within(12 * songs::SlotBox::width) - 20,
+                                                    within(songs::ColumnBox::height + 20) - 20));
 
         auto expected = columns;
         const auto mark = rig.marked();
@@ -874,8 +875,10 @@ TEST_CASE("while the song scrolls under what is dragged, the drop does what the 
             if (rig.strip.isInView(place))
                 inView.push_back(place);
         const OrderSlot from{isToTheRight ? inView.back() - 3 : inView.front() + 3, 0};
-        const auto leftEdge = rig.between(inView.front(), 1);
-        const juce::Point<float> rightEdge{static_cast<float>(rig.strip.getWidth()), leftEdge.y};
+        const auto& viewport = test::find<juce::Viewport>(rig.strip, "");
+        const auto y = rig.between(inView.front(), 1).y;
+        const juce::Point<float> leftEdge{static_cast<float>(viewport.getX()), y};
+        const juce::Point<float> rightEdge{static_cast<float>(viewport.getRight()), y};
 
         rig.mouse.held = Mods{way == Way::clone ? middle : left};
         rig.mouse.press(way == Way::moveColumn ? rig.middleOf(from.place) : rig.middleOf(from));
@@ -1288,6 +1291,7 @@ TEST_CASE("the button that began the press counts, and one that comes down after
 TEST_CASE("the song scrolls with the wheel, but not while the wheel is pressed")
 {
     PageRig rig(Columns(60, {0}));
+    REQUIRE(rig.stripOnPage.isInView(0));
     const juce::MouseWheelDetails notch{
         .deltaX = 0, .deltaY = -60.0f / 256.0f, .isReversed = false, .isSmooth = false, .isInertial = false};
     const auto pointer = test::pointInStrip({6, 0});

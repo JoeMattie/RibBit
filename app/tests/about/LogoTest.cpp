@@ -202,7 +202,8 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
     {
         where = Where::inAbout;
     }
-    const auto height = where == Where::inAbout ? 44.0 : 33.0; // Of its room, on a page of full size.
+    // Its room, on a page of full size. About is wide enough at any height.
+    const auto height = where == Where::inAbout ? 44.0 : 38.0, width = where == Where::inAbout ? 1000.0 : 198.0;
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
@@ -214,8 +215,11 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
             REQUIRE(logo.step >= 3);
             CHECK(logo.bounds.getWidth() == Logo::columns * logo.step);
             CHECK(logo.bounds.getHeight() == Logo::rows * logo.step);
+            const auto wholePixels = [&](double units) {
+                return units * size.x / layout::pageWidth * pixelsPerPoint - 1;
+            };
             CHECK(logo.step >=
-                  static_cast<int>((height * size.x / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
+                  static_cast<int>(std::min(wholePixels(height) / Logo::rows, wholePixels(width) / Logo::columns)));
             CHECK(logo.coloursInTheMiddle() == drawn);
 
             constexpr float rounding = 0.15f; // Of a pixel. Windows puts each edge on an eighth of one: up to 0.148.
@@ -225,12 +229,21 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
         }
 }
 
-TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, and 126 x 24 in the smallest one")
+TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, 126 x 24 in the smallest one, and fills the "
+          "corner on a sharp screen")
 {
-    for (const auto& [size, wanted] :
-         {std::pair{juce::Point{1280, 800}, juce::Point{168, 32}}, {{960, 600}, {126, 24}}}) {
+    struct Case {
+        juce::Point<int> size;
+        float pixelsPerPoint;
+        juce::Point<int> wanted; // In pixels
+    };
+    for (const auto& [size, pixelsPerPoint, wanted] :
+         {Case{{1280, 800}, 1, {168, 32}}, Case{{960, 600}, 1, {126, 24}}, Case{{1280, 800}, 2, {378, 72}},
+          Case{{960, 600}, 2, {294, 56}}}) {
+        CAPTURE(pixelsPerPoint);
+        CAPTURE(size.x);
         Page page{size.x, size.y};
-        const Drawn logo{page.pictureOf(*page.logo, 1)};
+        const Drawn logo{page.pictureOf(*page.logo, pixelsPerPoint)};
         CHECK(logo.bounds.getWidth() == wanted.x);
         CHECK(logo.bounds.getHeight() == wanted.y);
     }

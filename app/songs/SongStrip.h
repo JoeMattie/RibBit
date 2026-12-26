@@ -4,6 +4,7 @@
 #include "../controls/PlaceGroup.h"
 #include "ColumnBox.h"
 #include "Places.h"
+#include "Scrolling.h"
 
 namespace iconsequence::songs {
 
@@ -58,12 +59,12 @@ public:
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<void(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
-    // Goes on by as many columns as fit, to the left with -1 and to the right with 1.
+    // To the left with -1 and to the right with 1.
     void turnPage(int direction);
     bool canTurnPage(int direction) const;
     std::function<void()> onScroll = [] {};
 
-    bool isInView(int place) const;
+    bool isInView(int place) const; // As a whole
 
     // The gradient that fills the chips of a pattern. Without one they are grey.
     std::function<juce::Image(PatternId)> gradientOf = [](PatternId) { return juce::Image{}; };
@@ -151,7 +152,11 @@ private:
     void stopListening();
     void globalFocusChanged(juce::Component* focused) override;
 
+    Scrolling scrolling() const;
+    int position() const;
+    void scrollTo(int newPosition);
     void scrolled();
+    void glideToRest();
     void bringIntoView(int place, bool withWhatComesNext);
     void update();
     void setWidthForSong();
@@ -171,6 +176,9 @@ private:
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;
+    int lastPosition = 0;
+    int scrollingWay = 0; // Below 0 when the person scrolls to the left, above it to the right. 0 for a drag.
+    bool hasMovedSincePress = false;
 
     std::unique_ptr<Columns> columns;
     std::unique_ptr<Window> window;

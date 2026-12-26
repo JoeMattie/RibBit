@@ -28,7 +28,8 @@ struct GridOnPage : test::TestGrid {
     GridOnPage()
     {
         openPattern(test::fullPattern());
-        page.setSize(grid.getWidth() + 2 * margin, grid.getHeight() + 2 * margin);
+        const int height = grid.getHeight() + 2 * margin;
+        page.setSize(grid.getWidth() + 2 * margin, (height + 3) / 4 * 4); // Whole pixels, also at three quarters.
         grid.setTopLeftPosition(margin, margin);
         page.addAndMakeVisible(grid);
         window.setSize(page.getWidth(), page.getHeight());
@@ -75,7 +76,7 @@ constexpr float lipAtHalf = 3.5f, lipOfLoudest = 6.25f, lipOfStop = 2.675f; // F
 juce::Rectangle<float> insideFace(SlotPosition position, float lip)
 {
     const auto tile = places.slot(position).reduced(grid::noteMargin);
-    return tile.reduced(3.5f, 0).withTop(tile.getBottom() - lip - 13.125f).withHeight(11.625f);
+    return tile.reduced(3.5f, 0).withTop(tile.getBottom() - lip - 11.75f).withHeight(10.25f);
 }
 
 // Every pitch once, at half loudness and with a glide, and after each note its stop.
@@ -243,7 +244,7 @@ TEST_CASE("the border touches the fill, without a dark line between them")
             const auto slot = places.slot({5, step});
             const auto x = static_cast<int>(slot.getCentreX() * scale);
             const auto lip = 0.75f + 5.5f * static_cast<float>(note.velocity.value() - 1) / 126.0f;
-            const auto top = slot.getBottom() - grid::noteMargin - lip - 16.125f; // Of the key.
+            const auto top = slot.getBottom() - grid::noteMargin - lip - 14.75f; // Of the key.
             const auto lastY = static_cast<int>((top + 6.0f) * scale);
             for (auto y = static_cast<int>(std::ceil(top * scale + 1.0f)); y <= lastY; ++y) {
                 const auto pixel = image.getPixelAt(x, y);

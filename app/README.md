@@ -4,16 +4,16 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
+| `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 389 |
 | `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
 | | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down | 344 x 177 |
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview | 912 x 124 |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
 | `options` | Nine toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 427 x 174 |
-| `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
+| `songs` | The Pattern Grid with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1057 x 106 |
 | `patterns` | The gradient of a pattern, calculated from its notes for the chips in `songs`, and kept until its colours change | |
-| `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
+| `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 202 x 106 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
 | `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |
 | `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |

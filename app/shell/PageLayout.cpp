@@ -1,20 +1,23 @@
 #include "../files/FilesArea.h"
+#include "../grid/GridLayout.h"
+#include "../songs/ColumnBox.h"
 
 namespace iconsequence::layout {
 
 namespace {
 // From the top of the page to the bottom.
 constexpr int topMargin = 5;
-constexpr int topHeight = 83;
-constexpr int gridHeight = 412;     // All tracks, a line between patterns, and a 16 high strip for the beats
+constexpr int topHeight = songs::ColumnBox::height + 2; // All rows of the song, and the edge of their panel
+constexpr int gridHeight = grid::GridLayout::wholeHeight;
 constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
 constexpr int lowerHeight = 177;    // The button grid and the piano, or a large panel
 constexpr int bottomMargin = 4;
 constexpr int gapBetweenRows = 5;
 static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight + bottomMargin + 3 * gapBetweenRows ==
               pageHeight);
+static_assert(grid::GridLayout::wholeWidth + 2 * look::size::gap == pageWidth);
 
-constexpr int filesWidth = 210;
+constexpr int filesWidth = 202;
 constexpr int buttonsWidth = 344;
 constexpr int synthHeight = 48;
 constexpr int titleHeight = 58;
