@@ -1,4 +1,7 @@
-#include "Rig.h"
+#include "KeyboardRig.h"
+
+#include "files/SharedSettings.h"
+#include "options/OptionsArea.h"
 
 using namespace iconsequence;
 
@@ -57,6 +60,21 @@ TEST_CASE("every toggle and the playhead style survive a restart")
     }
     CHECK(toggles.playheadStyle() == PlayheadStyle::dash);
     CHECK(toggles.computerKeysPlayNotes());
+}
+
+TEST_CASE("whoever had Two rows on in test 34 has it on under its new name, Keytar")
+{
+    const SettingsFile folder;
+    const auto file = folder.folder.getChildFile("test 34.settings");
+    REQUIRE(file.replaceWithText("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<PROPERTIES>\n"
+                                 "  <VALUE name=\"options.twoRowKeyboard\" val=\"1\"/>\n</PROPERTIES>\n"));
+    test::KeyboardRig rig{std::make_unique<SharedSettings>(file)};
+    test::find<Piano>(rig.area, "Two rows of keys");
+    OptionsArea options{rig.app};
+    auto& keytar = test::find(options, "Keytar");
+    CHECK(keytar.getButtonText() == "Keytar");
+    CHECK(keytar.getToggleState());
+    CHECK(keytar.getTooltip().startsWith("Keytar. Two rows of keys in place of the piano."));
 }
 
 TEST_CASE("a playhead style that this version does not know becomes the line")

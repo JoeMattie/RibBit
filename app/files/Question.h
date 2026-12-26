@@ -1,7 +1,9 @@
 #pragma once
 
+#include "AppFolders.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/SpareCopies.h"
 
 namespace iconsequence {
 
@@ -12,6 +14,7 @@ struct Question {
     struct Answer {
         juce::String label;
         bool losesSomething = false; // Then it has a warning on it, and it never gets the focus by itself.
+        juce::String askAgain = {};  // The first press only shows this in place of the label. The next one counts.
     };
 
     juce::String title;
@@ -85,6 +88,18 @@ Question recoverSong(const LeftCopy&);
 Question couldNotRecover(const juce::String& title, const Error&);
 // Try again, Later
 Question copyNotDeleted();
+
+// Songs whose folder is gone. Bring back, Delete the copies (asks again), Later
+Question bringBackSongs(const SongsToBringBack&, const AppFolders&);
+juce::String areBack(const SongsToBringBack&); // Not a question, but the same words.
+// OK
+Question noRoomForCopies();
+// Try again, Later
+Question copiesNotDeleted(const SongsToBringBack&, DiskResult why);
+// OK. For songs that have another name now.
+Question songsAreBack(const SongsToBringBack&, const BroughtOver&, const AppFolders&);
+// Try again, Later
+Question songsNotBack(const BroughtOver&);
 
 // OK, and for a save that is not finished: Keep trying, Give up
 Question trouble(const KeeperTrouble&);

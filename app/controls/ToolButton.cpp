@@ -48,11 +48,16 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
     setMouseClickGrabsKeyboardFocus(false);
 }
 
+std::optional<juce::Colour> ToolButton::signColourNow() const
+{
+    return isEnabled() && !getToggleState() ? signColour : std::nullopt;
+}
+
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     const bool isOn = getToggleState();
-    getLookAndFeel().drawButtonBackground(g, *this, isOn ? look::colour::active : look::colour::control, isHovered,
-                                          isPressed);
+    look::drawButtonBody(g, *this, isOn ? look::colour::active : look::colour::control,
+                         signColourNow().value_or(look::colour::outline), isHovered, isPressed);
 
     // Says "on" to anyone who cannot tell the two fills apart.
     if (isOn) {
@@ -77,8 +82,8 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.drawFittedText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, 1);
     }
 
-    if (signColour && isEnabled() && !isOn)
-        g.setColour(*signColour);
+    if (const auto colour = signColourNow())
+        g.setColour(*colour);
     if (icon)
         drawIcon(g, *icon, area.toFloat());
     else {

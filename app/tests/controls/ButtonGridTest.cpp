@@ -1,4 +1,5 @@
 #include "../ButtonLook.h"
+#include "../synth/HiddenWindow.h"
 #include "Checks.h"
 
 #include "controls/ButtonGrid.h"
@@ -93,6 +94,21 @@ TEST_CASE("step, stop and clear do their jobs at the cursor")
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
 }
 
+TEST_CASE("the Stop note button ends the notes on all selected tracks, and says so")
+{
+    ButtonsRig rig;
+    CHECK(find(rig.area, "Stop note").getTooltip().contains("selected tracks"));
+    for (const int track : {1, 2, 3})
+        rig.put(track, 0, noteWith(48 + track));
+    const Song before = rig.app.editor.song();
+    rig.app.workspace.select(SlotRect::spanning({1, 4}, {3, 4}));
+    rig.press("Stop note");
+    for (int track = 0; track < tracksInPattern; ++track)
+        CHECK(std::holds_alternative<Stop>(rig.at(track, 4)) == (track > 0));
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
 TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole name")
 {
     ButtonsRig rig;
@@ -171,19 +187,33 @@ TEST_CASE("while a finger holds the grid, none of these buttons does anything")
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
-TEST_CASE("the X of Clear is red, and nothing else on the button has a colour")
+TEST_CASE("the X and the edge of Clear are red, and nothing else on the button has a colour")
 {
     ButtonsRig rig;
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
-    checkSign(find(rig.area, "Clear"), look::colour::clearSign, find(rig.area, "Step back"));
+    checkSignAndEdge(find(rig.area, "Clear"), look::colour::clearSign, find(rig.area, "Step back"));
 }
 
-TEST_CASE("the X has no colour of its own when Clear cannot be pressed")
+TEST_CASE("the ring that shows where the keyboard is takes the place of the red edge of Clear")
+{
+    ButtonsRig rig;
+    HiddenWindow window{rig.area};
+    rig.put(0, 0, noteWith(60));
+    rig.app.workspace.tapSlot({0, 0});
+    auto& clear = find(rig.area, "Clear");
+    clear.grabKeyboardFocus();
+    REQUIRE(clear.hasKeyboardFocus(false));
+    CHECK(edgeOf(clear) == look::colour::focus);
+}
+
+TEST_CASE("the X and the edge have no colour of their own when Clear cannot be pressed")
 {
     ButtonsRig rig;
     REQUIRE_FALSE(rig.canPress("Clear"));
     REQUIRE_FALSE(rig.canPress("Transpose up a semitone"));
     CHECK(strongestColour(find(rig.area, "Clear")) ==
           doctest::Approx(strongestColour(find(rig.area, "Transpose up a semitone"))).epsilon(0.05));
+    CHECK(edgeOf(find(rig.area, "Clear")) == look::colour::outline);
+    CHECK(edgeOf(find(rig.area, "Transpose up a semitone")) == look::colour::outline);
 }

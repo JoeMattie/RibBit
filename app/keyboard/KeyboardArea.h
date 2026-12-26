@@ -57,7 +57,7 @@ private:
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;
     Piano piano{pianoLayout};
-    KeyRange range;
+    KeyRange range{pianoLayout};
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
     ChoiceButton root;

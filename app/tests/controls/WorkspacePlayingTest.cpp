@@ -238,6 +238,37 @@ TEST_CASE("back to start while playing lets a voice carry on")
     }
 }
 
+TEST_CASE("Stop note on the tracks of a chord ends all of its notes there, also when it comes while they ring")
+{
+    constexpr int stopStep = 6;
+    for (const int stepOfPress : {0, 3, stopStep + 1}) // The last one comes too late for this time round.
+        for (const int tracks : {3, 2}) {
+            CAPTURE(stepOfPress);
+            CAPTURE(tracks);
+            Rig rig;
+            Workspace& workspace = rig.app.workspace;
+            for (const int track : {0, 1, 2})
+                rig.put(track, 0, Note{.pitch = Pitch{48 + 4 * track}});
+            workspace.select(SlotRect::spanning({0, stopStep}, {tracks - 1, stopStep}));
+            const auto endOfStep = [&] { return loudestOf(render(rig, Rig::framesPerStep), 5000); };
+
+            workspace.togglePlay();
+            for (int step = 0; step < stepOfPress; ++step)
+                CHECK(endOfStep() > 0.01f);
+            workspace.enterStop();
+            for (int step = stepOfPress; step % stepCount != stopStep; ++step)
+                CHECK(endOfStep() > 0.01f);
+            for (int step = stopStep; step < stopStep + 3; ++step)
+                CHECK((endOfStep() == 0.0f) == (tracks == 3)); // Without its stop, the third note rings on.
+
+            workspace.undo();
+            for (int step = stopStep + 3; step < stepCount; ++step)
+                CHECK((endOfStep() == 0.0f) == (tracks == 3));
+            for (int step = 0; step < stopStep + 3; ++step)
+                CHECK(endOfStep() > 0.01f);
+        }
+}
+
 TEST_CASE("the screen follows the song into the next pattern, and loop stays in one")
 {
     Rig rig;
@@ -374,7 +405,7 @@ TEST_CASE("after undoing a change of the order, the pattern that plays is still 
     CHECK(workspace.shownPlace() == 1);
 }
 
-TEST_CASE("after undoing a change of the order while stopped, the same place is shown")
+TEST_CASE("after undoing a change of the order while stopped, the same column is shown")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
@@ -382,8 +413,8 @@ TEST_CASE("after undoing a change of the order while stopped, the same place is 
     rig.setOrder({second, first});
     workspace.showPlace(1);
     workspace.undo();
-    CHECK(shownId(rig) == second);
-    CHECK(workspace.shownPlace() == 1);
+    CHECK(shownId(rig) == first);
+    CHECK(workspace.shownPlace() == 0);
     workspace.redo();
     CHECK(shownId(rig) == first);
 }

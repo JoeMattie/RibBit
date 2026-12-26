@@ -2,6 +2,8 @@
 #include "SlotMarks.h"
 #include "StopLines.h"
 
+#include <cmath>
+
 namespace iconsequence::grid {
 
 namespace {
@@ -50,13 +52,15 @@ void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout, const GridPic
                        juce::Justification::centredLeft, false);
 }
 
-void paintGroupLines(juce::Graphics& g, const GridLayout& layout)
+// On whole pixels, because half a pixel of black is grey, and then the lines would not all look equally thick.
+void paintGroupLines(juce::Graphics& g, const GridLayout& layout, const Pixels& pixels)
 {
-    constexpr float thickness = 1.5f;
-    g.setColour(look::colour::textQuiet);
+    g.setColour(look::colour::groupLine);
     for (int group = 0; group + 1 < rowCount; ++group) {
         const auto line = layout.lineUnderGroup(group);
-        g.fillRect(line.withSizeKeepingCentre(line.getWidth(), thickness));
+        const auto thickness = std::round(line.getHeight() * pixels.perUnit);
+        const auto top = std::round(pixels.origin.y + line.getCentreY() * pixels.perUnit - thickness / 2);
+        g.fillRect(line.withY((top - pixels.origin.y) / pixels.perUnit).withHeight(thickness / pixels.perUnit));
     }
 }
 
@@ -275,7 +279,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
 {
     paintBeatNumbers(g, layout, picture);
     paintSlots(g, layout, picture);
-    paintGroupLines(g, layout);
+    paintGroupLines(g, layout, pixels);
     paintSelectionTint(g, layout, picture);
 
     paintNotesAndStops(g, layout, picture.slots, pixels);

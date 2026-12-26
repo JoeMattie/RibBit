@@ -70,6 +70,11 @@ std::string savedLine()
     return NoteLine().add("result", "saved").finish();
 }
 
+std::string notSavedLine()
+{
+    return NoteLine().add("result", "not saved").finish();
+}
+
 std::optional<SaveNote> noteFromText(std::string_view text)
 {
     SaveNote note;

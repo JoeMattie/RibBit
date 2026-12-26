@@ -38,7 +38,7 @@ struct PageBehind : QuestionPage {
     }
     void waitUntilAnswersCount() { wait(520); }
 
-    const bool isSomethingFocused;
+    bool isSomethingFocused;
 };
 
 } // namespace iconsequence::test

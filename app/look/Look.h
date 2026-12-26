@@ -19,7 +19,8 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X of Clear
+inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X and the edge of Clear
+inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
@@ -27,12 +28,11 @@ inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
 inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
-// The keyboard with two rows. Its keys have two shades each, so that the narrow row stands out from the wide one.
+// The keyboard with two rows. Its light keys have two shades, so that the narrow row stands out from the wide one.
 inline const juce::Colour topKeyLight{0xffffffff};
-inline const juce::Colour topKeyDark{0xff12161d};
-inline const juce::Colour topKeyEdge{0xff4a5361};
 inline const juce::Colour bottomKeyLight{0xffe3e6ea};
-inline const juce::Colour bottomKeyDark{0xff7b828d};
+inline const juce::Colour rowKeyDark{0xff12161d};
+inline const juce::Colour rowKeyEdge{0xff4a5361};
 inline const juce::Colour goldOfC{0xffffd91a}; // Only for the circle on every C, which never moves
 inline const juce::Colour goldOfCEdge{0xff5a4a00};
 inline const juce::Colour warning{0xffffc069}; // Always with words beside it
@@ -80,6 +80,10 @@ juce::Colour instrumentColour(int instrumentNumber);
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
 
+// The button without its words. The ring around the focused control takes the place of the edge.
+void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Colour fill, juce::Colour edge, bool isHovered,
+                    bool isPressed);
+
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);
 
@@ -91,6 +95,7 @@ void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 // words and its edge get the warning colour. So nobody takes it for the safe one beside it, also without seeing
 // colours.
 void setWarning(juce::Button&, bool isOn);
+bool hasWarning(const juce::Button&);
 
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);

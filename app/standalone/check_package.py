@@ -34,7 +34,6 @@ THIRD_PARTY_PHRASES = [
 
 # The name before RibBit. In small letters only our code has it, and the identifier org.iconsequence.app.
 OLD_NAME = re.compile("(?!iconsequence)(?i:iconsequence)")
-COPYRIGHT = "Copyright 2026 Joe Mattie and the iConsequence contributors"
 # A path with at least two parts. Debug builds keep those of the computer that made them, also inside longer texts.
 PATH = re.compile(r"""(?:(?<!\w)/|\b[A-Za-z]:[\\/]|\\\\)[^\s/\\"'<>|(),;:*?]+[/\\][^\s"'<>|(),;:*?]*""")
 
@@ -80,7 +79,7 @@ def check_name(folder):
         if "iconsequence" in file.name.lower():
             stop(f"the file {file.name} still has the old name")
         for text in texts_in(without_repository(file.read_bytes())) if file.is_file() else ():
-            if text != COPYRIGHT and OLD_NAME.search(text) and OLD_NAME.search(PATH.sub("", text)):
+            if OLD_NAME.search(text) and OLD_NAME.search(PATH.sub("", text)):
                 stop(f"{file.name} still has the old name in '{text}'")
 
 

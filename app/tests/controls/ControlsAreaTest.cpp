@@ -1,4 +1,5 @@
 #include "../ButtonLook.h"
+#include "../synth/HiddenWindow.h"
 #include "Checks.h"
 
 #include "controls/ControlsArea.h"
@@ -97,16 +98,27 @@ TEST_CASE("Play lights up and turns into Stop")
     CHECK(stop.getToggleState());
     CHECK(pointsIn(stop, look::colour::textOnActive) > 100); // The square of Stop has no colour of its own.
     CHECK(pointsIn(stop, look::colour::active) > stop.getWidth() * stop.getHeight() / 2);
+    CHECK(edgeOf(stop) == look::colour::outline); // As on every lit button.
     rig.runSteps(3);
     rig.press("Stop");
     CHECK_FALSE(rig.app.workspace.isPlaying());
     CHECK_FALSE(find(rig.area, "Play").getToggleState());
 }
 
-TEST_CASE("the triangle of Play is green, and nothing else on the button has a colour")
+TEST_CASE("the triangle and the edge of Play are green, and nothing else on the button has a colour")
 {
     ControlsRig rig;
-    checkSign(find(rig.area, "Play"), look::colour::ribbitGreen, find(rig.area, "Back to start"));
+    checkSignAndEdge(find(rig.area, "Play"), look::colour::ribbitGreen, find(rig.area, "Back to start"));
+}
+
+TEST_CASE("the ring that shows where the keyboard is takes the place of the green edge of Play")
+{
+    ControlsRig rig;
+    HiddenWindow window{rig.area};
+    auto& play = find(rig.area, "Play");
+    play.grabKeyboardFocus();
+    REQUIRE(play.hasKeyboardFocus(false));
+    CHECK(edgeOf(play) == look::colour::focus);
 }
 
 TEST_CASE("back to start and loop do their jobs")

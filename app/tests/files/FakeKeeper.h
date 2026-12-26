@@ -51,7 +51,7 @@ public:
     void deliver();
     bool isWaiting() const { return !waiting.empty(); }
     void endSave(const SaveEnd&); // The oldest one that runs.
-    void endSaveWell();
+    void endSaveWell(const std::optional<Checksum>& replaced = {});
     void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
     void letDropGo(); // The one that was held back.
 

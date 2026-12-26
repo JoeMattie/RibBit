@@ -34,6 +34,7 @@ public:
     // Sounds that could not be written are gone when the app closes, so this asks about them.
     void finish(std::function<void(bool mayClose)> then) override;
     bool areFinished() const override;
+    void lookForNew() override;
 
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
@@ -41,9 +42,11 @@ public:
 
 private:
     class Files;
+    struct Unreadable;
     struct Found;
     struct Saved;
     struct LookedAgain;
+    struct KnownSound;
 
     void show(const Found&);
     template <typename Work, typename Then>
@@ -58,7 +61,8 @@ private:
     void showLateRename(const SaveEnd&);
     void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);
-    void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
+    juce::StringArray toldSoFar(const Found&) const;
+    void tellAboutUnreadable(const Found&);
     void timerCallback() override;
 
     // A sound whose last save did not end well, or not yet.

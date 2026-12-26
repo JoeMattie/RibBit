@@ -19,6 +19,8 @@ constexpr std::size_t longestNote = 64 * 1024 * 1024;
 
 // What a line is about is its first name. No name may change once a release has written it.
 constexpr std::string_view mark = "mark";
+constexpr std::string_view newMark = "newMark";
+constexpr std::string_view insteadOf = "insteadOf";
 constexpr std::string_view savedIn = "savedIn";
 constexpr std::string_view toBring = "toBring";
 constexpr std::string_view brought = "brought";
@@ -59,12 +61,6 @@ bool staysInside(std::string_view name)
     const std::string between = "/" + std::string(name) + "/";
     return between.find("//") == std::string::npos && between.find("/./") == std::string::npos &&
            between.find("/../") == std::string::npos;
-}
-
-bool isInSongsOrSounds(std::string_view folder)
-{
-    const std::string small = withSmallLetters(folder.substr(0, folder.find('/')));
-    return small == withSmallLetters(songsInHome) || small == withSmallLetters(soundsInHome);
 }
 
 std::string valueOf(const Line& line, std::string_view name)
@@ -110,8 +106,12 @@ void begin(const Line& line, FolderNote& note)
     // The same list goes on, perhaps with another path of that folder.
     if (auto& last = note.unfinished;
         last && (last->from == next.from || (!next.mark.empty() && last->mark == next.mark))) {
-        next.names = std::move(last->names);
-        next.contents.merge(last->contents);
+        // Everything on that one is here, and this one is about something else.
+        const bool isFinished = last->isAgreed && !next.isAgreed && last->mark == next.mark;
+        if (!isFinished)
+            next.names = std::move(last->names);
+        if (!isFinished && last->isAgreed == next.isAgreed) // An answer is only about what is in its own line.
+            next.contents.merge(last->contents);
     }
     auto newest = next.files.end();
     for (const NoteValue& each : line) {
@@ -134,6 +134,8 @@ void addBrought(const Line& line, FolderNote& note)
 {
     const NewName name{line.front().value, valueOf(line, as)};
     addFolder(folderOfName(name.got), note);
+    for (const Checksum& each : contentsOf(line))
+        note.brought[name.got] = each;
     if (!note.unfinished)
         return;
     note.unfinished->files.erase(name.wanted);
@@ -164,6 +166,8 @@ void apply(const Line& line, FolderNote& note)
         return;
     const std::string& kind = line.front().name;
     if (kind == mark && note.mark.empty())
+        note.mark = line.front().value;
+    else if (kind == newMark && !note.mark.empty() && note.mark == valueOf(line, insteadOf))
         note.mark = line.front().value;
     else if (kind == savedIn)
         addFolder(line.front().value, note);
@@ -218,6 +222,12 @@ std::string folderOfName(std::string_view name)
 {
     const std::size_t end = name.rfind('/');
     return std::string(name.substr(0, end == std::string_view::npos ? 0 : end));
+}
+
+bool isInSongsOrSounds(std::string_view name)
+{
+    const std::string small = withSmallLetters(name.substr(0, name.find('/')));
+    return small == withSmallLetters(songsInHome) || small == withSmallLetters(soundsInHome);
 }
 
 std::string savedInLine(std::string_view folder)
@@ -294,7 +304,7 @@ DiskResult readFolderNote(Disk& disk, const fs::path& home, FolderNote& note)
     const DiskResult result = disk.read(noteIn(home), longestNote, text);
     if (result == DiskResult::done)
         note = folderNoteFromText(text);
-    const bool isNew = result == DiskResult::missing || disk.look(home) == Found::nothing;
+    const bool isNew = result == DiskResult::missing || isDeleted(disk, home);
     return isNew ? DiskResult::done : result;
 }
 
@@ -317,6 +327,13 @@ std::string giveMark(Disk& disk, const fs::path& home)
         return note.mark;
     static_cast<void>(addToFolderNote(disk, home, NoteLine().add(mark, randomLetters() + randomLetters()).finish()));
     return markOf(disk, home); // Another copy of the app may have been faster, and the first mark counts.
+}
+
+std::string giveNewMark(Disk& disk, const fs::path& home, std::string_view old)
+{
+    const std::string letters = randomLetters() + randomLetters();
+    static_cast<void>(addToFolderNote(disk, home, NoteLine().add(newMark, letters).add(insteadOf, old).finish()));
+    return markOf(disk, home); // Here, too, the first one counts.
 }
 
 bool noteSavedIn(Disk& disk, const fs::path& home, std::string_view name)

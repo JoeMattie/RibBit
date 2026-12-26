@@ -102,7 +102,8 @@ void KeyboardArea::showFrom(int pitch)
 
 void KeyboardArea::showView()
 {
-    range.show(piano.keysInView());
+    const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
+    range.show(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout, piano.firstKey());
     octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
     octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
     showLetters();
@@ -152,8 +153,10 @@ void KeyboardArea::togglesChanged()
     piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
-    twoRowLayout.setScale(chosen);
-    piano.repaint();
+    if (twoRowLayout.setScale(chosen)) {
+        piano.repaint();
+        range.repaint();
+    }
     root.show(chosen.root);
     scale.show(static_cast<int>(chosen.scale));
     root.setVisible(hasTwoRows);
@@ -211,7 +214,8 @@ void KeyboardArea::resized()
     octaveUp.setBounds(top.removeFromRight(buttonWidth));
     if (scale.isVisible()) {
         constexpr int rootWidth = 66;
-        constexpr int scaleWidth = 142;
+        // In the smallest window, the overview needs 4 pixels for each of its 85 keys and a few for the first dot.
+        constexpr int scaleWidth = 124;
         scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
         root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
     }

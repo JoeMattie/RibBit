@@ -23,7 +23,7 @@ constexpr std::array table{
                "The velocity slider changes every selected note. Off: only the note at the cursor", false},
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
-    ToggleInfo{Toggle::twoRowKeyboard, "options.twoRowKeyboard", "Two rows",
+    ToggleInfo{Toggle::twoRowKeyboard, "options.twoRowKeyboard", "Keytar",
                "Two rows of keys in place of the piano. A chord keeps its shape wherever you play it", false},
 };
 

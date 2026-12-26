@@ -162,6 +162,7 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
+    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor.
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
@@ -255,6 +256,7 @@ private:
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
+    void showPlaceKeepingFollow(int place);
     void rememberGroup();
     std::optional<PlaceRange> groupInHistory() const;
     void replaceGroup(std::optional<PlaceRange>);
@@ -336,6 +338,7 @@ private:
     std::uint64_t jumpCommand = 0;  // The last jump. What is heard from before it does not change the screen.
     std::optional<Identity> goal;   // The place in the order that the last Play or jump went for.
     std::uint32_t followed = 0;     // The tag of the column that was heard last, since Play.
+    std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
