@@ -336,6 +336,59 @@ TEST_CASE("the person hears again of an own sound that breaks a second time, if 
     }
 }
 
+TEST_CASE("the person hears of each own sound that cannot be opened, also when others have the same name")
+{
+    SoundsWithOthers rig;
+    rig.folders.homeInDocuments = rig.temporary.folder.getChildFile("Documents/App");
+    const auto newsAfterDamageTo = [&](const juce::File& sound) {
+        REQUIRE(sound.getParentDirectory().createDirectory().wasOk());
+        REQUIRE(sound.replaceWithText("not a sound"));
+        rig.asked.clear();
+        rig.start();
+        return rig.asked.empty() ? juce::StringArray{} : rig.asked.front().first.lines;
+    };
+    const auto isOnly = [](const juce::StringArray& lines, const juce::String& name) {
+        return lines.size() == 1 && lines[0].startsWith(name + ": ");
+    };
+    const auto& sounds = rig.folders.sounds;
+    CHECK(isOnly(newsAfterDamageTo(sounds.getChildFile("Horn.bit")), "Horn.bit"));
+    CHECK(isOnly(newsAfterDamageTo(sounds.getChildFile("Band/Horn.bit")), "Band/Horn.bit"));
+    CHECK(isOnly(newsAfterDamageTo(sounds.getChildFile("Drums/Horn.bit")), "Drums/Horn.bit"));
+
+    rig.folders.homeTakesFiles = false; // So those in Documents count, too.
+    const auto inDocuments = rig.folders.homeInDocuments.getChildFile("Sounds/Horn.bit");
+    CHECK(isOnly(newsAfterDamageTo(inDocuments), inDocuments.getFullPathName()));
+    CHECK(newsAfterDamageTo(inDocuments).isEmpty());
+}
+
+TEST_CASE("an update does not tell again of an own sound that the last release told without its folder")
+{
+    SoundsWithOthers rig;
+    const auto newsAtStart = [&] {
+        rig.asked.clear();
+        rig.start();
+        return rig.asked.empty() ? juce::StringArray{} : rig.asked.front().first.lines;
+    };
+    const auto put = [&](const juce::String& name) {
+        const auto sound = rig.folders.sounds.getChildFile(name);
+        REQUIRE(sound.getParentDirectory().createDirectory().wasOk());
+        REQUIRE(sound.replaceWithText("not a sound"));
+    };
+    put("Band/Horn.bit");
+    const auto told = newsAtStart();
+    REQUIRE(told.size() == 1);
+    REQUIRE(told[0].startsWith("Band/Horn.bit: "));
+    rig.settings.clear();
+    rig.settings.setValue("files.unreadableSounds", told[0].fromFirstOccurrenceOf("/", false, false));
+    CHECK(newsAtStart().isEmpty());
+
+    // The old line does not stand for any other sound with this name.
+    put("Horn.bit");
+    put("Drums/Horn.bit");
+    CHECK(newsAtStart().size() == 2);
+    CHECK(newsAtStart().isEmpty());
+}
+
 TEST_CASE("the person hears again of a folder with own sounds that closes a second time")
 {
     SoundsWithOthers rig;

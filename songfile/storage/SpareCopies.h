@@ -34,11 +34,20 @@ struct LostSongs {
 
 struct SongsToBringBack {
     LostSongs lost;
-    std::vector<FileInFolder> songs; ///< Those that are not here, with their names from the home folder.
+    /// Those that are not here, with their names from the home folder. None when all have come and an earlier start
+    /// could not note that. Then isAgreed is true, so nobody is asked.
+    std::vector<FileInFolder> songs;
     SongsElsewhere found;            ///< The same for BringOver. An answer is only about these.
     bool isAgreed = false;           ///< Somebody has said yes at an earlier start, and it was not finished.
 
     std::vector<std::string> names() const;
+};
+
+struct BroughtBack : BroughtOver {
+    /// Another running copy of the app has brought them back already, or somebody has deleted the copies there.
+    bool anotherWasFirst = false;
+    // missing has only songs from the question: those that are not here, and those of which the app cannot tell because
+    // nothing can be read any more.
 };
 
 /// The newest state of the songs in the home folders of this user, once more in the app's private folder. If many of
@@ -62,7 +71,7 @@ public:
 
     // Set these before anything else.
     /// On such a drive nobody can tell a folder that was deleted from one that is on another stick. So the app takes it
-    /// for lost only if a part of it is still there.
+    /// for lost only if a part of it is still there, or if the app itself runs from the same drive.
     std::function<bool(const std::filesystem::path&)> isOnRemovableDrive;
     /// Whether the app could open a file with this name and content. If not, it does not replace a copy.
     std::function<bool(const std::string& name, const std::string& contents)> isWhole;
@@ -79,20 +88,23 @@ public:
     /// again at the next start, and until then not about any other folder: the newest one knows best which songs were
     /// deleted on purpose.
     std::optional<SongsToBringBack> nextToBringBack(const GoOn& goOn = {});
-    /// Nothing is replaced. The copies go only when all songs are here.
-    BroughtOver bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
-    /// Nobody wants them, and they are not offered again. False when some of them are still there: try again.
-    bool drop(const SongsToBringBack& songs);
+    /// Nothing is replaced. The copies go only when all songs are here. Each one that is not here is in missing, unless
+    /// somebody has closed the app.
+    BroughtBack bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
+    /// Nobody wants them, and they are not offered again. If this is not done, the app asks again about those that are
+    /// still there.
+    DiskResult drop(const SongsToBringBack& songs);
 
-    /// Then this makes the copies fit the songs that are in the home folder now.
-    void tidy();
+    /// Then this makes the copies fit the songs that are in the home folder now. If it is stopped between two songs, the
+    /// next start goes on.
+    void tidy(const GoOn& goOn = {});
 
     /// After a song was saved. Files outside the home folder have no copy. Give what was in the file that it replaced.
     /// If the copy is of another state, that song was gone before, and its copy stays for longestMissing. False when it
     /// did not work: try again.
     bool keep(const std::filesystem::path& song, const std::optional<Checksum>& replaced);
     /// After somebody has deleted a song in the app. It never comes back, not even from an older home folder. Give what
-    /// was in it, if it could be read. False when it did not work: try again.
+    /// was in it, if it could be read. If not, its copy says that. False when it did not work: try again.
     bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content);
 
 private:
@@ -117,7 +129,8 @@ private:
     };
     enum class IsThere { yes, no, unknown };
 
-    std::unique_ptr<FolderLock> lock(const std::string& savedNow = {});
+    /// changedHere is the song that the app itself has just saved or deleted. It is not a lost one.
+    std::unique_ptr<FolderLock> lock(const std::string& changedHere = {});
     HomeOfSongs copiesOf(const std::string& mark) const;
     // Nothing when nobody can tell just now.
     std::optional<std::vector<std::vector<UsedFolder>>> homesByMark();
@@ -141,11 +154,12 @@ private:
     bool moveCopy(const std::filesystem::path& copy, const std::filesystem::path& to);
 
     // What is gone from the home folders gets a place of its own.
-    bool lookAtHomes(const std::string& savedNow);
-    bool lookAgain(const std::string& savedNow);
+    bool lookAtHomes(const std::string& changedHere);
+    bool lookAgain(const std::string& changedHere);
     bool clearPlaceFor(const std::string& name, const std::string& mark, const std::optional<Checksum>& replaced);
     bool isInOurPlace(const std::vector<UsedFolder>& places) const;
-    std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& savedNow);
+    std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& changedHere);
+    bool canBeGone(const UsedFolder& used);
     IsThere isThere(const UsedFolder& used, const FileInFolder& song);
     void divide(const Songs& songs, const Songs& away, const Songs& unknown, Gone& gone);
     void followNewNames(const UsedFolder& used, Songs& away);
@@ -160,12 +174,15 @@ private:
     // Then they come back, or they go.
     bool takeOutThoseWithoutQuestion(const LostSongs& lost);
     bool isInItsPlace(const LostSongs& lost, const FileInFolder& song);
+    bool hasSongs(const HomeOfSongs& copies);
+    void endListWithoutCopies(BringOver& over);
+    std::vector<NotBrought> notBack(const SongsToBringBack& songs, const BroughtOver& end);
     void handOver(const LostSongs& lost, const BroughtOver& end);
     bool removeFrom(std::string_view group, const Checksum& content);
     void removeOldMissing();
     void removeEmptyGroups();
 
-    void addMissing();
+    void addMissing(const GoOn& goOn);
     std::vector<Copy> allCopies();
     std::vector<Copy> thoseWithRoom(std::vector<Copy> copies) const;
     void removeThoseWithoutRoom();

@@ -305,6 +305,12 @@ bool FakeDisk::isReachable(const fs::path& folder) const
     return folders.contains(folder) && failureOf("look", folder) != DiskResult::unreachable;
 }
 
+std::string FakeDisk::numberOfDrive(const fs::path& folder)
+{
+    const auto number = driveNumbers.find(driveOf(folder));
+    return number == driveNumbers.end() || !isReachable(folder) ? std::string() : number->second;
+}
+
 fs::path FakeDisk::nameOf(int identity) const
 {
     const auto file = std::ranges::find_if(files, [&](const auto& each) { return each.second.identity == identity; });
@@ -564,7 +570,9 @@ DiskResult FakeDisk::lock(const fs::path& file, std::unique_ptr<FolderLock>& loc
     return call("lock", file, [&] {
         if (const auto refused = lockRefusals.find(file); refused != lockRefusals.end())
             return refused->second;
-        if (!isReachable(file.parent_path()) || locks.contains(file))
+        if (!isReachable(file.parent_path()))
+            return DiskResult::unreachable;
+        if (locks.contains(file))
             return DiskResult::inUse;
         if (!files.contains(file))
             put(file, "");

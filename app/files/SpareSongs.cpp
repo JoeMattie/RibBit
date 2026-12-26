@@ -16,7 +16,8 @@ AppFolders thoseForNewFiles(AppFolders folders)
 {
     if (folders.homeTakesFiles)
         return folders;
-    folders.songs = folders.homeInDocuments.getChildFile(folders.songs.getRelativePathFrom(folders.home));
+    for (auto* folder : {&folders.songs, &folders.sounds})
+        *folder = folders.homeInDocuments.getChildFile(folder->getRelativePathFrom(folders.home));
     folders.home = folders.homeInDocuments;
     return folders;
 }
@@ -42,8 +43,12 @@ std::chrono::sys_days today()
 
 SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(thoseForNewFiles(appFolders))
 {
-    if (folders.home == juce::File{} || folders.spareSongs == juce::File{})
-        return;
+    if (keepsCopies()) // The drive can take a while to say whether two folders are the same.
+        background.run([this, &disk] { return makeCopies(disk), true; }, [](bool) {});
+}
+
+void SpareSongs::makeCopies(Disk& disk)
+{
     copies =
         std::make_unique<SpareCopies>(disk, pathTo(folders.spareSongs), homeOf(disk, folders), userFolders(folders));
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
@@ -64,7 +69,7 @@ SpareSongs::~SpareSongs()
 
 void SpareSongs::start()
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     constexpr int millisecondsBetweenTries = 30'000;
     startTimer(millisecondsBetweenTries);
@@ -78,7 +83,7 @@ void SpareSongs::start()
 
 void SpareSongs::askAboutLostSongs()
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this] { return copies->nextToBringBack([this] { return !isClosing; }); },
                    [this](const std::optional<SongsToBringBack>& found) {
@@ -95,8 +100,8 @@ void SpareSongs::askAboutLostSongs()
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
     background.run([this, songs] { return copies->bringBack(songs, [this] { return !isClosing; }); },
-                   [this, songs](const BroughtOver& end) {
-                       if (end.files > 0) {
+                   [this, songs](const BroughtBack& end) {
+                       if (end.files > 0 || end.anotherWasFirst) {
                            songsCameBack();
                            soundsCameBack();
                        }
@@ -104,32 +109,39 @@ void SpareSongs::bringBack(const SongsToBringBack& songs)
                    });
 }
 
-void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtOver& end)
+void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtBack& end)
 {
     if (end.anotherIsAtIt) // That one tells it.
         return tidy();
+    if (end.anotherWasFirst) {
+        say("Another open RibBit has already answered this.");
+        return askAboutLostSongs();
+    }
     if (!end.missing.empty())
         return ask(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
     if (!end.newNames.empty())
         return ask(questions::songsAreBack(songs, end, folders), {[this] { askAboutLostSongs(); }});
-    if (!end.isComplete)
-        return tidy();
     if (end.files > 0)
         say(questions::areBack(songs));
-    askAboutLostSongs();
+    end.isComplete ? askAboutLostSongs() : tidy(); // If that could not be noted, the next start goes on.
 }
 
 void SpareSongs::drop(const SongsToBringBack& songs)
 {
     background.run([this, songs] { return copies->drop(songs); },
-                   [this](bool isGone) { isGone ? askAboutLostSongs() : tidy(); });
+                   [this, songs](DiskResult result) {
+                       if (result == DiskResult::done)
+                           return askAboutLostSongs();
+                       ask(questions::copiesNotDeleted(songs, result),
+                           {[this, songs] { drop(songs); }, [this] { tidy(); }});
+                   });
 }
 
 void SpareSongs::tidy()
 {
     background.run(
         [this] {
-            copies->tidy();
+            copies->tidy([this] { return !isClosing; });
             return true;
         },
         [](bool) {});
@@ -137,7 +149,7 @@ void SpareSongs::tidy()
 
 void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& replaced)
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this, path = pathTo(song), replaced] { return copies->keep(path, replaced); },
                    [this, song, replaced](bool isKept) {
@@ -148,7 +160,7 @@ void SpareSongs::saved(const juce::File& song, const std::optional<Checksum>& re
 
 void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& content)
 {
-    if (copies == nullptr)
+    if (!keepsCopies())
         return;
     background.run([this, path = pathTo(song), content] { return copies->forget(path, content); },
                    [this, song, content](bool isForgotten) {

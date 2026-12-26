@@ -1,3 +1,4 @@
+#include "DiskWithOthers.h"
 #include "SoundsRig.h"
 #include "files/LastFolders.h"
 
@@ -27,6 +28,12 @@ struct TwoCopies {
         REQUIRE(copies.keep(pathTo(song), {}));
     }
     void deleteOlder() const { REQUIRE(older.deleteRecursively()); }
+    // Another copy of the app that is open at the same time.
+    SpareCopies otherApp(const juce::File& home) const
+    {
+        const AppFolders folders = in(home);
+        return {realDisk(), pathTo(folders.spareSongs), homeOf(realDisk(), folders), userFolders(folders)};
+    }
 
     juce::StringArray keptSounds() const
     {
@@ -205,6 +212,76 @@ TEST_CASE("spare songs: when a song cannot come back, the app says so and tries 
     CHECK(copies.songInNewer("Bus") == "bus");
 }
 
+TEST_CASE("spare songs: when nobody can even look, the app says that the songs are not back")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    Started rig{copies};
+    const auto inPlaceOfTheLock = copies.disk.folder.getChildFile("Places/bringing");
+    REQUIRE(inPlaceOfTheLock.createDirectory());
+    rig.answer("Bring back");
+    CHECK(rig.asked() == questions::quoted("Bus") + " could not be brought back.");
+    REQUIRE(inPlaceOfTheLock.deleteRecursively());
+    rig.answer("Try again");
+    CHECK(rig.asked().isEmpty());
+    CHECK(copies.songInNewer("Bus") == "bus");
+}
+
+TEST_CASE("spare songs: another open copy of the app has answered already")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    Started rig{copies};
+    REQUIRE(rig.asked() == askedForBus);
+    auto other = copies.otherApp(copies.newer);
+    const auto lost = other.nextToBringBack();
+    REQUIRE(lost);
+    SUBCASE("with Bring back")
+    {
+        REQUIRE(other.bringBack(*lost).isComplete);
+        rig.answer("Bring back");
+        CHECK(rig.desk.songs().size() == 1);
+    }
+    SUBCASE("with Delete the copy")
+    {
+        REQUIRE(other.drop(*lost) == DiskResult::done);
+        rig.answer("Bring back");
+        CHECK(rig.desk.songs().empty());
+    }
+    CHECK(rig.asked().isEmpty());
+}
+
+TEST_CASE("spare songs: when the copies cannot be deleted, the app says so and asks again")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    copies.deleteOlder();
+    Started rig{copies};
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);
+    rig.answer("Delete the copy");
+    CHECK(rig.asked() == "The copy could not be deleted.");
+    CHECK(rig.askedText() == "Another program is using it right now.\nThe app asks again at the next start.");
+    const auto& answers = rig.desk.question()->answers;
+    REQUIRE(answers.size() == 2);
+    CHECK(answers[static_cast<size_t>(rig.desk.question()->escape)].label == "Later");
+    anotherApp.reset();
+    SUBCASE("at once")
+    {
+        rig.answer("Try again");
+        CHECK(rig.asked().isEmpty());
+        CHECK(copies.kept().isEmpty());
+    }
+    SUBCASE("at the next start")
+    {
+        rig.answer("Later");
+        CHECK(rig.asked().isEmpty());
+        CHECK(Started{copies}.asked() == askedForBus);
+    }
+}
+
 TEST_CASE("spare songs: a copy is kept after Save, and goes when the song is deleted in the app")
 {
     TwoCopies copies;
@@ -342,6 +419,35 @@ TEST_CASE("spare songs: a file that was cut short does not replace a good copy")
     CHECK(copies.newer.getChildFile("Sounds/Bass.bit").loadFileAsString() == whole);
 }
 
+TEST_CASE("spare songs: a file that only a newer version of the app can open is not damaged, and it is kept")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies};
+        rig.saveSound("Bass");
+    }
+    const auto file = copies.newer.getChildFile("Sounds/Bass.bit");
+    const auto older = file.loadFileAsString();
+    auto newer = older;
+    for (const juce::String field : {"\"formatVersion\": ", "\"oldestReader\": "}) {
+        REQUIRE(newer.contains(field + "1"));
+        newer = newer.replace(field + "1", field + "99");
+    }
+    DeskRig::putOnDisk(file, newer);
+    newer = file.loadFileAsString(); // JUCE writes other line ends.
+    const Started rig{copies};
+    const auto copiesIn = [&](const char* group) {
+        juce::StringArray found;
+        for (const auto& copy : copies.in(copies.newer)
+                                    .spareSongs.getChildFile(group)
+                                    .findChildFiles(juce::File::findFiles, true, "Bass.bit"))
+            found.add(copy.loadFileAsString());
+        return found;
+    };
+    CHECK(copiesIn("kept") == juce::StringArray{newer});
+    CHECK(copiesIn("missing") == juce::StringArray{older}); // The app did not make the new state.
+}
+
 TEST_CASE("spare songs: a person finds the copy of a song that they deleted in Explorer by its name and the date")
 {
     TwoCopies copies;
@@ -353,6 +459,40 @@ TEST_CASE("spare songs: a person finds the copy of a song that they deleted in E
     const auto date = juce::Time::getCurrentTime().formatted("%Y-%m-%d");
     const auto copy = copies.in(copies.older).spareSongs.getChildFile("missing/" + date + "/Songs/Bus.rib");
     CHECK(copy.loadFileAsString() == "Bus");
+}
+
+TEST_CASE("spare songs: closing the app does not wait for the first copies of all songs")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies};
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.settle();
+    }
+    constexpr int songs = 200;
+    for (int number = 0; number < songs; ++number)
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/" + juce::String{number} + ".rib"), "a song");
+    DiskWithOthers slowDisk;
+    std::atomic<int> begun = 0;
+    slowDisk.beforeMakeFile = [&](const std::filesystem::path&) {
+        ++begun;
+        juce::Thread::sleep(5);
+    };
+    {
+        SpareSongs spare{copies.in(copies.newer), slowDisk};
+        spare.start();
+        spare.askAboutLostSongs();
+        const auto end = juce::Time::getMillisecondCounter() + 5000;
+        while (begun < 5) {
+            REQUIRE(juce::Time::getMillisecondCounter() < end);
+            deliverMessages();
+            juce::Thread::sleep(1);
+        }
+    }
+    CHECK(copies.kept().size() < songs / 2);
+    const Started rig{copies};
+    CHECK(copies.kept().size() == songs + 1);
 }
 
 TEST_CASE("spare songs: a song that was deleted just before the app closes does not come back")
@@ -389,6 +529,47 @@ TEST_CASE("spare songs: when the app cannot write beside itself, songs come back
     rig.answer("Bring back");
     CHECK(songs.getChildFile("Bus.rib").loadFileAsString() == "bus");
     CHECK_FALSE(copies.newer.getChildFile("Songs/Bus.rib").exists());
+}
+
+TEST_CASE("spare songs: when the app cannot write beside itself, sounds come back into Documents and into the list")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.saveSound("Bass");
+    }
+    copies.deleteOlder();
+    {
+        Started rig{copies};
+        rig.saveSound("Bass", 0.75); // One beside the app with the same name.
+        rig.answer("Later");
+    }
+    AppFolders folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false;
+    const auto sounds = folders.homeInDocuments.getChildFile("Sounds");
+    const auto namesIn = [](const DeskRig& rig) {
+        juce::StringArray names;
+        for (const auto& preset : rig.app.ownPresets.all())
+            names.add(toText(preset.sound.name));
+        names.sort(false);
+        return names.joinIntoString(", ");
+    };
+    {
+        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+        rig.desk.start();
+        rig.settle();
+        REQUIRE(rig.asked() == "Bring back the sound " + questions::quoted("Bass") + "?");
+        CHECK(rig.askedText().contains("Bring back puts the copy into " + sounds.getFullPathName() + " and"));
+        rig.answer("Bring back");
+        CHECK(sounds.getChildFile("Bass.bit").existsAsFile());
+        CHECK(namesIn(rig) == "Bass, Bass 2");
+        REQUIRE(rig.app.ownPresets.save({soundCalled("Air")}));
+        rig.settle();
+        CHECK(sounds.getChildFile("Air.bit").existsAsFile());
+    }
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    rig.settle();
+    CHECK(namesIn(rig) == "Air, Bass, Bass 2");
 }
 
 TEST_CASE("spare songs: without folders beside the app, nothing is kept")

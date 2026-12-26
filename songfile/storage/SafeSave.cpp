@@ -198,6 +198,7 @@ SaveEnd SafeSave::save(const FileToSave& file)
         return refused(nameTaken(file.mayReplace));
 
     finishEarlier(target, there);
+    noteForOthers(target, there);
     OpenNote open{.number = 0, .note = noteFor(target)};
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
@@ -227,6 +228,7 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
     if (!note)
         return std::nullopt;
     // The song is in its file, and only the app's own folder does not work.
+    note->saved = note->saved && isReallySaved(*note).value_or(false);
     if (note->saved && note->newestCopy && dropCopies && !dropCopies(*note->newestCopy, note->file()))
         return std::nullopt;
     givenUp.insert(save.number);
@@ -286,6 +288,26 @@ void SafeSave::finishEarlier(const fs::path& target, const Content& there)
         if (SaveEnd end = finishSaved(open); end.finished && end.leftThere.empty()) // Or else its note still tells it.
             finishedMeanwhile.push_back(std::move(end));
     }
+}
+
+/// The same for a save of another copy of the app, running or killed. That one or a later start does the rest, and
+/// tells the person.
+void SafeSave::noteForOthers(const fs::path& target, const Content& there)
+{
+    for (const fs::path& folder : otherNotes ? otherNotes().value_or(std::vector<fs::path>{}) : std::vector<fs::path>{})
+        for (const std::uint64_t number : notesIn(disk, folder).value_or(std::vector<std::uint64_t>{})) {
+            const fs::path file = folder / pathOf(noteName.with(number));
+            std::string text;
+            if (disk.read(file, longestNote, text) != DiskResult::done)
+                continue;
+            const auto note = noteFromText(text);
+            if (!note || note->saved || note->file() != target || !there.is(note->checksum))
+                continue;
+            // Without the backup, the file that this save replaced was on another stick with the same letter.
+            const bool isOfThisStick = !note->replaced || disk.look(note->backupFile()) == Found::file;
+            if (isOfThisStick && disk.flush(target) == DiskResult::done)
+                static_cast<void>(disk.append(file, savedLine()));
+        }
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.
@@ -434,10 +456,31 @@ bool SafeSave::isOnOtherStick(const SaveNote& note)
            !contentOf(note.file()).is(note.checksum);
 }
 
+/// Another copy of the app also notes it, when the file has the content of this save. But that one can have been on
+/// another stick with the same letter. On the right one, the temporary file still shows that the save has stopped.
+std::optional<bool> SafeSave::isReallySaved(const SaveNote& note)
+{
+    const Found temporary = disk.look(note.temporaryFile());
+    if (temporary == Found::nothing)
+        return true;
+    const Content own = contentOf(note.file());
+    if (temporary == Found::unreachable || own.kind == Content::Kind::notReadable)
+        return std::nullopt;
+    return note.checksum && own.is(note.checksum);
+}
+
 SaveEnd SafeSave::settle(OpenNote& open)
 {
-    if (open.note.saved)
-        return finishSaved(open);
+    if (open.note.saved) {
+        const auto isSaved = isReallySaved(open.note);
+        if (isSaved == true)
+            return finishSaved(open);
+        open.note.saved = false;
+        const DiskResult noted =
+            isSaved ? disk.append(pathOfNote(open.number), notSavedLine()) : DiskResult::unreachable;
+        if (noted != DiskResult::done)
+            return notFinished(open, noted);
+    }
     const Content own = contentOf(open.note.file());
     if (own.kind == Content::Kind::notReadable)
         return notFinished(open, own.trouble);
@@ -502,12 +545,12 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
 
 SafeSave::Later SafeSave::laterOf(const SaveNote& other, const SaveNote& ours)
 {
-    // It has put its new file in place, and somebody has put that aside since.
-    if (other.saved)
-        return Later::ours;
     // A save that had to put the old file aside and never put the new one in its place keeps its temporary file.
     const Found otherTemporary = disk.look(other.temporaryFile());
     const Found ourTemporary = disk.look(ours.temporaryFile());
+    // It has put its new file in place, and somebody has put that aside since.
+    if (other.saved && otherTemporary == Found::nothing)
+        return Later::ours;
     if (otherTemporary == Found::unreachable || ourTemporary == Found::unreachable)
         return Later::cannotLook;
     const bool otherLeftNameFree = otherTemporary == Found::file;

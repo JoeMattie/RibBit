@@ -754,7 +754,8 @@ void SongDesk::deleteSong(const juce::File& song)
         background.run(
             [song, move = moveToRecycleBin, isForCopies = spare.keepsCopies()] {
                 // Nobody else needs it, and a song that is only in the cloud would have to come from there first.
-                return Deleted{isForCopies ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
+                const auto mustRead = isForCopies && !realDisk().isOnlyInCloud(pathTo(song));
+                return Deleted{mustRead ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
             },
             [this, song](const Deleted& end) {
                 lookForSongs();

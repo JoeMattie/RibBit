@@ -25,6 +25,7 @@ struct Entry {
     std::string mark;
     bool wasOnlyMoved = false; ///< To this place, and nothing was saved.
     bool hasNo = false;        ///< Somebody did not want the songs from another folder there.
+    std::string drive = {};    ///< Its number, see Disk.
 };
 
 std::string lineOf(const Entry& entry)
@@ -35,6 +36,8 @@ std::string lineOf(const Entry& entry)
         line.add("onlyOurs", "yes");
     if (entry.hasNo)
         line.add("saidNo", "yes");
+    if (!entry.drive.empty())
+        line.add("drive", entry.drive);
     return line.finish();
 }
 
@@ -53,6 +56,8 @@ std::vector<Entry> entriesIn(std::string_view text)
             if (name == "onlyOurs")
                 entry.home.isOnlyOurs = true;
             entry.hasNo = entry.hasNo || name == "saidNo";
+            if (name == "drive")
+                entry.drive = value;
         }
         if (!entry.home.folder.empty() && !entry.mark.empty())
             entries.push_back(std::move(entry));
@@ -71,8 +76,9 @@ std::optional<std::vector<Entry>> readAll(Disk& disk, const fs::path& file)
     return entriesIn(text);
 }
 
-bool add(Disk& disk, const fs::path& file, const Entry& entry)
+bool add(Disk& disk, const fs::path& file, Entry entry)
 {
+    entry.drive = disk.numberOfDrive(entry.home.folder);
     static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
     return addToNote(disk, file, lineOf(entry)) == DiskResult::done;
 }
@@ -171,10 +177,10 @@ std::optional<std::vector<UsedFolder>> UsedFolders::newestFirstIfReadable()
     std::set<std::string> marksThatAreThere;
     std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
     for (const auto& [use, at] : row) {
-        const auto& [home, mark, wasOnlyMoved, hasNo] = entries[at];
+        const auto& [home, mark, wasOnlyMoved, hasNo, drive] = entries[at];
         if (!seen.emplace(home.folder, mark).second)
             continue;
-        folders.push_back({home, mark, markOf(disk, home.folder) == mark, use + 1});
+        folders.push_back({home, mark, markOf(disk, home.folder) == mark, use + 1, drive});
         if (folders.back().isThere)
             marksThatAreThere.insert(mark);
     }

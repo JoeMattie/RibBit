@@ -1497,6 +1497,89 @@ TEST_CASE("spare copies: nobody is asked while only a drive is out")
     CHECK(asked->lost.isHomeThere);
 }
 
+TEST_CASE("spare copies: the old release is deleted on the stick from which the new one runs")
+{
+    Rig rig;
+    const fs::path stick = fs::path("/") / "e";
+    const fs::path otherLetter = fs::path("/") / "f";
+    const HomeOfSongs newOnStick{stick / "App 2"};
+    const auto isOnStick = [&](const fs::path& folder) {
+        return Rig::isIn(folder, stick) || Rig::isIn(folder, otherLetter);
+    };
+    const auto askedIn = [&](const HomeOfSongs& home) {
+        SpareCopies app = rig.app(home);
+        app.isOnRemovableDrive = isOnStick;
+        return app.nextToBringBack();
+    };
+    rig.makeFolder(newOnStick.at("Songs"));
+    rig.disk.driveNumbers = {{stick, "4711"}, {computer, "1"}};
+
+    SUBCASE("it asks, and the songs that come back have a copy again")
+    {
+        CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+        rig.deleteFolder(onStick.folder);
+        SpareCopies app = rig.app(newOnStick);
+        app.isOnRemovableDrive = isOnStick;
+        const auto asked = app.nextToBringBack();
+        REQUIRE(asked);
+        CHECK(Rig::namesOf(asked->songs) == Names{"Songs/Bus.rib"});
+        CHECK(!asked->lost.isHomeThere);
+        CHECK(app.bringBack(*asked).isComplete);
+        app.tidy();
+        CHECK(rig.songsIn(newOnStick.folder) == Songs{{"Songs/Bus.rib", "bus"}});
+        CHECK(rig.copies() == Names{"bus"});
+        rig.deleteFolder(newOnStick.folder);
+        const HomeOfSongs newest{stick / "App 3"};
+        rig.makeFolder(newest.at("Songs"));
+        CHECK(askedIn(newest));
+    }
+    SUBCASE("it does not ask while it is not certain")
+    {
+        HomeOfSongs home = newOnStick;
+        SUBCASE("the system never says the number")
+        {
+            rig.disk.driveNumbers.clear();
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("the system did not say the number when the song was saved")
+        {
+            rig.disk.driveNumbers.erase(stick);
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers[stick] = "4711";
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("the system does not say it now")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers.erase(stick);
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("it runs from another stick with the same letter")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers[stick] = "815";
+            rig.deleteFolder(onStick.folder);
+        }
+        SUBCASE("it runs from the same stick, but another one has the letter that this one had")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.disk.driveNumbers = {{otherLetter, "4711"}, {stick, "815"}, {computer, "1"}};
+            home = {otherLetter / "App 2"};
+            rig.makeFolder(home.at("Songs"));
+            rig.moveFolder(onStick, {otherLetter / "App"}); // The song is still there.
+        }
+        SUBCASE("it runs from the computer, which can be the one of somebody else")
+        {
+            CHECK(rig.save(onStick, "Songs/Bus.rib", "bus"));
+            rig.deleteFolder(onStick.folder);
+            home = newer;
+        }
+        CHECK(!askedIn(home));
+        CHECK(rig.copies() == Names{"bus"});
+    }
+}
+
 TEST_CASE("spare copies: songs that are still in their place are not lost, whatever happens to the note there")
 {
     Rig rig;
@@ -1677,7 +1760,7 @@ TEST_CASE("spare copies: somebody drops them")
     REQUIRE(asked->lost.home.folder == onStick.folder); // The newest one comes first.
     SUBCASE("and they are gone")
     {
-        CHECK(rig.app(newer).drop(*asked));
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
         CHECK(!rig.app(newer).nextToBringBack()); // The bus is the same one.
         CHECK(rig.copies().empty());
         CHECK(rig.songsIn(newer.folder).empty());
@@ -1685,19 +1768,147 @@ TEST_CASE("spare copies: somebody drops them")
     SUBCASE("but one of them stays")
     {
         rig.disk.failEvery("remove", "Tram", DiskResult::inUse);
-        CHECK(!rig.app(newer).drop(*asked));
+        CHECK(rig.app(newer).drop(*asked) != DiskResult::done);
         rig.disk.repair();
-        CHECK(rig.askedAt(newer).empty()); // Nobody is asked twice about what they did not want.
-        CHECK(rig.copies().empty());
+        SUBCASE("and the next start asks again, as the app has said")
+        {
+            CHECK(rig.askedAt(newer) == Names{"Songs/Tram.rib"});
+        }
+        SUBCASE("and trying again helps")
+        {
+            CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+            CHECK(rig.askedAt(newer).empty());
+            CHECK(rig.copies().empty());
+        }
+    }
+    SUBCASE("but another copy of the app is at work")
+    {
+        rig.disk.refuseLock(spare / "lock", DiskResult::inUse);
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::inUse);
+        rig.disk.repair();
+        CHECK(rig.askedAt(newer).size() == 2);
     }
     SUBCASE("but the app cannot note that")
     {
         rig.disk.failEvery("make file", "about", DiskResult::full);
-        CHECK(!rig.app(newer).drop(*asked));
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::full);
         rig.disk.repair();
         CHECK(rig.copies().size() == 3);
         CHECK(rig.askedAt(newer).size() == 2); // Nothing is gone, and so the app asks again.
     }
+}
+
+TEST_CASE("spare copies: two open copies of the app ask about the same songs")
+{
+    for (const HomeOfSongs& other : {newer, moved})
+        for (const bool isDeletedThere : {false, true}) {
+            CAPTURE(isDeletedThere);
+            Rig rig;
+            CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+            CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+            rig.deleteFolder(older.folder);
+            const auto asked = rig.start(newer);
+            REQUIRE(asked);
+            if (isDeletedThere)
+                CHECK(rig.app(other).drop(*asked) == DiskResult::done);
+            else
+                CHECK(rig.app(other).bringBack(*asked).isComplete);
+
+            const BroughtBack end = rig.app(newer).bringBack(*asked);
+            CHECK(end.anotherWasFirst);
+            CHECK(end.missing.empty());
+            CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+            CHECK(rig.askedAt(newer).empty());
+            CHECK(rig.songsIn(computer / "user").size() == (isDeletedThere ? 0 : 2));
+        }
+}
+
+TEST_CASE("spare copies: the app is stopped while songs come back, and another copy of the app deletes the rest")
+{
+    Rig rig;
+    for (const char* name : {"Bus", "Tram", "Car"})
+        CHECK(rig.save(older, "Songs/" + std::string(name) + ".rib", name));
+    rig.deleteFolder(older.folder);
+    const auto asked = rig.start(newer);
+    REQUIRE(asked);
+    const auto end = rig.app(newer).bringBack(*asked, [&] { return rig.songsIn(newer.folder).empty(); });
+    CHECK(!end.isComplete);
+    CHECK(rig.songsIn(newer.folder).size() == 1);
+    CHECK(rig.app(moved).drop(*asked) == DiskResult::done);
+    // That was not finished, but it keeps nothing else back.
+    CHECK(rig.save(onStick, "Songs/Boat.rib", "boat"));
+    rig.deleteFolder(onStick.folder);
+    CHECK(rig.askedAt(newer) == Names{"Songs/Boat.rib"});
+    CHECK(rig.bringAllBack(newer).empty());
+    CHECK(rig.songsIn(newer.folder).size() == 2);
+}
+
+TEST_CASE("spare copies: whatever fails, no question is without songs, and each song that is not back is told")
+{
+    for (const DiskResult reason : {DiskResult::failed, DiskResult::full, DiskResult::notAllowed})
+        for (int call = 1;; ++call) {
+            CAPTURE(call);
+            Rig rig;
+            REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+            REQUIRE(rig.save(older, "Songs/Tram.rib", "tram"));
+            rig.deleteFolder(older.folder);
+            rig.disk.restart();
+            rig.disk.failFrom(call, reason);
+            const auto asked = rig.start(newer);
+            BroughtBack end;
+            if (asked) {
+                CHECK(!asked->songs.empty());
+                end = rig.app(newer).bringBack(*asked);
+            }
+            const bool isLastCall = rig.disk.calls() < call;
+            rig.disk.repair();
+            if (asked) {
+                CHECK(!end.anotherWasFirst);
+                std::set<std::string> told;
+                for (const NotBrought& song : end.missing)
+                    told.insert(Rig::nameIn(song.file, asked->lost.copies.folder));
+                const Songs here = rig.songsIn(newer.folder);
+                for (const FileInFolder& song : asked->songs) { // Those that could not go aside yet are not among them.
+                    CAPTURE(song.name);
+                    if (!here.contains(song.name))
+                        CHECK(told.contains(song.name));
+                    else if (reason == DiskResult::full) // Otherwise nothing can be read, and the app cannot know.
+                        CHECK(!told.contains(song.name));
+                }
+                for (const std::string& name : told) // Nothing else that is in the app's private folder.
+                    CHECK(std::ranges::find(asked->songs, name, &FileInFolder::name) != asked->songs.end());
+            }
+            rig.bringAllBack(newer);
+            CHECK(rig.songsIn(newer.folder) == Songs{{"Songs/Bus.rib", "bus"}, {"Songs/Tram.rib", "tram"}});
+            if (isLastCall)
+                break;
+        }
+}
+
+TEST_CASE("spare copies: somebody closes the app while it makes the first copies")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/First.rib", "first"));
+    for (int number = 0; number < 20; ++number)
+        rig.put(older, "Songs/" + std::to_string(number) + ".rib", "song " + std::to_string(number));
+    rig.app(older).tidy([&] { return rig.copies().size() < 6; });
+    CHECK(rig.copies().size() == 6);
+    rig.app(older).tidy();
+    CHECK(rig.copies().size() == 21);
+}
+
+TEST_CASE("spare copies: somebody deletes a song in the app that is only in the cloud")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
+    rig.app(newer).tidy();
+    // The app does not fetch it only to see what is in it.
+    rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+    CHECK(rig.app(newer).forget(newer.at("Songs/Bus.rib"), {}));
+    rig.deleteFolder(older.folder);
+    CHECK(rig.askedAt(newer).empty());
+    CHECK(rig.copies().empty());
 }
 
 TEST_CASE("spare copies: when not all can come back, the next start goes on without asking")
@@ -1776,7 +1987,7 @@ TEST_CASE("spare copies: a song joins the lost ones while somebody decides, and 
         CHECK(rig.app(newer).bringBack(*asked).othersAreThere);
         here = {{"Songs/Bus.rib", "bus"}, {"Songs/Tram.rib", "tram"}};
     }
-    SUBCASE("Delete the copies") { CHECK(rig.app(newer).drop(*asked)); }
+    SUBCASE("Delete the copies") { CHECK(rig.app(newer).drop(*asked) == DiskResult::done); }
     CHECK(rig.songsIn(newer.folder) == here);
     CHECK(rig.copies(spare / "lost") == Names{"car"});
     asked = rig.start(newer);
@@ -2075,7 +2286,7 @@ struct RandomWork {
                 if (answer == 1) {
                     for (const FileInFolder& song : asked->songs)
                         wantedNoMore.insert(*rig.disk.at(asked->lost.copies.at(song.name)));
-                    if (!rig.app(home).drop(*asked))
+                    if (rig.app(home).drop(*asked) != DiskResult::done)
                         break;
                 } else if (!rig.app(home).bringBack(*asked).isComplete) {
                     break;

@@ -26,6 +26,7 @@ struct NotBrought {
     /// A file or folder here that cannot be read, if that is the reason. The song could be the same as one in it, and
     /// nothing comes twice.
     std::filesystem::path because;
+    std::optional<Checksum> content = {}; ///< Of the song, if somebody could read it.
 };
 
 /// What the app should do about the songs and sounds in another home folder.
@@ -40,7 +41,8 @@ struct SongsElsewhere {
     Next next = Next::nothing;
     HomeOfSongs from; ///< Where an earlier start has not finished, this is still the folder of that one.
     std::vector<std::string> files; ///< Names in that folder. Their endings tell songs from sounds.
-    FolderNote::Unfinished asked = {}; ///< The same with their contents, and what cannot be read. This is for bring().
+    /// The same with their contents, and what cannot be read. This is for bring() and leaveThere().
+    FolderNote::Unfinished asked = {};
     /// Nobody can say whether these are here. Say so, whatever comes next. One with the reason missing could never be
     /// read and is gone now. The app hears of it only until it has done what comes next.
     std::vector<NotBrought> notReadable;
@@ -51,6 +53,9 @@ struct SongsElsewhere {
     /// anybody could read that. Only then look into an older one, also at a later start. Otherwise a song that somebody
     /// deleted in this folder could come from the older one without a word.
     bool isSettled = false;
+
+    /// Of files and notReadable, as far as somebody could read them.
+    std::set<Checksum> contents() const;
 };
 
 struct BroughtOver {
@@ -112,7 +117,10 @@ public:
     /// The person does not want them, or they cannot come any more. The app does not ask for them again, and neither
     /// does a later release that brings songs from this one. If their folder is away now, the same songs from another
     /// one are still offered.
-    LeftThere leaveThere(const HomeOfSongs& from);
+    ///
+    /// This is only about files and notReadable, so take out what the question did not show. Look again afterwards, and
+    /// the app asks about the rest, such as a song that was saved while the question was open.
+    LeftThere leaveThere(const SongsElsewhere& found);
 
 private:
     BroughtOver work(const HomeOfSongs& from, bool isAgreed, Known known, std::optional<FolderNote::Unfinished> asked);

@@ -311,6 +311,21 @@ TEST_CASE("used folders: to start the app in a folder does not make it the one t
     }
 }
 
+TEST_CASE("used folders: each has the number of its drive from when it was used")
+{
+    Rig rig;
+    const fs::path drive = fs::path("/") / "c";
+    rig.disk.driveNumbers[drive] = "4711";
+    CHECK(rig.save(onComputer, "Songs/Bus.rib"));
+    rig.disk.driveNumbers.clear();
+    CHECK(rig.save(documents, "Songs/Bus.rib"));
+    rig.disk.driveNumbers[drive] = "815"; // Another one is in its place.
+    const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+    REQUIRE(folders.size() == 2);
+    CHECK(folders.at(0).drive.empty());
+    CHECK(folders.at(1).drive == "4711");
+}
+
 TEST_CASE("used folders: a stop or a failure at any step loses no other folder, and the next save notes it")
 {
     for (const auto moment : {FakeDisk::Moment::before, FakeDisk::Moment::during, FakeDisk::Moment::after}) {

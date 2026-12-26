@@ -1098,6 +1098,16 @@ TEST_CASE("real files: an ordinary file is not only in the cloud")
 #endif
 }
 
+TEST_CASE("real files: every folder on a drive has the number of that drive")
+{
+    const TemporaryFolder folder;
+    fs::create_directories(folder.path / "Songs" / "Band");
+    const std::string number = realDisk().numberOfDrive(folder.path);
+    CHECK(!number.empty());
+    CHECK(realDisk().numberOfDrive(folder.path / "Songs" / "Band") == number);
+    CHECK(realDisk().numberOfDrive(folder.path / "Gone").empty());
+}
+
 TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
 {
     const TemporaryFolder folder;

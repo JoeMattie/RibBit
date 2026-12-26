@@ -398,6 +398,20 @@ juce::String areBack(const SongsToBringBack& found)
     return "Brought back " + Kinds{found.names()}.count() + ".";
 }
 
+Question copiesNotDeleted(const SongsToBringBack& found, DiskResult why)
+{
+    const auto isOne = found.songs.size() == 1;
+    auto reason = juce::String{"A file could not be changed or deleted."};
+    if (why == DiskResult::full)
+        reason = toText(cannotSave(why).message);
+    else if (why == DiskResult::inUse)
+        reason = juce::String{"Another program is using "} + (isOne ? "it" : "them") + " right now.";
+    return {.title = isOne ? "The copy could not be deleted." : "The copies could not be deleted.",
+            .text = reason + "\nThe app asks again at the next start.",
+            .answers = {{"Try again"}, {"Later"}},
+            .escape = 1};
+}
+
 Question songsAreBack(const SongsToBringBack& found, const BroughtOver& end, const AppFolders& folders)
 {
     std::vector<std::string> names;

@@ -96,6 +96,7 @@ private:
 
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
+    void noteForOthers(const std::filesystem::path& target, const Content& there);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
@@ -103,6 +104,8 @@ private:
 
     bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
+    /// For a note that says so. Nothing when nobody can tell just now.
+    std::optional<bool> isReallySaved(const SaveNote& note);
     SaveEnd finishSaved(OpenNote& open);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
