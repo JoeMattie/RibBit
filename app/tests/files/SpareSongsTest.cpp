@@ -1,4 +1,5 @@
 #include "DiskWithOthers.h"
+#include "RealRig.h"
 #include "TwoCopies.h"
 
 namespace iconsequence::test {
@@ -438,6 +439,50 @@ TEST_CASE("spare songs: after several saves that could not be kept, the copy of 
     while (spare.isWorking())
         deliverMessages();
     CHECK(copies.kept() == juce::StringArray{"bus with a door"});
+}
+
+TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the same, without a word about the copy")
+{
+    const TwoCopies copies;
+    const auto folders = copies.in(copies.newer);
+    const auto song = folders.songs.getChildFile("Bus.rib");
+    const auto isDone = [](const RealRig& rig) {
+        return !rig.desk.hasUnsavedChanges() && !rig.desk.isSaving() && !rig.desk.isLookingAtDisk();
+    };
+    juce::StringArray states;
+    std::atomic<int> tries = 0;
+    {
+        RealRig rig{folders};
+        rig.saveIn(song);
+        REQUIRE(rig.waitUntil([&] { return isDone(rig); }));
+        states.add(song.loadFileAsString());
+        REQUIRE(copies.kept() == states);
+
+        rig.spareDisk.beforeMakeFile = [&](const auto&) { ++tries; };
+        SUBCASE("the disk is full")
+        {
+            rig.spareDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::full; };
+        }
+        SUBCASE("the disk gets full while the app writes the copy")
+        {
+            rig.spareDisk.writesUntilFull = 0;
+        }
+        SUBCASE("nobody may write there")
+        {
+            rig.spareDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::notAllowed; };
+        }
+        rig.edit(99);
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([&] { return isDone(rig) && tries > 0; }));
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(copies.kept() == states); // The last copy is still there.
+        states.add(song.loadFileAsString());
+        CHECK(states[0] != states[1]);
+    }
+    RealRig rig{folders}; // There is room again at the next start.
+    states.sort(false);
+    CHECK(rig.waitUntil([&] { return isDone(rig) && copies.kept() == states; }));
+    CHECK(rig.desk.question() == nullptr);
 }
 
 TEST_CASE("spare songs: when there is no room for more copies, the app says so once")

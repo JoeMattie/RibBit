@@ -20,6 +20,7 @@ struct RealRig {
         auto fakeWindows = std::make_unique<FakeWindows>();
         windows = fakeWindows.get();
         return {.folders = folders,
+                .disk = spareDisk,
                 .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
                                          [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
@@ -83,6 +84,7 @@ struct RealRig {
     const AppFolders folders;
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
+    DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.
     Rig::NoPanels panels;
     AppModel model;
     AppContext app = model.contextWith(panels);
