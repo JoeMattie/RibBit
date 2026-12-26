@@ -27,8 +27,8 @@ public:
     /// For a button that changes with what it shows, such as Play and Stop.
     void change(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
 
-    /// Gives the picture a colour of its own, but not the label or the button. While the button is lit or cannot be
-    /// pressed, the picture looks like any other.
+    /// Gives the picture and the edge a colour of their own, but not the label or the fill. While the button is lit or
+    /// cannot be pressed, both look like any other.
     void setSignColour(juce::Colour);
 
     /// Shows it lit, and tells screen readers that it can be on or off.
@@ -40,6 +40,7 @@ protected:
 
 private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
+    std::optional<juce::Colour> signColourNow() const;
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     std::optional<Icon> icon;

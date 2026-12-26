@@ -185,6 +185,12 @@ juce::Font AppLookAndFeel::getLabelFont(juce::Label& label)
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& fill,
                                           bool isHovered, bool isPressed)
 {
+    drawButtonBody(g, button, fill, hasWarning(button) ? colour::warning : colour::outline, isHovered, isPressed);
+}
+
+void drawButtonBody(juce::Graphics& g, const juce::Button& button, juce::Colour fill, juce::Colour edge, bool isHovered,
+                    bool isPressed)
+{
     const auto isFocused = button.hasKeyboardFocus(false);
     const auto thickness = isFocused ? size::focusRing : size::outline;
     const auto shape = button.getLocalBounds().toFloat().reduced(thickness / 2);
@@ -193,7 +199,7 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     g.setColour(fill.interpolatedWith(colour::text, shade).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
     g.fillRoundedRectangle(shape, size::corner);
 
-    g.setColour(isFocused ? colour::focus : (hasWarning(button) ? colour::warning : colour::outline));
+    g.setColour(isFocused ? colour::focus : edge);
     g.drawRoundedRectangle(shape, size::corner, thickness);
 }
 
