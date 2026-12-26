@@ -725,9 +725,9 @@ void SpareCopies::endListWithoutCopies(BringOver& over)
     FolderNote note;
     if (readFolderNote(disk, home.folder, note) != DiskResult::done || !note.unfinished)
         return;
-    const HomeOfSongs from = over.lookAt(home, true, Known::comesBack).from;
-    if (nameInHome(disk, folder / lostGroup, from.folder) && !hasSongs(from))
-        static_cast<void>(over.leaveThere(from));
+    const SongsElsewhere found = over.lookAt(home, true, Known::comesBack);
+    if (nameInHome(disk, folder / lostGroup, found.from.folder) && !hasSongs(found.from))
+        static_cast<void>(over.leaveThere(found));
 }
 
 /// Each song from the question that is not here, and why. Nobody knows any other file or folder in the app's private
@@ -790,7 +790,7 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
     // This also ends a list that an earlier start has begun, but not one of another folder.
     BringOver over(disk, home, user);
     if (over.lookAt(lost.copies, true, Known::comesBack).from.folder == lost.copies.folder)
-        if (const auto why = over.leaveThere(lost.copies).notNoted)
+        if (const auto why = over.leaveThere(songs.found).notNoted)
             return *why;
     const SongsByContent here(disk, home, songsAt(disk, home));
     std::set<Checksum> contents = songs.found.asked.contents;
