@@ -111,11 +111,24 @@ std::optional<bool> leadsToItself(Disk& disk, const fs::path& home, const std::s
     return true;
 }
 
-/// Whether somebody has put a link to another file in the place of this one, which was no link when it was noted.
-/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
-bool isLinkNow(Disk& disk, const fs::path& file)
+/// The home folder that the path of a file says it is in, or else only the folder around the file. People can always
+/// have had links further up.
+fs::path startOf(Disk& disk, const fs::path& file)
 {
-    return !haveSameName(textOf(disk.resolved(file)), textOf(disk.resolved(file.parent_path()) / file.filename()));
+    fs::path start = homeAround(disk, file.parent_path()).value_or(fs::path());
+    for (fs::path in = file.parent_path(); start.empty() && in.has_relative_path(); in = in.parent_path())
+        if (haveSameName(textOf(in.filename()), std::string(songsInHome))) // Older releases have left no note.
+            start = in.parent_path();
+    return start.empty() ? file.parent_path() : start;
+}
+
+/// For a file that has not come here. Nobody has noted whether there was a link before, so each one counts as new.
+/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
+SongPlace lookThere(Disk& disk, const fs::path& file)
+{
+    const fs::path start = startOf(disk, file);
+    const auto isItself = leadsToItself(disk, start, nameBelow(start, file).value_or(std::string()));
+    return {.is = !isItself ? Is::nobodyKnows : *isItself ? Is::asBefore : Is::gone};
 }
 
 /// The name from the home folder as the path itself says it, without following a link in there.
@@ -171,9 +184,8 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     const auto noted = notedAbout(disk, home, user, file);
     if (!noted)
         return {.is = Is::nobodyKnows};
-    const SongPlace before{.is = isLinkNow(disk, file) ? Is::gone : Is::asBefore};
     if (noted->empty())
-        return before;
+        return lookThere(disk, file);
     Checksum content;
     const bool isRead = disk.checksum(file, content) == DiskResult::done;
     if (!isRead && !isFileDeleted(disk, file))
@@ -182,7 +194,7 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     const auto last = std::find_if(noted->rbegin(), noted->rend(),
                                    [&](const Noted& each) { return !isRead || each.content == content; });
     if (last == noted->rend())
-        return before;
+        return lookThere(disk, file);
     return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
 }
 
