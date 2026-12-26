@@ -45,6 +45,8 @@ struct AnswerPressedBehind : test::PageBehind {
         comeInFront();
         hearOfFocus();
     }
+    // JUCE does not always tell that the window is back, so the app looks for itself, ten times a second.
+    void waitForNextLook() { wait(150); }
     void pressWhileAway(PressedBy how, Away away)
     {
         if (how == PressedBy::mouse)
@@ -99,6 +101,7 @@ void checkThatReturnIsSafe(const Question& question, Away away, AskingBehind ask
             rig.pressWhileAway(how, away);
             REQUIRE(rig.risky->getButtonText() == answer.askAgain);
             rig.comeBack();
+            rig.waitForNextLook();
             CHECK(rig.safe->hasKeyboardFocus(false));
             rig.waitUntilAnswersCount();
             rig.returnGoesDown();
@@ -114,6 +117,20 @@ TEST_CASE("Return never deletes the copies when somebody pressed that answer beh
 {
     for (const auto asking : {AskingBehind::doesNothing, AskingBehind::isTold, AskingBehind::getsFocus})
         checkThatReturnIsSafe(lostSongs(), Away::behindAnother, asking);
+}
+
+TEST_CASE("Return never deletes the copies when it comes before the app has noticed that its window is back")
+{
+    for (const auto how : {PressedBy::mouse, PressedBy::screenReader}) {
+        CAPTURE(how == PressedBy::screenReader);
+        AnswerPressedBehind rig{lostSongs(), "Delete the copies", AskingBehind::isTold};
+        rig.pressWhileAway(how, Away::behindAnother);
+        rig.comeBack();
+        REQUIRE(rig.risky->hasKeyboardFocus(false)); // Nobody has moved it yet.
+        rig.returnGoesDown();
+        CHECK(rig.given.isEmpty());
+        CHECK(rig.safe->hasKeyboardFocus(false));
+    }
 }
 
 TEST_CASE("Return never deletes the copies when somebody pressed that answer in a minimised window")

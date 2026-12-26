@@ -427,16 +427,24 @@ TEST_CASE("spare songs: a file that only a newer version of the app can open is 
         rig.saveSound("Bass");
     }
     const auto file = copies.newer.getChildFile("Sounds/Bass.bit");
-    auto newer = file.loadFileAsString();
+    const auto older = file.loadFileAsString();
+    auto newer = older;
     for (const juce::String field : {"\"formatVersion\": ", "\"oldestReader\": "}) {
         REQUIRE(newer.contains(field + "1"));
         newer = newer.replace(field + "1", field + "99");
     }
     DeskRig::putOnDisk(file, newer);
     const Started rig{copies};
-    const auto kept = copies.in(copies.newer).spareSongs.findChildFiles(juce::File::findFiles, true, "Bass.bit");
-    REQUIRE(kept.size() == 1);
-    CHECK(kept[0].loadFileAsString() == newer);
+    const auto copiesIn = [&](const char* group) {
+        juce::StringArray found;
+        for (const auto& copy : copies.in(copies.newer)
+                                    .spareSongs.getChildFile(group)
+                                    .findChildFiles(juce::File::findFiles, true, "Bass.bit"))
+            found.add(copy.loadFileAsString());
+        return found;
+    };
+    CHECK(copiesIn("kept") == juce::StringArray{newer});
+    CHECK(copiesIn("missing") == juce::StringArray{older}); // The app did not make the new state.
 }
 
 TEST_CASE("spare songs: a person finds the copy of a song that they deleted in Explorer by its name and the date")
