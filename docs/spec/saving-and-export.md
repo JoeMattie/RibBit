@@ -282,6 +282,8 @@ After an update, the app first asks about [recovery copies](#recovery-copies) an
 
 **Save waits for songs that are still coming, but at most 5 seconds.** Their drive can be slow or not answer at all. Then Save says "Nothing was saved.", with **Try again** and **Other name**. Other name saves at once, while the songs go on coming. An answer that comes later writes nothing.
 
+Right before the save writes, the app looks once more whether the path still leads to the same file. If not, nothing is saved, and Try again begins with a new look.
+
 This changes no file. The old folder stays as it is, the file here has the saved state until somebody replaces it, and the dot and the recovery copy stay. The first Save asks before it replaces the file here, and Save as begins beside it.
 
 | What the app finds | What happens |
