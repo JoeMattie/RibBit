@@ -4,6 +4,8 @@
 
 **For now, bug reports and ideas in issues are welcome, while changes to the code have to wait a little.** For the first weeks, only Joe and Louie can open pull requests, because it is not clear yet whether JUCE licence covers volunteers.
 
+Please do not report security holes in public issues. Report them privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
+
 ## Changing code
 
 You don't need JUCE, or a licence for it, to work on the rest:
