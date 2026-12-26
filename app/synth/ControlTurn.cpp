@@ -43,6 +43,8 @@ double ControlTurn::stepDistance() const
 
 void ControlTurn::moveBy(double distance, bool isDrag)
 {
+    if (distance == 0)
+        return; // Such as a release where the finger already was. It must not end the turn of another control.
     if (running && !instrument.isOpen(*running->turn))
         end();
     if (!running && !start(isDrag))
