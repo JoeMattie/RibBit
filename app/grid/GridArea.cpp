@@ -15,21 +15,6 @@ SlotGrid afterChange(Song song, int place, const Command& command)
     return command.change(song) ? slotsOf(song, song.order.at(static_cast<size_t>(place))) : before;
 }
 
-// These keys and the right button copy, whatever the Move/Copy button says.
-bool asksForCopy(const juce::ModifierKeys& held)
-{
-#if JUCE_MAC
-    if (held.isAltDown())
-        return true;
-#endif
-    return held.isCtrlDown() || held.isRightButtonDown();
-}
-
-bool isNoteOrStop(const Slot& slot)
-{
-    return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
-}
-
 SlotPosition topLeft(const SlotRect& rect)
 {
     return {rect.track, rect.step};
@@ -95,21 +80,24 @@ void GridArea::resized()
 void GridArea::mouseDown(const juce::MouseEvent& event)
 {
     const auto otherFingerIsDown = press && press->finger != event.source && press->finger.isDragging();
-    if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
+    if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
     cancelPress(); // In case the last release never arrived.
     endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
+    const auto button = buttonOf(event);
 
-    if (const auto track = places.trackLabelAt(event.position))
-        return workspace.select(SlotRect::wholeTrack(*track));
+    if (const auto track = places.trackLabelAt(event.position)) {
+        if (button != PressButton::middle)
+            workspace.select(SlotRect::wholeTrack(*track));
+        return;
+    }
 
     const auto slot = places.slotAt(event.position);
     if (!slot)
         return;
 
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
-    const int clickCounter = juce::Desktop::getInstance().getMouseButtonClickCounter();
     press = GridPress{.finger = event.source,
                       .patterns = workspace.shownPatterns(),
                       .selectionBefore = workspace.selection(),
@@ -117,9 +105,9 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .to = *slot,
                       .start = event.position,
                       .now = event.position,
-                      .pressed = event.eventTime,
-                      .clickCounter = clickCounter,
-                      .kind = kindOfPress(lastClick, *slot, event, clickCounter),
+                      .pressed = PressTime::of(event),
+                      .button = button,
+                      .kind = kindOfPress(lastClick, *slot, event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind == PressKind::tap || press->kind == PressKind::secondPress)
@@ -146,10 +134,11 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::secondPress:
         workspace.tapSlot(done.from, done.isPlain);
         click = Click{.patterns = done.patterns,
-                      .clickCounter = done.clickCounter,
                       .slot = done.from,
                       .pressed = done.pressed,
                       .contents = workspace.shownSlot(done.from)};
+        break;
+    case PressKind::middleClick:
         break;
     case PressKind::rightClickOnNote:
         eraseOrCopyInto(done.from);
@@ -228,21 +217,22 @@ bool GridArea::isFollowing(const juce::MouseEvent& event) const
 }
 
 GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick, SlotPosition slot,
-                                          const juce::MouseEvent& event, int clickCounter) const
+                                          const juce::MouseEvent& event) const
 {
     const auto& held = event.mods;
     const auto& contents = workspace.shownSlot(slot);
     const auto isNote = std::holds_alternative<Note>(contents);
-    if (held.isRightButtonDown() && isNote)
+    const auto button = buttonOf(event);
+    if (button == PressButton::middle)
+        return PressKind::middleClick;
+    if (button == PressButton::right && isNote)
         return PressKind::rightClickOnNote;
     if (held.isPopupMenu())
         return PressKind::rightClick; // On a Mac also a click with Ctrl, which copies when it becomes a drag.
 
-    const auto isPlain = held.isLeftButtonDown() && !held.isAnyModifierKeyDown();
-    const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
+    const auto isPlain = !held.isAnyModifierKeyDown();
     const auto isSecondPress = isPlain && isNote && lastClick && lastClick->patterns == workspace.shownPatterns() &&
-                               lastClick->slot == slot && clickCounter <= lastClick->clickCounter + 1 &&
-                               event.eventTime - lastClick->pressed <= doubleClickTime &&
+                               lastClick->slot == slot && PressTime::of(event).isSecondAfter(lastClick->pressed) &&
                                lastClick->contents == contents;
     return isSecondPress ? PressKind::secondPress : PressKind::tap;
 }
@@ -269,8 +259,8 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 void GridArea::beginDrag(const juce::ModifierKeys& held)
 {
     const auto isFilled = !std::holds_alternative<Empty>(workspace.shownSlot(press->from));
-    const auto copies = press->kind == PressKind::secondPress || asksForCopy(held);
-    press->action = copies ? DragAction::copy : workspace.dragAction();
+    const auto isClone = press->kind == PressKind::secondPress;
+    press->action = isClone ? DragAction::copy : dragActionWith(press->button, held, workspace.dragAction());
     press->kind = !isFilled || held.isShiftDown() ? PressKind::selectionBox : PressKind::block;
     press->startsOnFilledSlot = isFilled;
     press->grabbed = slotsMovingWith(press->from);
@@ -334,23 +324,13 @@ std::optional<SlotPosition> GridArea::landingOfStop(const GridPress& drag) const
     return slot == drag.from ? std::nullopt : slot;
 }
 
-// The cursor and the selection stay where they are, so that copies of one note or stop can be placed in a row.
-// The same goes for copies of several slots.
+// The copy is selected then, so that the next right click copies it. Erasing leaves the selection where it is.
 void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
-    const auto place = workspace.shownPlace();
-    const auto slots = workspace.shownSlots();
-    if (!std::holds_alternative<Empty>(slots.at(slot))) {
-        workspace.change(clearSlots(place, SlotRect::single(slot)));
-        return;
-    }
-    const auto selected = copySlots(slots, workspace.selection()).slots;
-    if (std::ranges::none_of(selected, isNoteOrStop))
-        return; // Gaps alone would only erase what lies beside the clicked slot.
-    if (selected.size() > 1)
+    if (std::holds_alternative<Empty>(workspace.shownSlot(slot)))
         workspace.copySelectionTo(slot);
-    else if (workspace.change(setSlot(place, slot, selected.front())))
-        workspace.soundSlotForABeat(slot);
+    else
+        workspace.change(clearSlots(workspace.shownPlace(), SlotRect::single(slot)));
 }
 
 // A box that starts on a filled slot holds that whole slot, so the slot is always selected.
@@ -431,16 +411,17 @@ void GridArea::dropStop(const GridPress& done)
 
 bool GridArea::GridPress::isDrag() const
 {
-    return kind != PressKind::tap && kind != PressKind::secondPress && kind != PressKind::rightClick &&
-           kind != PressKind::rightClickOnNote;
+    return kind != PressKind::tap && kind != PressKind::secondPress && kind != PressKind::middleClick &&
+           kind != PressKind::rightClick && kind != PressKind::rightClickOnNote;
 }
 
-// As a hand does during a double click or a right click.
+// As a hand does during a double click, a right click or a press on the wheel.
 bool GridArea::GridPress::onlyShakes(juce::Point<float> point) const
 {
     constexpr float shaking = 4.0f;
     const auto way = point - start;
-    const auto isQuickClick = kind == PressKind::secondPress || kind == PressKind::rightClickOnNote;
+    const auto isQuickClick =
+        kind == PressKind::secondPress || kind == PressKind::middleClick || kind == PressKind::rightClickOnNote;
     return isQuickClick && std::max(std::abs(way.x), std::abs(way.y)) < shaking;
 }
 
@@ -593,6 +574,9 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     // also those that write notes. Only Play may go through.
     if (press && press->isDrag())
         return !key.isKeyCode(juce::KeyPress::spaceKey);
+    // The focus stays here until the release, or a text field could get the Escape that is meant for the press.
+    if (press && key.isKeyCode(juce::KeyPress::tabKey))
+        return true;
     return grid::handleKey(key, workspace);
 }
 

@@ -374,6 +374,11 @@ TEST_CASE("during a press or a drag, the wheel does nothing")
                                                t.finger.held = Mods{Mods::rightButtonModifier};
                                                t.finger.press(t.centreOf({0, 0}));
                                            }},
+                                      Case{"a press on the wheel itself",
+                                           [](auto& t) {
+                                               t.finger.held = Mods{Mods::middleButtonModifier};
+                                               t.finger.press(t.centreOf(turned));
+                                           }},
                                       Case{"a drag of another note",
                                            [](auto& t) {
                                                t.finger.press(t.centreOf(selected));

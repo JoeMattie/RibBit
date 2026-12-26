@@ -6,6 +6,7 @@
 #include "HeardPlace.cpp"
 #include "HeldNotes.cpp"
 #include "Icons.cpp"
+#include "MousePress.cpp"
 #include "NumberControl.cpp"
 #include "PlaceGroup.cpp"
 #include "PlayButton.cpp"

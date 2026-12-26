@@ -9,6 +9,7 @@ iconsequence_app_test(grid SOURCES
     HoldingTest.cpp
     KeysTest.cpp
     LineInSongTest.cpp
+    MiddleButtonTest.cpp
     MovingTest.cpp
     NoteLookTest.cpp
     PictureTest.cpp
