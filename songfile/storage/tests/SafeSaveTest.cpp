@@ -1256,13 +1256,20 @@ TEST_CASE("a save that is complete, but not noted, also counts when another copy
     CHECK(contentsIn(rig.disk) == Names{textOf(other) + ": " + strange, textOf(target) + ": " + newest});
 }
 
-TEST_CASE("a new file that is complete, but not noted, counts for another copy of the app in its home folder")
+TEST_CASE("a new file that is complete, but not noted, counts for another copy of the app on the same drive")
 {
-    for (const bool hasMark : {true, false}) {
-        CAPTURE(hasMark);
+    struct Case {
+        bool hasMark;
+        bool hasNumber; ///< The drive.
+    };
+    for (const Case& now : {Case{true, true}, Case{false, true}, Case{true, false}, Case{false, false}}) {
+        CAPTURE(now.hasMark);
+        CAPTURE(now.hasNumber);
         Rig rig(false);
-        if (hasMark)
+        if (now.hasMark)
             REQUIRE(!giveMark(rig.disk, songs).empty());
+        if (now.hasNumber)
+            rig.disk.driveNumbers[songs] = "1";
         rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
             if (kind == "append" && path.parent_path() == notes && rig.disk.at(target) == newSong)
                 throw Stopped{};
@@ -1284,7 +1291,7 @@ TEST_CASE("a new file that is complete, but not noted, counts for another copy o
         const auto ends = settleBeside(rig.disk, notes, second);
         REQUIRE(ends);
         REQUIRE(ends->size() == 1);
-        CHECK(ends->front().saved == hasMark); // Or else its recovery copy is offered.
+        CHECK(ends->front().saved == now.hasNumber); // Or else its recovery copy is offered.
         CHECK(ends->front().finished);
         CHECK(rig.disk.at(target) == strange);
     }
@@ -1295,13 +1302,40 @@ namespace {
 /// A save is stopped on one stick. Then another copy of the app saves over the same song on another stick, which has
 /// the same letter.
 struct TwoSticks : Rig {
-    TwoSticks(bool replaces, int call, Moment moment) : Rig(replaces)
+    enum class Second { withoutMark, withItsMark, copiedWithMark };
+    struct Case {
+        bool replaces;
+        Second second;
+        bool haveNumbers; ///< The two drives.
+    };
+    static std::vector<Case> cases()
     {
+        std::vector<Case> all;
+        for (const bool replaces : {true, false})
+            for (const Second second : {Second::withoutMark, Second::withItsMark, Second::copiedWithMark})
+                for (const bool haveNumbers : {true, false})
+                    all.push_back({replaces, second, haveNumbers});
+        return all;
+    }
+
+    TwoSticks(const Case& now, int call, Moment moment) : Rig(now.replaces)
+    {
+        const Second second = now.second;
+        if (second != Second::withoutMark)
+            REQUIRE(!giveMark(disk, songs).empty());
+        const auto mark = disk.at(noteIn(songs));
+        if (now.haveNumbers)
+            disk.driveNumbers[songs] = "1";
+        disk.restart();
         disk.stopAt(call, moment);
         wasStopped = !save();
         disk.restart();
         exchange();
         disk.put(target, newSong);
+        if (second == Second::withItsMark)
+            REQUIRE(!giveMark(disk, songs).empty());
+        if (second == Second::copiedWithMark)
+            disk.put(noteIn(songs), *mark);
         SafeSave secondCopy(disk, fs::path("/") / "private" / "saves-two");
         secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
         const FileToSave later{.target = target,
@@ -1321,9 +1355,12 @@ struct TwoSticks : Rig {
         }
         disk.files.insert(stickThatIsOut.begin(), stickThatIsOut.end());
         stickThatIsOut = std::move(last);
+        if (!disk.driveNumbers.empty())
+            disk.driveNumbers[songs].swap(numberOfOther);
     }
 
     std::map<fs::path, test::FakeFile> stickThatIsOut;
+    std::string numberOfOther = "2";
     bool wasStopped = false;
 };
 
@@ -1331,8 +1368,10 @@ struct TwoSticks : Rig {
 
 TEST_CASE("another copy of the app saves the same song on a stick with the same letter: the first stick loses nothing")
 {
-    for (const bool replaces : {true, false}) {
-        CAPTURE(replaces);
+    for (const TwoSticks::Case& now : TwoSticks::cases()) {
+        CAPTURE(now.replaces);
+        CAPTURE(static_cast<int>(now.second));
+        CAPTURE(now.haveNumbers);
         int notedWrongly = 0;
         bool wasStopped = true;
         for (int call = 1; wasStopped; ++call)
@@ -1340,7 +1379,7 @@ TEST_CASE("another copy of the app saves the same song on a stick with the same 
                 for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
                     CAPTURE(call);
                     CAPTURE(stopAgainAt);
-                    TwoSticks rig(replaces, call, moment);
+                    TwoSticks rig(now, call, moment);
                     wasStopped = rig.wasStopped;
                     rig.exchange();
                     // An older release can have written this without a look at the backup.
@@ -1365,19 +1404,23 @@ TEST_CASE("another copy of the app saves the same song on a stick with the same 
 
 TEST_CASE("the wrong stick is still in when the app starts again: the recovery copies stay")
 {
-    for (const bool replaces : {true, false}) {
-        CAPTURE(replaces);
+    for (const TwoSticks::Case& now : TwoSticks::cases()) {
+        CAPTURE(now.replaces);
+        CAPTURE(static_cast<int>(now.second));
+        CAPTURE(now.haveNumbers);
         bool wasStopped = true;
         for (int call = 1; wasStopped; ++call)
             for (const Moment moment : moments) {
                 CAPTURE(call);
-                TwoSticks rig(replaces, call, moment);
+                TwoSticks rig(now, call, moment);
                 wasStopped = rig.wasStopped;
                 rig.startAgain();
                 CHECK(rig.disk.at(target) == strange);
                 rig.exchange();
                 rig.startAgain();
                 rig.checkNothingIsLost();
+                if (now.haveNumbers) // Then the save has waited for its own stick.
+                    rig.checkSettled();
             }
     }
 }

@@ -37,6 +37,8 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.home = pathOf(value);
     else if (name == "mark")
         note.mark = value;
+    else if (name == "drive")
+        note.drive = value;
     else if (name == "checked")
         note.checksum = Checksum::fromText(value);
     else if (name == "result")
@@ -57,6 +59,8 @@ std::string firstLine(const SaveNote& note)
         line.add("newestCopy", std::to_string(*note.newestCopy));
     if (!note.mark.empty())
         line.add("home", textOf(note.home)).add("mark", note.mark);
+    if (!note.drive.empty())
+        line.add("drive", note.drive);
     return line.finish();
 }
 

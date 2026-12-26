@@ -208,6 +208,7 @@ SaveEnd SafeSave::save(const FileToSave& file)
     if (there.kind == Content::Kind::file)
         open.note.replaced = there.checksum;
     noteHome(open.note);
+    open.note.drive = disk.numberOfDrive(open.note.folder);
     if (const DiskResult started = start(open); started != DiskResult::done)
         return refused({SaveTrouble::other, cannotStart(started)});
 
@@ -452,24 +453,31 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
 }
 
 /// Another stick can have the same letter, and the same song under this name. So something must show that this is the
-/// stick of that save: the backup of the file that it replaced, or for a new file the mark of the home folder.
+/// stick of that save: the backup of the file that it replaced, or for a new file the number of the drive. The mark of
+/// the home folder is not enough, because somebody can have copied the whole stick.
 bool SafeSave::isOnThisStick(const SaveNote& note)
 {
-    return note.replaced ? disk.look(note.backupFile()) == Found::file
-                         : !note.mark.empty() && markOf(disk, note.home) == note.mark;
+    if (note.replaced)
+        return disk.look(note.backupFile()) == Found::file;
+    return !note.drive.empty() && numberOfDriveAround(disk, note.folder) == note.drive &&
+           (note.mark.empty() || markOf(disk, note.home) == note.mark);
 }
 
 /// Another stick has the letter now, with a home folder in the same place. If other files of this save are there, it is
-/// the right one all the same, and only its mark is gone. The song itself does not tell that if there is another mark,
-/// because the same song can be on both sticks.
+/// the right one all the same, and only its mark is gone, or somebody has copied everything to a new drive. The song
+/// itself does not tell that if there is another mark or drive, because the same song can be on both sticks.
 bool SafeSave::isOnOtherStick(const SaveNote& note)
 {
     FolderNote there;
-    static_cast<void>(readFolderNote(disk, note.home, there));
-    if (note.mark.empty() || there.mark == note.mark || there.marksBefore.contains(note.mark))
+    if (!note.mark.empty())
+        static_cast<void>(readFolderNote(disk, note.home, there));
+    const std::string drive = note.drive.empty() ? std::string() : numberOfDriveAround(disk, note.folder);
+    const bool isOtherDrive = !drive.empty() && drive != note.drive;
+    const bool isOtherHome = there.mark != note.mark && !there.marksBefore.contains(note.mark);
+    if (!isOtherDrive && !isOtherHome)
         return false;
     return disk.look(note.temporaryFile()) == Found::nothing && disk.look(note.backupFile()) == Found::nothing &&
-           (!there.mark.empty() || !contentOf(note.file()).is(note.checksum));
+           (isOtherDrive || !there.mark.empty() || !contentOf(note.file()).is(note.checksum));
 }
 
 /// Another copy of the app also notes it, when the file has the content of this save. But that one can have been on

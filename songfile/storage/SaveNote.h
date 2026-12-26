@@ -22,6 +22,7 @@ struct SaveNote {
     std::optional<std::uint64_t> newestCopy;
     std::filesystem::path home;       ///< The home folder around the file, if it has a mark.
     std::string mark;                 ///< Of that one. Later, another stick can have the same letter.
+    std::string drive;                ///< Its number. Somebody can copy a whole stick, with the mark.
     std::optional<Checksum> checksum; ///< Of the new file, once it has been read back.
     bool saved = false;
 
