@@ -5,6 +5,7 @@ iconsequence_app_test(shell SOURCES
     LargePanelTest.cpp
     LaunchOptionsTest.cpp
     MainWindowTest.cpp
+    OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
     WindowSizeTest.cpp)
