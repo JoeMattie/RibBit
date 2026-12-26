@@ -868,9 +868,10 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
         const bool isRead = disk.checksum(copy, content) == DiskResult::done;
         if (isRead ? !contents.contains(content) || isGone(disk.remove(copy)) : isFileDeleted(disk, copy))
             continue;
-        areGone = false; // The app says that it asks again.
-        if (isRead)
-            static_cast<void>(given.isBack(content));
+        areGone = false; // The app says that it asks again, also about one that nobody can read just now.
+        const auto shown = songs.found.asked.files.find(song.name);
+        if (isRead || shown != songs.found.asked.files.end())
+            static_cast<void>(given.isBack(isRead ? content : shown->second));
     }
     removeEmptyGroups();
     return areGone ? DiskResult::done : DiskResult::failed;

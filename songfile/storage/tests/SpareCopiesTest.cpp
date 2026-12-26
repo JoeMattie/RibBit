@@ -2634,10 +2634,27 @@ TEST_CASE("spare copies: nobody can read a copy that somebody wants to delete, a
     REQUIRE(asked);
     rig.disk.failEvery("read", "Tram", DiskResult::inUse);
     CHECK(rig.app(newer).drop(*asked) != DiskResult::done);
-    rig.disk.repair();
     CHECK(rig.copies() == Names{"Tram"});
-    CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
-    CHECK(rig.copies().empty());
+    SUBCASE("trying again helps")
+    {
+        rig.disk.repair();
+        CHECK(rig.app(newer).drop(*asked) == DiskResult::done);
+        CHECK(rig.copies().empty());
+        CHECK(rig.askedAt(newer).empty());
+    }
+    SUBCASE("the next start asks again, as the app has said")
+    {
+        rig.disk.repair();
+        CHECK(rig.askedAt(newer) == Names{"Songs/Tram.rib"});
+    }
+    SUBCASE("the next start cannot read it either, but a later one can, and asks again")
+    {
+        CHECK(rig.askedAt(newer).empty());
+        rig.app(newer).tidy();
+        CHECK(rig.copies() == Names{"Tram"});
+        rig.disk.repair();
+        CHECK(rig.askedAt(newer) == Names{"Songs/Tram.rib"});
+    }
 }
 
 TEST_CASE("spare copies: a start of an older release is not a save there, also when it copies a song")
