@@ -44,6 +44,18 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
     return track;
 }
 
+Press WrittenChord::holderOf(Press key) const
+{
+    const auto found = keys.find(key);
+    if (found == keys.end())
+        return Press::none;
+    const Pitch pitch = found->second;
+    for (const auto& [other, held] : keys)
+        if (other != key && held == pitch)
+            return other;
+    return Press::none;
+}
+
 bool WrittenChord::letGo(Press key)
 {
     return keys.erase(key) > 0 && keys.empty();

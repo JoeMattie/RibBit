@@ -23,6 +23,8 @@ public:
     /// when the chord is full, and then nothing changes.
     /// `slidFrom` is the key that the same finger lets go of next. Its note goes, unless another key holds it too.
     std::optional<int> press(Press, const Note&, Press slidFrom);
+    /// Another key that holds the same pitch as this one, or Press::none. Call before letGo().
+    Press holderOf(Press) const;
     /// The note stays. Returns whether no other key of the chord is held.
     bool letGo(Press);
     bool isHeldOnlyBy(Press key) const { return keys.size() == 1 && keys.contains(key); }

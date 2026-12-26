@@ -46,6 +46,15 @@ void HeldNotes::letGo(Press press)
             sendKeyUp(place);
 }
 
+void HeldNotes::handOver(Press from, Press to)
+{
+    if (from == Press::none || to == Press::none)
+        return;
+    for (Place& place : places)
+        if (place.owner == from)
+            place = {.owner = to};
+}
+
 void HeldNotes::letGoOfAll()
 {
     for (int place = 0; place < placeCount; ++place)

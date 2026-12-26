@@ -481,7 +481,10 @@ void Workspace::finishChord()
 
 void Workspace::letGo(Press press)
 {
-    held.letGo(press);
+    if (const Press keeper = chord ? chord->holderOf(press) : Press::none; keeper != Press::none)
+        held.handOver(press, keeper);
+    else
+        held.letGo(press);
     heldKeys.letGo(press);
     if (chord && chord->letGo(press))
         finishChord();
