@@ -62,6 +62,7 @@ struct DeskRig {
     juce::String asked() const { return desk.question() != nullptr ? desk.question()->title : juce::String{}; }
     juce::String askedText() const { return desk.question() != nullptr ? desk.question()->text : juce::String{}; }
     void answer(const juce::String& label);
+    void askToDelete(const juce::File&); // The question comes when the app has looked at the file.
 
     // Lets this much sound go by. Returns the highest sample.
     float hear(double seconds);

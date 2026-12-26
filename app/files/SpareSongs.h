@@ -2,6 +2,7 @@
 
 #include "AppFolders.h"
 #include "BackgroundWork.h"
+#include "OtherFiles.h"
 #include "Question.h"
 #include "songfile/storage/SongsAtStart.h"
 
@@ -18,7 +19,7 @@ namespace iconsequence {
 // Without a home folder it does nothing.
 class SpareSongs final : private juce::Timer {
 public:
-    explicit SpareSongs(const AppFolders&, Disk& = realDisk());
+    explicit SpareSongs(const AppFolders&, Disk& usedDisk = realDisk());
     ~SpareSongs() override;
 
     // Set these before start().
@@ -36,8 +37,11 @@ public:
 
     // Also for the copy of a song with 8 tracks that this save has made.
     void saved(const SaveEnd&);
-    // Give what was in it, if it could be read.
-    void deleted(const juce::File&, const std::optional<Checksum>& content);
+    void deleted(const DeletedFile&);
+
+    // The folders whose songs have copies: the one that new songs go into, and the one beside the app if that is
+    // another one.
+    std::vector<std::filesystem::path> homes() const;
 
     // What did not work before. It does this itself from time to time.
     void tryAgain();
@@ -53,8 +57,17 @@ private:
         std::optional<Checksum> replaced; // What was in the file until then, if there was one.
         std::optional<Checksum> content;
     };
-    void makeCopies(Disk&);
-    void keep(const juce::File&, const SavedNow&);
+    // For the songs of one home folder. Made and used on the thread of `background` only.
+    struct Home {
+        std::unique_ptr<SpareCopies> copies;
+        std::unique_ptr<SongsAtStart> atStart;
+    };
+    using Where = std::pair<juce::File, HomeThen>;
+
+    Home openHome(Disk&, const AppFolders&) const;
+    // The file decides, and not where new ones go.
+    Home& homeOfFile(const std::filesystem::path&);
+    void keep(const Where&, const SavedNow&);
     void tellOfNoRoom();
     GoOn untilClosing() const;
     void decide(const NextSongs&);
@@ -77,11 +90,13 @@ private:
     void tidy();
     void timerCallback() override { tryAgain(); }
 
+    Disk& disk;
     const AppFolders folders;
-    std::unique_ptr<SpareCopies> copies;    // Made and used on the thread of `background` only.
-    std::unique_ptr<SongsAtStart> atStart;  // The same.
-    std::map<juce::File, SavedNow> notKept; // These did not work, and it tries again.
-    std::map<juce::File, std::optional<Checksum>> notForgotten;
+    const juce::File homeBesideTheApp; // Only when new songs go somewhere else.
+    Home forNewSongs;
+    Home besideTheApp;
+    std::map<Where, SavedNow> notKept; // These did not work, and it tries again.
+    std::vector<DeletedFile> notForgotten;
     std::map<std::filesystem::path, SongsElsewhere> answersNotNoted; // "Leave them there", by their folder.
     bool mustLookAgain = false;
     bool isLooking = false;

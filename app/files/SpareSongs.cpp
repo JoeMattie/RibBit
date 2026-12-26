@@ -5,6 +5,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/Places.h"
 
 #include <utility>
 
@@ -41,17 +42,27 @@ std::chrono::sys_days today()
 }
 } // namespace
 
-SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(thoseForNewFiles(appFolders))
+SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& usedDisk)
+    : disk(usedDisk),
+      folders(thoseForNewFiles(appFolders)),
+      homeBesideTheApp(folders.home == appFolders.home ? juce::File{} : appFolders.home)
 {
     if (keepsCopies()) // The drive can take a while to say whether two folders are the same.
-        background.run([this, &disk] { return makeCopies(disk), true; }, [](bool) {});
+        background.run(
+            [this, appFolders] {
+                forNewSongs = openHome(disk, folders);
+                if (homeBesideTheApp != juce::File{})
+                    besideTheApp = openHome(disk, appFolders);
+                return true;
+            },
+            [](bool) {});
 }
 
-void SpareSongs::makeCopies(Disk& disk)
+SpareSongs::Home SpareSongs::openHome(Disk& itsDisk, const AppFolders& itsFolders) const
 {
-    const auto home = homeOf(disk, folders);
-    const auto user = userFolders(folders);
-    copies = std::make_unique<SpareCopies>(disk, pathTo(folders.spareSongs), home, user);
+    const auto home = homeOf(itsDisk, itsFolders);
+    const auto user = userFolders(itsFolders);
+    auto copies = std::make_unique<SpareCopies>(itsDisk, pathTo(itsFolders.spareSongs), home, user);
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
         return fileOf(folder).isOnRemovableDrive();
     };
@@ -59,17 +70,36 @@ void SpareSongs::makeCopies(Disk& disk)
         return isWhole(name, contents, rules);
     };
     copies->today = today;
-    atStart = std::make_unique<SongsAtStart>(disk, *copies, home, HomeOfSongs{pathTo(folders.homeInDocuments), true},
-                                             user, pathTo(folders.usedHomes));
+    const HomeOfSongs inDocuments{pathTo(itsFolders.homeInDocuments), true};
+    auto atStart =
+        std::make_unique<SongsAtStart>(itsDisk, *copies, home, inDocuments, user, pathTo(itsFolders.usedHomes));
     atStart->mustAsk = home.isOnlyOurs; // Other copies of the app use this folder as well.
     atStart->isOnRemovableDrive = copies->isOnRemovableDrive;
+    return {std::move(copies), std::move(atStart)};
+}
+
+SpareSongs::Home& SpareSongs::homeOfFile(const std::filesystem::path& file)
+{
+    const auto isBeside = besideTheApp.copies && !nameInHome(disk, pathTo(folders.home), file) &&
+                          nameInHome(disk, pathTo(homeBesideTheApp), file);
+    return isBeside ? besideTheApp : forNewSongs;
+}
+
+std::vector<std::filesystem::path> SpareSongs::homes() const
+{
+    if (!keepsCopies())
+        return {};
+    std::vector<std::filesystem::path> all{pathTo(folders.home)};
+    if (homeBesideTheApp != juce::File{})
+        all.push_back(pathTo(homeBesideTheApp));
+    return all;
 }
 
 SpareSongs::~SpareSongs()
 {
-    isClosing = true; // Songs that are on their way come at the next start.
-    for (const auto& [song, content] : std::exchange(notForgotten, {})) // But somebody deleted these on purpose.
-        deleted(song, content);
+    isClosing = true;                                        // Songs that are on their way come at the next start.
+    for (const auto& file : std::exchange(notForgotten, {})) // But somebody deleted these on purpose.
+        deleted(file);
     noteAnswers();
 }
 
@@ -84,7 +114,7 @@ void SpareSongs::start()
         return;
     constexpr int millisecondsBetweenTries = 30'000;
     startTimer(millisecondsBetweenTries);
-    background.run([this] { return copies->start(); }, [](bool) {});
+    background.run([this] { return forNewSongs.copies->start(); }, [](bool) {});
 }
 
 // When the app cannot write beside itself, its songs stay there, and those of others would only get in the way in
@@ -96,11 +126,17 @@ void SpareSongs::lookForSongsElsewhere()
     mustLookAgain = false;
     isLooking = true;
     if (!folders.homeTakesFiles)
-        return background.run([this] { return NextSongs{.lost = copies->nextToBringBack(untilClosing())}; },
-                              [this](const NextSongs& next) { decide(next); });
+        return background.run(
+            [this] {
+                NextSongs next{.lost = forNewSongs.copies->nextToBringBack(untilClosing())};
+                next.unreadableList = forNewSongs.copies->unreadableList();
+                return next;
+            },
+            [this](const NextSongs& next) { decide(next); });
     if (!folders.found.isLasting())
         return tidy();
-    background.run([this] { return atStart->next(untilClosing()); }, [this](const NextSongs& next) { decide(next); });
+    background.run([this] { return forNewSongs.atStart->next(untilClosing()); },
+                   [this](const NextSongs& next) { decide(next); });
 }
 
 void SpareSongs::decide(const NextSongs& next)
@@ -109,6 +145,9 @@ void SpareSongs::decide(const NextSongs& next)
         askPerson(questions::songsWereNeverRead(gone), {});
     if (next.isAnotherAtWork)
         return waitForOther();
+    if (next.unreadableList)
+        return askPerson(questions::listNotRead(*next.unreadableList),
+                         {[this] { lookForSongsElsewhere(); }, [this] { tidy(); }});
     if (next.lost)
         return decideAboutLost(*next.lost);
     if (next.elsewhere)
@@ -141,7 +180,7 @@ void SpareSongs::decideAboutLost(const SongsToBringBack& songs)
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
     isLooking = true;
-    background.run([this, songs] { return atStart->bringBack(songs, untilClosing()); },
+    background.run([this, songs] { return forNewSongs.atStart->bringBack(songs, untilClosing()); },
                    [this, songs](const BroughtBack& end) {
                        if (end.files > 0 || end.anotherWasFirst)
                            haveCome();
@@ -169,7 +208,7 @@ void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtBack& end
 
 void SpareSongs::drop(const SongsToBringBack& songs)
 {
-    background.run([this, songs] { return atStart->drop(songs); },
+    background.run([this, songs] { return forNewSongs.atStart->drop(songs); },
                    [this, songs](DiskResult result) {
                        if (result == DiskResult::done)
                            return lookForSongsElsewhere();
@@ -197,7 +236,7 @@ void SpareSongs::decideAboutOthers(const SongsElsewhere& songs)
 void SpareSongs::bringOver(const SongsElsewhere& songs)
 {
     isLooking = true;
-    background.run([this, songs] { return atStart->bring(songs, untilClosing()); },
+    background.run([this, songs] { return forNewSongs.atStart->bring(songs, untilClosing()); },
                    [this, songs](const BroughtOver& end) {
                        if (end.files > 0)
                            haveCome();
@@ -237,7 +276,7 @@ void SpareSongs::askAboutMissing(const SongsElsewhere& songs, const std::vector<
 
 void SpareSongs::leaveThere(const SongsElsewhere& shown)
 {
-    background.run([this, shown] { return atStart->leaveThere(shown); },
+    background.run([this, shown] { return forNewSongs.atStart->leaveThere(shown); },
                    [this, shown](const LeftThere& left) {
                        if (left.notNoted) {
                            answersNotNoted.insert_or_assign(shown.from.folder, shown);
@@ -252,7 +291,7 @@ void SpareSongs::leaveThere(const SongsElsewhere& shown)
 void SpareSongs::noteAnswers()
 {
     for (const auto& [folder, songs] : std::exchange(answersNotNoted, {}))
-        background.run([this, shown = songs] { return atStart->leaveThere(shown).notNoted.has_value(); },
+        background.run([this, shown = songs] { return forNewSongs.atStart->leaveThere(shown).notNoted.has_value(); },
                        [this, shown = songs](bool mustTryAgain) {
                            if (mustTryAgain)
                                answersNotNoted.insert_or_assign(shown.from.folder, shown);
@@ -270,8 +309,8 @@ void SpareSongs::tidy()
     isLooking = false;
     background.run(
         [this] {
-            copies->tidy(untilClosing());
-            return copies->mustTellOfNoRoom();
+            forNewSongs.copies->tidy(untilClosing());
+            return forNewSongs.copies->mustTellOfNoRoom();
         },
         [this](bool mustTell) {
             if (mustTell)
@@ -283,8 +322,13 @@ void SpareSongs::tellOfNoRoom()
 {
     if (std::exchange(hasToldOfNoRoom, true))
         return;
-    ask(questions::noRoomForCopies(),
-        {[this] { background.run([this] { return copies->toldOfNoRoom(), true; }, [](bool) {}); }});
+    const auto noteThat = [this] {
+        for (const auto* home : {&forNewSongs, &besideTheApp})
+            if (home->copies)
+                home->copies->toldOfNoRoom();
+        return true;
+    };
+    ask(questions::noRoomForCopies(), {[this, noteThat] { background.run(noteThat, [](bool) {}); }});
 }
 
 void SpareSongs::saved(const SaveEnd& end)
@@ -292,20 +336,21 @@ void SpareSongs::saved(const SaveEnd& end)
     if (!keepsCopies())
         return;
     if (!end.oldSong.empty())
-        keep(fileOf(end.oldSong), {.replaced = {}, .content = end.replaced});
-    keep(fileOf(end.file), {.replaced = end.replaced, .content = end.content});
+        keep({fileOf(end.oldSong), end.home}, {.replaced = {}, .content = end.replaced});
+    keep({fileOf(end.file), end.home}, {.replaced = end.replaced, .content = end.content});
 }
 
-void SpareSongs::keep(const juce::File& song, const SavedNow& now)
+void SpareSongs::keep(const Where& song, const SavedNow& now)
 {
     struct Kept {
         bool isKept;
         bool mustTell;
     };
     background.run(
-        [this, path = pathTo(song), now] {
-            const auto isKept = copies->keep(path, now.replaced, now.content);
-            return Kept{isKept, copies->mustTellOfNoRoom()};
+        [this, path = pathTo(song.first), home = song.second, now] {
+            auto& copies = *homeOfFile(path).copies;
+            const auto isKept = copies.keep(path, now.replaced, now.content, home);
+            return Kept{isKept, copies.mustTellOfNoRoom()};
         },
         [this, song, now](const Kept& end) {
             if (!end.isKept) // Of several saves, the first one has replaced what was kept last.
@@ -315,14 +360,14 @@ void SpareSongs::keep(const juce::File& song, const SavedNow& now)
         });
 }
 
-void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& content)
+void SpareSongs::deleted(const DeletedFile& file)
 {
     if (!keepsCopies())
         return;
-    background.run([this, path = pathTo(song), content] { return atStart->forget(path, content); },
-                   [this, song, content](bool isForgotten) {
+    background.run([this, file] { return homeOfFile(file.file).atStart->forget(file.file, file.content, file.home); },
+                   [this, file](bool isForgotten) {
                        if (!isForgotten)
-                           notForgotten.insert_or_assign(song, content);
+                           notForgotten.push_back(file);
                    });
 }
 
@@ -330,8 +375,8 @@ void SpareSongs::tryAgain()
 {
     if (background.isRunning())
         return;
-    for (const auto& [song, content] : std::exchange(notForgotten, {}))
-        deleted(song, content);
+    for (const auto& file : std::exchange(notForgotten, {}))
+        deleted(file);
     for (const auto& [song, now] : std::exchange(notKept, {}))
         keep(song, now);
     noteAnswers();

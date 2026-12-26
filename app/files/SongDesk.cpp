@@ -3,6 +3,7 @@
 #include "Paths.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/RunFolder.h"
 
 #include <utility>
 
@@ -35,11 +36,6 @@ juce::File freeNameLike(const juce::File& wanted)
     return file;
 }
 } // namespace
-
-struct SongDesk::Deleted {
-    std::optional<Checksum> content; // From just before. Only for the spare copies, and only if it can be read.
-    bool isGone;
-};
 
 SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
     : editor(songEditor),
@@ -76,9 +72,7 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
     otherFiles = &files;
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
-    files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
-        spare.deleted(fileOf(file), content);
-    };
+    files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
     spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 
@@ -129,15 +123,17 @@ SongDesk::SongsInFolder SongDesk::songsIn(const AppFolders& folders)
 {
     SongsInFolder all;
     std::vector<juce::File> places{folders.songs};
-    if (!folders.homeTakesFiles)
-        places.push_back(folders.homeInDocuments.getChildFile(folders.songs.getFileName()));
+    const auto inDocuments = folders.homeInDocuments.getChildFile(folders.songs.getFileName());
+    if (!folders.homeTakesFiles && !isOneFolder(realDisk(), pathTo(folders.songs), pathTo(inDocuments)))
+        places.push_back(inDocuments);
     for (const auto& folder : places) {
         if (folder == juce::File{})
             continue;
         // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
         // be looked for in the real folder.
         const auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
-        all.isComplete = all.isComplete && found;
+        if (!found && all.unreadable == juce::File{})
+            all.unreadable = folder;
         if (found)
             all.songs.insert(all.songs.end(), found.value().begin(), found.value().end());
     }
@@ -767,10 +763,15 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
         [this, file, then = std::move(then)](const Looked& found) {
             --filesToLookInto;
             then({file, found.agreed, found.isThere});
-            if (filesToLookInto == 0 && afterLookInto)
-                std::exchange(afterLookInto, nullptr)();
-            openWaiting();
+            finishLook();
         });
+}
+
+void SongDesk::finishLook()
+{
+    if (filesToLookInto == 0 && afterLookInto)
+        std::exchange(afterLookInto, nullptr)();
+    openWaiting();
 }
 
 // The list
@@ -779,28 +780,56 @@ void SongDesk::deleteSong(const juce::File& song)
 {
     if (!isFree())
         return;
-    const auto goAhead = [this, song] {
-        background.run(
-            [song, move = moveToRecycleBin, isForCopies = spare.keepsCopies()] {
-                // Nobody else needs it, and a song that is only in the cloud would have to come from there first.
-                const auto mustRead = isForCopies && !realDisk().isOnlyInCloud(pathTo(song));
-                return Deleted{mustRead ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
-            },
-            [this, song](const Deleted& end) {
-                lookForSongs();
-                if (end.isGone) {
-                    spare.deleted(song, end.content);
-                    return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
-                }
-                ask(questions::couldNotDelete(song.getFileName()), {});
-                finishDeleting();
-            });
+    struct Looked {
+        FileThen song;
+        bool hasCopy;
     };
-    const auto begin = [this, goAhead] {
-        isDeleting = true;
-        keeper->whenNoSaveRuns(goAhead);
+    ++filesToLookInto;
+    background.run(
+        [path = pathTo(song), homes = spare.homes(), copies = pathTo(folders.spareSongs)] {
+            auto& disk = realDisk();
+            const auto now = fileNow(disk, homes, path);
+            return Looked{now, now.content && !now.homeFolder.empty() &&
+                                  SpareCopies::hasCopyOf(disk, copies, now.homeFolder, path, *now.content)};
+        },
+        [this, song](const Looked& found) {
+            --filesToLookInto;
+            const auto begin = [this, song, then = found.song] {
+                isDeleting = true;
+                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then); });
+            };
+            ask(questions::deleteSong(song.getFileName(), song == file(), found.hasCopy), {begin, {}});
+            finishLook();
+        });
+}
+
+void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
+{
+    struct Deleted {
+        IsItStillThere found;
+        bool isGone;
+        bool isThere;
     };
-    ask(questions::deleteSong(song.getFileName(), song == file()), {begin, {}});
+    background.run(
+        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
+            const auto found = isItStillThere(realDisk(), path, then);
+            if (then.content && (found == IsItStillThere::yes || found == IsItStillThere::gone))
+                if (const auto notes = RunFolder::notesOfAll(realDisk(), recovery))
+                    noteThatItMayGo(realDisk(), *notes, path, *then.content);
+            const auto isGone = found == IsItStillThere::gone || (found == IsItStillThere::yes && move(song));
+            return Deleted{found, isGone, realDisk().look(path) == Found::file};
+        },
+        [this, song, then](const Deleted& end) {
+            lookForSongs();
+            if (end.isGone) {
+                spare.deleted({pathTo(song), then.content, then.home});
+                return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
+            }
+            ask(end.found == IsItStillThere::yes ? questions::couldNotDelete(song.getFileName())
+                                                 : questions::changedSinceAsked(song.getFileName(), end.isThere),
+                {});
+            finishDeleting();
+        });
 }
 
 void SongDesk::finishDeleting()

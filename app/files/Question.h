@@ -78,9 +78,11 @@ Question openedWithReport(const juce::String& fileName, const ReadReport&);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
-Question deleteSong(const juce::String& fileName, bool isOpen);
+Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy);
 // OK
 Question couldNotDelete(const juce::String& fileName);
+// The answer was about another file, or about one in another home folder.
+Question changedSinceAsked(const juce::String& fileName, bool isThere);
 
 // Recover, Delete, Later
 Question recoverSong(const LeftCopy&);
@@ -108,6 +110,7 @@ juce::String areOver(size_t files, const SongsElsewhere&); // Not a question.
 Question songsAreOver(const SongsElsewhere&, const BroughtOver&, const AppFolders&);
 // Try again, Leave them there, Later
 Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>&, std::optional<DiskResult> stoppedBy);
+Question listNotRead(const NotBrought&);
 // OK
 Question songsStayThere(const HomeOfSongs& from);
 Question answerNotNoted(DiskResult why);

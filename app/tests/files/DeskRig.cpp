@@ -130,6 +130,12 @@ void DeskRig::answer(const juce::String& label)
     settle();
 }
 
+void DeskRig::askToDelete(const juce::File& song)
+{
+    desk.deleteSong(song);
+    settle();
+}
+
 Checksum DeskRig::putOnDisk(const juce::File& file, const juce::String& text)
 {
     REQUIRE(file.getParentDirectory().createDirectory().wasOk());

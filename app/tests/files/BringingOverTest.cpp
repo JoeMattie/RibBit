@@ -236,7 +236,7 @@ TEST_CASE("bringing over: the app cannot note that somebody does not want the so
         REQUIRE(list.deleteRecursively());
         REQUIRE(list.replaceWithText(content));
     }
-    const auto used = UsedFolders{realDisk(), pathTo(list)}.newestFirst();
+    const auto used = UsedFolders{realDisk(), pathTo(list)}.newestFirst().value();
     REQUIRE(used.size() == 2);
     CHECK(used.front().home.folder == pathTo(copies.newer)); // The next copy of the app hears of the answer there.
     const Started next{copies};
@@ -315,8 +315,59 @@ TEST_CASE("bringing over: the empty list says where songs go, and whether anybod
         CHECK(textOfList(rig).endsWith(songs.getFullPathName()));
     }
     std::filesystem::permissions(pathTo(songs), std::filesystem::perms::owner_all);
+    // The list shows the songs of two folders then, and only the other one cannot be read.
+    auto folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false;
+    const auto inDocuments = folders.homeInDocuments.getChildFile("Songs");
+    REQUIRE(inDocuments.createDirectory());
+    std::filesystem::permissions(pathTo(inDocuments), std::filesystem::perms::none);
+    {
+        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+        rig.desk.lookForSongs();
+        rig.settle();
+        CHECK(textOfList(rig).endsWith(inDocuments.getFullPathName()));
+    }
+    std::filesystem::permissions(pathTo(inDocuments), std::filesystem::perms::owner_all);
 #endif
 }
+
+TEST_CASE("bringing over: the folder in Documents gets nothing without a question, because other copies use it, too")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    const auto documents = copies.in(copies.newer).homeInDocuments;
+    const auto bus = documents.getChildFile("Songs/Bus.rib");
+    Started rig{copies, documents};
+    CHECK(rig.asked() == askedForBus);
+    CHECK_FALSE(bus.exists());
+    rig.answer("Bring over");
+    CHECK(bus.loadFileAsString() == "bus");
+}
+
+#if !JUCE_WINDOWS
+TEST_CASE("bringing over: two names of one folder show each song once")
+{
+    TwoCopies copies;
+    auto folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false; // The list shows the songs beside the app and those in Documents.
+    const auto inDocuments = folders.homeInDocuments.getChildFile("Songs");
+    DeskRig::putOnDisk(inDocuments.getChildFile("Bus.rib"), "bus");
+    SUBCASE("a link")
+    {
+        REQUIRE(copies.newer.createDirectory());
+        std::filesystem::create_directory_symlink(pathTo(inDocuments), pathTo(folders.songs));
+    }
+    SUBCASE("the same folder")
+    {
+        folders.home = folders.homeInDocuments;
+        folders.songs = inDocuments;
+    }
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+    rig.desk.lookForSongs();
+    rig.settle();
+    CHECK(rig.desk.songs().size() == 1);
+}
+#endif
 
 TEST_CASE("bringing over: while the app waits for a slow drive, the empty list says that it still looks")
 {

@@ -30,4 +30,7 @@ struct AppFolders {
     static AppFolders in(const std::filesystem::path& folder);
 };
 
+// Whether both names lead to the same folder.
+bool isOneFolder(Disk&, const std::filesystem::path& one, const std::filesystem::path& other);
+
 } // namespace iconsequence

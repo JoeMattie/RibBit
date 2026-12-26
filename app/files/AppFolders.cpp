@@ -50,4 +50,10 @@ AppFolders AppFolders::in(const std::filesystem::path& folder)
             .spareSongs = ofTheApp.getChildFile("Spare")};
 }
 
+bool isOneFolder(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)
+{
+    // Some network drives cannot compare two folders, but they can say where each name leads.
+    return one == other || disk.isSameFile(one, other).value_or(disk.resolved(one) == disk.resolved(other));
+}
+
 } // namespace iconsequence

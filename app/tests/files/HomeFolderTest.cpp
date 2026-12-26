@@ -423,6 +423,11 @@ TEST_CASE("the app asks for the account only when it matters, because another co
     computer.isOnWindows = false;
     computer.home();
     CHECK(computer.timesAskedForAccount == 2);
+
+    Computer ofOtherPerson;
+    ofOtherPerson.isOtherAdministrator = true;
+    CHECK(ofOtherPerson.home().isOfOtherPerson);
+    CHECK(ofOtherPerson.timesAskedForAccount == 1); // Although the answer is needed twice.
 }
 
 TEST_CASE("songs of other copies of the app may only come to a home folder that the next start finds as well")

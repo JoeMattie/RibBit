@@ -21,11 +21,13 @@ struct TwoCopies {
                 .usedHomes = disk.folder.getChildFile("Places/used-homes"),
                 .spareSongs = disk.folder.getChildFile("Spare")};
     }
-    void saveInOlder(const juce::String& name, const juce::String& contents) const
+    void saveInOlder(const juce::String& name, const juce::String& contents) const { saveIn(older, name, contents); }
+    void saveInNewer(const juce::String& name, const juce::String& contents) const { saveIn(newer, name, contents); }
+    void saveIn(const juce::File& homeFolder, const juce::String& name, const juce::String& contents) const
     {
-        const auto song = older.getChildFile("Songs/" + name + ".rib");
+        const auto song = homeFolder.getChildFile("Songs/" + name + ".rib");
         DeskRig::putOnDisk(song, contents);
-        const AppFolders folders = in(older);
+        const AppFolders folders = in(homeFolder);
         const auto home = homeOf(realDisk(), folders);
         REQUIRE(UsedFolders{realDisk(), pathTo(folders.usedHomes)}.savedIn(home, pathTo(song)));
         SpareCopies copies{realDisk(), pathTo(folders.spareSongs), home, userFolders(folders)};
@@ -44,26 +46,33 @@ struct TwoCopies {
         DeskRig::putOnDisk(in(newer).homeInDocuments.getChildFile(name), contents);
     }
 
-    juce::StringArray keptSounds() const
+    // The names of all copies of sounds.
+    juce::StringArray keptSounds() const { return soundsIn(in(newer).spareSongs); }
+    // What is in all copies of songs, one after the other.
+    juce::StringArray kept() const { return songsIn(in(newer).spareSongs); }
+    // Of those, the ones that the app only keeps, such as those of songs that somebody has deleted in it.
+    juce::StringArray soundsPutAside() const { return soundsIn(in(newer).spareSongs.getChildFile("missing")); }
+    juce::StringArray songsPutAside() const { return songsIn(in(newer).spareSongs.getChildFile("missing")); }
+    juce::String songInNewer(const juce::String& name) const
+    {
+        return newer.getChildFile("Songs/" + name + ".rib").loadFileAsString();
+    }
+
+    static juce::StringArray soundsIn(const juce::File& folder)
     {
         juce::StringArray names;
-        for (const auto& file : in(newer).spareSongs.findChildFiles(juce::File::findFiles, true, "*.bit"))
+        for (const auto& file : folder.findChildFiles(juce::File::findFiles, true, "*.bit"))
             names.add(file.getFileNameWithoutExtension());
         names.sort(false);
         return names;
     }
-    // What is in all copies that are kept, one after the other.
-    juce::StringArray kept() const
+    static juce::StringArray songsIn(const juce::File& folder)
     {
         juce::StringArray contents;
-        for (const auto& file : in(newer).spareSongs.findChildFiles(juce::File::findFiles, true, "*.rib"))
+        for (const auto& file : folder.findChildFiles(juce::File::findFiles, true, "*.rib"))
             contents.add(file.loadFileAsString());
         contents.sort(false);
         return contents;
-    }
-    juce::String songInNewer(const juce::String& name) const
-    {
-        return newer.getChildFile("Songs/" + name + ".rib").loadFileAsString();
     }
 
     TemporaryFolder disk;

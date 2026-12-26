@@ -419,11 +419,13 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
-Question deleteSong(const juce::String& fileName, bool isOpen)
+Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy)
 {
+    const juce::String what =
+        isOpen ? "This is the song that is open. It stays open, but it has no file until you save it again."
+               : "You can get it back from there.";
     return {.title = "Move " + quoted(fileName) + " to the " + recycleBin + "?",
-            .text = isOpen ? "This is the song that is open. It stays open, but it has no file until you save it again."
-                           : "You can get it back from there.",
+            .text = what + (hasSpareCopy ? "\nRibBit keeps a spare copy in the folder missing." : ""),
             .lines = {},
             .answers = {{"Delete", true}, {"Cancel"}},
             .escape = 1};
@@ -433,6 +435,12 @@ Question couldNotDelete(const juce::String& fileName)
 {
     return message(quoted(fileName) + " was not deleted.",
                    juce::String("The system did not move it to the ") + recycleBin + ". The file is still there.");
+}
+
+Question changedSinceAsked(const juce::String& fileName, bool isThere)
+{
+    const juce::String why = "It has changed since the app asked.";
+    return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
 }
 
 Question recoverSong(const LeftCopy& copy)
@@ -618,6 +626,16 @@ Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>& mi
             .lines = songs.lines,
             .answers = answers,
             .escape = 2};
+}
+
+Question listNotRead(const NotBrought& list)
+{
+    return {.title = "The app cannot read one of its own lists.",
+            .text = "It says where your songs were and which ones you deleted. " + whyNotOver(list, {}) +
+                    "\nSo the app cannot tell whether a song is missing here.",
+            .lines = {},
+            .answers = {{"Try again"}, {"Later"}},
+            .escape = 1};
 }
 
 Question songsStayThere(const HomeOfSongs& from)

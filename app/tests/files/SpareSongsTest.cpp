@@ -202,7 +202,7 @@ TEST_CASE("spare songs: when the copies cannot be deleted, the app says so and a
     }
 }
 
-TEST_CASE("spare songs: a copy is kept after Save, and goes when the song is deleted in the app")
+TEST_CASE("spare songs: a copy is kept after Save, and put aside when the song is deleted in the app")
 {
     TwoCopies copies;
     Started rig{copies};
@@ -219,9 +219,124 @@ TEST_CASE("spare songs: a copy is kept after Save, and goes when the song is del
     rig.settle();
     CHECK(copies.kept() == juce::StringArray{"bus"});
 
-    rig.desk.deleteSong(rig.song("Bus"));
+    CHECK(copies.songsPutAside().isEmpty());
+    rig.askToDelete(rig.song("Bus"));
     rig.answer("Delete");
-    CHECK(copies.kept().isEmpty());
+    CHECK(copies.kept() == juce::StringArray{"bus"});
+    CHECK(copies.songsPutAside() == copies.kept());
+}
+
+TEST_CASE("spare songs: a song that was deleted in the app is in no question of a later start")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.saveSound("Bass");
+        rig.askToDelete(rig.song("Bus"));
+        rig.answer("Delete");
+        REQUIRE(rig.app.ownPresets.remove({"Bass"}));
+        rig.settle();
+    }
+    CHECK(copies.songsPutAside() == juce::StringArray{"bus"});
+    CHECK(copies.soundsPutAside() == juce::StringArray{"Bass"});
+    SUBCASE("in the same folder")
+    {
+        const Started rig{copies, copies.older};
+        CHECK(rig.asked().isEmpty());
+    }
+    SUBCASE("in a new copy of the app")
+    {
+        const Started rig{copies};
+        CHECK(rig.asked().isEmpty());
+    }
+    SUBCASE("in a new copy of the app, and the old folder is gone")
+    {
+        copies.deleteOlder();
+        const Started rig{copies};
+        CHECK(rig.asked().isEmpty());
+    }
+}
+
+TEST_CASE("spare songs: a song beside the app has its copy also when new ones go into Documents")
+{
+    TwoCopies copies;
+    AppFolders folders = copies.in(copies.newer);
+    folders.homeTakesFiles = false; // Such as when only the folder Exports is read-only.
+    {
+        Started rig{copies, folders};
+        rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.saveOpenSongAs("Bus");
+        rig.settle();
+        CHECK(copies.kept() == juce::StringArray{"bus"});
+        const auto tram = folders.homeInDocuments.getChildFile("Songs/Tram.rib");
+        DeskRig::putOnDisk(tram, "tram");
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(tram);
+        rig.settle();
+        CHECK(copies.kept() == juce::StringArray{"bus", "tram"});
+    }
+    SUBCASE("the folder beside the app is gone")
+    {
+        REQUIRE(copies.newer.deleteRecursively());
+        Started rig{copies, copies.older};
+        rig.answer("OK"); // Tram has come from Documents.
+        CHECK(rig.asked() == askedForBus);
+    }
+    SUBCASE("the song is deleted in the app")
+    {
+        Started rig{copies, folders};
+        rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        rig.askToDelete(rig.song("Bus"));
+        rig.answer("Delete");
+        CHECK(copies.songsPutAside() == juce::StringArray{"bus"});
+    }
+}
+
+TEST_CASE("spare songs: when the app cannot read one of its own lists, it says so and looks again")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    const auto folders = copies.in(copies.newer);
+    juce::File list;
+    SUBCASE("the one of the folders that were used")
+    {
+        list = folders.usedHomes;
+    }
+    SUBCASE("the one of the songs that were deleted")
+    {
+        list = folders.spareSongs.getChildFile("given-up");
+        DeskRig::putOnDisk(list, "");
+    }
+    const auto start = [&](DeskRig& rig) {
+        rig.spareDisk.beforeRead = [path = pathTo(list)](const std::filesystem::path& file) {
+            return file == path ? std::optional{DiskResult::notAllowed} : std::nullopt;
+        };
+        rig.desk.start();
+        rig.settle();
+        CHECK(rig.asked() == "The app cannot read one of its own lists.");
+        CHECK(rig.askedText().contains("So the app cannot tell whether a song is missing here."));
+    };
+    {
+        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+        start(rig);
+        rig.answer("Later");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.desk.songs().empty()); // The app goes on, and nothing came over.
+        rig.edit();
+    }
+    DeskRig rig{std::make_unique<juce::PropertySet>(), folders}; // The next start looks again.
+    start(rig);
+    rig.answer("Try again");
+    CHECK(rig.asked() == "The app cannot read one of its own lists.");
+    rig.spareDisk.beforeRead = nullptr;
+    rig.answer("Try again");
+    CHECK(rig.asked() == "Brought over 1 song.");
+    CHECK(copies.songInNewer("Bus") == "bus");
 }
 
 TEST_CASE("spare songs: own sounds come back into the list")
@@ -250,7 +365,8 @@ TEST_CASE("spare songs: own sounds come back into the list")
         rig.settle();
         CHECK(rig.asked().isEmpty());
         CHECK_FALSE(copies.newer.getChildFile("Sounds/Bass.bit").exists());
-        CHECK(copies.keptSounds().isEmpty());
+        CHECK(copies.soundsPutAside() == juce::StringArray{"Bass"});
+        CHECK(copies.keptSounds() == copies.soundsPutAside());
     }
     SUBCASE("with songs, and one of each has another name now")
     {
@@ -285,10 +401,12 @@ TEST_CASE("spare songs: the copy of an own sound follows what the person does wi
     CHECK(copies.keptSounds() == juce::StringArray{"Air", "Bass"});
     REQUIRE(rig.app.ownPresets.rename({"Bass"}, "Low bass"));
     rig.settle();
-    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Low bass"});
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Bass", "Low bass"});
+    CHECK(copies.soundsPutAside() == juce::StringArray{"Bass"});
     REQUIRE(rig.app.ownPresets.remove({"Air"}));
     rig.settle();
-    CHECK(copies.keptSounds() == juce::StringArray{"Low bass"});
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Bass", "Low bass"});
+    CHECK(copies.soundsPutAside() == juce::StringArray{"Air", "Bass"});
 }
 
 TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy")
@@ -298,7 +416,7 @@ TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy
     rig.recycleBinWorks = false;
     DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.saveOpenSongAs("Bus");
-    rig.desk.deleteSong(rig.song("Bus"));
+    rig.askToDelete(rig.song("Bus"));
     rig.answer("Delete");
     CHECK(copies.kept() == juce::StringArray{"bus"});
 }
@@ -571,11 +689,12 @@ TEST_CASE("spare songs: a song that was deleted just before the app closes does 
         rig.settle();
         std::unique_ptr<FolderLock> anotherApp;
         REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);
-        rig.desk.deleteSong(rig.song("Bus"));
+        rig.askToDelete(rig.song("Bus"));
         rig.answer("Delete");
-        CHECK(copies.kept() == juce::StringArray{"bus"});
+        CHECK(copies.songsPutAside().isEmpty());
     }
-    CHECK(copies.kept().isEmpty());
+    CHECK(copies.songsPutAside() == juce::StringArray{"bus"});
+    CHECK(Started{copies}.asked().isEmpty());
 }
 
 TEST_CASE("spare songs: when the app cannot write beside itself, songs come back into Documents")

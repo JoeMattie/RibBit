@@ -29,6 +29,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> insteadOfListFolders;
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
     std::function<bool(const Path&)> cannotCompare;
+    std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
@@ -37,7 +38,7 @@ public:
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
-    bool isOnlyInCloud(const Path& path) override { return real.isOnlyInCloud(path); }
+    bool isOnlyInCloud(const Path& path) override { return isInCloud ? isInCloud(path) : real.isOnlyInCloud(path); }
     std::string numberOfDrive(const Path& folder) override { return real.numberOfDrive(folder); }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override

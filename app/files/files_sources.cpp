@@ -4,6 +4,7 @@
 #include "DriveName.cpp"
 #include "ExportBox.cpp"
 #include "ExportChoices.cpp"
+#include "FileThen.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
 #include "HomeFolder.cpp"

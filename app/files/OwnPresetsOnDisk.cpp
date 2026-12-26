@@ -2,6 +2,7 @@
 #include "Paths.h"
 #include "SavedPlaces.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/storage/Places.h"
 
 namespace iconsequence {
 
@@ -19,6 +20,12 @@ Error stillSaving()
 {
     return {ErrorKind::refused, "The last save of this sound is not finished yet. The app tells you when it is. "
                                 "Then you can try again."};
+}
+
+Error changedSinceAsked(bool isThere)
+{
+    const std::string why = "It has changed since the app asked.";
+    return {ErrorKind::refused, isThere ? why + " The file is still there." : why};
 }
 
 Error nameIsTaken()
@@ -64,9 +71,8 @@ struct OwnPresetsOnDisk::Saved {
     std::vector<SaveEnd> news; // About earlier tries and other files.
     std::string name = {};     // What the sound is called now.
     bool newNameWasTaken = false;
-    OwnPresetNumber lateOne = 0;        // After a rename: the sound that has the new name when it ends late.
-    std::filesystem::path oldFile = {}; // After a rename: the file that it had until then, and what was in it.
-    std::optional<Checksum> oldContent = {};
+    OwnPresetNumber lateOne = 0;             // After a rename: the sound that has the new name when it ends late.
+    std::optional<DeletedFile> oldFile = {}; // After a rename: the one that it had until then.
 };
 
 struct OwnPresetsOnDisk::LookedAgain {
@@ -77,6 +83,7 @@ struct OwnPresetsOnDisk::LookedAgain {
 struct OwnPresetsOnDisk::KnownSound {
     OwnSound sound;
     std::string folder;
+    HomeThen home; // Where it was when the app read or wrote it.
 };
 
 // What is on the disk, and every step that touches it.
@@ -87,13 +94,14 @@ public:
     struct Removed {
         Status isGone;
         std::vector<SaveEnd> news;
-        std::string name = {};              // Of a sound that is still there.
-        std::optional<OwnSound> sound = {}; // That had a file, which is gone now.
+        std::string name = {};                // Of a sound that is still there.
+        std::optional<DeletedFile> file = {}; // That it had, and that is gone now.
     };
 
     Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
         : disk(usedDisk),
           places(placesOf(folders)),
+          hasHome(folders.home != juce::File{}),
           rules(std::move(soundRules)),
           saver(disk, pathTo(folders.saves), pathTo(folders.home)),
           savedPlaces(disk, folders)
@@ -123,7 +131,7 @@ public:
                     continue;
                 for (auto& sound : read.value().sounds)
                     if (!hasSoundIn(sound.file) && withoutNumber.insert(sound.file).second)
-                        sounds.push_back({std::move(sound), folder});
+                        sounds.push_back({std::move(sound), folder, homeAround(place)});
             }
         }
         return sounds;
@@ -199,10 +207,8 @@ public:
             written.number = lateOne;
         const auto oldOneIsGone = saved.end.saved && !saved.oldOneStays;
         auto result = remember(written, std::move(saved), number);
-        if (oldOneIsGone) {
-            result.oldFile = oldFile;
-            result.oldContent = oldContent;
-        }
+        if (oldOneIsGone)
+            result.oldFile = DeletedFile{oldFile, oldContent, homeNow(disk, homeOf(oldFile), oldFile)};
         result.name = nameNow();
         result.lateOne = written.number;
         return result;
@@ -217,13 +223,19 @@ public:
         const auto old = known.find(sound);
         if (old == known.end())
             return {Done{}, takeNews()};
-        if (auto removed = removeOwnSound(disk, old->second.sound); !removed)
-            return {std::move(removed), takeNews(), old->second.sound.sound.name};
+        const auto& own = old->second.sound;
+        const auto home = homeNow(disk, homeOf(own.file), own.file);
+        if (!isInSameHome(old->second)) {
+            old->second.home = homeAround(placeOf(own.file)); // The next Delete is about the one that is there now.
+            return {changedSinceAsked(disk.look(own.file) == iconsequence::Found::file), takeNews(), own.sound.name};
+        }
+        if (auto removed = removeOwnSound(disk, own); !removed)
+            return {std::move(removed), takeNews(), own.sound.name};
         // Nobody needs to hear any more that it is saved now.
         std::erase_if(news, [file = disk.resolved(old->second.sound.file)](const SaveEnd& end) {
             return end.finished && end.leftThere.empty() && end.file == file;
         });
-        auto removed = std::move(old->second.sound);
+        DeletedFile removed{old->second.sound.file, old->second.sound.content, home};
         known.erase(old);
         return {Done{}, takeNews(), {}, std::move(removed)};
     }
@@ -352,8 +364,8 @@ private:
             const auto hasAnswered = result == DiskResult::done || result == DiskResult::missing;
             if (!hasAnswered)
                 known.try_emplace(
-                    sound, KnownSound{soundOf(save),
-                                      save.preset.folder}); // Or else Delete would do nothing and say that it is gone.
+                    sound, knownAs(soundOf(save),
+                                   save.preset.folder)); // Or else Delete would do nothing and say that it is gone.
             else if (result == DiskResult::missing)
                 forget(sound, save.end); // Or else its name would stay taken.
             return hasAnswered;
@@ -405,7 +417,7 @@ private:
         const auto sound = save.preset.number;
         if (const auto newest = newestKnown.find(sound); newest != newestKnown.end() && save.number <= newest->second)
             return;
-        known.insert_or_assign(sound, KnownSound{soundOf(save), save.preset.folder});
+        known.insert_or_assign(sound, knownAs(soundOf(save), save.preset.folder));
         newestKnown[sound] = save.number;
     }
 
@@ -447,11 +459,40 @@ private:
     std::vector<std::filesystem::path> differentPlaces()
     {
         const auto& first = places.front();
-        const auto& last = places.back();
-        // Some network drives cannot compare two folders, but they can say where each name leads.
-        if (first == last || disk.isSameFile(first, last).value_or(disk.resolved(first) == disk.resolved(last)))
-            return {first};
-        return places;
+        return isOneFolder(disk, first, places.back()) ? std::vector{first} : places;
+    }
+
+    std::filesystem::path placeOf(const std::filesystem::path& sound)
+    {
+        const auto isAround = [&](const auto& place) { return nameInHome(disk, place, sound).has_value(); };
+        const auto found = std::ranges::find_if(places, isAround);
+        return found == places.end() ? places.front() : *found;
+    }
+    std::filesystem::path homeOf(const std::filesystem::path& sound)
+    {
+        return hasHome ? placeOf(sound).parent_path() : std::filesystem::path{};
+    }
+
+    // For all sounds in this place. One of them can be a link to another drive.
+    HomeThen homeAround(const std::filesystem::path& place)
+    {
+        return hasHome ? homeNow(disk, place.parent_path(), place / "sound") : HomeThen{};
+    }
+    KnownSound knownAs(OwnSound sound, const std::string& folder)
+    {
+        const auto home = homeAround(placeOf(sound.file));
+        return {std::move(sound), folder, home};
+    }
+    // Somebody can have put another stick into its place. A copied home folder gets a new mark at its first start,
+    // which changes nothing.
+    bool isInSameHome(const KnownSound& own)
+    {
+        if (!hasHome)
+            return true;
+        const auto place = placeOf(own.sound.file);
+        const auto isSame = isStillIn(disk, place.parent_path(), place / "sound", own.home);
+        const auto isOnSameDrive = !own.home.drive.empty() && homeAround(place).drive == own.home.drive;
+        return isSame == IsSame::yes || (isSame == IsSame::unknown && isOnSameDrive);
     }
 
     static std::filesystem::path pathOf(const std::filesystem::path& place, const std::string& folder)
@@ -502,13 +543,14 @@ private:
             return read.error();
         for (const auto& [file, error] : read.value().notOpened)
             found.unreadable.push_back({nameToTell(place, nameInFolder(folder, file)), error});
+        const auto home = homeAround(place);
         for (auto own : read.value().sounds) {
             found.opened.add(nameToTell(place, nameInFolder(folder, own.file)));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
             if (place != places.front()) // One there can have the same name.
                 own.sound.name = freeName({own.sound, folder, own.report, number});
             found.sounds.push_back({own.sound, folder, own.report, number});
-            known.insert_or_assign(number, KnownSound{std::move(own), folder});
+            known.insert_or_assign(number, KnownSound{std::move(own), folder, home});
         }
         return Done{};
     }
@@ -516,7 +558,7 @@ private:
     Saved remember(const OwnPreset& preset, SavedSound saved, std::uint64_t number)
     {
         if (saved.sound) {
-            known.insert_or_assign(preset.number, KnownSound{*saved.sound, preset.folder});
+            known.insert_or_assign(preset.number, knownAs(*saved.sound, preset.folder));
             newestKnown[preset.number] = number;
         }
         if (saved.end.saved)
@@ -530,6 +572,7 @@ private:
 
     Disk& disk;
     const std::vector<std::filesystem::path> places;
+    const bool hasHome; // On a Mac, there is none.
     const SoundRules rules;
     FileSaver saver;
     std::map<OwnPresetNumber, KnownSound> known;
@@ -635,8 +678,8 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
         tell(saved.news);
         if (end.saved) {
             rememberEnd(renamed.number, end);
-            if (!saved.oldFile.empty())
-                fileIsGone(saved.oldFile, saved.oldContent);
+            if (saved.oldFile)
+                fileIsGone(*saved.oldFile);
             fileWasSaved(end);
         } else if (!end.finished) {
             auto late = renamed;
@@ -677,8 +720,8 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
             const auto& isGone = result.isGone;
             tell(result.news);
             if (isGone) {
-                if (result.sound)
-                    fileIsGone(result.sound->file, result.sound->content);
+                if (result.file)
+                    fileIsGone(*result.file);
                 std::erase_if(notSaved, [&](const NotSaved& one) { return one.sound == removed.number; });
                 return;
             }
@@ -708,7 +751,7 @@ void OwnPresetsOnDisk::lookForNew()
     background.run([this] { return files->findNew(); },
                    [this](const std::vector<KnownSound>& found) {
                        std::map<OwnPresetNumber, KnownSound> numbered;
-                       for (auto [own, folder] : found) {
+                       for (auto [own, folder, home] : found) {
                            const auto isTaken = [&, inside = folder](const juce::String& name) {
                                return list.find(OwnPresetId{name.toStdString(), inside}) != nullptr;
                            };
@@ -716,7 +759,7 @@ void OwnPresetsOnDisk::lookForNew()
                                own.sound.name = nextFreeName(name, isTaken).toStdString();
                            const auto number = list.newNumber();
                            list.put({own.sound, folder, own.report, number});
-                           numbered.emplace(number, KnownSound{std::move(own), folder});
+                           numbered.emplace(number, KnownSound{std::move(own), folder, home});
                        }
                        if (numbered.empty())
                            return;
