@@ -241,11 +241,13 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
 void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 {
     const auto slot = places.nearestSlot(point);
+    const auto underPointer = places.slotAt(point);
+    const auto hasLeftSlot = !underPointer || *underPointer != press->from;
     if (!press->firstDirection)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
         if (press->kind == PressKind::rightClickOnFilled)
-            beginRightDrag(held, slot != press->from);
+            beginRightDrag(held, hasLeftSlot);
         else if (slot != press->from)
             beginDrag(held);
     }
@@ -426,11 +428,11 @@ bool GridArea::GridPress::isDrag() const
 }
 
 // As a hand does during a double click, a right click or a press on the wheel.
-bool GridArea::GridPress::onlyShakes(juce::Point<float> point) const
+bool GridArea::GridPress::onlyShakes(juce::Point<float>) const
 {
     const auto isQuickClick =
         kind == PressKind::secondPress || kind == PressKind::middleClick || kind == PressKind::rightClickOnFilled;
-    return isQuickClick && !firstDirectionOf(point - start);
+    return isQuickClick && !firstDirection;
 }
 
 bool GridArea::GridPress::drawsBoxToTheLeft() const
