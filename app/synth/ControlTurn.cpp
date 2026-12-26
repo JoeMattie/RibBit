@@ -10,7 +10,23 @@ constexpr int millisecondsAfterLastMovement = 300;
 constexpr double keyDistance = 0.01;
 constexpr double fineKeyDistance = 0.001;
 constexpr double notchDistance = 0.03;
-constexpr double deltaOfOneNotch = 0.234; // What JUCE reports for one click of an ordinary wheel.
+constexpr double deltaOfOneNotch = 0.234; // The nominal size of one click of an ordinary wheel.
+// What JUCE reports for a click of an ordinary wheel: 15/64 on a Mac, and up to 0.25 on Windows.
+constexpr double leastRealNotch = deltaOfOneNotch;
+constexpr double greatestRealNotch = 0.25;
+constexpr double floatSlack = 1e-6;
+
+// A whole number of real notches counts as exactly that many, so that the part of a step that an end clips
+// can never make a notch back fall short of the next stop. Fractions of a notch add up as before.
+double notchesOf(double movement)
+{
+    const auto notches = movement / deltaOfOneNotch;
+    const auto whole = std::round(notches);
+    if (whole == 0)
+        return notches;
+    const auto size = std::abs(movement / whole);
+    return size >= leastRealNotch - floatSlack && size <= greatestRealNotch + floatSlack ? whole : notches;
+}
 
 // 1 for up or right, -1 for down or left, and 0 for any other key.
 int directionOf(int keyCode)
@@ -99,7 +115,8 @@ void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel)
     const auto sideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
     const auto movement = (sideways ? -wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0);
     const auto step = stepDistance();
-    moveBy(movement / deltaOfOneNotch * (step > 0 ? step : notchDistance), false);
+    const auto moved = step > 0 ? notchesOf(movement) * step : movement / deltaOfOneNotch * notchDistance;
+    moveBy(moved, false);
     startTimer(millisecondsAfterLastMovement);
 }
 
