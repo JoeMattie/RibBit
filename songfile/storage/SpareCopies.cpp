@@ -25,6 +25,7 @@ constexpr std::string_view lostGroup = "lost";
 constexpr std::string_view missingGroup = "missing"; ///< People look into this one.
 constexpr std::string_view whereName = "where";
 constexpr std::string_view toldName = "no-room-was-told";
+constexpr std::string_view begunEnding = ".begun";
 constexpr std::string_view nextEnding = ".next";
 constexpr std::string_view lastEnding = ".last";
 
@@ -179,7 +180,7 @@ bool SpareCopies::canBeAtHome(const Checksum& content)
 
 // One copy
 
-/// Replaces a file. If the app is stopped, finishPut() goes on.
+/// Replaces a file. As soon as the new state is complete, it counts: if the app is stopped then, finishPut() goes on.
 DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
                             std::optional<fs::file_time_type> changed)
 {
@@ -192,38 +193,38 @@ DiskResult SpareCopies::put(const fs::path& file, const std::string& contents,
         return DiskResult::done;
     }
 
-    const fs::path next = with(file, nextEnding);
-    const fs::path last = with(file, lastEnding);
+    const fs::path begun = with(file, begunEnding);
     DiskResult result = disk.makeFolder(file.parent_path());
     if (result == DiskResult::done)
-        result = writeNewFile(disk, next, contents);
+        result = writeNewFile(disk, begun, contents);
     if (result != DiskResult::done)
         return result;
     if (changed) // With another date, the next start copies it again.
-        static_cast<void>(disk.setChanged(next, *changed));
-    const DiskResult setAside = disk.rename(file, last);
-    if (setAside == DiskResult::done || setAside == DiskResult::missing)
-        result = disk.rename(next, file);
-    else
-        result = setAside;
-    static_cast<void>(finishPut(file));
-    return result;
+        static_cast<void>(disk.setChanged(begun, *changed));
+    result = disk.rename(begun, with(file, nextEnding));
+    if (result != DiskResult::done)
+        return result;
+    return finishPut(file) ? DiskResult::done : DiskResult::inUse;
 }
 
-/// The last state goes aside only when the next one is complete. So one of the two always gets the name: the last one
-/// only if the next one is gone. False while neither can have it yet. Then both stay, and nothing else may take it.
+/// The next state is complete as soon as it has its name, and the last one may go. So the next one gets the place, and
+/// the last one only if the next one is gone. False while that does not work. Then both stay, and nothing else may take
+/// the place.
 bool SpareCopies::finishPut(const fs::path& file)
 {
     const fs::path next = with(file, nextEnding);
     const fs::path last = with(file, lastEnding);
-    const auto hasLast = [&] { return !isFileDeleted(disk, last); };
-    if (hasLast() && disk.look(file) == Found::nothing && disk.rename(next, file) != DiskResult::done &&
-        disk.look(next) == Found::nothing)
-        static_cast<void>(disk.rename(last, file));
-    if (hasLast() && disk.look(file) != Found::file)
-        return false;
+    const auto isThere = [&](const fs::path& each) { return !isFileDeleted(disk, each); };
+    static_cast<void>(disk.remove(with(file, begunEnding)));
+    if (isThere(next)) {
+        if (isThere(file) && !(isGone(disk.remove(last)) && isGone(disk.rename(file, last))))
+            return false;
+        if (disk.rename(next, file) != DiskResult::done && isThere(next))
+            return false;
+    }
+    if (isThere(last) && !isThere(file))
+        return disk.rename(last, file) == DiskResult::done;
     static_cast<void>(disk.remove(last));
-    static_cast<void>(disk.remove(next));
     return true;
 }
 
@@ -232,7 +233,7 @@ void SpareCopies::finishAll()
     const HomeOfSongs all{folder, true};
     std::set<fs::path> begun;
     for (const FileInFolder& file : filesIn(disk, all, "", true).files)
-        for (const std::string_view ending : {nextEnding, lastEnding})
+        for (const std::string_view ending : {begunEnding, nextEnding, lastEnding})
             if (file.name.ends_with(ending))
                 begun.insert(all.at(std::string_view(file.name).substr(0, file.name.size() - ending.size())));
     for (const fs::path& file : begun) // If one does not work, the next call for this file tries again.
@@ -264,7 +265,9 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
     const Checksum now = checksumOf(contents);
     const bool isChanged = hasLast && there != now;
     const bool isWhatWasSaved = saved && saved->content == now;
-    if (isChanged && !isWhatWasSaved && !isWhole(name, contents))
+    // Without a copy, even a damaged song is better than nothing. But after a save, the app tries again.
+    const bool mustBeWhole = isChanged || (!hasLast && saved && saved->content);
+    if (mustBeWhole && !isWhatWasSaved && !isWhole(name, contents))
         return saved ? Copied::notNow : Copied::no;
     if (saved && !removesByItself && !hasRoomFor(copy, contents.size()))
         return Copied::no;
@@ -671,6 +674,22 @@ std::vector<std::string> SpareCopies::marksOfLost()
     return marks;
 }
 
+bool SpareCopies::isDoneWith(const std::string& mark)
+{
+    return std::ranges::none_of(allIn(lostGroup), [&](const LostSongs& lost) {
+        return lost.mark == mark && !cannotBeRead.contains(lost.copies.folder);
+    });
+}
+
+/// Everything else that cannot be read could tell what somebody has deleted there.
+bool SpareCopies::areOnlySongs(const HomeOfSongs& copies, const std::vector<NotBrought>& all)
+{
+    return !all.empty() && std::ranges::all_of(all, [&](const NotBrought& each) {
+        const auto name = nameInHome(disk, copies.folder, each.file);
+        return name && isSongOrSound({*name, {}});
+    });
+}
+
 std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, const std::string& onlyWithMark)
 {
     const auto locked = lock();
@@ -681,6 +700,7 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
     for (LostSongs& lost : allIn(lostGroup)) {
         if (!onlyWithMark.empty() && lost.mark != onlyWithMark)
             continue;
+        cannotBeRead.erase(lost.copies.folder);
         if (!takeOutThoseWithoutQuestion(lost))
             return std::nullopt;
         if (!hasSongs(lost.copies)) { // All of them are in their place, also if the app could not note that.
@@ -707,6 +727,10 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, c
                 return std::nullopt;
             std::ranges::sort(songs, isNewer);
             return SongsToBringBack{std::move(lost), std::move(songs), std::move(found), isAgreed};
+        }
+        if (found.next == SongsElsewhere::Next::nothing && areOnlySongs(lost.copies, found.notReadable)) {
+            cannotBeRead.insert(lost.copies.folder);
+            continue;
         }
         if (!found.isSettled) // An older folder could still have a song that somebody has deleted in this one.
             return std::nullopt;

@@ -1196,6 +1196,93 @@ TEST_CASE("spare copies: a folder is deleted, comes back and is deleted again wi
     CHECK(rig.askedAt(newer).size() == 2);
 }
 
+TEST_CASE("spare copies: the app is stopped while it writes a copy, and once that is complete, it stays")
+{
+    const std::string newest = "bus with a roof";
+    for (const bool hasOlderCopy : {true, false}) {
+        const auto prepare = [&](Rig& rig) {
+            REQUIRE(rig.save(older, "Songs/Tram.rib", "tram"));
+            if (hasOlderCopy)
+                REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+            rig.put(older, "Songs/Bus.rib", newest);
+            rig.disk.restart();
+        };
+        const auto keep = [&](Rig& rig) {
+            const auto last = hasOlderCopy ? std::optional(checksumOf("bus")) : std::nullopt;
+            return rig.app(older).keep(older.at("Songs/Bus.rib"), last, checksumOf(newest));
+        };
+        const auto isInSpare = [&](const Rig& rig) {
+            const auto files = rig.disk.filesIn(spare);
+            return std::ranges::any_of(files, [&](const fs::path& file) { return rig.disk.at(file) == newest; });
+        };
+        Rig whole;
+        prepare(whole);
+        CHECK(keep(whole));
+        int timesHalf = 0; // It has no name yet that says that it is complete, but it is.
+        int timesComplete = 0;
+        for (int call = 1; call <= whole.disk.calls(); ++call)
+            for (const Moment moment : {Moment::before, Moment::during, Moment::after})
+                for (const DiskResult nextRename : {DiskResult::done, DiskResult::inUse}) {
+                    CAPTURE(hasOlderCopy);
+                    CAPTURE(whole.disk.call(call));
+                    CAPTURE(static_cast<int>(moment));
+                    Rig rig;
+                    prepare(rig);
+                    rig.disk.stopAt(call, moment);
+                    CHECK_THROWS_AS(static_cast<void>(keep(rig)), Stopped);
+                    rig.disk.restart();
+                    rig.disk.killApp();
+                    const bool wasThere = isInSpare(rig);
+                    rig.disk.takeAway(older.at("Songs/Bus.rib")); // In Explorer.
+                    if (nextRename != DiskResult::done) { // Such as a virus scanner that has it open.
+                        rig.disk.failEvery("rename", "Bus.rib", nextRename);
+                        rig.app(older).start();
+                        rig.disk.repair();
+                    }
+                    rig.app(older).start();
+                    rig.app(older).tidy();
+                    const Names copies = rig.copies();
+                    const bool isThere = std::ranges::find(copies, newest) != copies.end();
+                    timesComplete += isThere;
+                    timesHalf += wasThere && !isThere;
+                    CHECK((isThere || !hasOlderCopy || std::ranges::find(copies, "bus") != copies.end()));
+                    CHECK(std::ranges::find(copies, "tram") != copies.end());
+                }
+        CHECK(timesComplete > 6);
+        CHECK(timesHalf <= 8); // From the last byte until the copy has that name.
+    }
+}
+
+TEST_CASE("spare copies: the app is stopped while it replaces a copy, and the new one is gone: the last one is back")
+{
+    Rig rig;
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.put(older, "Songs/Bus.rib", "bus with a roof");
+    const fs::path copy = spare / "kept" / markOf(rig.disk, older.folder) / "Songs" / "Bus.rib";
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == copy)
+            throw Stopped{};
+    };
+    CHECK_THROWS_AS(static_cast<void>(rig.app(older).keep(older.at("Songs/Bus.rib"), checksumOf("bus"))), Stopped);
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+    REQUIRE(!rig.disk.has(copy));
+    for (const fs::path& file : rig.disk.filesIn(spare))
+        if (rig.disk.at(file) == "bus with a roof")
+            rig.disk.takeAway(file);
+    rig.deleteFolder(older.folder);
+    SUBCASE("at once") {}
+    SUBCASE("only the start after that can give it its name")
+    {
+        rig.disk.failEvery("rename", "Bus.rib", DiskResult::inUse);
+        rig.app(newer).start();
+        rig.app(newer).tidy();
+        rig.disk.repair();
+    }
+    CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib"});
+    CHECK(rig.copies() == Names{"bus"});
+}
+
 TEST_CASE("spare copies: a damaged song does not replace a good copy")
 {
     Rig rig;
@@ -2562,6 +2649,49 @@ TEST_CASE("spare copies: a file that is damaged right after a save does not repl
     }
 }
 
+TEST_CASE("spare copies: another home folder is in the old place, and a song is damaged there: the good copy stays")
+{
+    Rig rig;
+    rig.isWhole = [](const std::string&, const std::string& contents) { return contents.ends_with("."); };
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus."));
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram."));
+    const std::string last = markOf(rig.disk, older.folder);
+    rig.deleteFolder(older.folder);
+    rig.put(older, "Songs/Bus.rib", "bus."); // Somebody has unpacked it again, with the same songs.
+    rig.put(older, "Songs/Tram.rib", "tram.");
+    SpareCopies app = rig.app(older);
+    app.start();
+    rig.put(older, "Songs/Bus.rib", "bus wi");
+    const auto keep = [&] {
+        return app.keep(older.at("Songs/Bus.rib"), checksumOf("bus."), checksumOf("bus with a roof."));
+    };
+    const auto has = [&](const char* contents) {
+        const Names all = rig.copies();
+        return std::ranges::find(all, contents) != all.end();
+    };
+    CHECK(!keep()); // The app tries again.
+    CHECK(markOf(rig.disk, older.folder) != last);
+    CHECK(has("bus."));
+    CHECK(!has("bus wi"));
+    SUBCASE("then the file is whole")
+    {
+        rig.put(older, "Songs/Bus.rib", "bus with a roof.");
+        CHECK(keep());
+        CHECK(has("bus with a roof."));
+    }
+    SUBCASE("it stays damaged, and then this folder goes, too")
+    {
+        app.tidy();
+        rig.app(older).start();
+        rig.app(older).tidy();
+        CHECK(has("bus."));
+        rig.deleteFolder(older.folder);
+        rig.app(newer).start();
+    }
+    CHECK(has("bus."));
+    CHECK(has("tram."));
+}
+
 TEST_CASE("spare copies: what the app has saved is kept, also if it could not open it")
 {
     Rig rig;
@@ -2661,6 +2791,34 @@ TEST_CASE("spare copies: nobody can read a copy that somebody wants to delete, a
         rig.disk.repair();
         CHECK(rig.askedAt(newer) == Names{"Songs/Tram.rib"});
     }
+}
+
+TEST_CASE("spare copies: a copy of a lost song that nobody can read does not hold up the question about another folder")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Car.rib", "car"));
+    for (const char* name : {"Bus", "Tram"})
+        CHECK(rig.save(newer, "Songs/" + std::string(name) + ".rib", name));
+    rig.deleteFolder(older.folder);
+    rig.deleteFolder(newer.folder);
+    const auto asked = rig.start(onStick);
+    REQUIRE(asked);
+    CHECK(Rig::namesOf(asked->songs).size() == 2);
+    rig.disk.failEvery("read", "Tram", DiskResult::failed);
+    CHECK(rig.app(onStick).drop(*asked) != DiskResult::done);
+    CHECK(rig.askedAt(onStick) == Names{"Songs/Car.rib"});
+    {
+        SpareCopies app = rig.app(onStick);
+        app.start();
+        const auto next = app.nextToBringBack();
+        REQUIRE(next);
+        CHECK(app.bringBack(*next).isComplete);
+        CHECK(!app.nextToBringBack());
+        CHECK(app.isDoneWith(asked->lost.mark));
+        CHECK(!app.marksOfLost().empty());
+    }
+    rig.disk.repair();
+    CHECK(rig.askedAt(onStick) == Names{"Songs/Tram.rib"}); // It could not be deleted, so the app asks again.
 }
 
 TEST_CASE("spare copies: a start of an older release is not a save there, also when it copies a song")

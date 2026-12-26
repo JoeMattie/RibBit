@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -95,6 +96,9 @@ public:
     /// Home folders that are gone and whose copies nobody has dropped or brought back, by their marks. The one with the
     /// newest song comes first.
     std::vector<std::string> marksOfLost();
+    /// After nextToBringBack(). Nothing is left to ask about, except songs that nobody can read just now. These must not
+    /// hold up the questions about other folders.
+    bool isDoneWith(const std::string& mark);
     /// Then ask about one folder after the other, until there is none. Somebody who wants to decide later is asked
     /// again at the next start, and until then not about any other folder: the newest one knows best which songs were
     /// deleted on purpose. With a mark, it is only about that home folder.
@@ -201,6 +205,7 @@ private:
 
     // Then they come back, or they go.
     bool takeOutThoseWithoutQuestion(const LostSongs& lost);
+    bool areOnlySongs(const HomeOfSongs& copies, const std::vector<NotBrought>& all);
     bool isInItsPlace(const LostSongs& lost, const FileInFolder& song);
     bool hasSongs(const HomeOfSongs& copies);
     void endListWithoutCopies(BringOver& over);
@@ -233,6 +238,7 @@ private:
     bool isUnsure = false; ///< Look again whether songs are gone from the home folder in use.
     std::optional<std::uint64_t> missingRoom; ///< What the smallest new copy needs for which there was no room.
     bool isAnotherAtWork = false;
+    std::set<std::filesystem::path> cannotBeRead; ///< Places of lost songs where this is true of all that are left.
     std::vector<Gone> notAside; ///< These have no place of their own yet.
 };
 

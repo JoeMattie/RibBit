@@ -294,7 +294,7 @@ Songs that are being brought over from a stick with a mark only come from the on
 
 **What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, or that have changed, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. A song that is not in the home folder has no copy, and neither does an export. A file that is only in the cloud is not fetched for a copy, and its last copy stays. If such a file has the name of a lost song and is in its place, the same size is enough for the app to take it for that song. Under another name, it also needs the same date.
 
-A file that is damaged does not replace a good copy. If it is damaged right after a save, the good copy stays, and the app tries again until it closes and at the next start. A copy that cannot be read just now is not written over either. When a save replaces a song with 8 tracks, the [file that the app keeps](#songs-of-version-1) beside it has a copy of its own.
+A file that is damaged does not replace a good copy. If it is damaged right after a save, the good copy stays, and the app tries again until it closes and at the next start. A new copy counts as soon as it is complete, also if the app is stopped before it has its place. A copy that cannot be read just now is not written over either. When a save replaces a song with 8 tracks, the [file that the app keeps](#songs-of-version-1) beside it has a copy of its own.
 
 **In this release, the app removes no copy by itself.** A copy only goes, or is written over, for one of two reasons:
 
@@ -339,6 +339,7 @@ The app asks about one folder after the other. An answer is only about the songs
 - while only the drive is out, or for a folder that is gone from a USB stick, because another stick can have the same letter. If the folder itself is there and its songs are gone, it asks. It also asks if the app itself runs from the same stick, such as after somebody has unpacked a new release there and deleted the old one. The app knows the stick by the number that a drive gets when it is formatted, and notes it in its private folder next to the path. If Windows does not say the number, the app does not ask.
 - if somebody has moved the home folder and starts the app there, or has given songs other names in it.
 - for songs and sounds that are here.
+- for a copy that nobody can read just now. It asks once it can read it, and does not say so before. The questions about other folders do not wait for that.
 
 **Two open copies of the app** ask about the same songs. When one of them has the answer, the other one only says that this is answered.
 

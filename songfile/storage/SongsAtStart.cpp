@@ -91,8 +91,7 @@ private:
     bool isDoneWithLost(const std::string& mark, const GoOn& goOn)
     {
         next.lost = spare.nextToBringBack(goOn, mark);
-        const auto left = spare.marksOfLost();
-        return !next.lost && std::ranges::find(left, mark) == left.end();
+        return !next.lost && spare.isDoneWith(mark);
     }
 
     /// Not sure means that it can be another folder that is in that place now, or one that nobody has worked in.

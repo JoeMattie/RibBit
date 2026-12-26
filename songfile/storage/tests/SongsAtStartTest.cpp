@@ -760,6 +760,20 @@ TEST_CASE("at the start: an earlier start has not finished")
     CHECK(rig.start(second).isNothing());
 }
 
+TEST_CASE("at the start: a spare copy that nobody can read does not hold up the songs of an older folder")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.save(second, tram, "tram");
+    rig.deleteFolder(second.folder);
+    rig.disk.failEvery("read", "Tram", DiskResult::failed);
+    CHECK(rig.start(third).askedToBringBack.empty());
+    CHECK(rig.in(third) == Files{{bus, "bus"}});
+    rig.disk.repair();
+    CHECK(rig.start(third).askedToBringBack == Names{tram});
+    CHECK(rig.in(third) == Files{{bus, "bus"}, {tram, "tram"}});
+}
+
 TEST_CASE("at the start: a file that nobody could ever read is gone")
 {
     Rig rig;
