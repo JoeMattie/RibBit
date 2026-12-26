@@ -258,7 +258,7 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
         return part.row && canBeDragged(part) ? std::optional(PressKind::middleClick) : std::nullopt;
     const auto now = PressTime::of(event);
     if (part.row && event.mods.isPopupMenu()) // On a Mac also a click with Ctrl, which copies when it becomes a drag.
-        return isMeantForWhatIsGone(event, part) ? std::nullopt : std::optional(PressKind::rightClick);
+        return PressKind::rightClick;
     if (part.place >= count() || button != PressButton::left)
         return std::nullopt;
     const bool isPlain = !event.mods.isAnyModifierKeyDown();
@@ -303,7 +303,8 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .to = part,
                  .selected = selectedSlot(),
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
-                 .pressed = PressTime::of(event)};
+                 .pressed = PressTime::of(event),
+                 .skipsRightClick = *kind == PressKind::rightClick && isMeantForWhatIsGone(event, part)};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
     listenForKeys(getCurrentlyFocusedComponent());
 }
@@ -480,7 +481,7 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
-    } else if (done.kind == PressKind::rightClick && !done.hasLeft) {
+    } else if (done.kind == PressKind::rightClick && !done.hasLeft && !done.skipsRightClick) {
         rightClick(done, release);
     }
 }
