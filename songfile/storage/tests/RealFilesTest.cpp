@@ -632,7 +632,8 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
     CHECK(namesIn(folder.path / "private").empty());
 }
 
-TEST_CASE("real files: the largest song is saved and opened in a few seconds")
+TEST_CASE("real files: the largest song is saved and opened in a few seconds" * doctest::test_suite("slow") *
+          doctest::skip())
 {
     const TemporaryFolder folder;
     const auto song = std::make_shared<const Song>(test::largestSong(true));

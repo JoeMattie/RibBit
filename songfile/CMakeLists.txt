@@ -16,4 +16,13 @@ if(TARGET songfile_tests)
     add_test(NAME songfile_tests_crash COMMAND songfile_tests --no-skip "--test-case=crash:*")
     set_tests_properties(songfile_tests_crash PROPERTIES LABELS songfile
         FAIL_REGULAR_EXPRESSION "test cases: +0 ") # So that nobody loses them by giving them another name.
+
+    # The slow ones have the mark "slow" and three runs of their own beside the others. Each is in exactly one of them.
+    set(slow "--no-skip" "--test-suite=slow")
+    add_test(NAME songfile_tests_slow_copies COMMAND songfile_tests ${slow} "--test-case=spare copies:*")
+    add_test(NAME songfile_tests_slow_bringing COMMAND songfile_tests ${slow} "--test-case=bringing over:*")
+    add_test(NAME songfile_tests_slow_songs
+        COMMAND songfile_tests ${slow} "--test-case-exclude=spare copies:*,bringing over:*")
+    set_tests_properties(songfile_tests_slow_copies songfile_tests_slow_bringing songfile_tests_slow_songs PROPERTIES
+        LABELS songfile FAIL_REGULAR_EXPRESSION "test cases: +0 ")
 endif()

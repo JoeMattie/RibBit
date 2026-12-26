@@ -128,6 +128,7 @@ struct Rig {
     {
         return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
     }
+    static bool isSong(const fs::path& file) { return file.extension() == ".rib" || file.extension() == ".bit"; }
     static std::string nameIn(const fs::path& file, const fs::path& folder)
     {
         std::string name = textOf(file.lexically_relative(folder));
@@ -146,7 +147,7 @@ struct Rig {
     {
         std::map<std::string, std::string> songs;
         for (const fs::path& file : disk.filesIn(folder))
-            if (file.extension() == ".rib" || file.extension() == ".bit")
+            if (isSong(file))
                 songs[nameIn(file, folder)] = *disk.at(file);
         return songs;
     }
@@ -154,8 +155,9 @@ struct Rig {
     Names copies(const fs::path& folder = spare) const
     {
         Names all;
-        for (const auto& [name, contents] : songsIn(folder))
-            all.push_back(contents);
+        for (const fs::path& file : disk.filesIn(folder))
+            if (isSong(file))
+                all.push_back(*disk.at(file));
         std::ranges::sort(all);
         return all;
     }
@@ -1057,26 +1059,25 @@ TEST_CASE("spare copies: a song is deleted in the app that had the name of a los
 
 TEST_CASE("spare copies: the app stops while songs come back, and their folder is deleted again")
 {
-    bool isStopped = true;
-    for (int stop = 1; isStopped; ++stop) {
-        CAPTURE(stop);
-        Rig rig;
-        for (const char* name : {"Bus", "Tram", "Car"})
-            CHECK(rig.save(older, "Songs/" + std::string(name) + ".rib", name));
-        rig.deleteFolder(older.at("Songs"));
-        rig.disk.restart();
-        rig.disk.stopAt(stop, Moment::before);
-        isStopped = false;
-        try {
-            rig.bringAllBack(older);
-        } catch (const Stopped&) {
-            isStopped = true;
-        }
+    const Names all{"Bus", "Tram", "Car"};
+    Rig ready;
+    for (const std::string& name : all)
+        CHECK(ready.save(older, "Songs/" + name + ".rib", name));
+    ready.deleteFolder(older.at("Songs"));
+    ready.disk.restart();
+    Rig whole = ready;
+    whole.bringAllBack(older);
+    for (const auto& [call, moment] : whole.disk.stops()) {
+        CAPTURE(call);
+        CAPTURE(whole.disk.call(call));
+        Rig rig = ready;
+        rig.disk.stopAt(call, moment);
+        CHECK_THROWS_AS(rig.bringAllBack(older), Stopped);
         rig.disk.restart();
         rig.disk.killApp();
         rig.deleteFolder(older.at("Songs"));
         rig.bringAllBack(older);
-        for (const char* song : {"Bus", "Tram", "Car"})
+        for (const std::string& song : all)
             CHECK(countOf(rig.songsIn(older.folder), song) == 1);
     }
 }
@@ -1915,26 +1916,22 @@ TEST_CASE("spare copies: the app is stopped at every step while songs come back"
             CHECK(rig.songsIn(newer.folder).at("Songs/Bus.rib") == "another bus");
             CHECK(rig.askedAt(here).empty());
         };
-        Rig whole;
-        prepare(whole);
+        Rig ready;
+        prepare(ready);
+        Rig whole = ready;
         whole.bringAllBack(here);
-        const int steps = whole.disk.calls();
+        for (const auto& [call, moment] : whole.disk.stops()) {
+            CAPTURE(isOnlySongs);
+            CAPTURE(call);
+            CAPTURE(whole.disk.call(call));
+            Rig rig = ready;
+            rig.disk.stopAt(call, moment);
+            CHECK_THROWS_AS(rig.bringAllBack(here), Stopped);
+            rig.disk.restart();
+            rig.disk.killApp();
+            comeBack(rig);
+        }
         comeBack(whole);
-        for (int call = 1; call <= steps; ++call)
-            for (const Moment moment : {Moment::before, Moment::during, Moment::after}) {
-                CAPTURE(isOnlySongs);
-                CAPTURE(call);
-                Rig rig;
-                prepare(rig);
-                rig.disk.stopAt(call, moment);
-                try {
-                    rig.bringAllBack(here);
-                } catch (const Stopped&) {
-                }
-                rig.disk.restart();
-                rig.disk.killApp();
-                comeBack(rig);
-            }
     }
 }
 
@@ -1980,16 +1977,10 @@ struct RandomWork {
     {
         std::vector<fs::path> all;
         for (const fs::path& file : rig.disk.filesIn(computer / "user"))
-            if (file.extension() == ".rib" || file.extension() == ".bit")
+            if (Rig::isSong(file))
                 all.push_back(file);
         return all;
     }
-    bool hasCopy(const std::string& contents) const
-    {
-        const Names copies = rig.copies();
-        return std::ranges::find(copies, contents) != copies.end();
-    }
-
     static std::chrono::sys_days dayOf(const std::string& folder)
     {
         const auto number = [&](std::size_t at, std::size_t size) { return std::stoi(folder.substr(at, size)); };
@@ -2018,9 +2009,11 @@ struct RandomWork {
     void takeAway(const fs::path& path)
     {
         story += "\ntakes away " + textOf(path);
+        const Names copies = rig.copies();
         for (const fs::path& file : songsOnDisk())
-            if (Rig::isIn(file, path) && hasCopy(*rig.disk.at(file)))
-                owed[*rig.disk.at(file)] = copyIsFrom(*rig.disk.at(file));
+            if (const std::string contents = *rig.disk.at(file);
+                Rig::isIn(file, path) && std::ranges::binary_search(copies, contents))
+                owed[contents] = copyIsFrom(contents);
         rig.deleteFolder(path);
     }
     void step()
@@ -2119,10 +2112,11 @@ struct RandomWork {
             return there.contains(each.first) || wantedNoMore.contains(each.first) ||
                    each.second + SpareCopies::longestMissing <= rig.today;
         });
+        const Names copies = rig.copies();
         for (const auto& [contents, since] : owed) {
             CAPTURE(contents);
             CAPTURE(story);
-            REQUIRE(hasCopy(contents));
+            REQUIRE(std::ranges::binary_search(copies, contents));
         }
     }
 
@@ -2137,7 +2131,8 @@ struct RandomWork {
 
 } // namespace
 
-TEST_CASE("spare copies: random work in three folders, with stops and failures, loses no last copy")
+TEST_CASE("spare copies: random work in three folders, with stops and failures, loses no last copy"
+          * doctest::test_suite("slow") * doctest::skip())
 {
     for (unsigned seed = 1; seed <= 300; ++seed) {
         CAPTURE(seed);

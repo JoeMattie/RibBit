@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace iconsequence::test {
@@ -50,6 +51,9 @@ public:
     std::uint64_t bytesRead = 0; ///< By read(), so that a test can see whether a large file was read to its end.
     /// The kind and the name of the call with this number.
     const std::string& call(int number) const { return history.at(static_cast<std::size_t>(number) - 1); }
+    /// Where the app can stop so that the next start finds something else each time: before each call that changes
+    /// something, and in the middle of a write. A stop at any other call leaves the same as one of these.
+    std::vector<std::pair<int, Moment>> stops() const;
 
     /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
     /// still uses the disk while it closes.
