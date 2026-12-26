@@ -923,6 +923,142 @@ TEST_CASE("spare copies: something cannot be read while songs come back to a sti
     withOneFailure(ready, bringBack, deleteFolder);
 }
 
+/// Another program has written something else into the song, so nobody has said that its last state may go.
+TEST_CASE("spare copies: the last state cannot be put aside, and the new one has to wait")
+{
+    Rig rig;
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.put(older, "Songs/Bus.rib", "bus from another program");
+    rig.disk.restart();
+    Rig whole = rig;
+    whole.app(older).tidy();
+    REQUIRE(hasCopiesOf(whole, {"bus", "bus from another program"}));
+    for (const DiskResult why : {DiskResult::inUse, DiskResult::notAllowed})
+        for (int call = 1; call <= whole.disk.calls(); ++call) {
+            CAPTURE(whole.disk.call(call));
+            Rig one = rig;
+            one.disk.failFrom(call, why);
+            one.app(older).tidy();
+            CHECK(hasCopiesOf(one, {"bus"}));
+            one.disk.repair();
+            one.app(older).tidy();
+            CHECK(hasCopiesOf(one, {"bus", "bus from another program"}));
+        }
+}
+
+/// Both songs have the same size, and nobody can read the one that was put aside.
+TEST_CASE("spare copies: nobody can read a missing copy of the same size, and the last state is put aside all the same")
+{
+    Rig rig;
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(rig.save(older, "Songs/Car.rib", "car"));
+    REQUIRE(rig.deleteInApp(older, "Songs/Car.rib"));
+    REQUIRE(rig.copies(spare / "missing") == Names{"car"});
+    rig.put(older, "Songs/Bus.rib", "bus from another program");
+    rig.disk.failEvery("read", "Car.rib", DiskResult::inUse);
+    rig.app(older).tidy();
+    CHECK(hasCopiesOf(rig, {"bus"}));
+    rig.disk.repair();
+    rig.app(older).tidy();
+    CHECK(hasCopiesOf(rig, {"bus", "bus from another program", "car"}));
+}
+
+/// Somebody has copied a whole stick, and puts the other one in while the app runs. Nobody can read the number of that
+/// one. The song on the first one is not the song that is saved now.
+TEST_CASE("spare copies: a copy from one stick does not count for the next one with its letter")
+{
+    const fs::path stick = onStick.folder.parent_path();
+    Rig rig;
+    rig.disk.driveNumbers[stick] = "4711";
+    SpareCopies app = rig.app(onStick);
+    REQUIRE(rig.save(app, onStick, "Songs/Bus.rib", "bus"));
+    rig.disk.driveNumbers.erase(stick);
+    static_cast<void>(rig.save(app, onStick, "Songs/Bus.rib", "bus with a roof"));
+    CHECK(hasCopiesOf(rig, {"bus"}));
+}
+
+/// The system says no number for any drive, also not for the one of the app's private folder.
+TEST_CASE("spare copies: two drives without a number are not the same drive")
+{
+    Rig rig;
+    rig.disk.driveNumbers.clear();
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(onStick, "Songs/Bus.rib", "bus with a roof")); // This can be the other one of two equal sticks.
+    CHECK(rig.copies() == Names{"bus", "bus with a roof"});
+}
+
+/// The app has only seen that the copy is the same as the song on this stick. It can be the copy of the other one.
+TEST_CASE("spare copies: a copy that was there already was not written by this run of the app")
+{
+    const fs::path stick = onStick.folder.parent_path();
+    Rig rig;
+    rig.disk.driveNumbers[stick] = "";
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib", "bus"));
+    SpareCopies app = rig.app(onStick); // It starts with the other one of two equal sticks.
+    REQUIRE(rig.save(app, onStick, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(app, onStick, "Songs/Bus.rib", "bus with a roof"));
+    CHECK(rig.copies() == Names{"bus", "bus with a roof"});
+}
+
+/// Two copies of the app run, each with one of two equal sticks, and the system says no number.
+TEST_CASE("spare copies: another copy of the app has written a copy since then, and that one stays")
+{
+    const fs::path stick = onStick.folder.parent_path();
+    Rig rig;
+    rig.disk.driveNumbers[stick] = "";
+    SpareCopies app = rig.app(onStick);
+    REQUIRE(rig.save(app, onStick, "Songs/Bus.rib", "bus"));
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib", "bus with a bar")); // The other app.
+    CHECK(rig.save(app, onStick, "Songs/Bus.rib", "bus with a roof"));
+    CHECK(std::ranges::count(rig.copies(), "bus with a bar") == 1);
+}
+
+TEST_CASE("spare copies: a deleted song is noted late, one call fails, and another song has its name by then")
+{
+    Rig ready;
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "bus"));
+    REQUIRE(ready.save(older, "Songs/Tram.rib", "tram"));
+    ready.disk.takeAway(older.at("Songs/Bus.rib"));
+    REQUIRE(ready.save(older, "Songs/Bus.rib", "a new one"));
+    ready.disk.restart();
+    bool isForgotten = false;
+    const auto forget = [&](Rig& rig) {
+        isForgotten = rig.app(older).forget(older.at("Songs/Bus.rib"), checksumOf("bus"));
+    };
+    withOneFailure(ready, forget, [&](Rig& rig) {
+        if (!isForgotten)
+            forget(rig);
+        CHECK(isForgotten);
+        rig.deleteFolder(older.folder);
+        const auto asked = rig.start(newer);
+        REQUIRE(asked);
+        Names contents;
+        for (const FileInFolder& song : asked->songs)
+            contents.push_back(*rig.disk.at(asked->lost.copies.at(song.name)));
+        CHECK(sorted(contents) == Names{"a new one", "tram"});
+    });
+}
+
+TEST_CASE("spare copies: another program has a song that has just come back, and its copy belongs to it at once")
+{
+    Rig rig;
+    rig.makeFolder(newer.at("Songs"));
+    REQUIRE(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.deleteFolder(older.folder);
+    const auto asked = rig.start(newer);
+    REQUIRE(asked);
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        rig.disk.repair();
+        if (kind == "read" && path == newer.at("Songs/Bus.rib"))
+            rig.disk.failEvery("read", "Bus.rib", DiskResult::inUse);
+    };
+    CHECK(rig.app(newer).bringBack(*asked).files == 1);
+    rig.disk.beforeCall = {};
+    rig.disk.repair();
+    CHECK(rig.copies(spare / "kept") == Names{"bus"});
+    CHECK(rig.copies() == Names{"bus"});
+}
+
 TEST_CASE("spare copies: nobody could read the number of a stick for a moment, and later the folder on it goes")
 {
     const fs::path stick = onStick.folder.parent_path();
