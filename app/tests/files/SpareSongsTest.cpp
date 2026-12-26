@@ -464,6 +464,33 @@ TEST_CASE("spare songs: a person finds the copy of a song that they deleted in E
     CHECK((copyOf(now) == "Bus" || copyOf(now - juce::RelativeTime::minutes(5)) == "Bus")); // It can be midnight.
 }
 
+TEST_CASE("spare songs: the copy of a song with 8 tracks has a copy of its own after the save that made it")
+{
+    TwoCopies copies;
+    const Started rig{copies};
+    SpareSongs spare{copies.in(copies.newer)};
+    const auto wait = [&] {
+        while (spare.isWorking())
+            deliverMessages();
+    };
+    SaveEnd end;
+    end.saved = true;
+    end.file = pathTo(rig.song("Bus"));
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
+    end.content = checksumOf("bus");
+    spare.saved(end);
+    wait();
+    REQUIRE(copies.kept() == juce::StringArray{"bus"});
+    end.replaced = end.content;
+    DeskRig::putOnDisk(rig.song("Bus"), "bus with 16 tracks");
+    end.content = checksumOf("bus with 16 tracks");
+    end.oldSong = pathTo(rig.song("Bus (8 tracks)"));
+    DeskRig::putOnDisk(rig.song("Bus (8 tracks)"), "bus");
+    spare.saved(end);
+    wait();
+    CHECK(copies.kept() == juce::StringArray{"bus", "bus with 16 tracks"});
+}
+
 TEST_CASE("spare songs: after several saves that could not be kept, the copy of the state before them goes")
 {
     TwoCopies copies;

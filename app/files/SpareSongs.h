@@ -33,6 +33,7 @@ public:
     // Asks about one folder after the other.
     void askAboutLostSongs();
 
+    // Also for the copy of a song with 8 tracks that this save has made.
     void saved(const SaveEnd&);
     // Give what was in it, if it could be read.
     void deleted(const juce::File&, const std::optional<Checksum>& content);

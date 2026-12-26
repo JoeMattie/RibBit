@@ -162,6 +162,8 @@ void SpareSongs::saved(const SaveEnd& end)
 {
     if (!keepsCopies())
         return;
+    if (!end.oldSong.empty())
+        keep(fileOf(end.oldSong), {.replaced = {}, .content = end.replaced});
     keep(fileOf(end.file), {.replaced = end.replaced, .content = end.content});
 }
 
