@@ -283,3 +283,21 @@ TEST_CASE("the end of a step's beat does not end a key held since on its track")
     rig.workspace.letGo(key);
     CHECK_FALSE(rig.soundsAfter(1));
 }
+
+TEST_CASE("a note with two owners keeps sounding when one goes, and another pitch takes it over from both")
+{
+    HeldRig rig;
+    const Press first = rig.workspace.pressKey(Pitch(60));
+    const Press second = rig.workspace.pressKey(Pitch(60));
+    CHECK(rig.soundsAfter(8));
+    const auto sent = rig.app.engine.commandsSent();
+    rig.workspace.letGo(first);
+    CHECK(rig.app.engine.commandsSent() == sent); // No new start, and no key up.
+    CHECK(rig.soundsAfter(1));
+    const Press other = rig.workspace.pressNote(noteWith(64)); // The same track, another pitch.
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(second);
+    CHECK(rig.soundsAfter(1)); // The older owner does not end the newer note.
+    rig.workspace.letGo(other);
+    CHECK_FALSE(rig.soundsAfter(1)); // And the old owners do not come back.
+}

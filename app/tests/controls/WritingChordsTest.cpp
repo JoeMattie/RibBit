@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <functional>
+#include <cmath>
 #include <numeric>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -924,4 +927,483 @@ TEST_CASE("a click on a selection that changes nothing ends the chord as it is")
     rig.lift(1);
     rig.lift(2);
     CHECK(rig.undoAll() == 2);
+}
+
+TEST_CASE("a mouse that slides off a pitch shared with a computer key leaves the key sounding")
+{
+    WritingRig rig;
+    const Song before = rig.app.editor.song();
+    rig.press('Z'); // C-1.
+    rig.mouseOn(48);
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "C-1");
+    CHECK(rig.slotsOn(1) == "C-1 - - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.mouseOn(50); // The mouse slides from C to D.
+    CHECK(rig.tracksHeard() == "1 2");
+    CHECK(rig.keysDown() == "C-1 D-1");
+    CHECK(rig.slotsOn(1) == "C-1 D-1 - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.mouseUp();
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "C-1");
+    CHECK(rig.slotsOn(1) == "C-1 D-1 - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.letGoOf('Z');
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.slotsOn(1) == "C-1 D-1 - -");
+    CHECK(rig.cursor() == "1:2");
+    CHECK(rig.undoAll() == 1);
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("after the chord ends, a computer key and the mouse on one pitch still sound on when the mouse goes")
+{
+    for (const bool byLabel : {false, true}) {
+        CAPTURE(byLabel);
+        WritingRig rig;
+        rig.press('Z'); // C-1.
+        rig.mouseOn(48);
+        REQUIRE(rig.tracksHeard() == "1");
+        if (byLabel) {
+            const SlotRect whole = SlotRect::wholeTrack(1); // The label of track 2.
+            rig.app.workspace.select(whole);
+            CHECK(rig.cursor() == "2:1");
+            CHECK(rig.app.workspace.selection() == whole);
+        } else {
+            rig.cursorOn(3, 2);
+            CHECK(rig.cursor() == "3:2");
+        }
+        CHECK(rig.tracksHeard() == "1");
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+
+        const auto sent = rig.app.engine.commandsSent();
+        rig.mouseUp();
+        CHECK(rig.app.engine.commandsSent() == sent);
+        CHECK(rig.tracksHeard() == "1");
+        CHECK(rig.keysDown() == "C-1");
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        CHECK(rig.cursor() == (byLabel ? "2:1" : "3:2"));
+
+        rig.letGoOf('Z');
+        CHECK(rig.tracksHeard() == "");
+        CHECK(rig.keysDown() == "");
+        CHECK(rig.cursor() == (byLabel ? "2:1" : "3:2"));
+        if (byLabel)
+            CHECK(rig.app.workspace.selection() == SlotRect::wholeTrack(1));
+    }
+}
+
+TEST_CASE("a finger that slides alone stays on its track when a lower track is free")
+{
+    WritingRig rig(false);
+    Song song = makeNewSong();
+    song.tracks.at(0).mute = true; // Track 1.
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.cursorOn(1, 1);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    CHECK(rig.tracksHeard() == "2");
+    CHECK(rig.keysDown() == "C-1 E-1");
+    CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
+
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "2");
+    CHECK(rig.keysDown() == "E-1");
+    CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.touch(2, 53); // E slides to F.
+    CHECK(rig.tracksHeard() == "2");
+    CHECK(rig.keysDown() == "F-1");
+    CHECK(rig.slotsOn(1) == "F-1 E-1 - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.lift(2);
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.slotsOn(1) == "F-1 E-1 - -");
+    CHECK(rig.cursor() == "1:1");
+    CHECK(rig.undoAll() == 2);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a key with no instrument counts as held in an open chord, in either order")
+{
+    for (const bool silentGoesFirst : {true, false}) {
+        CAPTURE(silentGoesFirst);
+        WritingRig rig;
+        const Song before = rig.app.editor.song();
+        rig.cursorOn(1, 1);
+        rig.touch(1, 48);
+        rig.app.workspace.setInstrument(InstrumentNumber(9));
+        Ear ear(rig.app.workspace);
+        rig.touch(2, 52);
+        CHECK(ear.message == "Choose a sound first.");
+        CHECK(rig.tracksHeard() == "1");
+        CHECK(rig.keysDown() == "C-1 E-1");
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        CHECK(rig.cursor() == "1:1");
+        if (silentGoesFirst) {
+            rig.lift(2);
+            CHECK(rig.tracksHeard() == "1");
+            CHECK(rig.keysDown() == "C-1");
+            CHECK(rig.cursor() == "1:1");
+            rig.lift(1);
+            CHECK(rig.tracksHeard() == "");
+            CHECK(rig.keysDown() == "");
+            CHECK(rig.cursor() == "1:2");
+        } else {
+            rig.lift(1);
+            CHECK(rig.tracksHeard() == "");
+            CHECK(rig.keysDown() == "E-1");
+            CHECK(rig.cursor() == "1:1");
+            rig.lift(2);
+            CHECK(rig.tracksHeard() == "");
+            CHECK(rig.keysDown() == "");
+            CHECK(rig.cursor() == "1:2");
+        }
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
+TEST_CASE("a finger that slides onto a key with no instrument keeps the written E sounding until it goes up")
+{
+    WritingRig rig;
+    const Song before = rig.app.editor.song();
+    rig.cursorOn(1, 1);
+    rig.touch(1, 52);
+    rig.app.workspace.setInstrument(InstrumentNumber(9));
+    Ear ear(rig.app.workspace);
+    rig.touch(1, 53); // E slides to F.
+    CHECK(ear.message == "Choose a sound first.");
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "F-1");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    CHECK(rig.cursor() == "1:2");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a finger that slides on from a key with no instrument to one that can play writes its own step")
+{
+    WritingRig rig;
+    const Song before = rig.app.editor.song();
+    rig.cursorOn(1, 1);
+    rig.touch(1, 52);
+    rig.app.workspace.setInstrument(InstrumentNumber(9));
+    Ear ear(rig.app.workspace);
+    rig.touch(1, 53);
+    CHECK(ear.message == "Choose a sound first.");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    CHECK(rig.cursor() == "1:1");
+
+    rig.app.workspace.setInstrument(InstrumentNumber(1));
+    rig.touch(1, 55); // F slides to G.
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "G-1");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    CHECK(rig.slotsOn(2) == "G-1 - - -");
+    CHECK(rig.cursor() == "1:2");
+
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    CHECK(rig.slotsOn(2) == "G-1 - - -");
+    CHECK(rig.cursor() == "1:3");
+    rig.app.workspace.undo();
+    CHECK(rig.slotsOn(2) == "- - - -");
+    CHECK(rig.slotsOn(1) == "E-1 - - -");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+namespace {
+
+/// The pitches that the left channel sounds, out of a few that are far apart so that a short window tells them apart.
+struct PitchListener {
+    static constexpr int frames = 2048;
+    std::vector<Pitch> pitches{Pitch(48), Pitch(60), Pitch(72), Pitch(84), Pitch(96)};
+    std::vector<std::vector<double>> windows; // Cos and sine with a Hann window, for each pitch.
+
+    PitchListener()
+    {
+        constexpr double pi = 3.14159265358979323846;
+        for (const Pitch pitch : pitches) {
+            const double frequency = 440.0 * std::pow(2.0, (pitch.value() - 69) / 12.0);
+            std::vector<double> cosines(static_cast<std::size_t>(frames));
+            std::vector<double> sines(static_cast<std::size_t>(frames));
+            for (int frame = 0; frame < frames; ++frame) {
+                const double window = 0.5 - 0.5 * std::cos(2 * pi * frame / (frames - 1));
+                const double angle = 2 * pi * frequency * frame / Rig::sampleRate;
+                cosines[static_cast<std::size_t>(frame)] = window * std::cos(angle);
+                sines[static_cast<std::size_t>(frame)] = window * std::sin(angle);
+            }
+            windows.push_back(std::move(cosines));
+            windows.push_back(std::move(sines));
+        }
+    }
+
+    std::set<int> heardIn(const std::vector<float>& samples) const
+    {
+        std::vector<double> strengths;
+        double loudest = 0;
+        for (std::size_t at = 0; at < pitches.size(); ++at) {
+            const auto& cosines = windows.at(2 * at);
+            const auto& sines = windows.at(2 * at + 1);
+            double real = 0;
+            double imaginary = 0;
+            for (int frame = 0; frame < frames; ++frame) {
+                const double sample = samples.at(static_cast<std::size_t>(frame));
+                real += sample * cosines.at(static_cast<std::size_t>(frame));
+                imaginary += sample * sines.at(static_cast<std::size_t>(frame));
+            }
+            const double strength = std::hypot(real, imaginary);
+            strengths.push_back(strength);
+            loudest = std::max(loudest, strength);
+        }
+        std::set<int> heard;
+        if (loudest > 10)
+            for (std::size_t at = 0; at < pitches.size(); ++at)
+                if (strengths.at(at) > loudest * 0.1)
+                    heard.insert(pitches.at(at).value());
+        return heard;
+    }
+};
+
+std::string listOf(const std::set<int>& pitches)
+{
+    std::string list;
+    for (const int pitch : pitches)
+        list += (list.empty() ? "" : " ") + std::to_string(pitch);
+    return list;
+}
+
+} // namespace
+
+TEST_CASE("random sequences keep the sounding pitches and tracks in step with the held keys")
+{
+    constexpr int sequenceCount = 200;
+    constexpr int settleFrames = 6000;
+    const PitchListener listener;
+    WritingRig rig(false);
+    REQUIRE(rig.app.workspace.change(addInstrument({.name = "Sine", .controls = {{"waveform", "sine"}}})));
+    rig.app.workspace.setInstrument(InstrumentNumber(2));
+    std::mt19937 random(20261226);
+    const auto next = [&random](int count) { return static_cast<int>(random() % static_cast<unsigned>(count)); };
+    std::vector<float> settleLeft(settleFrames);
+    std::vector<float> settleRight(settleFrames);
+    std::vector<float> left(PitchListener::frames);
+    std::vector<float> right(PitchListener::frames);
+
+    struct Active {
+        Press press = Press::none;
+        Pitch onKey = Pitch(Pitch::lowest);
+        std::optional<Pitch> note;
+        bool inChord = false;
+    };
+    std::array<std::optional<Active>, 5> keys;
+
+    const auto measure = [&] {
+        rig.app.engine.process(settleLeft.data(), settleRight.data(), settleFrames);
+        rig.app.engine.takeLevels();
+        rig.app.engine.process(left.data(), right.data(), PitchListener::frames);
+        const Levels levels = rig.app.engine.takeLevels();
+        int tracks = 0;
+        for (const float level : levels.tracks)
+            tracks += level > silent ? 1 : 0;
+        return std::pair(listener.heardIn(left), tracks);
+    };
+    const auto countInChord = [&keys] {
+        int count = 0;
+        for (const auto& key : keys)
+            count += key && key->inChord ? 1 : 0;
+        return count;
+    };
+
+    for (int sequence = 0; sequence < sequenceCount; ++sequence) {
+        keys.fill(std::nullopt);
+        bool chordOpen = false;
+        rig.app.workspace.setWriting(true);
+        rig.app.workspace.setInstrument(InstrumentNumber(2));
+        rig.app.workspace.select(SlotRect::single({0, 0}));
+        std::string trace = "sequence " + std::to_string(sequence) + ":";
+        const int actionCount = 5 + next(6);
+        for (int action = 0; action < actionCount; ++action) {
+            std::vector<int> active;
+            for (int at = 0; at < static_cast<int>(keys.size()); ++at)
+                if (keys.at(static_cast<std::size_t>(at)))
+                    active.push_back(at);
+            int choice = next(6);
+            if ((choice == 1 || choice == 2) && active.empty())
+                choice = 0;
+            std::string what;
+            switch (choice) {
+            case 0: { // Press a key, sometimes the pitch of a key that is held already.
+                std::vector<int> free;
+                for (int at = 0; at < static_cast<int>(keys.size()); ++at)
+                    if (!keys.at(static_cast<std::size_t>(at)))
+                        free.push_back(at);
+                if (free.empty())
+                    break;
+                Pitch pitch = listener.pitches.at(static_cast<std::size_t>(next(static_cast<int>(listener.pitches.size()))));
+                std::vector<Pitch> held;
+                for (const int at : active)
+                    if (const auto note = keys.at(static_cast<std::size_t>(at))->note)
+                        held.push_back(*note);
+                if (!held.empty() && next(3) == 0)
+                    pitch = held.at(static_cast<std::size_t>(next(static_cast<int>(held.size()))));
+                const bool good = rig.app.workspace.instrument() == InstrumentNumber(2);
+                const Press press = rig.app.workspace.pressKey(pitch);
+                what = "press " + std::to_string(pitch.value());
+                if (press != Press::none) {
+                    Active added{.press = press, .onKey = pitch};
+                    if (rig.app.workspace.isWriting()) {
+                        if (good) {
+                            added.note = pitch;
+                            if (!chordOpen)
+                                chordOpen = true;
+                            added.inChord = true;
+                        } else if (chordOpen) {
+                            added.inChord = true;
+                        }
+                    } else if (good) {
+                        added.note = pitch;
+                    }
+                    keys.at(static_cast<std::size_t>(free.front())) = added;
+                }
+                break;
+            }
+            case 1: { // Let go of a key.
+                const int at = active.at(static_cast<std::size_t>(next(static_cast<int>(active.size()))));
+                const Active old = *keys.at(static_cast<std::size_t>(at));
+                what = "let go " + std::to_string(old.onKey.value());
+                rig.app.workspace.letGo(old.press);
+                keys.at(static_cast<std::size_t>(at)).reset();
+                if (old.inChord && chordOpen && countInChord() == 0)
+                    chordOpen = false;
+                break;
+            }
+            case 2: { // Slide a key to another pitch.
+                const int at = active.at(static_cast<std::size_t>(next(static_cast<int>(active.size()))));
+                const Active old = *keys.at(static_cast<std::size_t>(at));
+                Pitch pitch = listener.pitches.at(static_cast<std::size_t>(next(static_cast<int>(listener.pitches.size()))));
+                if (pitch == old.onKey)
+                    pitch = listener.pitches.at(static_cast<std::size_t>(
+                        (static_cast<int>(std::ranges::find(listener.pitches, pitch) - listener.pitches.begin()) + 1) %
+                        static_cast<int>(listener.pitches.size())));
+                what = "slide " + std::to_string(old.onKey.value()) + " to " + std::to_string(pitch.value());
+                const bool good = rig.app.workspace.instrument() == InstrumentNumber(2);
+                const bool writing = rig.app.workspace.isWriting();
+                const Press fresh = rig.app.workspace.pressKey(pitch, old.press);
+                rig.app.workspace.letGo(old.press);
+                keys.at(static_cast<std::size_t>(at)).reset();
+                if (fresh == Press::none) {
+                    if (old.inChord && chordOpen && countInChord() == 0)
+                        chordOpen = false;
+                    break;
+                }
+                Active added{.press = fresh, .onKey = pitch};
+                if (writing) {
+                    if (good) {
+                        added.note = pitch;
+                        if (chordOpen) {
+                            if (old.inChord && countInChord() == 1)
+                                for (auto& key : keys)
+                                    if (key)
+                                        key->inChord = false;
+                            added.inChord = true;
+                        } else {
+                            chordOpen = true;
+                            added.inChord = true;
+                        }
+                    } else if (chordOpen) {
+                        added.inChord = true;
+                        if (old.inChord)
+                            added.note = old.note;
+                    }
+                } else if (good) {
+                    added.note = pitch;
+                }
+                keys.at(static_cast<std::size_t>(at)) = added;
+                break;
+            }
+            case 3: { // Move the cursor.
+                const int track = next(tracksInPattern);
+                const int step = next(2);
+                what = "cursor " + std::to_string(track + 1) + ":" + std::to_string(step + 1);
+                rig.app.workspace.select(SlotRect::single({track, step}));
+                chordOpen = false;
+                for (auto& key : keys)
+                    if (key)
+                        key->inChord = false;
+                break;
+            }
+            case 4: { // Choose an instrument that is there, or one that is not.
+                const InstrumentNumber chosen = next(2) == 0 ? InstrumentNumber(2) : InstrumentNumber(9);
+                what = "instrument " + std::to_string(chosen.value());
+                rig.app.workspace.setInstrument(chosen);
+                break;
+            }
+            default: { // Switch Write.
+                what = rig.app.workspace.isWriting() ? "Write off" : "Write on";
+                rig.app.workspace.setWriting(!rig.app.workspace.isWriting());
+                chordOpen = false;
+                for (auto& key : keys)
+                    if (key)
+                        key->inChord = false;
+                break;
+            }
+            }
+            trace += " " + what + ";";
+            std::set<int> expected;
+            int noteKeys = 0;
+            for (const auto& key : keys)
+                if (key && key->note) {
+                    expected.insert(key->note->value());
+                    ++noteKeys;
+                }
+            const auto [heard, tracks] = measure();
+            CAPTURE(trace);
+            CAPTURE(expected);
+            CAPTURE(tracks);
+            CAPTURE(noteKeys);
+            CHECK(listOf(heard) == listOf(expected));
+            CHECK(tracks <= noteKeys);
+            if (expected.empty())
+                CHECK(tracks == 0);
+            else
+                CHECK(tracks > 0);
+        }
+        for (int at = 0; at < static_cast<int>(keys.size()); ++at) {
+            if (!keys.at(static_cast<std::size_t>(at)))
+                continue;
+            const Active old = *keys.at(static_cast<std::size_t>(at));
+            rig.app.workspace.letGo(old.press);
+            keys.at(static_cast<std::size_t>(at)).reset();
+            if (old.inChord && chordOpen && countInChord() == 0)
+                chordOpen = false;
+        }
+        const auto [heard, tracks] = measure();
+        CAPTURE(trace);
+        CHECK(listOf(heard).empty());
+        CHECK(tracks == 0);
+    }
 }
