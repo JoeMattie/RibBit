@@ -33,6 +33,26 @@ struct WidthRig : test::SynthRig {
         settle();
     }
 
+    void setWidth(double width)
+    {
+        instrument.set(controlInfo(Control::width), width);
+        settle();
+    }
+
+    void pressKey(int keyCode)
+    {
+        CHECK(knob().keyPressed(juce::KeyPress{keyCode}));
+        knob().letGo();
+        settle();
+    }
+
+    void turnWheel(float notches)
+    {
+        Pointer{knob()}.turnWheel(notches);
+        knob().letGo();
+        settle();
+    }
+
     void undo()
     {
         app.workspace.undo();
@@ -216,5 +236,238 @@ TEST_CASE("a sound is saved with its Width and comes back with it, and nothing n
         later.settle();
         CHECK(later.value() == width);
         CHECK(later.valueOf("waveform") == static_cast<double>(Waveform::pulse));
+    }
+}
+
+TEST_CASE("a typed Width moves to the next stop in the direction of an arrow key")
+{
+    WidthRig rig;
+    const auto checkKey = [&](const juce::String& text, double typed, int keyCode, double expected) {
+        CAPTURE(text);
+        CAPTURE(keyCode);
+        rig.type(text);
+        REQUIRE(rig.value() == doctest::Approx(typed));
+        rig.pressKey(keyCode);
+        CHECK(rig.value() == expected);
+    };
+
+    checkKey("12.3", 12.3, juce::KeyPress::rightKey, 12.5);
+    checkKey("12.3", 12.3, juce::KeyPress::upKey, 12.5);
+    checkKey("12.3", 12.3, juce::KeyPress::leftKey, 12);
+    checkKey("12.3", 12.3, juce::KeyPress::downKey, 12);
+    checkKey("6.1", 6.1, juce::KeyPress::rightKey, 6.25);
+    checkKey("6.1", 6.1, juce::KeyPress::leftKey, 6);
+    checkKey("37.9", 37.9, juce::KeyPress::rightKey, 38);
+    checkKey("37.9", 37.9, juce::KeyPress::leftKey, 37);
+    checkKey("5.3", 5.3, juce::KeyPress::downKey, 5);
+    checkKey("49.7", 49.7, juce::KeyPress::upKey, 50);
+
+    rig.type("5.3");
+    rig.pressKey(juce::KeyPress::downKey);
+    rig.pressKey(juce::KeyPress::downKey);
+    CHECK(rig.value() == 5);
+    rig.type("49.7");
+    rig.pressKey(juce::KeyPress::upKey);
+    rig.pressKey(juce::KeyPress::upKey);
+    CHECK(rig.value() == 50);
+}
+
+TEST_CASE("one notch of the wheel takes a typed Width to the next stop in its direction")
+{
+    WidthRig rig;
+    const auto checkNotch = [&](const juce::String& text, double typed, float notches, double expected) {
+        CAPTURE(text);
+        CAPTURE(notches);
+        rig.type(text);
+        REQUIRE(rig.value() == doctest::Approx(typed));
+        rig.turnWheel(notches);
+        CHECK(rig.value() == expected);
+    };
+
+    checkNotch("12.3", 12.3, 1, 12.5);
+    checkNotch("12.3", 12.3, -1, 12);
+    checkNotch("6.1", 6.1, 1, 6.25);
+    checkNotch("6.1", 6.1, -1, 6);
+    checkNotch("37.9", 37.9, 1, 38);
+    checkNotch("37.9", 37.9, -1, 37);
+    checkNotch("5.3", 5.3, -1, 5);
+    checkNotch("49.7", 49.7, 1, 50);
+
+    SUBCASE("a small turn down from 37.9 stays there, and more gives 37")
+    {
+        rig.type("37.9");
+        Pointer pointer{rig.knob()};
+        for (int part = 0; part < 3; ++part) {
+            pointer.turnWheel(-0.25f);
+            rig.settle();
+            CHECK(rig.value() == 37.9);
+        }
+        pointer.turnWheel(-0.4f);
+        rig.settle();
+        CHECK(rig.value() == 37);
+    }
+    SUBCASE("a small turn up from 37.9 stays there, and more gives 38")
+    {
+        rig.type("37.9");
+        Pointer pointer{rig.knob()};
+        for (int part = 0; part < 3; ++part) {
+            pointer.turnWheel(0.25f);
+            rig.settle();
+            CHECK(rig.value() == 37.9);
+        }
+        pointer.turnWheel(0.4f);
+        rig.settle();
+        CHECK(rig.value() == 38);
+    }
+}
+
+TEST_CASE("a drag of a typed Width leaves it until the next stop, then reaches that stop")
+{
+    WidthRig rig;
+    const auto drag = [&](double from, float right, float down, double expected) {
+        CAPTURE(from);
+        CAPTURE(right);
+        CAPTURE(down);
+        rig.setWidth(from);
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(right, down);
+        CHECK(rig.value() == expected);
+        pointer.release();
+        rig.settle();
+    };
+
+    drag(12.3, 5, 0, 12.5);
+    drag(12.3, -5, 0, 12);
+    drag(12.3, 0, -5, 12.5);
+    drag(12.3, 0, 5, 12);
+    drag(6.1, 5, 0, 6.25);
+    drag(6.1, -5, 0, 6);
+
+    SUBCASE("down from 37.9 stays there for a little, then gives 37 and never 38")
+    {
+        rig.type("37.9");
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(-4, 0);
+        CHECK(rig.value() == 37.9);
+        pointer.moveBy(-1, 0);
+        CHECK(rig.value() == 37);
+        pointer.release();
+        rig.settle();
+        CHECK(rig.value() == 37);
+    }
+    SUBCASE("up from 37.9 stays there for a little, then gives 38")
+    {
+        rig.type("37.9");
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(4, 0);
+        CHECK(rig.value() == 37.9);
+        pointer.moveBy(1, 0);
+        CHECK(rig.value() == 38);
+        pointer.release();
+        rig.settle();
+        CHECK(rig.value() == 38);
+    }
+    SUBCASE("first a little down, then up, starts again from the typed value and gives 38")
+    {
+        rig.type("37.9");
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(-4, 0);
+        CHECK(rig.value() == 37.9);
+        pointer.moveBy(1, 0);
+        CHECK(rig.value() == 37.9);
+        pointer.moveBy(4, 0);
+        CHECK(rig.value() == 38);
+        pointer.release();
+        rig.settle();
+        CHECK(rig.value() == 38);
+    }
+    SUBCASE("a value that is a stop moves as it did before, also with a change of direction")
+    {
+        rig.type("37");
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(4, 0);
+        CHECK(rig.value() == 38);
+        pointer.moveBy(-4, 0);
+        CHECK(rig.value() == 37);
+        pointer.moveBy(-4, 0);
+        CHECK(rig.value() == 36);
+        pointer.moveBy(4, 0);
+        CHECK(rig.value() == 37);
+        pointer.release();
+        rig.settle();
+        CHECK(rig.value() == 37);
+    }
+}
+
+TEST_CASE("a drag of a typed Width is one undo step, and a drag that changes nothing leaves none")
+{
+    WidthRig rig;
+    rig.type("37.9");
+    {
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(-4, 0);
+        CHECK(rig.value() == 37.9);
+        pointer.release();
+        rig.settle();
+    }
+    rig.undo();
+    CHECK(rig.value() == 50);
+
+    rig.type("37.9");
+    {
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(-5, 0);
+        CHECK(rig.value() == 37);
+        pointer.moveBy(-5, 0);
+        CHECK(rig.value() == 36);
+        pointer.release();
+        rig.settle();
+    }
+    CHECK(rig.value() == 36);
+    rig.undo();
+    CHECK(rig.value() == 37.9);
+    rig.undo();
+    CHECK(rig.value() == 50);
+}
+
+TEST_CASE("one step from every typed Width goes the right way and reaches the next stop")
+{
+    WidthRig rig;
+    const ControlInfo& width = controlInfo(Control::width);
+    const auto nextAbove = [&](double value) {
+        for (const double stop : width.stops)
+            if (stop > value)
+                return stop;
+        return width.stops.back();
+    };
+    const auto nextBelow = [&](double value) {
+        double found = width.stops.front();
+        for (const double stop : width.stops)
+            if (stop < value)
+                found = stop;
+        return found;
+    };
+
+    for (int tenth = 50; tenth <= 500; ++tenth) {
+        const double typed = tenth / 10.0;
+        CAPTURE(typed);
+        rig.setWidth(typed);
+        REQUIRE(rig.value() == doctest::Approx(typed));
+        rig.pressKey(juce::KeyPress::upKey);
+        CHECK(rig.value() >= typed);
+        CHECK(rig.value() == nextAbove(typed));
+
+        rig.setWidth(typed);
+        REQUIRE(rig.value() == doctest::Approx(typed));
+        rig.pressKey(juce::KeyPress::downKey);
+        CHECK(rig.value() <= typed);
+        CHECK(rig.value() == nextBelow(typed));
     }
 }
