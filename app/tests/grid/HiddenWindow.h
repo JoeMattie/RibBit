@@ -40,6 +40,11 @@ public:
                      juce::int64 time)
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        turnWheelDuringPressAt(target, localPoint, wheel, time);
+    }
+    void turnWheelDuringPressAt(const juce::Component& target, juce::Point<float> localPoint,
+                                const juce::MouseWheelDetails& wheel, juce::int64 time)
+    {
         getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, getLocalPoint(&target, localPoint),
                                     time, wheel);
     }

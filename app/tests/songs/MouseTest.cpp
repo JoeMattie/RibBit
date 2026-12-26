@@ -1,4 +1,4 @@
-// The right button, Ctrl and the second press in the song, for one pattern at a time.
+// The middle and the right button, Ctrl and the second press in the song, for one pattern at a time.
 
 #include "../Messages.h"
 #include "../grid/HiddenWindow.h"
@@ -15,7 +15,7 @@ using Columns = std::vector<ColumnNumbers>;
 using Mods = juce::ModifierKeys;
 
 namespace {
-constexpr int left = Mods::leftButtonModifier, right = Mods::rightButtonModifier;
+constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, right = Mods::rightButtonModifier;
 constexpr int withCtrl = left | Mods::ctrlModifier;
 constexpr int none = -1;
 
@@ -465,7 +465,7 @@ TEST_CASE("everything that copies in the grid of notes copies here too, in any r
 #else
         {"Alt", holding(left | Mods::altModifier), false},
 #endif
-        {"the right button", holding(right), true},
+        {"the middle button", holding(middle), true},
         {"a click and another press", [](auto& rig, auto from, auto to) { rig.clickPressAndDrag(from, to); }, true},
         {"Drag: Copy",
          [](auto& rig, auto from, auto to) {
@@ -549,22 +549,25 @@ TEST_CASE("the picture under the pointer shows before the drop whether it moves,
     CHECK(rig.lifted().sign == DropSign::none);
     rig.mouse.release();
 
-    rig.pressHolding(withCtrl, framed);
-    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 1}));
-    CHECK(rig.lifted().sign == DropSign::copy);
-    CHECK(rig.lifted().number == 5);
-    CHECK(rig.boxesInView() == "00/01 04/05 08/__");
-    CHECK(cursor() == juce::MouseCursor::CopyingCursor);
-    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
-    CHECK(rig.lifted().sign == DropSign::copy);
-    CHECK(rig.boxesInView() == "__/01 04/05 08");
-    rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 2}));
-    CHECK(rig.boxesInView() == "00/01 04/05 08 --/--/__");
-    rig.mouse.dragTo(rig.middleOf(framed)); // Letting go here changes nothing, and it looks like that.
-    CHECK(rig.lifted().sign == DropSign::none);
-    CHECK(rig.boxesInView() == "00/01 04/05 08");
-    rig.mouse.release();
-    rig.deliverChanges();
+    for (const int held : {withCtrl, middle}) {
+        CAPTURE(held);
+        rig.pressHolding(held, framed);
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 1}));
+        CHECK(rig.lifted().sign == DropSign::copy);
+        CHECK(rig.lifted().number == 5);
+        CHECK(rig.boxesInView() == "00/01 04/05 08/__");
+        CHECK(cursor() == juce::MouseCursor::CopyingCursor);
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
+        CHECK(rig.lifted().sign == DropSign::copy);
+        CHECK(rig.boxesInView() == "__/01 04/05 08");
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 2}));
+        CHECK(rig.boxesInView() == "00/01 04/05 08 --/--/__");
+        rig.mouse.dragTo(rig.middleOf(framed)); // Letting go here changes nothing, and it looks like that.
+        CHECK(rig.lifted().sign == DropSign::none);
+        CHECK(rig.boxesInView() == "00/01 04/05 08");
+        rig.mouse.release();
+        rig.deliverChanges();
+    }
     CHECK(rig.order() == "00/01 04/05 08");
     CHECK_FALSE(rig.app.editor.canUndo());
     CHECK(cursor() == juce::MouseCursor::NormalCursor);
@@ -636,9 +639,102 @@ TEST_CASE("a drag is never a right click")
     CHECK(rig.order() == "00 04/05 08");
 }
 
+TEST_CASE("a drag with the right button carries nothing yet")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    const auto cursor = [&] { return rig.strip.getComponentAt(rig.middleOf(framed))->getMouseCursor(); };
+    for (const OrderSlot to : {OrderSlot{0, 0}, {1, 2}, {2, 1}, {3, 0}}) {
+        CAPTURE(to.place);
+        rig.pressHolding(right, framed);
+        rig.mouse.dragTo(rig.middleOf(to));
+        CHECK(rig.boxesInView() == "00/01 04/05 08");
+        CHECK(cursor() == juce::MouseCursor::NormalCursor);
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK(rig.selected() == "2:2");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
+TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot or on a number")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    const auto pressAndGo = [&](juce::Point<float> from, juce::Point<float> to) {
+        rig.mouse.held = Mods{middle};
+        rig.mouse.press(from);
+        rig.mouse.dragTo(to);
+        rig.mouse.release();
+        rig.mouse.held = Mods{left};
+        rig.deliverChanges();
+        CHECK(rig.boxesInView() == "00/01 04/05 08");
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK(rig.selected() == "2:2");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    };
+    const auto pattern = rig.middleOf(OrderSlot{0, 1}), empty = rig.middleOf(OrderSlot{2, 2});
+    const auto behind = rig.middleOf(OrderSlot{3, 0}), number = rig.middleOf(0);
+    for (const auto start : {pattern, empty, behind, number})
+        for (const float shake : {0.0f, 3.0f})
+            pressAndGo(start, start.translated(shake, 0));
+    pressAndGo(empty, pattern);
+    pressAndGo(behind, pattern);
+    pressAndGo(number, rig.middleOf(2));
+
+    // Nor is it the first half of a click and another press.
+    rig.click(middle, rig.middleOf(framed));
+    rig.mouse.press(rig.middleOf(framed), 100);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 3}));
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04 08/--/--/05"); // Moved, because the button is on Move.
+}
+
+TEST_CASE("the button that began the press counts, and one that comes down after it changes nothing")
+{
+    struct Case {
+        int first, second;
+        const char* after;
+    };
+    const char *moved = "00/01 04 08/--/--/05", *copied = "00/01 04/05 08/--/--/02", *asBefore = "00/01 04/05 08";
+    for (const auto& [first, second, after] :
+         {Case{left, middle, moved}, Case{left, right, moved}, Case{middle, left, copied}, Case{middle, right, copied},
+          Case{right, left, asBefore}, Case{right, middle, asBefore}})
+        for (const bool firstGoesUpFirst : {true, false}) {
+            CAPTURE(first);
+            CAPTURE(second);
+            CAPTURE(firstGoesUpFirst);
+            MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+            rig.pressHolding(first, framed);
+            rig.mouse.held = Mods{first | second};
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 2}));
+            rig.mouse.held = Mods{firstGoesUpFirst ? second : first};
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 3}));
+            rig.mouse.release(); // JUCE says so once all buttons are up.
+            rig.deliverChanges();
+            CHECK(rig.order() == after);
+        }
+}
+
+TEST_CASE("the song scrolls with the wheel, but not while the wheel is pressed")
+{
+    PageRig rig(Columns(60, {0}));
+    const juce::MouseWheelDetails notch{
+        .deltaX = 0, .deltaY = -60.0f / 256.0f, .isReversed = false, .isSmooth = false, .isInertial = false};
+    const auto pointer = test::pointInStrip({6, 0});
+    rig.window.button = Mods{middle};
+    rig.window.pressAt(rig.stripOnPage, pointer, 20000);
+    rig.window.turnWheelDuringPressAt(rig.stripOnPage, pointer, notch, 20100);
+    CHECK(rig.stripOnPage.isInView(0));
+    rig.window.releaseAt(rig.stripOnPage, pointer, 20200);
+    rig.window.button = Mods{left};
+    rig.window.turnWheelAt(rig.stripOnPage, pointer, notch, 22000);
+    CHECK_FALSE(rig.stripOnPage.isInView(0));
+}
+
 TEST_CASE("Escape ends a drag and takes back a press, and nothing changes")
 {
-    for (const int held : {left, withCtrl, right})
+    for (const int held : {left, withCtrl, middle, right})
         for (const bool isDragged : {true, false}) {
             CAPTURE(held);
             CAPTURE(isDragged);
@@ -692,6 +788,34 @@ TEST_CASE("Escape ends a drag beside the open mixer, which stays open and gets t
     CHECK(firstIn<MixerPanel>(rig.page) == nullptr);
     rig.drag(left, {0, 0}, {2, 2});
     CHECK(rig.order() == "--/01 04/05 08/--/00");
+}
+
+TEST_CASE("Escape ends a drag wherever Tab has taken the focus meanwhile")
+{
+    PageRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    auto* button = firstIn<MixerButton>(rig.page);
+    REQUIRE(button != nullptr);
+    rig.click(*button, button->getLocalBounds().toFloat().getCentre());
+    auto* fader = firstIn<juce::Slider>(*firstIn<MixerPanel>(rig.page));
+    REQUIRE(fader != nullptr);
+    fader->grabKeyboardFocus();
+    rig.deliverAll();
+
+    for (const int held : {left, withCtrl, middle}) {
+        CAPTURE(held);
+        auto* focusedBefore = juce::Component::getCurrentlyFocusedComponent();
+        rig.window.button = Mods{held};
+        rig.window.pressAt(rig.stripOnPage, test::pointInStrip({0, 0}), rig.time += 2000);
+        rig.window.dragTo(rig.stripOnPage, test::pointInStrip({2, 2}), rig.time += 50);
+        rig.type(KeyPress::tabKey);
+        REQUIRE(juce::Component::getCurrentlyFocusedComponent() != focusedBefore);
+        rig.type(KeyPress::escapeKey);
+        rig.window.releaseAt(rig.stripOnPage, test::pointInStrip({2, 2}), rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK(firstIn<MixerPanel>(rig.page) != nullptr);
+    }
+    rig.window.button = Mods{left};
 }
 
 TEST_CASE("what is held when the drag begins decides, and nothing later")
@@ -876,6 +1000,8 @@ TEST_CASE("the numbers above the columns know no right click and no copy yet")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     rig.click(right, rig.middleOf(0));
+    CHECK(rig.selected() == "2:2");
+    rig.click(middle, rig.middleOf(0));
     CHECK(rig.selected() == "2:2");
     rig.click(withCtrl, rig.middleOf(0));
     CHECK(rig.selected() == "1");
