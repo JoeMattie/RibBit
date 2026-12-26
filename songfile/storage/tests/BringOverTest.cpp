@@ -1758,7 +1758,9 @@ TEST_CASE("bringing over: another stick takes the place of one without a mark, a
                     if (hasMark)
                         rig.disk.put(noteIn(older.folder), "{\"mark\":\"of the other stick\"}\n");
                 };
-                rig.bring(older, newer);
+                const BroughtOver end = rig.bring(older, newer);
+                if (hasMark && wasExchanged && rig.namesIn(newer).size() < 3) // Or else nobody hears it.
+                    CHECK(!end.isComplete);
                 startTheApp(rig, older, newer); // Nobody answers.
                 rig.disk.beforeCall = {};
                 Names here;
@@ -1825,6 +1827,27 @@ TEST_CASE("bringing over: new songs in a folder without a mark wait for an answe
         CHECK(rig.look(older, newer).isSettled);
         CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
     }
+}
+
+TEST_CASE("bringing over: a question about new songs still knows the others that could not come")
+{
+    Rig rig;
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.put(older, "Songs/Band/Car.rib", "car");
+    rig.disk.failEvery("read", "Tram", DiskResult::inUse);
+    rig.disk.failEvery("read", "Car", DiskResult::inUse);
+    REQUIRE(!rig.bring(older, newer).isComplete);
+    rig.disk.repair();
+    rig.disk.failEvery("read", "Tram", DiskResult::inUse);
+    rig.disk.failEvery("list", "Band", DiskResult::notAllowed);
+    rig.put(older, "Songs/Ship.rib", "ship");
+    REQUIRE(!rig.bring(older, newer).isComplete);
+    REQUIRE(rig.look(older, newer).next == Next::ask);
+    rig.disk.removedDrives.insert(older.folder.parent_path());
+    CHECK(sorted(missingIn(rig.bring(older, newer))) == Names{"Band", "Car.rib", "Ship.rib", "Tram.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
 }
 
 TEST_CASE("bringing over: only what the question showed comes with the Yes")
@@ -2299,14 +2322,20 @@ TEST_CASE("bringing over: the note of the old folder can be read again a moment 
     Rig rig;
     rig.put(older, "Songs/Bus.rib", "bus");
     REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    bool isLater = false;
+    int laterReads = 0;
     rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        if (kind == "read" && path == noteIn(older.folder))
+        const bool isNote = kind == "read" && path == noteIn(older.folder);
+        isLater = isLater || (kind == "list" && isIn(path, older.folder));
+        laterReads += isNote && isLater;
+        if (isNote && !isLater)
             rig.disk.failEvery("read", "about", DiskResult::inUse);
         else
             rig.disk.repair();
     };
     const SongsElsewhere found = rig.look(older, newer);
     rig.disk.beforeCall = {};
+    CAPTURE(laterReads);
     CHECK(found.files == Names{"Songs/Bus.rib"});
     REQUIRE(found.notReadable.size() == 1);
     CHECK(found.notReadable[0].why != DiskResult::unreachable);
