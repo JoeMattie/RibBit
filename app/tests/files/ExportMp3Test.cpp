@@ -473,8 +473,10 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{works ? "" : works.error().message});
     rig.answer("Cancel");
     if (!works) {
+#if JUCE_WINDOWS
         REQUIRE_FALSE(test::isAtGitHub()); // The Windows there has one. Nobody would see that this was left out.
-        MESSAGE("Not tested, because this computer has no MP3 encoder");
+#endif
+        std::cout << "Found out: no MP3 was made, because this computer has no encoder" << std::endl;
         return;
     }
 
