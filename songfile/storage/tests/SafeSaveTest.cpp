@@ -1188,6 +1188,37 @@ TEST_CASE("the backup cannot be read right after its rename: that is a problem o
     }
 }
 
+TEST_CASE("a save that is complete, but not noted, also counts when another copy of the app saves the file next")
+{
+    Rig rig(true);
+    const std::string newest = "the song after that";
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "append" && rig.disk.at(target) == newSong)
+            throw Stopped{};
+    };
+    REQUIRE(!rig.save());
+    rig.disk.beforeCall = {};
+    SUBCASE("the first copy was killed") { rig.disk.killApp(); }
+    SUBCASE("the first copy still runs") {}
+    REQUIRE(rig.disk.at(rig.backup()) == oldSong);
+
+    const fs::path second = fs::path("/") / "private" / "saves-two";
+    SafeSave secondCopy(rig.disk, second);
+    secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
+    FileToSave later = rig.file();
+    later.write = [&](const WriteBytes& write) { return write(std::as_bytes(std::span(newest))); };
+    later.newestCopy.reset();
+    REQUIRE(secondCopy.save(later).saved);
+
+    const auto ends = settleBeside(rig.disk, notes, second);
+    REQUIRE(ends);
+    REQUIRE(ends->size() == 1);
+    CHECK(ends->front().saved);
+    CHECK(ends->front().finished);
+    CHECK(ends->front().leftThere.empty());
+    CHECK(contentsIn(rig.disk) == Names{textOf(other) + ": " + strange, textOf(target) + ": " + newest});
+}
+
 TEST_CASE("giving up a save deletes only its note")
 {
     Rig rig(true);

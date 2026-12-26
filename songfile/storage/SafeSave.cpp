@@ -198,6 +198,7 @@ SaveEnd SafeSave::save(const FileToSave& file)
         return refused(nameTaken(file.mayReplace));
 
     finishEarlier(target, there);
+    noteForOthers(target, there);
     OpenNote open{.number = 0, .note = noteFor(target)};
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
@@ -286,6 +287,23 @@ void SafeSave::finishEarlier(const fs::path& target, const Content& there)
         if (SaveEnd end = finishSaved(open); end.finished && end.leftThere.empty()) // Or else its note still tells it.
             finishedMeanwhile.push_back(std::move(end));
     }
+}
+
+/// The same for a save of another copy of the app, running or killed. That one or a later start does the rest, and
+/// tells the person.
+void SafeSave::noteForOthers(const fs::path& target, const Content& there)
+{
+    for (const fs::path& folder : otherNotes ? otherNotes().value_or(std::vector<fs::path>{}) : std::vector<fs::path>{})
+        for (const std::uint64_t number : notesIn(disk, folder).value_or(std::vector<std::uint64_t>{})) {
+            const fs::path file = folder / pathOf(noteName.with(number));
+            std::string text;
+            if (disk.read(file, longestNote, text) != DiskResult::done)
+                continue;
+            const auto note = noteFromText(text);
+            if (note && !note->saved && note->file() == target && there.is(note->checksum) &&
+                disk.flush(target) == DiskResult::done)
+                static_cast<void>(disk.append(file, savedLine()));
+        }
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.

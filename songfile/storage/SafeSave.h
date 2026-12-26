@@ -96,6 +96,7 @@ private:
 
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
+    void noteForOthers(const std::filesystem::path& target, const Content& there);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
