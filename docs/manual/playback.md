@@ -1,6 +1,6 @@
 # Play and loop a song
 
-This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md).
+This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, **Metro**, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md). To record notes while the song plays, see [Record notes while the song plays](recording.md).
 
 ## Start and stop playback
 
@@ -41,6 +41,12 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 **Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action appears over the upper control row. A short message ends at **Glide**, so **Tempo** stays readable. A longer message covers **Tempo** for a few seconds. **Volume** is never covered. Click the message to dismiss it.
 
+## Keep time with Metro
+
+**Metro** is in the instrument row, left of **Edit**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
+
+The click follows **Tempo** and **Shuffle %**. **Volume** changes how loud it is; **MUTE**, **SOLO**, and the track faders do not. It sounds only while the song plays, and it never gets into a WAV or MP3 file. How loud and how high the click is are first guesses. Tell us if it is too loud, too soft, or too high, or if a loud song gets quieter for a moment on each click.
+
 ## Choose the playhead style
 
 Behind **Options**, the **Playhead** button cycles through three styles:
@@ -53,7 +59,7 @@ The line is the default. The app remembers your choice. The style changes at onc
 
 ## Edit during playback
 
-Most edits can be made while the song plays. Notes and breaks are heard when the playhead reaches them. Notes that are changed while sounding keep playing until the next note, stop, or **Length** end.
+Most edits can be made while the song plays. Notes and breaks are heard when the playhead reaches them. Notes that are changed while sounding keep playing until the next note, stop, or **Length** end. To write notes while the song plays, see [Record notes while the song plays](recording.md).
 
 Changes to the song's order or patterns are shown at once in the **Pattern Grid** and take effect for the sound when the current column ends. A pattern put into an empty row of the playing column joins at once, at the step that plays. A pattern taken out of the playing column keeps playing to the end of the column.
 

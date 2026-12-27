@@ -4,8 +4,8 @@ Songs are `.rib` files. Use the **SONG** window to open or save them and to expo
 
 ## Open a song
 
-1. Click **Song** at the top left, or press Ctrl+O. On a Mac, press Cmd+O.
-2. Go to the folder that holds the song. Double-click a folder to enter it, use the arrow beside the path to go up, or type a path and press Return.
+1. Click **Song** at the top left, or press Escape when nothing else is open or under way.
+2. Go to the folder that holds the song. Double-click a folder to enter it, double-click ".." to go up, or type a path and press Return.
 3. Click the song, then click **Open**, press Return, or double-click the song.
 
 A click only chooses. **Open** or a double-click opens the song and closes the **SONG** window. The **Pattern Grid** and **Note Grid** then show the song. If the song does not open, or you press **Cancel**, the window stays and the current song stays open.
@@ -14,9 +14,9 @@ If your open song has unsaved changes, **Open** warns you first and names both s
 
 Click a song once to see its title, author, and picture before you open it. Your own song stays open meanwhile. **Save (Current)** saves the open song, never the one you clicked. **Cancel** or Escape goes back to your open song.
 
-A song file dropped on the window or on the app also opens. While a song is opening, the last one chosen wins.
+A song file dropped on the window or on the app also opens. While a song is opening, the last one chosen wins. To move a song into a folder, drag it there.
 
-![The SONG window from 0.1.0-test.50 over the RibBit main window, in gallery view. On the left are the title Pond at midnight, an empty author field, the buttons New, Save, Save as, Export project file, Export WAV or MP3, and Save picture, and the square picture of the song made of pattern chips. On the right, with Gallery chosen and List beside it, the path shows /Users/Shared/Tester/Documents/RibBit/Songs. Four pictures sit in the first row: folders Band and Loops, then songs Pond at midnight and Night bus; First light is at the left of the second row. Pond at midnight is chosen in green and says Open now. Open and Delete are grey for it, and Cancel is beside Open. Behind the window, pattern 03 is chosen in the bottom row of column 5.](../images/song-window.png)
+![The SONG window from 0.1.0-test.51 over the RibBit main window, in gallery view. On the left are the title Pond at midnight, an empty author field, the buttons New, Save, Save as, Export project file, Export WAV or MP3, and Save picture, and the square picture of the song made of pattern chips. On the right, with Gallery chosen and List beside it, the path shows /Users/Shared/Tester/Documents/RibBit/Songs. The first entry is "..", the folder above, followed by folders Band and Loops and the song Pond at midnight in the first row; Night bus and First light are at the left of the second row. Pond at midnight is chosen in green and says Open now. Open and Delete are grey for it, and Cancel is beside Open. Behind the window, pattern 03 is chosen in the bottom row of column 5.](../images/song-window.png)
 
 The open song says "Open now" in the gallery or list, also under another name that links to it. **Open** and **Delete** are grey for it. Opening the open song again no longer returns to its last saved state.
 
@@ -70,7 +70,9 @@ Click **Export project file** in the **SONG** window. RibBit writes a copy of th
 5. Wait for the progress box. Click **Cancel** or press Escape to stop; no file is left behind.
 6. Click **Show in folder** when the export finishes.
 
-RibBit remembers your export choices, also after a restart. WAV and MP3 each keep their own quality. MP3 works on Windows with the encoder that comes with it. On a Mac so far, RibBit cannot make MP3 files yet, so MP3 is greyed out and the window says why. On Windows N editions, such as Windows 10 Pro N, MP3 is greyed out because the edition has no MP3 encoder. RibBit says so, and a button opens Microsoft's page about the Media Feature Pack. While MP3 is greyed out, an export leaves the remembered kind alone, so the window begins with MP3 again once an encoder is available.
+RibBit remembers your export choices, also after a restart. WAV and MP3 each keep their own quality. An MP3 also has the picture of the song as its cover, the same one as **Save picture** makes. Music players show it beside the title and the author. A WAV has no cover.
+
+MP3 works on Windows with the encoder that comes with it. On a Mac so far, RibBit cannot make MP3 files yet, so MP3 is greyed out and the window says why. On Windows N editions, such as Windows 10 Pro N, MP3 is greyed out because the edition has no MP3 encoder. RibBit says so, and a button opens Microsoft's page about the Media Feature Pack. While MP3 is greyed out, an export leaves the remembered kind alone, so the window begins with MP3 again once an encoder is available.
 
 Playback stops when an export starts. The exported file uses the track faders, **MUTE**, **SOLO**, instrument volume and pan, and the master volume. It names the tracks left out because of **MUTE** or **SOLO**. RibBit refuses an export before showing choices when the song has no notes, when every track with notes is muted or silent because of **SOLO**, when notes have no instrument, or when the master volume is at 0 or every track with notes has volume at 0. A song that renders silent for another reason, such as an instrument's own volume at 0, is refused after the name is asked. The unsaved dot does not change.
 
@@ -78,7 +80,7 @@ An export as sound or picture never replaces the file behind a link. If the name
 
 ## Song picture
 
-The **SONG** window shows a square picture under its buttons, in place of the old comment field: the picture of the open song, or of another song you click once in the gallery or list. The picture shows every column of the song as a grid of pattern chips, arranged to fill a square. It updates as the song changes and keeps the last picture until the new one is ready. Changing the title or author does not redraw it. The picture is not saved and is not an undo step.
+The **SONG** window shows a square picture under its buttons, in place of the old comment field: the picture of the open song, or of another song you click once in the gallery or list. The picture shows every column of the song as a grid of pattern chips, arranged to fill a square. It updates as the song changes and keeps the last picture until the new one is ready. Changing the title or author does not redraw it. The picture is not saved and is not an undo step. The same picture is the cover of an MP3 file.
 
 **Save picture** saves the picture of the song that is shown as a PNG file of 936 by 936 pixels, beside the file of the song and with the same name. It asks before it replaces a file, and **Show in folder** takes you to it. It is grey while the song has no file, and for a song whose picture cannot be shown. Only **Save picture** ever writes a PNG file; **Delete**, **Rename**, and **Save as** leave it alone.
 
