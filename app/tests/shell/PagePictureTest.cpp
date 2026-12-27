@@ -191,4 +191,13 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     for (const char* name : {"Clone notes to the right", "Rotate left", "Rotate right"})
         CHECK(find(*rig.page, name).isEnabled());
     rig.keepInEverySize("steps-selected");
+
+    rig.app.workspace.pressSelect();
+    rig.app.workspace.moveSecondCorner({.tracks = 1, .steps = 7});
+    deliverMessages();
+    rig.keepInEverySize("select-waits");
+    rig.app.workspace.pressClone();
+    deliverMessages();
+    CHECK(rig.app.workspace.isCloning());
+    rig.keepInEverySize("clone-waits");
 }
