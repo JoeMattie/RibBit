@@ -1,6 +1,7 @@
 #include "SongWindow.h"
 #include "../synth/ToText.h"
 #include "UnsavedDot.h"
+#include "songfile/storage/FileNames.h"
 
 namespace iconsequence {
 
@@ -16,12 +17,32 @@ constexpr int textIndent = 9;
 constexpr int messageHeight = 84; // Four lines.
 
 const juce::String saveTooltip = "Saves over the song's own file. The first time, it asks for a name.";
+const juce::String renameTooltip = "Saves the song and gives its file the new title";
 const juce::String saveOpenTooltip = "Saves your open song. The one that is selected in the list stays as it is.";
 
 void setOneLine(juce::TextEditor& field)
 {
     field.setJustification(juce::Justification::centredLeft);
     field.setIndents(textIndent, 0);
+}
+
+juce::String textFor(NameProblem problem)
+{
+    switch (problem) {
+    case NameProblem::empty:
+        return "Type a title.";
+    case NameProblem::forbiddenSign:
+        return "A title cannot have \\ / : * ? \" < > |";
+    case NameProblem::badEnd:
+        return "A title cannot end with a dot.";
+    case NameProblem::reserved:
+        return "Windows keeps this name for itself.";
+    case NameProblem::hiddenOnMac:
+        return "A title cannot begin with \"._\".";
+    case NameProblem::tooLong:
+        break;
+    }
+    return "This title is too long.";
 }
 
 // The list says the rest. The text is not where the keyboard is, and it can come late.
@@ -66,11 +87,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     connect(fields[1], longestAuthor);
 
     newSong.onClick = [this] { desk.newSong(); };
-    save.onClick = [this] {
-        if (canSave())
-            desk.save();
-    };
-    saveAs.onClick = [this] { desk.saveAs(); };
+    save.onClick = [this] { saveOrRename(); };
+    saveAs.onClick = [this] { hasNewTitle() ? desk.saveAsNew(typedTitle()) : desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
     savePicture.onClick = [this] { desk.savePicture(fileOfShownSong(), picture.drawingForFile()); };
@@ -136,6 +154,10 @@ void SongWindow::connect(Field& field, int longest)
     // At once, so that the dot shows and Save never misses the last letters.
     field.editor.onTextChange = [this, &field] {
         field.known = field.editor.getText();
+        if (&field.editor == &title && !showsOther && desk.file() != juce::File{}) {
+            newTitle = field.known; // Only Rename makes it the title.
+            return refreshSaving();
+        }
         const auto typed = field.known.toStdString();
         if (!showsOther && typed != context.editor.song().*field.text)
             context.workspace.change(field.change(typed), &field.editor);
@@ -169,15 +191,19 @@ bool SongWindow::goBack()
 
 juce::String SongWindow::textOf(const Field& field) const
 {
+    const auto isTitle = &field.editor == &title;
     if (!preview.isOn())
-        return toText(context.editor.song().*field.text);
-    if (&field.editor == &title)
+        return isTitle && desk.file() != juce::File{} ? newTitle.value_or(desk.title())
+                                                       : toText(context.editor.song().*field.text);
+    if (isTitle)
         return preview.title();
     return preview.song() != nullptr ? toText((*preview.song()).*field.text) : juce::String{};
 }
 
 void SongWindow::refresh()
 {
+    if (std::exchange(titledFile, desk.file()) != desk.file())
+        newTitle.reset(); // It was for another file.
     if (std::exchange(showsOther, preview.isOn()) != preview.isOn()) {
         picture.showNothing();
         for (const auto& field : fields) {
@@ -219,14 +245,46 @@ void SongWindow::refreshMessage()
     tellScreenReader(*this, text);
 }
 
+juce::String SongWindow::typedTitle() const
+{
+    return newTitle.value_or(desk.title()).trim();
+}
+
+bool SongWindow::hasNewTitle() const
+{
+    return !showsOther && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
+}
+
+juce::String SongWindow::whyNotRename() const
+{
+    if (const auto problem = problemWithName(typedTitle().toStdString()))
+        return textFor(*problem);
+    if (!desk.canRename())
+        return "This song cannot be renamed now. Use Save as.";
+    return browser.hasOtherSong(typedTitle()) ? "This folder already has a song with that name." : "";
+}
+
+void SongWindow::saveOrRename()
+{
+    if (hasNewTitle())
+        desk.rename(typedTitle());
+    else if (canSave())
+        desk.save();
+}
+
 // It exports and saves the open song only, whatever is selected.
 void SongWindow::refreshSaving()
 {
-    save.setButtonText(showsOther ? "Save (Current)" : "Save");
-    save.setTooltip(showsOther ? saveOpenTooltip : saveTooltip);
-    if (!canSave() && save.hasKeyboardFocus(true))
+    const auto isRename = hasNewTitle();
+    const auto why = isRename ? whyNotRename() : juce::String{};
+    save.setButtonText(showsOther ? "Save (Current)" : isRename ? "Rename" : "Save");
+    save.setTooltip(showsOther ? saveOpenTooltip : isRename ? renameTooltip : saveTooltip);
+    const auto isUsable = isRename ? why.isEmpty() : canSave();
+    if (!isUsable && save.hasKeyboardFocus(true))
         songs.focusRows(); // A button that goes grey would leave the keyboard nowhere.
-    save.setEnabled(canSave());
+    save.setEnabled(isUsable);
+    if (std::exchange(note, why) != why)
+        repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
     const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges();
@@ -290,6 +348,9 @@ void SongWindow::paint(juce::Graphics& g)
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
+    g.setFont(look::font::body());
+    g.setColour(look::colour::textQuiet);
+    g.drawText(note, noteBounds, juce::Justification::centredLeft);
 }
 
 void SongWindow::resized()
@@ -331,6 +392,7 @@ void SongWindow::resized()
         button->setBounds(buttons.removeFromLeft(listButtonWidth));
         buttons.removeFromLeft(gap);
     }
+    noteBounds = buttons.withTrimmedLeft(gap).withTrimmedRight(gap);
     unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
     area.removeFromBottom(gap);
     songs.setBounds(area);

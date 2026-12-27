@@ -1129,4 +1129,81 @@ TEST_CASE("spare songs: without folders beside the app, nothing is kept")
     CHECK_FALSE(folders.spareSongs.exists());
 }
 
+TEST_CASE("spare songs: two songs are renamed while another copy of the app is at work, and no name is lost")
+{
+    Renaming rig;
+    for (const auto* name : {"Bus", "Tram"})
+        rig.spare->saved(rig.save(rig.song(juce::String("Songs/") + name), name));
+    rig.wait();
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(rig.copies.in(rig.copies.newer).spareSongs) / "lock", anotherApp) ==
+            DiskResult::done);
+    for (const auto* name : {"Bus", "Tram"}) {
+        const auto song = rig.song(juce::String("Songs/") + name);
+        const auto save = rig.save(song, juce::String(name) + " with a roof");
+        rig.spare->renamed(rig.rename(song, rig.song(juce::String("Songs/Late ") + name)), save);
+        rig.wait();
+    }
+    anotherApp.reset();
+    rig.spare->tryAgain();
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Late Bus: Bus with a roof", "Late Tram: Tram with a roof"});
+    CHECK(rig.copies.songsPutAside().isEmpty());
+    rig.spare.reset();
+    CHECK(Started{rig.copies}.asked().isEmpty());
+}
+
+
+TEST_CASE("spare songs: a song moves into another home folder, and the same song is at the old place again")
+{
+    Renaming rig;
+    rig.copies.saveInOlder("Tram", "tram");
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    const auto newFile = rig.copies.older.getChildFile("Songs/Late bus.rib");
+    const auto end = rig.rename(song, newFile, rig.copies.older);
+    DeskRig::putOnDisk(song, "bus"); // As when a program for backups brings it back.
+    rig.spare->renamed(end);
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Bus: bus", "Late bus: bus", "Tram: tram"});
+    REQUIRE(song.deleteFile()); // The person did not want it there.
+    for (int round = 0; round < 3; ++round) {
+        rig.spare->tryAgain();
+        rig.wait();
+    }
+    CHECK(rig.namesOfCopies().contains("Late bus: bus"));
+    rig.spare.reset();
+    rig.copies.deleteOlder();
+    CHECK(Started{rig.copies}.asked() == "Bring back 2 songs?");
+}
+
+
+
+TEST_CASE("spare songs: an old name of a finished rename is put aside like any deleted song again")
+{
+    Renaming rig;
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    const auto renamed = rig.song("Songs/Late bus");
+    const auto save = rig.save(song, "bus with a roof");
+    rig.spare->renamed(rig.rename(song, renamed), save);
+    rig.wait();
+    REQUIRE(rig.namesOfCopies() == juce::StringArray{"Late bus: bus with a roof"});
+    const auto again = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(again, "another bus"));
+    rig.spare->saved(rig.save(rig.song("Songs/Tram"), "tram"));
+    rig.wait();
+    REQUIRE(rig.namesOfCopies() ==
+            juce::StringArray{"Bus: another bus", "Late bus: bus with a roof", "Tram: tram"});
+    REQUIRE(again.deleteFile());
+    rig.spare->saved(rig.save(rig.song("Songs/Tram"), "tram with a bell"));
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Late bus: bus with a roof", "Tram: tram with a bell"});
+    CHECK(rig.copies.songsPutAside() == juce::StringArray{"another bus"});
+    rig.spare.reset();
+    CHECK(Started{rig.copies}.asked().isEmpty());
+}
+
 } // namespace iconsequence::test

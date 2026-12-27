@@ -18,15 +18,14 @@ struct TwoSongs {
     TwoSongs()
     {
         RealRig rig{folders};
-        const auto describe = [&rig](const char* title, const char* author, const char* comment, int tempo) {
-            REQUIRE(rig.app.workspace.change(renameSong(title)));
+        const auto describe = [&rig](const char* author, const char* comment, int tempo) {
             REQUIRE(rig.app.workspace.change(setAuthor(author)));
             REQUIRE(rig.app.workspace.change(setComment(comment)));
             rig.edit(tempo);
         };
-        describe("Night tram", "Ida", "First line\nSecond line", 120);
+        describe("Ida", "First line\nSecond line", 120);
         rig.saveIn(tram);
-        describe("Day bus", "Bo", "Needs a bridge", 133);
+        describe("Bo", "Needs a bridge", 133);
         rig.saveIn(bus);
         setDaysOld(tram, 1);
         setDaysOld(bus, 2);

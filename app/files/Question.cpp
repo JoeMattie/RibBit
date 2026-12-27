@@ -879,6 +879,11 @@ Question soundGotOtherName(const juce::String& name, const juce::String& newName
                    "You already have a sound called " + quoted(name) + ", and it was not replaced.");
 }
 
+Question songNotRenamed(const juce::String& title, const Error& error)
+{
+    return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
+}
+
 Question soundNotRenamed(const juce::String& name, const Error& error)
 {
     return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));

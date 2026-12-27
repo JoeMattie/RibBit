@@ -252,15 +252,16 @@ bool RecoveryFolder::noteFile(std::uint64_t number, const CopyFacts& itsFile)
            writeNewFile(disk, record, textOfFacts(itsFile, places)) == DiskResult::done;
 }
 
-bool RecoveryFolder::willBeRenamed(std::uint64_t rename, const fs::path& from, const fs::path& to)
+bool RecoveryFolder::willBeRenamed(std::uint64_t rename, const fs::path& from, const fs::path& to,
+                                   std::uint64_t songBegan)
 {
-    return noteFile(rename, {.original = to, .renamedFrom = from});
+    return noteFile(rename, {.original = to, .renamedFrom = from, .songBegan = songBegan});
 }
 
 /// The later record counts. If it cannot be written, the first one is still right as long as nothing gets the old name.
-void RecoveryFolder::renamed(std::uint64_t rename, const fs::path& to)
+void RecoveryFolder::renamed(std::uint64_t rename, const fs::path& to, std::uint64_t songBegan)
 {
-    if (noteFile(rename + 1, {.original = to, .renamedFrom = to}))
+    if (noteFile(rename + 1, {.original = to, .renamedFrom = to, .songBegan = songBegan}))
         notRenamed(rename);
 }
 
@@ -403,6 +404,8 @@ CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedS
             continue;
         const CopyFacts record = whole.value_or(CopyFacts{});
         const bool isRename = !record.renamedFrom.empty();
+        if (isRename && record.songBegan != facts->songBegan)
+            continue;
         const bool hasOldName = isRename && disk.look(record.renamedFrom) != Found::nothing;
         saves[save] = {.copyNumber = save,
                        .file = hasOldName ? record.renamedFrom : record.original,
