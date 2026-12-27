@@ -8,7 +8,6 @@ namespace {
 constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
 constexpr int millisecondsUntilTheSoundsRest = 150;
-constexpr double chipPortionMilliseconds = 7.0; // To work them out. With showing them it is about 10.
 constexpr int chipPortionsPerSecond = 60;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)
@@ -353,7 +352,7 @@ void SongsArea::chipsTimerCallback()
 {
     if (!haveSoundsMoved()) {
         double last = millisecondsNow(), longest = 0;
-        const double end = last + chipPortionMilliseconds;
+        const double end = last + trialPortion;
         const auto nextWillNotFit = [&] {
             const double now = millisecondsNow();
             longest = std::max(longest, now - last);

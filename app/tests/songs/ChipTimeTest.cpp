@@ -4,6 +4,8 @@
 #include "SongRig.h"
 
 #include "core/edit/InstrumentCommands.h"
+#include "patterns/PatternGradient.h"
+#include "songs/SongsArea.h"
 
 #include <algorithm>
 #include <chrono>
@@ -21,11 +23,11 @@ namespace {
 constexpr int middle = 20; // From here, 18 columns are whole in view and two are cut.
 constexpr int playedFirst = 5; // Far enough from the right edge that the strip does not scroll.
 constexpr int chipsInView = 20 * rowCount;
-using Clock = std::chrono::steady_clock;
+using TestClock = std::chrono::steady_clock;
 
-double millisecondsSince(Clock::time_point start)
+double millisecondsSince(TestClock::time_point start)
 {
-    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    return std::chrono::duration<double, std::milli>(TestClock::now() - start).count();
 }
 
 // Each pattern is another one, and has a note on every second slot. Their sound fades by itself, so its Decay says
@@ -82,7 +84,7 @@ struct PlayingRig : SongRig {
     double refresh(const std::function<void()>& work)
     {
         process(framesPerStep / 4); // On the sound thread in the app.
-        const auto start = Clock::now();
+        const auto start = TestClock::now();
         work();
         model.refreshHeardPlayhead();
         area.paintEntireComponent(graphics, true);
@@ -107,9 +109,9 @@ struct PlayingRig : SongRig {
     {
         changed = 0;
         Following times;
-        const auto start = Clock::now();
+        const auto start = TestClock::now();
         for (auto next = start; changed < chips && times.untilRight < 20000;) {
-            next = std::max(next + std::chrono::microseconds{16667}, Clock::now());
+            next = std::max(next + std::chrono::microseconds{16667}, TestClock::now());
             std::this_thread::sleep_until(next);
             times.longest = std::max(times.longest, refresh([] { juce::Timer::callPendingTimersSynchronously(); }));
             times.untilRight = millisecondsSince(start);
@@ -124,9 +126,49 @@ struct PlayingRig : SongRig {
 };
 } // namespace
 
+TEST_CASE("for measuring only: both sums give the same pixels, and the time of each")
+{
+    const Song song = fullSong(chipsInView);
+    std::vector<patterns::ColouredPattern> chips;
+    for (size_t i = 0; i < static_cast<size_t>(chipsInView); ++i)
+        for (const double decay : {10.0, 1000.0, 9000.0}) {
+            Song other = song;
+            other.instruments.front().controls = {{"sustain", 0.0}, {"decay", decay}};
+            chips.push_back(patterns::colouredPattern(other.patterns.at(i), patterns::SongSounds{other}));
+        }
+    std::vector<juce::Image> pictures[2];
+    for (int round = 0; round < 3; ++round)
+        for (const bool isNew : {false, true}) {
+            patterns::trialSums = isNew;
+            auto& drawn = pictures[isNew ? 1 : 0];
+            drawn.clear();
+            const auto start = TestClock::now();
+            for (const auto& chip : chips)
+                drawn.push_back(patterns::gradientOf(chip));
+            std::cout << "Found out: " << (isNew ? "new" : "old") << " sums, " << chips.size() << " chips take "
+                      << millisecondsSince(start) << " ms" << std::endl;
+        }
+    patterns::trialSums = true;
+    int differing = 0;
+    for (size_t i = 0; i < chips.size(); ++i)
+        for (int y = 0; y < pictures[0][i].getHeight(); ++y)
+            for (int x = 0; x < pictures[0][i].getWidth(); ++x)
+                differing += pictures[0][i].getPixelAt(x, y) != pictures[1][i].getPixelAt(x, y);
+    std::cout << "Found out: " << differing << " pixels differ" << std::endl;
+    CHECK(differing == 0);
+}
+
 TEST_CASE("chips follow in portions while the song plays, and stand still while a control of their sound turns")
 {
+    struct Trial {
+        bool hasNewSums;
+        double portion;
+    };
+    for (const auto& [hasNewSums, portion] : {Trial{false, 7.0}, {false, 8.5}, {false, 9.0}, {true, 7.0}, {true, 8.5}})
     for (const int chips : {chipsInView, 18, 9}) {
+        patterns::trialSums = hasNewSums;
+        SongsArea::trialPortion = portion;
+        std::cout << "Found out: " << (hasNewSums ? "new" : "old") << " sums, portions of " << portion << " ms:" << std::endl;
         CAPTURE(chips);
         PlayingRig rig(chips);
         CHECK(static_cast<int>(rig.shownPictures.size()) == chipsInView);
@@ -154,4 +196,6 @@ TEST_CASE("chips follow in portions while the song plays, and stand still while 
                   << middleAndMost(untilRight) << " after its last movement. While it turns, a refresh takes "
                   << middleAndMost(movement) << ". Without either it is " << middleAndMost(nothing) << std::endl;
     }
+    SongsArea::trialPortion = 7.0;
+    patterns::trialSums = true;
 }

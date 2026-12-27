@@ -16,6 +16,7 @@ public:
     ~SongsArea() override;
 
     // The clock for a portion of the chips. Tests replace it, as DeliberatePress::millisecondsNow.
+    static inline double trialPortion = 7.0; // Only for measuring.
     static inline double (*millisecondsNow)() = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     void paint(juce::Graphics&) override;

@@ -5,6 +5,8 @@
 
 namespace iconsequence::patterns {
 
+inline bool trialSums = true; // Only for measuring.
+
 // What decides how long the notes of a song ring, apart from the notes themselves.
 struct SongSounds {
     SongSounds() = default;

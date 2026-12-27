@@ -103,7 +103,7 @@ const auto& down()
 struct Sums {
     Line weight{}, lightness{}, a{}, b{}, chroma{};
 
-    template <size_t count> void add(size_t y, std::span<const FilledSlot, count> slots)
+    template <size_t count> void addOneByOne(size_t y, std::span<const FilledSlot, count> slots)
     {
         std::array<const float*, count> distancesAcross;
         std::array<float, count> distances;
@@ -131,6 +131,36 @@ struct Sums {
         }
     }
 
+    // Loops over a whole line, because compilers turn those into sums of several points at once.
+    template <size_t count> void add(size_t y, std::span<const FilledSlot, count> slots)
+    {
+        std::array<Line, count> own;
+        for (size_t i = 0; i < count; ++i) {
+            const auto& distanceAcross = across().squaredDistance[slots[i].step];
+            const auto distance = down().squaredDistance[slots[i].track][y] + squared(rule.softness);
+            for (size_t x = 0; x < width; ++x)
+                own[i][x] = squared(1.0f / (distanceAcross[x] + distance));
+        }
+        addTo(weight, own, [](size_t) { return 1.0f; });
+        addTo(lightness, own, [&](size_t i) { return slots[i].lightness; });
+        addTo(a, own, [&](size_t i) { return slots[i].a; });
+        addTo(b, own, [&](size_t i) { return slots[i].b; });
+        addTo(chroma, own, [&](size_t i) { return slots[i].chroma; });
+    }
+
+    template <size_t count> static void addTo(Line& sum, const std::array<Line, count>& own, const auto& shareOf)
+    {
+        if constexpr (count == 4) {
+            const float first = shareOf(0), second = shareOf(1), third = shareOf(2), fourth = shareOf(3);
+            for (size_t x = 0; x < width; ++x)
+                sum[x] = sum[x] + own[0][x] * first + own[1][x] * second + own[2][x] * third + own[3][x] * fourth;
+        } else {
+            const float only = shareOf(0);
+            for (size_t x = 0; x < width; ++x)
+                sum[x] = sum[x] + own[0][x] * only;
+        }
+    }
+
     Row average() const
     {
         Row row;
@@ -150,9 +180,9 @@ Row averageOf(std::span<const FilledSlot> slots, size_t y)
     constexpr size_t atOnce = 4; // Much faster than one by one, because the sums are read and written less often.
     Sums sums;
     for (; slots.size() >= atOnce; slots = slots.subspan(atOnce))
-        sums.add(y, slots.first<atOnce>());
+        trialSums ? sums.add(y, slots.first<atOnce>()) : sums.addOneByOne(y, slots.first<atOnce>());
     for (; !slots.empty(); slots = slots.subspan(1))
-        sums.add(y, slots.first<1>());
+        trialSums ? sums.add(y, slots.first<1>()) : sums.addOneByOne(y, slots.first<1>());
     return sums.average();
 }
 
