@@ -12,7 +12,8 @@ constexpr int radioGroup = 1;
 
 class SettingsPage::TitleRow final : public juce::Component {
 public:
-    TitleRow(const std::vector<Section>& sections, const std::function<void(const Section&)>& show)
+    TitleRow(const std::vector<Section>& sections, std::function<void(const Section&)> showSection)
+        : show(std::move(showSection))
     {
         setTitle("Sections");
         for (const auto& section : sections) {
@@ -21,12 +22,7 @@ public:
             button->setConnectedEdges((isFirst ? 0 : juce::Button::ConnectedOnLeft) |
                                       (isLast ? 0 : juce::Button::ConnectedOnRight));
             button->setRadioGroupId(radioGroup, juce::dontSendNotification);
-            button->onClick = [button, &section, show] {
-                if (button->getToggleState()) // It is open already.
-                    return;
-                button->setToggleState(true, juce::dontSendNotification);
-                show(section);
-            };
+            button->onClick = [this, button, &section] { open(section, *button); };
             addAndMakeVisible(button);
         }
     }
@@ -48,6 +44,18 @@ public:
     }
 
 private:
+    // The lights do not tell which section is open. A screen reader changes them first and only then presses the
+    // button, and it presses the one before as well.
+    void open(const Section& section, const juce::Button& pressed)
+    {
+        if (std::exchange(opened, &section) != &section)
+            show(section);
+        for (auto* button : buttons)
+            button->setToggleState(button == &pressed, juce::dontSendNotification);
+    }
+
+    const std::function<void(const Section&)> show;
+    const Section* opened = nullptr;
     juce::OwnedArray<juce::TextButton> buttons;
 };
 
