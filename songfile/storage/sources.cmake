@@ -57,6 +57,7 @@ set(tests
     tests/RealFilesTest.cpp
     tests/RecoveredSongTest.cpp
     tests/RecoveryFolderTest.cpp
+    tests/RenameTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
     tests/SongPlaceTest.cpp

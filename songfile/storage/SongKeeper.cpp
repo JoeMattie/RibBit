@@ -41,6 +41,8 @@ struct OwnFile {
     const SongFolder* folder = nullptr;
     std::uint64_t savedBy = 0; ///< The number of the note in that folder. Older ones do not matter any more.
     bool isFromHere = false;   ///< This run of the app has written the content.
+    std::vector<fs::path> namesBefore = {}; ///< Until this song's file was renamed.
+    std::uint64_t renames = 0;              ///< Of all songs so far.
 
     void open(const SongOrigin& origin, const Folder& itsFolder)
     {
@@ -50,6 +52,21 @@ struct OwnFile {
         folder = itsFolder.get();
         savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
         isFromHere = false;
+        namesBefore.clear();
+    }
+
+    void rename(const fs::path& newFile)
+    {
+        namesBefore.push_back(std::exchange(file, newFile));
+        ++renames;
+    }
+
+    /// The person chose Save or Rename for this file before the screen had heard of all renames. By now, the file can
+    /// have another name.
+    fs::path nameNow(const fs::path& chosen, std::uint64_t renamesKnown) const
+    {
+        const bool isOld = renamesKnown < renames && std::ranges::find(namesBefore, chosen) != namesBefore.end();
+        return isOld ? file : chosen;
     }
 
     /// The song can be older than the app's folder. Then its first save is the first one in there.
@@ -81,6 +98,15 @@ struct SaveRequest {
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
+    std::uint64_t renamesKnown = 0; ///< As in OwnFile::nameNow().
+};
+
+struct RenameRequest {
+    Folder folder;
+    fs::path file;
+    fs::path newFile;
+    std::uint64_t number = 0; ///< This one and the next are for the recovery folder.
+    std::uint64_t renamesKnown = 0;
 };
 
 SaveEnd notSaved(const fs::path& file, Error error)
@@ -252,6 +278,33 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     return end;
 }
 
+/// The content of a file that must stay as it is, or that nobody has agreed to replace yet, is not known here.
+RenameEnd renameSong(Disk& disk, const RenameRequest& request, const OwnFile& own)
+{
+    const fs::path file = own.nameNow(request.file, request.renamesKnown);
+    const auto refused = [&](Error error) {
+        return RenameEnd{.before = file, .file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
+    };
+    if (file.empty())
+        return refused({ErrorKind::refused, "This song has no file yet."});
+    if (own.file != file)
+        return refused({ErrorKind::refused, "This file is not the one of the song any more."});
+    if (!own.content)
+        return refused({ErrorKind::refused, "The song's file must stay as it is."});
+    if (!request.folder)
+        return refused(cannotStart(DiskResult::failed));
+    RecoveryFolder& copies = request.folder->copies;
+    const RenameEnd end = request.folder->saves.rename(
+        file, request.newFile, *own.content,
+        [&](const fs::path& from, const fs::path& to) { return copies.willBeRenamed(request.number, from, to); });
+    const auto canSay = [&](const fs::path& name) { return disk.look(name) != Found::unreachable; };
+    if (end.renamed)
+        copies.renamed(request.number, end.file);
+    else if (canSay(file) && canSay(request.newFile))
+        copies.notRenamed(request.number);
+    return end;
+}
+
 class FileSongKeeper final : public SongKeeper {
 public:
     explicit FileSongKeeper(KeeperParts usedParts);
@@ -271,6 +324,7 @@ public:
     SongToExport songToExport() const override { return {current, original, originalUnknown}; }
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
+    void renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then) override;
     void findFile(std::function<void(bool isKnown)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
@@ -324,7 +378,7 @@ private:
     void updateDot();
     void showDot(bool shows);
     void dropBeforeDotGoes();
-    void lookedForSaved(const SongState& song, std::optional<bool> isThere);
+    void lookedForSaved(const SongState& song, const fs::path& file, std::optional<bool> isThere);
     void dropNow();
     void dropEnded(const Folder& from, std::uint64_t newest, bool gone);
     void dropClosedSong();
@@ -359,6 +413,7 @@ private:
     bool dot = false;
     bool closing = false; ///< The person does not want the song any more, and its copies are going.
 
+    std::uint64_t renames = 0; ///< So many has the screen heard of.
     std::uint64_t newestSave = 0;
     std::uint64_t savedBy = 1; ///< The save that made the saved state. Older ones do not matter any more.
     int savesRunning = 0;
@@ -545,7 +600,8 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
                .original = original,
                .originalUnknown = originalUnknown,
                .ownFileMustStay = keepOriginal,
-               .newestCopy = ++newestCopy},
+               .newestCopy = ++newestCopy,
+               .renamesKnown = renames},
               std::move(then));
 }
 
@@ -569,7 +625,10 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
     parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
         own.use(request.folder);
         const auto earlier = settle(request.folder);
-        const SaveEnd end = saveSong(parts, request, *rules, own);
+        SaveRequest now = request;
+        if (request.newestCopy)
+            now.file = own.nameNow(request.file, request.renamesKnown);
+        const SaveEnd end = saveSong(parts, now, *rules, own);
         own.learn(request.folder, end);
         post([this, save, from = request.folder, earlier, end, then] {
             if (earlier)
@@ -726,6 +785,33 @@ void FileSongKeeper::filesWereShown(const SaveEnd& save)
     notShown.erase(found);
 }
 
+void FileSongKeeper::renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then)
+{
+    haveFolder();
+    const RenameRequest request{
+        .folder = folder, .file = ownFile, .newFile = newFile, .number = newestCopy + 1, .renamesKnown = renames};
+    newestCopy += 2;
+    ++savesRunning;
+    parts.saves([this, request, then = std::move(then)] {
+        const fs::path before = own.file;
+        const RenameEnd end = renameSong(parts.disk, request, own);
+        if (end.renamed)
+            own.rename(end.file);
+        post([this, before, end, then] {
+            --savesRunning;
+            if (end.renamed) {
+                ++renames;
+                if (ownFile == before)
+                    ownFile = end.file;
+            }
+            changedSomething();
+            then(end);
+            tellThoseWaiting();
+        });
+    });
+    changedSomething();
+}
+
 void FileSongKeeper::findFile(std::function<void(bool)> then)
 {
     if (!isRecovered || ownFile.empty())
@@ -829,14 +915,14 @@ void FileSongKeeper::dropBeforeDotGoes()
     }
     dropRunning = true;
     parts.saves([this, song = saved, file = ownFile, content = savedContent] {
-        post([this, song, isThere = holdsNow(parts.disk, file, content)] { lookedForSaved(song, isThere); });
+        post([this, song, file, isThere = holdsNow(parts.disk, file, content)] { lookedForSaved(song, file, isThere); });
     });
 }
 
-void FileSongKeeper::lookedForSaved(const SongState& song, std::optional<bool> isThere)
+void FileSongKeeper::lookedForSaved(const SongState& song, const fs::path& file, std::optional<bool> isThere)
 {
     dropRunning = false;
-    if (song == saved && !songNeedsDot()) { // Or else the person has gone on.
+    if (song == saved && file == ownFile && !songNeedsDot()) { // Or else the person has gone on.
         savedNotSeen = !isThere;
         if (isThere == false)
             saved = nullptr;
@@ -1051,6 +1137,16 @@ void FileSongKeeper::changedSomething()
 }
 
 } // namespace
+
+void SongKeeper::rename(const fs::path& newFile, Agreed agreed,
+                        std::function<void(const SaveEnd&, const RenameEnd&)> then)
+{
+    save(file(), agreed, [this, newFile, then = std::move(then)](const SaveEnd& end) {
+        if (!end.saved)
+            return then(end, {.before = file(), .file = file()});
+        renameFile(newFile, [end, then](const RenameEnd& renamed) { then(end, renamed); });
+    });
+}
 
 std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts)
 {

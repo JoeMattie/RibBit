@@ -222,6 +222,28 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 - **The dot goes** when the saved state is on the screen, no save is waiting or running, and all recovery copies have been dropped. Before it drops them, the app reads the song's own file. If the song is not in there any more, because somebody has deleted or changed the file, the dot and the copies stay until the next save. While the file cannot be read, such as when its USB stick is out, they stay, too, and the app looks again. A save that is not finished also holds the dot, but only until a later one of the same song is "saved". So if a USB stick is gone, Save as to another place is enough.
 - **New, Open and closing the app** wait for running saves before they look at the dot.
 
+### Renaming a song
+
+**Decided** by Louie, 2026-12-27: Rename in the SONG window saves the song and gives its file the new name. The part that does it is ready, and no window uses it yet. How it works is a Proposal.
+
+1. **Save** the song into its own file, as under [Saving a file](#saving-a-file). If that fails, nothing is renamed.
+2. **Rename** that file, in one step of the drive that never replaces another file. If that fails, the song is saved under its old name, and the app can say so and why.
+
+The second step also works on its own, for a song that only moves into another folder. It writes nothing into the file, and the dot stays as it was.
+
+| Topic | What ours does |
+|---|---|
+| The app is stopped anywhere | The song is complete under one of the two names. |
+| The new name is taken, also by a link that leads nowhere | Nothing changes. The rename itself refuses a taken name, because another program can take it right after a look. |
+| Only capitals or accents are new | That is no other file, so it works. Some drives take two ways to write an accent for the same name and keep the old one. Then it counts as renamed, and the app goes on with the name that the drive has. |
+| The file was deleted or changed by something else, is read-only, or must stay as it is | It is not renamed. |
+| A save of this file is not finished | It is not renamed, because settling that save could put an older state back under the old name. |
+| Another program has the file open | On a Mac that stops nothing. On Windows the app tries for 2 seconds. |
+| Recovery copies | They belong to the file under its new name, also those from before. Before the second step, the app notes both names in the folder of the copies. After a crash, the one that is there counts, and the old one if both are. |
+| Save, pressed before the answer to Rename is there | Goes into the file with its new name. |
+| A link to the song | Leads to nothing afterwards, as after renaming in Explorer or Finder. |
+| The title in the song | Rename writes the one that it is given, and decides nothing about it. |
+
 ### Recovery copies
 
 | Topic | What ours does |
@@ -1255,9 +1277,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | A slow drive with other songs | The songs are still coming when somebody presses Save for a recovered song. Save says that nothing was saved. Other name saves, and so does Save before Close. When the songs have come, neither the old file nor the one here has changed. |
 | Recovered songs at random | Songs with equal and different content are brought over from two folders, and changed, replaced or deleted in all of them. Then one is recovered and saved. That changes one file at most: the one that the note names, the old one if nothing is noted, or a new one. |
 | Read in part, then the songs come over | A damaged song is recovered and its file is brought over. Save, Save as and Export project file refuse the old file and the one here, before and after the app is killed, and also when the note here is deleted or cannot be read. Both stay as they are, and so do existing projects in Songs and Exports. A free name works. |
+| A song gets another name | Stopped before, during and after each step, with a full drive, and with each call failing. The song is complete under one of the two names, the other files in the folder have the same bytes, and the next start offers newer work for the file that is there. The same with capitals only, a name that is taken or a link, a read-only file or folder, a file in use, and one that was deleted or changed. Another song may get the old name right after that. |
 | Stick gone, then Save as | A save to a USB stick has worked, but the stick is pulled out before that is known. The dot stays. Save as to the desktop works, and the dot goes. Edit, and put the stick back: the first save is settled, the dot still shows, and undo to the song on the desktop removes it. |
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
-| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
+| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports, renames and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Other programs' files | A small text file for 3D films and binary files, small and over 128 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
 | Another version, with another name | A private folder is written by hand, as an app with another name and other endings leaves it: a recovery copy, and a save that was cut short. The copy is offered with its title and place, and the save is put right. |
