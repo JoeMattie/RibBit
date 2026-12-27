@@ -73,9 +73,9 @@ TEST_CASE("the page has buttons to save and to open the SONG window")
 
     const auto& window = rig.openSongWindow();
     CHECK(window.getWidth() == 1248);
-    CHECK(window.getHeight() == 614);
-    for (const auto* text :
-         {"New", "Save", "Save as", "Export project file", "Export WAV or MP3", "Open", "Open other", "Delete"})
+    CHECK(window.getHeight() == 668);
+    for (const auto* text : {"New", "Save", "Save as", "Export project file", "Export WAV or MP3", "Open", "Cancel",
+                             "Delete", "Close"})
         CHECK(PageRig::button(*rig.songWindow(), text).getHeight() >= look::size::touchTarget);
 }
 
@@ -106,10 +106,14 @@ TEST_CASE("each button in the SONG window does what it says")
         rig.press(window, "Export project file");
         CHECK(rig.windows->heading.contains("Export"));
     }
-    SUBCASE("Open other")
+    SUBCASE("Cancel")
     {
-        rig.press(window, "Open other");
-        CHECK(rig.windows->heading == "Open");
+        rig.songBrowser()->goTo(pathTo(rig.disk.folder));
+        rig.settle();
+        rig.press(window, "Cancel");
+        CHECK(rig.songBrowser()->pathText() == rig.folders.songs.getFullPathName());
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.desk.question() == nullptr);
     }
 }
 
@@ -195,6 +199,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
     CHECK_FALSE(PageRig::button(window, "Open").isEnabled());
     CHECK_FALSE(PageRig::button(window, "Delete").isEnabled());
     rig.list().selectRow(1);
+    rig.settle();
     CHECK(rig.app.editor.song().name == "New song"); // Nothing opens yet.
 
     SUBCASE("Open")
@@ -221,9 +226,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
     SUBCASE("the choice stays when a newer song moves it down")
     {
         REQUIRE(rig.song("Newest").create().wasOk());
-        REQUIRE(
-            rig.song("Newest").setLastModificationTime(juce::Time::getCurrentTime() + juce::RelativeTime::hours(1)));
-        rig.desk.lookForSongs();
+        rig.songBrowser()->refresh();
         rig.settle();
         CHECK(rig.list().getSelectedRow() == 2);
     }
@@ -243,6 +246,7 @@ struct ClickedPage : test::DeskRig {
     ~ClickedPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
 
     SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
+    SongBrowser* songBrowser() override { return songWindow() != nullptr ? &songWindow()->songBrowser() : nullptr; }
     QuestionBox* box() { return test::partOf<QuestionBox>(page); }
     juce::ListBox& list() { return listOf(*songWindow()); }
 
@@ -251,7 +255,14 @@ struct ClickedPage : test::DeskRig {
         return page.getLocalPoint(&part, part.getLocalBounds().getCentre());
     }
     juce::Point<int> placeOf(const juce::String& button) { return placeOf(PageRig::button(*songWindow(), button)); }
-    juce::Point<int> placeOfOld() { return page.getLocalPoint(&list(), list().getRowPosition(1, true).getCentre()); }
+    juce::Point<int> placeOfOld()
+    {
+        int row = 0;
+        while (row < list().getListBoxModel()->getNumRows() &&
+               !list().getListBoxModel()->getNameForRow(row).startsWith("Old,"))
+            ++row;
+        return page.getLocalPoint(&list(), list().getRowPosition(row, true).getCentre());
+    }
 
     void clickWithoutWaiting(juce::Point<int> place, int millisecondsLater = 5000)
     {
@@ -279,7 +290,7 @@ struct ClickedPage : test::DeskRig {
     void chooseOld()
     {
         click(placeOfOld());
-        REQUIRE(list().getSelectedRow() == 1);
+        REQUIRE(list().getListBoxModel()->getNameForRow(list().getSelectedRow()).startsWith("Old,"));
     }
 
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
@@ -304,12 +315,16 @@ void inEachWayToOpen(Test test)
             rig.clickAgain(row);
         });
     }
-    SUBCASE("Open other")
+    SUBCASE("Return in the list")
+    {
+        test([](ClickedPage& rig) { rig.type(KeyPress{KeyPress::returnKey}); });
+    }
+    SUBCASE("its path, typed or pasted, and then Open")
     {
         test([](ClickedPage& rig) {
-            rig.click(rig.placeOf("Open other"));
-            rig.windows->choose(rig.song("Old"));
+            rig.songBrowser()->goToTyped(rig.song("Old").getFullPathName());
             rig.settle();
+            rig.click(rig.placeOf("Open"));
         });
     }
     SUBCASE("a file that is dropped on the page")
@@ -395,7 +410,7 @@ TEST_CASE("Cancel in the system's window for files leaves the SONG window as it 
 {
     ClickedPage rig;
     const auto* window = rig.songWindow();
-    rig.click(rig.placeOf("Open other"));
+    rig.click(rig.placeOf("Save as"));
     rig.windows->cancel();
     rig.settle();
     REQUIRE(rig.songWindow() == window);
@@ -483,13 +498,6 @@ TEST_CASE("the next click of a double click does not reach what was behind the S
         rig.click(place);
         rig.clickAgain(place);
     }
-    SUBCASE("in the system's window for files")
-    {
-        place = {900, 300};
-        rig.click(rig.placeOf("Open other"));
-        rig.windows->choose(rig.song("Old"));
-        rig.settle();
-    }
     SUBCASE("Don't save")
     {
         rig.edit();
@@ -537,7 +545,7 @@ struct LongListPage : ClickedPage {
             addSong(name);
             REQUIRE(song(name).create().wasOk());
         }
-        desk.lookForSongs();
+        songBrowser()->refresh();
         settle();
         REQUIRE(list().getListBoxModel()->getNumRows() == 8);
     }
@@ -707,38 +715,40 @@ struct LateQuestion : LongListPage {
         keeper->endSaveWell();
         settle();
         REQUIRE(isAsking());
-        const auto& save = PageRig::button(*box(), "Save");
-        REQUIRE(page.getLocalArea(&save, save.getLocalBounds()).contains(place));
+        const auto& dontSave = PageRig::button(*box(), "Don't save");
+        REQUIRE(page.getLocalArea(&dontSave, dontSave.getLocalBounds()).contains(place));
     }
 
     bool isAsking() { return asked().startsWith("Save changes") && box() != nullptr; }
     size_t saves() const { return keeper->allSaves.size(); }
 
-    const juce::Point<int> place =
-        page.getLocalPoint(&list(), list().getRowPosition(5, true).getTopLeft() + juce::Point{60, 22});
+    const juce::Point<int> place = test::placeInListUnder("Don't save", page, desk);
 };
 } // namespace
 
 TEST_CASE("a question that comes late is not answered by presses that were made for what stood there before")
 {
     LateQuestion rig;
-    const auto clickOnSave = [&] { rig.click(rig.place, 1200); };
+    const auto clickOnDontSave = [&] { rig.click(rig.place, 1200); };
     const auto pressReturn = [&] { rig.type(KeyPress{KeyPress::returnKey}); };
-    std::function<void()> press = clickOnSave;
+    std::function<void()> press = clickOnDontSave;
     int presses = 1;
+    size_t savesAtTheEnd = 1;
     SUBCASE("a click") {}
     SUBCASE("a click, and then more of them")
     {
         presses = 5;
     }
-    SUBCASE("Return")
+    SUBCASE("Return, which means Save")
     {
         press = pressReturn;
+        savesAtTheEnd = 2;
     }
     SUBCASE("Return, and then again and again")
     {
         press = pressReturn;
         presses = 5;
+        savesAtTheEnd = 2;
     }
     for (int number = 1; number <= presses; ++number) {
         CAPTURE(number);
@@ -748,17 +758,18 @@ TEST_CASE("a question that comes late is not answered by presses that were made 
         juce::Thread::sleep(number < presses ? 300 : 1100); // The first is far below the double-click time of a second.
     }
     press();
-    CHECK(rig.saves() == 2);
+    CHECK_FALSE(rig.isAsking());
+    CHECK(rig.saves() == savesAtTheEnd);
 }
 
-TEST_CASE("an uneven run of presses does not save, also when the double-click time is short")
+TEST_CASE("an uneven run of presses answers nothing, also when the double-click time is short")
 {
     LongListPage rig;
     rig.saveOpenSongAs("Bus");
     rig.edit(97);
-    const auto place =
-        rig.page.getLocalPoint(&rig.list(), rig.list().getRowPosition(5, true).getTopLeft() + juce::Point{60, 22});
+    const auto place = test::placeInListUnder("Don't save", rig.page, rig.desk);
     rig.click(place);
+    size_t savesAtTheEnd = 0;
     std::function<void(int)> press = [&](int pause) { rig.click(place, pause); };
     SUBCASE("clicks")
     {
@@ -768,11 +779,12 @@ TEST_CASE("an uneven run of presses does not save, also when the double-click ti
     {
         press = [&](int) { rig.type(KeyPress{KeyPress::returnKey}); };
         press(0);
+        savesAtTheEnd = 1;
     }
     REQUIRE(rig.asked().startsWith("Save changes"));
     REQUIRE(rig.box() != nullptr);
-    const auto& save = PageRig::button(*rig.box(), "Save");
-    REQUIRE(rig.page.getLocalArea(&save, save.getLocalBounds()).contains(place));
+    const auto& dontSave = PageRig::button(*rig.box(), "Don't save");
+    REQUIRE(rig.page.getLocalArea(&dontSave, dontSave.getLocalBounds()).contains(place));
 
     // The page refuses the first ones. The last one comes just later than a double click, and more than half a second
     // after the question.
@@ -789,7 +801,8 @@ TEST_CASE("an uneven run of presses does not save, also when the double-click ti
     pressInVain(50);
     juce::Thread::sleep(700);
     press(700);
-    CHECK(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.keeper->allSaves.size() == savesAtTheEnd);
 }
 
 TEST_CASE("a question that comes late takes Return after a short rest, and Cancel and Escape at once")
@@ -819,6 +832,7 @@ TEST_CASE("a double click on Save opens only the chosen song, also when saving t
 {
     LongListPage rig;
     rig.saveOpenSongAs("Bus");
+    rig.chooseOld();
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOfAnswer("Save");
@@ -876,6 +890,7 @@ TEST_CASE("a double click on Save does not try again when saving has failed")
 {
     ClickedPage rig;
     rig.saveOpenSongAs("Bus");
+    rig.chooseOld();
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save"));
@@ -980,8 +995,7 @@ TEST_CASE("the shortcuts work wherever the focus is, also in the SONG window")
         rig.windows->cancel();
 
         rig.type(KeyPress{'o', command, 0});
-        CHECK(rig.windows->heading == "Open");
-        rig.windows->cancel();
+        CHECK(rig.songWindow() != nullptr);
 
         rig.edit(133);
         rig.type(KeyPress{'n', command, 0});
@@ -997,6 +1011,7 @@ TEST_CASE("the letters alone are no shortcuts")
         CHECK_FALSE(
             rig.area().windowKeys().keyPressed(KeyPress{letter, 0, static_cast<juce::juce_wchar>(letter)}, nullptr));
     CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.songWindow() == nullptr);
     CHECK_FALSE(rig.windows->isOpen());
 }
 

@@ -4,25 +4,24 @@
 #include "../controls/Rig.h"
 #include "DiskWithOthers.h"
 #include "FakeKeeper.h"
+#include "files/SongBrowser.h"
 
 namespace iconsequence::test {
 
-// Stands in for the system's file windows. The test chooses.
+// Stands in for the system's file window. The test chooses.
 class FakeWindows final : public FileWindows {
 public:
-    void chooseSongToOpen(const juce::File& folder, std::function<void(std::optional<juce::File>)> then) override;
     void chooseWhereToSave(const juce::String& heading, const juce::File& suggestion,
                            std::function<void(std::optional<FileToWrite>)> then) override;
 
-    bool isOpen() const { return toOpen != nullptr || toSave != nullptr; }
+    bool isOpen() const { return toSave != nullptr; }
     void choose(const juce::File&, bool mayReplace = true);
     void cancel();
 
     juce::String heading; // Of the last one that opened.
-    juce::File startedAt; // The folder or the suggested file.
+    juce::File startedAt; // The suggested file.
 
 private:
-    std::function<void(std::optional<juce::File>)> toOpen;
     std::function<void(std::optional<FileToWrite>)> toSave;
 };
 
@@ -53,10 +52,17 @@ Song songCalled(const std::string& title);
 // The app with a song desk whose keeper, file windows and Recycle Bin do what the test says.
 struct DeskRig {
     explicit DeskRig(std::unique_ptr<juce::PropertySet> = std::make_unique<juce::PropertySet>(),
-                     std::optional<AppFolders> = std::nullopt); // Its own temporary ones if not given.
+                     std::optional<AppFolders> = std::nullopt, // Its own temporary ones if not given.
+                     const BrowsedDisk& = {});
+    virtual ~DeskRig() = default;
 
     // Does all that waits, on every thread.
     void settle();
+    virtual SongBrowser* songBrowser() { return browser.get(); } // If one is there, this waits for it too.
+
+    // What the SONG window would show, by name, such as "Bus, Old/, Tram". It goes on following the desk.
+    void browse();
+    juce::String shown();
 
     void edit(int tempo = 97) { REQUIRE(model.contextWith(panels).workspace.change(setTempo(Tempo(tempo)))); }
     juce::String asked() const { return desk.question() != nullptr ? desk.question()->title : juce::String{}; }
@@ -98,8 +104,9 @@ struct DeskRig {
     Ear ear{app.workspace};
 
 private:
-    SongFiles files();
+    SongFiles files(const BrowsedDisk&);
 
+    std::unique_ptr<SongBrowser> browser;
     bool isSoundReady = false;
 };
 

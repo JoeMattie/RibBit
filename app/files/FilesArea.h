@@ -3,6 +3,7 @@
 #include "../controls/WindowKeys.h"
 #include "QuestionBox.h"
 #include "SongDesk.h"
+#include "SongWindow.h"
 
 namespace iconsequence {
 
@@ -16,7 +17,8 @@ public:
     explicit FilesArea(AppContext&);
     ~FilesArea() override;
 
-    // New, Open, Save and Save as. They work wherever the focus is in the window, except in front of a question.
+    // New, Open, Save and Save as. Open shows the songs in the SONG window. They work wherever the focus is in the
+    // window, except in front of a question.
     static bool isShortcut(const juce::KeyPress&);
 
     // Where the logo and the title are when the area has these bounds.
@@ -35,6 +37,8 @@ private:
 
     void showTitle();
     void showQuestion();
+    void openSongWindow();
+    void chooseSong();
     bool useShortcut(const juce::KeyPress&);
     void changeListenerCallback(juce::ChangeBroadcaster*) override
     {
@@ -48,6 +52,7 @@ private:
     juce::TextButton song{"Song"};
     juce::TextButton save{"Save"};
     WindowKeys keys{*this};
+    SafePointer<SongWindow> songWindow; // While it is open.
     std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilesArea)

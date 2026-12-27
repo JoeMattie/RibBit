@@ -13,6 +13,7 @@ constexpr float neverSquashed = 1.0f;
 
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
+const juce::Identifier marginProperty{"marginAboveAndBelow"};
 
 // A triangle with an exclamation mark cut out of it.
 void drawWarningSign(juce::Graphics& g, juce::Rectangle<float> area)
@@ -106,6 +107,12 @@ void setSmallWords(juce::TextButton& button, bool areSmall)
     button.getProperties().set(smallWordsProperty, areSmall);
 }
 
+void setMarginsAboveAndBelow(juce::TextButton& button, int margin)
+{
+    button.getProperties().set(marginProperty, margin);
+    button.repaint();
+}
+
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere)
 {
@@ -185,7 +192,8 @@ juce::Font AppLookAndFeel::getLabelFont(juce::Label& label)
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& fill,
                                           bool isHovered, bool isPressed)
 {
-    drawButtonBody(g, button, button.getLocalBounds(), fill, hasWarning(button) ? colour::warning : colour::outline,
+    const auto drawn = button.getLocalBounds().reduced(0, button.getProperties()[marginProperty]);
+    drawButtonBody(g, button, drawn, fill, hasWarning(button) ? colour::warning : colour::outline,
                    isHovered, isPressed);
 }
 

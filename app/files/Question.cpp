@@ -460,15 +460,9 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy, const juce::String& folderToName)
+Question deleteSong(const juce::String& fileName, bool hasSpareCopy)
 {
     juce::String text = "You can get it back from there.";
-    if (isOpen)
-        text = "This is the song that is open. It stays open, but it has no file until you save it again.";
-    else if (folderToName.isNotEmpty()) // Or else "there" could be the folder.
-        text = juce::String{"You can get it back from the "} + recycleBin + ".";
-    if (folderToName.isNotEmpty())
-        text = "Folder: " + folderToName + "\n" + text;
     if (hasSpareCopy)
         text += "\nRibBit keeps a spare copy in the folder missing.";
     return {.title = "Move " + quoted(fileName) + " to the " + recycleBin + "?",
@@ -488,6 +482,12 @@ Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";
     return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
+}
+
+Question songIsGone(const juce::String& fileName)
+{
+    return message(quoted(fileName) + " is not there any more.",
+                   "It may have been moved, renamed or deleted, or its drive is not connected.");
 }
 
 Question recoverSong(const LeftCopy& copy)
@@ -686,7 +686,8 @@ Question listNotRead(const NotBrought& list)
 Question songsStayThere(const HomeOfSongs& from)
 {
     return message("The songs stay where they are.",
-                   "They are in " + placeOf(from.folder) + ". To open one of them there, choose Open other.");
+                   "They are in " + placeOf(from.folder) +
+                       ". To open one of them there, go to that folder in the Song window.");
 }
 
 Question answerNotNoted(DiskResult why)

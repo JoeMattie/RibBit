@@ -25,4 +25,16 @@
     <key>LSHandlerRank</key><string>Alternate</string>
     <key>LSItemContentTypes</key><array><string>org.iconsequence.song</string></array>
   </dict></array>
+  <!-- What macOS says when it asks. It asks when the app first looks into such a place: into Documents for the Songs
+       folder, and into every other one when a person goes there in the SONG window. -->
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>@ICONSEQUENCE_PRODUCT_NAME@ shows the folders and songs on your Desktop, so that you can open and save songs there.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>@ICONSEQUENCE_PRODUCT_NAME@ shows the folders and songs in your Documents folder, so that you can open and save songs there.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>@ICONSEQUENCE_PRODUCT_NAME@ shows the folders and songs in your Downloads folder, so that you can open and save songs there.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>@ICONSEQUENCE_PRODUCT_NAME@ shows the folders and songs on your USB drives, so that you can open and save songs there.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>@ICONSEQUENCE_PRODUCT_NAME@ shows the folders and songs on your network drives, so that you can open and save songs there.</string>
 </dict></plist>

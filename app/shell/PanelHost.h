@@ -31,7 +31,8 @@ public:
     // except a second Return or a held key in a question.
     virtual void closePanel() = 0;
 
-    // The same, but over everything below the top row, for content that needs more room: 1248 x 637 units.
+    // The same, but over everything below the top row, for content that needs more room: 1248 x 637 units, and 31 more
+    // in height without a title.
     // While it is open, no key reaches the grid, the transport or the piano. Only the shortcuts for song files and
     // for closing the app work, because nobody would see what the others do.
     virtual void openWindow(const juce::String& /*title*/, std::unique_ptr<juce::Component> /*content*/) {}
@@ -63,8 +64,8 @@ public:
     virtual juce::Component& titleRow() = 0;
 };
 
-// For panel content that needs no title, because the button that opened it is lit and closes it again. Escape closes it
-// too. Its title is only for screen readers.
+// For panel content that needs no title, because the button that opened it is lit and closes it again, or because it has
+// a Close button of its own. Escape closes it too. Its title is only for screen readers.
 class PanelWithoutTitle {
 public:
     virtual ~PanelWithoutTitle() = default;
