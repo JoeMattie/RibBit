@@ -241,12 +241,13 @@ private:
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isChangingFile = false; // Until the keeper knows that a file is gone, or that it has another place.
+    bool isMovingSong = false;   // Only for the second of these, and always together with it.
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int savesAsRunning = 0;
     std::optional<OpenSaveAs> openSaveAs;
-    bool saveWaits = false; // For a Save as, because it belongs into the new file.
+    bool saveWaits = false; // For a Save as or a move, because it belongs into the new file.
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterChangingFile;
     std::optional<juce::File> waitingToOpen;
