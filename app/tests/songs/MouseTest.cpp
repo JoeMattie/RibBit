@@ -583,7 +583,8 @@ struct HeldCopyRig : MouseRig {
     {
         REQUIRE_FALSE(strip.isInView(slot.place));
         const bool isCutOnTheLeft = slot.place * songs::ColumnBox::width < position();
-        click(right, inSlot(slot, isCutOnTheLeft ? songs::ColumnBox::width - 5 : 5));
+        const int units = isCutOnTheLeft ? songs::ColumnBox::width - 5 : 5;
+        click(right, inSlot(slot, static_cast<float>(units)));
     }
 
     void checkHeld()
