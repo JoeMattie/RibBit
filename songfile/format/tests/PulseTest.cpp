@@ -61,19 +61,6 @@ ControlValue settingOf(const Song& song, const std::string& id)
     return song.instruments[1].controls.at(id);
 }
 
-/// What releases knew before the control Width: test 34 and all before it.
-SoundRules rulesBeforeWidth()
-{
-    SoundRules before = rules;
-    std::erase_if(before.settings, [](const SettingRule& rule) { return rule.id == "width"; });
-    SettingRule& waves = *std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id);
-    waves.choices = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square", "pulse_25", "pulse_12",
-        "pulse_6", "bump", "organ", "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"};
-    waves.startingValue = waves.whenMissing = "square";
-    REQUIRE(findProblem(before) == std::nullopt);
-    return before;
-}
-
 } // namespace
 
 TEST_CASE("the four old waves open as a pulse of their width, and are saved as before")
@@ -165,7 +152,7 @@ TEST_CASE("only a width that the old waves do not have makes a file newer, in a 
 
 TEST_CASE("an older release opens a song with a new width, plays the nearest old wave, and loses nothing")
 {
-    const SoundRules before = rulesBeforeWidth();
+    const SoundRules before = test::rulesBeforeWidth();
     const std::string file = songToText(pulseOf(30), rules).value();
     OpenedSong there = opened(file, before);
     CHECK(there.report.newer);
