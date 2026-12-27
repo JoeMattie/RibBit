@@ -648,7 +648,7 @@ These details are **Proposal**:
 |---|---|
 | Which step | All keys that are held together write on the step of the first one, in the pattern that was on screen then, also when the music shows another pattern in the meantime. |
 | Which tracks | The notes lie **by pitch**, whichever key came first: the lowest on the track of the cursor, the others on the next tracks of the same pattern row. After the last track of the row comes the first. So the same chord always looks the same. |
-| How long a chord lasts | Until all of its keys are up, or [the next note or chord begins](#a-melody-without-gaps). Somebody who holds C and taps E and then G has all three in the chord. [Turning a sound control](#turning-a-sound-control-while-keys-are-held) does not end it. |
+| How long a chord lasts | Until all of its keys are up, or [the next note or chord begins](#a-melody-without-gaps). Somebody who holds C and taps E and then G has all three in the chord. [Turning a sound control](#turning-a-sound-control-while-keys-are-held) does not end it, and neither does Undo or Redo of that turn. |
 | How many | 4 notes, one for each track of the row. While all 4 keys are held, a fifth one is silent and writes nothing, and it does not stay down on the screen. When one of the 4 keys is up already, a fifth key begins the next chord at once. |
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
 | The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up** or the next note or chord begins. This is the same for a single key. |
@@ -662,7 +662,7 @@ These details are **Proposal**:
 - **A finger or the mouse that slides alone** writes each key that it crosses, each on a step of its own if the cursor moves on. If other keys of the chord are held, it changes only its own note, and what that note had replaced comes back if nothing else takes its slot.
 - **Moving the cursor, another selection, a press on the grid, Clone, Select, or another pattern that somebody chooses** ends the chord as it is, also after a turn of a sound control. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
 - **Any other change of the song** does the same, such as the velocity slider, the tempo or Paste. [The sound controls](#turning-a-sound-control-while-keys-are-held) are the exception.
-- **Undo and Redo while keys are held** end the chord in the same way. Undo takes out all that the keys have written, or [the last part of it](#turning-a-sound-control-while-keys-are-held). They sound on, and the next key begins a new chord at the cursor.
+- **Undo and Redo while keys are held** end the chord in the same way, except when they go back or forward over [the turn of a sound control](#turning-a-sound-control-while-keys-are-held). Undo takes out all that the keys have written, or the last part of it. The keys sound on, and the next key begins a new chord at the cursor.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
 
 #### Turning a sound control while keys are held
@@ -678,7 +678,22 @@ These details are **Proposal**:
 | Another instrument | Choosing one does not end the chord either, because it changes nothing in the song. Each note gets the instrument that is set when its key goes down. |
 | What still ends the chord | Every other change of the song: another sound from the list, **Copy** of an instrument, **Set notes**, the **Glide** of a note, velocity, tempo, shuffle, and the faders, MUTE and SOLO. |
 
-**Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way.
+**Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way. A key whose note is in the song already changes nothing, so it does not divide a turn.
+
+**Decided** on 2026-12-27: Undo and Redo of a turn let a held chord go on. A turn does not end the chord, so taking the turn back does not end it either. You hold C and E, turn Width and press Undo. Then you press G, and G joins C and E on the same step. The same goes for Redo of a turn, and for any number of them in a row. When all keys are up, the cursor moves on as after any chord.
+
+Undo or Redo of anything else ends the chord, such as Undo of a note of this chord, and so does one that finds nothing to undo or redo. Undo or Redo of a turn does not bring back a chord that is over. So the order decides what the next key does while C and E are still held:
+
+| After C and E | What is there then | The next key |
+|---|---|---|
+| A turn, Undo | C and E | Joins them. |
+| A turn, Undo, Redo | C, E and the turn | Joins them. |
+| A turn, Undo, G | C, E and G | Joins them. Undo takes out G first, and then C and E. |
+| A turn, G, Undo | C, E and the turn | Begins a new chord at the cursor, so it takes the place of C. E stays. |
+| A turn, G, Undo, Undo | C and E | The same. The first Undo took out a note, so the chord was over. |
+| A turn, Undo, Undo | What was there before C and E | Begins a new chord at the cursor. |
+
+One more Undo brings back a C that was replaced.
 
 #### A melody without gaps
 
