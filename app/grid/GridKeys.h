@@ -12,5 +12,7 @@ namespace iconsequence::grid {
 bool handleKey(const juce::KeyPress&, Workspace&);
 // Whether it would do something with this key.
 bool isShortcut(const juce::KeyPress&);
+// While Select waits, the arrows move its second corner instead of the cursor.
+bool isArrow(const juce::KeyPress&);
 
 } // namespace iconsequence::grid

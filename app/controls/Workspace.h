@@ -136,7 +136,8 @@ public:
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< All tracks. The cursor stays.
-    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped.
+    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped. While isSelecting(),
+    /// this and pressStep() move its second corner instead of the cursor.
     void stepBack() { step(-1); }
     void stepForward() { step(1); }
     /// The same for a button that can be held down: the notes sound until letGo().
@@ -195,6 +196,10 @@ public:
     /// Opens a selection at the cursor. The next press selects its box.
     void pressSelect();
     bool isSelecting() const { return openSelection() != nullptr; }
+    /// Puts the second corner of the open selection there. Does nothing unless isSelecting().
+    void setSecondCorner(SlotPosition);
+    /// Moves it this far, or up to the edge of the grid.
+    void moveSecondCorner(SlotDistance);
     /// Null unless isSelecting().
     const OpenSelection* openSelection() const
     {
@@ -384,6 +389,7 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void step(int steps);
+    SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);

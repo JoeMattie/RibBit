@@ -469,22 +469,30 @@ void Workspace::soundSlotForABeat(SlotPosition position)
 
 void Workspace::step(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
+    const int reached = moveBySteps(steps).step;
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
     for (int track = 0; track < trackCount; ++track)
-        soundSlotForABeat({track, cursorPosition.step});
+        soundSlotForABeat({track, reached});
 }
 
 Press Workspace::pressStep(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
-    const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
+    const SlotRect wholeStep{.track = 0, .step = moveBySteps(steps).step, .tracks = trackCount, .steps = 1};
     const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
+}
+
+/// Moves the cursor, or the second corner while Select waits for it. Returns where that is now.
+SlotPosition Workspace::moveBySteps(int steps)
+{
+    followedInHistory.reset();
+    if (isSelecting())
+        moveSecondCorner({.steps = steps});
+    else
+        moveCursorBy(steps);
+    return isSelecting() ? openSelection()->to : cursorPosition;
 }
 
 Press Workspace::pressNote(const Note& note)
@@ -756,6 +764,26 @@ void Workspace::pressSelect()
     } else {
         beginHalfDone(OpenSelection{.from = cursorPosition, .to = cursorPosition});
     }
+}
+
+void Workspace::setSecondCorner(SlotPosition slot)
+{
+    if (!isSelecting())
+        return;
+    auto& corners = std::get<OpenSelection>(halfDone->what);
+    if (std::exchange(corners.isSecondCornerSet, true) && corners.to == slot)
+        return;
+    corners.to = slot;
+    tellModeChanged();
+}
+
+void Workspace::moveSecondCorner(SlotDistance wanted)
+{
+    if (!isSelecting())
+        return;
+    const SlotPosition before = openSelection()->to;
+    const SlotDistance distance = limitToGrid(SlotRect::single(before), wanted);
+    setSecondCorner({before.track + distance.tracks, before.step + distance.steps});
 }
 
 void Workspace::beginHalfDone(HalfDone what)

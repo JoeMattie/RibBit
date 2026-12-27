@@ -5,6 +5,8 @@ namespace iconsequence::grid {
 namespace {
 void moveCursorToTrack(Workspace& workspace, int distance)
 {
+    if (workspace.isSelecting())
+        return workspace.moveSecondCorner({.tracks = distance});
     auto cursor = workspace.cursor();
     cursor.track = juce::jlimit(0, trackCount - 1, cursor.track + distance);
     workspace.select(SlotRect::single(cursor));
@@ -42,6 +44,12 @@ const std::vector<Shortcut>& shortcuts()
 bool isShortcut(const juce::KeyPress& key)
 {
     return std::ranges::find(shortcuts(), key, &Shortcut::key) != shortcuts().end();
+}
+
+bool isArrow(const juce::KeyPress& key)
+{
+    using Key = juce::KeyPress;
+    return key == Key{Key::leftKey} || key == Key{Key::rightKey} || key == Key{Key::upKey} || key == Key{Key::downKey};
 }
 
 bool handleKey(const juce::KeyPress& key, Workspace& workspace)
