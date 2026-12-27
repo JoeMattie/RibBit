@@ -158,6 +158,7 @@ void SongWindow::connectViews()
     const auto show = [this](bool isList) {
         context.settings.setValue(asListSetting, isList);
         showAsList(isList);
+        focusSongs(); // For the arrow keys, which would stay on the button.
     };
     asGallery.onClick = [show] { show(false); };
     asList.onClick = [show] { show(true); };

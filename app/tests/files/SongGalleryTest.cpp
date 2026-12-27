@@ -1,4 +1,5 @@
 #include "QuickPage.h"
+#include "RealRig.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
 #include "tests/support/Songs.h"
@@ -52,6 +53,34 @@ Song songOf(int columns, int pitch)
     return song;
 }
 
+// Like the screen, it paints again when a picture has come.
+juce::Image withAllIcons(SongGallery& gallery)
+{
+    for (;;) {
+        const auto image = gallery.createComponentSnapshot(gallery.getLocalBounds());
+        if (!gallery.isWorking())
+            return image;
+        const auto start = juce::Time::getMillisecondCounter();
+        while (gallery.isWorking()) {
+            juce::Thread::sleep(1);
+            test::deliverMessages();
+            REQUIRE(juce::Time::getMillisecondCounter() - start < 20'000);
+        }
+    }
+}
+
+bool hasPictureOf(const Song& song, const juce::Image& image, juce::Rectangle<int> entry)
+{
+    const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), pictureSize, 1);
+    const auto expected = songs::songPicture(song, layout, songs::digitShapes());
+    const auto corner = entry.getPosition() + juce::Point{6, 6};
+    for (int y = 0; y < pictureSize; ++y)
+        for (int x = 0; x < pictureSize; ++x)
+            if (image.getPixelAt(corner.x + x, corner.y + y).withAlpha(1.0f) != expected.getPixelAt(x, y))
+                return false;
+    return true;
+}
+
 // The entries are the folder "Demos", with the song "Car" in it, and then the songs that a test adds.
 struct Gallery : test::QuickPage {
     Gallery() : QuickPage(BrowsedDisk{.disk = countingDisk().disk})
@@ -95,31 +124,10 @@ struct Gallery : test::QuickPage {
         songBrowser()->refresh();
         settle();
     }
-    // Like the screen, it paints again when a picture has come.
-    juce::Image waitForIcons()
-    {
-        for (;;) {
-            const auto image = gallery().createComponentSnapshot(gallery().getLocalBounds());
-            if (!gallery().isWorking())
-                return image;
-            const auto start = juce::Time::getMillisecondCounter();
-            while (gallery().isWorking()) {
-                juce::Thread::sleep(1);
-                test::deliverMessages();
-                REQUIRE(juce::Time::getMillisecondCounter() - start < 20'000);
-            }
-        }
-    }
+    juce::Image waitForIcons() { return withAllIcons(gallery()); }
     bool shows(const juce::Image& image, int entry, const Song& song)
     {
-        const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), pictureSize, 1);
-        const auto expected = songs::songPicture(song, layout, songs::digitShapes());
-        const auto corner = gallery().placeOf(entry).getPosition() + juce::Point{6, 6};
-        for (int y = 0; y < pictureSize; ++y)
-            for (int x = 0; x < pictureSize; ++x)
-                if (image.getPixelAt(corner.x + x, corner.y + y).withAlpha(1.0f) != expected.getPixelAt(x, y))
-                    return false;
-        return true;
+        return hasPictureOf(song, image, gallery().placeOf(entry));
     }
 
     juce::Point<int> entry(int number)
@@ -291,6 +299,65 @@ TEST_CASE("the arrow keys walk through the gallery, and Return and Delete do the
     {
         rig.type(KeyPress{KeyPress::returnKey});
         CHECK(rig.openSong() == "Song 4");
+    }
+}
+
+TEST_CASE("after a click on Gallery or List, the arrow keys walk through the songs")
+{
+    Gallery rig;
+    rig.add("Bus", songOf(3, 60), 0);
+    rig.open(2);
+    for (const juce::String view : {"List", "Gallery", "Gallery", "List", "List"}) {
+        CAPTURE(view);
+        rig.click(rig.placeOf(test::PageRig::button(*rig.songWindow(), view)));
+        rig.type(KeyPress{KeyPress::homeKey});
+        CHECK(rig.chosen() == "Demos");
+        rig.type(KeyPress{view == "List" ? KeyPress::downKey : KeyPress::rightKey});
+        CHECK(rig.chosen() == "Bus");
+    }
+}
+
+TEST_CASE("a song that is renamed takes its picture along, and is still the one that is chosen")
+{
+    for (const bool isList : {false, true}) {
+        CAPTURE(isList);
+        const test::TemporaryFolder disk;
+        const auto folder = disk.appFolders().songs;
+        REQUIRE(folder.createDirectory().wasOk());
+        test::RealRig rig{disk.appFolders()};
+        REQUIRE(rig.app.workspace.openSong(songOf(3, 60)).ok());
+        rig.saveIn(folder.getChildFile("Tram.rib"));
+        REQUIRE(rig.app.workspace.openSong(songOf(7, 45)).ok());
+        rig.saveIn(folder.getChildFile("Bus.rib"));
+
+        rig.app.settings.setValue(SongWindow::asListSetting, isList);
+        SongWindow window{rig.app, rig.desk};
+        window.setSize(1200, 700);
+        auto& gallery = *test::partOf<SongGallery>(window);
+        const auto entryCalled = [&](const juce::String& name) {
+            const auto& rows = window.songBrowser().rows();
+            const auto found = std::ranges::find(rows, name, &SongBrowser::Row::name);
+            return found != rows.end() ? static_cast<int>(found - rows.begin()) : -1;
+        };
+        REQUIRE(rig.waitUntil([&] { return !window.isWorking() && entryCalled("Bus") >= 0; }));
+        if (!isList)
+            withAllIcons(gallery);
+
+        test::find<juce::TextEditor>(window, "Title").setText("Late bus");
+        test::deliverMessages();
+        auto& rename = test::PageRig::button(window, "Rename");
+        CHECK(rename.isEnabled());
+        rename.onClick();
+        REQUIRE(rig.waitUntil([&] { return !window.isWorking() && entryCalled("Late bus") >= 0; }));
+        CHECK(entryCalled("Bus") == -1);
+        CHECK(window.songBrowser().rows().size() == 2);
+        REQUIRE(window.songBrowser().chosen() != nullptr);
+        CHECK(window.songBrowser().chosen()->name == "Late bus");
+        if (isList)
+            continue; // It has no pictures.
+        const auto image = withAllIcons(gallery);
+        CHECK(hasPictureOf(songOf(7, 45), image, gallery.placeOf(entryCalled("Late bus"))));
+        CHECK(hasPictureOf(songOf(3, 60), image, gallery.placeOf(entryCalled("Tram"))));
     }
 }
 
