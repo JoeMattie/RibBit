@@ -71,7 +71,7 @@ FilesArea::FilesArea(AppContext& appContext)
     : context(appContext), desk(appContext.desk), title(std::make_unique<SongTitle>())
 {
     setTitle("Files");
-    song.setTooltip("Title, author and picture, your songs, New and Open");
+    song.setTooltip("Title, author and picture, your songs, New and Open (Esc)");
     save.setTooltip("Saves the song (" + withCommandKey("S") + ")");
     song.keyNow = [] { return "Esc"; };
     save.keyNow = [] { return withCommandKey("S"); };
