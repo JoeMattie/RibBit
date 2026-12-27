@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <random>
+#include <utility>
 
 namespace iconsequence {
 
@@ -38,6 +39,26 @@ bool isReserved(std::string_view name)
            (isPort && std::ranges::find(numbers, std::string_view(small).substr(3)) != numbers.end());
 }
 
+/// The part of a name that Windows looks at when it looks for a device.
+std::string_view deviceIn(std::string_view name)
+{
+    return withoutEnd(name.substr(0, name.find('.')));
+}
+
+bool isDigit(char letter)
+{
+    return letter >= '0' && letter <= '9';
+}
+
+/// Takes the number away from the beginning of the text.
+std::string_view takeNumber(std::string_view& text)
+{
+    text.remove_prefix(std::min(text.find_first_not_of('0'), text.size()));
+    const std::string_view number = text.substr(0, text.find_first_not_of("0123456789"));
+    text.remove_prefix(number.size());
+    return number;
+}
+
 } // namespace
 
 std::string withSmallLetters(std::string_view text)
@@ -58,11 +79,53 @@ std::string fileNameFor(std::string_view title, std::string_view fallback)
         name = fallback;
     if (name.starts_with(hiddenOnMac))
         name[0] = '-';
-    const std::size_t point = std::min(name.find('.'), name.size());
-    const std::string_view device = withoutEnd(std::string_view(name).substr(0, point));
-    if (isReserved(device))
+    if (const std::string_view device = deviceIn(name); isReserved(device))
         name.insert(device.size(), "_");
     return std::string(withoutEnd(firstCharacters(name, mostCharacters)));
+}
+
+std::optional<NameProblem> problemWithName(std::string_view name)
+{
+    if (name.find_first_not_of(' ') == std::string_view::npos)
+        return NameProblem::empty;
+    if (!std::ranges::all_of(name, canBeInName) || validText(name) != name)
+        return NameProblem::forbiddenSign;
+    if (withoutEnd(name) != name)
+        return NameProblem::badEnd;
+    if (isReserved(deviceIn(name)))
+        return NameProblem::reserved;
+    if (name.starts_with(hiddenOnMac))
+        return NameProblem::hiddenOnMac;
+    if (firstCharacters(name, mostCharacters) != name)
+        return NameProblem::tooLong;
+    return std::nullopt;
+}
+
+bool isPathTooLong(const std::filesystem::path& path)
+{
+    return path.native().size() > longestPath;
+}
+
+bool isNameBefore(std::string_view one, std::string_view other)
+{
+    const std::string small = withSmallLetters(one);
+    const std::string otherSmall = withSmallLetters(other);
+    std::string_view left = small;
+    std::string_view right = otherSmall;
+    while (!left.empty() && !right.empty()) {
+        if (isDigit(left.front()) && isDigit(right.front())) {
+            const std::string_view number = takeNumber(left);
+            const std::string_view otherNumber = takeNumber(right);
+            if (number != otherNumber)
+                return std::pair(number.size(), number) < std::pair(otherNumber.size(), otherNumber);
+            continue;
+        }
+        if (left.front() != right.front())
+            return static_cast<unsigned char>(left.front()) < static_cast<unsigned char>(right.front());
+        left.remove_prefix(1);
+        right.remove_prefix(1);
+    }
+    return std::pair(left.size(), one) < std::pair(right.size(), other);
 }
 
 std::string randomLetters()

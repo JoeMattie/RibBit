@@ -946,6 +946,19 @@ Used for the first save of a song and for every export:
 
 Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file). Letters with accents, other alphabets and emoji stay. JUCE's own name cleaner does not cover rules 3 and 4.
 
+**A name that somebody types** in a window of our own is not changed. The app says what is wrong with it. This check is ready, and no window uses it yet. The same rules count on every system, because songs go from one to the other:
+
+| Not allowed | Why |
+|---|---|
+| Nothing, or only spaces | |
+| `< > : " / \ \| ? *` and control characters | On Windows, "Bus:2" would be hidden inside a file called "Bus". `/` and `\` lead to another folder. |
+| A point or a space at the end | Windows leaves it out, so the file would have another name. |
+| A name for a device, such as `NUL` or `com1.old` | Windows writes to the device, and the song would be lost. |
+| `._` at the beginning | A Mac hides such files. |
+| More than 100 characters | The same length as for names that the app makes. |
+
+The path can be too long as well. That depends on the folder, so it counts only for the system on which the app runs: 259 letters on Windows, because [many programs stop there][ms-paths], and 1,023 bytes on a Mac.
+
 ### When something goes wrong
 
 Every message says what happened and what to do. If an export fails, an older file with the same name is kept.

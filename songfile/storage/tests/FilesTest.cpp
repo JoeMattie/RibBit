@@ -83,6 +83,75 @@ TEST_CASE("file names: every title gives a name that Windows accepts")
     CHECK(fileNameFor("half \xf0\x9f") == "half \xef\xbf\xbd\xef\xbf\xbd");
 }
 
+TEST_CASE("file names: a name that somebody types follows the rules of Windows on every system")
+{
+    using Problem = NameProblem;
+    const auto all = [](Problem problem, std::initializer_list<std::string> names) {
+        for (const std::string& name : names) {
+            CAPTURE(name);
+            CHECK(problemWithName(name) == problem);
+        }
+    };
+    all(Problem::empty, {"", " ", "   "});
+    all(Problem::forbiddenSign, {"Bus:2", "a/b", "a\\b", "..\\Bus", "<Bus", "Bus>", "\"Bus\"", "Bus|2", "Bus?", "Bus*"});
+    all(Problem::forbiddenSign, {"Bus\t2", "Bus\n", std::string("Bus\0", 4), "Bus\x7f", "half \xf0\x9f"});
+    all(Problem::badEnd, {"Bus.", "Bus ", "Bus. .", ".", ".."});
+    all(Problem::reserved, {"CON", "nul", "Aux", "prn", "COM1", "lpt9", "COM³", "CONIN$", "NUL.old", "con .x"});
+    all(Problem::hiddenOnMac, {"._Bus"});
+    all(Problem::tooLong, {std::string(101, 'x')});
+
+    std::string faces;
+    for (int count = 0; count < 100; ++count)
+        faces += "😀";
+    const Names good{"Bus", " Bus", ".Bus", "Bus 2.1", "Console", "COM10", "Bus.rib", "Größe 😀 日本", faces,
+                     std::string(100, 'x')};
+    for (const std::string& name : good) {
+        CAPTURE(name);
+        CHECK(!problemWithName(name));
+    }
+    CHECK(problemWithName(faces + "😀") == Problem::tooLong);
+}
+
+TEST_CASE("file names: the app never suggests a name that nobody could type")
+{
+    const Names parts{"", ".", " ", "._", "con", "NUL", "com1", "³", ":", "/", "\\", "\n", "\x7f", "é", "\xf0", "Bus",
+                      "12", "$", std::string(60, 'x')};
+    for (const std::string& first : parts)
+        for (const std::string& second : parts)
+            for (const std::string& third : parts) {
+                const std::string name = first + second + third;
+                CAPTURE(name);
+                CHECK(!problemWithName(fileNameFor(name)));
+                CHECK(problemWithName(name).has_value() == (fileNameFor(name) != name));
+            }
+}
+
+TEST_CASE("file names: a path is too long when other programs on this system cannot open it")
+{
+    const fs::path top = fs::path("/") / "Songs";
+    const std::size_t left = longestPath - top.native().size() - 1;
+    CHECK(!isPathTooLong(top / std::string(left, 'x')));
+    CHECK(isPathTooLong(top / std::string(left + 1, 'x')));
+    if constexpr (sizeof(fs::path::value_type) == 2) { // On Windows, an emoji counts as two letters.
+        CHECK(!isPathTooLong(top / pathOf(std::string(left - 2, 'x') + "😀")));
+        CHECK(isPathTooLong(top / pathOf(std::string(left - 1, 'x') + "😀")));
+    }
+}
+
+TEST_CASE("file names: the order is that of Explorer and Finder")
+{
+    const Names inOrder{"2", "10", "010 b", "10 c", "bus", "Bus 1", "bus 1a", "Bus 2", "bus 02 b", "Bus 10", "Bus 10a",
+                        "bus 99999999999999999999", "Tram", "tram 1", "Über"};
+    for (std::size_t one = 0; one < inOrder.size(); ++one)
+        for (std::size_t other = 0; other < inOrder.size(); ++other) {
+            CAPTURE(inOrder[one]);
+            CAPTURE(inOrder[other]);
+            CHECK(isNameBefore(inOrder[one], inOrder[other]) == (one < other));
+        }
+    CHECK(isNameBefore("Bus", "bus") != isNameBefore("bus", "Bus")); // Always the same order of two that differ.
+    CHECK(isNameBefore("Set 02", "Set 2") != isNameBefore("Set 2", "Set 02"));
+}
+
 TEST_CASE("a name is another file only when the handles or the mark say so, and stays when neither can say")
 {
     CHECK_FALSE(nameIsAnotherFile(true, false));
