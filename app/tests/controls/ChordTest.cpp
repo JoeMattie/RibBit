@@ -76,7 +76,7 @@ TEST_CASE("held keys sound together, each on a track of its own from the cursor'
                 rig.cursorOnTrack(now.cursor);
                 for (std::size_t key = 0; key < now.heard.size(); ++key) {
                     if (byLetters)
-                        rig.press("ASDFG"[key]);
+                        rig.press("ZXCVB"[key]);
                     else
                         rig.touch(static_cast<int>(key) + 1, chord.at(key));
                     CHECK(rig.tracksHeard() == now.heard.at(key));
@@ -206,8 +206,7 @@ TEST_CASE("the mouse plays one key at a time, keeps its track in a slide and cou
     for (const bool hasTwoRows : {true, false}) {
         CAPTURE(hasTwoRows);
         ChordRig rig(hasTwoRows);
-        const char letterOfC = hasTwoRows ? 'Z' : 'A';
-        rig.press(letterOfC);
+        rig.press('Z');
         rig.mouseOn(48); // The same pitch, so the same track.
         CHECK(rig.tracksHeard() == "1");
         CHECK(rig.keysDown() == "C-1");
@@ -216,9 +215,9 @@ TEST_CASE("the mouse plays one key at a time, keeps its track in a slide and cou
             CHECK(rig.tracksHeard() == "1 2");
         }
         CHECK(rig.keysDown() == "C-1 G-1");
-        rig.letGoOf(letterOfC);
+        rig.letGoOf('Z');
         CHECK(rig.tracksHeard() == "2");
-        rig.press(letterOfC);
+        rig.press('Z');
         CHECK(rig.tracksHeard() == "1 2");
         rig.mouseUp();
         CHECK(rig.tracksHeard() == "1");

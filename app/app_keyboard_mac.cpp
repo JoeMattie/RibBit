@@ -20,7 +20,7 @@ template <typename Ref>
 using Owned = std::unique_ptr<std::remove_pointer_t<Ref>, Release>;
 
 constexpr std::array<std::pair<char, int>, 22> keyCodes{{
-    {'Q', kVK_ANSI_Q}, {'W', kVK_ANSI_W},                                                                           //
+    {'[', kVK_ANSI_LeftBracket}, {']', kVK_ANSI_RightBracket},                                                      //
     {'A', kVK_ANSI_A}, {'S', kVK_ANSI_S}, {'D', kVK_ANSI_D},     {'F', kVK_ANSI_F},      {'G', kVK_ANSI_G},         //
     {'H', kVK_ANSI_H}, {'J', kVK_ANSI_J}, {'K', kVK_ANSI_K},     {'L', kVK_ANSI_L},      {';', kVK_ANSI_Semicolon}, //
     {'Z', kVK_ANSI_Z}, {'X', kVK_ANSI_X}, {'C', kVK_ANSI_C},     {'V', kVK_ANSI_V},      {'B', kVK_ANSI_B},         //

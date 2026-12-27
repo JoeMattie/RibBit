@@ -2,10 +2,12 @@
 
 #include "../files/QuickPage.h"
 #include "PretendKeyboards.h"
+#include "keyboard/ComputerKeys.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 #include "shell/LastInput.h"
 
+#include <algorithm>
 #include <set>
 
 namespace iconsequence::test {
@@ -49,7 +51,7 @@ struct PlayedPage : QuickPage {
             const auto letter = letterOf(pitch);
             lettersDown.insert(letter);
             window.getPeer()->handleKeyUpOrDown(true);
-            window.getPeer()->handleKeyPress(juce::KeyPress{letter, {}, static_cast<juce::juce_wchar>(letter + 32)});
+            window.getPeer()->handleKeyPress(juce::KeyPress{letter, {}, static_cast<juce::juce_wchar>(letter)});
         }
     }
     void up(int pitch)
@@ -116,7 +118,12 @@ struct PlayedPage : QuickPage {
 
 private:
     KeyboardArea& keyboard() { return *partOf<KeyboardArea>(page); }
-    static int letterOf(int pitch) { return "A?S?D??G?H"[pitch - c]; }
+    /// On the keyboard that this computer uses now, because the page asks the system too.
+    static int letterOf(int pitch)
+    {
+        const auto keys = computerKeysLikeAPiano(Pitch{c}, [](char place) { return systemLetterAt(place); });
+        return std::ranges::find(keys, std::optional<Key>{Pitch{pitch}}, &ComputerKey::plays)->keyCode;
+    }
 
     const Keys played;
     std::set<int> lettersDown;

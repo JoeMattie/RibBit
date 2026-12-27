@@ -15,7 +15,7 @@ namespace {
 
 // The numbers of the keys themselves, which are the same on every keyboard.
 constexpr std::array<std::pair<char, UINT>, 22> scanCodes{{
-    {'Q', 0x10}, {'W', 0x11},                                                                  //
+    {'[', 0x1a}, {']', 0x1b},                                                                  //
     {'A', 0x1e}, {'S', 0x1f}, {'D', 0x20}, {'F', 0x21}, {'G', 0x22}, {'H', 0x23}, {'J', 0x24}, //
     {'K', 0x25}, {'L', 0x26}, {';', 0x27},                                                     //
     {'Z', 0x2c}, {'X', 0x2d}, {'C', 0x2e}, {'V', 0x2f}, {'B', 0x30}, {'N', 0x31}, {'M', 0x32}, //

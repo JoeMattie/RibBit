@@ -52,7 +52,7 @@ void playAndUndo(WritingRig& rig, const std::vector<int>& down, const std::vecto
     CAPTURE(textOf(up));
     CAPTURE(byLetters);
     const bool hasAutoStep = rig.app.toggles.isOn(Toggle::moveCursorAfterNote);
-    const auto letterOf = [](int finger) { return "ADGJL"[finger - 1]; };
+    const auto letterOf = [&](int finger) { return (rig.hasTwoRows() ? "ADGJL" : "ZCBM.")[finger - 1]; };
     const auto pitchOf = [&](int finger) {
         if (!byLetters)
             return chord.at(static_cast<std::size_t>(finger - 1));

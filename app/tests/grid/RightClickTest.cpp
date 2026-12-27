@@ -802,11 +802,11 @@ TEST_CASE("letting go of a key does not end a copy that sounds for its beat on t
     GridWithSelectedNote t;
     t.context.toggles.setComputerKeysPlayNotes(true);
     t.context.workspace.setWriting(false);
-    KeyboardArea keyboard{t.context};
+    KeyboardArea keyboard{t.context, [](char place) { return static_cast<char32_t>(place); }};
     bool isHeld = true;
     auto& keys = keyboard.windowKeys();
     keys.isKeyDown = [&](int) { return isHeld; };
-    REQUIRE(keys.keyPressed(juce::KeyPress{'a'}, nullptr));
+    REQUIRE(keys.keyPressed(juce::KeyPress{'Z'}, nullptr));
 
     t.rightClick({2, 6});
     isHeld = false;
