@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 
 #if JUCE_MAC
 #include <dlfcn.h>
@@ -12,17 +13,20 @@
 #endif
 
 // JUCE asks the system for the time with one function on a Mac and with two on Windows. The linker prefers what is in
-// the program to what is in a library of the system, so in a test program JUCE asks the functions below.
+// the program to what is in a library of the system, so in a test program JUCE asks the functions below. The clock of
+// std::chrono goes ahead with it on both, because the app ends some sounds by that one.
 
 #if JUCE_MAC
 namespace {
-std::atomic<std::uint64_t> ticksAhead{0}; // Of the system's clock.
+std::atomic<std::uint64_t> ticksAhead{0}; // Of the system's clock. The same time as below.
+std::atomic<int> millisecondsAhead{0};
 
 void goAhead(int milliseconds)
 {
     mach_timebase_info_data_t tick{};
     mach_timebase_info(&tick);
     ticksAhead += static_cast<std::uint64_t>(milliseconds) * 1'000'000 * tick.denom / tick.numer;
+    millisecondsAhead += milliseconds;
 }
 } // namespace
 
@@ -30,6 +34,13 @@ extern "C" std::uint64_t mach_absolute_time()
 {
     static const auto systems = reinterpret_cast<std::uint64_t (*)()>(dlsym(RTLD_NEXT, "mach_absolute_time"));
     return systems() + ticksAhead;
+}
+
+std::chrono::steady_clock::time_point std::chrono::steady_clock::now() noexcept
+{
+    static const auto systems =
+        reinterpret_cast<time_point (*)()>(dlsym(RTLD_NEXT, "_ZNSt3__16chrono12steady_clock3nowEv"));
+    return systems() + milliseconds{millisecondsAhead};
 }
 
 #elif JUCE_WINDOWS
