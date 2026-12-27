@@ -13,7 +13,8 @@ using ExportPageRig = test::Exporting<PageRig>;
 Song tenSeconds()
 {
     auto song = test::tune();
-    song.order.resize(9, song.order[0]);
+    for (int i = 0; i < 8; ++i)
+        song.order.push_back({.patterns = song.order[0].patterns});
     return song;
 }
 

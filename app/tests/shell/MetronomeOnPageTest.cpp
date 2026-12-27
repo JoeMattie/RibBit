@@ -81,7 +81,7 @@ TEST_CASE("when the engine has no room for it, Metro stays as it was and the pag
     rig.clickButton("Metronome");
     CHECK_FALSE(rig.workspace.isMetronomeOn());
     CHECK_FALSE(rig.button.getToggleState());
-    CHECK(find(rig.page, "Message").isVisible());
+    CHECK(find<juce::Component>(rig.page, "Message").isVisible());
     rig.run(1);
     rig.press();
 }
