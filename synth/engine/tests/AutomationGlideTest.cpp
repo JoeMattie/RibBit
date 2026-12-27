@@ -135,20 +135,57 @@ TEST_CASE("a way goes on over the ends of columns, and a start in the middle fin
     CHECK(isSame(played(song, 10 * framesInStep, {1, 3}), movedByHand(song, {way}, 10, {}, {1, 3}, 26 + 3)));
 }
 
-TEST_CASE("in a loop, the same way comes again each time")
+TEST_CASE("in a loop, a way from an automation note in it comes again each time")
 {
     Song song = oneRow();
-    SUBCASE("from an automation note") { song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0; }
-    SUBCASE("from the setting of the song") {}
+    double firstStep = 2;
+    SUBCASE("on a later step") {}
+    SUBCASE("on the first step") { firstStep = 0; }
+    song.patterns[0].automation[{0, static_cast<int>(firstStep)}].changes["instrument.1.cutoff"] = 500.0;
     song.patterns[0].automation[{2, 14}] = gliding("instrument.1.cutoff", 15000.0);
     song.patterns[0].at({3, 16}) = PatternBreak{};
-    const bool isFromNote = song.patterns[0].automation.contains({0, 2});
     std::vector<Way> ways;
     for (const int start : {0, 16, 32})
-        ways.push_back(isFromNote ? Way{"instrument.1.cutoff", 500, 15000, start + 2.0, start + 14.0}
-                                  : Way{"instrument.1.cutoff", 3000, 15000, start + 0.0, start + 14.0});
+        ways.push_back({"instrument.1.cutoff", 500, 15000, start + firstStep, start + 14.0});
     CHECK(isSame(played(song, 40 * framesInStep, {0, 0}, {.loopPattern = true}),
                  movedByHand(song, ways, 40, {.loopPattern = true})));
+}
+
+TEST_CASE("when a loop begins on the way, the way goes on from what is heard there, so nothing jumps")
+{
+    Song song = oneRow();
+    song.patterns[0].at({3, 16}) = PatternBreak{};
+    song.patterns[0].automation[{0, 7}] = gliding("instrument.1.width", 10.0);
+    std::vector<Way> ways{{"instrument.1.width", 30, 10, 0, 7}};
+    SUBCASE("it stays where it is when nothing changes it after the note with Glide") {}
+    SUBCASE("it comes back from another note")
+    {
+        song.patterns[0].automation[{0, 12}].changes["instrument.1.width"] = 45.0;
+        ways.insert(ways.end(), {{"instrument.1.width", 45, 45, 12, 13},
+                                 {"instrument.1.width", 45, 10, 16, 23},
+                                 {"instrument.1.width", 45, 45, 28, 29},
+                                 {"instrument.1.width", 45, 10, 32, 39}});
+    }
+    CHECK(isSame(played(song, 42 * framesInStep, {0, 0}, {.loopPattern = true}),
+                 movedByHand(song, ways, 42, {.loopPattern = true})));
+}
+
+TEST_CASE("a loop in the middle of a way begins its second round where the first one ended")
+{
+    Song song = oneRow();
+    for (const int pattern : {2, 3})
+        song.order.push_back(Column::with(patternWithNumber(pattern)));
+    song.patterns[2].at({0, 0}) = Note{};
+    song.patterns[2].at({0, 16}) = PatternBreak{};
+    song.patterns[0].automation[{0, 16}].changes["track.1.volume"] = 96.0;
+    song.patterns[3].automation[{0, 16}] = gliding("track.1.volume", 0.0);
+    // The way takes 48 steps. The first round of the second column is steps 16 to 32 of it.
+    const Way firstRound{"track.1.volume", 96, 0, -16, 32};
+    constexpr double lastMove = 15 + static_cast<double>(framesInStep / framesPerMove * framesPerMove) / framesInStep;
+    const auto heard = static_cast<float>(std::lerp(96.0, 0.0, (lastMove + 16) / 48));
+    const Way secondRound{"track.1.volume", heard, 0, 16, 48};
+    CHECK(isSame(played(song, 32 * framesInStep, {1, 0}, {.loopPattern = true}),
+                 movedByHand(song, {firstRound, secondRound}, 32, {.loopPattern = true}, {1, 0})));
 }
 
 TEST_CASE("a choice and a switch change on the step, also with Glide, and every other control of the note slides")
@@ -168,6 +205,26 @@ TEST_CASE("a choice and a switch change on the step, also with Glide, and every 
     together.patterns[0].automation[{2, 14}] = gliding("track.2.volume", 5.0);
     CHECK(isSame(played(song, 20 * framesInStep), played(together, 20 * framesInStep)));
     CHECK((played(song, 20 * framesInStep) != played(jumping, 20 * framesInStep)));
+}
+
+TEST_CASE("Sub octave has nothing between its two values, so it changes on the step")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 14}] = gliding("instrument.1.sub_octave", 2.0);
+    const std::vector<float> sound = played(song, 20 * framesInStep);
+    song.patterns[0].automation[{0, 14}].glide = false;
+    CHECK(isSame(sound, played(song, 20 * framesInStep)));
+    CHECK((sound != played(withoutAutomation(song), 20 * framesInStep)));
+}
+
+TEST_CASE("of two notes on the same step, the one that counts also decides about Glide")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[0].automation[{2, 14}].changes["instrument.1.cutoff"] = 12000.0;
+    const std::vector<float> alone = played(song, 20 * framesInStep);
+    song.patterns[0].automation[{1, 14}] = gliding("instrument.1.cutoff", 100.0);
+    CHECK(isSame(played(song, 20 * framesInStep), alone));
 }
 
 TEST_CASE("of two notes on the same step, the one that counts gives the way, whatever the other one does")
@@ -202,6 +259,27 @@ TEST_CASE("a person who moves the control on its way keeps it until the automati
     expected.player->play({0, 0});
     expected.record(*playable(song), moves);
     expected.record(*playable(jumping), 24 * framesInStep - moves);
+    CHECK(isSame(recorder.sound, expected.sound));
+}
+
+TEST_CASE("in a loop too, a person who moves the control keeps it until the automation note")
+{
+    Song song = oneRow();
+    song.patterns[0].at({3, 16}) = PatternBreak{};
+    song.patterns[0].automation[{0, 7}] = gliding("track.1.volume", 90.0);
+    constexpr int moves = 13 * framesInStep;
+    const Song moved = setByHand(song, {{"track.1.volume", 20.0}});
+    Recorder recorder({.loopPattern = true});
+    recorder.player->play({0, 0});
+    recorder.record(*playable(song), moves);
+    recorder.record(*playable(moved), 30 * framesInStep - moves);
+
+    Song jumping = moved;
+    jumping.patterns[0].automation[{0, 7}].glide = false;
+    Recorder expected({.loopPattern = true});
+    expected.player->play({0, 0});
+    expected.record(*playable(song), moves);
+    expected.record(*playable(jumping), 30 * framesInStep - moves);
     CHECK(isSame(recorder.sound, expected.sound));
 }
 

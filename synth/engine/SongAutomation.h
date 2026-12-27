@@ -38,7 +38,6 @@ struct PreparedChange {
 /// The way of a control to an automation note with Glide. It is where a person would have it who moves the slider evenly.
 struct Slide {
     std::uint16_t control;
-    bool beginsInSong; ///< With the setting of the song, at the start of a column. Otherwise with an automation note.
     float from;
     float to;
     std::int64_t begins; ///< In ticks from the start of the song.
@@ -97,8 +96,8 @@ private:
     void workOutColumns(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
     void prepareWaves(std::span<const InstrumentSound> sounds);
 
-    template <typename Action>
-    void forEachChange(const Song& song, const Column& column, int steps, Action action) const;
+    template <typename Action, typename EndOfStep>
+    void forEachChange(const Song& song, const Column& column, int steps, Action action, EndOfStep endOfStep) const;
 
     std::vector<int> numberOfPattern; ///< By the index in the song. It counts in patterns, or is -1.
     std::vector<StepsOfPattern> patterns;

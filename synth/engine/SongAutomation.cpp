@@ -100,8 +100,11 @@ float usedWidth(Waveform waveform, float width)
 bool canSlide(std::size_t control)
 {
     using automated::TrackControl;
-    if (control < automated::firstOfTracks)
-        return controlInfo(static_cast<Control>(control % controlCount)).scale != ControlScale::choice;
+    if (control < automated::firstOfTracks) {
+        const ControlInfo& info = controlInfo(static_cast<Control>(control % controlCount));
+        const bool isSwitch = info.scale == ControlScale::whole && info.highest - info.lowest <= 1; // Sub octave.
+        return info.scale != ControlScale::choice && !isSwitch;
+    }
     const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
     return control == automated::masterVolume || ofTrack == TrackControl::volume;
 }
@@ -213,9 +216,10 @@ std::span<const PreparedChange> SongAutomation::changesOn(std::size_t pattern, i
 }
 
 /// Everything that the first steps of a column change, in the order in which it counts: step by step, and on the same
-/// step from the top row down.
-template <typename Action>
-void SongAutomation::forEachChange(const Song& song, const Column& column, int steps, Action action) const
+/// step from the top row down. `endOfStep` comes after the changes of each step.
+template <typename Action, typename EndOfStep>
+void SongAutomation::forEachChange(
+    const Song& song, const Column& column, int steps, Action action, EndOfStep endOfStep) const
 {
     std::array<std::optional<std::size_t>, rowCount> inRow;
     for (int row = 0; row < rowCount; ++row)
@@ -224,11 +228,13 @@ void SongAutomation::forEachChange(const Song& song, const Column& column, int s
                 inRow[static_cast<std::size_t>(row)] = static_cast<std::size_t>(pattern - song.patterns.data());
     if (std::ranges::none_of(inRow, [](const auto& pattern) { return pattern.has_value(); }))
         return;
-    for (int step = 0; step < steps; ++step)
+    for (int step = 0; step < steps; ++step) {
         for (int row = 0; row < rowCount; ++row)
             if (const auto& pattern = inRow[static_cast<std::size_t>(row)])
                 for (const PreparedChange& change : changesOn(*pattern, step))
-                    action(change.controlIn(row), change, step);
+                    action(change.controlIn(row), change);
+        endOfStep(step);
+    }
 }
 
 void SongAutomation::findControls(const Song& song, const Surroundings& surroundings)
@@ -236,8 +242,9 @@ void SongAutomation::findControls(const Song& song, const Surroundings& surround
     std::bitset<automated::count> found;
     for (const std::span<const Column> columns : {surroundings.before, std::span<const Column>(song.order)})
         for (const Column& column : columns)
-            forEachChange(song, column, playedStepCount(song, column),
-                          [&](std::size_t control, const PreparedChange&, int) { found.set(control); });
+            forEachChange(
+                song, column, playedStepCount(song, column),
+                [&](std::size_t control, const PreparedChange&) { found.set(control); }, [](int) {});
     for (std::size_t control = 0; control < found.size(); ++control)
         if (found[control])
             changed.push_back(static_cast<std::uint16_t>(control));
@@ -254,15 +261,14 @@ void SongAutomation::workOutColumns(
         std::ptrdiff_t place = 0; ///< Counts from the first column of this song, so it can be less than 0.
     };
     std::vector<LastChange> last(automated::count);
-    std::vector<LastChange> before(automated::count); // The one on another step than the last one.
+    std::map<std::size_t, PreparedChange> onStep; // Of several changes of a control on one step, only the last one counts.
     std::vector<std::pair<std::ptrdiff_t, std::uint32_t>> underWay; // A column and the number of a slide.
     const auto columnCount = std::ssize(song.order);
     std::ptrdiff_t place = -std::ssize(surroundings.before);
     std::int64_t startTick = 0;
 
     const auto addSlide = [&](std::size_t control, float to, std::int64_t ends) {
-        const bool isSecondOnStep = !std::isnan(last[control].value) && last[control].tick == ends;
-        const LastChange& start = isSecondOnStep ? before[control] : last[control];
+        const LastChange& start = last[control];
         const bool beginsInSong = std::isnan(start.value);
         const auto from = beginsInSong ? valueInSong(control, song, sounds) : start.value;
         const std::int64_t begins = beginsInSong ? startTick : start.tick;
@@ -271,18 +277,22 @@ void SongAutomation::workOutColumns(
         const auto first = std::max<std::ptrdiff_t>(beginsInSong ? place : start.place, 0);
         for (auto each = first; each <= std::min(place, columnCount - 1); ++each)
             underWay.emplace_back(each, static_cast<std::uint32_t>(slides.size()));
-        slides.push_back({static_cast<std::uint16_t>(control), beginsInSong, *from, to, begins, ends});
+        slides.push_back({static_cast<std::uint16_t>(control), *from, to, begins, ends});
     };
     const auto play = [&](const Column& column) {
         const int steps = playedStepCount(song, column);
-        forEachChange(song, column, steps, [&](std::size_t control, const PreparedChange& change, int step) {
-            const std::int64_t tick = startTick + stepStartTick(step, song.shuffle);
-            if (change.slides)
-                addSlide(control, change.value, tick);
-            if (last[control].tick != tick || std::isnan(last[control].value))
-                before[control] = last[control];
-            last[control] = {change.value, tick, place};
-        });
+        forEachChange(
+            song, column, steps,
+            [&](std::size_t control, const PreparedChange& change) { onStep.insert_or_assign(control, change); },
+            [&](int step) {
+                const std::int64_t tick = startTick + stepStartTick(step, song.shuffle);
+                for (const auto& [control, change] : onStep) {
+                    if (change.slides)
+                        addSlide(control, change.value, tick);
+                    last[control] = {change.value, tick, place};
+                }
+                onStep.clear();
+            });
         startTick += stepStartTick(steps, song.shuffle);
         ++place;
     };
@@ -341,11 +351,20 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
         }
     }
 
-    // On its way, a width goes through whole percents.
-    for (const Slide& slide : slides)
-        if (slide.control < automated::firstOfTracks && slide.control % controlCount == width)
-            for (float one = std::ceil(std::min(slide.from, slide.to)); one <= std::max(slide.from, slide.to); ++one)
-                byInstrument[slide.control / controlCount].widths.insert(one);
+    // On its way, a width goes through whole percents. When a loop begins on the way, it can come from any width.
+    for (const Slide& slide : slides) {
+        const std::size_t index = slide.control / controlCount;
+        if (slide.control >= automated::firstOfTracks || slide.control % controlCount != width || index >= sounds.size())
+            continue;
+        std::set<float>& widths = byInstrument[index].widths;
+        widths.insert({slide.from, slide.to, sounds[index][Control::width]});
+        const bool canBeginInLoop = std::ranges::any_of(
+            startTicks, [&](std::int64_t start) { return slide.isUnderWay(static_cast<double>(start)); });
+        const float lowest = canBeginInLoop ? *widths.begin() : std::min(slide.from, slide.to);
+        const float highest = canBeginInLoop ? *widths.rbegin() : std::max(slide.from, slide.to);
+        for (float one = std::ceil(lowest); one <= highest; ++one)
+            widths.insert(one);
+    }
 
     std::map<Waveform, std::set<float>> widthsOf;
     for (auto& [index, reached] : byInstrument) {

@@ -171,7 +171,7 @@ private:
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
-    int framesOfStep = 0;       ///< How much of that step has been played.
+    int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;

@@ -52,6 +52,7 @@ private:
     };
 
     void takeOver(const PlayableSong& song);
+    void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
     void change(std::size_t control, float value, const PlayableSong& song);
     void write(std::size_t control, float value);
@@ -62,6 +63,12 @@ private:
     std::size_t changesThatHold = 0;
     bool isAnyByHand = false;
     std::optional<Identity> followed;
+
+    /// Where the song was last. When it goes back in a loop, everything stays as it is heard then, and what slides goes on
+    /// from there.
+    std::optional<int> lastPlace;
+    std::optional<int> columnsSinceLoop;
+    std::vector<float> whenLoopBegan; ///< By control, for those that slide then.
 
     std::vector<InstrumentSound> sounds;
     std::array<TrackSettings, trackCount> trackSettings{};
