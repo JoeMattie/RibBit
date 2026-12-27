@@ -1389,33 +1389,40 @@ TEST_CASE("with Loop off, taking out a copy by right click leaves the screen at 
 {
     const std::vector<Ending> waysOut{{"a right click", [](auto& rig, OrderSlot held) { rig.rightClick(held); }},
                                       {"DELETE", [](auto& rig, OrderSlot) { rig.press("Delete"); }}};
+    const std::vector<Ending> waysToFill{{"NEW", [](auto& rig, OrderSlot) { rig.press("New"); }},
+                                         {"a note", [](auto& rig, OrderSlot) {
+                                              rig.app.workspace.enterNote(Pitch{100});
+                                              rig.deliverChanges();
+                                          }}};
     for (const auto& [name, act] : waysOut)
-        for (const bool isNextColumn : {false, true}) {
-            CAPTURE(name);
-            CAPTURE(isNextColumn);
-            LoopOffRig copied, tapped;
-            copied.copyFarAway();
-            tapped.scrollByHand();
-            tapped.tap(LoopOffRig::copy);
-            if (isNextColumn)
-                for (auto* rig : {&copied, &tapped})
-                    rig->playUntil(6);
-            act(copied, LoopOffRig::copy);
-            REQUIRE_FALSE(copied.patternIn(LoopOffRig::copy));
-            for (int step = 0; step < 12; ++step) {
-                CHECK(copied.scene() == tapped.scene());
-                if (step == 7) {
-                    CHECK(copied.selected() == "22:3");
-                    for (auto* rig : {&copied, &tapped}) {
-                        rig->press("New");
-                        CHECK(rig->patternIn(LoopOffRig::copy));
+        for (const auto& [filledBy, fill] : waysToFill)
+            for (const bool isNextColumn : {false, true}) {
+                CAPTURE(name);
+                CAPTURE(filledBy);
+                CAPTURE(isNextColumn);
+                LoopOffRig copied, tapped;
+                copied.copyFarAway();
+                tapped.scrollByHand();
+                tapped.tap(LoopOffRig::copy);
+                if (isNextColumn)
+                    for (auto* rig : {&copied, &tapped})
+                        rig->playUntil(6);
+                act(copied, LoopOffRig::copy);
+                REQUIRE_FALSE(copied.patternIn(LoopOffRig::copy));
+                for (int step = 0; step < 12; ++step) {
+                    CHECK(copied.scene() == tapped.scene());
+                    if (step == 7) {
+                        CHECK(copied.selected() == "22:3");
+                        for (auto* rig : {&copied, &tapped}) {
+                            fill(*rig, LoopOffRig::copy);
+                            CHECK(rig->patternIn(LoopOffRig::copy));
+                        }
                     }
+                    copied.runSteps(1);
+                    tapped.runSteps(1);
                 }
-                copied.runSteps(1);
-                tapped.runSteps(1);
+                copied.checkFollowsTheMusic();
             }
-            copied.checkFollowsTheMusic();
-        }
 }
 
 TEST_CASE("with Loop off, Undo of a copy behind the last column shows its source, and then the column that plays")

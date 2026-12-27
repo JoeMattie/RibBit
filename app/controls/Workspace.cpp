@@ -165,6 +165,7 @@ std::optional<OrderSlot> Workspace::selectedSlot() const
 void Workspace::selectInOrder(int place, std::optional<int> row)
 {
     select(place, row, groupWasChosenLast, loopBeforeCopy);
+    holdsCopy = holdsCopy && row && shownColumn().at(*row); // Without the copy, it is an empty slot like any other.
 }
 
 void Workspace::selectDropped(OrderSlot slot)
