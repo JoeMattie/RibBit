@@ -77,10 +77,15 @@ public:
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // A box that was drawn around these slots. All its columns are in the song.
     std::function<void(const PatternBlock&)> onSelectBlock;
+    // The box was dragged by one of its patterns. Its corner goes to the target. This, too, says whether it has changed
+    // the song.
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> onDropBlock;
     // Whether the song has room for it. Only then does the strip show that it would land there.
     std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
         [](auto...) { return true; };
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropBlock =
+        [](auto...) { return true; };
     // A drag with the right button over the numbers of these columns.
     std::function<void(PlaceRange)> onSelectGroup;
     // The wheel over the numbers: so many columns to the right, or to the left when it is negative.
@@ -170,6 +175,7 @@ private:
         // when it begins on the number of a column, and draws a box when it begins on a pattern. Up or down changes the
         // number of a pattern.
         std::optional<FirstDirection> firstWay;
+        std::optional<PatternBlock> box;  // Around it and others, when it was lifted. All of them go along.
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
 
@@ -215,6 +221,10 @@ private:
     bool drawsBlock(const juce::MouseEvent&);
     void drawBlock(const juce::MouseEvent&);
     std::optional<PatternBlock> blockDrawnBy(const Press&) const;
+    void keepBoxInSong(Part& to, bool isBetween) const;
+    static DropTarget cornerTarget(const PatternBlock& box, OrderSlot from, OrderSlot to, bool isBetween);
+    static DropTarget boxTarget(const Press&);
+    void showBox();
     void lift();
     void useKeys(const juce::ModifierKeys&);
     std::optional<CopyOfPattern> copiesNow() const;
@@ -225,7 +235,7 @@ private:
     void aimAtPointer(juce::Point<float> pointerInWindow);
     void aimBetweenColumns(float pointer);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
-    bool staysInItsColumn(const Part& border) const;
+    bool givesTheSameSong(const Part& to, bool isBetween) const;
     bool hasRoomNow() const;
     DropTarget dropTarget() const;
     void showWhatIsLifted();
