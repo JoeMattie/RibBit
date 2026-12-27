@@ -126,6 +126,34 @@ TEST_CASE("copies of a box can lie on the box itself, and between two columns th
     }
 }
 
+TEST_CASE("in a song that is as long as it can be, a box still finds room on columns, but not between them")
+{
+    for (const int columns : {mostOrderEntries - 1, mostOrderEntries}) {
+        CAPTURE(columns);
+        std::vector<test::ColumnNumbers> song(static_cast<std::size_t>(columns), {4});
+        song[0] = {0, 1};
+        song[1] = {2, 3};
+        BoxRig rig{song};
+        rig.draw({1, 1}, {0, 0});
+        const auto before = rig.order();
+        const auto go = [&](juce::Point<float> to) {
+            rig.press(leftButton | Mods::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+            rig.mouse.dragTo(to);
+        };
+        go(borderBefore(rig, {3, 0}));
+        CHECK_FALSE(rig.box());
+        rig.letGo();
+        CHECK(rig.order() == before);
+        CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+        CHECK_FALSE(rig.app.editor.canUndo());
+        go(rig.middleOf(OrderSlot{2, 0}));
+        CHECK(rig.box() == SeenBox{{{2, 3}, 0, 1}, Look::repeated});
+        rig.letGo();
+        CHECK(rig.order().starts_with("00/01 02/03 00/01 02/03 04 04"));
+        CHECK(rig.app.editor.song().order.size() == song.size());
+    }
+}
+
 TEST_CASE("a pattern that is in the box twice becomes one new pattern, and the old one keeps its notes")
 {
     BoxRig rig{{{0, 1}, {0, 2}}};

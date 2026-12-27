@@ -49,11 +49,14 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onTurnWheel = [this](int columns) {
         if (!canUseStrip())
-            return; // What waits in the grid of notes would end by accident.
+            return false; // What waits in the grid of notes would end by accident.
         const int last = static_cast<int>(context.editor.song().order.size()) - 1;
         const int place = std::clamp(workspace.shownPlace() + columns, 0, last);
         if (place != workspace.shownPlace())
             workspace.turnTo(place);
+        else
+            workspace.keepTurning();
+        return true;
     };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
@@ -63,6 +66,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return arranger.changeNumber(slot, pattern);
     });
     strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
+    strip.onEndBlock = whenTappable([this] { arranger.selectBlock(std::nullopt); });
     strip.onDropBlock = whenUsable(
         [this](const songs::PatternBlock& from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
             return arranger.dropBlock(from, to, copies);
