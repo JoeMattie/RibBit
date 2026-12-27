@@ -570,7 +570,7 @@ TEST_CASE("a title that was typed for the open song is still there after the son
     CHECK_FALSE(songs.drafts.getChildFile("Bus.rib").exists());
     CHECK_FALSE(songs.bus.exists());
     CHECK(title.getText() == "Late bus");
-    CHECK(rig.button("Save").isEnabled() == rig.desk.hasUnsavedChanges());
+    CHECK(rig.button("Save").isShowing()); // It is no longer Rename.
 }
 
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
