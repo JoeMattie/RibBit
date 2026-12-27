@@ -49,6 +49,9 @@ void MixerPanel::addCard(int place)
         change(box, setEffect(place, effect));
     };
     card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
+    card->onSwitch = [this, place] {
+        press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
+    };
     addAndMakeVisible(card);
 }
 
