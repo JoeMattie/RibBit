@@ -157,7 +157,7 @@ private:
     void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
-    bool followAutomation(const PlayableSong& song);
+    bool followAutomation(const PlayableSong& song, int frameCount);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -171,6 +171,7 @@ private:
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
+    int framesOfStep = 0;       ///< How much of that step has been played.
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;

@@ -108,6 +108,10 @@ public:
     /// are in this song. Call it with the song of the last render() or carryOutRequests().
     std::int64_t framesLeftInStep(const Song& song) const;
 
+    /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
+    /// then. It is never less than the start of that step, which is moved to a whole sample.
+    double ticksInColumn(const Song& song, int framesAgo) const;
+
     /// True while a jump waits for the step that plays now to end.
     bool isJumpWaiting() const { return waitingJump.has_value(); }
 

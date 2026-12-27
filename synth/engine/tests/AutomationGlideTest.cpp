@@ -1,0 +1,229 @@
+// Automation notes with Glide: the control is on its way before the note, and there on its step. Most tests compare with
+// a person who moves the slider evenly, 64 samples after 64 samples.
+
+#include "synth/engine/tests/AutomationRig.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+constexpr int framesPerMove = 64;
+
+/// A slider that moves evenly from one value to another, and only then stays. Volumes and widths are whole on the way.
+struct Way {
+    std::string name;
+    float from;
+    float to;
+    double beginStep; ///< Steps count from the start of the song, also when it is longer than a column.
+    double endStep;
+
+    ControlValue at(double step) const
+    {
+        const double share = std::clamp((step - beginStep) / (endStep - beginStep), 0.0, 1.0);
+        if (share == 0 || share == 1)
+            return double{share == 0 ? from : to};
+        const bool isOfInstrument = name.starts_with("instrument.");
+        if (!isOfInstrument || name.ends_with(".width"))
+            return std::round(std::lerp(double{from}, double{to}, share));
+        const ControlInfo& info = controlInfo(*findControl(name.substr(name.find_last_of('.') + 1)));
+        return double{static_cast<float>(valueAt(info, std::lerp(positionOf(info, from), positionOf(info, to), share)))};
+    }
+};
+
+/// Plays the song without automation, while a person moves these sliders. `firstStep` is where the play begins.
+std::vector<float> movedByHand(const Song& song, const std::vector<Way>& ways, int steps, PlayOptions options = {},
+                               const PlayPosition& from = {0, 0}, int firstStep = 0)
+{
+    Recorder hand(options);
+    hand.player->play(from);
+    const Song plain = withoutAutomation(song);
+    for (int frame = 0; frame < steps * framesInStep;) {
+        const int inStep = frame % framesInStep;
+        const int count = std::min(framesPerMove - inStep % framesPerMove, framesInStep - inStep);
+        const double step = firstStep + static_cast<double>(frame) / framesInStep;
+        Settings settings;
+        for (const Way& way : ways)
+            if (step >= way.beginStep)
+                settings[way.name] = way.at(step);
+        hand.record(*playable(setByHand(plain, settings)), count);
+        frame += count;
+    }
+    return hand.sound;
+}
+
+/// Only pattern 1 plays in the first column, and the others are free for more columns.
+Song oneRow()
+{
+    Song song = ringingSong();
+    song.order[0] = Column::with(patternWithNumber(0));
+    return song;
+}
+
+AutomationNote gliding(std::string name, ControlValue value)
+{
+    return {.changes = {{std::move(name), std::move(value)}}, .glide = true};
+}
+
+} // namespace
+
+TEST_CASE("a control slides from the last automation note before to the one with Glide")
+{
+    const std::vector<Way> ways{{"instrument.1.cutoff", 400, 9000, 3, 10},
+                                {"instrument.1.resonance", 0, 80, 3, 10},
+                                {"instrument.1.volume", 1.5f, 0.2f, 3, 10},
+                                {"instrument.2.tune", -7, 12, 3, 10},
+                                {"instrument.2.width", 45, 9, 3, 10},
+                                {"instrument.2.lfo_amount", -60, 90, 3, 10},
+                                {"track.2.volume", 90, 10, 3, 10},
+                                {"master.volume", 20, 95, 3, 10}};
+    for (const Way& way : ways) {
+        CAPTURE(way.name);
+        Song song = ringingSong();
+        for (Pattern& pattern : song.patterns)
+            pattern.at({3, 4}) = Note{.instrument = InstrumentNumber{2}};
+        song.patterns[0].automation[{1, 3}].changes[way.name] = way.from;
+        song.patterns[1].automation[{0, 10}] = gliding(way.name, way.to);
+        const std::vector<float> sound = played(song, 15 * framesInStep);
+        CHECK(isSame(sound, movedByHand(song, {way}, 15)));
+
+        Song jumping = song;
+        jumping.patterns[1].automation[{0, 10}].glide = false;
+        const std::vector<float> jump = played(jumping, 15 * framesInStep);
+        const auto parts = (std::ranges::mismatch(sound, jump).in1 - sound.begin()) / 2;
+        CHECK(parts >= 3 * framesInStep);
+        CHECK(parts < 10 * framesInStep);
+    }
+}
+
+TEST_CASE("without an automation note before, it slides from the setting of the song and from the start of its column")
+{
+    Song song = oneRow();
+    song.order.push_back(Column::with(song.patterns[2].id));
+    song.patterns[2].at({0, 0}) = Note{};
+    song.patterns[2].at({0, 6}) = Note{};
+    song.patterns[2].automation[{0, 8}] = gliding("instrument.1.cutoff", 200.0);
+    song.patterns[2].automation[{1, 12}] = gliding("instrument.1.cutoff", 6000.0);
+    const std::vector<Way> ways{{"instrument.1.cutoff", 3000, 200, 32, 40}, {"instrument.1.cutoff", 200, 6000, 40, 44}};
+    CHECK(isSame(played(song, 50 * framesInStep), movedByHand(song, ways, 50)));
+}
+
+TEST_CASE("a way goes on over the ends of columns, and a start in the middle finds the control where it is")
+{
+    Song song = oneRow();
+    song.patterns[0].at({3, 26}) = PatternBreak{};
+    for (const int pattern : {2, 3})
+        song.order.push_back(Column::with(patternWithNumber(pattern)));
+    song.patterns[2].at({0, 0}) = Note{};
+    song.patterns[2].at({0, 10}) = PatternBreak{};
+    song.patterns[3].at({0, 0}) = Note{};
+    song.patterns[0].automation[{0, 20}].changes["instrument.1.cutoff"] = 300.0;
+    song.patterns[3].automation[{0, 4}] = gliding("instrument.1.cutoff", 12000.0);
+    const Way way{"instrument.1.cutoff", 300, 12000, 20, 26 + 10 + 4};
+    CHECK(isSame(played(song, 46 * framesInStep), movedByHand(song, {way}, 46)));
+
+    // The second column is a part of the way from its first to its last sample. A start in it is as if it were alone.
+    CHECK(isSame(played(song, 10 * framesInStep, {1, 3}), movedByHand(song, {way}, 10, {}, {1, 3}, 26 + 3)));
+}
+
+TEST_CASE("in a loop, the same way comes again each time")
+{
+    Song song = oneRow();
+    SUBCASE("from an automation note") { song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0; }
+    SUBCASE("from the setting of the song") {}
+    song.patterns[0].automation[{2, 14}] = gliding("instrument.1.cutoff", 15000.0);
+    song.patterns[0].at({3, 16}) = PatternBreak{};
+    const bool isFromNote = song.patterns[0].automation.contains({0, 2});
+    std::vector<Way> ways;
+    for (const int start : {0, 16, 32})
+        ways.push_back(isFromNote ? Way{"instrument.1.cutoff", 500, 15000, start + 2.0, start + 14.0}
+                                  : Way{"instrument.1.cutoff", 3000, 15000, start + 0.0, start + 14.0});
+    CHECK(isSame(played(song, 40 * framesInStep, {0, 0}, {.loopPattern = true}),
+                 movedByHand(song, ways, 40, {.loopPattern = true})));
+}
+
+TEST_CASE("a choice and a switch change on the step, also with Glide, and every other control of the note slides")
+{
+    Song song = ringingSong();
+    AutomationNote note{.changes = {{"instrument.2.waveform", "pulse"}, {"track.1.mute", "on"}}, .glide = true};
+    song.patterns[0].automation[{0, 14}] = note;
+    Song jumping = song;
+    jumping.patterns[0].automation[{0, 14}].glide = false;
+    CHECK(isSame(played(song, 20 * framesInStep), played(jumping, 20 * framesInStep)));
+
+    note.changes["track.2.volume"] = 5.0;
+    song.patterns[0].automation[{0, 14}] = note;
+    song.patterns[0].automation[{1, 14}] = {.changes = {{"instrument.1.cutoff", 500.0}}}; // This one jumps.
+    Song together = jumping;
+    together.patterns[0].automation[{1, 14}] = {.changes = {{"instrument.1.cutoff", 500.0}}};
+    together.patterns[0].automation[{2, 14}] = gliding("track.2.volume", 5.0);
+    CHECK(isSame(played(song, 20 * framesInStep), played(together, 20 * framesInStep)));
+    CHECK((played(song, 20 * framesInStep) != played(jumping, 20 * framesInStep)));
+}
+
+TEST_CASE("of two notes on the same step, the one that counts gives the way, whatever the other one does")
+{
+    for (const bool otherGlides : {false, true}) {
+        Song song = ringingSong();
+        song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0;
+        song.patterns[0].automation[{2, 14}] = gliding("instrument.1.cutoff", 12000.0);
+        const std::vector<float> alone = played(song, 20 * framesInStep);
+        song.patterns[0].automation[{1, 14}] = {.changes = {{"instrument.1.cutoff", 100.0}}, .glide = otherGlides};
+        CHECK(isSame(played(song, 20 * framesInStep), alone));
+    }
+}
+
+TEST_CASE("a person who moves the control on its way keeps it until the automation note")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[0].automation[{0, 18}] = gliding("instrument.1.cutoff", 15000.0);
+    constexpr int moves = 9 * framesInStep + 640;
+    Song moved = setByHand(song, {{"instrument.1.cutoff", 1000.0}});
+
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*playable(song), moves);
+    recorder.record(*playable(moved), 24 * framesInStep - moves);
+
+    // The same with a jump instead of the way, because after the hand there is none.
+    Song jumping = moved;
+    jumping.patterns[0].automation[{0, 18}].glide = false;
+    Recorder expected;
+    expected.player->play({0, 0});
+    expected.record(*playable(song), moves);
+    expected.record(*playable(jumping), 24 * framesInStep - moves);
+    CHECK(isSame(recorder.sound, expected.sound));
+}
+
+TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
+{
+    Song song = ringingSong();
+    song.shuffle = Shuffle{40};
+    song.tempo = Tempo{133};
+    song.patterns[0].automation[{0, 1}].changes = {{"instrument.1.cutoff", 500.0}, {"own_track.2.volume", 90.0}};
+    song.patterns[0].automation[{0, 9}] = gliding("instrument.1.cutoff", 15000.0);
+    song.patterns[1].automation[{3, 12}] = gliding("instrument.2.width", 10.0);
+    song.patterns[0].automation[{2, 15}] = gliding("own_track.2.volume", 5.0);
+    constexpr int frames = 100'000;
+    const std::vector<float> whole = played(song, frames);
+    CHECK((whole != played(withoutAutomation(song), frames)));
+    for (const int block : {5, 64, 100, 4096}) {
+        CAPTURE(block);
+        Recorder recorder;
+        const auto same = playable(song);
+        recorder.player->play({0, 0});
+        while (recorder.frames() < frames)
+            recorder.record(*same, std::min(block, frames - recorder.frames()));
+        CHECK(isSame(recorder.sound, whole));
+    }
+}

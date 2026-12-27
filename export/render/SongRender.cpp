@@ -27,9 +27,8 @@ Song onlyPositions(Song song, const PositionRange& range)
     return song;
 }
 
-/// `playedBefore` is what the whole song has played before the part that is rendered.
 Status renderWhole(const Song& song,
-    std::span<const Column> playedBefore,
+    const Surroundings& surroundings,
     const RenderOptions& options,
     const SoundReceiver& receive,
     const JobControl& job)
@@ -39,7 +38,7 @@ Status renderWhole(const Song& song,
     if (lastStepEnd == 0)
         return Error{ErrorKind::refused, "There are no notes to export."};
 
-    const PlayableSong playable(std::make_shared<const Song>(song), playedBefore);
+    const PlayableSong playable(std::make_shared<const Song>(song), surroundings);
     SongPlayer player(options.sampleRate, {.loopPattern = false, .repeatSong = false});
     player.play(startOfSong(song));
 
@@ -103,8 +102,10 @@ Status renderSong(
         return renderWhole(song, {}, options, receive, job);
     if (!isInSong(*options.positions, song))
         return Error{ErrorKind::refused, "There is no such position in the song."};
-    const auto before = std::span(song.order).first(static_cast<std::size_t>(options.positions->first));
-    return renderWhole(onlyPositions(song, *options.positions), before, options, receive, job);
+    const std::span<const Column> order(song.order);
+    const Surroundings surroundings{.before = order.first(static_cast<std::size_t>(options.positions->first)),
+        .after = order.subspan(static_cast<std::size_t>(options.positions->last) + 1)};
+    return renderWhole(onlyPositions(song, *options.positions), surroundings, options, receive, job);
 }
 
 } // namespace iconsequence

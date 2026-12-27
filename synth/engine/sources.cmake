@@ -8,6 +8,7 @@ set(sources
     StepTimes.cpp
     Synth.cpp)
 set(tests
+    tests/AutomationGlideTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
     tests/InboxTest.cpp

@@ -14,9 +14,8 @@ namespace iconsequence {
 /// share it.
 class PlayableSong {
 public:
-    /// Allocates memory, so call it away from the sound thread. When this is the end of a longer song, `playedBefore` is
-    /// what that one has played before, because its automation still holds here.
-    explicit PlayableSong(std::shared_ptr<const Song> songToPlay, std::span<const Column> playedBefore = {});
+    /// Allocates memory, so call it away from the sound thread.
+    explicit PlayableSong(std::shared_ptr<const Song> songToPlay, const Surroundings& surroundings = {});
 
     const Song& song() const { return *source; }
     std::span<const InstrumentSound> instruments() const { return sounds; }

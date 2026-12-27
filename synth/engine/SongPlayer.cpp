@@ -15,6 +15,7 @@ static_assert(sizeof(SongPlayer) <= 16 * 1024);
 namespace {
 
 constexpr int longestSlice = 512;
+constexpr int framesPerSlide = 64; ///< So often a control moves that slides, counted from the start of the step.
 constexpr double shortestTapSeconds = 0.01; // A key that goes down and up between two blocks is still heard.
 
 void keepLoudest(Levels& loudest, const Levels& levels)
@@ -95,7 +96,12 @@ int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
     if (song.automation().isEmpty() || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
-    return untilNextStep == 0 ? most : static_cast<int>(std::min<std::int64_t>(most, untilNextStep));
+    if (untilNextStep == 0)
+        return song.automation().allSlides().empty() ? most : std::min(most, framesPerSlide);
+    const auto& place = sequencer.position().place;
+    const bool slides = place && !song.automation().slidesIn(*place).empty();
+    const int untilNextSlide = slides ? framesPerSlide - framesOfStep % framesPerSlide : most;
+    return static_cast<int>(std::min<std::int64_t>({most, untilNextSlide, untilNextStep}));
 }
 
 Levels SongPlayer::renderSlice(
@@ -108,7 +114,7 @@ Levels SongPlayer::renderSlice(
     if (times)
         times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
-    const bool isAutomated = followAutomation(song);
+    const bool isAutomated = followAutomation(song, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(),
@@ -118,9 +124,11 @@ Levels SongPlayer::renderSlice(
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
-bool SongPlayer::followAutomation(const PlayableSong& song)
+bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount)
 {
     const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    const int framesBefore = stepHasBegun ? 0 : framesOfStep;
+    framesOfStep = framesBefore + frameCount;
     if (song.automation().isEmpty() && !heard.hasChanges())
         return false;
     heard.follow(song);
@@ -129,6 +137,8 @@ bool SongPlayer::followAutomation(const PlayableSong& song)
         if (sequencer.startedAnew() && synth.isSilent())
             mixer.startAfresh(); // The first note must not begin while the faders are still on their way.
     }
+    if (sequencer.state() == PlayState::playing && framesBefore % framesPerSlide == 0)
+        heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
     return true;
 }
 

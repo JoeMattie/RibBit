@@ -115,6 +115,12 @@ std::int64_t Sequencer::framesLeftInStep(const Song& song) const
     return clock.framesUntil(columnStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
 }
 
+double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
+{
+    const double ticks = clock.ticksAgo(framesAgo, song.tempo) - static_cast<double>(columnStartTick);
+    return std::max(ticks, static_cast<double>(stepStartTick(current.step, song.shuffle)));
+}
+
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
     const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;
