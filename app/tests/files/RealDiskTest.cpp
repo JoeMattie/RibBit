@@ -1,8 +1,10 @@
 #include "RealRig.h"
-#include "files/SongList.h"
+#include "files/SongBrowser.h"
 #include "songfile/format/SongText.h"
 
 #include <cstdlib>
+#include <filesystem>
+#include <iostream>
 
 using namespace iconsequence;
 using test::RealRig;
@@ -203,14 +205,13 @@ TEST_CASE("the open song is marked in the list, also when the Songs folder is re
     RealRig rig{folders};
     rig.saveIn(folders.songs.getChildFile("Bus.rib"), real.getChildFile("Bus.rib"));
 
-    SongList list{rig.desk, rig.app.songFinder};
-    list.onChoose = [] {};
-    rig.desk.lookForSongs();
-    REQUIRE(rig.waitUntil([&] { return !rig.app.songFinder.songs().empty(); }));
-    list.refresh();
-    auto& rows = *dynamic_cast<juce::ListBox*>(list.getChildComponent(0))->getListBoxModel();
-    REQUIRE(rows.getNumRows() == 1);
-    CHECK(rows.getNameForRow(0).endsWith("open now"));
+    SongBrowser browser{rig.desk};
+    const auto showsOpenSong = [&] {
+        return std::ranges::any_of(browser.rows(), [&](const auto& row) { return browser.isOpenSong(row); });
+    };
+    SUBCASE("in its real folder, where Save as has led") { browser.goHome(); }
+    SUBCASE("by the way through the link") { browser.goTo(pathTo(folders.songs)); }
+    CHECK(rig.waitUntil(showsOpenSong));
 }
 #endif
 
@@ -520,3 +521,25 @@ TEST_CASE("a link to the song with the name of the copy does not count as the co
     CHECK_FALSE(file.hasIdenticalContentTo(example));
     CHECK(folders.songs.getChildFile("Night loop (8 tracks) 2.rib").hasIdenticalContentTo(example));
 }
+
+#if JUCE_WINDOWS
+TEST_CASE("the top of a network share shows its folders")
+{
+    const std::filesystem::path share = LR"(\\localhost\C$)";
+    std::error_code error;
+    const std::filesystem::directory_iterator itself{share, error};
+    std::cout << "Found out: this computer can " << (error ? "not " : "") << "list the top of a network share"
+              << std::endl;
+    if (error)
+        return;
+    for (const auto& written : {share, share / ""}) {
+        CAPTURE(textOf(written));
+        const auto found = readFolder(realDisk(), written);
+        CHECK(found.state == FolderContents::State::read);
+        CHECK_FALSE(found.folders.empty());
+        CHECK(realDisk().look(written) == Found::folder);
+        CHECK_FALSE(realDisk().isLink(written));
+        CHECK_FALSE(folderAbove(written).has_value());
+    }
+}
+#endif

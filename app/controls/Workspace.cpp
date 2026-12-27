@@ -39,11 +39,17 @@ int afterEdit(int place, const std::vector<Column>& before, const std::vector<Co
     return identity ? findPlace(after, *identity).value_or(place) : place;
 }
 
-/// Null when the pattern has gone, or the slot holds something else.
-Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+/// Null when the pattern has gone.
+Slot* findSlot(Song& song, const Identity& pattern, SlotPosition position)
 {
     const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
-    return found == song.patterns.end() ? nullptr : std::get_if<Note>(&found->at(inPattern(position)));
+    return found == song.patterns.end() ? nullptr : &found->at(inPattern(position));
+}
+
+/// Null also when the slot holds something else.
+Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+{
+    return std::get_if<Note>(findSlot(song, pattern, position)); // Which takes null as well.
 }
 
 bool holdsNoteOrStop(const SlotBlock& block)
@@ -499,25 +505,36 @@ void Workspace::soundSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, holdNotes(SlotRect::single(position))));
 }
 
-void Workspace::tryPitches(const std::vector<NotePitch>& notes)
+void Workspace::tryPitches(const std::vector<NotePitch>& notes, const std::optional<Note>& insteadOfStop)
 {
     letGoOfNotes();
     const auto patterns = shownPatterns().patterns;
     std::vector<TriedPitch> tried;
     for (const auto& [position, pitch] : notes)
         if (const auto& pattern = patterns.at(static_cast<std::size_t>(rowOf(position.track))))
-            tried.push_back({*pattern, position, pitch});
+            tried.push_back({*pattern, position, pitch, insteadOfStop});
     if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
     triedPitches = std::move(tried);
     playTriedPitches();
     const auto& [position, pitch] = notes.front();
-    if (const Note* note = noteAt(position)) {
+    const auto isStop = std::holds_alternative<Stop>(shownSlot(position));
+    const Note* newNote = insteadOfStop && isStop ? &*insteadOfStop : nullptr;
+    if (const Note* note = insteadOfStop ? newNote : noteAt(position)) {
         Note heardNote = *note;
         heardNote.pitch = pitch;
         slotPress = held.newPress();
         held.sound(slotPress, position.track, heardNote, layerBesideSong());
     }
+}
+
+/// Null when there is nothing left in the slot that the drag would change.
+Note* Workspace::noteToTry(Song& song, const TriedPitch& tried)
+{
+    if (!tried.insteadOfStop)
+        return findNote(song, tried.pattern, tried.slot);
+    Slot* slot = findSlot(song, tried.pattern, tried.slot);
+    return slot && std::holds_alternative<Stop>(*slot) ? &slot->emplace<Note>(*tried.insteadOfStop) : nullptr;
 }
 
 /// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
@@ -526,11 +543,12 @@ void Workspace::playTriedPitches()
     if (triedPitches.empty())
         return;
     auto song = std::make_shared<Song>(editor.song());
-    if (const auto& dragged = triedPitches.front(); !findNote(*song, dragged.pattern, dragged.slot))
-        return; // The drag changes nothing any more, and the engine has the open song.
-    for (const auto& [pattern, position, pitch] : triedPitches)
-        if (Note* note = findNote(*song, pattern, position))
-            note->pitch = pitch;
+    for (const auto& tried : triedPitches) {
+        if (Note* note = noteToTry(*song, tried))
+            note->pitch = tried.pitch;
+        else if (&tried == &triedPitches.front())
+            return; // The drag changes nothing any more, and the engine has the open song.
+    }
     engine.setSong(std::move(song));
 }
 
@@ -593,10 +611,8 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
     followedInHistory.reset();
     Note note = nextNote(pitch);
     note.velocity = touch.velocity.value_or(note.velocity);
-    if (!editor.song().findInstrument(note.instrument)) {
-        say("Choose a sound first.");
+    if (!hasSoundFor(note))
         return slidFrom;
-    }
     const auto when = touch.when ? *touch.when : keyClock();
     if (slidFrom != Press::none) {
         if (waitingKeys.waitsWithoutTrack(slidFrom)) {
@@ -938,6 +954,28 @@ Note Workspace::nextNote(Pitch pitch) const
     return {.pitch = pitch, .instrument = currentInstrument, .velocity = nextVelocity, .glide = false};
 }
 
+/// Says why not when it has none.
+bool Workspace::hasSoundFor(const Note& note)
+{
+    if (editor.song().findInstrument(note.instrument))
+        return true;
+    say("Choose a sound first.");
+    return false;
+}
+
+std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
+{
+    Pitch pitch{60}; // Middle C.
+    for (int step = stop.step - 1; step >= 0; --step) {
+        if (const Note* before = noteAt({stop.track, step})) {
+            pitch = before->pitch;
+            break;
+        }
+    }
+    const Note note = nextNote(pitch);
+    return hasSoundFor(note) ? std::optional(note) : std::nullopt;
+}
+
 void Workspace::enterNote(Pitch pitch)
 {
     if (change(setSlot(shownPlace(), cursorPosition, nextNote(pitch))))
@@ -1051,10 +1089,12 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced = pasteAt(topLeft, block);
+    const bool isPlaced = landing
+                              ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
+                              : pasteAt(topLeft, block);
     if (!isPlaced || !landing)
         return;
-    select(*landing);
+    select(landing->to);
     if (editor.snapshot() != before.song) {
         if (const auto step = editor.undoStepNumber()) {
             placedCopies.push_back({*step, before, selectedNow()});
@@ -1065,32 +1105,45 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
         soundSlotForABeat(topLeft);
 }
 
-/// The slots that a copy of the selection would take with its top left here. Empty when no note or stop of it fits.
-std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
+/// Where a copy of the selection lands with its top left here, which can also be above the grid or to the left of it.
+/// Empty when no note or stop of it fits.
+std::optional<Workspace::Landing> Workspace::landingOfCopyAt(SlotPosition topLeft) const
 {
-    if (!isInGrid(topLeft))
+    const SlotPosition first{std::max(topLeft.track, 0), std::max(topLeft.step, 0)};
+    const SlotPosition last{topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1};
+    if (!isInGrid(first) || last.track < 0 || last.step < 0)
         return std::nullopt;
-    const SlotRect landing =
-        SlotRect::spanning(topLeft, {topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1});
-    const SlotBlock fitting =
-        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landing.tracks, landing.steps});
-    return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
+    const SlotRect to = SlotRect::spanning(first, last);
+    const SlotRect from{selectedSlots.track + first.track - topLeft.track,
+                        selectedSlots.step + first.step - topLeft.step, to.tracks, to.steps};
+    return holdsNoteOrStop(copySlots(shownSlots(), from)) ? std::optional(Landing{from, to}) : std::nullopt;
 }
 
-SlotPosition Workspace::rightOfSelection() const
+/// The top left of a copy that touches the selection on this side.
+SlotPosition Workspace::besideSelection(SlotDistance direction) const
 {
-    return {selectedSlots.track, selectedSlots.step + selectedSlots.steps};
+    return {selectedSlots.track + direction.tracks * selectedSlots.tracks,
+            selectedSlots.step + direction.steps * selectedSlots.steps};
 }
 
 bool Workspace::canCloneToTheRight() const
 {
-    return !isDragging() && landingOfCopyAt(rightOfSelection());
+    return !isDragging() && landingOfCopyAt(besideSelection({.steps = 1}));
 }
 
 void Workspace::cloneToTheRight()
 {
     if (canCloneToTheRight())
-        copySelectionTo(rightOfSelection());
+        copySelectionTo(besideSelection({.steps = 1}));
+}
+
+void Workspace::placeCloneBeside(SlotDistance direction)
+{
+    const SlotPosition topLeft = besideSelection(direction);
+    if (!isCloning() || gridIsHeld || !landingOfCopyAt(topLeft))
+        return;
+    copySelectionTo(topLeft); // First, because the screen can go on to another column when Clone ends.
+    cancelHalfDone();
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
@@ -1529,7 +1582,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     if (chord && !(change && (change->changesOnlyVelocity || haveSameNotes(*songBefore, editor.song()))))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
-    const juce::ScopedValueSetter<const HistoryStep*> untilItIsShown{historyStep, change ? &*change : nullptr};
+    const juce::ScopedValueSetter<bool> untilItIsShown{isHistoryShown, change.has_value()};
     followSong(groupInHistory());
     if (!change)
         return std::nullopt;
@@ -1589,7 +1642,9 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     if (shownPlace() != before)
         endChord(); // Its next key would write into a column that is not on screen any more.
     selectSourceOrCopy(change->number);
-    listeners.call([](Listener& listener) { listener.historyLedHere(); });
+    const Column& now = shownColumn();
+    const bool hasArranged = !change->place && now.identity == columnBefore.identity && now != columnBefore;
+    listeners.call([hasArranged](Listener& listener) { listener.historyLedHere(hasArranged); });
     return change;
 }
 

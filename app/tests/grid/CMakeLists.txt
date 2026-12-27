@@ -1,6 +1,7 @@
 iconsequence_app_test(grid SOURCES
     CarriedStopTest.cpp
     CloneTest.cpp
+    CloneWithArrowsTest.cpp
     CopyingTest.cpp
     Drawing.cpp
     ExamplePatterns.cpp
@@ -25,7 +26,9 @@ iconsequence_app_test(grid SOURCES
     SelectedPitchesTest.cpp
     SelectingTest.cpp
     SilentTracksTest.cpp
+    StopByDoubleClickTest.cpp
     StopLineTest.cpp
+    StopToNoteTest.cpp
     TapInstrumentTest.cpp
     TestGrid.cpp
     SLOW

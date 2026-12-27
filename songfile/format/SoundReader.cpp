@@ -26,8 +26,9 @@ public:
     /// Whether the unknown settings are within the limit.
     bool read(JsonValue settings)
     {
+        const std::string_view wave = waveIn(settings);
         for (const JsonMember& member : settings.members())
-            if (!readSetting(member))
+            if (!isUnusedWidth(member.name, wave, rules) && !readSetting(member))
                 return false;
         for (const SettingRule& rule : rules.settings)
             sound.controls.try_emplace(rule.id, rule.whenMissing);
@@ -39,6 +40,19 @@ public:
     NameList newer;
 
 private:
+    /// The wave that the sound will have. It can come after its width.
+    std::string_view waveIn(JsonValue settings) const
+    {
+        const SettingRule* rule = rules.find("waveform");
+        if (!rule || rule->choices.empty())
+            return {};
+        const std::string_view whenMissing = std::get<std::string>(rule->whenMissing);
+        for (const JsonMember& member : settings.members())
+            if (member.name == rule->id)
+                return member.value.text().value_or(whenMissing);
+        return whenMissing;
+    }
+
     bool readSetting(const JsonMember& member)
     {
         if (member.name.size() > mostUnknownBytes)

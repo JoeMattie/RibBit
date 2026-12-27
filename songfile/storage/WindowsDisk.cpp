@@ -68,6 +68,16 @@ fs::path longPath(const fs::path& path)
     return name.starts_with(LR"(\\)") ? fs::path(LR"(\\?\UNC\)" + name.substr(2)) : fs::path(LR"(\\?\)" + name);
 }
 
+/// Such as \\server\share.
+bool isTopOfShare(const fs::path& folder)
+{
+    const fs::path here = folder.lexically_normal();
+    const std::wstring& text = here.native();
+    const bool isDevice = text.starts_with(LR"(\\?\)") || text.starts_with(LR"(\\.\)");
+    const bool isOnServer = text.starts_with(LR"(\\?\UNC\)") || (text.starts_with(LR"(\\)") && !isDevice);
+    return isOnServer && isTopOfDrive(here);
+}
+
 /// Closes a file when it goes out of scope.
 class OpenFile {
 public:
@@ -216,6 +226,17 @@ bool isHidden(const fs::directory_entry& folder)
     return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_HIDDEN) != 0;
 }
 
+/// Whether Windows can look for names in this folder, even when it has none.
+bool canBeSearched(const fs::path& folder)
+{
+    WIN32_FIND_DATAW first{};
+    const HANDLE search = ::FindFirstFileW((longPath(folder) / L"*").c_str(), &first);
+    if (search == INVALID_HANDLE_VALUE)
+        return lastResult() == DiskResult::missing;
+    ::FindClose(search);
+    return true;
+}
+
 /// While this exists, Windows shows no window of its own that asks for a disk when a drive is empty.
 class NoWindowOfSystem {
 public:
@@ -241,6 +262,9 @@ public:
         const DiskResult result = lastResult();
         if (result == DiskResult::missing)
             return Found::nothing;
+        // There, GetFileAttributesW fails with ERROR_BAD_NETPATH, as its documentation says. Looking for names works.
+        if (result == DiskResult::unreachable && isTopOfShare(path))
+            return canBeSearched(path) ? Found::folder : Found::unreachable;
         return result == DiskResult::inUse ? Found::file : Found::unreachable;
     }
 
@@ -333,6 +357,8 @@ public:
 
     bool isLink(const fs::path& path) override
     {
+        if (isTopOfShare(path))
+            return false;
         const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING,
                              FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
         if (!named)

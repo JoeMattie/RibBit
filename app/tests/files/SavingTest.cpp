@@ -1037,7 +1037,6 @@ TEST_CASE("nothing else begins while a question or a file window is open")
     REQUIRE(rig.windows->isOpen());
     const auto heading = rig.windows->heading;
     rig.desk.newSong();
-    rig.desk.chooseAndOpen();
     rig.desk.save();
     rig.desk.exportProjectFile();
     rig.desk.deleteSong(rig.song("Bus"));

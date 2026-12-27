@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -416,7 +417,7 @@ void rightClick(LongSong& rig, OrderSlot slot)
 
 // Something that is done to other columns and gives the chosen one another number.
 struct Renumbering {
-    const char* name;
+    std::string name;
     std::function<void(LongSong&)> before; // Anything that comes before the choice.
     std::function<void(LongSong&)> act;
     bool needsGroup = false; // For itself, so there can be no other one.
@@ -486,7 +487,7 @@ TEST_CASE("the song stays where it is when the chosen column only gets another n
 
 TEST_CASE("another number for the chosen pattern brings its column in, and so do Undo and Redo")
 {
-    for (const char* button : {"Higher pattern number", "Lower pattern number"}) {
+    for (const std::string button : {"Higher pattern number", "Lower pattern number"}) {
         CAPTURE(button);
         LongSong rig;
         choose(rig);

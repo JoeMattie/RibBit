@@ -6,6 +6,9 @@
 #include "PitchWheel.h"
 #include "PlayheadLine.h"
 
+#include <functional>
+#include <set>
+
 namespace iconsequence {
 
 struct AppContext;
@@ -39,6 +42,8 @@ public:
 
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
+    using juce::Component::keyStateChanged;
+    bool keyStateChanged(bool isPress, juce::Component*) override;
     void globalFocusChanged(juce::Component* focused) override;
 
     const grid::GridLayout& slotPlaces() const { return places; }
@@ -47,17 +52,24 @@ public:
     PlayheadLine& playheadLine() { return line; }
     juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
 
+    // For tests, which have no real keys.
+    std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
+
 private:
     // How a press begins, until it moves.
-    //   tap, secondPress, middleClick, rightClick: becomes a drag, selectionBox or block, at another slot.
+    //   tap, secondPress, secondPressOnEmpty, middleClick, rightClick: becomes a drag, selectionBox or block, at
+    //   another slot.
     //   secondPress: on a note that was just clicked. It always copies.
+    //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag.
     //   middleClick: does nothing unless it becomes a drag, which always copies.
     //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox. In any other direction
-    //   it becomes a pitch or a carriedStop on a note, and a block that copies on a stop or a break.
+    //   it becomes a pitch or a carriedStop on a note, and a block that copies on a stop or a break. But up or down
+    //   it becomes a pitch on a stop as well, which is a note from then on.
     // A drag then stays what it is, also when it comes back.
     enum class PressKind {
         tap,
         secondPress,
+        secondPressOnEmpty,
         middleClick,
         rightClick,
         rightClickOnFilled,
@@ -89,8 +101,10 @@ private:
         DragAction actionWithoutKeys = DragAction::move;
 
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
+        std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
 
         DragAction action() const { return dragActionWith(button, held, actionWithoutKeys); }
+        bool isTap() const;
         bool isDrag() const;
         bool onlyShakes(juce::Point<float> point) const;
         bool drawsBoxToTheLeft() const;
@@ -120,7 +134,8 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
-    void beginRightDrag(bool hasLeftSlot);
+    void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
+    void turnStopIntoNote(juce::Point<float>);
     SlotRect slotsMovingWith(SlotPosition) const;
     std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);
@@ -134,8 +149,9 @@ private:
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();
     void endWheelRun();
-    void dropStop(const GridPress&);
+    void putStop(SlotPosition);
     void cancelPress();
+    void restHeldArrows();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow();
@@ -170,6 +186,9 @@ private:
     grid::TailsOnScreen tails;
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
+
+    // Arrows that have placed the copy of Clone, or were down before it waited. They do nothing until they go up.
+    std::set<int> arrowsAtRest;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;

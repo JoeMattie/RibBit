@@ -46,8 +46,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
       tidyUp(std::move(files.tidyUp)),
+      browsed(std::move(files.browsed)),
       savedPlaces(realDisk(), folders),
-      songFolders(realDisk(), folders),
       spare(folders, files.disk),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
@@ -64,10 +64,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
     spare.songsHaveCome = [this] {
-        lookForSongs();
+        filesMayHaveChanged();
         findFile();
     };
-    songFolders.changed = [this] { songsMayHaveChanged(); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -126,10 +125,10 @@ bool SongDesk::isSongsFolderBesideTheApp() const
     return folders.home != juce::File{} && folders.home != folders.homeInDocuments;
 }
 
-void SongDesk::lookForSongs()
+void SongDesk::filesMayHaveChanged()
 {
-    songFolders.lookAgain();
-    songsMayHaveChanged();
+    ++changedFiles;
+    changed();
 }
 
 // One thing at a time
@@ -190,23 +189,6 @@ void SongDesk::newSong()
                  .couldNotRead = [](const Error& error) { return questions::couldNotOpen("New song", error); }});
 }
 
-void SongDesk::chooseAndOpen()
-{
-    if (!isFree())
-        return;
-    isChoosingFile = true;
-    background.run(
-        [last = lastFolders.find(songFolderSetting), usual = folders.songs] { return folderToStartIn(last(), usual); },
-        [this](const juce::File& folder) {
-            windows->chooseSongToOpen(folder, [this](const std::optional<juce::File>& chosen) {
-                isChoosingFile = false;
-                if (chosen)
-                    open(*chosen);
-                openWaiting();
-            });
-        });
-}
-
 void SongDesk::open(const juce::File& song)
 {
     if (!isFree()) {
@@ -254,7 +236,6 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
-        songFolders.used(fileOf(read.origin.file));
         ++openedFiles;
     }
     if (questions::hasSomethingToSay(read.report))
@@ -543,11 +524,10 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
-                         songFolders.used(place.file);
                          spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          tellWhereItIs(wasRecovered);
-                         lookForSongs();
+                         filesMayHaveChanged();
                          return showFilesLeft(end, [this, end, then, song] {
                              tellAboutOldSong(end, [then, song] { then(song); });
                          });
@@ -586,7 +566,7 @@ void SongDesk::exportProjectFile()
     };
     const auto tell = [this](const juce::File& file) {
         workspace.say("Exported " + file.getFileName() + ".");
-        lookForSongs(); // A person can export into the Songs folder too.
+        filesMayHaveChanged(); // A person can export into a folder with songs too.
     };
     const NameToSuggest name{.heading = "Export a project file",
                              .folderSetting = exportFolderSetting,
@@ -823,9 +803,9 @@ void SongDesk::finishLook()
     openWaiting();
 }
 
-// The list
+// Deleting
 
-void SongDesk::deleteSong(const juce::File& song, const juce::String& folderToName)
+void SongDesk::deleteSong(const juce::File& song)
 {
     if (!isFree())
         return;
@@ -842,13 +822,13 @@ void SongDesk::deleteSong(const juce::File& song, const juce::String& folderToNa
             return Looked{now, keepsCopies && now.content && !now.homeFolder.empty() &&
                                   SpareCopies::hasCopyOf(disk, copies, now.homeFolder, path, *now.content)};
         },
-        [this, song, folderToName](const Looked& found) {
+        [this, song](const Looked& found) {
             --filesToLookInto;
             const auto begin = [this, song, then = found.song] {
                 isDeleting = true;
                 keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then); });
             };
-            ask(questions::deleteSong(song.getFileName(), song == file(), found.hasCopy, folderToName), {begin, {}});
+            ask(questions::deleteSong(song.getFileName(), found.hasCopy), {begin, {}});
             finishLook();
         });
 }
@@ -861,9 +841,12 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
         bool isThere;
     };
     background.run(
-        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
+        [path = pathTo(song), song, open = keeper->file(), then, recovery = pathTo(folders.recovery),
+         move = moveToRecycleBin] {
             auto& disk = realDisk();
             const auto found = isItStillThere(disk, path, then);
+            if (leadsToOpenSong(disk, path, open) != LeadsToOpenSong::no) // Then nothing is noted about it either.
+                return Deleted{IsItStillThere::nobodyKnows, false, true};
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
             if (notes)
@@ -874,7 +857,7 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
             return Deleted{found, isGone, realDisk().look(path) == Found::file};
         },
         [this, song, then](const Deleted& end) {
-            lookForSongs();
+            filesMayHaveChanged();
             if (end.isGone) {
                 spare.deleted({pathTo(song), then.content, then.home});
                 return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });

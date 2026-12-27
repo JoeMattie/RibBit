@@ -5,7 +5,7 @@
 
 It stops with an error when the app, its icon or one of the licence texts is missing or incomplete, or when
 anything in the folder still has the name that the app had before. A Mac app also has to describe its files to
-macOS. In a Windows program it also checks that everything it needs from the system is part of every Windows 10
+macOS, and to give a reason for each place that macOS asks about. In a Windows program it also checks that everything it needs from the system is part of every Windows 10
 since version 1607, because our hosted builds run on a newer Windows and would not notice.
 """
 
@@ -97,6 +97,16 @@ def check_file_types(info):
               for each in info.get("CFBundleDocumentTypes", [])]
     if opened != [(["org.iconsequence.song"], "Alternate", None)]:
         stop(f"the app may only open songs, and only as one program of several, not {opened}")
+
+
+def check_reasons(info):
+    """macOS asks before the app may see these places. Without a reason, its question says nothing about why."""
+    for place, words_in_it in {"DesktopFolder": "on your Desktop", "DocumentsFolder": "in your Documents folder",
+                               "DownloadsFolder": "in your Downloads folder", "RemovableVolumes": "on your USB drives",
+                               "NetworkVolumes": "on your network drives"}.items():
+        reason = info.get(f"NS{place}UsageDescription", "")
+        if not reason.startswith(f"RibBit shows the folders and songs {words_in_it},"):
+            stop(f"the reason for macOS to ask about {place} is '{reason}'")
 
 
 class WindowsProgram:
@@ -226,6 +236,7 @@ def main():
     elif (mac_app / "Contents/MacOS/RibBit").is_file():
         info = plistlib.loads((mac_app / "Contents/Info.plist").read_bytes())
         check_file_types(info)
+        check_reasons(info)
         check_mac_icon(info, mac_app / "Contents/Resources")
     else:
         stop(f"there is no app in {folder}")
