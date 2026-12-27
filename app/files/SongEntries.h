@@ -30,6 +30,9 @@ private:
     Click firstClick; // The last one on an entry that can be the first half of a double click.
 };
 
+// The one with this path. Null when there is none.
+const SongBrowser::Row* entryOf(const std::vector<SongBrowser::Row>&, const std::filesystem::path&);
+
 juce::String textForScreenReader(const SongBrowser&, const SongBrowser::Row&);
 juce::String timeSaved(const SongBrowser::Row& song);
 juce::String daySaved(const SongBrowser::Row& song);

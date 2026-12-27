@@ -21,20 +21,6 @@ char32_t capital(char32_t letter)
     return static_cast<char32_t>(juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(letter)));
 }
 
-ComputerKey keyAtPlace(char place, const std::function<char32_t(char)>& letterAt)
-{
-    const char32_t known = letterAt(place);
-    const char32_t letter = capital(known != 0 ? known : static_cast<char32_t>(place));
-    ComputerKey key{.keyCode = static_cast<int>(letter),
-                    .label = juce::String::charToString(static_cast<juce::juce_wchar>(letter))};
-#if JUCE_MAC
-    // For letters of another alphabet, JUCE reports the place instead.
-    if (key.keyCode > 0xff)
-        key.keyCode = place;
-#endif
-    return key;
-}
-
 /// The keys at these places play one semitone after the other.
 void addNotes(std::vector<ComputerKey>& keys, std::string_view places, KeyRow row, int firstNote,
               const std::function<char32_t(char)>& letterAt)
@@ -56,6 +42,20 @@ void addOctaves(std::vector<ComputerKey>& keys, const std::function<char32_t(cha
 }
 
 } // namespace
+
+ComputerKey keyAtPlace(char place, const std::function<char32_t(char)>& letterAt)
+{
+    const char32_t known = letterAt(place);
+    const char32_t letter = capital(known != 0 ? known : static_cast<char32_t>(place));
+    ComputerKey key{.keyCode = static_cast<int>(letter),
+                    .label = juce::String::charToString(static_cast<juce::juce_wchar>(letter))};
+#if JUCE_MAC
+    // For letters of another alphabet, JUCE reports the place instead.
+    if (key.keyCode > 0xff)
+        key.keyCode = place;
+#endif
+    return key;
+}
 
 bool ComputerKey::isPressedBy(const juce::KeyPress& press) const
 {
@@ -97,6 +97,10 @@ char32_t systemLetterAt(char, const char*)
     return 0;
 }
 bool isFromNumberPad(int)
+{
+    return false;
+}
+bool isRepeatOfHeldKey()
 {
     return false;
 }

@@ -10,12 +10,13 @@ Use the **Note Grid** to move and copy notes and selections, change pitch, erase
 
 On **Drag: Move**, the original leaves its slot. On **Drag: Copy**, the original stays. A drag that starts on an empty slot draws a selection box instead.
 
-You can copy whatever the button says:
+To copy whatever the button says:
 
 - Hold Ctrl during the drag. On a Mac, Option does the same. Press or release it at any time. The key state when you let go decides. With the key down, the notes clone. Without it, the **Drag: Move** or **Drag: Copy** button decides.
-- Drag with the middle mouse button.
 - Click a note, then press it again right away and drag. This works only for a plain press on the same note within the system double-click time.
 - Hold Shift to draw a selection box instead. Shift overrides copying.
+
+The middle button no longer clones notes. Dragging a note or a stop with the middle button carries a stop instead, and dragging an **END** mark copies the mark or the selection it is in; see [Carry a stop with the middle button](#carry-a-stop-with-the-middle-button) and [Draw a selection box or copy an END mark with a right drag](#draw-a-selection-box-or-copy-an-end-mark-with-a-right-drag).
 
 If you click a note first and then drag after a pause, the **Drag: Move** or **Drag: Copy** button decides. While you drag, the box around the landing place is white for move and red for clone. A drag that always clones is red. The frame around the place the notes came from is grey. The **Note Grid** shows where the notes will land. A drop replaces filled slots that it lands on, including stops and pattern breaks. Gaps in the block do not erase anything during a drag. The block stops at the edges of the **Note Grid**, so nothing is lost. Escape cancels the drag.
 
@@ -23,7 +24,7 @@ The whole drag is one undo step. The cursor lands on the dropped slot, and a dra
 
 ## Clone a selection with Clone
 
-**Clone** is in the first row of the button grid.
+**Clone** is in the second row of the left shelf.
 
 1. Select the notes or stops to copy.
 2. Click **Clone**. A red box with a copy of the selection appears on the pointer.
@@ -33,13 +34,13 @@ On a touch screen, the copy appears where your finger touches and lands where yo
 
 The button is grey while no note or stop is selected. A selection with only **END** marks does not count as something to clone.
 
-![The RibBit main window from 0.1.0-test.48 with the **Clone** button waiting for a place. Its button at the bottom left is red, and most other editing buttons are grey. A red box with the copied E-5 note hangs over the Note Grid at track 6, step 9, while the original E-5 note stays at track 13, step 1. Track number 6 under the pointer is green. Notes have coloured tails, stops are grey, and the controls and four-row button grid match the main window picture.](../images/clone-waits.png)
+![The RibBit main window from 0.1.0-test.50 with the **Clone** button waiting for a place. Its button in the left shelf is red, and most other editing buttons are grey. A red box with the copied E-5 note hangs over the Note Grid at track 6, step 9, while the original E-5 note stays at track 13, step 1. Track number 6 under the pointer is green. Notes have coloured tails, stops are grey, and the controls and five-row left shelf match the main window picture.](../images/clone-waits.png)
 
 While **Clone** waits, an arrow key places the copy beside the original. Up moves it as many tracks higher as the selection is high. Down moves it as many tracks lower. Left and right move it as many steps as the selection is wide. The copy replaces what is in its way, including **END** marks. **Gaps erase** decides whether its empty slots erase. A single note sounds for a beat. What does not fit at an edge is left out and is not part of the new selection. If no note or stop would land on that side, nothing happens and **Clone** keeps waiting. A held arrow key counts once, and an arrow held before **Clone** was pressed places nothing until it is released and pressed again. While you type a number or after you choose a fader in the **Mixer**, the arrow keys belong to that control. Shift, Ctrl, Alt, and Cmd with an arrow place nothing. After the copy lands, **Clone** is off. Without **Clone**, the arrow keys move the cursor as usual.
 
 ## Copy notes to the right with Clone →
 
-**Clone →** is in the first row of the button grid. It copies the selection into the slots directly to its right on the same tracks.
+**Clone →** is in the second row of the left shelf. It copies the selection into the slots directly to its right on the same tracks.
 
 1. Select the notes or stops to copy.
 2. Click **Clone →**.
@@ -49,7 +50,7 @@ The copy replaces whatever is in those slots, including stops and **END** marks 
 
 ## Select between two slots
 
-**Select** is in the second row of the button grid.
+**Select** is in the third row of the left shelf.
 
 1. Move the cursor to the first corner and click **Select**. The box turns red.
 2. Click another slot, or move with **Step** or the arrow keys.
@@ -63,7 +64,39 @@ While **Clone** or **Select** waits, its button is red. Most controls that would
 
 **Step** and the arrow keys still work while **Select** waits. While **Clone** waits, **Step** is grey; an arrow key places the copy instead, as described above. The piano still sounds but writes nothing, and **Play** works. **MUTE**, **SOLO**, and the **Mixer** faders, **Tempo**, **Slower**, **Faster**, **Shuffle %**, **Volume**, and **Copy** beside the instrument still work because they touch no note. A screen reader cannot open the number of the grey **Velocity** while either waits. While you hold the copy or the second corner in the **Note Grid**, **MUTE** and **SOLO** do nothing. The song keeps playing, and the **Note Grid** stays on the same column until you finish, then catches up with the song.
 
-Escape ends both. If you are typing a number, the first Escape only ends the typing. Choosing another pattern, column, or row, pressing **GROUP**, opening another song, or opening a panel, the **SONG** window, or **Options** also ends them. If a file window opens and you cancel it, **Clone** or **Select** keeps waiting. The first row of the button grid works while the **Mixer** is open. Escape then ends **Clone** or **Select** first and closes the **Mixer** after that.
+Escape ends both. If you are typing a number, the first Escape only ends the typing. Choosing another pattern, column, or row, pressing **GROUP**, opening another song, or opening a panel, the **SONG** window, or **Options** also ends them. If a file window opens and you cancel it, **Clone** or **Select** keeps waiting. The first two rows of the left shelf work while the **Mixer** is open. Escape then ends **Clone** or **Select** first and closes the **Mixer** after that.
+
+## Move notes with Shift and the arrow keys
+
+Select some notes in the **Note Grid**, hold Shift, and press an arrow key. The selected notes move one step left or right, or one track up or down. Hold the arrow key to go on. The move is written at once.
+
+What the notes only pass over comes back while Shift is held, and only the place where Shift goes up is replaced. The notes stop at the edges of the **Note Grid**. It moves also when the drag button is on **Drag: Copy**. With a selection that holds only empty slots, and while **Clone** or **Select** waits, it does nothing.
+
+While Shift is held, keys only sound and write nothing, also when Shift goes up right after them. A key pressed after Shift goes up writes as usual. One **Undo** takes back the whole way, and also selects the notes where they were. Escape puts everything back while Shift is still held. If the window loses the keyboard, the notes stay where they are. Before test 50, Shift with the arrow keys did nothing.
+
+## Erase
+
+### Erase by dragging to the right
+
+Start a right drag to the right on a note, a stop, or an **END** mark. As soon as the pointer is over the middle of the next slot, the starting slot and that slot are empty, and each further slot is emptied when the pointer passes its middle. It stays on that track, and nothing comes back if you go back. Letting go makes it one undo step, and Escape brings everything back while you still hold the button. While the song plays, the erased slots are silent at once. A finger or a pen does not erase by dragging.
+
+If you let go before the middle of the next slot, a note stays; a stop or an **END** mark goes only if the pointer is still in its slot. From the last slot of a track, a right drag to the right does nothing. A right drag to the right no longer copies a stop; use the middle button to carry one instead. A right drag up or down on a note still changes its pitch, and one to the left draws a selection box.
+
+### Backspace erases to the left
+
+**Backspace** erases to the left, like in a text. It empties the step right before the selection, one step wide, on the selected tracks, and then selects that step, so you can press it again or hold it down until step 1. What was selected stays. A stop and an **END** mark go like a note. Where nothing is to the left, only the selection moves one step for each press. At step 1 nothing happens, also when **Auto step** has just gone back there from step 32; **Undo** takes that note back.
+
+After a chord, the selection is as tall as the chord. With **Auto step** on, one Backspace takes the whole chord. With it off, **Delete** takes the chord, and Backspace takes what is before it. The keys' chord is over first, as if their keys had gone up.
+
+### Delete and Clear
+
+**Delete** and the button **Clear** empty what is selected. The selection stays where it is.
+
+On a MacBook the key called delete is Backspace. For Delete, hold Fn with it, or press **Clear**.
+
+When Backspace, Delete, or **Clear** has erased something, the frame of the selection turns red at once, with the tint of the slots inside it. It stays red for 0.2 seconds and then fades until it is green 1 second after the erasing. Each time something is erased, this begins anew. Where nothing was to erase, the frame stays green or goes on fading. Another selection, **Undo**, or a new note makes it green at once. **Cut** does not do this.
+
+Each step that Backspace erases is one step for **Undo**, also while Backspace is held. **Undo** also selects what was selected before that press, and **Redo** selects what it erased. Neither does so when something else has been selected since. A press that has only moved the selection is no step for **Undo**, and does not count as selecting something else. Undo covers the last 200 song changes; see [Undo and Redo](write-notes.md#undo-and-redo).
 
 ## Right click to erase or place a copy
 
@@ -90,6 +123,8 @@ Start a right drag on a note and move up or down. Each step of movement changes 
 
 Each new pitch sounds as you drag, also during playback and with **Hear tap** off, unless the track is silent. During playback the preview sounds beside the song and the song keeps its notes, so changing the pitch of the sounding note lets you hear the old and new pitch together. **MUTE** silences the preview, and so does **SOLO** on another track unless this track is also on **SOLO**. With two unmuted tracks on **SOLO**, both still preview. The song changes only when you release. One drag is one undo step. Escape cancels it.
 
+A right drag to the right erases instead, and one to the left draws a selection box; see [Erase by dragging to the right](#erase-by-dragging-to-the-right) and [Draw a selection box or copy an END mark with a right drag](#draw-a-selection-box-or-copy-an-end-mark-with-a-right-drag).
+
 ### Mouse wheel
 
 Turn the mouse wheel over a note to change its pitch by a semitone per notch, or by an octave with Shift. The note does not have to be selected. If it is part of a selection, every selected note moves with it, including drum notes, and they stop at the lowest or highest note.
@@ -98,13 +133,11 @@ Each new pitch sounds, also during playback and with **Hear tap** off, unless th
 
 ## Edit stops
 
-### Carry a stop out of a note
+### Carry a stop with the middle button
 
-1. Start a right drag on the note to the right of the place where the stop should come from. Drag to the right.
-2. Move the pointer to the slot where the stop should land. A stop follows the pointer.
-3. Release.
+Drag a note, or a stop, with the middle mouse button, in any direction. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note or a pattern break there, the stop replaces it. The note you started from stays as it is. Dropping it on another stop changes nothing and adds no undo step.
 
-The stop can land on another track. It replaces a note or pattern break there. The note where you started stays as it is. Dropping the stop is one undo step when it changes something. Dropping it on another stop changes nothing and adds no undo step, so pressing **Undo** afterward takes back the previous edit. Escape, releasing outside the **Note Grid**, or releasing on the starting slot changes nothing.
+The drag is one undo step when it changes something. Escape, or letting go outside the **Note Grid** or on the slot where you started, changes nothing. The middle button no longer clones notes: to clone notes by dragging, hold Ctrl or Option, or use **Drag: Copy**.
 
 ### Turn a stop into a note
 
@@ -114,6 +147,6 @@ Right-drag up or down on a stop to turn it into a note. The new note uses the cu
 
 Start a right drag to the left from a note, a stop, or an **END** mark to draw a selection box that includes the starting slot. After the first movement, the box can go in any direction.
 
-Start a right drag on an **END** mark in another direction, or on a stop to the right, and leave its slot to copy it to the slot where you let go. The mark in the starting slot stays when the drag reverses or leaves the first step for the track labels and returns. A plain right click on a filled slot still erases it, and Undo restores what it erased.
+Start a right drag up or down on an **END** mark, or drag it with the middle button, and leave its slot. The drag copies the mark, or the whole selection it is in, to the slot where you let go. The mark in the starting slot stays when the drag reverses or leaves the first step for the track labels and returns. A plain right click on a filled slot still erases it, and Undo restores what it erased.
 
 [Back to the RibBit manual](../manual.md)

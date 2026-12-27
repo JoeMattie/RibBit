@@ -21,6 +21,13 @@ public:
 
     float at(double ms) const;
 
+    /// How high a picture shows it. The top of the Attack is 1, and a held note stays at the height of its Sustain. What
+    /// falls away falls with the square root, because the exact curve would lie on the ground most of the time.
+    float heightAt(double ms) const;
+
+    /// When it is let go. Infinite without a Length, unless somebody has let go of it.
+    double letGoTime() const { return letGo; }
+
     /// Whether a glide note that comes now can take it over. At the very end of the Length it still can.
     bool isHeldAt(double ms) const;
 
@@ -28,6 +35,9 @@ public:
     bool isDyingAwayAt(double ms) const;
 
 private:
+    /// With a power of 1 it is exact, and with 0.5 all that falls away is its square root.
+    float levelAt(double ms, double powerOfFalls) const;
+
     double attack;
     double decay;
     double sustain;

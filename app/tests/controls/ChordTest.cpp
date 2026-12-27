@@ -251,6 +251,24 @@ TEST_CASE("one pitch sounds on one track, however many keys hold it, until the l
     } while (std::ranges::next_permutation(order).found);
 }
 
+TEST_CASE("two letters of the Keytar for one note sound as one, until both are up")
+{
+    for (const auto& [first, second] : {std::pair{'B', 'A'}, std::pair{'A', 'B'}}) { // One in each row.
+        CAPTURE(first);
+        ChordRig rig;
+        rig.press(first);
+        rig.press(second);
+        CHECK(rig.tracksHeard() == "1");
+        CHECK(rig.keysDown() == "E-1");
+        rig.letGoOf(first);
+        CHECK(rig.tracksHeard() == "1");
+        CHECK(rig.keysDown() == "E-1");
+        rig.letGoOf(second);
+        CHECK(rig.tracksHeard() == "");
+        CHECK(rig.keysDown() == "");
+    }
+}
+
 TEST_CASE("a pitch that an older key holds sounds on its track again, also after switching Write or moving the cursor")
 {
     for (const bool isWriting : {false, true})
