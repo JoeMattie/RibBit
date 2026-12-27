@@ -108,9 +108,10 @@ struct NewRelease : RealRig {
     }
     bool listMarksOpenSong()
     {
-        return waitUntil([this] {
-            return std::ranges::any_of(app.songFinder.songs(),
-                                       [this](const FoundSong& song) { return fileOf(song.file) == desk.file(); });
+        SongBrowser browser{desk};
+        browser.goHome();
+        return waitUntil([&] {
+            return std::ranges::any_of(browser.rows(), [&](const auto& row) { return browser.isOpenSong(row); });
         });
     }
 

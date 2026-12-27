@@ -101,6 +101,28 @@ TEST_CASE("a key joins a held chord after Undo and Redo of a turn of Width, on a
     });
 }
 
+TEST_CASE("a key on the screen joins a MIDI chord with the velocity of the slider, also after Undo and Redo of a turn")
+{
+    for (const std::string_view actions : {"", "u", "ur", "uru"}) { // u is Undo, r is Redo.
+        CAPTURE(actions);
+        TurningPage rig{Keys::midi};
+        rig.app.workspace.setVelocity(Velocity{96});
+        rig.down(c, 40);
+        rig.after(300);
+        rig.turnWidth();
+        for (const char action : actions)
+            action == 'u' ? rig.undo() : rig.redo();
+        rig.after(300);
+        auto& piano = *partOf<Piano>(rig.page);
+        piano.touch(e, Pitch{e});
+        rig.after(300);
+        piano.lift(e);
+        rig.up(c);
+        CHECK(rig.notesOn(0) == std::vector{c, e});
+        CHECK(rig.velocitiesOn(0) == std::vector{40, 96});
+    }
+}
+
 TEST_CASE("a melody without gaps keeps each note on its own step while Width turns, on all three kinds of keys")
 {
     forAllKeys([](TurningPage& rig) {

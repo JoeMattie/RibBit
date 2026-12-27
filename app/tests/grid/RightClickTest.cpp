@@ -702,7 +702,7 @@ TEST_CASE("a right click that leaves its slot does nothing, also when it comes b
     GridWithSelectedNote t;
     t.put({4, 4}, high);
     t.put({4, 8}, Stop{});
-    t.put({0, 4}, Stop{});
+    t.put({0, 4}, PatternBreak{});
     const auto before = t.slots();
     for (const auto slot : {SlotPosition{4, 4}, SlotPosition{4, 8}, SlotPosition{5, 5}}) {
         t.finger.press(t.centreOf(slot));

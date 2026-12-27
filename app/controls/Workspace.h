@@ -125,7 +125,8 @@ public:
     /// For a drag that will give these notes new pitches: sounds the first one, which is under the pointer, until
     /// letGoOfNotes(). Until setDragging(false), the song also plays all of them at these pitches, through any edit,
     /// unless the first one has gone. The open song stays as it is.
-    void tryPitches(const std::vector<NotePitch>&);
+    /// With `insteadOfStop`, the first slot holds a stop, and the drag turns it into this note.
+    void tryPitches(const std::vector<NotePitch>&, const std::optional<Note>& insteadOfStop = std::nullopt);
     /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
@@ -150,8 +151,8 @@ public:
     /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
     /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
     /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
-    /// the cursor moves on if that toggle is on. After any other edit that touches notes, a move of the cursor or a
-    /// new selection, the next key begins a new chord.
+    /// the cursor moves on if that toggle is on. After any other edit that touches more of a note than its velocity, a
+    /// move of the cursor or a new selection, the next key begins a new chord.
     /// A key that comes while others are held may be the next note of a melody instead, which WaitingKeys decides. So it
     /// is heard at once, but only written when that is known, a moment later at most. Then it begins the next chord, or
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
@@ -196,6 +197,10 @@ public:
     /// Takes a copy of the selected slots onto the pointer. The next press puts it away.
     void pressClone();
     bool isCloning() const { return isHalfDone() && std::holds_alternative<CopyOnPointer>(halfDone->what); }
+    /// Places the copy right beside the selection, one track or step in this direction being its whole height or width.
+    /// The rest is as in cloneToTheRight(), and Clone is over. Goes on waiting when no note or stop would fit. Does
+    /// nothing unless isCloning(), or while the grid is held.
+    void placeCloneBeside(SlotDistance direction);
     /// Opens a selection at the cursor. The next press selects its box.
     void pressSelect();
     bool isSelecting() const { return openSelection() != nullptr; }
@@ -224,17 +229,22 @@ public:
     void setWriting(bool);
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
+    /// What a stop in this slot becomes when a drag turns it into a note: nextNote() at the pitch of the nearest note
+    /// before it on its track, or at middle C. When the current number has no instrument, there is none, and a message
+    /// says why.
+    std::optional<Note> noteInsteadOfStop(SlotPosition);
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
     /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor. If keys are writing
-    /// just now, the cursor moves on from their chord first, as if they had gone up. The same for enterBreak().
+    /// just now, their chord is over first, as if they had gone up. So it is selected, and all of it gets a stop. The
+    /// break of enterBreak() goes only to the track of the cursor.
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
-    /// Also changes the note at the cursor, or every selected note when that toggle is on.
-    /// See change() about the slider.
+    /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
+    /// its new velocities, and a key that waits keeps its own. See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
@@ -279,7 +289,8 @@ public:
     /// False once anything but a key has changed the song, or another slider is held.
     bool isHeld(HeldSlider slider) const { return heldSlider == slider; }
     void letGoOfSlider(HeldSlider);
-    /// These show the column that changed. A step that touches no note lets an open chord go on, any other ends it.
+    /// These show the column that changed. A step that touches no note or only velocities lets an open chord go on, any
+    /// other ends it.
     void undo();
     void redo();
 
@@ -298,8 +309,8 @@ public:
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
     /// What is being done with a copy by right click, while the listeners hear of it.
     CopyStep copyStep() const { return stepNow; }
-    /// What Undo or Redo has just done, until historyLedHere(). Null at any other time.
-    const HistoryStep* stepInHistory() const { return historyStep; }
+    /// Undo or Redo has changed the song, and historyLedHere() has not come yet.
+    bool isInHistory() const { return isHistoryShown; }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -315,7 +326,9 @@ public:
     public:
         virtual ~Listener() = default;
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
-        virtual void historyLedHere() {}    ///< Undo or Redo led to the column on screen, maybe the same as before.
+        /// Undo or Redo led to the column on screen, maybe the same as before. True when it is the same and this step
+        /// has given it other patterns, but not because of a note.
+        virtual void historyLedHere(bool /*hasArranged*/) {}
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
@@ -337,6 +350,7 @@ private:
         Identity pattern;
         SlotPosition slot;
         Pitch pitch;
+        std::optional<Note> insteadOfStop; // Only when the slot holds a stop, which becomes this note.
     };
 
     /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
@@ -360,6 +374,11 @@ private:
         bool isTakenOut = false;
     };
 
+    /// The part of the selection that a copy of it brings onto the grid, and the slots that it takes there.
+    struct Landing {
+        SlotRect from, to;
+    };
+
     struct HalfDoneHere {
         HalfDone what;
         ShownPatterns patterns;
@@ -371,6 +390,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
     bool forgetHalfDone();
+    static Note* noteToTry(Song&, const TriedPitch&);
     void playTriedPitches();
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
@@ -392,6 +412,7 @@ private:
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownPosition() const { return {shownPlace(), 0}; }
+    bool changeDuringChord(const Command&, HeldSlider);
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
@@ -412,15 +433,16 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
-    void moveCursorAfterEntry();
+    void selectWritten(const SlotRect&);
+    void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
-    std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
-    SlotPosition rightOfSelection() const;
+    std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
+    SlotPosition besideSelection(SlotDistance direction) const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -428,6 +450,7 @@ private:
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
     std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
+    void undoOrRedo(bool isUndo);
     std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
@@ -441,6 +464,7 @@ private:
     Layer layerBesideSong() const;
     bool isHeardInSong(InstrumentNumber) const;
     const Note* noteAt(SlotPosition) const;
+    bool hasSoundFor(const Note&);
     void sayNothingToPlay();
     void sayEngineIsBehind();
     void tellModeChanged();
@@ -463,7 +487,7 @@ private:
     std::deque<PlacedCopy> placedCopies;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
-    const HistoryStep* historyStep = nullptr; // See stepInHistory().
+    bool isHistoryShown = false; // See isInHistory().
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};

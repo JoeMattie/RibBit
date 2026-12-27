@@ -89,14 +89,20 @@ const SettingRule* ruleForName(std::string_view nameInFile, const SoundRules& ru
     return rules.find(isWidthOfWave(nameInFile, rules) ? widthSetting : nameInFile);
 }
 
+bool isUnusedWidth(std::string_view nameInFile, std::string_view wave, const SoundRules& rules)
+{
+    if (isWidthOfWave(nameInFile, rules))
+        return !hasOwnName(wave, rules) || nameInFile != widthNameOf(wave);
+    return nameInFile == widthSetting && rules.find(widthSetting) && wave != pulse && isKnown(wave, rules);
+}
+
 void takeWidthOfWave(SoundSettings& settings, const SoundRules& rules)
 {
     const std::string_view wave = waveOf(settings);
-    if (hasOwnName(wave, rules)) {
-        const auto own = settings.find(widthNameOf(wave));
-        settings[widthSetting] = own == settings.end() ? ControlValue(usualWidth) : own->second;
-    }
-    std::erase_if(settings, [&](const auto& setting) { return isWidthOfWave(setting.first, rules); });
+    if (!hasOwnName(wave, rules))
+        return;
+    const auto own = settings.extract(widthNameOf(wave));
+    settings[widthSetting] = own.empty() ? ControlValue(usualWidth) : own.mapped();
 }
 
 void finishWidth(SoundSettings& settings, const SoundRules& rules)

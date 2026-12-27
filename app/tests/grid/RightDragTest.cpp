@@ -21,7 +21,15 @@ const std::vector<Slot>& fillings()
     return all;
 }
 
-enum class Does { drawBox, pullStop, changePitch, copy };
+enum class Does { drawBox, pullStop, changePitch, makeNote, copy };
+
+// The same direction, for whatever is in the slot. A stop goes to a note only up or down.
+Does whatItDoes(const Slot& filling, Does onNote)
+{
+    if (std::holds_alternative<Note>(filling) || onNote == Does::drawBox)
+        return onNote;
+    return std::holds_alternative<Stop>(filling) && onNote == Does::changePitch ? Does::makeNote : Does::copy;
+}
 
 // Counted from straight to the right, against the clock.
 struct Direction {
@@ -97,6 +105,13 @@ void checkRelease(RightDragGrid& t, Does expected, const SlotGrid& before, SlotP
         CHECK(t.slots() == with(before, origin, changed));
         break;
     }
+    case Does::makeNote: {
+        const auto made = std::get<Note>(t.slots().at(origin));
+        CHECK((made.pitch < Pitch{60}) == (target.track > origin.track));
+        CHECK(made == t.context.workspace.nextNote(made.pitch));
+        CHECK(t.slots() == with(before, origin, made));
+        break;
+    }
     case Does::copy:
         CHECK(t.slots() == with(before, target, before.at(origin)));
         break;
@@ -116,11 +131,10 @@ TEST_CASE("the first movement of the right button decides what a drag from a fil
                     CAPTURE(target.step);
                     RightDragGrid t{filling};
                     const auto before = t.slots();
-                    const auto isNote = std::holds_alternative<Note>(filling);
                     t.pressAndMove(wayTo(degrees, length));
                     CHECK(t.slots() == before);
                     t.finger.dragTo(t.centreOf(target));
-                    checkRelease(t, isNote || onNote == Does::drawBox ? onNote : Does::copy, before, target);
+                    checkRelease(t, whatItDoes(filling, onNote), before, target);
                 }
 }
 
@@ -141,15 +155,16 @@ TEST_CASE("when only the release says where a right drag went, that decides")
             const auto before = t.slots();
             t.finger.press(t.start());
             t.finger.releaseAt(t.centreOf(target));
-            const auto isNote = std::holds_alternative<Note>(filling);
-            const auto isBox = onNote == Does::drawBox;
-            if (isBox)
+            const auto does = whatItDoes(filling, onNote);
+            if (does == Does::drawBox)
                 CHECK(t.context.workspace.selection() == SlotRect::spanning(origin, target));
-            else if (!isNote)
+            else if (does == Does::copy)
                 CHECK(t.slots().at(target) == filling);
-            else if (onNote == Does::pullStop)
+            else if (does == Does::pullStop)
                 CHECK(t.slots().at(target) == Slot{Stop{}});
-            CHECK((t.slots() == before) == isBox);
+            else
+                CHECK(std::holds_alternative<Note>(t.slots().at(origin)));
+            CHECK((t.slots() == before) == (does == Does::drawBox));
         }
 }
 
