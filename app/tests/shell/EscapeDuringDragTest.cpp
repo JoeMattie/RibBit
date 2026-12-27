@@ -17,22 +17,26 @@ struct Control {
 
 constexpr std::array controls{
     Control{"Tempo", ""},
-    Control{"Shuffle", ""},
+    Control{"Shuffle %", ""},
     Control{"Velocity", ""},
     Control{"Volume", ""},
     Control{"Volume", "Mixer"},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
-    Control{"Sound Width", "Edit"},
+    Control{"Sound Tune", "Edit"},
+    Control{"Envelope Attack", "Edit"},
     Control{"Filter Type", "Edit"},
 };
 
 struct DragPage : PageWithButtons {
-    explicit DragPage(const char* panel = "")
+    explicit DragPage(const char* panel = "") : hasPanel(*panel != 0)
     {
-        if (*panel != 0)
-            clickButton(panel);
-        hasPanel = *panel != 0;
+        REQUIRE(app.editor.apply(setMasterVolume(Volume{50})).ok()); // So that there is room above.
+        for (auto* button : all<juce::Button>())
+            if (hasPanel && (button->getTitle() == panel || button->getButtonText() == panel))
+                clickAt(*button, button->getLocalBounds().toFloat().getCentre());
+        deliverChanges();
+        song = now();
         REQUIRE(isPanelOpen() == hasPanel);
     }
 
@@ -66,7 +70,7 @@ struct DragPage : PageWithButtons {
     const Song& now() const { return app.editor.song(); }
     Velocity velocityAt(SlotPosition slot) const { return noteAt(slot.track, slot.step)->velocity; }
 
-    bool hasPanel = false;
+    const bool hasPanel;
     juce::Component* held = nullptr;
     juce::Point<int> at;
 };
@@ -82,11 +86,12 @@ void changeTempoTo(DragPage& rig, int tempo)
 TEST_CASE("Escape takes back the drag of every slider, fader and synth control, and does nothing else")
 {
     for (const auto& [title, panel] : controls) {
-        CAPTURE(title);
-        CAPTURE(panel);
+        CAPTURE(juce::String{title});
+        CAPTURE(juce::String{panel});
         DragPage rig{panel};
         changeTempoTo(rig, 99);
         rig.workspace.undo(); // So that there is something to redo.
+        rig.deliverChanges();
         const auto before = rig.now();
         const auto undoStep = rig.app.editor.undoStepNumber();
         const auto checkThatNothingChanged = [&] {
@@ -134,7 +139,7 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
     for (const auto* title : {"Tempo", "Master volume"}) {
-        CAPTURE(title);
+        CAPTURE(juce::String{title});
         DragPage rig{"Mixer"};
         rig.clickButton(cloneTitle);
         const auto before = rig.now();
@@ -169,6 +174,7 @@ TEST_CASE("Escape gives every selected note the velocity it had before the drag"
     const SlotPosition other{4, 9};
     rig.put(rig.start.track, rig.start.step, Note{.pitch = Pitch{60}, .velocity = Velocity{40}});
     rig.put(other.track, other.step, Note{.pitch = Pitch{67}, .velocity = Velocity{90}});
+    rig.workspace.tapSlot(rig.start); // Velocity shows this note from now on.
     rig.app.toggles.set(Toggle::velocityChangesSelection, true);
     rig.workspace.selectAll();
     const auto shown = rig.workspace.velocity();
@@ -202,8 +208,8 @@ TEST_CASE("Escape during the second press of a double click leaves the value fro
 {
     const DoubleClickTime doubleClickTime{500};
     for (const auto& [title, panel] : controls) {
-        CAPTURE(title);
-        CAPTURE(panel);
+        CAPTURE(juce::String{title});
+        CAPTURE(juce::String{panel});
         DragPage rig{panel};
         rig.drag(title); // Else it can be at its usual value.
         rig.release();
@@ -226,8 +232,8 @@ TEST_CASE("what Undo or another song has brought during a drag stays after Escap
 {
     for (const auto& [title, panel] : controls)
         for (const bool isUndo : {true, false}) {
-            CAPTURE(title);
-            CAPTURE(panel);
+            CAPTURE(juce::String{title});
+            CAPTURE(juce::String{panel});
             CAPTURE(isUndo);
             DragPage rig{panel};
             rig.drag(title);
@@ -271,7 +277,7 @@ TEST_CASE("Escape goes to whatever is there when the panel has closed during the
     rig.drag("Track 3 volume");
     rig.touchButton("Mixer");
     REQUIRE_FALSE(rig.isPanelOpen());
-    rig.clickButton(cloneTitle);
+    rig.touchButton(cloneTitle);
     REQUIRE(rig.workspace.isCloning());
     rig.escape();
     CHECK_FALSE(rig.workspace.isCloning());
