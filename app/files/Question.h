@@ -87,6 +87,22 @@ Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 
+// While a drive takes long. What the app does is one thing, and why it takes long another one.
+struct WaitsForDrive {
+    juce::String what; // Such as "Deleting Night bus."
+    juce::String why;
+
+    bool operator==(const WaitsForDrive&) const = default;
+};
+WaitsForDrive waitsToDelete(const juce::File& song);
+WaitsForDrive waitsToOpen(const juce::File& song);
+// OK
+Question notOpenedNow(const juce::File& song);
+// Other name, Cancel
+Question isBeingDeleted(const juce::File& song);
+// Other place, Cancel
+Question driveDoesNotAnswer();
+
 // Recover, Delete, Later
 Question recoverSong(const LeftCopy&);
 // OK

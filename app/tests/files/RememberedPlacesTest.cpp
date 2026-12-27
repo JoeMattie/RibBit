@@ -303,15 +303,14 @@ TEST_CASE("remembered places: the app tries again when it could not note where a
     CHECK(homes.used().size() == 1);
 }
 
-TEST_CASE("remembered places: the app tries again before it closes when it could not note where a song was saved")
+TEST_CASE("remembered places: the app tries again before it ends when it could not note where a song was saved")
 {
     Homes homes;
     homes.make(homes.newer.getChildFile("Songs"));
     const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
     DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
-    auto isClosed = false;
     const auto close = [&] {
-        rig.desk.close([&] { isClosed = true; });
+        rig.quit();
         rig.settle();
     };
     rig.saveOpenSongAs("Bus");
@@ -336,10 +335,10 @@ TEST_CASE("remembered places: the app tries again before it closes when it could
         close();
         CHECK(homes.used().empty());
     }
-    CHECK(isClosed);
+    CHECK(rig.hasEnded);
 }
 
-TEST_CASE("remembered places: the app closes only after it has noted where the last song was saved")
+TEST_CASE("remembered places: the app ends only after it has noted where the last song was saved")
 {
     Homes homes;
     homes.make(homes.newer.getChildFile("Songs"));
@@ -350,8 +349,10 @@ TEST_CASE("remembered places: the app closes only after it has noted where the l
     auto isClosed = false;
     std::size_t notedThen = 0;
     rig.desk.close([&] {
-        isClosed = true;
-        notedThen = homes.used().size();
+        rig.desk.finishFiles([&] {
+            isClosed = true;
+            notedThen = homes.used().size();
+        });
     });
     rig.settle();
     rig.answer("Save");
@@ -360,7 +361,7 @@ TEST_CASE("remembered places: the app closes only after it has noted where the l
     CHECK(notedThen == 1);
 }
 
-TEST_CASE("remembered places: the app says where the 8 tracks are, and notes where the song was saved before it closes")
+TEST_CASE("remembered places: the app says where the 8 tracks are, and notes where the song was saved before it ends")
 {
     Homes homes;
     homes.make(homes.newer.getChildFile("Songs"));
@@ -372,8 +373,10 @@ TEST_CASE("remembered places: the app says where the 8 tracks are, and notes whe
     auto isClosed = false;
     std::size_t notedThen = 0;
     rig.desk.close([&] {
-        isClosed = true;
-        notedThen = homes.used().size();
+        rig.desk.finishFiles([&] {
+            isClosed = true;
+            notedThen = homes.used().size();
+        });
     });
     rig.settle();
     rig.answer("Save");

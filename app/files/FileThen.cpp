@@ -1,4 +1,5 @@
 #include "FileThen.h"
+#include "Paths.h"
 #include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
 
@@ -27,11 +28,33 @@ IsItStillThere compare(const FileThen& now, const FileThen& then)
     const auto isKnown = now.size && then.size && now.changed && then.changed;
     return isKnown ? IsItStillThere::yes : IsItStillThere::nobodyKnows;
 }
+
+std::filesystem::path placeOf(Disk& disk, const std::filesystem::path& file)
+{
+    return disk.resolved(file.parent_path()) / file.filename();
+}
+
+std::optional<bool> isSamePlace(Disk& disk, const std::filesystem::path& place, const FileThen& then)
+{
+    if (place == then.place)
+        return true;
+    if (!haveSameName(place, then.place))
+        return false;
+    // A drive that says its number is not one that has none.
+    if (numberOfDriveAround(disk, place.parent_path()) != then.home.drive)
+        return false;
+    const auto isSameFolder = disk.isSameFile(place.parent_path(), then.place.parent_path());
+    if (!isSameFolder.value_or(false))
+        return isSameFolder;
+    // On some drives, two names in a folder can differ only in capitals. If one is gone by now, nobody can say.
+    return disk.isSameFile(place, then.place).value_or(true);
+}
 } // namespace
 
 FileThen fileNow(Disk& disk, const std::vector<std::filesystem::path>& homes, const std::filesystem::path& file)
 {
     FileThen now;
+    now.place = placeOf(disk, file);
     const auto isAround = [&](const std::filesystem::path& home) { return nameInHome(disk, home, file).has_value(); };
     if (const auto home = std::ranges::find_if(homes, isAround); home != homes.end())
         now.homeFolder = *home;
@@ -52,6 +75,16 @@ IsItStillThere isItStillThere(Disk& disk, const std::filesystem::path& file, con
     if (isFileDeleted(disk, file))
         return IsItStillThere::gone;
     return compare(fileNow(disk, {}, file), then);
+}
+
+std::optional<bool> takesPlaceOf(Disk& disk, const std::filesystem::path& name, const FileThen& then)
+{
+    const auto place = placeOf(disk, name);
+    const auto is = isSamePlace(disk, place, then);
+    if (is != false)
+        return is;
+    const auto leadsTo = disk.resolved(name);
+    return leadsTo == place ? is : isSamePlace(disk, leadsTo, then);
 }
 
 } // namespace iconsequence

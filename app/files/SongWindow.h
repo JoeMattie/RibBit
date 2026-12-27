@@ -39,9 +39,26 @@ private:
         juce::Rectangle<int> labelBounds;
     };
 
+    // Says beside the buttons what the app waits for, in two short lines.
+    class WaitingText final : public juce::Component {
+    public:
+        WaitingText() { setInterceptsMouseClicks(false, false); }
+        void show(const questions::WaitsForDrive*); // Null for nothing.
+        void paint(juce::Graphics&) override;
+
+    private:
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+        {
+            return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
+        }
+
+        questions::WaitsForDrive text;
+    };
+
     void connect(Field&, int longest);
     void connectBrowser();
     void refresh();
+    void refreshButtons();
     void refreshBrowser();
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -70,6 +87,7 @@ private:
     SongList songs;
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
+    WaitingText waiting;
     juce::TextButton remove{"Delete"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongWindow)

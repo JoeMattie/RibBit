@@ -30,6 +30,9 @@ struct KeeperParts {
     std::filesystem::path home = {};
     /// To find the files that were brought over into that home folder.
     UserFolders user = {};
+    /// Reads the songs that somebody opens. Nobody waits for it, so a drive that never answers holds up neither a save
+    /// nor the end of the app. Without one, that is work for the thread that saves.
+    Lane reads = {};
 };
 
 std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts);

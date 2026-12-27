@@ -183,6 +183,8 @@ void addLines(juce::StringArray& all, const ReportLines& some)
         all.add("And " + juce::String(some.count() - some.kept().size()) + " more.");
 }
 
+const juce::String waitingForDrive = "Waiting for the drive.";
+
 Question message(const juce::String& title, const juce::String& text, const juce::StringArray& lines = {})
 {
     return {.title = title, .text = text, .lines = lines, .answers = {{"OK"}}, .escape = 0};
@@ -482,6 +484,40 @@ Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";
     return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
+}
+
+WaitsForDrive waitsToDelete(const juce::File& song)
+{
+    return {"Deleting " + song.getFileNameWithoutExtension() + ".", waitingForDrive};
+}
+
+WaitsForDrive waitsToOpen(const juce::File& song)
+{
+    return {"Opening " + song.getFileNameWithoutExtension() + ".", waitingForDrive};
+}
+
+Question notOpenedNow(const juce::File& song)
+{
+    return message(song.getFileNameWithoutExtension() + " was not opened, because RibBit is still waiting for a drive.",
+                   "Try again in a moment.");
+}
+
+Question isBeingDeleted(const juce::File& song)
+{
+    return {.title = song.getFileNameWithoutExtension() + " is being deleted.",
+            .text = "Choose another name.",
+            .lines = {},
+            .answers = {{"Other name"}, {"Cancel"}},
+            .escape = 1};
+}
+
+Question driveDoesNotAnswer()
+{
+    return {.title = "This drive does not answer.",
+            .text = "Choose another folder.",
+            .lines = {},
+            .answers = {{"Other place"}, {"Cancel"}},
+            .escape = 1};
 }
 
 Question songIsGone(const juce::String& fileName)

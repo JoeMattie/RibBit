@@ -42,16 +42,27 @@ void FakeKeeper::songOpened(SongState song, SongOrigin from)
 
 void FakeKeeper::read(const std::filesystem::path& path, std::function<void(Result<ReadSong>)> then)
 {
-    later([this, path, then = std::move(then)] {
+    auto read = [this, path, then = std::move(then)] {
         events.push_back("read");
         const auto found = files.find(path);
         if (found == files.end())
             return then(Error{ErrorKind::fileMissing, "The file is not there."});
-        auto read = found->second;
-        read.origin.file = path;
-        read.origin.keepOriginal = read.report.keepOriginal();
-        then(std::move(read));
-    });
+        auto song = found->second;
+        song.origin.file = path;
+        song.origin.keepOriginal = song.report.keepOriginal();
+        then(std::move(song));
+    };
+    if (holdsReadsBack)
+        heldReads.push_back(std::move(read));
+    else
+        later(std::move(read));
+}
+
+void FakeKeeper::letReadsGo()
+{
+    holdsReadsBack = false;
+    for (auto& read : std::exchange(heldReads, {}))
+        later(std::move(read));
 }
 
 void FakeKeeper::add(PendingSave save)

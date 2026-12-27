@@ -11,6 +11,9 @@ public:
     explicit SharedSettings(const juce::File&);
     ~SharedSettings() override;
 
+    // At once, instead of a moment after the last change. It waits a moment for another copy that is writing.
+    void writeNow();
+
     // The name of the lock that a copy holds while it writes into this file.
     static juce::String lockFor(const juce::File&);
 

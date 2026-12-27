@@ -52,7 +52,8 @@ public:
 
     void choose(const std::filesystem::path&); // Empty for none.
     const Row* chosen() const;
-    // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
+    // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then. While
+    // the desk waits for another drive, songs do nothing here.
     void openChosen();
     void deleteChosen(); // Only a song. Like Open, it does nothing for the open one.
 
@@ -81,7 +82,7 @@ private:
     // A song, right before it is opened or deleted.
     struct Checked {
         std::filesystem::path file; // With the links on the way to its folder followed.
-        bool isThere = false;
+        std::filesystem::path notThere; // To open it, a link also has to lead to a song.
         LeadsToOpenSong isOpen = LeadsToOpenSong::no;
     };
 
@@ -92,6 +93,7 @@ private:
     void show(const FolderContents&);
     void showDrives(const Path& toChoose);
     void check(std::function<void(const juce::File&)> then, bool isDelete);
+    void showAsOpen(const Path& row);
     void findOpenSong();
     void markOpenSong(std::vector<Path> rows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;

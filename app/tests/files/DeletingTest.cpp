@@ -21,41 +21,57 @@ struct Deleting : DeskRig {
         desk.answer(0);
     }
 
-    // Everything that could save into the file that goes, or leave the song without a question.
-    void tryEverything()
+    // Everything that would put another song in the place of the open one, or delete a second one.
+    void tryAnotherSong()
     {
-        desk.save();
-        desk.saveAs();
         desk.newSong();
-        desk.exportProjectFile();
         desk.deleteSong(song("Bus"));
-        desk.close([this] { hasClosed = true; });
-        CHECK(keeper->allSaves.empty());
-        CHECK_FALSE(windows->isOpen());
-        CHECK_FALSE(hasClosed);
         CHECK(desk.question() == nullptr);
+        CHECK(app.editor.song().name == "Tram");
     }
 
     bool hasClosed = false;
 };
 } // namespace
 
-TEST_CASE("nothing else begins between Delete and the moment when the app knows that the file is gone")
+TEST_CASE("between Delete and the moment when the app knows that the file is gone, no other song can be chosen")
 {
     Deleting rig;
-    rig.tryEverything();
+    rig.tryAnotherSong();
     rig.keeper->deliver(); // No save runs, so the file goes to the Recycle Bin now. The answer has not arrived yet.
-    rig.tryEverything();
+    rig.tryAnotherSong();
+    SUBCASE("and the open one stays as it is") {}
+    SUBCASE("but the open one can be saved")
+    {
+        rig.desk.save();
+        rig.settle();
+        REQUIRE(rig.keeper->allSaves.size() == 1);
+        CHECK(rig.keeper->allSaves.front().file == pathTo(rig.song("Tram")));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        rig.edit(98);
+    }
     rig.settle();
     CHECK(rig.recycled == std::vector{rig.song("Bus")});
-    CHECK(rig.keeper->allSaves.empty());
     CHECK(rig.app.editor.song().name == "Tram");
+    CHECK(rig.desk.question() == nullptr);
 
-    CHECK(rig.desk.hasUnsavedChanges()); // The save of Tram never ran while Bus was being deleted.
+    CHECK(rig.desk.hasUnsavedChanges());
     rig.desk.close([&] { rig.hasClosed = true; });
     rig.settle();
     CHECK_FALSE(rig.hasClosed);
     CHECK(rig.asked().contains("Save changes"));
+}
+
+TEST_CASE("closing the app while a song is being deleted asks about the open one, and the other one goes all the same")
+{
+    Deleting rig;
+    rig.desk.close([&] { rig.hasClosed = true; });
+    rig.settle();
+    CHECK(rig.asked().contains("Save changes"));
+    CHECK_FALSE(rig.hasClosed);
+    CHECK(rig.recycled == std::vector{rig.song("Bus")});
+    rig.answer("Don't save");
+    CHECK(rig.hasClosed);
 }
 
 TEST_CASE("a song that is dropped on the page while another one is being deleted opens afterwards")
@@ -85,10 +101,16 @@ TEST_CASE("after a file could not be deleted, everything can be done again")
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
-TEST_CASE("a save or an export that is tried again waits until the file of the deleted song is gone")
+TEST_CASE("a save or an export that is tried again does not go over a song that is just being deleted")
 {
     DeskRig rig;
     const auto bus = rig.song("Bus");
+    const auto bin = pathTo(rig.disk.folder.getChildFile("Bin"));
+    rig.realRecycleBin = [&](const juce::File& file) {
+        rig.drive.waitFor(bin);
+        rig.recycled.push_back(file);
+        return file.deleteFile();
+    };
     rig.addSong("Bus");
     REQUIRE(rig.app.workspace.change(renameSong("Tram")));
     rig.keeper->holdsSavesBack = true;
@@ -106,16 +128,21 @@ TEST_CASE("a save or an export that is tried again waits until the file of the d
     DeskRig::putOnDisk(bus, "bus");
     rig.askToDelete(bus);
     REQUIRE(rig.asked().contains("Move"));
+    rig.drive.stopAnswering(bin);
     rig.desk.answer(0);
     rig.keeper->endSaveBadly(SaveTrouble::other);
     rig.keeper->holdsSavesBack = false;
-    rig.keeper->deliver();
-    REQUIRE(rig.asked().contains("was not saved"));
+    REQUIRE(rig.waitUntil([&] { return rig.asked().contains("was not saved") && rig.drive.isAsked(); }));
     rig.desk.answer(0); // Try again.
-    rig.keeper->deliver();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+    CHECK(rig.asked() == "Bus is being deleted.");
     CHECK(rig.keeper->allSaves.size() == 1);
+    rig.drive.letAnswer();
     rig.settle();
     CHECK(rig.recycled == std::vector{bus});
+    rig.answer("Other name"); // And now that name is free again.
+    rig.windows->choose(bus);
+    rig.settle();
     CHECK(rig.keeper->allSaves.size() == 2);
     CHECK(rig.keeper->files.contains(pathTo(bus)));
 }

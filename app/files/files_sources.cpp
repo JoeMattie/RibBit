@@ -10,6 +10,7 @@
 #include "HomeFolder.cpp"
 #include "HomeNews.cpp"
 #include "LastFolders.cpp"
+#include "LastSeconds.cpp"
 #include "OwnPresetsOnDisk.cpp"
 #include "Question.cpp"
 #include "QuestionBox.cpp"

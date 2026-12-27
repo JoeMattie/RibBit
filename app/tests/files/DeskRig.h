@@ -42,7 +42,8 @@ struct TemporaryFolder {
     TemporaryFolder(const TemporaryFolder&) = delete;
     TemporaryFolder& operator=(const TemporaryFolder&) = delete;
 
-    AppFolders appFolders() const;
+    AppFolders appFolders() const { return appFoldersIn(folder); }
+    static AppFolders appFoldersIn(const juce::File&);
 
     juce::File folder;
 };
@@ -59,6 +60,22 @@ struct DeskRig {
     // Does all that waits, on every thread.
     void settle();
     virtual SongBrowser* songBrowser() { return browser.get(); } // If one is there, this waits for it too.
+    // For what a drive that does not answer keeps from settling.
+    template <typename Test>
+    bool waitUntil(Test test, int milliseconds = 5'000)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
+        do {
+            keeper->deliver();
+            deliverMessages();
+            juce::Thread::sleep(1);
+        } while (!test() && juce::Time::getMillisecondCounter() < end);
+        return test();
+    }
+    void goOnFor(int milliseconds)
+    {
+        waitUntil([] { return false; }, milliseconds);
+    }
 
     // What the SONG window would show, by name, such as "Bus, Old/, Tram". It goes on following the desk.
     void browse();
@@ -69,6 +86,10 @@ struct DeskRig {
     juce::String askedText() const { return desk.question() != nullptr ? desk.question()->text : juce::String{}; }
     void answer(const juce::String& label);
     void askToDelete(const juce::File&); // The question comes when the app has looked at the file.
+
+    // Does what the program does when somebody closes it. The window goes when there is nothing left to ask, and the app
+    // ends when its files are done.
+    void quit();
 
     // Lets this much sound go by. Returns the highest sample.
     float hear(double seconds);
@@ -88,12 +109,15 @@ struct DeskRig {
     std::vector<juce::File> recycled;
     DiskWithOthers exportDisk; // For exports as sound only.
     DiskWithOthers spareDisk;  // For the spare copies and the songs from other folders only.
+    DriveThatHangs drive;      // With the files that somebody chooses or deletes.
     Mp3EncoderMaker mp3EncoderMaker = [](int) -> Result<std::unique_ptr<Mp3Encoder>> {
         return std::unique_ptr<Mp3Encoder>{std::make_unique<FakeMp3Encoder>()};
     };
     std::vector<juce::File> shownInFolder;
     bool recycleBinWorks = true;
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
+    bool hasWindowGone = false;
+    bool hasEnded = false;
 
     Rig::NoPanels panels;
     // Not in the rig itself: a test with several rigs would need more than the 1 MB of stack that Windows gives it.

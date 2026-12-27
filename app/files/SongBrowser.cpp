@@ -50,6 +50,15 @@ std::vector<Row> rowsOf(const FolderContents& found)
     return rows;
 }
 
+// A link whose song has gone is still there itself, so that somebody can delete it.
+bool leadsToSong(Disk& disk, const std::filesystem::path& file)
+{
+    const auto real = disk.resolved(file);
+    if (real != file)
+        return disk.look(real) == Found::file;
+    return !disk.isLink(file) || disk.sizeOf(file).has_value();
+}
+
 Row rowOf(const Drive& drive)
 {
     const auto name = drive.folder.has_filename() ? drive.folder.filename() : drive.folder;
@@ -344,36 +353,48 @@ void SongBrowser::deleteChosen()
     check([this](const juce::File& song) { desk.deleteSong(song); }, true);
 }
 
-// What comes after this uses the thread that saves, so a drive that does not answer must not get that far. And another
+// A drive that does not answer at all must not get any further, because the whole desk would wait for it. And another
 // program can have renamed or deleted the song.
 void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDelete)
 {
     const auto* row = chosen();
-    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row))
+    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row) || desk.waitsForDrive() != nullptr)
         return;
     forSong.begin(disk);
     checking.ask(
-        [&drive = disk.disk, song = row->path, open = openFile] {
+        [&drive = disk.disk, song = row->path, leadsTo = row->leadsTo, open = openFile, isDelete] {
             Checked found{.file = drive.resolved(song.parent_path()) / song.filename()};
-            found.isThere = drive.look(found.file) == Found::file;
-            if (found.isThere)
+            if (drive.look(found.file) != Found::file)
+                found.notThere = found.file;
+            else if (!isDelete && !leadsToSong(drive, found.file))
+                found.notThere = leadsTo.empty() ? found.file : leadsTo;
+            else
                 found.isOpen = leadsToOpenSong(drive, found.file, open);
             return found;
         },
-        [this, then = std::move(then), isDelete, open = openFile](const Checked& found) {
+        [this, then = std::move(then), isDelete, song = row->path](const Checked& found) {
             forSong.end();
             changes.sendChangeMessage();
             const auto file = fileOf(found.file);
-            if (!found.isThere) {
+            if (!found.notThere.empty()) {
                 refresh();
-                return desk.ask(questions::songIsGone(file.getFileName()), {});
+                return desk.ask(questions::songIsGone(fileOf(found.notThere).getFileName()), {});
             }
-            if (isDelete && found.isOpen == LeadsToOpenSong::yes)
-                return refresh(); // Then it is marked.
+            if (found.isOpen == LeadsToOpenSong::yes)
+                return showAsOpen(song);
             if (isDelete && found.isOpen == LeadsToOpenSong::nobodyKnows)
                 return desk.ask(questions::couldNotDelete(file.getFileName()), {});
-            then(found.isOpen == LeadsToOpenSong::yes ? fileOf(open) : file);
+            then(file);
         });
+}
+
+// The list did not know it yet, or a link leads to it only since then.
+void SongBrowser::showAsOpen(const Path& row)
+{
+    auto rows = openRows;
+    rows.push_back(row);
+    markOpenSong(std::move(rows));
+    refresh();
 }
 
 } // namespace iconsequence

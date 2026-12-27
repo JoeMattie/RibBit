@@ -25,7 +25,7 @@ std::optional<std::string> songIn(const FakeDisk& disk, const std::filesystem::p
 /// One run of the app. What a SongKeeper would do on its threads happens when the test says so.
 class TestApp {
 public:
-    enum class Lane { saves, copies, screen };
+    enum class Lane { saves, copies, screen, reads };
 
     static const std::filesystem::path privateFolder;
 
@@ -64,6 +64,7 @@ private:
     std::deque<std::function<void()>> saves;
     std::deque<std::function<void()>> copies;
     std::deque<std::function<void()>> screen;
+    std::deque<std::function<void()>> reads;
 };
 
 } // namespace iconsequence::test

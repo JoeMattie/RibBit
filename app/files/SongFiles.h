@@ -30,6 +30,8 @@ struct SongFiles {
     // Removes what a crash has left behind beside the app. Runs on another thread, because it can take seconds.
     std::function<void()> tidyUp = [] {};
     BrowsedDisk browsed = {};
+    // For the files that somebody chooses or deletes. It has to be there until the app ends, like the one above.
+    Disk& chosen = realDisk();
 
     static SongFiles ofThisUser();
     // For checks and tests. Nothing is read or written, nothing opens, and there are never unsaved changes.

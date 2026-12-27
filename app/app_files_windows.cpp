@@ -1,6 +1,7 @@
 // Built only for Windows: JUCE goes by the end of this file's name.
 #include "files/EmptyDrives.h"
 #include "files/HomeFolder.h"
+#include "files/LastSeconds.h"
 #include "files/RecycleBin.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -197,6 +198,12 @@ bool isRunByOtherAdministrator()
     // Everybody else has started it as usual, and nobody has to look for their account.
     const auto rights = factOfThisApp<TOKEN_ELEVATION>(TokenElevation);
     return rights && rights->TokenIsElevated != 0 && isAccountOfSession() == false;
+}
+
+// ExitProcess would first tell every library about the end, and one of them can wait for a thread that hangs.
+void endProcess()
+{
+    TerminateProcess(GetCurrentProcess(), 0);
 }
 
 void keepEmptyDrivesQuiet()

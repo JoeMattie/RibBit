@@ -504,6 +504,32 @@ TEST_CASE("browsing: a song that another program has taken away is neither opene
         rig.settle();
         shownAfterwards = {};
     }
+    SUBCASE("the song that a link leads to, before Open")
+    {
+        const auto link = rig.songs / "A link.rib";
+        rig.disk.addLink(link, rig.stick / "Band/Car.rib");
+        rig.goHome();
+        rig.choose(link);
+        rig.disk.takeAway(rig.stick / "Band/Car.rib");
+        rig.openChosen();
+        CHECK(rig.rig.asked() == questions::quoted("Car.rib") + " is not there any more.");
+        rig.rig.answer("OK");
+        CHECK(rig.rig.asked().isEmpty()); // And nothing about unsaved changes.
+        CHECK(rig.shown() == "Demos/, Old/, Tram, Bus"); // The link goes from the list, because it leads nowhere.
+        return;
+    }
+    SUBCASE("the song that a link leads to, before the link is deleted")
+    {
+        const auto link = rig.songs / "A link.rib";
+        rig.disk.addLink(link, rig.stick / "Band/Car.rib");
+        rig.goHome();
+        rig.choose(link);
+        rig.disk.takeAway(rig.stick / "Band/Car.rib");
+        rig.browser.deleteChosen();
+        rig.settle();
+        CHECK(rig.rig.asked().contains("Move " + questions::quoted("A link.rib")));
+        return;
+    }
     SUBCASE("with its drive, before Delete")
     {
         rig.goTo(rig.stick / "Band");
@@ -705,6 +731,61 @@ TEST_CASE("browsing: every row of the open song is marked, whichever name or lin
     CHECK(rig.disk.hasFile(bus));
     for (const Path& path : openPaths)
         CHECK(rig.disk.hasFile(path));
+}
+
+TEST_CASE("browsing: a row that turns out to be the open song neither opens nor goes, and from then on it is marked")
+{
+    auto press = &SongBrowser::openChosen;
+    auto isLink = false;
+    SUBCASE("Open, while the drive still compares it") {}
+    SUBCASE("Delete, while the drive still compares it")
+    {
+        press = &SongBrowser::deleteChosen;
+    }
+    SUBCASE("Open, when a link leads to it only since the list was read")
+    {
+        isLink = true;
+    }
+    SUBCASE("Delete, when a link leads to it only since the list was read")
+    {
+        isLink = true;
+        press = &SongBrowser::deleteChosen;
+    }
+    Browsing rig;
+    const auto real = rig.songs / "Real/Bus.rib";
+    const auto row = isLink ? rig.songs / "A link.rib" : rig.songs / "Band/Bus.rib";
+    rig.disk.addSong(real);
+    if (isLink) {
+        rig.disk.addLink(row, rig.songs / "Tram.rib");
+        rig.openSong(real);
+        rig.goTo(rig.songs);
+        rig.disk.addLink(row, real);
+    } else {
+        rig.disk.addLink(rig.songs / "Band", rig.songs / "Real");
+        rig.openSong(real);
+        rig.disk.stopAnswering(real);
+        rig.browser.goTo(rig.songs / "Band");
+        REQUIRE(rig.waitUntil([&] { return !rig.browser.rows().empty() && rig.disk.isAsked(); }));
+        rig.disk.letNewOnesAnswer();
+    }
+    rig.rig.edit(); // To open another song would ask about this.
+    rig.rig.keeper->events.clear();
+    const auto filesOpened = rig.rig.desk.filesOpened();
+    const auto isMarked = [&] {
+        const auto* chosen = rig.browser.chosen();
+        return chosen != nullptr && chosen->path == row && rig.browser.isOpenSong(*chosen);
+    };
+    rig.choose(row);
+    CHECK_FALSE(isMarked());
+    (rig.browser.*press)();
+    CHECK(rig.waitUntil(isMarked));
+    rig.disk.letAnswer(real);
+    rig.settle();
+    CHECK(isMarked());
+    CHECK(rig.rig.asked().isEmpty());
+    CHECK(rig.rig.keeper->events.empty()); // Nothing was read.
+    CHECK(rig.rig.desk.filesOpened() == filesOpened);
+    CHECK(rig.rig.recycled.empty());
 }
 
 TEST_CASE("browsing: a drive that cannot say whether a song is the open one does not delete it")

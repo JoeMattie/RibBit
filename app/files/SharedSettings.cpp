@@ -67,9 +67,14 @@ SharedSettings::SharedSettings(const juce::File& settingsFile) : file(settingsFi
 
 SharedSettings::~SharedSettings()
 {
+    writeNow();
+}
+
+// This can be the last chance, so it also goes on when another copy hangs while it has the lock.
+void SharedSettings::writeNow()
+{
     if (getAllProperties() == known)
         return;
-    // The last chance, so it also goes on when another copy hangs while it has the lock.
     const auto isMine = lock.enter(longestWaitForOthers);
     write();
     if (isMine)

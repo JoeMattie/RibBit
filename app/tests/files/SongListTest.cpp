@@ -209,6 +209,42 @@ TEST_CASE("Delete takes away a link to a song, and never the song that it leads 
     CHECK(car.existsAsFile());
 }
 
+TEST_CASE("the song of a link has gone since the list was read: Open says so at once, and the link itself can be deleted")
+{
+    SongsPage rig;
+    const auto car = rig.file("Demos/Car");
+    const auto link = rig.file("Another way to Car");
+    if (!car.createSymbolicLink(link, false))
+        return; // Windows allows it only to some people.
+    rig.realRecycleBin = [&rig](const juce::File& file) {
+        rig.recycled.push_back(file);
+        return file.deleteFile();
+    };
+    rig.refresh();
+    rig.edit(97); // To open another song would ask about this.
+    rig.songBrowser()->choose(pathTo(link));
+    rig.settle();
+    REQUIRE(car.deleteFile());
+    SUBCASE("Open")
+    {
+        rig.click(rig.placeOf(rig.windowButton("Open")));
+        CHECK(rig.asked() == questions::quoted("Car.rib") + " is not there any more.");
+        rig.answer("OK");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.rows().getNumRows() == 4); // The list has been read again, and the link leads nowhere.
+        CHECK(link.isSymbolicLink());
+    }
+    SUBCASE("Delete")
+    {
+        rig.click(rig.placeOf(rig.windowButton("Delete")));
+        CHECK(rig.asked().contains("Move " + questions::quoted(link.getFileName())));
+        rig.answer("Delete");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.recycled == std::vector{link});
+        CHECK_FALSE(link.isSymbolicLink());
+    }
+}
+
 TEST_CASE("the open song can be neither opened nor deleted from the list, and every other one can")
 {
     SongsPage rig;

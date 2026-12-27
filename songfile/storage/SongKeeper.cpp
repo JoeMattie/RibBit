@@ -11,8 +11,11 @@
 #include "songfile/storage/WorkQueue.h"
 
 #include <algorithm>
+#include <mutex>
 #include <optional>
 #include <span>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 namespace iconsequence {
@@ -306,7 +309,8 @@ private:
     void useFolder(Folder other);
     void removeIfEmpty(const Folder& left);
 
-    void readThen(const fs::path& file, std::optional<SongOrigin> origin, std::function<void(Result<ReadSong>)> then);
+    void readThen(const KeeperParts::Lane& lane, const fs::path& file, std::optional<SongOrigin> origin,
+                  std::function<void(Result<ReadSong>)> then);
     void startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then);
     std::optional<std::vector<SaveEnd>> settle(const Folder& from);
     void saveEnded(const Folder& from, const Save& save, const SaveEnd& end);
@@ -339,9 +343,16 @@ private:
     void forget(const Folder& from, const SaveEnd& end);
     void changedSomething();
 
+    /// For the threads that read songs. They can still be at it when this keeper is gone.
+    struct Life {
+        std::mutex mutex;
+        bool isOver = false;
+    };
+
     KeeperParts parts;
     std::shared_ptr<const SoundRules> rules;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    const std::shared_ptr<Life> life = std::make_shared<Life>();
 
     Folder folder; ///< Empty while it cannot be made.
     OwnFile own;   ///< Only for the thread that saves.
@@ -363,7 +374,7 @@ private:
     std::uint64_t savedBy = 1; ///< The save that made the saved state. Older ones do not matter any more.
     int savesRunning = 0;
     int ownSavesRunning = 0; ///< Without copies to pass on, which do not matter for the dot.
-    int looksRunning = 0;    ///< After a file was deleted.
+    int filesGone = 0;       ///< Deleted, and the dot does not say so yet.
     std::vector<std::function<void()>> waitingForSaves;
     std::vector<Unfinished> unfinished;
     std::vector<FilesLeft> notShown;
@@ -385,6 +396,8 @@ private:
 FileSongKeeper::FileSongKeeper(KeeperParts usedParts)
     : parts(std::move(usedParts)), rules(std::make_shared<const SoundRules>(std::move(parts.rules)))
 {
+    if (!parts.reads)
+        parts.reads = parts.saves;
     lastRetry = parts.clock();
     haveFolder();
 }
@@ -392,9 +405,14 @@ FileSongKeeper::FileSongKeeper(KeeperParts usedParts)
 FileSongKeeper::~FileSongKeeper()
 {
     // The real lanes finish their work when they go, and until then it still needs this object.
+    parts.reads = nullptr;
     parts.saves = nullptr;
     parts.copies = nullptr;
     alive.reset();
+    {
+        const std::lock_guard guard(life->mutex); // The way to the screen can be gone soon after this.
+        life->isOver = true;
+    }
     if (folder)
         folder->copies.removeIfEmpty();
 }
@@ -496,34 +514,41 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
 
 void FileSongKeeper::read(const fs::path& file, std::function<void(Result<ReadSong>)> then)
 {
-    readThen(file, std::nullopt, std::move(then));
+    readThen(parts.reads, file, std::nullopt, std::move(then));
 }
 
 /// Without an origin, the song comes from this file itself.
-void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> origin,
+void FileSongKeeper::readThen(const KeeperParts::Lane& lane, const fs::path& file, std::optional<SongOrigin> origin,
                               std::function<void(Result<ReadSong>)> then)
 {
-    parts.saves([this, file, origin = std::move(origin), then = std::move(then)] {
-        const auto opened = openSongFile(parts.disk, file, *rules);
-        post([origin, then, opened] {
-            if (!opened) {
-                then(opened.error());
-                return;
-            }
-            const SongFromFile& song = opened.value();
-            const bool keepsOriginal = song.report.keepOriginal();
-            const SongOrigin itself{.file = song.file,
-                                    .content = song.content,
-                                    .keepOriginal = keepsOriginal,
-                                    .protectedFile = keepsOriginal ? song.file : fs::path{},
-                                    .originalUnknown = false,
-                                    .recoveredIn = nullptr};
-            SongOrigin chosen = origin.value_or(itself);
-            if (keepsOriginal && !chosen.originalUnknown && chosen.protectedFile.empty() && !chosen.file.empty())
-                chosen.protectedFile = chosen.file;
-            chosen.keepOriginal = chosen.keepOriginal || keepsOriginal;
-            then(ReadSong{song.song, song.report, std::move(chosen)});
-        });
+    const auto show = [origin = std::move(origin), then = std::move(then),
+                       stillThere = std::weak_ptr<bool>(alive)](const Result<SongFromFile>& opened) {
+        if (!stillThere.lock())
+            return;
+        if (!opened) {
+            then(opened.error());
+            return;
+        }
+        const SongFromFile& song = opened.value();
+        const bool keepsOriginal = song.report.keepOriginal();
+        const SongOrigin itself{.file = song.file,
+                                .content = song.content,
+                                .keepOriginal = keepsOriginal,
+                                .protectedFile = keepsOriginal ? song.file : fs::path{},
+                                .originalUnknown = false,
+                                .recoveredIn = nullptr};
+        SongOrigin chosen = origin.value_or(itself);
+        if (keepsOriginal && !chosen.originalUnknown && chosen.protectedFile.empty() && !chosen.file.empty())
+            chosen.protectedFile = chosen.file;
+        chosen.keepOriginal = chosen.keepOriginal || keepsOriginal;
+        then(ReadSong{song.song, song.report, std::move(chosen)});
+    };
+    // Nothing of this keeper itself, which can be gone before the drive answers.
+    lane([&disk = parts.disk, screen = parts.screen, itsRules = rules, itsLife = life, file, show] {
+        const auto opened = openSongFile(disk, file, *itsRules);
+        const std::lock_guard guard(itsLife->mutex);
+        if (!itsLife->isOver)
+            screen([show, opened] { show(opened); });
     });
 }
 
@@ -764,9 +789,9 @@ void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
 
 void FileSongKeeper::tellThoseWaiting()
 {
-    // Copies that are just being dropped still hold the dot, although everything is saved. While the app looks which file
-    // was deleted, there may be no dot yet, although the song's file is gone.
-    if (savesRunning > 0 || dropRunning || looksRunning > 0)
+    // Copies that are just being dropped still hold the dot, although everything is saved. When the song's file was just
+    // deleted, there may be no dot yet.
+    if (savesRunning > 0 || dropRunning || filesGone > 0)
         return;
     for (const auto& then : std::exchange(waitingForSaves, {}))
         then();
@@ -774,18 +799,16 @@ void FileSongKeeper::tellThoseWaiting()
 
 void FileSongKeeper::fileWasDeleted(const fs::path& file, std::function<void()> then)
 {
-    ++looksRunning;
-    parts.saves([this, file, then = std::move(then)] {
-        post([this, then, real = parts.disk.resolved(file)] {
-            --looksRunning;
-            if (!ownFile.empty() && real == ownFile) {
-                saved = nullptr;
-                updateBehind();
-                updateDot();
-            }
-            then();
-            tellThoseWaiting();
-        });
+    ++filesGone;
+    post([this, file, then = std::move(then)] {
+        --filesGone;
+        if (!ownFile.empty() && file == ownFile) {
+            saved = nullptr;
+            updateBehind();
+            updateDot();
+        }
+        then();
+        tellThoseWaiting();
     });
 }
 
@@ -991,7 +1014,7 @@ void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> t
 void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then)
 {
     if (!copy.otherWorkStays) {
-        readThen(copy.copy,
+        readThen(parts.saves, copy.copy,
                  SongOrigin{.file = copy.original,
                             .content = std::nullopt,
                             .keepOriginal = copy.keepOriginal,
@@ -1064,10 +1087,18 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
     const auto newLane = [] {
         return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
     };
+    const KeeperParts::Lane saves = newLane();
+    const auto reads = [saves](const std::function<void()>& work) {
+        try {
+            std::thread(work).detach();
+        } catch (const std::system_error&) { // The system has no thread left.
+            saves(work);
+        }
+    };
     return makeSongKeeper({.disk = disk,
                            .folder = folder,
                            .rules = std::move(rules),
-                           .saves = newLane(),
+                           .saves = saves,
                            .copies = newLane(),
                            .screen = std::move(runOnScreen),
                            .clock = [] {
@@ -1079,7 +1110,8 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
                                return std::int64_t{std::chrono::duration_cast<std::chrono::seconds>(now).count()};
                            },
                            .home = home,
-                           .user = user});
+                           .user = user,
+                           .reads = reads});
 }
 
 } // namespace iconsequence

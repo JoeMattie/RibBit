@@ -104,7 +104,8 @@ struct RealRig {
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
     DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.
-    DiskWithOthers keeperDisk;
+    DriveThatHangs keeperDrive;
+    DiskWithOthers& keeperDisk = keeperDrive.disk();
     Rig::NoPanels panels;
     AppModel model;
     AppContext app = model.contextWith(panels);

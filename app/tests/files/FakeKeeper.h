@@ -55,6 +55,7 @@ public:
     void endSaveWell(const std::optional<Checksum>& replaced = {});
     void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
     void letDropGo(); // The one that was held back.
+    void letReadsGo();
 
     // The disk.
     std::map<std::filesystem::path, ReadSong> files;
@@ -64,6 +65,7 @@ public:
     // What goes wrong.
     bool holdsSavesBack = false;
     bool holdsDropsBack = false;
+    bool holdsReadsBack = false; // As a drive that does not answer.
     std::deque<SaveTrouble> nextTroubles; // One for each save from now on. None means that it works.
     int failingDrops = 0;
     int failingDeletes = 0;
@@ -84,6 +86,7 @@ private:
 
     std::deque<std::function<void()>> waiting;
     std::function<void()> heldDrop;
+    std::vector<std::function<void()>> heldReads;
     std::deque<PendingSave> running;
     std::vector<std::function<void()>> waitingForSaves;
     SongState saved;

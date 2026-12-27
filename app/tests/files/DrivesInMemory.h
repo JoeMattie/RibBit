@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <condition_variable>
 #include <deque>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <set>
@@ -73,11 +74,22 @@ public:
         states.erase(folder);
         answers.notify_all();
     }
+    // Whoever waits by now goes on waiting.
+    void letNewOnesAnswer()
+    {
+        const std::lock_guard guard(mutex);
+        lastThatWaits = questionsAsked;
+    }
     // A drive that cannot say whether two names lead to the same file.
     void cannotTellSameFile()
     {
         const std::lock_guard guard(mutex);
         cannotCompare = true;
+    }
+    bool isAsked() // And has not answered yet.
+    {
+        const std::lock_guard guard(mutex);
+        return waiting > 0;
     }
     bool hasFile(const Path& path)
     {
@@ -101,11 +113,12 @@ public:
     {
         return ask(path, [&] {
             const auto place = real(path);
-            if (stateOf(place) == State::out)
-                return Found::unreachable;
-            if (const auto thing = things.find(place); thing != things.end())
+            const auto isOut = stateOf(place) == State::out;
+            if (const auto thing = things.find(place); thing != things.end() && !isOut)
                 return thing->second.file == 0 ? Found::folder : Found::file;
-            return things.contains(place.parent_path()) ? Found::nothing : Found::unreachable;
+            if (links.contains(path)) // One that leads nowhere is there all the same.
+                return Found::file;
+            return things.contains(place.parent_path()) && !isOut ? Found::nothing : Found::unreachable;
         });
     }
     DiskResult browse(const Path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn&,
@@ -240,8 +253,11 @@ private:
         if (isScreen)
             ++askedByScreen;
         std::unique_lock guard(mutex);
+        const auto number = ++questionsAsked;
+        ++waiting;
         // The screen's thread is wrong here. Its test can only say so if it does not wait for ever.
-        answers.wait(guard, [&] { return isScreen || stateOf(real(path)) != State::waits; });
+        answers.wait(guard, [&] { return isScreen || number > lastThatWaits || stateOf(real(path)) != State::waits; });
+        --waiting;
         return work();
     }
     template <typename Answer>
@@ -259,6 +275,9 @@ private:
     std::map<Path, State> states;
     std::condition_variable answers;
     int newestFile = 0;
+    int questionsAsked = 0;
+    int waiting = 0;
+    int lastThatWaits = std::numeric_limits<int>::max();
     bool cannotCompare = false;
     std::atomic<int> askedByScreen = 0, othersCalled = 0;
 };

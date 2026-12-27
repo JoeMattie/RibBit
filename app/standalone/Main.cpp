@@ -2,6 +2,7 @@
 
 #include "../about/Build.h"
 #include "../files/EmptyDrives.h"
+#include "../files/LastSeconds.h"
 #include "../files/SharedSettings.h"
 #include "../synth/ToText.h"
 #include "songfile/format/FileKind.h"
@@ -36,8 +37,13 @@ public:
         keepEmptyDrivesQuiet();
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
         // Checks never read or write anything that belongs to the person.
-        model = options.isCheck() ? std::make_unique<AppModel>(std::make_unique<juce::PropertySet>())
-                                  : std::make_unique<AppModel>(userSettings(), SongFiles::ofThisUser());
+        if (options.isCheck()) {
+            model = std::make_unique<AppModel>(std::make_unique<juce::PropertySet>());
+        } else {
+            auto ofThisUser = userSettings();
+            settings = ofThisUser.get();
+            model = std::make_unique<AppModel>(std::move(ofThisUser), SongFiles::ofThisUser());
+        }
         auto page = std::make_unique<PageView>(*model);
 
         if (options.pictureFile) {
@@ -73,7 +79,9 @@ public:
     void systemRequestedQuit() override
     {
         if (model != nullptr)
-            model->songDesk().close([] { quit(); });
+            model->songDesk().close([this] { // The button that somebody has just pressed goes with the window.
+                juce::MessageManager::callAsync([this] { closeWindowAndEnd(); });
+            });
         else
             quit();
     }
@@ -82,6 +90,7 @@ public:
     {
         stopTimer();
         window.reset();
+        settings = nullptr;
         model.reset();
         juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     }
@@ -89,6 +98,18 @@ public:
 private:
     static constexpr int openAndCloseMilliseconds = 1500;
     static constexpr int midiDelayMilliseconds = 200; // By then, the page is drawn. A driver can take its time.
+
+    // Nothing is left to ask. The files may need a little longer than the window.
+    void closeWindowAndEnd()
+    {
+        if (window == nullptr || model == nullptr)
+            return;
+        endAtTheLatestIn(timeForLastFiles);
+        window.reset();
+        if (settings != nullptr)
+            settings->writeNow(); // They come after the files otherwise, and one of those can take all the time.
+        model->songDesk().finishFiles([] { quit(); });
+    }
 
     // Ends a check by the same route as a person closing the window.
     void timerCallback() override
@@ -108,7 +129,7 @@ private:
     }
 
     // Kept in the usual place for each system, and saved a moment after every change.
-    static std::unique_ptr<juce::PropertySet> userSettings()
+    static std::unique_ptr<SharedSettings> userSettings()
     {
         juce::PropertiesFile::Options options;
         options.applicationName = toText(neutralName);
@@ -119,6 +140,7 @@ private:
     }
 
     look::AppLookAndFeel lookAndFeel;
+    SharedSettings* settings = nullptr; // The model has them. None in a check.
     std::unique_ptr<AppModel> model;
     std::unique_ptr<MainWindow> window;
 };

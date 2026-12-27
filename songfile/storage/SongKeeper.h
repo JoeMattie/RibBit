@@ -129,6 +129,7 @@ public:
     /// dot of this one, so this is also right after Close anyway. They are removed as soon as that works.
     virtual void songOpened(SongState song, SongOrigin origin) = 0;
 
+    /// Nothing else waits until this drive has answered.
     virtual void read(const std::filesystem::path& file, std::function<void(Result<ReadSong>)> then) = 0;
     /// Saves the song as it is now. Once it is saved, this is its file. A newer or damaged file that the song came from
     /// is refused under every name, whatever the person agreed to, with ErrorKind::refused. So is the one that was
@@ -160,7 +161,8 @@ public:
     /// next start tells it again. For a save that left no files or is not finished, this does nothing.
     virtual void filesWereShown(const SaveEnd& save) = 0;
     /// The person has deleted this file in the list. If it is the open song's, the dot comes back. `then` is called once
-    /// the dot is right, whichever file it was.
+    /// the dot is right, whichever file it was. The links on the way to the file have to be followed already, because
+    /// this asks no drive.
     virtual void fileWasDeleted(const std::filesystem::path& file, std::function<void()> then) = 0;
 
     // After a crash
@@ -172,9 +174,11 @@ public:
     virtual void deleteCopy(const LeftCopy& copy, std::function<void(bool gone)> then) = 0;
 };
 
-/// The real one, with two threads of its own. The folder is the app's private one for recovery copies. runOnScreen is
-/// called on any of the three threads. It must do what it is given later on the screen's thread, one after the other,
-/// and never at once. Going away waits until all file work is done. For the home and the user see KeeperParts.
+/// The real one, with two threads of its own, and one more for each song that is read. The folder is the app's private
+/// one for recovery copies. runOnScreen is called on any of these threads and on the screen's. It must do what it is
+/// given later on the screen's thread, one after the other, and never at once. Going away waits until all file work is
+/// done, but not for a song that is read. So the disk has to be there until the app ends. For the home and the user see
+/// KeeperParts.
 std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, SoundRules rules,
                                            std::function<void(std::function<void()>)> runOnScreen,
                                            const std::filesystem::path& home = {}, const UserFolders& user = {},

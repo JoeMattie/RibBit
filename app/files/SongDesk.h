@@ -1,8 +1,10 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "DriveQuestions.h"
 #include "FileThen.h"
 #include "LastFolders.h"
+#include "LongWait.h"
 #include "OtherFiles.h"
 #include "Question.h"
 #include "SavedPlaces.h"
@@ -20,6 +22,9 @@ namespace iconsequence {
 //
 // New, Open, Recover and closing the app take a few steps. While they run, or a question is open, another one of
 // them does nothing. Editing and Save go on as usual while files are written.
+//
+// A drive can take as long as it likes, or never answer. To read a song and to delete one, there are threads for which
+// nobody waits. Meanwhile no other song can be opened or deleted, but Save, Save as, the exports and closing work.
 class SongDesk final : private juce::Timer {
 public:
     SongDesk(Editor&, Workspace&, juce::PropertySet&, SongFiles);
@@ -53,8 +58,16 @@ public:
     int filesChanged() const { return changedFiles; }
     const BrowsedDisk& diskToBrowse() const { return browsed; }
 
+    // What the app has been waiting for since longer than a moment. Null when there is nothing. Until it is over, New,
+    // Open and Delete do nothing, also not later.
+    const questions::WaitsForDrive* waitsForDrive() const { return waiting.toSay(); }
+    // No longer waits for a song that somebody wants to open. The open one stays, and the other one never comes late. It
+    // also takes back a Delete that the app has not asked about yet. One that was agreed to goes on.
+    void stopWaiting();
+
     void newSong();
-    void open(const juce::File&); // Waits until a question that is open has been answered.
+    // Waits until a question that is open has been answered. While a drive takes long, it says that this does not work.
+    void open(const juce::File&);
     void save();
     void saveAs();
     void exportProjectFile();
@@ -65,20 +78,31 @@ public:
     void deleteSong(const juce::File&);
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
-    // calls this, unless the person cancels. It waits until everything that the app had to say was read.
+    // calls this, unless the person cancels. It waits until everything that the app had to say was read, but not for a
+    // song that is being read or deleted.
     void close(std::function<void()> then);
+    // After that, when the window has gone. Calls this when no song is being deleted any more and everything is noted. A
+    // drive that does not answer holds it up for ever.
+    void finishFiles(std::function<void()> then);
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);
 
     // So long, the first Save of a recovered song waits for songs that are still coming. Then it says that nothing was
     // saved. Their drive can be slow, or not answer at all.
     int millisecondsForSongs = 5'000;
+    // So long, the app does not say that it waits for a drive.
+    int millisecondsUntilSaying = 1'000;
+    // So long, the drive of a place that somebody has chosen for a file has time to answer, and then to read what is in
+    // that file now. Such as a long sound file on a slow drive in the network.
+    int millisecondsForPlace = 5'000;
+    int millisecondsForContents = 120'000;
 
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
-               looksForFile > 0 || lookingForLeftCopies;
+               looksForFile > 0 || lookingForLeftCopies || filesToLookInto > 0 || isFindingName || isReading ||
+               deleting.isWaiting() || goesNow;
     }
 
 private:
@@ -119,10 +143,16 @@ private:
         juce::String ending;
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
     };
-    // What the person has agreed to: this song goes, as it was then.
+    // What the person has agreed to: this song goes, as it was then. If they save after that, they have to be asked again.
     struct Leaving {
         SongState song;
         bool isSaved;
+        int savesBegun;
+    };
+    // What to do about a place where nothing can be saved.
+    struct Instead {
+        Then elsewhere;
+        Then cancel;
     };
     // It writes the song as it was when they asked for the export. By then, another one can be open.
     struct Export {
@@ -131,11 +161,15 @@ private:
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
+    bool canSave() const;
     bool isFree() const;
     void finish();
     void openWaiting();
 
     void replaceSong(const Source&);
+    void readSong(const juce::File&, const GiveSong&);
+    void whenSavesHaveEnded(const Then&);
+    bool letGo();
     void putOnDesk(const Source&, const ReadSong&);
     void showNotOpened(const Source&, const Error&);
     void leaveSong(std::function<void(const Leaving&)> then);
@@ -144,7 +178,6 @@ private:
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
-    void noteAtLast(const Then& then);
     void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
@@ -177,11 +210,13 @@ private:
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
                          bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
-    void lookInto(const juce::File&, std::function<void(const Place&)> then);
+    void lookInto(const juce::File&, std::function<void(const Place&)> then, const Instead&);
+    // Nobody may save over a song that is just being deleted, or the new one would go with it.
+    void unlessItIsDeleted(const Place&, const Then&, const Instead&);
 
     void finishLook();
 
-    void deleteAsAsked(const juce::File& song, const FileThen&);
+    void deleteAsAsked(const juce::File& song);
     void finishDeleting();
 
     void askAboutNextCopy();
@@ -203,6 +238,7 @@ private:
     const std::function<void(const juce::File&)> showInFolder;
     const std::function<void()> tidyUp;
     const BrowsedDisk browsed;
+    Disk& chosenDisk;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -212,12 +248,17 @@ private:
     Then afterLookInto;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
-    bool isDeleting = false;     // Until the keeper knows that the file is gone.
-    bool isChoosingFile = false; // In one of the system's windows.
+    bool isReading = false;      // A song that somebody opens. Its drive can take long.
+    int songsRead = 0;           // Also those for which nobody waits any more.
+    int savesBegun = 0;          // By the person, and not as a part of something else.
+    bool isChoosingFile = false; // In one of the system's windows, or it is about to open.
+    bool isFindingName = false;  // For that window.
+    std::optional<FileThen> goesNow; // The song that is being deleted, until the keeper knows that it is gone.
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int failedSavesBeingAnswered = 0;
-    std::vector<Then> afterDeleting;
+    Then afterDeleting;
+    Then afterAsking;
     std::optional<juce::File> waitingToOpen;
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
@@ -235,6 +276,9 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    LongWait waiting;
+    LatestAnswer deleting;
+    DriveQuestions places;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;

@@ -1677,18 +1677,68 @@ TEST_CASE("the open song's file is deleted in the list: the dot comes back, and 
     CHECK(!rig.dot());
 }
 
-TEST_CASE("the open song's file is deleted, and the app closes at once: closing waits until the dot is right")
+TEST_CASE("the open song's file is deleted, and the app closes at once: it asks no drive, and the dot is right")
 {
     SavedRig rig;
     rig.disk.takeAway(song);
     rig.keeper().fileWasDeleted(song, [] {});
     std::optional<bool> dotWhenAsked;
     rig.keeper().whenNoSaveRuns([&] { dotWhenAsked = rig.dot(); });
-    while (rig.app->step(Lane::screen)) {
-    }
     CHECK(!dotWhenAsked);
-    rig.app->finishAll();
+    while (rig.app->step(Lane::screen)) { // The drive, which the other threads would ask, says nothing.
+    }
     CHECK(dotWhenAsked == true);
+}
+
+TEST_CASE("a drive does not answer while a song is read: saves, copies and closing go on")
+{
+    SavedRig rig;
+    const auto finishTheRest = [&] {
+        while (rig.app->step(Lane::saves) || rig.app->step(Lane::copies) || rig.app->step(Lane::screen)) {
+        }
+    };
+    const auto other = desktop / "Other.rib";
+    REQUIRE(rig.app->saveCopy(other).saved);
+    std::optional<std::string> arrived;
+    rig.keeper().read(other, [&](const Result<ReadSong>& read) { arrived = read ? read.value().song.name : "trouble"; });
+
+    rig.app->change("B");
+    rig.app->now += std::chrono::seconds(30);
+    rig.keeper().tick();
+    finishTheRest();
+    CHECK(rig.offered() == Names{"B"});
+    std::optional<SaveEnd> end;
+    rig.keeper().save(song, {}, [&](const SaveEnd& ended) { end = ended; });
+    finishTheRest();
+    REQUIRE(end);
+    CHECK(end->saved);
+    CHECK(songIn(rig.disk, song) == "B");
+    bool mayClose = false;
+    rig.keeper().whenNoSaveRuns([&] { mayClose = true; });
+    finishTheRest();
+    CHECK(mayClose);
+    CHECK(!arrived);
+
+    SUBCASE("then it does")
+    {
+        rig.app->finishAll();
+        CHECK(arrived == "A");
+        CHECK(songIn(rig.disk, song) == "B");
+    }
+    SUBCASE("the app goes first, and the song arrives nowhere")
+    {
+        rig.app->keeper = nullptr;
+        CHECK(rig.app->step(Lane::reads));
+        CHECK(!rig.app->step(Lane::screen));
+        CHECK(!arrived);
+    }
+    SUBCASE("the app goes while the song is on its way to the screen")
+    {
+        CHECK(rig.app->step(Lane::reads));
+        rig.app->keeper = nullptr;
+        CHECK(rig.app->step(Lane::screen));
+        CHECK(!arrived);
+    }
 }
 
 TEST_CASE("before another song is opened, saves end and the dot is right")

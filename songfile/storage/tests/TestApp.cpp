@@ -54,13 +54,17 @@ TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const Us
                              .clock = [this] { return now; },
                              .secondsSince1970 = [this] { return now.count() / 1'000; },
                              .home = home,
-                             .user = user});
+                             .user = user,
+                             .reads = into(reads)});
     keeper->onTrouble = [this](const KeeperTrouble& trouble) { troubles.push_back(trouble); };
 }
 
 bool TestApp::step(Lane lane)
 {
-    auto& waiting = lane == Lane::saves ? saves : lane == Lane::copies ? copies : screen;
+    auto& waiting = lane == Lane::saves    ? saves
+                    : lane == Lane::copies ? copies
+                    : lane == Lane::screen ? screen
+                                           : reads;
     if (waiting.empty())
         return false;
     const std::function<void()> work = std::move(waiting.front());
@@ -71,7 +75,7 @@ bool TestApp::step(Lane lane)
 
 void TestApp::finishAll()
 {
-    while (step(Lane::saves) || step(Lane::copies) || step(Lane::screen)) {
+    while (step(Lane::saves) || step(Lane::copies) || step(Lane::screen) || step(Lane::reads)) {
     }
 }
 

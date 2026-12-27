@@ -32,7 +32,7 @@ TemporaryFolder::TemporaryFolder()
     folder = fileOf(realDisk().resolved(pathTo(folder))); // On a Mac, the way to it leads through a link.
 }
 
-AppFolders TemporaryFolder::appFolders() const
+AppFolders TemporaryFolder::appFoldersIn(const juce::File& folder)
 {
     return {.songs = folder.getChildFile("Songs"),
             .exports = folder.getChildFile("Exports"),
@@ -78,7 +78,8 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
                         recycled.push_back(file);
                     return recycleBinWorks;
                 },
-            .browsed = browsed};
+            .browsed = browsed,
+            .chosen = drive.disk()};
 }
 
 void DeskRig::settle()
@@ -115,6 +116,14 @@ juce::String DeskRig::shown()
         names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
     names.sort(false);
     return names.joinIntoString(", ");
+}
+
+void DeskRig::quit()
+{
+    desk.close([this] {
+        hasWindowGone = true;
+        desk.finishFiles([this] { hasEnded = true; });
+    });
 }
 
 float DeskRig::hear(double seconds)

@@ -3,11 +3,15 @@
 #include "app.h"
 #include "songfile/storage/Disk.h"
 
+#include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <vector>
 
 namespace iconsequence::test {
 
@@ -17,6 +21,8 @@ class DiskWithOthers final : public Disk {
     using Path = std::filesystem::path;
 
 public:
+    // Called on any thread before the drive answers anything about this path. It can take as long as it likes.
+    std::function<void(const Path&)> beforeAnswer = [](const Path&) {};
     // Called on the thread that saves. An answer takes the place of what the app wanted to do.
     std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
     std::function<std::optional<DiskResult>(const Path&)> beforeRead;
@@ -38,8 +44,16 @@ public:
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
     bool canSeeLinks = true;
 
-    Path resolved(const Path& path) override { return real.resolved(path); }
-    Found look(const Path& path) override { return isOut && isOut(path) ? Found::unreachable : real.look(path); }
+    Path resolved(const Path& path) override
+    {
+        beforeAnswer(path);
+        return real.resolved(path);
+    }
+    Found look(const Path& path) override
+    {
+        beforeAnswer(path);
+        return isOut && isOut(path) ? Found::unreachable : real.look(path);
+    }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
     bool isOnlyInCloud(const Path& path) override { return isInCloud ? isInCloud(path) : real.isOnlyInCloud(path); }
     std::string numberOfDrive(const Path& folder) override
@@ -51,6 +65,7 @@ public:
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {
+        beforeAnswer(path);
         if (isOut && isOut(path))
             return DiskResult::unreachable;
         const auto answer = beforeRead ? beforeRead(path) : std::nullopt;
@@ -58,6 +73,7 @@ public:
     }
     DiskResult checksum(const Path& path, Checksum& result) override
     {
+        beforeAnswer(path);
         const auto answer = beforeChecksum ? beforeChecksum(path) : std::nullopt;
         return answer ? *answer : real.checksum(path, result);
     }
@@ -90,6 +106,8 @@ public:
     }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override
     {
+        beforeAnswer(one);
+        beforeAnswer(other);
         if (const auto answer = insteadOfIsSameFile ? insteadOfIsSameFile(one, other) : std::nullopt)
             return answer;
         // The real one does not ask the system about two equal names.
@@ -158,6 +176,79 @@ private:
     };
 
     Disk& real = realDisk();
+};
+
+// A folder whose drive can stop answering, and the disk with that drive. It stays until the program ends, because a
+// thread that still waits when its test is over needs its disk.
+class DriveThatHangs {
+public:
+    DriveThatHangs() : all(*lasting().emplace_back(std::make_unique<Lasting>()))
+    {
+        all.disk.beforeAnswer = [&state = all](const auto& path) { state.waitFor(path); };
+    }
+    ~DriveThatHangs() { letAnswer(); }
+    DriveThatHangs(const DriveThatHangs&) = delete;
+    DriveThatHangs& operator=(const DriveThatHangs&) = delete;
+
+    // From now on, whoever asks for anything in this folder waits, after so many more answers.
+    void stopAnswering(const std::filesystem::path& folder, int answersBefore = 0)
+    {
+        const std::lock_guard guard(all.mutex);
+        all.dead = folder;
+        all.answersBefore = answersBefore;
+        all.holdsNewOnes = true;
+    }
+    void letAnswer()
+    {
+        const std::lock_guard guard(all.mutex);
+        all.dead.clear();
+        all.changed.notify_all();
+    }
+    // Whoever waits by now goes on waiting.
+    void letNewOnesAnswer()
+    {
+        const std::lock_guard guard(all.mutex);
+        all.holdsNewOnes = false;
+    }
+    bool isAsked() const // And has not answered yet.
+    {
+        const std::lock_guard guard(all.mutex);
+        return all.waiting > 0;
+    }
+    DiskWithOthers& disk() const { return all.disk; }
+    // For what does not go through the disk, such as the Recycle Bin.
+    void waitFor(const std::filesystem::path& path) const { all.waitFor(path); }
+
+private:
+    struct Lasting {
+        void waitFor(const std::filesystem::path& path)
+        {
+            std::unique_lock guard(mutex);
+            const auto isDead = [&] {
+                return !dead.empty() && std::ranges::mismatch(path, dead).in2 == dead.end();
+            };
+            if (!isDead() || !holdsNewOnes || answersBefore-- > 0)
+                return;
+            ++waiting;
+            changed.wait(guard, [&] { return !isDead(); });
+            --waiting;
+        }
+
+        DiskWithOthers disk;
+        std::mutex mutex;
+        std::condition_variable changed;
+        std::filesystem::path dead;
+        bool holdsNewOnes = true;
+        int answersBefore = 0;
+        int waiting = 0;
+    };
+    static std::vector<std::unique_ptr<Lasting>>& lasting()
+    {
+        static auto& every = *new std::vector<std::unique_ptr<Lasting>>;
+        return every;
+    }
+
+    Lasting& all;
 };
 
 // Stops the thread that is about to make a file in this folder, until the test lets it go on.

@@ -21,6 +21,28 @@ void setOneLine(juce::TextEditor& field)
 }
 } // namespace
 
+void SongWindow::WaitingText::show(const questions::WaitsForDrive* now)
+{
+    const auto next = now != nullptr ? *now : questions::WaitsForDrive{};
+    if (std::exchange(text, next) == next)
+        return;
+    const auto all = (text.what + " " + text.why).trim();
+    setTitle(all);
+    setVisible(all.isNotEmpty());
+    if (isShowing())
+        juce::AccessibilityHandler::postAnnouncement(all, juce::AccessibilityHandler::AnnouncementPriority::medium);
+    repaint();
+}
+
+void SongWindow::WaitingText::paint(juce::Graphics& g)
+{
+    auto area = getLocalBounds();
+    g.setColour(look::colour::text);
+    g.setFont(look::font::body());
+    g.drawText(text.what, area.removeFromTop(area.getHeight() / 2), juce::Justification::bottomLeft);
+    g.drawText(text.why, area, juce::Justification::topLeft);
+}
+
 SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     : context(appContext),
       desk(songDesk),
@@ -59,6 +81,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
+    addChildComponent(waiting);
     for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
     desk.changes.addChangeListener(this);
@@ -89,7 +112,10 @@ void SongWindow::connectBrowser()
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
     up.onClick = [this] { browser.goUp(); };
     open.onClick = [this] { browser.openChosen(); };
-    cancel.onClick = [this] { browser.goHome(); };
+    cancel.onClick = [this] {
+        desk.stopWaiting();
+        browser.goHome();
+    };
     remove.onClick = [this] { browser.deleteChosen(); };
     cancel.setTooltip("Goes back to the open song and its folder");
 }
@@ -132,15 +158,25 @@ void SongWindow::refresh()
         if (std::exchange(field.known, text) != text && field.editor.getText() != text)
             field.editor.setText(text, false);
     }
+    refreshButtons(); // The desk can have begun to wait for a drive.
+}
+
+void SongWindow::refreshButtons()
+{
+    const auto* waits = desk.waitsForDrive();
+    const auto* chosen = browser.chosen();
+    const auto isSong = chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song;
+    const auto isOtherSong = isSong && !browser.isOpenSong(*chosen) && waits == nullptr;
+    newSong.setEnabled(waits == nullptr);
+    open.setEnabled(isOtherSong || (chosen != nullptr && !isSong)); // It also goes into a folder.
+    remove.setEnabled(isOtherSong);
+    waiting.show(waits);
 }
 
 void SongWindow::refreshBrowser()
 {
     songs.refresh();
-    const auto* chosen = browser.chosen();
-    const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
-    open.setEnabled(isOther);
-    remove.setEnabled(isOther && chosen->kind == SongBrowser::Row::Kind::song);
+    refreshButtons();
     up.setEnabled(browser.canGoUp());
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
         path.setText(browser.pathText(), false);
@@ -208,6 +244,7 @@ void SongWindow::resized()
         button->setBounds(buttons.removeFromLeft(listButtonWidth));
         buttons.removeFromLeft(gap);
     }
+    waiting.setBounds(buttons.withTrimmedRight(gap));
     area.removeFromBottom(gap);
     songs.setBounds(area);
 }
