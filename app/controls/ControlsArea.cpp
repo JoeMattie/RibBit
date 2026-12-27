@@ -8,32 +8,23 @@ namespace iconsequence {
 namespace {
 
 struct Cell {
-    juce::Component* component; // Null for a place that stays free.
+    juce::Component* component;
     int width;
 };
-using Group = std::vector<Cell>;
+struct Group {
+    int x; // Where its first control begins.
+    std::vector<Cell> cells;
+};
 
-/// Places groups of controls from left to right and shares the room that is left between the groups.
 void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 {
     constexpr int gapInGroup = 4;
-    int used = 0;
-    for (const Group& group : groups)
-        for (const Cell& cell : group)
-            used += cell.width + (&cell == &group.back() ? 0 : gapInGroup);
-    const int gapCount = static_cast<int>(groups.size()) - 1;
-    const int gapBetween = (row.getWidth() - used) / gapCount;
-    jassert(gapBetween > gapInGroup); // The row is too full.
-
     for (const Group& group : groups) {
-        for (const Cell& cell : group) {
-            const auto place = row.removeFromLeft(cell.width);
-            if (cell.component != nullptr)
-                cell.component->setBounds(place);
-            if (&cell != &group.back())
-                row.removeFromLeft(gapInGroup);
+        auto place = row.withLeft(group.x);
+        for (const Cell& cell : group.cells) {
+            cell.component->setBounds(place.removeFromLeft(cell.width));
+            place.removeFromLeft(gapInGroup);
         }
-        row.removeFromLeft(gapBetween);
     }
 }
 
@@ -250,22 +241,18 @@ void ControlsArea::resized()
     constexpr int narrow = 48;
     auto area = getLocalBounds().reduced(look::size::gap, 6);
     mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
-    area.removeFromRight(12);
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int besideRedo = 105, besideMixer = 124; // Nothing stands in these two places yet.
-    placeRow(top, {{{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}},
-                   {{nullptr, besideRedo}},
-                   {{&shuffle, 164}},
-                   {{&velocity, 240}, {&glide, button}},
-                   {{nullptr, besideMixer}}});
-    placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
-                      {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
-                      {{&rotateLeft, button}, {&rotateRight, button}},
-                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
-                      {{&options, button}}});
-    message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
+    // The room between Tempo and the mixer is for a Volume slider as wide as Velocity.
+    placeRow(top, {{8, {{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}}},
+                   {354, {{&velocity, 240}, {&glide, button}}},
+                   {669, {{&tempo, 200}}}});
+    placeRow(bottom, {{8, {{&rotateLeft, button}, {&rotateRight, button}}},
+                      {381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
+                      {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
+                      {891, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
+    message->setBounds(top.withLeft(velocity.getX()).withRight(tempo.getRight()));
 }
 
 } // namespace iconsequence
