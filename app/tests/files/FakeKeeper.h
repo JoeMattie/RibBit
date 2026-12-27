@@ -40,7 +40,8 @@ public:
     void renameFile(const std::filesystem::path&, std::function<void(const RenameEnd&)>) override;
     void whenNoSaveRuns(std::function<void()>) override;
     void dropCopies(std::function<void(bool)>) override;
-    void giveUp(std::uint64_t save) override { givenUp.push_back(save); }
+    void giveUp(std::uint64_t save) override;
+    bool isStillTrying(const SaveEnd& save) const override { return unfinished && unfinished->file == save.note; }
     void filesWereShown(const SaveEnd& save) override { shown.push_back(save.file); }
     void fileWasDeleted(const std::filesystem::path&, std::function<void()> then) override;
     void findFile(std::function<void(bool)> then) override;
@@ -55,6 +56,9 @@ public:
     void endSave(const SaveEnd&); // The oldest one that runs.
     void endSaveWell(const std::optional<Checksum>& replaced = {});
     void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
+    // The drive goes away during the oldest one that runs. Later it turns out whether the new file has its name.
+    void endSaveUnfinished();
+    void endUnfinished(bool isSaved);
     void letDropGo(); // The one that was held back.
 
     // The disk.
@@ -82,10 +86,13 @@ private:
     void later(std::function<void()> work) { waiting.push_back(std::move(work)); }
     void changed();
     void add(PendingSave);
+    void hasItsFile(const PendingSave&);
 
     std::deque<std::function<void()>> waiting;
     std::function<void()> heldDrop;
     std::deque<PendingSave> running;
+    std::optional<PendingSave> unfinished;
+    std::uint64_t unfinishedSaves = 0;
     std::vector<std::function<void()>> waitingForSaves;
     SongState saved;
     SongOrigin origin;

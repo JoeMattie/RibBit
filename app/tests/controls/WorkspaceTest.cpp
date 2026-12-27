@@ -84,7 +84,8 @@ TEST_CASE("Stop note puts one stop on each selected track, on the cursor's step,
         CHECK(rig.app.editor.song() == expected);
         const SlotPosition next{selected.track, (selected.step + 1) % stepCount};
         CHECK(workspace.cursor() == (toggleOn ? next : SlotPosition{selected.track, selected.step}));
-        CHECK(workspace.selection() == (toggleOn ? SlotRect::single(next) : selected));
+        const SlotRect onNextStep{.track = selected.track, .step = next.step, .tracks = selected.tracks, .steps = 1};
+        CHECK(workspace.selection() == (toggleOn ? onNextStep : selected));
 
         workspace.undo();
         CHECK(rig.app.editor.song() == before);

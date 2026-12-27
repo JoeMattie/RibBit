@@ -127,6 +127,47 @@ void FakeKeeper::endSaveBadly(SaveTrouble trouble, const std::string& why)
     endSave(end);
 }
 
+void FakeKeeper::hasItsFile(const PendingSave& save)
+{
+    files.insert_or_assign(save.file, ReadSong{*save.song, {}, {}});
+    if (save.isCopy)
+        return;
+    saved = save.song;
+    origin = {};
+    origin.file = save.file;
+    isDirty = *current != *saved;
+}
+
+void FakeKeeper::endSaveUnfinished()
+{
+    REQUIRE_FALSE(running.empty());
+    unfinished = running.front();
+    SaveEnd end;
+    end.finished = false;
+    end.trouble = SaveTrouble::other;
+    end.error = {ErrorKind::cannotWrite, "The drive is gone."};
+    end.file = end.note = unfinished->file;
+    endSave(end);
+    later([this, end, number = ++unfinishedSaves] {
+        onTrouble({KeeperTrouble::Kind::saveNotFinished, end.error, end, number});
+    });
+}
+
+void FakeKeeper::endUnfinished(bool isSaved)
+{
+    REQUIRE(unfinished);
+    const auto save = *std::exchange(unfinished, std::nullopt);
+    if (isSaved)
+        hasItsFile(save);
+    changed();
+}
+
+void FakeKeeper::giveUp(std::uint64_t save)
+{
+    givenUp.push_back(save);
+    unfinished.reset();
+}
+
 void FakeKeeper::endSave(const SaveEnd& asGiven)
 {
     REQUIRE_FALSE(running.empty());
@@ -134,15 +175,8 @@ void FakeKeeper::endSave(const SaveEnd& asGiven)
     running.pop_front();
     auto end = asGiven;
     end.file = save.file;
-    if (end.saved) {
-        files.insert_or_assign(save.file, ReadSong{*save.song, {}, {}});
-        if (!save.isCopy) {
-            saved = save.song;
-            origin = {};
-            origin.file = save.file;
-            isDirty = *current != *saved;
-        }
-    }
+    if (end.saved)
+        hasItsFile(save);
     changed();
     save.then(end);
     if (!isSaving())

@@ -17,9 +17,11 @@ namespace iconsequence::test {
 /// their own, as real ones do.
 class PretendKeyboards {
 public:
-    /// Before inputs() are opened.
-    void plugIn(const juce::String& name) { state->keyboards[name] = {}; }
-    void plugInWhileInUse(const juce::String& name) { state->keyboards[name] = {.isInUse = true}; }
+    /// Before inputs() are opened, and also after that.
+    void plugIn(const juce::String& name) { plugInAs(name, {}); }
+    void plugInWhileInUse(const juce::String& name) { plugInAs(name, {.isInUse = true}); }
+    /// Another program takes it or lets go of it. The system does not say so.
+    void useElsewhere(const juce::String& name, bool isInUse) { state->keyboards.at(name).isInUse = isInUse; }
 
     std::unique_ptr<MidiInputs> inputs() { return std::make_unique<Inputs>(state); }
 
@@ -125,6 +127,7 @@ private:
             if (keyboard.isInUse)
                 return nullptr;
             const std::scoped_lock lock{state->mutex};
+            keyboard.isAlive = true;
             keyboard.receive = std::move(receive);
             return std::make_unique<OpenKeyboard>(state, info.name);
         }
@@ -132,6 +135,15 @@ private:
     private:
         std::shared_ptr<State> state;
     };
+
+    void plugInAs(const juce::String& name, const Keyboard& keyboard)
+    {
+        state->keyboards[name] = keyboard;
+        if (state->inputs == nullptr)
+            return;
+        state->tellOfChange();
+        deliverMessages();
+    }
 
     std::shared_ptr<State> state = std::make_shared<State>();
 };

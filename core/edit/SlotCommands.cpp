@@ -279,10 +279,12 @@ Command rotateSlots(int place, const SlotRect& rect, int steps)
 
 Command setVelocity(int place, const SlotRect& rect, Velocity velocity)
 {
-    return changeRect("Velocity", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
+    Command command = changeRect("Velocity", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
         forEachNote(grid, rect, [=](Note& note) { note.velocity = velocity; });
         return Done{};
     });
+    command.changesOnlyVelocity = true;
+    return command;
 }
 
 Command setGlide(int place, const SlotRect& rect, bool glide)

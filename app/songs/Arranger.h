@@ -42,9 +42,14 @@ public:
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }
 
-    // These three say whether they have changed the song.
+    // These four say whether they have changed the song.
     // A column was dragged by its number to another place.
     bool moveColumn(int from, int to);
+
+    // Copies of neighbouring columns were dragged to this place, in the same order. The last of them is then on screen,
+    // as after a Paste, unless Loop repeats the column on screen, as below. What Copy has remembered stays.
+    bool copyColumns(PlaceRange from, int place, CopyOfPattern);
+    bool canCopyColumns(PlaceRange from, int place, CopyOfPattern) const;
 
     // A pattern, or a copy of it, was dragged to another slot. The place after the last column is allowed, too. It is
     // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
@@ -75,6 +80,7 @@ private:
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
     bool dropInto(OrderSlot landing, const Command&, bool isNew);
+    std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
 

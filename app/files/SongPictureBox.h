@@ -1,0 +1,35 @@
+#pragma once
+
+#include "../songs/SongPicture.h"
+#include "LatestAnswer.h"
+
+namespace iconsequence {
+
+// The whole song as a square picture of its chips. A thread of its own draws it, so nobody waits for a long song. Until
+// a new picture is there, the last one stays.
+class SongPictureBox final : public juce::Component {
+public:
+    SongPictureBox();
+
+    void show(const Song&); // Call this after every change.
+
+    // For tests, which have to wait for it.
+    bool isDrawing() const { return drawing.isWaiting(); }
+
+    void paint(juce::Graphics&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+private:
+    void draw(int side, float pixelsInUnit);
+
+    const songs::DigitShapes digits = songs::digitShapes();
+    Song song; // Without its texts, because the picture does not show them.
+    bool isOutdated = false;
+    int sideAskedFor = 0; // In pixels of the screen
+    juce::Image picture;
+    LatestAnswer drawing;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongPictureBox)
+};
+
+} // namespace iconsequence

@@ -39,12 +39,13 @@ struct PlayedPage : QuickPage {
         settle();
     }
 
-    void down(int pitch)
+    /// Only a MIDI key brings a velocity of its own.
+    void down(int pitch, int velocity = 100)
     {
         if (played == Keys::onScreen)
             partOf<Piano>(page)->touch(pitch, Pitch{pitch});
         else if (played == Keys::midi)
-            midi.send("Keyboard A", keyDown(pitch));
+            midi.send("Keyboard A", keyDown(pitch, velocity));
         else {
             const auto letter = letterOf(pitch);
             lettersDown.insert(letter);
@@ -90,6 +91,14 @@ struct PlayedPage : QuickPage {
             if (const auto* note = std::get_if<Note>(&app.workspace.shownSlot({track, step})))
                 pitches.push_back(note->pitch.value());
         return pitches;
+    }
+    std::vector<int> velocitiesOn(int step) const
+    {
+        std::vector<int> velocities;
+        for (int track = 0; track < tracksInPattern; ++track)
+            if (const auto* note = std::get_if<Note>(&app.workspace.shownSlot({track, step})))
+                velocities.push_back(note->velocity.value());
+        return velocities;
     }
     /// On a Mac, Cmd lets go of every letter, so there it is the button.
     void undo()

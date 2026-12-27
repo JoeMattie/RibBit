@@ -38,6 +38,12 @@ void paintGreenFrame(juce::Graphics& g, juce::Rectangle<float> area, float thick
     drawEdge(look::colour::active, thickness);
 }
 
+// A clone is red and a repeat green, as they hang on the pointer and where they will come in.
+juce::Colour colourOf(CopyOfPattern kind)
+{
+    return kind == CopyOfPattern::withNewNumber ? look::colour::ribbitRed : look::colour::active;
+}
+
 constexpr float signSize = 11.0f;
 
 // Two arrows that point away from each other, one above the other.
@@ -50,11 +56,11 @@ void paintArrowsBothWays(juce::Graphics& g, juce::Rectangle<float> area)
 }
 
 // The plus is the sign that computers show for a copy, as in the pattern below. Neither sign depends on its colour.
-void paintSign(juce::Graphics& g, juce::Rectangle<float> area, DropSign sign)
+void paintSign(juce::Graphics& g, juce::Rectangle<float> area, DropSign sign, juce::Colour fill = look::colour::active)
 {
     g.setColour(look::colour::page);
     g.fillEllipse(area);
-    g.setColour(look::colour::active);
+    g.setColour(fill);
     g.fillEllipse(area.reduced(1.0f));
     g.setColour(look::colour::page);
     if (sign == DropSign::swap)
@@ -238,7 +244,18 @@ DropMark::DropMark()
 
 void DropMark::show(const CopyTarget& target)
 {
-    if (std::exchange(shown, target) == target && !getBounds().isEmpty())
+    show(target, std::nullopt);
+}
+
+void DropMark::showColumns(int place, CopyOfPattern kind)
+{
+    show({.slot = {place, 0}, .isNewColumn = true}, kind);
+}
+
+void DropMark::show(const CopyTarget& target, std::optional<CopyOfPattern> columns)
+{
+    const bool isOther = std::exchange(shown, target) != target;
+    if (std::exchange(kindOfColumns, columns) == columns && !isOther && !getBounds().isEmpty())
         return;
     const juce::Point corner{target.slot.place * SlotBox::width, NumberBox::height + target.slot.row * SlotBox::height};
     // The line is in the middle of its box.
@@ -260,12 +277,13 @@ void DropMark::paint(juce::Graphics& g)
         const auto left = std::max(border - width / 2, firstInSight);
         g.fillRect(juce::Rectangle{left, 0.0f, border + width / 2 - left, static_cast<float>(getHeight())});
     };
+    const auto colour = kindOfColumns ? colourOf(*kindOfColumns) : look::colour::active;
     drawLine(look::colour::page, 5.0f);
-    drawLine(look::colour::active, 3.0f);
+    drawLine(colour, 3.0f);
     const auto top = static_cast<float>(NumberBox::height + shown.slot.row * SlotBox::height);
-    const juce::Rectangle slot{std::max(border - signSize / 2, firstInSight), top, signSize,
-                               static_cast<float>(SlotBox::height)};
-    paintSign(g, slot.withSizeKeepingCentre(signSize, signSize), DropSign::copy);
+    const auto height = static_cast<float>(kindOfColumns ? rowCount * SlotBox::height : SlotBox::height);
+    const juce::Rectangle besideIt{std::max(border - signSize / 2, firstInSight), top, signSize, height};
+    paintSign(g, besideIt.withSizeKeepingCentre(signSize, signSize), DropSign::copy, colour);
 }
 
 ColumnBox::ColumnBox()
@@ -285,7 +303,8 @@ void ColumnBox::show(const ColumnFace& face)
     number.show(face.number);
     for (std::size_t row = 0; row < slots.size(); ++row)
         slots[row].show(face.slots[row]);
-    if (std::exchange(isLifted, face.isLifted) != isLifted)
+    const bool looksOther = std::exchange(copies, face.copies) != copies;
+    if (std::exchange(isLifted, face.isLifted) != isLifted || looksOther)
         repaint();
 }
 
@@ -299,7 +318,7 @@ void ColumnBox::paintOverChildren(juce::Graphics& g)
 {
     if (!isLifted)
         return;
-    g.setColour(look::colour::focus);
+    g.setColour(copies ? colourOf(*copies) : look::colour::focus);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), slotCorner, 2.0f);
 }
 
