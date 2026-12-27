@@ -262,6 +262,22 @@ TEST_CASE("a drive hangs before the app can ask about Delete: Cancel takes it ba
     CHECK(rig.nightBus.existsAsFile());
 }
 
+TEST_CASE("the drive of the open song goes out after the question about Delete: a song that could be the open one stays")
+{
+    WithStick rig;
+    const auto other = rig.stick.getChildFile("Bus.rib");
+    rig.putOnDisk(other, "bus");
+    rig.askToDelete(other);
+    REQUIRE(rig.asked().contains("Move"));
+    rig.drive.disk().cannotCompare = [](const auto&) { return true; };
+    rig.desk.answer(0);
+    REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+    CHECK(rig.asked() == "Bus was not deleted.");
+    CHECK(rig.askedText() == "It could be the open song, and the drive of the open song does not answer.");
+    CHECK(other.existsAsFile());
+    CHECK(rig.recycled.empty());
+}
+
 TEST_CASE("Cancel does not take back a Delete that somebody has agreed to")
 {
     WithStick rig;

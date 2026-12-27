@@ -858,7 +858,7 @@ TEST_CASE("browsing: the drive of the open song does not answer, and there is a 
         CAPTURE(static_cast<int>(kind));
         for (const auto isDelete : {false, true}) {
             CAPTURE(isDelete);
-            Browsing rig{50, 400};
+            Browsing rig{50, 1'000};
             const auto open = rig.stick / "Band/Bus.rib", other = rig.songs / "Bus.rib";
             rig.disk.addSong(open);
             rig.disk.setNumber(rig.stick, "2");
@@ -876,8 +876,11 @@ TEST_CASE("browsing: the drive of the open song does not answer, and there is a 
             isDelete ? rig.browser.deleteChosen() : rig.browser.openChosen();
             if (!isDelete) {
                 CHECK(rig.waitUntil([&] { return pathTo(rig.rig.desk.file()) == other; }));
+                const auto took = juce::Time::getMillisecondCounter() - start;
                 if (kind == Other::hasNoNumber && !isOut) // Then the app gives the other drive as long as any.
-                    CHECK(juce::Time::getMillisecondCounter() - start >= 350);
+                    CHECK(took >= 950);
+                else
+                    CHECK(took < 900);
             } else {
                 CHECK(rig.waitUntil([&] { return rig.rig.desk.question() != nullptr; }));
                 CHECK(rig.rig.asked() ==

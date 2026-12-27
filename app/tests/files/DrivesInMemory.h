@@ -92,6 +92,13 @@ public:
         const std::lock_guard guard(mutex);
         numbers[drive] = number;
     }
+    // Whoever asks what is in it makes the system fetch it.
+    void keepOnlyInCloud(const Path& song)
+    {
+        const std::lock_guard guard(mutex);
+        inCloud.insert(song);
+    }
+    int timesFetched() const { return fetched; }
     // Two songs that hold the same. Without this, no two do.
     void copyContent(const Path& from, const Path& to)
     {
@@ -186,9 +193,14 @@ public:
     {
         return ask(folder, [&] { return numberOf(follow(folder, links)); });
     }
+    bool isOnlyInCloud(const Path& path) override
+    {
+        return ask(path, [&] { return inCloud.contains(real(path)); });
+    }
     DiskResult checksum(const Path& path, Checksum& content) override
     {
         return ask(path, [&] {
+            fetched += inCloud.contains(real(path)) ? 1 : 0;
             const auto found = things.find(real(path));
             if (found == things.end() || found->second.file == 0 || stateOf(real(path)) == State::out)
                 return DiskResult::failed;
@@ -326,6 +338,7 @@ private:
     std::map<Path, Thing> things;
     std::map<Path, Path> links;
     std::map<Path, Path> otherWays;
+    std::set<Path> inCloud;
     std::map<Path, State> states;
     std::map<Path, std::string, std::greater<>> numbers; // Of a drive before the one that it is in.
     std::condition_variable answers;
@@ -334,7 +347,7 @@ private:
     int waiting = 0;
     int lastThatWaits = std::numeric_limits<int>::max();
     bool cannotCompare = false;
-    std::atomic<int> askedByScreen = 0, othersCalled = 0;
+    std::atomic<int> askedByScreen = 0, othersCalled = 0, fetched = 0;
 };
 
 } // namespace iconsequence::test

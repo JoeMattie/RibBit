@@ -84,6 +84,10 @@ TEST_CASE("open song: when its drive is out, only another number and another con
     {
         rig.seen.content.reset();
     }
+    SUBCASE("a file that is only in the cloud, which nobody fetches for this")
+    {
+        rig.disk.keepOnlyInCloud(rig.other);
+    }
     SUBCASE("the same number")
     {
         rig.disk.setNumber(rig.computer, "2");
@@ -92,6 +96,7 @@ TEST_CASE("open song: when its drive is out, only another number and another con
     CHECK(rig.first(rig.other) == expected);
     CHECK(rig.whole(rig.other) == expected);
     CHECK(rig.whole(rig.open) == "yes");
+    CHECK(rig.disk.timesFetched() == 0);
 }
 
 TEST_CASE("open song: its drive comes back in another place, and nobody takes it for a strange song")
