@@ -338,7 +338,7 @@ TEST_CASE("Save as over the song that is selected makes that one the open song")
     OtherChosen rig{songs};
     const auto busBefore = contentOf(songs.bus);
     rig.click(rig.button("Save as"));
-    REQUIRE(rig.windows->isOpen());
+    REQUIRE(rig.waitUntil([&rig] { return rig.windows->isOpen(); })); // First it looks for a name that is free.
     rig.windows->choose(songs.tram);
     CHECK(rig.waitUntil([&] { return rig.names() == "[Tram]*, Bus"; }));
     CHECK(rig.button("Save").isEnabled());
@@ -407,7 +407,7 @@ TEST_CASE("after New, the window shows the new song, whatever was selected")
     rig.choose(row);
     for (int time = 0; time < 2; ++time) { // The second one takes the place of a song without a file.
         rig.click(rig.button("New"));
-        CHECK(rig.waitUntil([&] { return rig.info() == " /  / "; }));
+        CHECK(rig.waitUntil([&] { return rig.info() == "New song /  / "; }));
         CHECK(rig.canType());
         CHECK(rig.names() == "Tram, Bus");
         rig.choose(row);
