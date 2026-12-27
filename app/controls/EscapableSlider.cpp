@@ -1,0 +1,38 @@
+#include "EscapableSlider.h"
+
+namespace iconsequence {
+
+void EscapableSlider::mouseDown(const juce::MouseEvent& event)
+{
+    isDragOver = false;
+    valueBeforeDrag = getValue();
+    escape.pressed();
+    Slider::mouseDown(event);
+}
+
+void EscapableSlider::mouseDrag(const juce::MouseEvent& event)
+{
+    if (!isDragOver)
+        Slider::mouseDrag(event);
+}
+
+void EscapableSlider::mouseUp(const juce::MouseEvent& event)
+{
+    escape.released();
+    Slider::mouseUp(event);
+}
+
+// JUCE calls this on the second release.
+void EscapableSlider::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    if (!isDragOver)
+        Slider::mouseDoubleClick(event);
+}
+
+void EscapableSlider::takeBack()
+{
+    if (!std::exchange(isDragOver, true))
+        onTakeBack(valueBeforeDrag);
+}
+
+} // namespace iconsequence

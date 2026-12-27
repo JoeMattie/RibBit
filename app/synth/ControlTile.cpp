@@ -121,6 +121,7 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
+    escape.pressed();
     if (const auto sound = instrument.soundHere())
         drag = Drag{event.source, event.position, false, sound, pressesSoFar()};
 }
@@ -144,6 +145,8 @@ void ControlTile::mouseDrag(const juce::MouseEvent& event)
 
 void ControlTile::mouseUp(const juce::MouseEvent& event)
 {
+    if (!drag || drag->finger == event.source)
+        escape.released();
     if (!drag || drag->finger != event.source)
         return;
     mouseDrag(event); // The last movement can arrive with the release only.
@@ -169,6 +172,16 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
         tapSound = sound;
         startTimer(millisecondsUntilTapCounts);
     }
+}
+
+void ControlTile::takeBackDrag()
+{
+    if (!drag)
+        return;
+    drag.reset();
+    turn.takeBack();
+    refresh();
+    repaint();
 }
 
 void ControlTile::timerCallback()

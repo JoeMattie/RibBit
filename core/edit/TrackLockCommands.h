@@ -4,8 +4,6 @@
 
 namespace iconsequence {
 
-// Nothing in app/ may use these before the song file stores Song::trackLock. See cmake/CheckLayers.cmake.
-
 /// Switches Instrument Track Lock Mode on. When the song has fewer instruments than tracks, it gets the missing ones,
 /// each with this sound.
 Command switchTrackLockOn(Instrument startingSound);

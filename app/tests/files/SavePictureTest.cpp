@@ -1,4 +1,6 @@
 #include "ExportRig.h"
+#include "LinkedFile.h"
+#include "SavedPicture.h"
 
 using namespace iconsequence;
 using test::PageRig;
@@ -19,22 +21,7 @@ struct PicturePage : PageRig {
         settle();
     }
 
-    // The whole open song, as the window shows it on a sharp screen.
-    bool isPictureOfTheSong(const juce::File& file)
-    {
-        constexpr int side = 936;
-        const auto& song = app.editor.song();
-        const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), side, 2);
-        const auto expected = songs::songPicture(song, layout, songs::digitShapes());
-        const auto saved = juce::PNGImageFormat::loadFrom(file);
-        if (saved.getBounds() != expected.getBounds())
-            return false;
-        for (int y = 0; y < side; ++y)
-            for (int x = 0; x < side; ++x)
-                if (saved.getPixelAt(x, y) != expected.getPixelAt(x, y))
-                    return false;
-        return true;
-    }
+    bool isPictureOfTheSong(const juce::File& file) { return test::isPictureOf(app.editor.song(), file); }
     int filesInSongs() const { return folders.songs.getNumberOfChildFiles(juce::File::findFiles); }
 
     const juce::File png = folders.songs.getChildFile("Bus.png");
@@ -112,6 +99,49 @@ TEST_CASE("Save picture asks before it replaces a file")
         CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
     }
     CHECK(rig.filesInSongs() == 1);
+}
+
+TEST_CASE("Save picture never writes into the file that a link leads to")
+{
+    PicturePage rig;
+    rig.saveOpenSongAs("Bus");
+    juce::File file;
+    SUBCASE("the song itself")
+    {
+        file = rig.song("Bus");
+    }
+    SUBCASE("another file")
+    {
+        file = rig.disk.folder.getChildFile("Elsewhere").getChildFile("Tram.rib");
+    }
+    const test::LinkedFile linked{file, rig.png};
+    if (!linked.canMakeLinks)
+        return;
+    rig.savePicture();
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText().contains("link"));
+    CHECK(linked.isAsBefore());
+    rig.answer("Other place");
+    const auto other = rig.disk.folder.getChildFile("Bus on the wall.png");
+    rig.windows->choose(other);
+    rig.settle();
+    CHECK(rig.isPictureOfTheSong(other));
+    CHECK(linked.isAsBefore());
+}
+
+TEST_CASE("a second name of the song's file is no link: the picture takes the name, and the song stays")
+{
+    PicturePage rig;
+    rig.saveOpenSongAs("Bus");
+    rig.putOnDisk(rig.song("Bus"), "The song");
+    std::error_code error;
+    std::filesystem::create_hard_link(pathTo(rig.song("Bus")), pathTo(rig.png), error);
+    REQUIRE_FALSE(error);
+    rig.savePicture();
+    CHECK(rig.asked().contains("There already is a file"));
+    rig.answer("Replace");
+    CHECK(rig.isPictureOfTheSong(rig.png));
+    CHECK(rig.song("Bus").loadFileAsString() == "The song");
 }
 
 TEST_CASE("a picture that does not fit on the drive leaves nothing behind, and can be tried again")

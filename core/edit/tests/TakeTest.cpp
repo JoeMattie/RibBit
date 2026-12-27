@@ -13,11 +13,18 @@ using namespace iconsequence;
 
 namespace {
 
+Song songWith(const std::vector<std::string>& rows)
+{
+    Song song = songOf(drawn(patternWithNumber(0), rows));
+    song.instruments.resize(3); // The letters use so many.
+    return song;
+}
+
 /// A take over one pattern that comes round again and again. Notes are the letters of PatternText.h, and those with
 /// glide lose it, so the tests play only a, c, e and so on.
 struct Looping {
     explicit Looping(const std::vector<std::string>& rows)
-        : editor(songOf(drawn(patternWithNumber(0), rows))), steps(static_cast<int>(rows.front().size()))
+        : editor(songWith(rows)), steps(static_cast<int>(rows.front().size()))
     {
         before = pattern();
         editor.beginGroup();

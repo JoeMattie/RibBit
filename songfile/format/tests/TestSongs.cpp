@@ -249,6 +249,11 @@ std::string fileWithWaveWidth(std::string_view name)
     return testFile("version4/" + std::string(name));
 }
 
+std::string songWithTrackLock()
+{
+    return testFile("version5/Sample.rib");
+}
+
 std::string laterFile(std::string_view name)
 {
     return testFile("later/" + std::string(name));

@@ -112,6 +112,10 @@ Song makeNewSong();
 /// code can rely on what it checks.
 std::optional<std::string> findProblem(const Song& song);
 
+/// How many notes would play another instrument if Instrument Track Lock Mode went on. A note counts once, also when its
+/// pattern stands in several rows. Nothing would change while the mode is on already.
+int notesThatTrackLockChanges(const Song& song);
+
 /// While Song::trackLock is on, writes into the notes the instruments that they play. So an older app that does not know
 /// the mode plays them right too. A pattern in several rows gets those of the topmost one, and a pattern that stands
 /// nowhere keeps its own. Editor runs it after every change. findProblem() must find nothing in the song.

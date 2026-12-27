@@ -104,6 +104,8 @@ public:
     /// the song plays, playback follows once the wheel has rested. If the column that plays ends before that, the one
     /// on screen comes next.
     void turnTo(int place);
+    /// For a movement of the wheel that does not reach another column. The wheel has not rested, so playback waits on.
+    void keepTurning();
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
@@ -265,6 +267,10 @@ public:
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
     /// its new velocities, and a key that waits keeps its own. See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
+    /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
+    /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
+    /// note meanwhile, this takes back only what the slider has changed since.
+    void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
@@ -288,6 +294,19 @@ public:
     /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
     /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
     float redness() const;
+    /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
+    /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
+    /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
+    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    void carrySelection(SlotDistance further);
+    /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
+    void dropCarried();
+    /// Puts back what has been carried since Shift went down, without a step to undo.
+    void putCarriedBack();
+    bool isCarrying() const { return carried.has_value(); }
+    /// The slots that it has left, or none when it is where it was.
+    std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -426,7 +445,7 @@ private:
     };
 
     /// Whose edits the open undo group collects. There is none while it is nobody.
-    enum class StepOf { nobody, chord, slider, take };
+    enum class StepOf { nobody, chord, slider, carry, take };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
@@ -461,7 +480,7 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !isDragging() && !isRecording(); }
+    bool isWritingKeys() const { return writing && !isDragging() && !isCarrying() && !isRecording(); }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -493,7 +512,19 @@ private:
         Selected selected;
     };
 
+    /// What Shift and the arrow keys move.
+    struct Carried {
+        std::shared_ptr<const Song> start;
+        Selected before;
+        int place;
+        SlotDistance distance{};
+        std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    bool pickUpSelection();
+    bool isCarriedHere() const;
+    bool carryTo(SlotDistance);
     void tellErased();
     void rememberSelection(const MovedSelection::Side& before);
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
@@ -547,6 +578,7 @@ private:
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
     std::optional<Erasure> lastErasure;
+    std::optional<Carried> carried;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
