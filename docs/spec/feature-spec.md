@@ -520,6 +520,27 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **Colours:** the X and the outline of Clear are the same red (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. A button that cannot be pressed has a grey sign and a grey outline like all others.
 - **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers them.
 
+### Cloning to the right
+
+**Decided** by Louie, 2026-12-26: a button called **Clone →** copies what is selected directly to the right of it. Louie: it "works by cloning to the spot to the right of where they are and overwrites any notes there." The button will come with a new version of [the button grid](#the-button-grid). Until then, nobody can see anything of it in the app.
+
+These details are **Proposal**, unless a row says **Decided**:
+
+| Topic | What ours does |
+|---|---|
+| Where the copy lands | On the same tracks, in the slots right behind the selection. A selection of several steps lands right behind itself. |
+| What it replaces | All that is in those slots, also a stop right behind the note. |
+| Empty slots of the selection | The toggle "Gaps erase" decides whether they erase, as with [a copy by right click](#right-click-erase-or-place-a-copy). |
+| An END mark behind the selection | On a selected track it is replaced like a note, as with Paste (**Decided** by Louie, 2026-12-26: "overwrite the pattern end even"). On another track it stays, so the part of the copy behind it is not heard. |
+| What is selected then | The copy, with the cursor on its top left slot. So the next press goes on to the right. |
+| At the last step | Nothing goes on at step 1. What does not fit is left out, and is not part of the new selection. |
+| When it is not possible | While no note or stop of the selection would land on the grid, as with a note on step 32. An END mark alone does not count. Also during a drag. |
+| Held keys | Their [chord](#writing-a-chord) ends first, as a step of its own for Undo. The cursor does not move on after it. |
+| Hearing it | A single note sounds for a beat, also while the song plays. A stop or several slots make no sound. This is the same as with a right click. |
+| While the song plays | It copies what is selected in the column on screen, within that column. |
+| Undo | One press is one step. Undo also selects what was selected before, and Redo selects the copy again. Neither does so when something else has been selected since. |
+| What the Copy command holds | Is kept. |
+
 ### Two rows of keys
 
 **Decided** on 2026-12-25, as a wish of the first tester. The toggle **Keytar**, called **Two rows** up to test 34, puts another keyboard in the place of the piano. On a piano, a chord has another shape for each root, because there is no black key between B and C or between E and F. Here each of the two rows has all 12 notes without a gap, so **a chord keeps its shape wherever it is played**.
@@ -1262,7 +1283,7 @@ All of this is **Proposal**, for the first version, with one exception that is *
 | Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
-| What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. There is one exception: Undo and Redo of a copy that [a right click](#right-click-erase-or-place-a-copy) has placed also change the selection. |
+| What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. There is one exception: Undo and Redo of a copy that [a right click](#right-click-erase-or-place-a-copy) or [Clone →](#cloning-to-the-right) has placed also change the selection. |
 | What counts as one change | One action by the person. A whole drag, one paste, one [chord](#writing-a-chord) or one turn of a knob is one change, however many slots or values it touches. So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |
 | Showing what changed | If something in the notes of another pattern changed, the grid switches to that pattern, also from the column that plays. A column that comes back into the song is shown too, and so is one that gets a pattern back. But Undo and Redo leave the same column on screen, also while the song is stopped, and stay on one that has changed itself, however many others have the same patterns. When Undo or Redo takes away the column on screen while the song plays, the screen shows the column that plays. If the column that plays had left the song and this Undo or Redo brings it back, the screen shows it again, unless the person tapped, typed or changed something in between. When the column that plays goes out of the song, the screen shows the nearest one with the same patterns, or else what came back. |
 | During playback | Works without stopping playback. |

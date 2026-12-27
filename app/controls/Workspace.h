@@ -224,6 +224,10 @@ public:
     /// selection stays when none of them fits. What copy() holds stays as it is.
     /// Undo then selects what was selected before, and Redo the copy, unless something else has been selected since.
     void copySelectionTo(SlotPosition topLeft);
+    /// Does copySelectionTo() right behind the selection, over what is there, also an END mark. So the next call goes
+    /// on to the right. Does nothing during a drag, or when no note or stop would fit.
+    void cloneToTheRight();
+    bool canCloneToTheRight() const;
     void transpose(int semitones);
     void rotate(int steps);      ///< Right when positive.
     void setInstrumentOfNotes(); ///< Gives every selected note the current instrument.
@@ -358,6 +362,7 @@ private:
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
+    SlotPosition rightOfSelection() const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();

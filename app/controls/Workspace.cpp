@@ -884,6 +884,22 @@ std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
     return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
 }
 
+SlotPosition Workspace::rightOfSelection() const
+{
+    return {selectedSlots.track, selectedSlots.step + selectedSlots.steps};
+}
+
+bool Workspace::canCloneToTheRight() const
+{
+    return !dragging && landingOfCopyAt(rightOfSelection());
+}
+
+void Workspace::cloneToTheRight()
+{
+    if (canCloneToTheRight())
+        copySelectionTo(rightOfSelection());
+}
+
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
 /// Only the step that was undone or redone is looked for. The songs are compared by what is in them, because a
 /// wheel that is turned and turned back leaves an equal one.
