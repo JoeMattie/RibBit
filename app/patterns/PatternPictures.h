@@ -14,6 +14,10 @@ namespace iconsequence::patterns {
 // for the message thread.
 class PatternPictures {
 public:
+    // The 80 that fit in view, and enough others to scroll through most songs without working any out again. On a Mac
+    // each takes about 100 KB, with the copy that the system draws from, so all of them stay at about 25 MB.
+    static constexpr size_t mostKept = 256;
+
     // The song whose patterns count from now on. Costs nothing while it is still the same.
     void show(std::shared_ptr<const Song>);
 
@@ -26,10 +30,12 @@ private:
         ColouredPattern colours;
         juce::Image picture;
         bool isUpToDate = false;
+        std::uint64_t lastAsked = 0;
     };
 
     std::shared_ptr<const Song> song;
     std::map<PatternId, Kept> kept;
+    std::uint64_t timesAsked = 0;
 };
 
 } // namespace iconsequence::patterns

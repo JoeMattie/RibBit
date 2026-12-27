@@ -9,8 +9,17 @@ namespace iconsequence::patterns {
 using ColouredPattern = std::array<std::array<std::optional<juce::Colour>, stepCount>, tracksInPattern>;
 ColouredPattern colouredPattern(const Pattern&);
 
-// The pattern as a small picture, 32 steps wide and 4 tracks high, with the space between its notes blended. None for a
-// pattern without a note.
+// How many of its 128 slots have colour.
+int filledSlots(const ColouredPattern&);
+
+// From this many on, a chip has the full colours of its notes.
+inline constexpr int slotsForFullColour = 32;
+
+// How much of these colours a chip has away from its notes, from 0.2 for one filled slot to 1. The rest is dark.
+float brightnessWith(int filled);
+
+// The pattern as a small picture, with the space between its notes blended: dark with few notes, and brighter the more
+// slots are filled. None for a pattern without a note.
 juce::Image gradientOf(const ColouredPattern&);
 
 // The gradient over a whole chip, whatever its size.

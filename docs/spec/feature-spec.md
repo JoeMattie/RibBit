@@ -1475,12 +1475,21 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 
 **Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
 
-1. **Place:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note is a point in the middle of its slot. A note that a stop ends is a point in each slot from the note to the stop, as [its line](#how-long-notes-ring) runs.
-2. **Colour of a point:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
-3. **Colour between the points:** everywhere on the chip, the average of all points in the OKLab colour space. The weight of a point is 1 / (*d*² + 3.5²)², where *d* is its distance on a chip of 132 × 66. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the points, with the same weights, but to at most 3 times what it was.
-4. **Without a note,** the chip is plain grey (`#5a6778`).
+**Decided by Louie, 2026-12-26,** from a picture: the chip also shows how full its pattern is. A nearly empty pattern is a dark, strong shade of the colours of its notes. A fuller one moves toward their full colours, and from 32 filled slots on it has them. There are no stripes and no cells, and nobody can count the notes on it.
 
-The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip and its line of light lie over the gradient.
+These steps give the colour of each point of a chip of 132 × 66. All mixing is done in the OKLab colour space.
+
+1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot. If a stop ends it, it also fills each slot up to the stop and that of the stop, as [its line](#how-long-notes-ring) runs. The line does not cross an END. A stop that ends no note fills nothing. *n* is the number of filled slots, out of 128.
+2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
+3. **Full colour of a point:** the average of all filled slots. The weight of a slot is 1 / (*d*² + 3.5²)², where *d* is the distance to its middle. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the slots, with the same weights, but to at most 3 times what it was. What the screen cannot show of it is cut off.
+4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 31)^0.7, and 1 from 32 filled slots on.
+5. **Glow around the filled slots:** *S* is the sum of exp(−0.5 × ((*u* / 0.26)² + (*v* / 0.34)²)) over all of them, where *u* and *v* are the distances to the middle of the slot, as shares of the width and the height of the chip. The brightness of a point is *m* = *b* + (1 − *b*) × 0.30 × *S* / (*S* + 0.75).
+6. **Dark colour of a point:** the hue of its full colour, with a lightness of 0.18 and a chroma of 0.10. If the chroma of the full colour is below 0.04, that of the dark one is smaller in the same proportion. If the screen cannot show it, its chroma is lowered until it can.
+7. **Colour of a point:** dark colour + *m* × (full colour − dark colour).
+8. **Blur:** a Gaussian blur with a sigma of 6.5 over the whole chip. Past the edges, the colours of the edge go on.
+9. **Without a note,** the chip is plain grey (`#5a6778`).
+
+The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip, its line of light and its number lie over the gradient. They are neither dimmed nor blurred.
 
 The gradient changes at once with a note or a pitch, also with Undo, and at every place where the pattern stands. Another instrument alone does not change it. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
 
