@@ -65,7 +65,7 @@ private:
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options",
-                       "Shows the switches for editing and for the playhead, Sound settings and About"};
+                       "Shows the switches for editing and for the playhead, Settings and About"};
     SongVolume volume;
     MixerButton mixer;
 
