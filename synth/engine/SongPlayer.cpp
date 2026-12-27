@@ -135,12 +135,17 @@ bool SongPlayer::followAutomation(const PlayableSong& song)
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
 void SongPlayer::noticeOtherSong(const Song& song)
 {
-    if (playedSong && *playedSong != song.identity.value) {
-        synth.leaveSong(mixer.faders());
-        mixer.startAfresh();
-        heard.forgetChanges();
-    }
+    if (playedSong && *playedSong != song.identity.value)
+        beginWithSavedSettings();
     playedSong = song.identity.value;
+}
+
+/// What sounds now rings on as it is heard now. What comes next is heard as the song has it, from its first sample on.
+void SongPlayer::beginWithSavedSettings()
+{
+    synth.leaveSong(mixer.faders());
+    mixer.startAfresh();
+    heard.forgetChanges();
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
@@ -229,8 +234,8 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
-    if (sequencer.state() != PlayState::playing)
-        heard.forgetChanges(); // Whoever plays a sound now hears it as it is saved.
+    if (sequencer.state() != PlayState::playing && heard.hasChanges())
+        beginWithSavedSettings();
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
     if (note.state == Sounding::shortTap)

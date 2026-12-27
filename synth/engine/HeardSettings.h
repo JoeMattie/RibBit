@@ -14,7 +14,8 @@ namespace iconsequence {
 /// The sounds and faders that are heard: the ones of the song, and over them what automation notes have changed. The
 /// song itself never changes through this.
 ///
-/// A change holds until another automation note changes the same control, or until a person does. A step that does not
+/// A change holds until another automation note changes the same control, or until a person does, also by putting another
+/// sound into the slot. A step that does not
 /// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
 ///
 /// After the constructor, every function is safe on the sound thread.

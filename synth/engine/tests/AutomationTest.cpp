@@ -408,6 +408,16 @@ TEST_CASE("of two changes on the same step, the one on the lower track counts, a
     CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
 }
 
+TEST_CASE("when a note names a control by its number and as its own, the own name counts")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 500.0}, {"own_instrument.1.cutoff", 900.0},
+                                                   {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0}};
+    Song expected = ringingSong();
+    expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0}};
+    CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
+}
+
 TEST_CASE("own names mean the tracks of the row, so one pattern in two rows changes the instruments of each")
 {
     Song song = ringingSong();
@@ -453,6 +463,56 @@ TEST_CASE("what a person changes while the song plays is heard at once, and hold
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
+TEST_CASE("another sound in the slot is heard as it is, also where it has the same settings as the one before")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.cutoff", 700.0}};
+    Instrument other = song.instruments[0];
+    other.sound = Identity();
+    other.controls["resonance"] = 70.0;
+    const auto withOther = [&](Song changed) {
+        changed.instruments[0] = other;
+        return changed;
+    };
+    constexpr int set = 9 * framesInStep + 1000;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), set);
+    automated.record(*playable(withOther(song)), 20 * framesInStep - set);
+
+    const Song plain = withoutAutomation(song);
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    byHand.record(*playable(plain), 2 * framesInStep);
+    byHand.record(*playable(setByHand(plain, {{"instrument.1.cutoff", 400.0}, {"instrument.2.cutoff", 700.0}})),
+                  set - 2 * framesInStep);
+    byHand.record(*playable(withOther(setByHand(plain, {{"instrument.2.cutoff", 700.0}}))), 20 * framesInStep - set);
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("when the pattern that plays is deleted, its changes hold like its notes, and no more of them come")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}};
+    song.patterns[0].automation[{0, 14}].changes = {{"instrument.1.cutoff", 9000.0}};
+    song.patterns[1].automation[{0, 18}].changes = {{"instrument.2.cutoff", 500.0}};
+    Song deleted = song;
+    deleted.order[0].at(0) = std::nullopt;
+    deleted.patterns.erase(deleted.patterns.begin());
+    Song erased = song;
+    erased.patterns[0].automation.clear();
+    std::vector<float> sounds[2];
+    for (const bool isDeleted : {false, true}) {
+        Recorder recorder;
+        recorder.player->play({0, 0});
+        recorder.record(*playable(song), 5 * framesInStep);
+        recorder.record(*playable(isDeleted ? deleted : erased), 26 * framesInStep);
+        sounds[isDeleted ? 1 : 0] = recorder.sound;
+    }
+    CHECK(isSame(sounds[0], sounds[1]));
+}
+
 TEST_CASE("an automation note that is erased while its change holds has done its work until the next start")
 {
     Song song = ringingSong();
@@ -483,13 +543,10 @@ TEST_CASE("after Stop, a key sounds as the song is saved, and Play begins withou
     recorder.record(*same, 2 * static_cast<int>(sampleRate));
     REQUIRE(recorder.player->isSilent());
 
-    // The faders have gone back when the second key sounds.
     const Note note{.pitch = Pitch{60}};
-    for (int key = 0; key < 2; ++key) {
-        recorder.sound.clear();
-        recorder.player->sound(0, note, 2);
-        recorder.record(*same, static_cast<int>(sampleRate));
-    }
+    recorder.sound.clear();
+    recorder.player->sound(0, note, 2);
+    recorder.record(*same, static_cast<int>(sampleRate));
     Recorder fresh;
     fresh.player->sound(0, note, 2);
     fresh.record(*playable(withoutAutomation(song)), static_cast<int>(sampleRate));
@@ -501,6 +558,32 @@ TEST_CASE("after Stop, a key sounds as the song is saved, and Play begins withou
     recorder.player->play({0, 0});
     recorder.record(*same, 5 * framesInStep);
     CHECK(isSame(recorder.sound, played(song, 5 * framesInStep)));
+}
+
+TEST_CASE("the first key after Stop is as loud as the song has it, and a tail that was muted stays silent")
+{
+    Song song = ringingSong();
+    song.instruments[0].controls["release"] = 5000.0;
+    song.patterns[0].automation[{0, 3}].changes = {{"track.1.mute", "on"}, {"track.2.volume", 5.0}};
+    song.patterns[0].slots[1].fill(Empty{});
+    song.patterns[1].slots[1].fill(Empty{});
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*same, 6 * framesInStep);
+    recorder.player->stop();
+    recorder.record(*same, framesInStep);
+    REQUIRE_FALSE(recorder.player->isSilent()); // The tail, which nobody hears.
+
+    recorder.sound.clear();
+    const Note note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
+    recorder.player->sound(1, note, 2);
+    recorder.record(*same, static_cast<int>(sampleRate));
+    Recorder fresh;
+    fresh.player->sound(1, note, 2);
+    fresh.record(*same, static_cast<int>(sampleRate));
+    CHECK_FALSE(isSilence(fresh.sound));
+    CHECK(isSame(recorder.sound, fresh.sound));
 }
 
 TEST_CASE("the first note is as loud as its automation note says from its first sample on")

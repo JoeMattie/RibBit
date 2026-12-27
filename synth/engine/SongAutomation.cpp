@@ -133,11 +133,18 @@ void SongAutomation::addPattern(const Pattern& pattern)
     for (int step = 0; step < stepCount; ++step) {
         steps.first[static_cast<std::size_t>(step)] = static_cast<std::uint32_t>(changes.size());
         for (; note != pattern.automation.end() && note->first.step == step; ++note)
-            for (const auto& [control, value] : note->second.changes)
-                if (const auto change = prepared(control, value))
-                    changes.push_back(*change);
+            addNote(note->second);
     }
     steps.first.back() = static_cast<std::uint32_t>(changes.size());
+}
+
+/// One note can name a control by its number and as the own one of the row. Then the own name counts, so it comes last.
+void SongAutomation::addNote(const AutomationNote& note)
+{
+    for (const bool isOwn : {false, true})
+        for (const auto& [control, value] : note.changes)
+            if (const auto change = prepared(control, value); change && (change->perRow > 0) == isOwn)
+                changes.push_back(*change);
 }
 
 std::span<const PreparedChange> SongAutomation::changesOn(std::size_t pattern, int step) const

@@ -62,6 +62,7 @@ private:
     };
 
     void addPattern(const Pattern& pattern);
+    void addNote(const AutomationNote& note);
     void findControls(const Song& song, std::span<const Column> playedBefore);
     void workOutColumns(const Song& song, std::span<const Column> playedBefore);
     void prepareWaves(std::span<const InstrumentSound> sounds);

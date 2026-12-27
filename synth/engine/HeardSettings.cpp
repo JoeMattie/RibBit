@@ -71,9 +71,15 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
+    const auto own = song.instruments();
+    const auto hasAnotherSound = [&](std::size_t control) {
+        const std::size_t index = control / controlCount;
+        return isOfInstrument(control) && index < std::min(sounds.size(), own.size())
+            && sounds[index].identity() != own[index].identity();
+    };
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control) {
         Change& change = changes[control];
-        if (change.holds && valueInSong(control, song) != change.inSong) {
+        if (change.holds && (valueInSong(control, song) != change.inSong || hasAnotherSound(control))) {
             change.holds = false;
             --changesThatHold;
         }

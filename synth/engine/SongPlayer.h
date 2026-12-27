@@ -154,6 +154,7 @@ private:
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
+    void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     bool followAutomation(const PlayableSong& song);
