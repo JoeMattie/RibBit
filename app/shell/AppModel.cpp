@@ -39,9 +39,8 @@ void AppModel::openSound()
 
 void AppModel::openMidi(std::unique_ptr<MidiInputs> inputs)
 {
+    midi.onRefused = [this](const juce::String& problem) { workspace.say(problem); };
     midi.open(std::move(inputs));
-    if (const auto problem = midi.problem(); problem.isNotEmpty())
-        workspace.say(problem);
 }
 
 void AppModel::refreshHeardPlayhead()
