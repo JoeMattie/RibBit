@@ -552,3 +552,22 @@ TEST_CASE("the person is told what happened")
     CHECK(openingMessage(opened(with(plain, "\"saw\"", "\"drawn\"")).report, songFile) ==
           "This song was made with a newer version. Some of it will be missing or sound different.");
 }
+
+TEST_CASE("the person hears which instruments sound a little different now, and the file may still be saved")
+{
+    SoundRules rules = rulesForSynth(9);
+    rules.soundsDifferentNow = [](const Instrument& sound) { return sound.name == "Bass"; };
+    rules.bringSongUpToDate = [](Song song) {
+        song.instruments[0].name = "Brought up to date";
+        return song;
+    };
+    const auto song = songFromText(plain, rules);
+    REQUIRE(song.ok());
+    const ReadReport& report = song.value().report;
+    CHECK(song.value().song.instruments[0].name == "Brought up to date");
+    CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass"});
+    CHECK_FALSE(report.keepOriginal());
+    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the Sub too. So "
+                                              "some sounds may be a little different.");
+    CHECK(opened(plain).report.differentSounds.empty());
+}

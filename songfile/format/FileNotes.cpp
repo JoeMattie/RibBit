@@ -33,6 +33,9 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
         addLine("This " + noun + " was made with a newer version. Some of it will be missing or sound different.");
     if (!report.repairs.empty())
         addLine("Some of this " + noun + " was damaged and has been repaired.");
+    if (!report.differentSounds.empty())
+        addLine("The arpeggiator now does what Roll did, and it moves the Sub too. So some sounds may be a little "
+                "different.");
     return message;
 }
 

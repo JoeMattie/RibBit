@@ -29,7 +29,8 @@ int pick(Dice& dice, int count)
     return static_cast<int>(dice() % static_cast<unsigned>(count));
 }
 
-/// Every control has a random value, so also those that count in steps: Glide, Length, Roll and the speed of the LFO.
+/// Every control has a random value, so also those that count in steps: Glide, Length, and the speeds of the LFO and of
+/// the arpeggiator.
 ControlValues randomControls(Dice& dice, bool ofWholeSound)
 {
     ControlValues controls;

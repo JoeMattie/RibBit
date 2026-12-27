@@ -4,6 +4,7 @@
 #include "synth/instruments/ControlTable.h"
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cmath>
 #include <cstddef>
@@ -52,6 +53,19 @@ Levels levelsFor(double volume, double sub, std::size_t notes)
 bool canMakeChord(double wave)
 {
     return waveOf(static_cast<Waveform>(static_cast<int>(wave))).table.has_value();
+}
+
+/// What Roll plays in turn. Without a chord it does nothing, and a noise has none until an automation note gives it a
+/// tone. Nothing at all comes back for a sound without Roll and for one of a newer version.
+std::optional<std::span<const int>> notesOfRoll(const Instrument& sound, bool getsTone = false)
+{
+    const auto speed = valueIn(sound.controls, Control::roll);
+    const auto kind = valueIn(sound.controls, Control::chord);
+    if (!speed || !kind || *speed == 0)
+        return std::nullopt;
+    const bool isTone = getsTone || canMakeChord(valueIn(sound.controls, Control::waveform).value_or(0));
+    const auto chord = isTone ? static_cast<Chord>(static_cast<int>(*kind)) : Chord::off;
+    return chord == Chord::off ? std::span<const int>() : chordNotes(chord);
 }
 
 /// A chord that oscillators can take over.
@@ -241,6 +255,25 @@ bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
     return true;
 }
 
+/// In place of Chord and Roll. Without notes it stays off.
+Instrument withArpeggiator(Instrument sound, std::span<const int> notes)
+{
+    ControlValues& settings = sound.controls;
+    if (!notes.empty()) {
+        constexpr std::array boxes{
+            Control::arpeggio1, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5};
+        static_assert(boxes.size() >= mostChordNotes);
+        for (std::size_t index = 0; index < boxes.size(); ++index)
+            put(settings, boxes[index], index < notes.size() ? notes[index] : controlInfo(boxes[index]).lowest); // Off.
+        const ControlValue speed = settings.at(std::string(controlInfo(Control::roll).id)); // Both have the same ones.
+        settings[std::string(controlInfo(Control::arpeggioSpeed).id)] = speed;
+        put(settings, Control::arpeggio, 1);
+    }
+    put(settings, Control::chord, 0);
+    put(settings, Control::roll, 0);
+    return sound;
+}
+
 } // namespace
 
 Instrument withOscillatorsForChord(Instrument sound)
@@ -284,6 +317,35 @@ Song withOscillatorsForChords(Song song)
     for (Instrument& sound : song.savedSounds)
         sound = withOscillatorsForChord(std::move(sound));
     return song;
+}
+
+Instrument withArpeggiatorForRoll(Instrument sound)
+{
+    const auto notes = notesOfRoll(sound);
+    return notes ? withArpeggiator(std::move(sound), *notes) : sound;
+}
+
+bool movesSubNow(const Instrument& soundWithRoll)
+{
+    const auto notes = notesOfRoll(soundWithRoll);
+    return notes && !notes->empty() && valueIn(soundWithRoll.controls, Control::subLevel).value_or(0) > 0;
+}
+
+Instrument broughtUpToDate(Instrument sound)
+{
+    return withOscillatorsForChord(withArpeggiatorForRoll(std::move(sound)));
+}
+
+Song broughtUpToDate(Song song)
+{
+    for (std::size_t index = 0; index < song.instruments.size(); ++index) {
+        Instrument& sound = song.instruments[index];
+        if (const auto notes = notesOfRoll(sound, getsToneFromAutomation(song, static_cast<int>(index) + 1)))
+            sound = withArpeggiator(std::move(sound), *notes);
+    }
+    for (Instrument& sound : song.savedSounds)
+        sound = withArpeggiatorForRoll(std::move(sound));
+    return withOscillatorsForChords(std::move(song));
 }
 
 } // namespace iconsequence
