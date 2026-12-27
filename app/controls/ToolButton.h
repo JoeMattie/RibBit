@@ -35,6 +35,10 @@ public:
     /// not light up. For something that is not done yet.
     void setColourWhenOn(juce::Colour);
 
+    /// For a button that is a lamp, such as Record. The picture has this colour, and while the button is on, all of the
+    /// button lights up in it.
+    void setLampColour(juce::Colour);
+
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
@@ -50,11 +54,13 @@ private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
     std::optional<juce::Colour> signColourNow() const;
     bool isLit() const { return getToggleState() && !colourWhenOn; }
+    std::optional<juce::Colour> pictureColour() const;
+    juce::Colour ink() const; ///< For the label, and for a picture without a colour of its own.
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     std::optional<Icon> icon;
     juce::String letters;
-    std::optional<juce::Colour> signColour, colourWhenOn;
+    std::optional<juce::Colour> signColour, colourWhenOn, lampColour;
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)

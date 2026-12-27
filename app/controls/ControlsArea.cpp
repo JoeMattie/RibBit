@@ -99,6 +99,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     setFocusContainerType(FocusContainerType::focusContainer);
 
     connectNumbers();
+    connectRecord();
     connectNoteTools();
     connectOptions();
     addAndMakeVisible(volume);
@@ -149,6 +150,12 @@ void ControlsArea::connectNumbers()
     }
 }
 
+void ControlsArea::connectRecord()
+{
+    record.setLampColour(look::colour::ribbitRed);
+    connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
+}
+
 void ControlsArea::connectNoteTools()
 {
     connectEdit(glide, [this] {
@@ -184,6 +191,7 @@ void ControlsArea::refresh()
     faster.setEnabled(song.tempo < Tempo(Tempo::highest));
     shuffle.show(song.shuffle.value());
     velocity.show(workspace.velocity().value());
+    record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
@@ -240,7 +248,9 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}}, {317, {{&tempo, 200}}}, {540, {{&volume, 240}}}});
+    placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}},
+                   {317, {{&tempo, 200}}},
+                   {540, {{&volume, 195}, {&record, button}}}});
     placeRow(bottom, {{29, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
                       {243, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});

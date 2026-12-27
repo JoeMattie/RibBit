@@ -10,8 +10,9 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// Velocity, glide, tempo, shuffle, the note tools for whole selections, the volume of the song and the way to the
-/// mixer. No large panel covers its upper row. Play, undo and what edits step by step are in the LeftShelf beside it.
+/// Velocity, glide, tempo, shuffle, the note tools for whole selections, the volume of the song, live recording and the
+/// way to the mixer. No large panel covers its upper row. Play, undo and what edits step by step are in the LeftShelf
+/// beside it.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -27,6 +28,7 @@ private:
     void connect(ToolButton&, std::function<void()> action);
     void connectEdit(ToolButton&, std::function<void()> action);
     void connectNumbers();
+    void connectRecord();
     void connectNoteTools();
     void connectOptions();
     void refresh();
@@ -43,6 +45,8 @@ private:
     AppContext& context;
     Workspace& workspace;
 
+    ToolButton record{Icon::record, "Record", "Record",
+                      "While the song plays and Write is on, keys write their notes on the steps where you hear them"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};

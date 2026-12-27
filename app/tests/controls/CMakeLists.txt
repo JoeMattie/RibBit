@@ -11,6 +11,7 @@ iconsequence_app_test(controls SOURCES
     HeldNotesTest.cpp
     KeyboardTest.cpp
     LeftShelfTest.cpp
+    LiveRecordingTest.cpp
     MessagesTest.cpp
     OptionsAreaTest.cpp
     OverviewTest.cpp

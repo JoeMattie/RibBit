@@ -41,6 +41,12 @@ void ToolButton::setColourWhenOn(juce::Colour colour)
     repaint();
 }
 
+void ToolButton::setLampColour(juce::Colour colour)
+{
+    lampColour = colour;
+    repaint();
+}
+
 void ToolButton::setOn(bool isOn)
 {
     setToggleable(true);
@@ -67,14 +73,25 @@ std::optional<juce::Colour> ToolButton::signColourNow() const
     return getToggleState() ? colourWhenOn : signColour;
 }
 
+std::optional<juce::Colour> ToolButton::pictureColour() const
+{
+    return lampColour && isEnabled() && !isLit() ? lampColour : signColourNow();
+}
+
+juce::Colour ToolButton::ink() const
+{
+    return isLit() && !lampColour ? look::colour::textOnActive : look::colour::text;
+}
+
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    look::drawButtonBody(g, *this, drawnBounds(), isLit() ? look::colour::active : look::colour::control,
-                         signColourNow().value_or(look::colour::outline), isHovered, isPressed);
+    const auto fill = isLit() ? lampColour.value_or(look::colour::active) : look::colour::control;
+    look::drawButtonBody(g, *this, drawnBounds(), fill, signColourNow().value_or(look::colour::outline), isHovered,
+                         isPressed);
 
     // Says "on" to anyone who cannot tell the two fills apart.
     if (getToggleState()) {
-        g.setColour(signColourNow().value_or(look::colour::textOnActive));
+        g.setColour(signColourNow().value_or(ink()));
         g.fillRect(drawnBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
     }
 }
@@ -84,8 +101,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     paintBody(g, isHovered, isPressed);
 
     constexpr float disabledStrength = 0.4f;
-    const auto ink = isLit() ? look::colour::textOnActive : look::colour::text;
-    g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
+    g.setColour(ink().withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
 
     auto area = drawnBounds().reduced(3, 4);
     constexpr int labelHeight = 14;
@@ -94,7 +110,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.drawFittedText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, 1);
     }
 
-    if (const auto colour = signColourNow())
+    if (const auto colour = pictureColour())
         g.setColour(*colour);
     if (icon)
         drawIcon(g, *icon, area.toFloat());

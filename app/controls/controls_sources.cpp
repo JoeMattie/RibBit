@@ -3,6 +3,7 @@
 #include "ControlsArea.cpp"
 #include "DeliberatePress.cpp"
 #include "HeardPlace.cpp"
+#include "HeardSteps.cpp"
 #include "HeldNotes.cpp"
 #include "Icons.cpp"
 #include "LeftShelf.cpp"

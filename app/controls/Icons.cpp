@@ -25,6 +25,8 @@ Drawing drawingOf(Icon icon)
     case Icon::loop:
         return {.lines = "M4 12 V10 A4 4 0 0 1 8 6 H19 M16 3 L19 6 L16 9 "
                          "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
+    case Icon::record:
+        return {.solid = "M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 Z"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::undo:
