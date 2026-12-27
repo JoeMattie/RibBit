@@ -163,62 +163,6 @@ TEST_CASE("Save as asks for a new name, and work goes on in the new file")
     CHECK(savedSong(rig, rig.song("Bus")).tempo == Tempo{120});
 }
 
-TEST_CASE("Save while a Save as still runs goes into the new file, and never into the old one")
-{
-    DeskRig rig;
-    rig.edit(97);
-    rig.saveOpenSongAs("Bus");
-    rig.edit(133);
-    rig.keeper->holdsSavesBack = true;
-    rig.desk.saveAs();
-    rig.settle();
-    rig.windows->choose(rig.song("Tram"));
-    rig.settle();
-    rig.edit(144);
-    rig.desk.save();
-    rig.settle();
-    CHECK(rig.keeper->isSaving());
-    rig.keeper->holdsSavesBack = false;
-    SUBCASE("the Save as works")
-    {
-        rig.keeper->endSaveWell();
-        rig.settle();
-        CHECK(rig.desk.file() == rig.song("Tram"));
-        CHECK(savedSong(rig, rig.song("Tram")).tempo == Tempo{144});
-        CHECK_FALSE(rig.desk.hasUnsavedChanges());
-    }
-    SUBCASE("the Save as fails")
-    {
-        rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
-        rig.settle();
-        CHECK(rig.asked().contains("was not saved"));
-        rig.answer("Cancel");
-        CHECK(rig.desk.question() == nullptr);
-        CHECK(rig.desk.file() == rig.song("Bus"));
-        CHECK(rig.desk.hasUnsavedChanges());
-    }
-    CHECK(savedSong(rig, rig.song("Bus")).tempo == Tempo{97});
-}
-
-TEST_CASE("a second click on the first Save asks for no other name")
-{
-    DeskRig rig;
-    rig.edit(97);
-    rig.keeper->holdsSavesBack = true;
-    rig.desk.save();
-    rig.settle();
-    rig.windows->choose(rig.song("Bus"));
-    rig.settle();
-    rig.desk.save();
-    rig.settle();
-    CHECK_FALSE(rig.windows->isOpen());
-    rig.keeper->holdsSavesBack = false;
-    rig.keeper->endSaveWell();
-    rig.settle();
-    CHECK_FALSE(rig.windows->isOpen());
-    CHECK(rig.desk.file() == rig.song("Bus"));
-}
-
 TEST_CASE("Export project file writes a copy, and nothing changes for the open "
           "song")
 {

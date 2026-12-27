@@ -503,7 +503,7 @@ void SongDesk::save()
         return;
     if (!canSave())
         return;
-    if (savesAsRunning > 0) // It belongs into the new file, and not into the old one.
+    if (savesAsRunning > 0) // It belongs into the new file. The old one is what somebody wanted to keep.
         return keeper->whenNoSaveRuns([this] { save(); });
     ++savesBegun;
     saveThen([](const SongState&) {});
