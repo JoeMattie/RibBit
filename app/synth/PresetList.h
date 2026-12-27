@@ -5,10 +5,13 @@
 
 namespace iconsequence {
 
-// Every sound a person can start from: the built-in ones in their own order, then the person's own.
+// Every sound a person can start from: the built-in ones in their own order, then the person's own. The waves have such
+// a list too.
 class PresetList {
 public:
-    PresetList(const std::vector<Preset>& builtIn, OwnPresets&);
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, juce::String nounForOne = "sound");
+
+    const juce::String noun; // What messages call one of them.
 
     static constexpr int longestName = longestInstrumentName;
 

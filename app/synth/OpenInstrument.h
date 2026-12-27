@@ -80,6 +80,15 @@ public:
     const ControlValues& settingsIn(int oscillator) const;
     WaveLook waveIn(int oscillator) const;
     juce::String nameOfWave(int oscillator) const;
+    // What the song holds for the wave of an oscillator, and for the drawn one that stays when another is chosen.
+    struct Waves {
+        std::optional<ControlValue> chosen, drawn;
+
+        bool operator==(const Waves&) const = default;
+    };
+    // Of a sound that may not be open any more. Nothing when the song has it no longer.
+    std::optional<Waves> wavesOf(const OscillatorAt&) const;
+    void putWaves(const OscillatorAt&, const Waves&); // An undo step of its own.
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
@@ -149,7 +158,9 @@ private:
     bool canPlay(const ControlInfo&) const;
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
+    const Instrument* find(const SoundAt&) const;
     void changeOscillator(int oscillator, ControlValues, const Turn* = nullptr);
+    void changeOscillator(const OscillatorAt&, ControlValues, const Turn* = nullptr);
     // What each oscillator of the open instrument has, without the settings of the whole sound.
     struct Seen {
         SoundAt sound;

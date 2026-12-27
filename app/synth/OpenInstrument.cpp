@@ -205,6 +205,36 @@ juce::String OpenInstrument::nameOfWave(int index) const
     return nameOfChoiceIn(settingsIn(index), info, juce::roundToInt(valueIn(index, info)));
 }
 
+std::optional<OpenInstrument::Waves> OpenInstrument::wavesOf(const OscillatorAt& place) const
+{
+    const auto* found = find(place.sound);
+    if (found == nullptr)
+        return std::nullopt;
+    const auto& settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
+    const auto stored = [&](std::string_view id) {
+        const auto setting = settings.find(std::string{id});
+        return setting == settings.end() ? std::nullopt : std::optional{setting->second};
+    };
+    return Waves{stored(controlInfo(Control::waveform).id), stored(drawnWaveSetting)};
+}
+
+void OpenInstrument::putWaves(const OscillatorAt& place, const Waves& waves)
+{
+    const auto* found = find(place.sound);
+    if (found == nullptr)
+        return;
+    auto settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
+    const auto store = [&](std::string_view id, const std::optional<ControlValue>& value) {
+        if (value)
+            settings[std::string{id}] = *value;
+        else
+            settings.erase(std::string{id});
+    };
+    store(controlInfo(Control::waveform).id, waves.chosen);
+    store(drawnWaveSetting, waves.drawn);
+    changeOscillator(place, std::move(settings));
+}
+
 // Those of the first when this oscillator was never on, because it would start as a copy of that.
 const ControlValues& OpenInstrument::settingsWith(const ControlInfo& info, const Instrument& of, int index) const
 {
@@ -224,12 +254,25 @@ std::optional<double> OpenInstrument::storedValue(const ControlInfo& info, const
     return of == nullptr ? info.defaultValue : readableValue(settingsWith(info, *of, oscillator()), info);
 }
 
+const Instrument* OpenInstrument::find(const SoundAt& wanted) const
+{
+    const auto* found = editor.song().findInstrument(wanted.number);
+    return found != nullptr && found->sound == wanted.sound ? found : nullptr;
+}
+
 void OpenInstrument::changeOscillator(int index, ControlValues settings, const Turn* turn)
 {
-    if (settings == settingsOf(*sound(), static_cast<size_t>(index)))
+    changeOscillator(OscillatorAt{*soundHere(), index}, std::move(settings), turn);
+}
+
+void OpenInstrument::changeOscillator(const OscillatorAt& place, ControlValues settings, const Turn* turn)
+{
+    const auto& changed = *find(place.sound);
+    const auto index = static_cast<size_t>(place.oscillator);
+    if (settings == settingsOf(changed, index))
         return;
-    rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
-    workspace.change(setOscillator(number(), static_cast<size_t>(index), std::move(settings)),
+    rememberPresetOf(changed); // Afterwards the settings do not tell any more.
+    workspace.change(setOscillator(place.sound.number, index, std::move(settings)),
                      turn != nullptr ? &turn->slider : nullptr);
     lastSeen = seenNow(); // A number that was typed for an oscillator does not open that one again.
 }
