@@ -771,3 +771,25 @@ TEST_CASE("rename: Save as to an earlier name while another rename is on its way
     CHECK(songIn(rig.disk, newName) == "A");
     CHECK(rig.keeper().file() == oldName);
 }
+
+TEST_CASE("rename: a copy of the song before that could not be deleted stays with its own file")
+{
+    Rig rig;
+    rig.leaveUnsaved("B"); // For Bus.rib. The person does not want it.
+    rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+    rig.app->openFile(other);
+    SUBCASE("with a new name") { CHECK(rig.app->renameFile(newName).renamed); }
+    SUBCASE("stopped right after the new name")
+    {
+        rig.disk.afterCall = [&](const std::string& kind, const fs::path&) {
+            if (kind == "rename" && rig.disk.has(newName))
+                throw Stopped{};
+        };
+        CHECK_THROWS_AS(rig.app->renameFile(newName), Stopped);
+        rig.disk.afterCall = {};
+    }
+    rig.killAndStart();
+    REQUIRE(rig.left.size() == 1);
+    CHECK(songIn(rig.disk, rig.left[0].copy) == "B");
+    CHECK(rig.left[0].original == oldName);
+}

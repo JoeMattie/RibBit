@@ -110,6 +110,7 @@ struct RenameRequest {
     fs::path newFile;
     std::uint64_t number = 0; ///< This one and the next are for the recovery folder.
     std::uint64_t renamesKnown = 0;
+    std::uint64_t songBegan = 0; ///< For the record of the rename, so that it counts only for this song.
 };
 
 SaveEnd notSaved(const fs::path& file, Error error)
@@ -299,10 +300,12 @@ RenameEnd renameSong(Disk& disk, const RenameRequest& request, const OwnFile& ow
     RecoveryFolder& copies = request.folder->copies;
     const RenameEnd end = request.folder->saves.rename(
         file, request.newFile, *own.content,
-        [&](const fs::path& from, const fs::path& to) { return copies.willBeRenamed(request.number, from, to); });
+        [&](const fs::path& from, const fs::path& to) {
+            return copies.willBeRenamed(request.number, from, to, request.songBegan);
+        });
     const auto canSay = [&](const fs::path& name) { return disk.look(name) != Found::unreachable; };
     if (end.renamed)
-        copies.renamed(request.number, end.file);
+        copies.renamed(request.number, end.file, request.songBegan);
     else if (canSay(file) && canSay(request.newFile))
         copies.notRenamed(request.number);
     return end;
@@ -797,8 +800,12 @@ void FileSongKeeper::filesWereShown(const SaveEnd& save)
 void FileSongKeeper::renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then)
 {
     haveFolder();
-    const RenameRequest request{
-        .folder = folder, .file = ownFile, .newFile = newFile, .number = newestCopy + 1, .renamesKnown = renames};
+    const RenameRequest request{.folder = folder,
+                                .file = ownFile,
+                                .newFile = newFile,
+                                .number = newestCopy + 1,
+                                .renamesKnown = renames,
+                                .songBegan = songBegan};
     newestCopy += 2;
     ++savesRunning;
     parts.saves([this, request, then = std::move(then)] {

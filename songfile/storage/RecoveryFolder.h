@@ -89,9 +89,10 @@ public:
     /// The song's file is about to get another name. From now on, all copies of the song belong to whichever of the two
     /// is there, also those from before. So they do even if the app is stopped right after the file has got its name.
     /// Takes a number like a save, and one more. Says whether that is on the disk. Without it, do not rename the file.
-    bool willBeRenamed(std::uint64_t rename, const std::filesystem::path& from, const std::filesystem::path& to);
+    bool willBeRenamed(std::uint64_t rename, const std::filesystem::path& from, const std::filesystem::path& to,
+                       std::uint64_t songBegan);
     /// It has the new name, and another file may get the old one.
-    void renamed(std::uint64_t rename, const std::filesystem::path& to);
+    void renamed(std::uint64_t rename, const std::filesystem::path& to, std::uint64_t songBegan);
     /// It has kept its name.
     void notRenamed(std::uint64_t rename);
 
