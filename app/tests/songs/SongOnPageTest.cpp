@@ -299,10 +299,13 @@ TEST_CASE("a click finds the pattern or the number under it, and its column is w
 {
     everywhere([](SongPage& rig, int place, int, const auto& scrollBack) {
         const auto name = std::to_string(place + 1);
+        const auto asBefore = rig.order();
         for (int row = 0; row < rowCount; ++row) {
             CAPTURE(row);
             const auto point = rig.pointOn(OrderSlot{place, row});
+            const int position = rig.position();
             rig.click(left, point);
+            const bool hasScrolled = rig.position() != position;
             CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
             CHECK(rig.onPage.isInView(place));
             CHECK(rig.isAtRest());
@@ -311,12 +314,18 @@ TEST_CASE("a click finds the pattern or the number under it, and its column is w
                 CHECK(rig.clicksInARow() == again + 2);
             }
             CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
+            auto expected = longSong();
+            if (at(expected, {place, row}) == none && !hasScrolled) // Two clicks on an empty slot
+                at(expected, {place, row}) = freeNumber;
+            CHECK(rig.order() == test::orderAsText(test::songWithColumns(expected)));
+            if (rig.order() != asBefore)
+                rig.undo();
             scrollBack();
         }
         rig.click(left, rig.pointOn(place));
         CHECK(rig.selected() == name);
         CHECK(rig.onPage.isInView(place));
-        CHECK(rig.order() == test::orderAsText(test::songWithColumns(longSong())));
+        CHECK(rig.order() == asBefore);
     });
 }
 

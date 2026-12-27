@@ -62,6 +62,8 @@ public:
 
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
+    // The second click of two. The place after the last column is possible, too.
+    std::function<void(OrderSlot)> onDoubleClickEmpty;
     // These three say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
     // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
@@ -119,7 +121,8 @@ private:
     };
 
     // How a press began. Each can become a drag, unless it is on an empty slot.
-    //   secondPress: on what was just tapped. A pattern is always copied then.
+    //   secondPress: on what was just tapped. A pattern is always copied then. An empty slot gets a new pattern when it
+    //                is let go there.
     //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
     //   rightClick: on a number it does nothing unless it becomes a drag.
     enum class PressKind { tap, secondPress, middleClick, rightClick };

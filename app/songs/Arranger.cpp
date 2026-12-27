@@ -176,6 +176,19 @@ std::optional<int> Arranger::placeKeptByLoop(Identity shownBefore) const
     return musicFollowsScreen ? findPlace(editor.song().order, shownBefore) : std::nullopt;
 }
 
+bool Arranger::addPatternIn(OrderSlot slot)
+{
+    const Command add{"Add pattern", std::nullopt, [slot](Song& song) -> Status {
+                          if (slot.place == std::ssize(song.order))
+                              song.order.emplace_back();
+                          return iconsequence::addPatternIn(slot).change(song);
+                      }};
+    if (!workspace.change(add))
+        return false;
+    workspace.selectNew(slot.place, slot.row);
+    return true;
+}
+
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
 {
     if (patternIn(slot)) {
@@ -222,7 +235,7 @@ Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) cons
     const auto pattern = patternIn(slot);
     const int next = slot.place + 1;
     if (action == Action::addNew)
-        return pattern ? Plan{addPatternAfter(slot), next} : Plan{addPatternIn(slot), slot.place};
+        return pattern ? Plan{addPatternAfter(slot), next} : Plan{iconsequence::addPatternIn(slot), slot.place};
     if (!pattern)
         return cannot(emptySlot);
 

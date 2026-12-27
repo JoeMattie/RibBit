@@ -363,7 +363,7 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     const auto now = PressTime::of(event);
     if (part.row && event.mods.isPopupMenu()) // On a Mac also a click with Ctrl, which copies when it becomes a drag.
         return PressKind::rightClick;
-    if (part.place >= count())
+    if (part.place >= count() && !part.row)
         return std::nullopt;
     if (button == PressButton::right)
         return PressKind::rightClick;
@@ -431,9 +431,9 @@ void SongStrip::drag(const juce::MouseEvent& event)
         return dragByRightButton(event);
     const int distance = event.getDistanceFromDragStart();
     if (!held->isLifted && !isReadyToLift(event)) {
-        // A press that counts as a right click stays down and carries nothing, but from an empty slot it is no click
-        // any more.
-        if (held && held->kind == PressKind::rightClick && distance > (isFinger(event) ? fingerSlip : mouseSlip))
+        // A right click, or the second click on an empty slot, stays down and carries nothing, but it is no click any
+        // more.
+        if (held && held->kind != PressKind::tap && distance > (isFinger(event) ? fingerSlip : mouseSlip))
             held->hasMoved = true;
         return;
     }
@@ -738,6 +738,9 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.hasMoved) {
         if (!done.changesNothing())
             drop(done);
+    } else if (done.kind == PressKind::secondPress && !canBeDragged(done.from)) {
+        if (!done.hasLeft)
+            onDoubleClickEmpty({std::min(done.from.place, count()), *done.from.row});
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
@@ -957,7 +960,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto slot = column + ", " + tracksOfRow(*part.row);
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
-        return slot + ". No pattern plays here. Tap to select this place for NEW. "
+        return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
                       "Right-click to put a copy of the selected pattern here.";
 
     const auto* dragging =

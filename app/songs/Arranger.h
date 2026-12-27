@@ -57,6 +57,9 @@ public:
     bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
     bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
 
+    // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
+    bool addPatternIn(OrderSlot);
+
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
     RightClicked takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);

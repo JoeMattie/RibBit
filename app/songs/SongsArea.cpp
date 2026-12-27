@@ -39,6 +39,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
     strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
+    strip.onDoubleClickEmpty = whenTappable([this](OrderSlot slot) { doubleClickEmpty(slot); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { return arranger.moveColumn(from, to); });
     strip.onCopyColumns = whenUsable([this](PlaceRange from, int place, CopyOfPattern kind) {
         return arranger.copyColumns(from, place, kind);
@@ -160,8 +161,9 @@ void SongsArea::pressGroup()
 
 void SongsArea::tap(int place, std::optional<int> row)
 {
+    didTapChooseGroup = isChoosingGroup;
     if (place >= static_cast<int>(context.editor.song().order.size()))
-        return; // A press through a screen reader can name a column that has just gone.
+        return; // Behind the last column. Or a screen reader names a column that has just gone.
     if (!isChoosingGroup) {
         const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
@@ -176,6 +178,15 @@ void SongsArea::tap(int place, std::optional<int> row)
         workspace.cancelHalfDone();
         chosenFirst = context.editor.song().order[static_cast<size_t>(place)].identity;
     }
+}
+
+// Both clicks only choose columns while GROUP asks for them, also when the first one was the answer.
+void SongsArea::doubleClickEmpty(OrderSlot slot)
+{
+    if (isChoosingGroup || didTapChooseGroup)
+        tap(slot.place, slot.row);
+    else if (canUseStrip())
+        arranger.addPatternIn(slot);
 }
 
 void SongsArea::selectGroup(PlaceRange places)

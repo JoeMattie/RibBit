@@ -1,6 +1,7 @@
 iconsequence_app_test(songs SOURCES
     ButtonsTest.cpp
     ChipTimeTest.cpp
+    DoubleClickTest.cpp
     DragKeysTest.cpp
     NumberDragTest.cpp
     NumberWheelTest.cpp
