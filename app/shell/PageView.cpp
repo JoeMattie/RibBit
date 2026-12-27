@@ -83,9 +83,12 @@ public:
     {
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
-        if (std::exchange(isWindowOpen, false))
+        const bool wasWindow = std::exchange(isWindowOpen, false);
+        if (wasWindow)
             pauseClicks();
         guardKeys();
+        if (wasWindow)
+            keyboard.coverClosed();
     }
 
     void openWindow(const juce::String& title, std::unique_ptr<juce::Component> content) override
@@ -124,10 +127,13 @@ public:
 
     void closeQuestion() override
     {
+        const bool wasCovered = question != nullptr;
         question.reset();
         pauseClicks();
         guardKeys();
         focusPanel();
+        if (wasCovered)
+            keyboard.coverClosed();
     }
 
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }

@@ -1,5 +1,7 @@
 #include "KeyboardArea.h"
 
+#include "../shell/LastInput.h"
+
 #include <algorithm>
 
 namespace iconsequence {
@@ -54,7 +56,6 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
-    wasInFront = keys.isInFront();
 
     piano.onTouch = [this](int finger, auto key, const auto& touch) { return play(finger, key, touch); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
@@ -90,6 +91,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     toggles.addListener(this);
     midi.addListener(this);
     juce::Desktop::getInstance().addFocusChangeListener(this);
+    midiKeyboardsChanged();
     modeChanged();
     togglesChanged();
 }
@@ -97,6 +99,9 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 KeyboardArea::~KeyboardArea()
 {
     juce::Desktop::getInstance().removeFocusChangeListener(this);
+    for (const auto& watched : watchedModals)
+        if (watched.component != nullptr)
+            watched.component->removeComponentListener(this);
     midi.removeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
@@ -208,7 +213,7 @@ void KeyboardArea::togglesChanged()
 void KeyboardArea::midiCame(int keyboard, const juce::MidiMessage& message, std::chrono::microseconds age)
 {
     const auto now = workspace.keyClock();
-    observeFront(now);
+    look(now);
     if (message.isAllNotesOff() || message.isAllSoundOff())
         return letGoOfMidi(keyboard);
     if (!message.isNoteOnOrOff())
@@ -217,15 +222,10 @@ void KeyboardArea::midiCame(int keyboard, const juce::MidiMessage& message, std:
     const int finger = fingerOfMidi(keyboard, message.getChannel(), number);
     const auto when = now - age;
     piano.lift(finger, {.when = when}); // Also before a new hit, in case nobody said that it went up.
-    if (!message.isNoteOn() || !keys.isInFront() || !panels.isPageInReach())
+    if (!message.isNoteOn() || !midiHitCounts(age, when))
         return;
-    if (cameBackAt && when < *cameBackAt)
-        return;
-    if (const auto key = keyOfMidi(number)) {
-        constexpr int checksPerSecond = 30;
+    if (const auto key = keyOfMidi(number))
         piano.touch(finger, key, {.velocity = Velocity(message.getVelocity()), .when = when});
-        watchForBehind.startTimerHz(checksPerSecond);
-    }
 }
 
 void KeyboardArea::letGoOfMidi(int keyboard)
@@ -252,32 +252,126 @@ std::optional<Key> KeyboardArea::keyOfMidi(int number) const
     return Key(*pitch, isOnlyInTopRow ? KeyRow::top : KeyRow::bottom);
 }
 
-void KeyboardArea::observeFront(WaitingKeys::Time now)
+bool KeyboardArea::isAway() const
 {
-    const bool inFront = keys.isInFront();
-    if (inFront == wasInFront)
-        return;
-    wasInFront = inFront;
-    if (inFront)
-        cameBackAt = now;
-    else
-        letGoOfAll();
+    return !LastInput::isAppInFront();
 }
 
-void KeyboardArea::letGoWhenBehind()
+bool KeyboardArea::isCovered() const
 {
-    observeFront(workspace.keyClock());
-    const auto isHeldByMidi = [](const auto& one) {
-        return one.first >= firstMidiFinger && one.second.press != Press::none;
-    };
-    if (std::ranges::none_of(fingers, isHeldByMidi))
+    if (!panels.isPageInReach() || juce::Component::getNumCurrentlyModalComponents() > 0)
+        return true;
+    const auto* window = getPeer();
+    return window != nullptr && !window->isFocused();
+}
+
+void KeyboardArea::coverClosed()
+{
+    lastBlockedAt = workspace.keyClock();
+    if (seen == Seen::covered)
+        seen = Seen::none;
+}
+
+void KeyboardArea::watchModalComponents()
+{
+    std::erase_if(watchedModals, [](const auto& watched) { return watched.component == nullptr; });
+    const int count = juce::Component::getNumCurrentlyModalComponents();
+    for (int index = 0; index < count; ++index) {
+        auto* modal = juce::Component::getCurrentlyModalComponent(index);
+        if (modal == nullptr)
+            continue;
+        if (std::ranges::any_of(watchedModals, [modal](const auto& watched) {
+                return watched.component.getComponent() == modal;
+            }))
+            continue;
+        auto isClosed = std::make_shared<bool>(false);
+        watchedModals.push_back({modal, isClosed});
+        modal->addComponentListener(this);
+        juce::ModalComponentManager::getInstance()->attachCallback(
+            modal,
+            juce::ModalCallbackFunction::create(
+                [self = juce::Component::SafePointer<KeyboardArea>{this}, isClosed](int) {
+                    if (self != nullptr && !*isClosed) {
+                        *isClosed = true;
+                        self->coverClosed();
+                    }
+                }));
+    }
+}
+
+void KeyboardArea::look(WaitingKeys::Time now)
+{
+    const bool away = isAway();
+    const bool covered = !away && isCovered();
+    const auto* window = getPeer();
+    const bool unfocused = window != nullptr && !window->isFocused();
+    watchModalComponents();
+    if (away) {
+        letGoOfAll();
+    } else if (covered && unfocused) {
+        letGoOfNonMidi();
+    }
+    if (away || (covered && !unfocused))
+        coveredByFocus = false;
+    else if (covered && unfocused)
+        coveredByFocus = true;
+    seen = away ? Seen::away : (covered ? Seen::covered : Seen::none);
+    if (seen != Seen::none)
+        lastBlockedAt = now;
+}
+
+void KeyboardArea::midiKeyboardsChanged()
+{
+    constexpr int checksPerSecond = 30;
+    if (midi.hasKeyboards())
+        watchForBehind.startTimerHz(checksPerSecond);
+    else
         watchForBehind.stopTimer();
+}
+
+bool KeyboardArea::midiHitCounts(std::chrono::microseconds age, WaitingKeys::Time when) const
+{
+    if (isAway() || isCovered())
+        return false;
+    if (age > std::chrono::seconds{1})
+        return false;
+    return !lastBlockedAt || when >= *lastBlockedAt;
 }
 
 /// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.
 void KeyboardArea::globalFocusChanged(juce::Component*)
 {
-    observeFront(workspace.keyClock());
+    const auto now = workspace.keyClock();
+    const auto* window = getPeer();
+    if ((window == nullptr || window->isFocused()) && !isAway() && coveredByFocus) {
+        coverClosed();
+        coveredByFocus = false;
+    }
+    look(now);
+}
+
+void KeyboardArea::componentVisibilityChanged(juce::Component& changed)
+{
+    for (auto& watched : watchedModals)
+        if (watched.component.getComponent() == &changed && !changed.isVisible() && !*watched.isClosed) {
+            *watched.isClosed = true;
+            coverClosed();
+            return;
+        }
+}
+
+void KeyboardArea::letGoOfNonMidi()
+{
+    const bool hasNonMidi =
+        keys.hasHeld() ||
+        std::ranges::any_of(fingers, [](const auto& one) {
+            return one.first < firstMidiFinger && one.second.press != Press::none;
+        });
+    if (!hasNonMidi)
+        return;
+    workspace.holdTogether();
+    letGoOfLetters();
+    piano.letGoOfAllBefore(firstMidiFinger);
 }
 
 /// Returns whether one was held.

@@ -42,6 +42,8 @@ public:
     void silence(int finger);
     /// Ends every key that is held. A finger that is still down stays silent until it goes up, wherever it slides.
     void letGoOfAll();
+    /// The same for every finger below this number, such as the mouse and touch, while MIDI fingers go on.
+    void letGoOfAllBefore(int firstKeptFinger);
 
     void paint(juce::Graphics&) override;
 

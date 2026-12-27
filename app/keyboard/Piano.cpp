@@ -1,6 +1,7 @@
 #include "Piano.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace iconsequence {
 
@@ -75,10 +76,20 @@ void Piano::silence(int finger)
 
 void Piano::letGoOfAll()
 {
+    letGoOfAllBefore(std::numeric_limits<int>::max());
+}
+
+void Piano::letGoOfAllBefore(int firstKeptFinger)
+{
+    bool letGo = false;
     for (auto& [finger, now] : fingers)
-        if (std::exchange(now.holds, std::nullopt) && onTouch)
-            onTouch(finger, std::nullopt, {});
-    repaint();
+        if (finger < firstKeptFinger && std::exchange(now.holds, std::nullopt)) {
+            letGo = true;
+            if (onTouch)
+                onTouch(finger, std::nullopt, {});
+        }
+    if (letGo)
+        repaint();
 }
 
 void Piano::mouseDown(const juce::MouseEvent& event)

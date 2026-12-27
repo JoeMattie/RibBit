@@ -22,16 +22,19 @@ bool isTicking(const juce::MidiMessage& message)
     return message.isMidiClock() || message.isActiveSense();
 }
 
-/// A message brings the time at which it came. One without a time, or with an impossible one, counts as new.
+/// A message brings the time at which it came. One without a time, or slightly in the future, counts as new.
 /// A 32-bit counter of milliseconds starts again every 2^32 ms, as the Core MIDI time stamps on a Mac do.
 std::chrono::microseconds ageOf(const juce::MidiMessage& message, double nowInSeconds)
 {
-    constexpr double longest = 10;
     constexpr double wrap = 4294967296.0 * 0.001;
+    if (message.getTimeStamp() <= 0)
+        return {};
     double age = std::fmod(nowInSeconds - message.getTimeStamp(), wrap);
     if (age < 0)
         age += wrap;
-    const std::chrono::duration<double> seconds{age > 0 && age < longest ? age : 0};
+    if (age > wrap * 0.5) // A stamp slightly in the future counts as new.
+        age = 0;
+    const std::chrono::duration<double> seconds{age > 0 ? age : 0};
     return std::chrono::duration_cast<std::chrono::microseconds>(seconds);
 }
 
@@ -59,6 +62,7 @@ void MidiKeyboards::open(std::unique_ptr<MidiInputs> inputsToUse)
         else
             refused.push_back(info);
     }
+    listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
 }
 
 void MidiKeyboards::receive(int keyboard, const juce::MidiMessage& message)
@@ -107,6 +111,8 @@ void MidiKeyboards::closeThoseThatWent()
     });
     for (const int number : gone)
         listeners.call([number](Listener& listener) { listener.midiKeyboardGone(number); });
+    if (!gone.empty())
+        listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
 }
 
 const MidiKeyboards::Keyboard* MidiKeyboards::find(int number) const

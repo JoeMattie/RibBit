@@ -24,6 +24,8 @@ public:
     juce::String problem() const;
     /// One line about what came last, for Sound settings. Empty while there is no keyboard.
     juce::String status() const;
+    /// Whether there is a keyboard that RibBit has opened.
+    bool hasKeyboards() const { return !keyboards.empty(); }
 
     /// For tests, whose clock can stand beyond the wrap of the 32-bit millisecond counter.
     std::function<double()> clock = [] { return juce::Time::getMillisecondCounterHiRes() * 0.001; };
@@ -36,6 +38,8 @@ public:
         virtual void midiCame(int keyboard, const juce::MidiMessage&, std::chrono::microseconds age) = 0;
         /// It is unplugged. Nothing more comes from it, so nobody will say that its keys went up.
         virtual void midiKeyboardGone(int keyboard) = 0;
+        /// A keyboard has been opened or has gone, so there may be keyboards now or none.
+        virtual void midiKeyboardsChanged() {}
     };
     void addListener(Listener* listener) { listeners.add(listener); }
     void removeListener(Listener* listener) { listeners.remove(listener); }
