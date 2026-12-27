@@ -77,6 +77,13 @@ public:
 
     void setOptions(const PlayOptions& newOptions);
 
+    /// At half speed every step lasts twice as long, from the next block on, also what is left of the step that plays.
+    /// The song keeps its tempo. Off at first.
+    void setHalfSpeed(bool isOn) { clock.setHalfSpeed(isOn); }
+
+    /// How long a step of this song is now, in frames with their fraction. The shuffle does not count.
+    double stepLength(const Song& song) const;
+
     // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
     // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
 
