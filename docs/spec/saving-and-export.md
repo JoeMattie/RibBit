@@ -907,7 +907,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 | Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The app says which, during the export and at the end: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback, but its sounds add nothing to the end of the file. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
-| Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
+| Title and author | Written as tags into the MP3 and the WAV. The app writes the ID3 header of the MP3 itself, so there is only one. On Windows, Microsoft's encoder makes only the sound. Its file writer, which would [add a header of its own](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), is not used. |
 
 ### Length
 
