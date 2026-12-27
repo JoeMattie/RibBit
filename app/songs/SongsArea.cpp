@@ -159,10 +159,13 @@ void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Sel
 
 void SongsArea::perform(Action action, HeldSlider heldButton)
 {
+    const auto boxBefore = arranger.block();
     arrange([&] {
         if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
             arranger.perform(action, heldButton);
     });
+    if (const auto box = arranger.block(); box && box != boxBefore)
+        strip.showCopy(box->places.last);
 }
 
 void SongsArea::pressGroup()
@@ -331,6 +334,8 @@ void SongsArea::refreshGroupButtons()
         remove.setButtonText("DELETE BOX");
         look::setSmallWords(remove);
         remove.explain("Takes the patterns in the box out of the song. They keep their notes.");
+        clone.explain("Adds copies of the patterns in the box to its right. Edits to one leave the other alone.");
+        repeat.explain("Plays the patterns in the box once more to its right. An edit changes both.");
     }
 
     group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);

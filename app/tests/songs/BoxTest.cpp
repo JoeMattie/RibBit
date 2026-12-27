@@ -136,13 +136,13 @@ TEST_CASE("while there is a box, the buttons for one pattern are greyed out and 
     BoxRig rig;
     rig.tap(OrderSlot{1, 1});
     rig.draw({2, 2}, {0, 1});
-    for (const auto* title : {"New", "Clone", "Repeat", "Lower pattern number", "Higher pattern number"}) {
+    for (const auto* title : {"New", "Lower pattern number", "Higher pattern number"}) {
         CAPTURE(title);
         CHECK(rig.isGreyedOut(title));
         CHECK(rig.tooltip(title).contains("There is a box around patterns. Tap a pattern to end it."));
     }
     rig.tap(OrderSlot{1, 1});
-    for (const auto* title : {"New", "Clone", "Repeat", "Lower pattern number", "Higher pattern number"})
+    for (const auto* title : {"New", "Lower pattern number", "Higher pattern number"})
         CHECK_FALSE(rig.isGreyedOut(title));
 }
 

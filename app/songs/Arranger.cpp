@@ -49,6 +49,14 @@ bool isSameOrder(const std::vector<Column>& one, const std::vector<Column>& othe
     return one == other && areSamePlaces(one, other);
 }
 
+// What CLONE and REPEAT make.
+std::optional<CopyOfPattern> copiesOf(Action action)
+{
+    if (action == Action::clone)
+        return CopyOfPattern::withNewNumber;
+    return action == Action::repeat ? std::optional(CopyOfPattern::withSameNumber) : std::nullopt;
+}
+
 bool isPaste(Action action)
 {
     return action == Action::pasteClones || action == Action::pasteRepeats;
@@ -146,6 +154,10 @@ void Arranger::perform(Action action, HeldSlider heldButton)
 {
     if (action == Action::copyGroup)
         return rememberGroup();
+    if (const auto box = block(); box && copiesOf(action)) {
+        dropBlock(*box, rightOf(*box), copiesOf(action)); // The Workspace says why when it does not fit.
+        return;
+    }
     if (const auto planned = plan(action))
         carryOut(planned.value(), heldButton, addsToSong(action));
     else
@@ -323,12 +335,23 @@ bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to, std::op
     return true;
 }
 
+DropTarget Arranger::rightOf(const PatternBlock& box) const
+{
+    const int width = sizeOf(box.places);
+    const auto patterns = patternsIn(editor.song().order, box);
+    const bool isTaken = std::ranges::any_of(
+        patterns, [&](OrderSlot slot) { return patternIn({slot.place + width, slot.row}).has_value(); });
+    return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
+}
+
 Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock& box) const
 {
+    const int shown = workspace.shownPlace();
+    if (const auto copies = copiesOf(action))
+        return Plan{dropAt(box, rightOf(box), copies), shown};
     if (action != Action::remove)
         return cannot(endBoxFirst);
     const auto& order = editor.song().order;
-    const int shown = workspace.shownPlace();
     int gone = 0, goneBefore = 0;
     for (int place = box.places.first; place <= box.places.last; ++place) {
         const auto& column = order.at(static_cast<std::size_t>(place));

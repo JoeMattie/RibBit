@@ -37,7 +37,8 @@ public:
     // The group that DELETE takes out now: the group while it was chosen last, otherwise nothing.
     std::optional<PlaceRange> deleteGroup() const;
 
-    // Does it, or says why not. What a button does while it is held down is one step to undo.
+    // Does it, or says why not. What a button does while it is held down is one step to undo. CLONE and REPEAT put
+    // copies of a box to its right, into empty slots or into new columns, and never replace a pattern.
     void perform(Action, HeldSlider heldButton = nullptr);
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }
@@ -98,6 +99,7 @@ private:
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
     void rememberBlock(const PatternBlock&);
+    DropTarget rightOf(const PatternBlock&) const;
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
