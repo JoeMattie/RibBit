@@ -86,8 +86,12 @@ public:
     std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
 
+    /// Called before resolved() looks at a link, so that a test can make it wait or fail.
+    std::function<void(const std::filesystem::path&)> beforeResolved;
     std::filesystem::path resolved(const std::filesystem::path& path) override
     {
+        if (beforeResolved)
+            beforeResolved(path);
         const auto link = links.find(path);
         return link == links.end() || leadsToMissingDrive(path) ? path : link->second;
     }

@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -270,6 +271,79 @@ TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked
     CHECK(above("Songs/Band") == "the drives");
 #endif
     CHECK(above("") == "the drives");
+}
+
+
+TEST_CASE("reading folders: a disk that throws during a read answers failed, and the folder can be read again")
+{
+    Rig rig;
+    rig.disk.folders.insert(songs / "Band");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+        if (kind == "list folders" && folder == songs)
+            throw std::runtime_error("the disk went away");
+    };
+    const auto reader = rig.makeReader();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(rig.shown[0].state == State::failed);
+    CHECK(rig.shown[0].folders.empty());
+    CHECK(rig.shown[0].songs.empty());
+
+    rig.disk.beforeCall = {};
+    rig.shown.clear();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(rig.shown[0].state == State::read);
+    CHECK(foldersIn(rig.shown[0]) == Names{"Band"});
+}
+
+TEST_CASE("reading folders: a disk that throws while it resolves a link answers failed, and the folder can be read again")
+{
+    Rig rig;
+    rig.disk.put(songs / "Song.rib", "");
+    rig.disk.put(stick / "Song.rib", "");
+    rig.disk.links = {{songs / "Song.rib", stick / "Song.rib"}};
+    rig.disk.beforeResolved = [&](const fs::path&) { throw std::runtime_error("the drive went away"); };
+    const auto reader = rig.makeReader();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(rig.shown[0].state == State::failed);
+    CHECK(rig.shown[0].folders.empty());
+    CHECK(rig.shown[0].songs.empty());
+
+    rig.disk.beforeResolved = {};
+    rig.shown.clear();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(rig.shown[0].state == State::read);
+    CHECK(songsIn(rig.shown[0]) == Names{"Song.rib"});
+    CHECK(rig.shown[0].songs[0].leadsTo == stick / "Song.rib");
+}
+
+TEST_CASE("reading drives: a drive whose name throws gets an empty name, and can say it on the next look")
+{
+    Rig rig;
+    rig.nameOf = [&](const fs::path& drive) -> std::string {
+        if (drive == stick)
+            throw std::runtime_error("the drive went away");
+        return "Computer";
+    };
+    const auto reader = rig.makeReader();
+    std::vector<Drive> drives;
+    int times = 0;
+    const auto show = [&](std::vector<Drive> now) {
+        drives = std::move(now);
+        ++times;
+    };
+    reader->readDrives(show);
+    REQUIRE(times == 1);
+    REQUIRE(rig.screen.workUntil([&] { return times == 3; }));
+    CHECK(drives[0].name == "Computer");
+    CHECK(drives[1].name.empty());
+
+    rig.nameOf = [&](const fs::path& drive) { return drive == stick ? std::string("Blue stick") : std::string("Computer"); };
+    reader->readDrives(show);
+    REQUIRE(rig.screen.workUntil([&] { return drives[1].name == "Blue stick"; }));
 }
 
 TEST_CASE("reading folders: one that does not answer holds up no other one, and shows nothing when it comes too late")

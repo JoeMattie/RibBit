@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -84,18 +85,35 @@ FolderReader::~FolderReader()
 }
 
 template <typename Work, typename Then>
-void FolderReader::inBackground(Work work, Then then)
+void FolderReader::inBackground(Work work, std::invoke_result_t<Work> ifFailed, Then then)
 {
-    std::thread([life = life, screen = parts.screen, work = std::move(work), then = std::move(then)] {
-        const auto answer = std::make_shared<const decltype(work())>(work());
+    using Answer = std::invoke_result_t<Work>;
+    try {
+        std::thread([life = life, screen = parts.screen, work = std::move(work), ifFailed, then]() mutable {
+            auto answer = std::make_shared<Answer>(ifFailed);
+            try {
+                *answer = work();
+            } catch (...) {
+                *answer = ifFailed;
+            }
+            const std::lock_guard guard(life->mutex);
+            if (life->isOver)
+                return;
+            screen([life, answer, then] {
+                if (!life->isOver)
+                    then(*answer);
+            });
+        }).detach();
+    } catch (const std::system_error&) {
+        const auto answer = std::make_shared<const Answer>(ifFailed);
         const std::lock_guard guard(life->mutex);
         if (life->isOver)
             return;
-        screen([life, answer, then] {
+        parts.screen([life = life, answer, then] {
             if (!life->isOver)
                 then(*answer);
         });
-    }).detach();
+    }
 }
 
 void FolderReader::stop()
@@ -121,6 +139,7 @@ void FolderReader::start(const Path& folder)
     readings[folder] = goesOn;
     inBackground(
         [&disk = parts.disk, folder, goesOn] { return readFolder(disk, folder, [&] { return goesOn->load(); }); },
+        FolderContents{.state = State::failed},
         [this, folder](const FolderContents& found) { finish(folder, found); });
 }
 
@@ -152,7 +171,7 @@ void FolderReader::askForName(const Path& drive)
 {
     if (!namesUnderWay.insert(drive).second)
         return;
-    inBackground([nameOfDrive = parts.nameOfDrive, drive] { return nameOfDrive(drive); },
+    inBackground([nameOfDrive = parts.nameOfDrive, drive] { return nameOfDrive(drive); }, std::string{},
                  [this, drive](const std::string& name) {
                      namesUnderWay.erase(drive);
                      names[drive] = name;

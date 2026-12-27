@@ -422,10 +422,11 @@ DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& foun
             if (path.parent_path() != folder || leadsToMissingDrive(path))
                 continue;
             const std::string name = textOf(path.filename());
+            const bool isLink = links.contains(path) || notJudged.contains(path);
             if (isUnreadable(name, Unreadable::kind) || isUnreadable(name, Unreadable::time))
-                found.push_back({name, std::nullopt});
+                found.push_back({name, std::nullopt, isLink});
             else
-                found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
+                found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed)), isLink});
         }
         for (const fs::path& other : allInside(folders, folder)) // Nobody can say that these are no files.
             if (const std::string name = textOf(other.filename());

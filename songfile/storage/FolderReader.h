@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace iconsequence {
@@ -85,7 +86,7 @@ private:
     struct Life;
 
     template <typename Work, typename Then>
-    void inBackground(Work work, Then then);
+    void inBackground(Work work, std::invoke_result_t<Work> ifFailed, Then then);
     void start(const Path& folder);
     void finish(const Path& folder, const FolderContents& found);
     void askForName(const Path& drive);
