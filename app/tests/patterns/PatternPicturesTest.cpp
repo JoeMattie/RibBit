@@ -198,7 +198,8 @@ TEST_CASE("a control that does not change how long notes ring has nothing to wai
 TEST_CASE("a note that changes while a control turns counts at once, and the control when it rests")
 {
     Pictures pictures{fadingPatterns()};
-    const auto before = pictures.of(first), other = pictures.of(second);
+    REQUIRE(pictures.of(first).isValid());
+    const auto other = pictures.of(second);
     pictures.turn("decay", 4000.0);
     pictures.change(setSlot(place, {1, 20}, Note{.pitch = Pitch{100}}));
 

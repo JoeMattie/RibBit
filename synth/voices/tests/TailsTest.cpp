@@ -874,8 +874,10 @@ TEST_CASE("the quick way to the slots of a chip gives those that the tails fill"
     while (sounds.size() < 98)
         sounds.push_back(soundWith(random() % 2 == 0 ? anyNote(random).settings : anySettings(random)));
 
-    const auto check = [&sounds](const TrackSlots& track, const EndSteps& ends) {
-        for (const auto& [tempo, shuffle] : speeds) {
+    std::vector<Speed> all(speeds.begin(), speeds.end());
+    all.push_back({120, 75}); // Where the middle of a slot lies between two ticks.
+    const auto check = [&](const TrackSlots& track, const EndSteps& ends) {
+        for (const auto& [tempo, shuffle] : all) {
             CAPTURE(tempo);
             CAPTURE(shuffle);
             FilledSlots filled;
