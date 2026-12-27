@@ -9,6 +9,15 @@ namespace {
 constexpr int capHeight = 16;
 constexpr int besideKey = 4; // Between a word and the edge of its cap.
 
+// What stands on the two keys that erase. A Mac calls Backspace Delete.
+#if JUCE_MAC
+constexpr const char* erasesToTheLeft = "Delete";
+constexpr const char* erasesSelected = "Fn+Delete";
+#else
+constexpr const char* erasesToTheLeft = "Backspace";
+constexpr const char* erasesSelected = "Delete";
+#endif
+
 juce::Font capFont()
 {
     return look::font::label().boldened();
@@ -33,8 +42,8 @@ juce::Rectangle<int> placeOfCap(juce::Rectangle<int> button, const juce::String&
 KeyGuide::KeyGuide(const juce::Component& page, const std::function<char32_t(char place)>& letterAt)
     : lines{{"Space", "Play and stop"},
             {"Arrows", "Move around, with Shift: move the selected notes"},
-            {"Backspace", "Erase to the left"},
-            {"Delete", "Erase what is selected"},
+            {erasesToTheLeft, "Erase to the left"},
+            {erasesSelected, "Erase what is selected"},
             {"Esc", "Cancel or close. With nothing open: the Song window"}}
 {
     setAccessible(false); // Each button says its key itself.
