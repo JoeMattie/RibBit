@@ -58,7 +58,8 @@ std::vector<PresetList::Entry> PresetList::allNamed(const std::string& name) con
 OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
 {
     const auto& own = ownPresets.all();
-    const auto found = std::ranges::find_if(own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
+    const auto found =
+        std::ranges::find_if(own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
     return found == own.end() ? 0 : found->number;
 }
 

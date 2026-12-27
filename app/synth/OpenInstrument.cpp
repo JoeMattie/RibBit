@@ -392,7 +392,8 @@ void OpenInstrument::useFolder(const std::string& own)
 juce::String OpenInstrument::suggestName(const std::string& folder) const
 {
     // A sound that somebody else has made is as good as an own one, only that no folder has it yet.
-    const PresetList::Entry fromElsewhere{.sound = sound(), .purpose = {}, .isOwn = true, .folder = {}, .isNewer = false};
+    const PresetList::Entry fromElsewhere{
+        .sound = sound(), .purpose = {}, .isOwn = true, .folder = {}, .isNewer = false};
     return allPresets.suggestName(preset().value_or(fromElsewhere), folder);
 }
 
