@@ -2,6 +2,7 @@
 
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
+#include "grid/GridArea.h"
 
 #include <array>
 #include <chrono>
@@ -548,6 +549,73 @@ TEST_CASE("tools for selected slots are grey while recording, so that they do no
     workspace.setRecordOn(false);
     CHECK(enabled() == all);
     CHECK(workspace.isNoteSelected());
+}
+
+TEST_CASE("while the cursor follows, no key changes the notes on its way, and Paste, Break and Stop note still work")
+{
+    using juce::KeyPress;
+    constexpr int command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.app.toggles.setComputerKeysPlayNotes(false); // Or the lower rows of letters belong to the piano.
+    for (int step = 0; step < rig.length; ++step)
+        rig.put(0, step, oldNote);
+    rig.put(1, 0, Stop{});
+    rig.cursorOn(2, 1);
+    workspace.copy();
+
+    GridArea grid{rig.app};
+    LeftShelf shelf{rig.app, letterOnUsKeyboard};
+    const auto place = layout::areaBounds().shelf;
+    shelf.setSize(place.getWidth(), place.getHeight());
+    const auto pressOnShelf = [&shelf](int letter) {
+        CHECK(shelf.windowKeys().keyPressed(KeyPress{letter}, nullptr));
+        shelf.windowKeys().keyStateChanged(false, nullptr);
+    };
+    shelf.windowKeys().isKeyDown = [](int) { return false; };
+
+    rig.play();
+    rig.cursorOn(1, 6);
+    rig.goTo(260);
+    const auto nothingHappened = [&] {
+        return rig.app.editor.song() == rig.before && workspace.selection() == SlotRect::single({0, 2}) &&
+               !workspace.isHalfDone() && !workspace.isCarrying();
+    };
+    REQUIRE(nothingHappened());
+
+    SUBCASE("keys of the grid")
+    {
+        for (const KeyPress& key :
+             {KeyPress{KeyPress::deleteKey}, KeyPress{KeyPress::backspaceKey}, KeyPress{'x', command, 0},
+              KeyPress{'c', command, 0}, KeyPress{'a', command, 0}, KeyPress{KeyPress::leftKey},
+              KeyPress{KeyPress::rightKey}, KeyPress{KeyPress::rightKey, shift, 0},
+              KeyPress{KeyPress::downKey, shift, 0}}) {
+            CAPTURE(key.getTextDescription());
+            CHECK(grid.keyPressed(key, nullptr));
+            CHECK(nothingHappened());
+        }
+        CHECK(grid.keyPressed(KeyPress{'v', command, 0}, nullptr));
+        CHECK(rig.steps() == "oo-ooooo"); // Neither Cut nor Copy has replaced what was copied before.
+    }
+    SUBCASE("keys of the shelf")
+    {
+        for (const char letter : std::string("12345qweasdfgzxcvb")) {
+            CAPTURE(letter);
+            pressOnShelf(letter);
+            CHECK(nothingHappened());
+        }
+        pressOnShelf('t');
+        CHECK(rig.steps() == "oo-ooooo");
+        rig.goTo(385);
+        pressOnShelf('r');
+        CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 3)));
+    }
+    SUBCASE("and all work again when the recording ends")
+    {
+        workspace.setRecordOn(false);
+        CHECK(grid.keyPressed(KeyPress{KeyPress::deleteKey}, nullptr));
+        CHECK(rig.steps() == "oo.ooooo");
+    }
 }
 
 TEST_CASE("a key is heard while it is held as if nothing were written, and later passes play what was recorded")
