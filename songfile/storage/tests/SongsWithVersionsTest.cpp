@@ -68,6 +68,20 @@ std::vector<Entry> entriesOf(const Names& names)
     return entriesOf(inFolder(names));
 }
 
+/// The new names after "old > new", the asked one first.
+Names newNames(const std::string& name, const std::string& newName, const Names& folder)
+{
+    Names all;
+    for (const NewNames::File& file : newNamesFor(name, newName, folder).files)
+        all.push_back(file.name + " > " + file.newName);
+    return all;
+}
+
+bool wouldMix(const std::string& name, const std::string& newName, const Names& folder)
+{
+    return newNamesFor(name, newName, folder).wouldMixSongs;
+}
+
 /// Each name is a song of its own, with nothing taken off.
 void checkApart(const Names& names)
 {
@@ -234,4 +248,49 @@ TEST_CASE("songs with versions: a large folder does not hold up the screen")
     CHECK(timeFor("Bus ", "", 1'000) < std::chrono::seconds(1));
     CHECK(timeFor("Étude v", "", 1) < std::chrono::seconds(1));
     CHECK(timeFor("Étude ", " v2", 1'000) < std::chrono::seconds(5)); // Each is compared with all the others.
+}
+
+TEST_CASE("songs with versions: new words before the version are for all versions, and each keeps its number")
+{
+    const Names folder{"Night bus v7", "Lake", "Night bus", "night bus v07", "Night bus_3", "Night bus v12"};
+    CHECK(newNames("Night bus v7", "Late bus v7", folder) ==
+          Names{"Night bus v7 > Late bus v7", "Night bus > Late bus", "night bus v07 > Late bus v07",
+                "Night bus v12 > Late bus v12"});
+    CHECK(newNames("Night bus", "Late bus", folder).size() == 4);
+    CHECK(newNames("Night bus v12", "night bus v12", folder).size() == 4);
+    CHECK(newNames("Night bus_3", "Late bus_3", folder) == Names{"Night bus_3 > Late bus_3"});
+    CHECK(newNames("Lake", "Sea", folder) == Names{"Lake > Sea"});
+    CHECK(newNames("Song (2)", "Air (2)", {"Song (2)", "Song (10)"}) ==
+          Names{"Song (2) > Air (2)", "Song (10) > Air (10)"});
+}
+
+TEST_CASE("songs with versions: a new number, or another sign before it, is only for one file")
+{
+    const Names folder{"Night bus", "Night bus v2", "Night bus v7", "Late bus v3"};
+    for (const char* name : {"Night bus v8", "Late bus v8", "Night bus_7", "Night bus V7", "Night bus v07", "Late bus",
+                             "Late bus 7", "v7", " v7"}) {
+        CAPTURE(name);
+        CHECK(newNames("Night bus v7", name, folder) == Names{std::string("Night bus v7 > ") + name});
+        CHECK(!wouldMix("Night bus v7", name, folder)); // Somebody has typed exactly this name.
+    }
+    CHECK(newNames("Night bus", "Late bus v4", folder) == Names{"Night bus > Late bus v4"});
+}
+
+TEST_CASE("songs with versions: only one file gets a new name when the words would make another number a part of them")
+{
+    CHECK(newNames("Jam-40", "Jam 2026-12-40", {"Jam-40", "Jam-3"}) == Names{"Jam-40 > Jam 2026-12-40"});
+    CHECK(newNames("Bus v2", "Take 5_1 v2", {"Bus", "Bus v2"}) == Names{"Bus v2 > Take 5_1 v2"});
+}
+
+TEST_CASE("songs with versions: a new name must not make one song of two")
+{
+    CHECK(wouldMix("Night bus v7", "Late bus v7", {"Night bus v7", "Night bus v6", "Late bus v3"}));
+    CHECK(wouldMix("Night bus v7", "Late bus v7", {"Night bus v7", "late BUS"}));
+    CHECK(wouldMix("Night bus v7", "Late bus v7", {"Night bus v7", "Late bus v7"}));
+    CHECK(wouldMix("Night bus", "Late bus", {"Night bus", "Late bus v2"}));
+    CHECK(!wouldMix("Night bus v7", "Late bus v7", {"Night bus v7", "Night bus v6", "Late bus_3", "Late buses v2"}));
+    CHECK(!wouldMix("Night bus v7", "night bus v7", {"Night bus v7", "Night bus v6"}));
+    // "Late bus" would leave the versions with _ and go to the one with v.
+    CHECK(wouldMix("Night bus_02", "Late bus_02", {"Night bus", "Night bus_02", "Late bus v1"}));
+    CHECK(wouldMix("Night bus", "Late bus", {"Night bus", "Night bus_02", "Late bus v1"}));
 }

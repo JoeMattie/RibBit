@@ -46,4 +46,23 @@ struct SongWithVersions {
 /// songs come in the order in which their newest versions stand in the list. It asks no disk.
 std::vector<SongWithVersions> songsWithVersions(const std::vector<SongInFolder>& files);
 
+/// What it means for a song with versions when one of its files gets a new name.
+struct NewNames {
+    struct File {
+        std::string name;
+        std::string newName;
+
+        bool operator==(const File&) const = default;
+    };
+
+    /// The one that was asked about comes first. The other versions are here only when they get a new name with it.
+    std::vector<File> files;
+    /// The folder already has a song that would be one with these. Never when only one version gets another number.
+    bool wouldMixSongs = false;
+};
+
+/// When only the words before the version are new, all versions get them and keep their numbers. With a new version, or
+/// another sign before it, only this file is meant. The name has to be in the folder.
+NewNames newNamesFor(std::string_view name, std::string_view newName, const std::vector<std::string>& namesInFolder);
+
 } // namespace iconsequence

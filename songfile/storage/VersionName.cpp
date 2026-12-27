@@ -352,4 +352,38 @@ std::vector<SongWithVersions> songsWithVersions(const std::vector<SongInFolder>&
     return songs;
 }
 
+NewNames newNamesFor(std::string_view name, std::string_view newName, const std::vector<std::string>& namesInFolder)
+{
+    const Parts own = partsOf(name);
+    const Parts asked = partsOf(newName);
+    const NewNames onlyThis{.files = {{std::string(name), std::string(newName)}}};
+    if (asked.song.empty() || name.substr(own.song.size()) != newName.substr(asked.song.size()))
+        return onlyThis;
+
+    NewNames all = onlyThis;
+    for (const Parts& version : Folder(namesInFolder).versionsOf(own)) {
+        const std::string before = version.whole();
+        const std::string after = std::string(asked.song) + before.substr(version.song.size());
+        if (partsOf(after).song != asked.song) // With these words, its number would be a part of a date, for example.
+            return onlyThis;
+        if (before != name)
+            all.files.push_back({before, after});
+    }
+
+    std::vector<std::string> wanted;
+    std::vector<std::string> folderAfter = namesInFolder;
+    for (const NewNames::File& file : all.files) {
+        std::erase(folderAfter, file.name);
+        wanted.push_back(file.newName);
+    }
+    folderAfter.insert(folderAfter.end(), wanted.begin(), wanted.end());
+    std::vector<std::string> together;
+    for (const Parts& version : Folder(folderAfter).versionsOf(asked))
+        together.push_back(version.whole());
+    std::ranges::sort(wanted);
+    std::ranges::sort(together);
+    all.wouldMixSongs = together != wanted;
+    return all;
+}
+
 } // namespace iconsequence
