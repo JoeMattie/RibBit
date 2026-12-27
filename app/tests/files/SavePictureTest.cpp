@@ -1,4 +1,5 @@
 #include "ExportRig.h"
+#include "SavedPicture.h"
 
 using namespace iconsequence;
 using test::PageRig;
@@ -19,22 +20,7 @@ struct PicturePage : PageRig {
         settle();
     }
 
-    // The whole open song, as the window shows it on a sharp screen.
-    bool isPictureOfTheSong(const juce::File& file)
-    {
-        constexpr int side = 936;
-        const auto& song = app.editor.song();
-        const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), side, 2);
-        const auto expected = songs::songPicture(song, layout, songs::digitShapes());
-        const auto saved = juce::PNGImageFormat::loadFrom(file);
-        if (saved.getBounds() != expected.getBounds())
-            return false;
-        for (int y = 0; y < side; ++y)
-            for (int x = 0; x < side; ++x)
-                if (saved.getPixelAt(x, y) != expected.getPixelAt(x, y))
-                    return false;
-        return true;
-    }
+    bool isPictureOfTheSong(const juce::File& file) { return test::isPictureOf(app.editor.song(), file); }
     int filesInSongs() const { return folders.songs.getNumberOfChildFiles(juce::File::findFiles); }
 
     const juce::File png = folders.songs.getChildFile("Bus.png");
