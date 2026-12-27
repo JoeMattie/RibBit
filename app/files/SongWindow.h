@@ -4,13 +4,14 @@
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
 #include "SongList.h"
+#include "SongPictureBox.h"
 
 namespace iconsequence {
 
 struct AppContext;
 
-// Everything about the song as a whole. On the left is the open song, with its title, author and comment and the
-// buttons to save and export it. On the right are the folders and songs of the disk. It closes when a song was opened
+// Everything about the song as a whole. On the left is the open song, with its title and author, the buttons to save
+// and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
 // from a file, to show that song in the grid.
 //
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
@@ -23,6 +24,7 @@ public:
 
     // For tests, which have to wait for it.
     SongBrowser& songBrowser() { return browser; }
+    const SongPictureBox& songPicture() const { return picture; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -53,14 +55,14 @@ private:
 
     TextField title{"Title"};
     TextField author{"Author"};
-    TextField comment{"Comment"};
-    std::array<Field, 3> fields;
+    std::array<Field, 2> fields;
 
     juce::TextButton newSong{"New"};
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
+    SongPictureBox picture;
 
     juce::Rectangle<int> heading;
     juce::TextButton close{"Close"};
