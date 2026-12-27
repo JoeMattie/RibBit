@@ -35,6 +35,12 @@ bool isNoteStart(const NoteEvent& event)
     return std::holds_alternative<NoteStart>(event.action);
 }
 
+bool isGlide(const NoteEvent& event)
+{
+    const auto* start = std::get_if<NoteStart>(&event.action);
+    return start && start->note.glide;
+}
+
 Layer layerOf(const Touch& touch)
 {
     return touch.kind == Touch::Kind::preview ? Layer::preview : Layer::main;
@@ -263,6 +269,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (layer != Layer::main)
         return;
     sequencer.keepHolding(command.track);
+    note.isRecorded = command.visit.has_value();
     if (command.visit)
         sequencer.leaveOut(command.track, *command.visit);
 }
@@ -343,8 +350,9 @@ void SongPlayer::releaseSounded(Layer layer, int track, std::size_t firstSongEve
 
     const std::ranges::subrange songEvents(
         events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
-    const auto takeover = std::ranges::find_if(
-        songEvents, [&](const NoteEvent& event) { return event.track == track && event.layer == layer; });
+    const auto takeover = std::ranges::find_if(songEvents, [&](const NoteEvent& event) {
+        return event.track == track && event.layer == layer && !(note.isRecorded && isGlide(event));
+    });
     const bool isTakenOver = takeover != songEvents.end();
     const int end = isTakenOver ? takeover->frame : frameCount;
 

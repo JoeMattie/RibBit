@@ -17,7 +17,8 @@ juce::String noteName(Pitch);
 //          the key around and below it has the colour of the instrument. The louder the note, the higher the key.
 //   stop   a small square, as on a stop button, on a low grey key, whatever note it ends
 //   break  a thick bar on the left, where the pattern ends, and the word END
-void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const Pixels&);
+void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const look::InstrumentColours&,
+                  const Pixels&);
 
 // A key like a note, in the colour of the back. It says what it changes, or how many controls. One that changes nothing
 // yet is hollow, one that is armed is red, and one that glides has the same curve as a note.

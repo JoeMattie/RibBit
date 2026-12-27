@@ -60,7 +60,7 @@ const juce::KeyPress escape{juce::KeyPress::escapeKey};
 TEST_CASE("Close and Escape both close a large panel")
 {
     App app;
-    app.openFromOptions("Sound settings");
+    app.openFromOptions("Settings");
     REQUIRE(app.panel() != nullptr);
 
     SUBCASE("Close")
@@ -78,7 +78,7 @@ TEST_CASE("Close and Escape both close a large panel")
 TEST_CASE("closing a panel does not close one that replaced it in the meantime")
 {
     App app;
-    app.openFromOptions("Sound settings");
+    app.openFromOptions("Settings");
     app.button("Options").onClick();
     app.panel()->keyPressed(escape); // Closes the panel, but only when messages are delivered.
     app.button("About").onClick();
@@ -135,7 +135,7 @@ TEST_CASE("a page that goes away while its panel is closing is not touched again
     CHECK(timesClosed == 0);
 
     App app;
-    app.openFromOptions("Sound settings");
+    app.openFromOptions("Settings");
     app.panel()->keyPressed(escape);
     app.page.reset();
     deliverMessages();

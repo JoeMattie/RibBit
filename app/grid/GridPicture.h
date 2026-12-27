@@ -29,6 +29,8 @@ struct GridPicture {
     // The tracks that MUTE or SOLO silences.
     std::array<bool, trackCount> isSilent{};
 
+    look::InstrumentColours instrumentColours = look::instrumentColours(Song{}); // The defaults.
+
     std::shared_ptr<const NoteTails> tails = std::make_shared<const NoteTails>(); // Of the notes in slots. Never null.
 
     // How red the frame of the selection is, from 0 to 1. It is for a moment after something was erased.

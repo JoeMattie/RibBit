@@ -4,10 +4,14 @@
 #include "core/support/Result.h"
 #include "export/render/SongRender.h"
 
+#include <array>
 #include <optional>
 #include <vector>
 
 namespace iconsequence {
+
+/// The tracks that MUTE and SOLO silence from the first step to the last. No automation note opens them.
+std::array<bool, trackCount> alwaysSilentTracks(const Song& song);
 
 /// The tracks that a file leaves out, although they have notes that play. They count from 0, the first one first.
 struct LeftOutTracks {
@@ -21,8 +25,11 @@ LeftOutTracks leftOutTracks(const Song& song);
 /// playback too.
 Song withoutSilentTracks(Song song);
 
-/// Why there is nothing to make a file of in this song, or in this part of it. Empty when there is. It is quick, so ask
-/// before the person chooses a name.
+/// Why there is nothing to make a sound file of in this song, or in this part of it. Empty when there is. It is quick, so
+/// ask before the person chooses a name.
 std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions = {});
+
+/// The same for a file with only the notes, where no volume counts.
+std::optional<Error> whyNoNotesToExport(const Song& song, std::optional<PositionRange> positions = {});
 
 } // namespace iconsequence

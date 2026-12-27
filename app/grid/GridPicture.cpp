@@ -8,13 +8,25 @@ void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
 }
 
-void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const SlotGrid& before,
-                     const SlotGrid& after)
+// Of a slot that is the same in both.
+bool hasOtherColour(const Slot& slot, const GridPicture& before, const GridPicture& after)
+{
+    const auto* note = std::get_if<Note>(&slot);
+    if (note == nullptr)
+        return false;
+    const auto index = static_cast<size_t>(note->instrument.value() - 1);
+    return before.instrumentColours[index] != after.instrumentColours[index];
+}
+
+void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
+                     const GridPicture& after)
 {
     for (int track = 0; track < trackCount; ++track)
-        for (int step = 0; step < stepCount; ++step)
-            if (before.at({track, step}) != after.at({track, step}))
+        for (int step = 0; step < stepCount; ++step) {
+            const auto& slot = after.slots.at({track, step});
+            if (before.slots.at({track, step}) != slot || hasOtherColour(slot, before, after))
                 addArea(areas, layout.slot({track, step}));
+        }
 }
 
 // Turning the pattern over changes all of it.
@@ -82,7 +94,7 @@ void addPlayhead(juce::RectangleList<int>& areas, const GridLayout& layout, cons
 juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPicture& before, const GridPicture& after)
 {
     juce::RectangleList<int> areas;
-    addChangedSlots(areas, layout, before.slots, after.slots);
+    addChangedSlots(areas, layout, before, after);
     addChangedBack(areas, layout, before, after);
     addChangedTails(areas, layout, before, after);
     addChangedEnd(areas, layout, before.slots, after.slots);

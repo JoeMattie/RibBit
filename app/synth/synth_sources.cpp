@@ -2,6 +2,7 @@
 
 #include "AutomationText.cpp"
 #include "ChoiceButtons.cpp"
+#include "ColourPicker.cpp"
 #include "ControlLayout.cpp"
 #include "ControlTile.cpp"
 #include "ControlTurn.cpp"
