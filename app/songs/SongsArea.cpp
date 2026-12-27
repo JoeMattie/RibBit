@@ -140,6 +140,8 @@ void SongsArea::pressGroup()
 
 void SongsArea::tap(int place, std::optional<int> row)
 {
+    if (place >= static_cast<int>(context.editor.song().order.size()))
+        return; // A press through a screen reader can name a column that has just gone.
     if (!isChoosingGroup) {
         const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
