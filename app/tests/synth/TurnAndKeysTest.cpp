@@ -3,6 +3,7 @@
 
 #include "SynthRig.h"
 
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SongCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
@@ -31,6 +32,11 @@ struct KeysRig : test::SynthRig {
     }
 
     Press down(int pitch) { return app.workspace.pressKey(Pitch{pitch}); }
+    /// A MIDI key brings a velocity of its own.
+    Press hit(int pitch, int velocity)
+    {
+        return app.workspace.pressKey(Pitch{pitch}, Press::none, KeyTouch{.velocity = Velocity{velocity}});
+    }
     void up(Press key) { app.workspace.letGo(key); }
     /// While the song plays, it goes on for as long.
     void after(int milliseconds)
@@ -249,7 +255,7 @@ TEST_CASE("Undo of a second hit on the held note, which still waited, shows the 
     REQUIRE(workspace.hasWaitingKeys());
     workspace.undo(); // It is written first, because it came last. Then Undo takes it back.
     CHECK(rig.velocitiesOn(0) == Notes{40});
-    CHECK(workspace.hasOpenChord());
+    CHECK_FALSE(workspace.hasOpenChord()); // As after Undo of any note that a key has written.
     CHECK(rig.velocity() == 40);
     rig.up(first);
     rig.up(second);
@@ -673,6 +679,15 @@ TEST_CASE("Undo of any other change ends a held chord, also when the chord has w
              rig.instrument.load(other);
          }},
         {"a new column", [](KeysRig& rig) { rig.change(addColumn(1)); }},
+        {"the same key, hit softer", [](KeysRig& rig) { rig.up(rig.hit(c, 40)); }},
+        {"the same note pasted, but softer",
+         [](KeysRig& rig) {
+             rig.put(0, 9, test::noteWith(c, 40));
+             rig.app.workspace.select(SlotRect::single({0, 9}));
+             rig.app.workspace.copy();
+             rig.app.workspace.select(SlotRect::single({0, 0}));
+             rig.app.workspace.paste();
+         }},
         {"a kind of change that no part of the app makes yet", [](KeysRig& rig) {
              rig.change({"Keep sound", std::nullopt, [](Song& song) -> Status {
                              song.savedSounds.push_back(song.instruments.front());
@@ -700,6 +715,129 @@ TEST_CASE("Undo of any other change ends a held chord, also when the chord has w
         check(change, false);
     for (const auto& change : withChange)
         check(change, true);
+}
+
+TEST_CASE("Undo of what held keys have written ends the chord, also when only a velocity was new, and so does Redo")
+{
+    struct Situation {
+        std::string_view name;
+        std::function<void(KeysRig&)> prepare; ///< What stands on the step before.
+        std::vector<int> held;                 ///< All of them at 80.
+        Notes afterG;                          ///< G begins a new chord, so it takes the place of C.
+    };
+    const auto cAt40 = [](KeysRig& rig) { rig.put(0, 0, test::noteWith(c, 40)); };
+    const std::vector<Situation> situations{
+        {"the same note", cAt40, {c}, {g}},
+        {"the same note of another instrument",
+         [](KeysRig& rig) {
+             rig.change(addInstrument({.name = "Second"}));
+             rig.put(0, 0, Note{.pitch = Pitch{c}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}});
+         },
+         {c},
+         {g}},
+        {"the same chord",
+         [=](KeysRig& rig) {
+             cAt40(rig);
+             rig.put(1, 0, test::noteWith(e, 40));
+         },
+         {c, e},
+         {g, e}},
+        {"the same note between others",
+         [=](KeysRig& rig) {
+             cAt40(rig);
+             rig.put(1, 0, test::noteWith(a, 50));
+             rig.put(2, 0, Stop{});
+         },
+         {c},
+         {g, a}}};
+    for (const auto& [name, prepare, held, afterG] : situations)
+        for (const auto isPlaying : {false, true})
+            for (const std::string_view actions : {"u", "ur", "uru"}) { // u is Undo, r is Redo.
+                CAPTURE(name);
+                CAPTURE(isPlaying);
+                CAPTURE(actions);
+                KeysRig rig;
+                rig.app.toggles.set(Toggle::tapSwitchesInstrument, false);
+                prepare(rig);
+                rig.app.workspace.tapSlot({0, 0});
+                REQUIRE(rig.velocity() == 40);
+                if (isPlaying)
+                    rig.play();
+                const Song before = rig.song();
+                std::vector<Press> keys;
+                for (const int pitch : held)
+                    keys.push_back(rig.hit(pitch, 80));
+                rig.after(300);
+                const Song written = rig.song();
+                REQUIRE(written != before);
+                for (const char action : actions)
+                    action == 'u' ? rig.app.workspace.undo() : rig.app.workspace.redo();
+                const bool isTakenBack = actions.ends_with('u');
+                CHECK(rig.song() == (isTakenBack ? before : written));
+                CHECK_FALSE(rig.app.workspace.hasOpenChord());
+                CHECK(rig.velocity() == (isTakenBack ? 40 : 80));
+                const auto newest = rig.down(g);
+                rig.after(300);
+                CHECK(rig.notesOn(0) == afterG);
+                CHECK(rig.velocitiesOn(0)[0] == (isTakenBack ? 40 : 80));
+                rig.up(newest);
+                for (const auto key : keys)
+                    rig.up(key);
+                CHECK(rig.cursorStep() == 1);
+            }
+}
+
+TEST_CASE("Redo of a key that was only hit harder ends a chord that has written nothing")
+{
+    KeysRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 0, test::noteWith(c, 40));
+    workspace.tapSlot({0, 0});
+    rig.up(rig.hit(c, 80));
+    workspace.undo();
+    workspace.tapSlot({0, 0});
+    const auto held = rig.hit(c, 40); // The same as the note that is there, so Redo is still possible.
+    REQUIRE(workspace.hasOpenChord());
+    workspace.redo();
+    CHECK(rig.velocitiesOn(0) == Notes{80});
+    CHECK_FALSE(workspace.hasOpenChord());
+    rig.down(g);
+    rig.after(300);
+    CHECK(rig.notesOn(0) == Notes{g});
+    rig.up(held);
+}
+
+TEST_CASE("Undo and Redo of Velocity in another column take the slider along with the note there, with a chord held")
+{
+    KeysRig rig;
+    auto& workspace = rig.app.workspace;
+    for (const int place : {1, 2}) {
+        rig.change(addColumn(place));
+        rig.change(setSlot(place, {0, 0}, test::noteWith(c, 40)));
+    }
+    workspace.showPlace(0);
+    workspace.tapSlot({0, 0});
+    const auto held = rig.hit(c, 40);
+    workspace.showPlace(1); // As the song does when it goes on.
+    rig.setVelocity(60);
+    workspace.showPlace(2);
+    workspace.undo();
+    CHECK(workspace.shownPlace() == 1);
+    CHECK(rig.velocitiesOn(0) == Notes{40});
+    CHECK(rig.velocity() == 40);
+    workspace.showPlace(2);
+    workspace.redo();
+    CHECK(workspace.shownPlace() == 1);
+    CHECK(rig.velocitiesOn(0) == Notes{60});
+    CHECK(rig.velocity() == 60);
+    CHECK(workspace.hasOpenChord());
+    const auto newest = rig.down(g);
+    rig.after(300);
+    workspace.showPlace(0);
+    CHECK(rig.notesOn(0) == Notes{c, g});
+    CHECK(rig.velocitiesOn(0) == Notes{40, 60});
+    rig.up(newest);
+    rig.up(held);
 }
 
 TEST_CASE("a fifth key after turns begins the next chord when one of the four is up already")
@@ -1117,7 +1255,8 @@ public:
             --at;
         else if (!isBackwards && at + 1 < history.size())
             ++at;
-        const auto hasSameNotes = at != from && history[at].notes == now.notes;
+        // What keys have written is notes, also when only a velocity was new in it.
+        const auto hasSameNotes = at != from && !isOfKeys[std::max(from, at)] && history[at].notes == now.notes;
         if (!hasSameNotes)
             endChord(false);
         const auto velocityBefore = now.velocities[place()].front();
@@ -1162,7 +1301,9 @@ private:
         if (now == history[at])
             return;
         history.resize(at + 1);
+        isOfKeys.resize(at + 1);
         history.push_back(now);
+        isOfKeys.push_back(writer == Writer::keys);
         ++at;
     }
     void endChord(bool movesOn)
@@ -1178,6 +1319,7 @@ private:
 
     State now;
     std::vector<State> history{State{}};
+    std::vector<bool> isOfKeys{false}; // Whether keys have made the step that led to each of these.
     std::size_t at = 0;
     int step = 0;
     int nextVelocity = 127;

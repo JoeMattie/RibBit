@@ -452,6 +452,27 @@ TEST_CASE("with Vel. to all, a chord takes over the velocities of all its notes 
     CHECK(rig.cursor() == "1:2");
 }
 
+TEST_CASE("with Vel. to all, a note of the chord that is not selected keeps its velocity, and a later MIDI key its hit")
+{
+    WritingRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    workspace.select(SlotRect::spanning({0, 0}, {1, 0}));
+    workspace.setVelocity(Velocity(96));
+    for (int finger = 1; finger <= 3; ++finger)
+        rig.touch(finger, chord.at(static_cast<std::size_t>(finger - 1)));
+    workspace.setVelocity(Velocity(40)); // Of C and E, but not of G.
+    const Press later = workspace.pressKey(Pitch(59), Press::none, KeyTouch{.velocity = Velocity(90)});
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
+    std::vector<int> velocities;
+    for (int track = 0; track < tracksInPattern; ++track)
+        velocities.push_back(rig.noteAt(track, 0)->velocity.value());
+    CHECK(velocities == std::vector{40, 40, 96, 90});
+    rig.letGoOfFingers(3);
+    workspace.letGo(later);
+    CHECK(rig.cursor() == "1:2");
+}
+
 TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it is while a held chord goes on")
 {
     struct Change {
