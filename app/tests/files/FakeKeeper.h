@@ -55,6 +55,7 @@ public:
     void endSave(const SaveEnd&); // The oldest one that runs.
     void endSaveWell(const std::optional<Checksum>& replaced = {});
     void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
+    bool isDropping() const { return heldDrop != nullptr; }
     void letDropGo(); // The one that was held back.
     void letReadsGo();
 

@@ -63,7 +63,8 @@ public:
     // What the app has been waiting for since longer than a moment. Null when there is nothing. Until it is over, New,
     // Open and Delete do nothing, also not later.
     const questions::WaitsForDrive* waitsForDrive() const { return waiting.toSay(); }
-    // No longer waits for a song that somebody wants to open. The open one stays, and the other one never comes late. It
+    // Somebody does not want the song any more that is on its way. The open one stays, and the other one never comes late.
+    // This works until the recovery copies of the open one begin to go, right before the other one takes its place. It
     // also takes back a Delete that the app has not asked about yet. One that was agreed to goes on.
     void stopWaiting();
 
@@ -251,7 +252,7 @@ private:
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isReading = false;      // A song that somebody opens. Its drive can take long.
-    int songsRead = 0;           // Also those for which nobody waits any more.
+    int timesLetGo = 0;          // Whatever began before the last time is not wanted any more.
     int savesBegun = 0;          // By the person, and not as a part of something else.
     bool isChoosingFile = false; // In one of the system's windows, or it is about to open.
     bool isFindingName = false;  // For that window.
@@ -268,6 +269,7 @@ private:
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
     bool lookingForLeftCopies = false; // Until the keeper answers its first look for recovery copies.
+    bool isDroppingCopies = false; // Of the open song. From then on it goes, and nothing can hold that up.
     bool isPuttingSong = false;
     bool savingLosesParts = false;
     int looksForFile = 0;

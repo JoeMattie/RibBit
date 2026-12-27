@@ -233,9 +233,9 @@ void SongDesk::readSong(const juce::File& song, const GiveSong& give)
 {
     isReading = true;
     waiting.begin(questions::waitsToOpen(song), millisecondsUntilSaying);
-    keeper->read(pathTo(song), [this, give, number = ++songsRead, before = savesBegun](Result<ReadSong> read) {
-        const auto goOn = [this, give, number, read = std::move(read)] {
-            if (number != songsRead) // Nobody waits for it any more.
+    keeper->read(pathTo(song), [this, give, letGoBefore = timesLetGo, before = savesBegun](Result<ReadSong> read) {
+        const auto goOn = [this, give, letGoBefore, read = std::move(read)] {
+            if (letGoBefore != timesLetGo)
                 return;
             isReading = false;
             waiting.end();
@@ -265,10 +265,11 @@ void SongDesk::stopWaiting()
 // Of whatever has changed nothing yet. False when there is nothing of that kind.
 bool SongDesk::letGo()
 {
+    const auto isOpening = isReading || (opening != juce::File{} && !isDroppingCopies && questions.empty());
     const auto isAboutToAsk = deleting.isWaiting() && !goesNow;
-    if (!isReading && !isAboutToAsk)
+    if (!isOpening && !isAboutToAsk)
         return false;
-    ++songsRead;
+    ++timesLetGo;
     isReading = false;
     if (isAboutToAsk)
         deleting.forget();
@@ -280,7 +281,7 @@ bool SongDesk::letGo()
 void SongDesk::replaceSong(const Source& source)
 {
     leaveSong([this, source](const Leaving& leaving) {
-        source.read([this, source, leaving](Result<ReadSong> read) {
+        source.read([this, source, leaving](Result<ReadSong> read) { // Not called when somebody has let go of it.
             if (!read)
                 return showNotOpened(source, read.error());
             if (!isStillAgreed(leaving))
@@ -410,16 +411,24 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
 
 void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
 {
-    keeper->whenNoSaveRuns([this, then = std::move(then)] {
+    const auto isWanted = [this, letGoBefore = timesLetGo] { return letGoBefore == timesLetGo; };
+    keeper->whenNoSaveRuns([this, isWanted, then = std::move(then)] {
+        if (!isWanted())
+            return;
         if (failedSavesBeingAnswered > 0) {
-            afterFailedSaves = [this, then] { leaveSong(then); };
+            afterFailedSaves = [this, isWanted, then] {
+                if (isWanted())
+                    leaveSong(then);
+            };
             return;
         }
         if (!keeper->hasUnsavedChanges())
             return then({.song = editor.snapshot(), .isSaved = true, .savesBegun = savesBegun});
 
-        const auto saveFirst = [this, then] {
-            saveThen([this, then](const SongState& saved) {
+        const auto saveFirst = [this, isWanted, then] {
+            saveThen([this, isWanted, then](const SongState& saved) {
+                if (!isWanted())
+                    return;
                 if (saved == nullptr)
                     finish();
                 // The dot can still show, when the disk does not let the app tidy up. The song is safe all the same.
@@ -440,7 +449,9 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 {
     if (leaving.isSaved)
         return then();
+    isDroppingCopies = true;
     keeper->dropCopies([this, leaving, then](bool areGone) {
+        isDroppingCopies = false;
         if (areGone)
             return then();
         ask(questions::copyStaysBehind(),

@@ -64,8 +64,15 @@ struct SlowStep {
     std::map<juce::String, int> times;
 };
 
+// Starts one of the test cases that are skipped below in a process of its own. There, a song that was saved with the old
+// tempo gets the new one, and the process ends as that test case says.
 struct EndedApp {
     EndedApp(const juce::String& step, int millisecondsForStep, std::chrono::milliseconds most)
+        : EndedApp("the app in its last seconds",
+                   {step, juce::String{millisecondsForStep}, juce::String{static_cast<int>(most.count())}})
+    {
+    }
+    explicit EndedApp(const juce::String& testCase, const juce::StringArray& plan = {})
     {
         {
             RealRig first{folders};
@@ -74,14 +81,12 @@ struct EndedApp {
             first.saveIn(songIn(folders));
         }
         const auto here = juce::File::getCurrentWorkingDirectory();
-        REQUIRE(disk.folder.getChildFile("plan.txt")
-                    .replaceWithText(step + "\n" + juce::String{millisecondsForStep} + "\n" +
-                                     juce::String{static_cast<int>(most.count())}));
+        REQUIRE(disk.folder.getChildFile("plan.txt").replaceWithText(plan.joinIntoString("\n")));
         juce::ChildProcess app;
         REQUIRE(disk.folder.setAsCurrentWorkingDirectory());
         const auto hasStarted = app.start(
             juce::StringArray{juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName(),
-                              "--test-case=the app in its last seconds", "--no-skip"});
+                              "--test-case=" + testCase, "--no-skip"});
         REQUIRE(here.setAsCurrentWorkingDirectory());
         REQUIRE(hasStarted);
         const auto isClosing = [&] { return disk.folder.getChildFile("closing").exists(); };
@@ -104,10 +109,14 @@ struct EndedApp {
     const AppFolders folders = disk.appFolders();
     int milliseconds = 0;
 };
+
+bool hasRecoveryCopy(const AppFolders& folders)
+{
+    return !folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.song").isEmpty();
+}
 } // namespace
 
-// The tests below start this one in a process of its own. There, a song is being saved when the window has gone, and the
-// app ends as the program does it.
+// A song is being saved when the window has gone, and the app ends as the program does it.
 TEST_CASE("the app in its last seconds" * doctest::skip())
 {
     const auto here = juce::File::getCurrentWorkingDirectory();
@@ -121,11 +130,7 @@ TEST_CASE("the app in its last seconds" * doctest::skip())
         RealRig rig{folders, {}, [&](test::DiskWithOthers& disk) { slow.makeSlow(disk); }};
         rig.open(songIn(folders));
         rig.edit(newTempo);
-        const auto hasCopy = [&] {
-            return folders.recovery.getNumberOfChildFiles(juce::File::findFiles, "copy-*.song") > 0 ||
-                   !folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.song").isEmpty();
-        };
-        REQUIRE(rig.waitUntil(hasCopy, 20'000));
+        REQUIRE(rig.waitUntil([&] { return hasRecoveryCopy(folders); }, 20'000));
         slow.counts = true;
         rig.desk.save();
         REQUIRE(rig.waitUntil([&] { return slow.isUnderWay.load(); }));
@@ -133,6 +138,39 @@ TEST_CASE("the app in its last seconds" * doctest::skip())
         endAtTheLatestIn(std::chrono::milliseconds{plan[2].getIntValue()});
     } // The app waits for its files here.
     REQUIRE(here.getChildFile("closed").create());
+}
+
+// Somebody opens another song, says "Don't save", and then presses Cancel while its drive is still reading it.
+TEST_CASE("the app is cut off right after Cancel" * doctest::skip())
+{
+    const auto here = juce::File::getCurrentWorkingDirectory();
+    if (!here.getChildFile("plan.txt").exists())
+        return;
+    const auto folders = test::TemporaryFolder::appFoldersIn(here);
+    const auto onStick = here.getChildFile("Stick/Tram.rib");
+    REQUIRE(onStick.getParentDirectory().createDirectory());
+    REQUIRE(songIn(folders).copyFileTo(onStick));
+    RealRig rig{folders};
+    rig.open(songIn(folders));
+    rig.edit(newTempo);
+    REQUIRE(rig.waitUntil([&] { return hasRecoveryCopy(folders); }, 20'000));
+    rig.keeperDrive.stopAnswering(pathTo(onStick.getParentDirectory()));
+    rig.desk.open(onStick);
+    rig.answer("Don't save");
+    REQUIRE(rig.waitUntil([&] { return rig.keeperDrive.isAsked(); }));
+    rig.desk.stopWaiting();
+    REQUIRE(here.getChildFile("closing").create());
+    endProcess();
+}
+
+TEST_CASE("the app is cut off right after Cancel: the next start offers the song with all its changes")
+{
+    const EndedApp app{"the app is cut off right after Cancel"};
+    CHECK(tempoIn(songIn(app.folders)) == oldTempo);
+    RealRig next{app.folders};
+    next.answer("Recover");
+    CHECK(next.waitUntil([&] { return next.tempo() == Tempo{newTempo}; }));
+    CHECK(next.app.editor.song().name == "Night bus");
 }
 
 TEST_CASE("the app closes while a slow drive needs 3 more seconds for a save: the song is saved as a whole")

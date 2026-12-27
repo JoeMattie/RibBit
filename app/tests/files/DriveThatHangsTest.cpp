@@ -550,6 +550,76 @@ TEST_CASE("a drive hangs while a song is read: Save goes on, and Cancel keeps th
     }
 }
 
+TEST_CASE("Cancel counts until the recovery copies of the open song go")
+{
+    WithStick rig;
+    rig.desk.millisecondsUntilSaying = 100'000; // It does not have to take long for that.
+    auto tempo = 133;
+    const auto openIt = [&] {
+        rig.desk.open(rig.nightBus);
+        REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+    };
+    SUBCASE("while a save has to end first")
+    {
+        rig.keeper->holdsSavesBack = true;
+        rig.desk.save();
+        rig.edit(144);
+        tempo = 144;
+        rig.desk.open(rig.nightBus);
+        rig.goOnFor(moment);
+        rig.desk.stopWaiting();
+        rig.keeper->endSaveWell();
+    }
+    SUBCASE("while the open song is saved for it")
+    {
+        openIt();
+        rig.keeper->holdsSavesBack = true;
+        rig.desk.answer(0); // Save.
+        rig.goOnFor(moment);
+        rig.desk.stopWaiting();
+        rig.keeper->endSaveWell();
+    }
+    SUBCASE("while it is read")
+    {
+        openIt();
+        rig.keeper->holdsReadsBack = true;
+        rig.desk.answer(1); // Don't save.
+        rig.goOnFor(moment);
+        rig.desk.stopWaiting();
+        rig.keeper->letReadsGo();
+    }
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK(rig.app.editor.song().tempo == Tempo{tempo});
+    CHECK(rig.keeper->writesCopies);
+
+    // Nothing of it is left behind.
+    rig.edit(155);
+    rig.desk.save();
+    rig.settle();
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    rig.desk.open(rig.nightBus);
+    rig.settle();
+    CHECK(rig.openTitle() == "Night bus");
+}
+
+TEST_CASE("Cancel comes too late while the recovery copies of the open song go: it would have none, and the new one opens")
+{
+    WithStick rig;
+    rig.keeper->holdsDropsBack = true;
+    rig.desk.open(rig.nightBus);
+    REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+    rig.desk.answer(1); // Don't save.
+    REQUIRE(rig.waitUntil([&] { return rig.keeper->isDropping(); }));
+    rig.desk.stopWaiting();
+    rig.keeper->holdsDropsBack = false;
+    rig.keeper->letDropGo();
+    rig.settle();
+    CHECK(rig.openTitle() == "Night bus");
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("a song that arrives while the open one is being saved waits until that has ended")
 {
     WithStick rig;
