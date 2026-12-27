@@ -175,6 +175,7 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
 {
     EscapePage rig;
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    rig.settle(); // JUCE tells of the focus a moment later.
     LastInput::isRepeatForSystem = [] { return true; };
     rig.hold();
     CHECK_FALSE(rig.isSongOpen());
@@ -182,7 +183,10 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
     {
         rig.letGo();
     }
-    SUBCASE("the page does not") {}
+    SUBCASE("the page does not, and no key repeats that late")
+    {
+        juce::Thread::sleep(2100);
+    }
     LastInput::isRepeatForSystem = [] { return false; };
     rig.type(escape);
     CHECK(rig.isSongOpen());
