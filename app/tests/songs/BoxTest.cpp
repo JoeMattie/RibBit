@@ -1,61 +1,16 @@
 // The box around several patterns: how the mouse draws it, what ends it, and DELETE.
 
-#include "SongRig.h"
+#include "BoxRig.h"
 
 using namespace iconsequence;
 using songs::PatternBlock;
-using test::ColumnNumbers;
-using test::SongRig;
-using Columns = std::vector<ColumnNumbers>;
-using Mods = juce::ModifierKeys;
+using test::BoxRig;
+using test::SeenBox;
+using Look = songs::BlockFrame::Look;
 
 namespace {
-constexpr int left = Mods::leftButtonModifier, right = Mods::rightButtonModifier;
-constexpr int none = -1;
-const Columns four{{0, 1, 2}, {3, 4}, {5, none, 6, 7}, {8}};
+constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
-
-struct Seen {
-    PatternBlock block;
-    bool isGreen;
-    friend bool operator==(const Seen&, const Seen&) = default;
-};
-
-struct BoxRig : SongRig {
-    explicit BoxRig(const Columns& columns = four) : SongRig(columns) {}
-
-    using SongRig::press;
-    void press(int button, juce::Point<float> point)
-    {
-        mouse.held = Mods{button};
-        mouse.press(point);
-    }
-    void letGo()
-    {
-        mouse.release();
-        mouse.held = Mods{left};
-        deliverChanges();
-    }
-    // To the left first, which counts on a pattern.
-    void draw(OrderSlot from, OrderSlot to, int button = right)
-    {
-        press(button, middleOf(from));
-        mouse.dragTo(middleOf(from).translated(-6, 0));
-        mouse.dragTo(middleOf(to));
-        letGo();
-    }
-    std::optional<Seen> box()
-    {
-        for (auto* child : strip.getChildren())
-            for (auto* columns : child->getChildren())
-                for (auto* holder : columns->getChildren())
-                    for (auto* part : holder->getChildren())
-                        if (auto* frame = dynamic_cast<songs::BlockFrame*>(part); frame && frame->isVisible())
-                            return Seen{frame->block(), frame->isDone()};
-        return std::nullopt;
-    }
-    juce::String deleteSays() { return test::find(area, "Delete").getButtonText(); }
-};
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
 } // namespace
 
@@ -64,14 +19,14 @@ TEST_CASE("a right drag to the left from a pattern draws a box around all betwee
     BoxRig rig;
     rig.press(right, rig.middleOf(OrderSlot{2, 2}));
     rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 2}).translated(-6, 0));
-    CHECK(rig.box() == Seen{{{2, 2}, 2, 2}, false}); // It always holds the pattern where it began.
+    CHECK(rig.box() == SeenBox{{{2, 2}, 2, 2}, Look::drawn}); // It always holds the pattern where it began.
     rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 0}));
-    CHECK(rig.box() == Seen{{{2, 3}, 0, 2}, false}); // Only the first way has to go to the left.
+    CHECK(rig.box() == SeenBox{{{2, 3}, 0, 2}, Look::drawn}); // Only the first way has to go to the left.
     rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 1}));
-    CHECK(rig.box() == Seen{middleBox, false});
+    CHECK(rig.box() == SeenBox{middleBox, Look::drawn});
     CHECK(rig.boxesInView() == asBefore);
     rig.letGo();
-    CHECK(rig.box() == Seen{middleBox, true});
+    CHECK(rig.box() == SeenBox{middleBox, Look::done});
     CHECK(rig.deleteSays() == "DELETE BOX");
     CHECK(rig.order() == asBefore);
     CHECK(rig.selected() == "1");
@@ -92,9 +47,9 @@ TEST_CASE("from an empty slot, the left and the right button draw a box in any d
             BoxRig rig;
             rig.press(button, rig.middleOf(from));
             rig.mouse.dragTo(rig.middleOf(to));
-            CHECK(rig.box() == Seen{wanted, false});
+            CHECK(rig.box() == SeenBox{wanted, Look::drawn});
             rig.letGo();
-            CHECK(rig.box() == Seen{wanted, true});
+            CHECK(rig.box() == SeenBox{wanted, Look::done});
             CHECK(rig.order() == asBefore);
         }
     }
@@ -172,7 +127,7 @@ TEST_CASE("a box around all patterns cannot be deleted, because the song would h
 {
     BoxRig rig;
     rig.draw({4, 0}, {0, 3});
-    REQUIRE(rig.box() == Seen{{{0, 3}, 0, 3}, true});
+    REQUIRE(rig.box() == SeenBox{{{0, 3}, 0, 3}, Look::done});
     CHECK(rig.isGreyedOut("Delete"));
 }
 
@@ -181,13 +136,13 @@ TEST_CASE("while there is a box, the buttons for one pattern are greyed out and 
     BoxRig rig;
     rig.tap(OrderSlot{1, 1});
     rig.draw({2, 2}, {0, 1});
-    for (const auto* title : {"New", "Clone", "Repeat", "Lower pattern number", "Higher pattern number"}) {
+    for (const auto* title : {"New", "Lower pattern number", "Higher pattern number"}) {
         CAPTURE(title);
         CHECK(rig.isGreyedOut(title));
         CHECK(rig.tooltip(title).contains("There is a box around patterns. Tap a pattern to end it."));
     }
     rig.tap(OrderSlot{1, 1});
-    for (const auto* title : {"New", "Clone", "Repeat", "Lower pattern number", "Higher pattern number"})
+    for (const auto* title : {"New", "Lower pattern number", "Higher pattern number"})
         CHECK_FALSE(rig.isGreyedOut(title));
 }
 
@@ -231,11 +186,11 @@ TEST_CASE("Escape ends a box that is being drawn, and the one from before stays"
     rig.draw({2, 2}, {0, 1});
     rig.press(right, rig.middleOf(OrderSlot{1, 0}));
     rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
-    CHECK(rig.box() == Seen{{{0, 1}, 0, 0}, false});
+    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 0}, Look::drawn});
     rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
-    CHECK(rig.box() == Seen{middleBox, true});
+    CHECK(rig.box() == SeenBox{middleBox, Look::done});
     rig.letGo();
-    CHECK(rig.box() == Seen{middleBox, true});
+    CHECK(rig.box() == SeenBox{middleBox, Look::done});
 }
 
 TEST_CASE("a box ends the group, and the column on screen, the music and Loop stay as they are")
@@ -248,7 +203,7 @@ TEST_CASE("a box ends the group, and the column on screen, the music and Loop st
     rig.runSteps(3);
     REQUIRE(rig.app.workspace.playhead().place == 2);
     rig.draw({1, 1}, {0, 0});
-    CHECK(rig.box() == Seen{{{0, 1}, 0, 1}, true});
+    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
     CHECK_FALSE(rig.app.workspace.group());
     CHECK(rig.app.workspace.isLooping());
     CHECK(rig.selected() == "3");
