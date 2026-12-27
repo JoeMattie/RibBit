@@ -58,10 +58,15 @@ public:
     void open(const juce::File&); // Waits until a question that is open has been answered.
     void save();
     void saveAs();
-    void saveAsNew(const juce::String& title); // Save as, with this name suggested.
+    // Goes on with a new file in this folder. A song that is there already is only replaced after a question.
+    void saveNew(const std::filesystem::path& folder, const juce::String& title);
+    // Asks, and then puts the open song into the file of another one and goes on with that.
+    void overwrite(const juce::File& other, const juce::String& remark);
     // Saves the song and gives its file this title as its name. No other file is ever replaced, and if the file cannot
     // get that name, the song is saved under the old one. It does nothing while canRename() is false.
     void rename(const juce::String& title);
+    // Whether Save has to ask for another place, because the file that the song came from stays as it is.
+    bool needsOtherFile() const;
     bool canRename() const; // Not without a file of its own, or with one that Save may not simply replace.
     void exportProjectFile();
     // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
@@ -208,7 +213,7 @@ private:
                          bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
     void lookInto(const juce::File&, std::function<void(const Place&)> then);
-
+    void makeSongsFolder(const Then&);
     void finishLook();
 
     void deleteAsAsked(const juce::File& song, const FileThen&);

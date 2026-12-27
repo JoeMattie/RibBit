@@ -1,7 +1,6 @@
 #include "SongWindow.h"
 #include "../synth/ToText.h"
 #include "UnsavedDot.h"
-#include "songfile/storage/FileNames.h"
 
 namespace iconsequence {
 
@@ -18,8 +17,10 @@ constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
 constexpr int textIndent = 9;
 constexpr int messageHeight = 84; // Four lines.
 
-const juce::String saveTooltip = "Saves over the song's own file. The first time, it asks for a name.";
+const juce::String saveTooltip = "Saves over the song's own file. A new song gets its title as its name.";
 const juce::String renameTooltip = "Saves the song and gives its file the new title";
+const juce::String saveNewTooltip = "Saves under the title that you have typed, and goes on with that file";
+const juce::String overwriteTooltip = "Puts your song into the file of another one. It asks first.";
 const juce::String saveOpenTooltip = "Saves your open song. The one that is selected in the list stays as it is.";
 
 void setOneLine(juce::TextEditor& field)
@@ -28,24 +29,15 @@ void setOneLine(juce::TextEditor& field)
     field.setIndents(textIndent, 0);
 }
 
-juce::String textFor(NameProblem problem)
-{
-    switch (problem) {
-    case NameProblem::empty:
-        return "Type a title.";
-    case NameProblem::forbiddenSign:
-        return "A title cannot have \\ / : * ? \" < > |";
-    case NameProblem::badEnd:
-        return "A title cannot end with a dot.";
-    case NameProblem::reserved:
-        return "Windows keeps this name for itself.";
-    case NameProblem::hiddenOnMac:
-        return "A title cannot begin with \"._\".";
-    case NameProblem::tooLong:
-        break;
+// A title is the name of a file. So what no file name can have does not get in, also not with Paste.
+struct TitleFilter final : juce::TextEditor::LengthAndCharacterRestriction {
+    TitleFilter() : LengthAndCharacterRestriction(longestSongName, {}) {}
+
+    juce::String filterNewText(juce::TextEditor& editor, const juce::String& typed) override
+    {
+        return LengthAndCharacterRestriction::filterNewText(editor, typed.removeCharacters("\\/:*?\"<>|"));
     }
-    return "This title is too long.";
-}
+};
 
 // The list says the rest. The text is not where the keyboard is, and it can come late.
 void announce(const juce::Component& window, const juce::String& text)
@@ -88,15 +80,20 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     setOneLine(author);
     connect(fields[0], longestSongName);
     connect(fields[1], longestAuthor);
+    title.setInputFilter(new TitleFilter, true);
+    // Never Rename or Overwrite. Somebody who types v13 over v12 wants to keep v12.
+    title.onReturnKey = [this] {
+        if (!showsOther && saveButtons().first == SaveButtons::First::save)
+            pressFirst();
+    };
 
     newSong.onClick = [this] { desk.newSong(); };
-    save.onClick = [this] { saveOrRename(); };
-    saveAs.onClick = [this] { hasNewTitle() ? desk.saveAsNew(typedTitle()) : desk.saveAs(); };
+    save.onClick = [this] { pressFirst(); };
+    saveNew.onClick = [this] { pressSecond(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
     savePicture.onClick = [this] { desk.savePicture(fileOfShownSong(), picture.drawingForFile()); };
     newSong.setTooltip("Starts an empty song");
-    saveAs.setTooltip("Saves under a new name, and goes on with that file");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
     exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
     connectBrowser();
@@ -104,12 +101,12 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
-             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
+             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
              &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
-    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture})
+    for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
     message.setColour(juce::Label::textColourId, look::colour::textQuiet);
     message.setFont(look::font::body());
@@ -285,45 +282,74 @@ void SongWindow::refreshMessage()
     announce(*this, text);
 }
 
+// Of the open song. Without a file, it is a part of the song.
 juce::String SongWindow::typedTitle() const
 {
-    return newTitle.value_or(desk.title()).trim();
+    const auto isInFile = desk.file() != juce::File{};
+    return (isInFile ? newTitle.value_or(desk.title()) : toText(context.editor.song().name)).trim();
 }
 
-bool SongWindow::hasNewTitle() const
+SaveButtons SongWindow::saveButtons() const
 {
-    return !showsOther && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
+    const auto name = typedTitle().toStdString();
+    const auto hasFile = desk.file() != juce::File{};
+    const auto isOther = hasFile && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
+    using Folder = SaveState::Folder;
+    return saveButtonsFor({.hasFile = hasFile,
+                           .needsSaving = desk.hasUnsavedChanges() || (!showsOther && desk.needsOtherFile()),
+                           .canRename = desk.canRename(),
+                           .isOtherChosen = showsOther,
+                           .hasNewTitle = isOther,
+                           .isSameName = hasFile && isSameFileName(name, desk.title().toStdString()),
+                           .problem = problemWithName(name),
+                           .folder = browser.folderToSaveIn().empty()   ? Folder::none
+                                     : browser.showsFolderOfOpenSong() ? Folder::own
+                                                                       : Folder::other,
+                           .isTaken = browser.otherSongCalled(typedTitle()) != nullptr});
 }
 
-juce::String SongWindow::whyNotRename() const
+void SongWindow::pressFirst()
 {
-    if (const auto problem = problemWithName(typedTitle().toStdString()))
-        return textFor(*problem);
-    if (!desk.canRename())
-        return "This song cannot be renamed now. Use Save as.";
-    return browser.hasOtherSong(typedTitle()) ? "This folder already has a song with that name." : "";
-}
-
-void SongWindow::saveOrRename()
-{
-    if (hasNewTitle())
+    const auto buttons = saveButtons();
+    if (!buttons.canUseFirst)
+        return;
+    const auto folder = browser.folderToSaveIn();
+    if (buttons.first == SaveButtons::First::rename)
         desk.rename(typedTitle());
-    else if (canSave())
+    else if (desk.file() != juce::File{} || showsOther || folder.empty())
         desk.save();
+    else
+        desk.saveNew(folder, typedTitle());
+}
+
+void SongWindow::pressSecond()
+{
+    const auto buttons = saveButtons();
+    if (!buttons.canUseSecond)
+        return;
+    if (buttons.second == SaveButtons::Second::saveNew)
+        desk.saveNew(browser.folderToSaveIn(), typedTitle());
+    else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
+        browser.overwrite(*song, showsOther ? preview.message() : juce::String{});
 }
 
 // It exports and saves the open song only, whatever is selected.
 void SongWindow::refreshSaving()
 {
-    const auto isRename = hasNewTitle();
-    const auto why = isRename ? whyNotRename() : juce::String{};
+    const auto buttons = saveButtons();
+    const auto isRename = buttons.first == SaveButtons::First::rename;
+    const auto isOverwrite = buttons.second == SaveButtons::Second::overwrite;
     save.setButtonText(showsOther ? "Save (Current)" : isRename ? "Rename" : "Save");
     save.setTooltip(showsOther ? saveOpenTooltip : isRename ? renameTooltip : saveTooltip);
-    const auto isUsable = isRename ? why.isEmpty() : canSave();
-    if (!isUsable && save.hasKeyboardFocus(true))
-        focusSongs(); // A button that goes grey would leave the keyboard nowhere.
-    save.setEnabled(isUsable);
-    if (std::exchange(note, why) != why)
+    saveNew.setButtonText(isOverwrite ? "Overwrite" : "Save new");
+    saveNew.setTooltip(isOverwrite ? overwriteTooltip : saveNewTooltip);
+    saveNew.setColour(juce::TextButton::textColourOffId, isOverwrite ? look::colour::ribbitRed : look::colour::text);
+    for (auto [button, isUsable] : {std::pair{&save, buttons.canUseFirst}, {&saveNew, buttons.canUseSecond}}) {
+        if (!isUsable && button->hasKeyboardFocus(true))
+            focusSongs(); // A button that goes grey would leave the keyboard nowhere.
+        button->setEnabled(isUsable);
+    }
+    if (std::exchange(note, buttons.why) != buttons.why)
         repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
@@ -416,7 +442,7 @@ void SongWindow::resized()
         field.place(side.removeFromTop(drawnRowHeight));
         side.removeFromTop(gap);
     }
-    placeRow({&newSong, &save, &saveAs});
+    placeRow({&newSong, &save, &saveNew});
     placeRow({&exportFile, &exportSound, &savePicture});
     pictureArea = side.removeFromTop(side.getWidth());
     placePicture();

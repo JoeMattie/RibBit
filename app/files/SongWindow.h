@@ -3,6 +3,7 @@
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
 #include "MovedNote.h"
+#include "SaveButtons.h"
 #include "SongGallery.h"
 #include "SongList.h"
 #include "SongPictureBox.h"
@@ -19,8 +20,9 @@ struct AppContext;
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
 // can be changed, and Save still saves the open song.
 //
-// The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename. The title of
-// a song without a file is a part of the song until it has one.
+// The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename, and beside
+// it is Save new, or Overwrite when another song has that name. SaveButtons.h says when. The title of a song without a
+// file is a part of the song until it has one.
 //
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
 class SongWindow final : public juce::Component,
@@ -68,9 +70,9 @@ private:
     void refresh();
     void refreshSaving();
     juce::String typedTitle() const;
-    bool hasNewTitle() const;
-    juce::String whyNotRename() const; // Empty when it can be renamed.
-    void saveOrRename();
+    SaveButtons saveButtons() const;
+    void pressFirst();
+    void pressSecond();
     void refreshSavePicture();
     juce::File fileOfShownSong() const;
     void showPicture();
@@ -97,7 +99,7 @@ private:
 
     juce::TextButton newSong{"New"};
     juce::TextButton save{"Save"};
-    juce::TextButton saveAs{"Save as"};
+    juce::TextButton saveNew{"Save new"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
     juce::TextButton savePicture{"Save picture"};
@@ -117,7 +119,7 @@ private:
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
     MovedNote movedNote;
-    juce::String note; // Beside Cancel: why Rename is grey.
+    juce::String note; // Beside Cancel: why a button is grey.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
