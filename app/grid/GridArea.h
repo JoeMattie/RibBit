@@ -137,7 +137,7 @@ private:
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
-    grid::GridPicture pictureNow() const;
+    grid::GridPicture pictureNow();
     void refresh();
 
     void shownPlaceChanged() override;
@@ -166,6 +166,7 @@ private:
         endWheelRun();
         isWheelIgnored = false;
     }};
+    grid::TailsOnScreen tails;
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 

@@ -26,6 +26,7 @@ iconsequence_app_test(grid SOURCES
     SelectingTest.cpp
     SilentTracksTest.cpp
     StopLineTest.cpp
+    TailTest.cpp
     TapInstrumentTest.cpp
     TestGrid.cpp
     SLOW
