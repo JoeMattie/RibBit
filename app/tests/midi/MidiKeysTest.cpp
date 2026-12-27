@@ -236,6 +236,48 @@ TEST_CASE("a key that is held when the window goes behind ends its note, and new
     }
 }
 
+TEST_CASE("a MIDI key hit while another program is in front is not written when it arrives after RibBit is back")
+{
+    MidiRig rig;
+    rig.cursorOn(1, 1);
+    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{1000}};
+    rig.window.loseFocus();
+    deliverMessages(); // RibBit notices that it is behind.
+
+    // The screen thread is busy while the person plays in the other program.
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 0.4));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 0.3));
+
+    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{1800}};
+    rig.window.comeInFront(); // RibBit is back, but has not noticed it yet.
+    deliverMessages();
+    CHECK(rig.slotsOn(1) == "- - - -");
+    CHECK(rig.notesWritten() == 0);
+    CHECK(rig.tracksHeard() == "");
+
+    // A hit once RibBit has noticed that it is in front plays and writes again.
+    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{2000}};
+    const double when = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    rig.midi.send("Keyboard A", keyDown(50, 90).withTimeStamp(when));
+    rig.midi.send("Keyboard A", keyUp(50).withTimeStamp(when));
+    CHECK(rig.slotsOn(1) == "D-1 - - -");
+}
+
+TEST_CASE("a MIDI key hit while RibBit is in front is written when the screen thread was busy")
+{
+    MidiRig rig;
+    rig.cursorOn(1, 1);
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    rig.midi.sendOnly("Keyboard A", keyDown(48, 90).withTimeStamp(now - 0.4));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 0.3));
+    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{1000}};
+    deliverMessages();
+    CHECK(rig.slotsOn(1) == "C-1 - - -");
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(90));
+    CHECK(rig.notesWritten() == 1);
+}
+
 TEST_CASE("Stop, the other kind of keys and another song end a MIDI key, and it stays silent until it is hit again")
 {
     const std::vector<std::function<void(ChordRig&)>> events{playAndStop, swapKeys, openAnotherSong};

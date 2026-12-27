@@ -72,7 +72,7 @@ void MidiKeyboards::handleAsyncUpdate()
         const std::scoped_lock lock{mutex};
         came.swap(waiting);
     }
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001; // Once, so that the times between them stay.
+    const double now = clock(); // Once, so that the times between them stay.
     for (const Event& event : came) {
         if (find(event.keyboard) == nullptr)
             continue; // Or a key could go down that never goes up.

@@ -68,6 +68,22 @@ TEST_CASE("a message says how long ago it came, and one without a sensible time 
     CHECK(rig.reader.ages[3] == milliseconds{0});
 }
 
+TEST_CASE("a message from either side of the wrap of the 32-bit millisecond clock says how long ago it came")
+{
+    TwoKeyboards rig;
+    constexpr double wrapSeconds = 4294967296.0 / 1000.0;
+    rig.midi.clock = [] { return wrapSeconds + 5.0; };
+    rig.pretend.sendOnly("Keyboard A", keyDown(48).withTimeStamp(wrapSeconds - 1.0)); // 6 seconds ago, before the wrap.
+    rig.pretend.sendOnly("Keyboard A", keyDown(50).withTimeStamp(0.5)); // 4.5 seconds ago, after the wrap.
+    deliverMessages();
+    REQUIRE(rig.reader.ages.size() == 2);
+    using std::chrono::milliseconds;
+    CHECK(rig.reader.ages[0] >= milliseconds{5999});
+    CHECK(rig.reader.ages[0] <= milliseconds{6001});
+    CHECK(rig.reader.ages[1] >= milliseconds{4499});
+    CHECK(rig.reader.ages[1] <= milliseconds{4501});
+}
+
 TEST_CASE("nothing is lost and the order stays when two keyboards send at once")
 {
     constexpr int messages = 5000;

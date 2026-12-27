@@ -3,6 +3,7 @@
 #include "MidiInputs.h"
 
 #include <chrono>
+#include <functional>
 #include <mutex>
 #include <optional>
 
@@ -23,6 +24,9 @@ public:
     juce::String problem() const;
     /// One line about what came last, for Sound settings. Empty while there is no keyboard.
     juce::String status() const;
+
+    /// For tests, whose clock can stand beyond the wrap of the 32-bit millisecond counter.
+    std::function<double()> clock = [] { return juce::Time::getMillisecondCounterHiRes() * 0.001; };
 
     class Listener {
     public:

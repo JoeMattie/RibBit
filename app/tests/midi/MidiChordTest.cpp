@@ -148,6 +148,23 @@ TEST_CASE("the time at which MIDI keys were hit tells a melody from a chord, als
     CHECK(added.undoAll() == 1);
 }
 
+TEST_CASE("a melody after the millisecond clock wraps stays a melody when the screen was busy")
+{
+    MidiRig rig;
+    constexpr double wrapSeconds = 4294967296.0 / 1000.0;
+    rig.app.midi.clock = [] { return wrapSeconds + 1.0; };
+    rig.midi.sendOnly("Keyboard A", keyDown(48, 50).withTimeStamp(0.100));
+    rig.midi.sendOnly("Keyboard A", keyDown(52, 60).withTimeStamp(0.300));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(0.340));
+    rig.midi.sendOnly("Keyboard A", keyUp(52).withTimeStamp(0.700));
+    deliverMessages();
+    REQUIRE(rig.slotsOn(1) == "C-1 - - -");
+    REQUIRE(rig.slotsOn(2) == "E-1 - - -");
+    CHECK(rig.noteAt(0, 1)->velocity == Velocity(60));
+    CHECK(rig.cursor() == "1:3");
+    CHECK(rig.undoAll() == 2);
+}
+
 TEST_CASE("All notes off and unplugging end a chord as it is, also with a key that has just come")
 {
     for (const bool isUnplugged : {false, true}) {
