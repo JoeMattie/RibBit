@@ -239,6 +239,7 @@ public:
     public:
         virtual ~Listener() = default;
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
+        virtual void historyLedHere() {}    ///< Undo or Redo led to the column on screen, maybe the same as before.
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.

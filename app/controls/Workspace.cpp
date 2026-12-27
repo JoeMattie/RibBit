@@ -1035,6 +1035,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
+    listeners.call([](Listener& listener) { listener.historyLedHere(); });
     return change;
 }
 
