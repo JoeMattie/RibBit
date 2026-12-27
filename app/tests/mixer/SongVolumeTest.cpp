@@ -5,6 +5,7 @@
 #include "../grid/HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "grid/GridArea.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -83,9 +84,29 @@ struct VolumePage : Rig {
         window.turnWheelAt(slider(), placeOf(50), {0.0f, notch * notches, false, false, false}, time += 10);
     }
 
+    // A hand on any slider that lies down. It holds it until letGoOf().
+    void hold(juce::Slider& any)
+    {
+        heldAt = any.getLocalBounds().toFloat().getCentre();
+        window.pressAt(any, heldAt, time += muchLater);
+    }
+    void pull(juce::Slider& any, float distance)
+    {
+        heldAt.x += distance;
+        window.dragTo(any, heldAt, time += 10);
+        settle();
+    }
+    void letGoOf(juce::Slider& any)
+    {
+        window.releaseAt(any, heldAt, time += 10);
+        settle();
+    }
+
     void undo() { app.workspace.undo(); }
     void redo() { app.workspace.redo(); }
+    const Song& song() const { return app.editor.song(); }
 
+    juce::Point<float> heldAt;
     const bool isMixerOpen;
     const DoubleClickTime doubleClickTime{500};
     juce::int64 time = 1'000'000;
@@ -323,6 +344,174 @@ TEST_CASE("what changes the volume while a hand holds the slider stays, until th
             rig.click(50);
             rig.checkThatAllSay(50);
         }
+}
+
+TEST_CASE("while Clone or Select waits, Volume works as Tempo does, and neither of them ends it")
+{
+    const auto source = SlotRect::single({2, 6});
+    for (const juce::String name : {"Tempo", "Volume"})
+        for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect})
+            for (const bool isMixerOpen : {false, true})
+                for (const bool isPlaying : {false, true}) {
+                    CAPTURE(name);
+                    CAPTURE(isMixerOpen);
+                    CAPTURE(isPlaying);
+                    VolumePage rig{isMixerOpen};
+                    auto& workspace = rig.app.workspace;
+                    auto& slider = find<juce::Slider>(rig.page, name);
+                    auto& number = find<juce::Label>(rig.page, name + " number");
+                    const auto& undo = find(rig.page, "Undo");
+                    rig.put(2, 6, noteWith(60));
+                    workspace.select(source);
+                    if (isPlaying) {
+                        workspace.togglePlay();
+                        rig.runSteps(1);
+                    }
+                    const Song before = rig.song();
+                    (workspace.*press)();
+                    const bool isCloning = workspace.isCloning();
+                    CAPTURE(isCloning);
+                    const auto checkStillWaits = [&] {
+                        CHECK(workspace.isHalfDone());
+                        CHECK(workspace.isCloning() == isCloning);
+                        CHECK(workspace.selection() == source);
+                        CHECK(workspace.isPlaying() == isPlaying);
+                        CHECK_FALSE(undo.isEnabled());
+                    };
+                    checkStillWaits();
+
+                    rig.hold(slider);
+                    for (int move = 0; move < 5; ++move)
+                        rig.pull(slider, -10.0f);
+                    rig.letGoOf(slider);
+                    const Song dragged = rig.song();
+                    CHECK(dragged != before);
+                    checkStillWaits();
+
+                    number.setText("55", juce::sendNotificationSync);
+                    rig.settle();
+                    const Song typed = rig.song();
+                    CHECK(typed != dragged);
+                    CHECK(number.getText().startsWith("55"));
+                    checkStillWaits();
+
+                    number.showEditor();
+                    REQUIRE(number.getCurrentTextEditor() != nullptr);
+                    number.getCurrentTextEditor()->setText("66");
+                    rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+                    rig.settle();
+                    CHECK_FALSE(number.isBeingEdited());
+                    CHECK(rig.song() == typed);
+                    checkStillWaits(); // That Escape was for the field.
+
+                    workspace.cancelHalfDone();
+                    CHECK(undo.isEnabled());
+                    rig.undo();
+                    CHECK(rig.song() == dragged);
+                    rig.undo();
+                    CHECK(rig.song() == before);
+                }
+}
+
+TEST_CASE("a second finger places the copy of Clone while a hand moves Volume or Tempo, which goes on after that")
+{
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen; // JUCE knows no fingers on a Mac.
+    for (const juce::String name : {"Tempo", "Volume"})
+        for (const bool isPlaying : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(isPlaying);
+            VolumePage rig;
+            auto& workspace = rig.app.workspace;
+            auto& slider = find<juce::Slider>(rig.page, name);
+            auto& grid = find<GridArea>(rig.page, "Grid");
+            rig.window.clickAt(rig.page, {1.0f, 1.0f}, 1, pen); // The first event of a new source can be lost.
+            rig.put(2, 6, noteWith(60));
+            workspace.select(SlotRect::single({2, 6}));
+            if (isPlaying) {
+                workspace.togglePlay();
+                rig.runSteps(1);
+            }
+            const Song before = rig.song();
+            workspace.pressClone();
+            REQUIRE(workspace.isCloning());
+            rig.hold(slider);
+            rig.pull(slider, -20.0f);
+            const Song moved = rig.song();
+            REQUIRE(moved != before);
+
+            rig.window.clickAt(grid, grid.slotPlaces().slot({8, 17}).getCentre(), rig.time += 10, pen);
+            rig.settle();
+            CHECK_FALSE(workspace.isHalfDone());
+            REQUIRE(rig.noteAt(8, 17));
+            const Song placed = rig.song();
+            rig.pull(slider, -20.0f);
+            rig.letGoOf(slider);
+            CHECK(rig.song() != placed);
+
+            for (const auto& earlier : {placed, moved, before}) {
+                rig.undo();
+                CHECK(rig.song() == earlier);
+            }
+            CHECK(workspace.isPlaying() == isPlaying);
+        }
+}
+
+TEST_CASE("a held chord takes a move of Volume for the same kind of change as a move of Master")
+{
+    struct After {
+        SlotGrid slots;
+        SlotPosition cursor;
+        int undoSteps = 0;
+    };
+    const auto play = [](bool isPlaying, const std::function<void(VolumePage&)>& change) {
+        VolumePage rig{true};
+        auto& workspace = rig.app.workspace;
+        workspace.setWriting(true);
+        rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+        if (isPlaying) {
+            workspace.togglePlay();
+            rig.runSteps(1);
+        }
+        std::vector<Press> keys;
+        for (const int pitch : {48, 52, 55}) {
+            if (pitch == 55) {
+                const int volume = rig.volume();
+                change(rig);
+                rig.settle();
+                REQUIRE(rig.volume() != volume);
+            }
+            keys.push_back(workspace.pressKey(Pitch{pitch}));
+            rig.clock += std::chrono::milliseconds{300};
+            VolumePage::waitForTimers(10);
+        }
+        for (const auto key : keys)
+            workspace.letGo(key);
+        After after{.slots = workspace.shownSlots(), .cursor = workspace.cursor()};
+        for (; rig.app.editor.canUndo(); ++after.undoSteps)
+            rig.undo();
+        return after;
+    };
+    for (const bool isPlaying : {false, true}) {
+        CAPTURE(isPlaying);
+        const auto check = [&](const std::function<void(VolumePage&)>& byVolume,
+                               const std::function<void(VolumePage&)>& byMaster) {
+            const After expected = play(isPlaying, byMaster), after = play(isPlaying, byVolume);
+            CHECK(after.slots == expected.slots);
+            CHECK(after.cursor == expected.cursor);
+            CHECK(after.undoSteps == expected.undoSteps);
+        };
+        check(
+            [](VolumePage& rig) {
+                rig.hold(rig.slider());
+                rig.pull(rig.slider(), -20.0f);
+                rig.letGoOf(rig.slider());
+            },
+            [](VolumePage& rig) { FaderMouse{rig.master()}.drag(30.0f); });
+        check([](VolumePage& rig) { rig.number().setText("41", juce::sendNotificationSync); },
+              [](VolumePage& rig) { rig.masterNumber().setText("41", juce::sendNotificationSync); });
+        check([](VolumePage& rig) { rig.turnWheel(-1); },
+              [](VolumePage& rig) { FaderMouse{rig.master()}.turnWheel(-1); });
+    }
 }
 
 TEST_CASE("a volume that was typed for one song is not used for the next one")
