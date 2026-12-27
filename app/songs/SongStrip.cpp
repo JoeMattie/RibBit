@@ -195,6 +195,8 @@ void SongStrip::show(const StripState& next)
     setWidthForSong();
     if (state.playing && !before.playing)
         followsPlaying = true;
+    if (state.keepsPlayingSectionInView && !before.keepsPlayingSectionInView)
+        scrolledSinceHold = false;
 
     const auto placeOf = [](const StripState& strip) {
         return strip.playing ? std::optional(strip.playing->place) : std::nullopt;
@@ -207,7 +209,7 @@ void SongStrip::show(const StripState& next)
         bringIntoView(state.shownPlace, false);
     } else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtEmptySlot) {
         bringIntoView(*playingPlace, true);
-    } else if (before.playing && !state.playing) {
+    } else if (before.playing && !state.playing && before.keepsPlayingSectionInView && !scrolledSinceHold) {
         bringIntoView(state.shownPlace, false);
     }
     update();
@@ -248,6 +250,8 @@ void SongStrip::scrolled()
     if (!scrollsByItself && distance != 0) {
         scrollingWay = held ? 0 : distance;
         followsPlaying = state.playing && isInView(state.playing->place);
+        if (state.keepsPlayingSectionInView)
+            scrolledSinceHold = true;
         window->startTimer(stillMilliseconds);
     }
     update();

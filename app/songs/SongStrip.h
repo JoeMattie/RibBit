@@ -187,6 +187,7 @@ private:
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;
+    bool scrolledSinceHold = false; // The person scrolled the strip by hand while a right-click copy was held.
     int lastPosition = 0;
     int scrollingWay = 0; // Below 0 when the person scrolls to the left, above it to the right. 0 for a drag.
     bool hasMovedSincePress = false;
