@@ -71,6 +71,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
+    octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
+    octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {
@@ -103,6 +105,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     midiKeyboardsChanged();
     modeChanged();
     togglesChanged();
+    constexpr int everySecond = 1000;
+    startTimer(everySecond);
 }
 
 KeyboardArea::~KeyboardArea()
@@ -205,13 +209,8 @@ void KeyboardArea::togglesChanged()
     computerKeys.setOn(hasLetters);
     showView();
     noticeKeyboard();
-    constexpr int everySecond = 1000;
-    if (hasLetters) {
-        startTimer(everySecond);
-    } else {
-        stopTimer();
+    if (!hasLetters)
         letGoOfLetters();
-    }
 }
 
 /// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each

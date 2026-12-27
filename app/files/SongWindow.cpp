@@ -105,7 +105,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
              &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
-             &asList, &close, &path, &up, &songs, &gallery, &open, &cancel, &remove}) {
+             &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -117,6 +117,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     message.setBorderSize({});
     addChildComponent(message);
     addChildComponent(*unsavedNote);
+    addChildComponent(movedNote);
     preview.changed = [this] { refresh(); };
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
@@ -145,7 +146,6 @@ void SongWindow::connectBrowser()
     path.setEscapeAndReturnKeysConsumed(false); // Escape closes the window.
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
-    up.onClick = [this] { browser.goUp(); };
     open.onClick = [this] { browser.openChosen(); };
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };
@@ -193,6 +193,7 @@ void SongWindow::connect(Field& field, int longest)
         field.known = field.editor.getText();
         if (&field.editor == &title && !showsOther && desk.file() != juce::File{}) {
             newTitle = field.known; // Only Rename makes it the title.
+            browser.forgetMoved(); // Now it counts why Rename is grey.
             return refreshSaving();
         }
         const auto typed = field.known.toStdString();
@@ -239,8 +240,10 @@ juce::String SongWindow::textOf(const Field& field) const
 
 void SongWindow::refresh()
 {
-    if (std::exchange(titledFile, desk.file()) != desk.file())
-        newTitle.reset(); // It was for another file.
+    const auto before = std::exchange(titledFile, desk.file());
+    const auto isOtherSong = std::exchange(titledSong, desk.songsOpened()) != desk.songsOpened();
+    if (isOtherSong || before.getFileName() != titledFile.getFileName())
+        newTitle.reset(); // It was for another one. A song that has only moved keeps it.
     if (std::exchange(showsOther, preview.isOn()) != preview.isOn()) {
         picture.showNothing();
         for (const auto& field : fields) {
@@ -324,7 +327,8 @@ void SongWindow::refreshSaving()
         repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
-    const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges();
+    movedNote.show(browser.moved()); // All of these have the same place.
+    const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges() && !movedNote.isVisible();
     if (isLeftUnsaved && !unsavedNote->isVisible())
         announce(*this, unsavedNote->getTitle());
     unsavedNote->setVisible(isLeftUnsaved);
@@ -363,7 +367,6 @@ void SongWindow::refreshBrowser()
     remove.setEnabled(isOtherSong);
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
-    up.setEnabled(browser.canGoUp());
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
         path.setText(browser.pathText(), false);
         path.moveCaretToEnd(); // Of a long path, the end says more.
@@ -388,7 +391,8 @@ void SongWindow::paint(juce::Graphics& g)
     g.drawText("Song", heading, juce::Justification::centredLeft);
     g.setFont(look::font::body());
     g.setColour(look::colour::textQuiet);
-    g.drawText(note, noteBounds, juce::Justification::centredLeft);
+    if (!movedNote.isVisible())
+        g.drawText(note, noteBounds, juce::Justification::centredLeft);
 }
 
 void SongWindow::resized()
@@ -423,9 +427,7 @@ void SongWindow::resized()
     asList.setBounds(heading.removeFromRight(viewButtonWidth));
     asGallery.setBounds(heading.removeFromRight(viewButtonWidth));
     area.removeFromTop(gap);
-    auto pathRow = area.removeFromTop(touchTarget);
-    up.setBounds(pathRow.removeFromRight(touchTarget));
-    path.setBounds(pathRow.withTrimmedRight(gap));
+    path.setBounds(area.removeFromTop(touchTarget));
     area.removeFromTop(gap);
     auto buttons = area.removeFromBottom(touchTarget);
     remove.setBounds(buttons.removeFromRight(listButtonWidth));
@@ -435,6 +437,7 @@ void SongWindow::resized()
     }
     noteBounds = buttons.withTrimmedLeft(gap).withTrimmedRight(gap);
     unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
+    movedNote.setBounds(noteBounds);
     area.removeFromBottom(gap);
     songs.setBounds(area);
     gallery.setBounds(area);

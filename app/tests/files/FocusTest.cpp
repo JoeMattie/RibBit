@@ -189,7 +189,7 @@ TEST_CASE("Escape closes the Song window from its text fields too, and what was 
 {
     FocusPage rig;
     rig.open("Song");
-    rig.type(tab);
+    test::find<juce::TextEditor>(*rig.panel(), "Title").grabKeyboardFocus();
     REQUIRE(dynamic_cast<juce::TextEditor*>(rig.focused()) != nullptr);
     rig.type(juce::String{"Dawn"});
     rig.type(returnKey); // Does nothing here.
@@ -364,7 +364,8 @@ TEST_CASE("right after the start, Tab goes on from the grid, also once something
             rig.openOptions();
         else if (juce::String{name}.isNotEmpty())
             rig.openByScreenReader(name);
-        rig.type(escape);
+        if (juce::String{name}.isNotEmpty())
+            rig.type(escape);
         REQUIRE(rig.panel() == nullptr);
         REQUIRE(partOf<Drawer>(rig.page) == nullptr);
         rig.checkThatTabStartsAtGrid();
@@ -400,7 +401,7 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
                                   "Transpose down a semitone", "Transpose down 2 semitones",
                                   "Transpose down 3 semitones", "Transpose down 5 semitones",
                                   "Transpose down an octave"};
-    const juce::StringArray upperRow{"Velocity number", "Glide", "Tempo number", "Volume number", "Mixer"};
+    const juce::StringArray upperRow{"Velocity number", "Glide", "Tempo number", "Volume number", "Record", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Shuffle % number", "Slower", "Faster",
                                      "Select track", "Select all", "Dragging moves notes and patterns", "Options"};
     juce::StringArray order{shelf};

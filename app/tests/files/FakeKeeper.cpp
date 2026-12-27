@@ -93,20 +93,32 @@ void FakeKeeper::saveCopy(const SongToExport& copy, const std::filesystem::path&
 
 void FakeKeeper::renameFile(const std::filesystem::path& path, std::function<void(const RenameEnd&)> then)
 {
-    later([this, path, then = std::move(then)] {
-        RenameEnd end{.before = origin.file, .file = origin.file};
-        auto moved = files.contains(path) ? std::map<std::filesystem::path, ReadSong>::node_type{}
-                                          : files.extract(origin.file);
-        end.renamed = !moved.empty();
-        if (end.renamed) {
-            moved.key() = path;
-            files.insert(std::move(moved));
-            end.file = origin.file = path;
-        } else {
-            end.trouble = files.contains(path) ? SaveTrouble::nameIsTaken : SaveTrouble::other;
-        }
-        then(end);
-    });
+    later([this, path, then = std::move(then)] { then(rename(origin.file, path)); });
+}
+
+void FakeKeeper::moveFile(const std::filesystem::path& file, const std::filesystem::path& path,
+                          std::function<void(const RenameEnd&)> then)
+{
+    later([this, file, path, then = std::move(then)] { then(rename(file, path)); });
+}
+
+RenameEnd FakeKeeper::rename(const std::filesystem::path& file, const std::filesystem::path& path)
+{
+    RenameEnd end{.before = file, .file = file};
+    auto moved = files.contains(path) ? std::map<std::filesystem::path, ReadSong>::node_type{} : files.extract(file);
+    end.renamed = !moved.empty();
+    if (!end.renamed) {
+        const auto isTaken = files.contains(path);
+        end.trouble = isTaken ? SaveTrouble::nameIsTaken : SaveTrouble::other;
+        end.reason = isTaken ? DiskResult::taken : DiskResult::missing;
+        return end;
+    }
+    moved.key() = path;
+    files.insert(std::move(moved));
+    end.file = path;
+    if (origin.file == file)
+        origin.file = path;
+    return end;
 }
 
 void FakeKeeper::endSaveWell(const std::optional<Checksum>& replaced)

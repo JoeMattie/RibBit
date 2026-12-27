@@ -53,6 +53,13 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
     frame.addTo(bounds);
 }
 
+/// The window is the last one to hear of a key. A Mac beeps for each key press that nothing uses, and would go on doing
+/// so while the key is held.
+bool MainWindow::keyPressed(const juce::KeyPress&)
+{
+    return isRepeatOfHeldKey();
+}
+
 void MainWindow::closeButtonPressed()
 {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();

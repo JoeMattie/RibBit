@@ -81,7 +81,8 @@ bool hasPictureOf(const Song& song, const juce::Image& image, juce::Rectangle<in
     return true;
 }
 
-// The entries are the folder "Demos", with the song "Car" in it, and then the songs that a test adds.
+// The first entry is the way up. The numbers here count from the one after it: the folder "Demos", with the song "Car"
+// in it, and then the songs that a test adds.
 struct Gallery : test::QuickPage {
     Gallery() : QuickPage(BrowsedDisk{.disk = countingDisk().disk})
     {
@@ -114,10 +115,10 @@ struct Gallery : test::QuickPage {
     // The gallery has the keyboard then.
     void open(int entries)
     {
-        type(KeyPress{'o', juce::ModifierKeys::commandModifier, 0});
-        settle();
+        if (songWindow() == nullptr)
+            type(KeyPress{KeyPress::escapeKey});
         REQUIRE(songWindow() != nullptr);
-        REQUIRE(static_cast<int>(songBrowser()->rows().size()) == entries);
+        REQUIRE(static_cast<int>(songBrowser()->rows().size()) == 1 + entries);
     }
     void refresh()
     {
@@ -127,19 +128,20 @@ struct Gallery : test::QuickPage {
     juce::Image waitForIcons() { return withAllIcons(gallery()); }
     bool shows(const juce::Image& image, int entry, const Song& song)
     {
-        return hasPictureOf(song, image, gallery().placeOf(entry));
+        return hasPictureOf(song, image, areaOf(entry));
     }
 
+    juce::Rectangle<int> areaOf(int number) { return gallery().placeOf(1 + number); }
     juce::Point<int> entry(int number)
     {
-        return page.getLocalPoint(&gallery(), gallery().placeOf(number).withHeight(iconSize).getCentre());
+        return page.getLocalPoint(&gallery(), areaOf(number).withHeight(iconSize).getCentre());
     }
     juce::String chosen()
     {
         const auto* row = songBrowser()->chosen();
         return row != nullptr ? row->name : juce::String{};
     }
-    bool isInView(int number) { return gallery().getLocalBounds().contains(gallery().placeOf(number)); }
+    bool isInView(int number) { return gallery().getLocalBounds().contains(areaOf(number)); }
     juce::String openSong() const { return toText(app.editor.song().name); }
 
     const juce::Time now = juce::Time::getCurrentTime();
@@ -207,7 +209,7 @@ TEST_CASE("a song that cannot be read gets a plain icon, and one in the cloud is
     const auto image = rig.waitForIcons();
     CHECK(countingDisk().read() == juce::StringArray{"Damaged", "Bus"});
     const auto iconOf = [&](int entry) {
-        return image.getClippedImage(rig.gallery().placeOf(entry).withHeight(iconSize)).createCopy();
+        return image.getClippedImage(rig.areaOf(entry).withHeight(iconSize)).createCopy();
     };
     const auto areAlike = [](const juce::Image& one, const juce::Image& other) {
         for (int y = 0; y < iconSize; ++y)
@@ -259,8 +261,8 @@ TEST_CASE("clicks do the same in the gallery as in the list")
     SUBCASE("the clicks after a double click on a folder do nothing in it")
     {
         rig.clickTimes(4, rig.entry(0));
-        CHECK(rig.songBrowser()->rows().size() == 1);
-        CHECK(rig.songBrowser()->rows().front().name == "Car");
+        CHECK(rig.songBrowser()->rows().size() == 2);
+        CHECK(rig.songBrowser()->rows().back().name == "Car");
         CHECK(rig.chosen().isEmpty());
         CHECK(rig.songWindow() != nullptr);
     }
@@ -269,7 +271,7 @@ TEST_CASE("clicks do the same in the gallery as in the list")
 TEST_CASE("the arrow keys walk through the gallery, and Return and Delete do the same as in the list")
 {
     Gallery rig;
-    for (int song = 1; song <= 5; ++song) // With the folder, a row of four and a row of two
+    for (int song = 1; song <= 5; ++song) // With the way up and the folder, a row of four and a row of three
         rig.add("Song " + juce::String(song), songOf(3, 60), song);
     rig.open(6);
     CHECK(rig.gallery().hasKeyboardFocus(true));
@@ -277,6 +279,7 @@ TEST_CASE("the arrow keys walk through the gallery, and Return and Delete do the
         rig.type(KeyPress{key});
         return rig.chosen();
     };
+    CHECK(after(KeyPress::rightKey) == "..");
     CHECK(after(KeyPress::rightKey) == "Demos");
     CHECK(after(KeyPress::rightKey) == "Song 1");
     CHECK(after(KeyPress::downKey) == "Song 5");
@@ -284,10 +287,10 @@ TEST_CASE("the arrow keys walk through the gallery, and Return and Delete do the
     CHECK(after(KeyPress::upKey) == "Song 1");
     CHECK(after(KeyPress::upKey) == "Song 1");
     CHECK(after(KeyPress::endKey) == "Song 5");
-    CHECK(after(KeyPress::homeKey) == "Demos");
-    CHECK(after(KeyPress::leftKey) == "Demos");
-    CHECK(after(KeyPress::pageDownKey) == "Song 4");
-    CHECK(after(KeyPress::pageUpKey) == "Demos");
+    CHECK(after(KeyPress::homeKey) == "..");
+    CHECK(after(KeyPress::leftKey) == "..");
+    CHECK(after(KeyPress::pageDownKey) == "Song 3");
+    CHECK(after(KeyPress::pageUpKey) == "..");
     rig.type(KeyPress{KeyPress::endKey});
     rig.type(KeyPress{KeyPress::leftKey});
     SUBCASE("Delete")
@@ -311,9 +314,9 @@ TEST_CASE("after a click on Gallery or List, the arrow keys walk through the son
         CAPTURE(view);
         rig.click(rig.placeOf(test::PageRig::button(*rig.songWindow(), view)));
         rig.type(KeyPress{KeyPress::homeKey});
-        CHECK(rig.chosen() == "Demos");
+        CHECK(rig.chosen() == "..");
         rig.type(KeyPress{view == "List" ? KeyPress::downKey : KeyPress::rightKey});
-        CHECK(rig.chosen() == "Bus");
+        CHECK(rig.chosen() == "Demos");
     }
 }
 
@@ -350,7 +353,7 @@ TEST_CASE("a song that is renamed takes its picture along, and is still the one 
         rename.onClick();
         REQUIRE(rig.waitUntil([&] { return !window.isWorking() && entryCalled("Late bus") >= 0; }));
         CHECK(entryCalled("Bus") == -1);
-        CHECK(window.songBrowser().rows().size() == 2);
+        CHECK(window.songBrowser().rows().size() == 3); // With the way up
         REQUIRE(window.songBrowser().chosen() != nullptr);
         CHECK(window.songBrowser().chosen()->name == "Late bus");
         if (isList)
@@ -402,7 +405,7 @@ TEST_CASE("the songs in view are drawn first, and 1,000 songs do not hold up the
     CHECK(read[1] == "Song 2");
     test::partOf<juce::Viewport>(rig.gallery())->setViewPosition(0, 13 + 50 * 228);
     rig.waitForIcons();
-    CHECK(countingDisk().read()[0] == "Song 200"); // The first one in view now. The folder is number 0.
+    CHECK(countingDisk().read()[0] == "Song 199"); // The first one in view now, after the way up and the folder.
 }
 
 TEST_CASE("the gallery shows a name whole that is cut off, and a screen reader hears what each entry is")
@@ -422,11 +425,12 @@ TEST_CASE("the gallery shows a name whole that is cut off, and a screen reader h
         }
     };
     collect(rig.gallery());
-    REQUIRE(titles.size() == 3);
-    CHECK(titles[0] == "Demos, folder");
-    CHECK(titles[1].startsWith("Bus, saved "));
-    CHECK(titles[2].startsWith(longName + ", saved "));
+    REQUIRE(titles.size() == 4);
+    CHECK(titles[0] == "Folder above");
+    CHECK(titles[1] == "Demos, folder");
+    CHECK(titles[2].startsWith("Bus, saved "));
+    CHECK(titles[3].startsWith(longName + ", saved "));
     CHECK(rig.gallery().getTitle() == "Folders and songs");
-    CHECK(rig.gallery().tooltipOf(1).isEmpty());
-    CHECK(rig.gallery().tooltipOf(2) == longName);
+    CHECK(rig.gallery().tooltipOf(2).isEmpty());
+    CHECK(rig.gallery().tooltipOf(3) == longName);
 }
