@@ -1,7 +1,6 @@
 #include "../DoubleClickTime.h"
-#include "../Messages.h"
+#include "../PressClock.h"
 #include "../synth/HiddenWindow.h"
-#include "controls/DeliberatePress.h"
 
 #include <doctest/doctest.h>
 
@@ -25,14 +24,7 @@ struct WarningButton {
         press.warningAppears();
     }
 
-    static void wait(int milliseconds)
-    {
-        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
-        while (juce::Time::getMillisecondCounter() < end) {
-            juce::Thread::sleep(2);
-            test::deliverMessages();
-        }
-    }
+    void wait(int milliseconds) { clock.wait(milliseconds); }
 
     // Comes again and again while the key is held.
     void returnGoesDown()
@@ -67,6 +59,7 @@ struct WarningButton {
         test::deliverMessages();
     }
 
+    test::PressClock clock;
     juce::TextButton button{"Delete"};
     DeliberatePress press{button};
     test::HiddenWindow window{button};

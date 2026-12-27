@@ -1,5 +1,6 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
+#include "../PressClock.h"
 #include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
@@ -646,16 +647,16 @@ TEST_CASE("fast clicks on Delete never delete an own sound, however many they ar
     struct Run {
         int clicks, pause, doubleClick;
     };
-    // A busy computer can make each pause up to 400 ms longer. After the first click of a run, a click would count if
-    // those that come too early did not start the wait again.
+    // After the first click of a run, a click would count if those that come too early did not start the wait again.
     for (const auto& run : {Run{8, 150, 1000}, Run{6, 250, 1000}, Run{4, 400, 1000}, Run{2, 600, 1000}}) {
         CAPTURE(run.pause);
         const test::DoubleClickTime time{run.doubleClick};
+        test::PressClock clock;
         TwoOwnSounds rig;
         test::HiddenWindow window{*rig.page};
         auto& remove = test::buttonNamed(*rig.page, "Delete");
         for (int number = 0; number < run.clicks; ++number) {
-            test::wait(number == 0 ? 0 : run.pause);
+            clock.wait(number == 0 ? 0 : run.pause);
             window.click(remove, 1000 + number * run.pause);
         }
         rig.settle();
@@ -667,6 +668,7 @@ TEST_CASE("fast clicks on Delete never delete an own sound, however many they ar
 TEST_CASE("a screen reader that presses Delete twice, no faster than a slow double click, keeps the sound")
 {
     const test::DoubleClickTime time{1000};
+    test::PressClock clock;
     TwoOwnSounds rig;
     test::HiddenWindow window{*rig.page};
     auto& remove = test::buttonNamed(*rig.page, "Delete");
@@ -677,10 +679,10 @@ TEST_CASE("a screen reader that presses Delete twice, no faster than a slow doub
     };
     press();
     REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
-    test::wait(600);
+    clock.wait(600);
     press();
     CHECK(rig.ownNames() == "A B");
-    test::wait(1100);
+    clock.wait(1100);
     press();
     rig.settle();
     CHECK(rig.ownNames() == "B");
