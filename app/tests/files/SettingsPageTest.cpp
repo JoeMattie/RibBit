@@ -19,6 +19,14 @@ struct SettingsRig : test::QuickPage {
         REQUIRE(panel() == "Settings");
     }
 
+    // It changes the light of the button first and only then presses it.
+    void pressAsScreenReader(const juce::String& text)
+    {
+        juce::Component& pressed = button(text);
+        REQUIRE(pressed.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::toggle));
+        settle();
+    }
+
     bool showsSound() { return partOf<SoundSettings>(page) != nullptr; }
     bool showsMidi() { return partOf<MidiSettings>(page) != nullptr; }
 };
@@ -42,6 +50,21 @@ TEST_CASE("the settings begin with the sound, and each button in the title row s
     CHECK_FALSE(rig.showsMidi());
 }
 
+TEST_CASE("a screen reader switches between the sections, and only the button of the open one is lit")
+{
+    SettingsRig rig;
+    for (const bool shouldBeMidi : {true, false, false, true, true}) {
+        CAPTURE(shouldBeMidi);
+        rig.pressAsScreenReader(shouldBeMidi ? "MIDI" : "Sound");
+        CHECK(rig.showsMidi() == shouldBeMidi);
+        CHECK(rig.showsSound() != shouldBeMidi);
+        CHECK(rig.button("MIDI").getToggleState() == shouldBeMidi);
+        CHECK(rig.button("Sound").getToggleState() != shouldBeMidi);
+    }
+    rig.click(rig.placeOf(rig.button("Sound")));
+    CHECK(rig.showsSound());
+}
+
 TEST_CASE("a click on the section that is open leaves it alone")
 {
     SettingsRig rig;
@@ -58,8 +81,7 @@ TEST_CASE("a section that opens while the keyboard is in the one before leaves t
     REQUIRE(menu != nullptr);
     menu->grabKeyboardFocus();
     rig.settle();
-    rig.button("MIDI").onClick(); // As a screen reader does, which does not move the keyboard.
-    rig.settle();
+    rig.pressAsScreenReader("MIDI"); // That does not move the keyboard.
     REQUIRE(rig.showsMidi());
     rig.type(juce::KeyPress{juce::KeyPress::tabKey});
     CHECK(partOf<LargePanel>(rig.page)->hasKeyboardFocus(true));
