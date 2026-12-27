@@ -71,7 +71,7 @@ void SliderBox::paint(juce::Graphics& g)
         g.setColour(look::colour::boxFill);
         g.fillRect(filled);
         g.setColour(look::colour::active);
-        g.fillRect(filled.removeFromRight(2.0f));
+        g.fillRect(filled.removeFromBottom(2.0f)); // At the end of the filled part, it would run through the text.
     }
 
     const auto edge = isEnabled() && isMouseOverOrDragging() ? look::colour::outline : look::colour::divider;

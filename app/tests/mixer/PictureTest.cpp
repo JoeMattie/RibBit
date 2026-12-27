@@ -80,6 +80,8 @@ Song songToMix()
     for (int number = 0; number < 2 * rowCount; ++number) {
         const auto name = "Instrument " + std::to_string(number + 1);
         song.instruments.push_back({.name = name, .isDrum = false, .controls = {}});
+        const auto colour = look::instrumentColour(1 + 8 * number); // Neighbours look alike.
+        song.instruments.back().colour = OwnColour{colour.getRed(), colour.getGreen(), colour.getBlue()};
         auto& pattern = song.patterns.emplace_back();
         pattern.id = patternWithNumber(number);
         pattern.at({0, 0}) = Note{.instrument = InstrumentNumber{number + 1}};
