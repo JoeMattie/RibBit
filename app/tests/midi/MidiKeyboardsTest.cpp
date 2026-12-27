@@ -52,20 +52,22 @@ TEST_CASE("everything that a keyboard sends comes to the screen's thread, with t
           "1: key 48, velocity 100 (channel 1); 2: knob 74, value 53 (channel 12); 1: other message, f8");
 }
 
-TEST_CASE("a message says how long ago it came, and one without a sensible time counts as new")
+TEST_CASE("a message says how long ago it came, and one without a time or in the future counts as new")
 {
     TwoKeyboards rig;
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    for (const double time : {now - 1.5, now - 1.25, 0.0, now + 3600})
+    for (const double time : {now - 1.5, now - 1.25, 0.0, now + 0.1, now + 3600, now - 12})
         rig.pretend.sendOnly("Keyboard A", keyDown(48).withTimeStamp(time));
     deliverMessages();
-    REQUIRE(rig.reader.ages.size() == 4);
+    REQUIRE(rig.reader.ages.size() == 6);
     using std::chrono::milliseconds;
     CHECK(rig.reader.ages[0] >= milliseconds{1500});
     CHECK(rig.reader.ages[0] - rig.reader.ages[1] > milliseconds{249});
     CHECK(rig.reader.ages[0] - rig.reader.ages[1] < milliseconds{251});
     CHECK(rig.reader.ages[2] == milliseconds{0});
     CHECK(rig.reader.ages[3] == milliseconds{0});
+    CHECK(rig.reader.ages[4] == milliseconds{0});
+    CHECK(rig.reader.ages[5] >= milliseconds{11999});
 }
 
 TEST_CASE("a message from either side of the wrap of the 32-bit millisecond clock says how long ago it came")

@@ -1,9 +1,28 @@
 #include "MidiRig.h"
 
+#include "shell/LastInput.h"
+
 #include <functional>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
+
+namespace {
+
+struct AppInFront {
+    static bool isInFront() { return true; }
+    static bool isBehind() { return false; }
+    AppInFront() { LastInput::isAppInFront = &isInFront; }
+    ~AppInFront() { LastInput::isAppInFront = &isInFront; }
+    static void set(bool inFront) { LastInput::isAppInFront = inFront ? &isInFront : &isBehind; }
+};
+
+LiveEngine::Clock::time_point at(int milliseconds)
+{
+    return LiveEngine::Clock::time_point{std::chrono::milliseconds{milliseconds}};
+}
+
+} // namespace
 
 TEST_CASE("a MIDI key plays, writes and turns green as the key on the screen does, on the piano and on the Keytar")
 {
@@ -211,11 +230,13 @@ TEST_CASE("a key that is held when the window goes behind ends its note, and new
 {
     for (const bool hasFocus : {true, false}) { // JUCE says nothing about the window when no part of it has the focus.
         CAPTURE(hasFocus);
+        AppInFront front;
         MidiRig rig;
         if (!hasFocus)
             juce::Component::unfocusAllComponents();
         rig.hit(48);
         CHECK(rig.tracksHeard() == "1");
+        AppInFront::set(false);
         rig.window.loseFocus();
         CHECK(rig.waitUntil([&rig] { return rig.tracksHeard().isEmpty(); }));
         CHECK(rig.keysDown() == "");
@@ -224,6 +245,7 @@ TEST_CASE("a key that is held when the window goes behind ends its note, and new
         rig.hit(50);
         CHECK(rig.tracksHeard() == "");
         CHECK(rig.app.editor.song() == before);
+        AppInFront::set(true);
         comeBack(rig);
         CHECK(rig.tracksHeard() == ""); // Both are still held.
         rig.letGoOfKey(48);
@@ -238,18 +260,22 @@ TEST_CASE("a key that is held when the window goes behind ends its note, and new
 
 TEST_CASE("a MIDI key hit while another program is in front is not written when it arrives after RibBit is back")
 {
+    AppInFront front;
     MidiRig rig;
     rig.cursorOn(1, 1);
-    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{1000}};
+    double now = 1000.0;
+    rig.app.midi.clock = [&now] { return now; };
+    rig.clock = at(1000);
+    AppInFront::set(false);
     rig.window.loseFocus();
     deliverMessages(); // RibBit notices that it is behind.
 
     // The screen thread is busy while the person plays in the other program.
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 0.4));
-    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 0.3));
+    rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 1.5));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 1.4));
 
-    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{1800}};
+    rig.clock = at(1800);
+    AppInFront::set(true);
     rig.window.comeInFront(); // RibBit is back, but has not noticed it yet.
     deliverMessages();
     CHECK(rig.slotsOn(1) == "- - - -");
@@ -257,10 +283,9 @@ TEST_CASE("a MIDI key hit while another program is in front is not written when 
     CHECK(rig.tracksHeard() == "");
 
     // A hit once RibBit has noticed that it is in front plays and writes again.
-    rig.clock = LiveEngine::Clock::time_point{std::chrono::milliseconds{2000}};
-    const double when = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    rig.midi.send("Keyboard A", keyDown(50, 90).withTimeStamp(when));
-    rig.midi.send("Keyboard A", keyUp(50).withTimeStamp(when));
+    rig.clock = at(2000);
+    rig.midi.send("Keyboard A", keyDown(50, 90).withTimeStamp(now));
+    rig.midi.send("Keyboard A", keyUp(50).withTimeStamp(now));
     CHECK(rig.slotsOn(1) == "D-1 - - -");
 }
 
@@ -275,6 +300,166 @@ TEST_CASE("a MIDI key hit while RibBit is in front is written when the screen th
     deliverMessages();
     CHECK(rig.slotsOn(1) == "C-1 - - -");
     CHECK(rig.noteAt(0, 0)->velocity == Velocity(90));
+    CHECK(rig.notesWritten() == 1);
+}
+
+TEST_CASE("a hit more than one second old from another program is not written after a busy screen moment")
+{
+    AppInFront front;
+    MidiRig rig;
+    rig.cursorOn(1, 1);
+    double now = 1000.0;
+    rig.app.midi.clock = [&now] { return now; };
+    rig.clock = at(20'000);
+    AppInFront::set(false);
+    rig.window.loseFocus();
+    rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 1.5));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 1.4));
+    AppInFront::set(true);
+    rig.window.comeInFront();
+    rig.clock = at(20'500);
+    const Song before = rig.app.editor.song();
+    deliverMessages();
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.slotsOn(1) == "- - - -");
+    CHECK(rig.notesWritten() == 0);
+}
+
+TEST_CASE("a ten second old hit and one at the start before the keyboard area has the focus do nothing")
+{
+    AppInFront front;
+    {
+        MidiRig rig;
+        rig.cursorOn(1, 1);
+        double now = 1000.0;
+        rig.app.midi.clock = [&now] { return now; };
+        rig.clock = at(20'000);
+        AppInFront::set(false);
+        rig.window.loseFocus();
+        rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 10.0));
+        rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 9.9));
+        AppInFront::set(true);
+        rig.window.comeInFront();
+        rig.clock = at(25'000);
+        const Song before = rig.app.editor.song();
+        deliverMessages();
+        CHECK(rig.app.editor.song() == before);
+        CHECK(rig.slotsOn(1) == "- - - -");
+        CHECK(rig.notesWritten() == 0);
+    }
+    {
+        MidiRig rig;
+        rig.cursorOn(1, 1);
+        double now = 1000.0;
+        rig.app.midi.clock = [&now] { return now; };
+        rig.clock = at(20'000);
+        AppInFront::set(false); // Another program is in front before the area has had the focus.
+        rig.midi.sendOnly("Keyboard A", keyDown(48).withTimeStamp(now - 10.0));
+        rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 9.9));
+        const Song before = rig.app.editor.song();
+        AppInFront::set(true);
+        rig.window.comeInFront();
+        rig.clock = at(25'000);
+        deliverMessages();
+        CHECK(rig.app.editor.song() == before);
+        CHECK(rig.slotsOn(1) == "- - - -");
+        CHECK(rig.notesWritten() == 0);
+    }
+}
+
+TEST_CASE("after a return without a focus callback, leaving again lets go of mouse, touch and letters together")
+{
+    AppInFront front;
+    MidiRig rig;
+    rig.clock = at(10'000);
+    AppInFront::set(false);
+    rig.window.loseFocus();
+    deliverMessages();
+    AppInFront::set(true);
+    rig.window.comeInFront(); // No focus callback.
+
+    rig.mouseOn(55);
+    rig.touch(1, 52);
+    rig.press('Z');
+    REQUIRE(rig.tracksHeard() != "");
+    REQUIRE(rig.app.workspace.hasOpenChord());
+
+    AppInFront::set(false);
+    rig.window.loseFocus();
+    rig.clock = at(11'000);
+    rig.waitForTimers();
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+    CHECK_FALSE(rig.app.workspace.hasOpenChord());
+}
+
+TEST_CASE("a melody played during a busy moment of under one second keeps its steps")
+{
+    AppInFront front;
+    MidiRig rig;
+    double now = 1000.0;
+    rig.app.midi.clock = [&now] { return now; };
+    rig.clock = at(10'000);
+    rig.midi.sendOnly("Keyboard A", keyDown(48, 50).withTimeStamp(now - 0.800));
+    rig.midi.sendOnly("Keyboard A", keyDown(52, 60).withTimeStamp(now - 0.600));
+    rig.midi.sendOnly("Keyboard A", keyUp(48).withTimeStamp(now - 0.560));
+    rig.midi.sendOnly("Keyboard A", keyUp(52).withTimeStamp(now - 0.200));
+    deliverMessages();
+    REQUIRE(rig.slotsOn(1) == "C-1 - - -");
+    REQUIRE(rig.slotsOn(2) == "E-1 - - -");
+    CHECK(rig.noteAt(0, 1)->velocity == Velocity(60));
+    CHECK(rig.undoAll() == 2);
+}
+
+TEST_CASE("hits at 999, 1000 and 1001 milliseconds count only up to the limit, and a late letting go ends")
+{
+    AppInFront front;
+    MidiRig rig;
+    double now = 1000.0;
+    rig.app.midi.clock = [&now] { return now; };
+    rig.clock = at(20'000);
+    rig.app.workspace.setWriting(false);
+    rig.midi.send("Keyboard A", keyDown(48).withTimeStamp(now - 0.999));
+    CHECK(rig.tracksHeard() == "1");
+    rig.midi.send("Keyboard A", keyUp(48).withTimeStamp(now));
+    CHECK(rig.tracksHeard() == "");
+
+    rig.midi.send("Keyboard A", keyDown(52).withTimeStamp(now - 1.000));
+    CHECK(rig.tracksHeard() == "1");
+    rig.midi.send("Keyboard A", keyUp(52).withTimeStamp(now));
+    CHECK(rig.tracksHeard() == "");
+
+    rig.midi.send("Keyboard A", keyDown(55).withTimeStamp(now - 1.001));
+    CHECK(rig.tracksHeard() == "");
+    rig.midi.send("Keyboard A", keyUp(55).withTimeStamp(now));
+
+    rig.clock = at(20'000);
+    rig.midi.send("Keyboard A", keyDown(60).withTimeStamp(now));
+    CHECK(rig.tracksHeard() == "1");
+    rig.clock = at(26'000);
+    rig.midi.send("Keyboard A", keyUp(60).withTimeStamp(now - 5.0));
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.keysDown() == "");
+}
+
+TEST_CASE("a gap where RibBit sees neither leaving nor returning writes only a hit from the last second")
+{
+    AppInFront front;
+    MidiRig rig;
+    rig.cursorOn(1, 1);
+    double now = 1000.0;
+    rig.app.midi.clock = [&now] { return now; };
+    rig.clock = at(20'000);
+    AppInFront::set(false);
+    rig.window.loseFocus();
+    rig.midi.sendOnly("Keyboard A", keyDown(48, 80).withTimeStamp(now - 0.400));
+    rig.midi.sendOnly("Keyboard A", keyDown(52, 90).withTimeStamp(now - 1.500));
+    AppInFront::set(true);
+    rig.window.comeInFront();
+    rig.clock = at(20'500);
+    deliverMessages();
+    REQUIRE(rig.slotsOn(1) == "C-1 - - -");
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(80));
     CHECK(rig.notesWritten() == 1);
 }
 

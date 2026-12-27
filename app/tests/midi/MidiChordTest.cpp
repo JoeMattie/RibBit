@@ -17,7 +17,7 @@ struct Played {
 void sendAtOnce(MidiRig& rig, std::vector<Played> played)
 {
     std::ranges::sort(played, {}, &Played::milliseconds);
-    const double start = juce::Time::getMillisecondCounterHiRes() * 0.001 - 5;
+    const double start = juce::Time::getMillisecondCounterHiRes() * 0.001 - 0.8;
     for (auto& [milliseconds, message] : played) {
         message.setTimeStamp(start + milliseconds * 0.001);
         rig.midi.sendOnly("Keyboard A", message);
