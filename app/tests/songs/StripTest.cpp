@@ -1,4 +1,5 @@
 #include "SongRig.h"
+#include "shell/PageView.h"
 
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SongCommands.h"
@@ -6,6 +7,7 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <utility>
 
@@ -18,6 +20,56 @@ using Span = songs::NumberFace::Span;
 
 const std::vector<ColumnNumbers> threeColumns{{0, 1}, {2, -1, 3}, {0, 4}};
 const juce::Colour pink{0xffe040a0};
+
+// A clock for the portions of the chips that moves only when a test says so, as PressClock does for presses.
+double chipClockNow = 0.0;
+double chipClockEach = 4.0;
+int chipClockCalls = 0;
+double chipClockMilliseconds()
+{
+    chipClockNow += chipClockEach;
+    ++chipClockCalls;
+    return chipClockNow;
+}
+
+class ChipClock final {
+public:
+    explicit ChipClock(double millisecondsEach)
+    {
+        chipClockNow = 0.0;
+        chipClockEach = millisecondsEach;
+        chipClockCalls = 0;
+        songs::SongsArea::millisecondsNow = chipClockMilliseconds;
+    }
+    ~ChipClock() { songs::SongsArea::millisecondsNow = before; }
+
+    ChipClock(const ChipClock&) = delete;
+    ChipClock& operator=(const ChipClock&) = delete;
+
+private:
+    double (*const before)() = songs::SongsArea::millisecondsNow;
+};
+
+// Lets timers that are due go once, without a timer that comes due before the sleep going first.
+void timerTurn(int milliseconds)
+{
+    juce::Thread::sleep(milliseconds);
+    juce::Timer::callPendingTimersSynchronously();
+}
+
+// A song whose patterns all change with Decay. Every column holds four patterns.
+Song chipSong(int columns, double decay = 300.0)
+{
+    std::vector<ColumnNumbers> all;
+    int number = 0;
+    for (int column = 0; column < columns; ++column) {
+        all.push_back({number, number + 1, number + 2, number + 3});
+        number += 4;
+    }
+    Song song = test::songWithColumns(all);
+    song.instruments.front().controls = {{"sustain", 0.0}, {"decay", decay}};
+    return song;
+}
 
 // Twice as large as on the page.
 juce::Image pictureOf(const songs::SlotFace& face)
@@ -760,7 +812,7 @@ TEST_CASE("a long song needs the colours of only the patterns that are in view")
     asked.clear();
     rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "sustain", 0.0));
     rig.deliverChanges();
-    waitUntil(rig, [&] { return !asked.empty(); });
+    waitUntil(rig, [&] { return asked.size() >= inView.size(); });
     CHECK(asked == inView);
 }
 
@@ -809,4 +861,135 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
     CHECK(tooltipAt(2, 0).isEmpty());
     rig.app.workspace.setDragAction(DragAction::copy);
     CHECK(tooltipAt(0, 1).contains("Drag to copy it. Right-click"));
+}
+
+
+TEST_CASE("a control put back just before its rest is not shown from the turn before")
+{
+    Song song = test::songPlaying({0, 1});
+    song.instruments.front().controls = {{"sustain", 0.0}, {"decay", 300.0}};
+    SongRig rig(song);
+    const auto chip = [&] { return rig.slotInView({1, 0}).fill; };
+    const auto first = chip();
+    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    rig.deliverChanges();
+    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 300.0)));
+    // Do not deliver that last change yet: the rest timer sees the editor's current snapshot.
+    timerTurn(170);
+    CHECK(looksLike(chip(), first));
+    rig.deliverChanges();
+}
+
+TEST_CASE("chips wait in portions while the playhead moves and a click counts, and the timer stops")
+{
+    ChipClock clock{10.0}; // One chip in each portion.
+    SongRig rig(chipSong(6));
+    const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
+    const auto old = fill({5, 3});
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    rig.deliverChanges();
+
+    timerTurn(170); // The controls rest. No chip has been drawn yet.
+    CHECK(fill({5, 3}) == old);
+    timerTurn(20); // One portion: one chip, the first in view.
+    CHECK(fill({0, 0}) != old);
+    CHECK(fill({5, 3}) == old);
+
+    const auto before = rig.app.workspace.playhead();
+    rig.runSteps(1);
+    CHECK(rig.app.workspace.playhead() != before);
+    rig.tap(OrderSlot{2, 1});
+    CHECK(rig.selected() == "3:2");
+    CHECK(fill({5, 3}) == old); // Still waiting while the click counted.
+
+    for (int wait = 0; wait < 60 && fill({5, 3}) == old; ++wait)
+        timerTurn(20);
+    CHECK(fill({5, 3}) != old);
+    for (int wait = 0; wait < 4; ++wait)
+        timerTurn(20);
+    const int callsAfter = chipClockCalls;
+    for (int wait = 0; wait < 5; ++wait)
+        timerTurn(20);
+    CHECK(chipClockCalls == callsAfter);
+
+    SongRig fresh(rig.app.editor.song());
+    for (int place = 0; place < 6; ++place)
+        for (int row = 0; row < rowCount; ++row)
+            CHECK(looksLike(fill({place, row}), fresh.slotInView({place, row}).fill));
+}
+
+TEST_CASE("the strip names the patterns in view from left to right and from the top row down")
+{
+    SongRig rig(chipSong(24));
+    const auto canonical = [&] {
+        const auto listed = rig.strip.patternsInView();
+        std::vector<PatternId> inOrder;
+        for (const auto& column : rig.app.editor.song().order)
+            for (const auto& id : column.patterns)
+                if (id && std::ranges::find(listed, *id) != listed.end())
+                    inOrder.push_back(*id);
+        CHECK(listed == inOrder);
+        return listed;
+    };
+    const auto first = canonical();
+    CHECK(first.size() >= 19 * rowCount); // At least the 18 whole columns and a cut one.
+    CHECK(std::ranges::find(first, test::numbered(0)) != first.end());
+    rig.strip.turnPage(1);
+    const auto second = canonical();
+    CHECK(second != first);
+    CHECK(std::ranges::find(second, test::numbered(0)) == second.end());
+    CHECK(std::ranges::find(second, test::numbered(23 * rowCount)) != second.end());
+}
+
+TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and nothing waiting")
+{
+    ChipClock clock{5.0}; // Two chips in each portion.
+    SongRig rig(chipSong(24));
+    const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
+    const auto old = fill({12, 2});
+    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    rig.deliverChanges();
+    timerTurn(170);
+    CHECK(fill({12, 2}) == old);
+    for (int portion = 0; portion < 5; ++portion)
+        timerTurn(20);
+    CHECK(fill({12, 2}) == old);
+    rig.strip.turnPage(1);
+    int stable = 0;
+    for (int turn = 0; turn < 100 && stable < 2; ++turn) {
+        const int before = chipClockCalls;
+        timerTurn(20);
+        stable = chipClockCalls == before ? stable + 1 : 0;
+    }
+    CHECK(stable >= 2);
+    SongRig fresh(rig.app.editor.song());
+    fresh.strip.turnPage(1);
+    for (int place = 0; place < 24; ++place) {
+        if (!rig.columnInView(place) || !fresh.columnInView(place))
+            continue;
+        for (int row = 0; row < rowCount; ++row)
+            CHECK(looksLike(fill({place, row}), fresh.slotInView({place, row}).fill));
+    }
+    CHECK(fill({12, 2}) != old);
+}
+
+TEST_CASE("nothing happens after the page is closed while its chips wait")
+{
+    ChipClock clock{10.0};
+    Rig rig;
+    REQUIRE(rig.app.workspace.openSong(chipSong(6)).ok());
+    auto page = std::make_unique<PageView>(rig.model);
+    rig.deliverChanges();
+    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    rig.deliverChanges();
+    timerTurn(170); // The controls rest and the chips start to wait.
+    timerTurn(20);  // One chip is drawn.
+    const int beforeClose = chipClockCalls;
+    REQUIRE(beforeClose > 0);
+    page.reset();
+    for (int turn = 0; turn < 5; ++turn)
+        timerTurn(20);
+    CHECK(chipClockCalls == beforeClose);
 }

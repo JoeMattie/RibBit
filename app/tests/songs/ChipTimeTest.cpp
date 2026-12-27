@@ -84,13 +84,13 @@ struct PlayingRig : SongRig {
         });
     }
 
-    // The refresh in which the chips follow, some time after the last movement.
+    // Refreshes while the chips follow in portions, some time after the last movement. Returns the last refresh.
     double untilTheyFollow()
     {
         changed = 0;
         double last = 0;
-        for (int wait = 0; wait < 10 && changed == 0; ++wait) {
-            juce::Thread::sleep(100);
+        for (int wait = 0; wait < 100 && changed < chipsInView; ++wait) {
+            juce::Thread::sleep(30);
             last = refresh([] { juce::Timer::callPendingTimersSynchronously(); });
         }
         return last;

@@ -8,6 +8,9 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <span>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -54,11 +57,25 @@ struct Pictures {
         change(setInstrumentControl(InstrumentNumber{1}, control, value));
     }
 
-    // What the arranger does when no control has moved for a moment.
-    void rest()
+    // What happens when no control has moved for a moment: the sounds settle, and the pictures wait.
+    void settle()
     {
         if (std::exchange(waitsForRest, false))
             pictures.soundsRest();
+    }
+
+    // Draws every waiting picture, without a time limit.
+    void finish(std::span<const PatternId> inView = {})
+    {
+        while (pictures.drawWaiting(inView, [] { return false; })) {
+        }
+    }
+
+    // The same, all drawn at once as before for the tests that are not about the portions.
+    void rest()
+    {
+        settle();
+        finish();
     }
 
     Editor editor;
@@ -75,6 +92,14 @@ bool lookAlike(const juce::Image& one, const juce::Image& other)
             if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
                 return false;
     return true;
+}
+
+// Equal pixel for pixel, and both empty count as equal.
+bool samePicture(const juce::Image& one, const juce::Image& other)
+{
+    if (one.isNull() || other.isNull())
+        return one.isNull() && other.isNull();
+    return lookAlike(one, other);
 }
 
 // What somebody sees who opens this song now.
@@ -372,30 +397,62 @@ std::vector<juce::Image> allOf(Pictures& pictures)
     return all;
 }
 
-// From the moment when a control rests until all chips in view are there again. Checks how many of them change.
-double millisecondsAfterTurn(Pictures& pictures, int instrument, int changing)
+struct PortionTimes {
+    double longest = 0;
+    int portions = 0;
+    double total = 0;
+};
+
+std::vector<PatternId> idsOf(const Song& song)
 {
+    std::vector<PatternId> ids;
+    for (const auto& pattern : song.patterns)
+        ids.push_back(pattern.id);
+    return ids;
+}
+
+// From the moment when a control rests until all chips in view are there again, in portions. Checks how many change.
+PortionTimes millisecondsAfterTurn(Pictures& pictures, const std::vector<PatternId>& inView, int instrument,
+                                   int changing)
+{
+    using Clock = std::chrono::steady_clock;
     const auto turnTo = [&](double decay) {
         pictures.change(setInstrumentControl(InstrumentNumber{instrument}, "decay", decay));
     };
     std::vector<juce::Image> before, after;
-    const auto took = millisecondsFor(
-        [&] {
-            pictures.rest();
-            after = allOf(pictures);
-        },
-        [&] {
-            turnTo(10.0);
-            pictures.rest();
-            before = allOf(pictures);
-            turnTo(10000.0);
-        });
+    PortionTimes best{0, 0, std::numeric_limits<double>::max()};
+    for (int round = 0; round < 5; ++round) {
+        turnTo(10.0);
+        pictures.rest();
+        before = allOf(pictures);
+        turnTo(10000.0);
+        pictures.settle();
+        PortionTimes times;
+        const auto start = Clock::now();
+        bool waiting = true;
+        while (waiting) {
+            const auto portionStarted = Clock::now();
+            waiting = pictures.drawWaiting(inView, [portionStarted] {
+                return std::chrono::duration<double, std::milli>(Clock::now() - portionStarted).count() >= 10.0;
+            });
+            const auto portionEnded = Clock::now();
+            ++times.portions;
+            times.longest = std::max(times.longest,
+                                     std::chrono::duration<double, std::milli>(portionEnded - portionStarted).count());
+            if (times.portions > 1000)
+                break;
+        }
+        times.total = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        after = allOf(pictures);
+        if (times.total < best.total)
+            best = times;
+    }
     REQUIRE(before.size() == after.size());
     int changed = 0;
     for (size_t i = 0; i < before.size(); ++i)
         changed += before[i] != after[i];
     CHECK(changed == changing);
-    return took;
+    return best;
 }
 } // namespace
 
@@ -407,7 +464,7 @@ TEST_CASE("the time for 80 full chips that change at once")
             return Empty{};
         return Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85}};
     })};
-    const auto change = millisecondsAfterTurn(pictures, 1, chips);
+    const auto times = millisecondsAfterTurn(pictures, idsOf(pictures.editor.song()), 1, chips);
 
     const patterns::SongSounds sounds{pictures.editor.song()};
     std::vector<patterns::ColouredPattern> coloured;
@@ -426,9 +483,10 @@ TEST_CASE("the time for 80 full chips that change at once")
             allOf(pictures);
         },
         [&] { decay += 1.0; });
-    std::cout << "Found out: 80 full chips that change at once take " << change << " ms, of which " << tails
-              << " ms to find out how long their notes ring. A movement of a control before that takes " << movement
-              << " ms" << std::endl;
+    std::cout << "Found out: 80 full chips that change at once: longest portion " << times.longest << " ms, "
+              << times.portions << " portions, " << times.total << " ms until all in view are there, of which "
+              << tails << " ms to find out how long their notes ring. A movement of a control before that takes "
+              << movement << " ms" << std::endl;
 }
 
 TEST_CASE("the time for the chips of an ordinary song after a control rests")
@@ -442,13 +500,341 @@ TEST_CASE("the time for the chips of an ordinary song after a control rests")
         return Note{.pitch = Pitch{40 + (step * 5 + track * 7 + number) % 36},
                     .instrument = InstrumentNumber{instrument}};
     })};
-    std::cout << "Found out: 72 chips in view, of which the 18 of one instrument change, take "
-              << millisecondsAfterTurn(large, 4, 18) << " ms" << std::endl;
+    const auto largeTimes = millisecondsAfterTurn(large, idsOf(large.editor.song()), 4, 18);
+    std::cout << "Found out: 72 chips in view, of which the 18 of one instrument change: longest portion "
+              << largeTimes.longest << " ms, " << largeTimes.portions << " portions, " << largeTimes.total
+              << " ms until all in view are there" << std::endl;
 
     // As many patterns as the demo song has.
     Pictures small{patternsInView(9, 1, [](int number, int track, int step) -> Slot {
         return step % 4 == track ? Slot{Note{.pitch = Pitch{40 + (step + number) % 36}}} : Slot{Empty{}};
     })};
-    std::cout << "Found out: 9 chips that change at once take " << millisecondsAfterTurn(small, 1, 9) << " ms"
+    const auto smallTimes = millisecondsAfterTurn(small, idsOf(small.editor.song()), 1, 9);
+    std::cout << "Found out: 9 chips that change at once: longest portion " << smallTimes.longest << " ms, "
+              << smallTimes.portions << " portions, " << smallTimes.total << " ms until all in view are there"
               << std::endl;
+}
+
+
+namespace {
+Slot busySlot(int number, int track, int step)
+{
+    if (step % 2 == 1)
+        return Empty{};
+    return Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85}};
+}
+
+// Columns of patterns, all in the song, so that a pattern can be found at its place and row.
+Song patternsInGrid(int columns, int instruments, const std::function<Slot(int, int, int)>& slotOf)
+{
+    Song song = patternsInView(columns * rowCount, instruments, slotOf);
+    song.order.clear();
+    for (int column = 0; column < columns; ++column) {
+        Column placeInOrder;
+        for (int row = 0; row < rowCount; ++row)
+            placeInOrder.at(row) = patternWithNumber(column * rowCount + row);
+        song.order.push_back(placeInOrder);
+    }
+    return song;
+}
+
+// The patterns of the grid from left to right and from the top row down.
+std::vector<PatternId> gridView(const Song& song)
+{
+    std::vector<PatternId> ids;
+    for (const auto& column : song.order)
+        for (const auto& pattern : column.patterns)
+            if (pattern && std::ranges::find(ids, *pattern) == ids.end())
+                ids.push_back(*pattern);
+    return ids;
+}
+
+bool drawOne(Pictures& pictures, std::span<const PatternId> inView)
+{
+    return pictures.drawWaiting(inView, [] { return true; });
+}
+
+void checkAsOpenedFresh(Pictures& pictures)
+{
+    Pictures fresh{pictures.editor.song()};
+    for (const auto& pattern : pictures.editor.song().patterns)
+        CHECK(samePicture(pictures.of(pattern.id), fresh.of(pattern.id)));
+    CHECK_FALSE(pictures.hasWaiting());
+}
+} // namespace
+
+TEST_CASE("the chips after a rest are drawn in portions, in view order, and end as when opened fresh")
+{
+    constexpr int chips = 80;
+    double chipCost = 4.0;
+    SUBCASE("several chips fit in one portion") { chipCost = 4.0; }
+    SUBCASE("one chip takes longer than a whole portion") { chipCost = 12.0; }
+
+    Song song = patternsInView(chips, InstrumentNumber::highest, [](int number, int track, int step) -> Slot {
+        if (step % 2 == 1)
+            return Empty{};
+        return Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85}};
+    });
+    Pictures pictures{song};
+    const auto every = idsOf(song);
+    for (const PatternId id : every)
+        pictures.of(id);
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+    pictures.rest();
+    std::vector<juce::Image> old(chips);
+    for (int number = 0; number < chips; ++number)
+        old[static_cast<std::size_t>(number)] = pictures.of(patternWithNumber(number));
+
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+    pictures.settle();
+    for (int number = 0; number < chips; ++number)
+        CHECK(pictures.of(patternWithNumber(number)) == old[static_cast<std::size_t>(number)]);
+    REQUIRE(pictures.hasWaiting());
+
+    std::vector<PatternId> inView;
+    for (const int number : {5, 2, 40, 7, 79, 0, 12, 33})
+        inView.push_back(patternWithNumber(number));
+    std::vector<int> expectedOrder;
+    for (const PatternId id : inView)
+        expectedOrder.push_back(shownNumber(id));
+    for (int number = 0; number < chips; ++number)
+        if (std::ranges::find(expectedOrder, number) == expectedOrder.end())
+            expectedOrder.push_back(number);
+
+    double now = 0.0;
+    std::vector<bool> drawn(chips, false);
+    size_t nextExpected = 0;
+    int portions = 0;
+    bool waiting = true;
+    while (waiting) {
+        REQUIRE(portions < 200);
+        const double started = now;
+        waiting = pictures.drawWaiting(inView, [&] {
+            now += chipCost;
+            return now - started >= 10.0;
+        });
+        ++portions;
+        int drawnNow = 0;
+        for (int number = 0; number < chips; ++number) {
+            if (drawn[static_cast<std::size_t>(number)] ||
+                pictures.of(patternWithNumber(number)) == old[static_cast<std::size_t>(number)])
+                continue;
+            drawn[static_cast<std::size_t>(number)] = true;
+            ++drawnNow;
+            REQUIRE(nextExpected < expectedOrder.size());
+            CHECK(number == expectedOrder[nextExpected]);
+            ++nextExpected;
+        }
+        CHECK(drawnNow >= 1);
+        if (chipCost >= 10.0)
+            CHECK(drawnNow == 1);
+        if (waiting)
+            CHECK(now - started >= 10.0);
+    }
+    CHECK(nextExpected == expectedOrder.size());
+    CHECK_FALSE(pictures.hasWaiting());
+    Pictures fresh{pictures.editor.song()};
+    for (const PatternId id : every)
+        CHECK(lookAlike(pictures.of(id), fresh.of(id)));
+}
+
+TEST_CASE("a control that moves or goes back while chips wait starts over at the next rest")
+{
+    Song song = patternsInGrid(6, InstrumentNumber::highest, busySlot);
+    Pictures pictures{song};
+    const auto inView = gridView(song);
+    for (const PatternId id : inView)
+        pictures.of(id);
+    const auto turnTo = [&](double decay) {
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", decay));
+    };
+    turnTo(10.0);
+    pictures.rest();
+    std::vector<juce::Image> firstPictures;
+    for (const PatternId id : inView)
+        firstPictures.push_back(pictures.of(id));
+
+    SUBCASE("a control moves again while chips wait, and the rest waits with it")
+    {
+        turnTo(10000.0);
+        pictures.settle();
+        REQUIRE(drawOne(pictures, inView));
+        CHECK(pictures.of(inView.front()) != firstPictures.front());
+        turnTo(5000.0);
+        CHECK(drawOne(pictures, inView)); // Still waiting, but nothing is drawn while the control turns.
+        CHECK(pictures.of(inView[1]) == firstPictures[1]);
+        pictures.settle();
+        pictures.finish(inView);
+        checkAsOpenedFresh(pictures);
+    }
+    SUBCASE("the control goes back to its first value while chips wait")
+    {
+        turnTo(10000.0);
+        pictures.settle();
+        REQUIRE(drawOne(pictures, inView));
+        CHECK(pictures.of(inView.front()) != firstPictures.front());
+        turnTo(10.0);
+        pictures.settle();
+        pictures.finish(inView);
+        checkAsOpenedFresh(pictures);
+        CHECK(lookAlike(pictures.of(inView.front()), firstPictures.front()));
+    }
+}
+
+TEST_CASE("a note on a waiting, finished or out-of-view chip counts at once, also with Undo and Redo")
+{
+    Song song = patternsInGrid(6, InstrumentNumber::highest, busySlot);
+    Pictures pictures{song};
+    auto inView = gridView(song);
+    const PatternId outOfView = inView.back();
+    inView.pop_back();
+    for (const PatternId id : gridView(song))
+        pictures.of(id);
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+    pictures.rest();
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+    pictures.settle();
+    REQUIRE(drawOne(pictures, inView));
+    const PatternId finished = inView.front();
+    const PatternId waiting = inView[1];
+
+    for (const PatternId target : {waiting, finished, outOfView}) {
+        CAPTURE(shownNumber(target));
+        const int number = shownNumber(target);
+        const int column = number / rowCount;
+        const int row = number % rowCount;
+        const auto before = pictures.of(target);
+        pictures.change(setSlot(column, {row * tracksInPattern + 1, 5}, Note{.pitch = Pitch{100}}));
+        const auto changed = pictures.of(target);
+        CHECK_FALSE(lookAlike(changed, before));
+        {
+            Pictures fresh{pictures.editor.song()};
+            CHECK(samePicture(changed, fresh.of(target)));
+        }
+        pictures.editor.undo();
+        {
+            Pictures fresh{pictures.editor.song()};
+            CHECK(samePicture(pictures.of(target), fresh.of(target)));
+        }
+        pictures.editor.redo();
+        {
+            Pictures fresh{pictures.editor.song()};
+            CHECK(samePicture(pictures.of(target), fresh.of(target)));
+        }
+    }
+    pictures.finish(inView);
+    checkAsOpenedFresh(pictures);
+}
+
+TEST_CASE("a pattern removed, given another's number or another song opened while chips wait still end fresh")
+{
+    SUBCASE("a pattern is removed while it waits")
+    {
+        Song song = patternsInGrid(6, InstrumentNumber::highest, busySlot);
+        Pictures pictures{song};
+        const auto inView = gridView(song);
+        for (const PatternId id : inView)
+            pictures.of(id);
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+        pictures.rest();
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+        pictures.settle();
+        REQUIRE(drawOne(pictures, inView));
+        const PatternId target = inView[2];
+        pictures.change(removePattern(target));
+        CHECK(pictures.of(target).isNull());
+        pictures.finish(inView);
+        checkAsOpenedFresh(pictures);
+        pictures.editor.undo();
+        {
+            Pictures fresh{pictures.editor.song()};
+            CHECK(samePicture(pictures.of(target), fresh.of(target)));
+        }
+        pictures.finish(inView);
+        checkAsOpenedFresh(pictures);
+    }
+    SUBCASE("the number goes to another pattern while it waits")
+    {
+        Song song = patternsInGrid(6, InstrumentNumber::highest, busySlot);
+        Pictures pictures{song};
+        const auto inView = gridView(song);
+        for (const PatternId id : inView)
+            pictures.of(id);
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+        pictures.rest();
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+        pictures.settle();
+        REQUIRE(drawOne(pictures, inView));
+        const PatternId target = inView[2];
+        const int number = shownNumber(target);
+        const int column = number / rowCount;
+        const int row = number % rowCount;
+        pictures.change(removePattern(target));
+        pictures.change(addPatternIn({column, row}));
+        REQUIRE(pictures.editor.song().order.at(static_cast<size_t>(column)).at(row) == target);
+        pictures.change(setSlot(column, {row * tracksInPattern, 4}, Note{.pitch = Pitch{90}}));
+        {
+            Pictures fresh{pictures.editor.song()};
+            CHECK(samePicture(pictures.of(target), fresh.of(target)));
+        }
+        pictures.finish(inView);
+        checkAsOpenedFresh(pictures);
+    }
+    SUBCASE("another song is opened while chips wait")
+    {
+        Song song = patternsInGrid(6, InstrumentNumber::highest, busySlot);
+        Pictures pictures{song};
+        const auto inView = gridView(song);
+        for (const PatternId id : inView)
+            pictures.of(id);
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+        pictures.rest();
+        pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+        pictures.settle();
+        REQUIRE(drawOne(pictures, inView));
+        Song other = patternsInGrid(6, InstrumentNumber::highest, [](int number, int track, int step) -> Slot {
+            if (step % 3 != 1)
+                return Empty{};
+            return Note{.pitch = Pitch{Pitch::lowest + (number * 3 + step + track) % 70}};
+        });
+        REQUIRE(pictures.editor.open(other));
+        CHECK_FALSE(pictures.hasWaiting());
+        checkAsOpenedFresh(pictures);
+    }
+}
+
+TEST_CASE("a picture that was handed out never changes while waiting pictures are drawn")
+{
+    Song song = patternsInGrid(4, InstrumentNumber::highest, busySlot);
+    Pictures pictures{song};
+    const auto inView = gridView(song);
+    for (const PatternId id : inView)
+        pictures.of(id);
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10.0));
+    pictures.rest();
+    std::vector<juce::Image> old;
+    std::vector<juce::Image> copies;
+    for (const PatternId id : inView) {
+        old.push_back(pictures.of(id));
+        copies.push_back(old.back().createCopy());
+    }
+    pictures.change(setInstrumentControl(InstrumentNumber{1}, "decay", 10000.0));
+    pictures.settle();
+    bool waiting = true;
+    bool capturedMid = false;
+    juce::Image mid, midCopy;
+    while (waiting) {
+        waiting = drawOne(pictures, inView);
+        for (size_t i = 0; i < inView.size(); ++i)
+            CHECK(lookAlike(old[i], copies[i]));
+        if (!capturedMid && pictures.of(inView.front()) != old.front()) {
+            mid = pictures.of(inView.front());
+            midCopy = mid.createCopy();
+            capturedMid = true;
+        } else if (capturedMid) {
+            CHECK(lookAlike(mid, midCopy));
+        }
+    }
+    REQUIRE(capturedMid);
+    CHECK_FALSE(pictures.hasWaiting());
 }
