@@ -17,7 +17,7 @@ public:
         juce::String title;
     };
     struct Entries {
-        std::function<std::optional<Song>(juce::Component& pressed)> songOn;
+        std::function<std::optional<Song>(const juce::MouseEvent& press)> songOn;
         // The entry at this place in the view, if a song can go into it. Empty for any other.
         std::function<std::filesystem::path(juce::Point<int>)> folderAt;
     };
@@ -50,7 +50,7 @@ private:
     EscapeWhileHeld escape;
     std::optional<Song> song; // Pressed, and carried as soon as there is a title.
     juce::Component::SafePointer<juce::Component> pressed;
-    juce::Point<int> pressedAt, pointer; // In the view.
+    juce::Point<int> pointer; // In the view.
     std::unique_ptr<Title> title;
     std::filesystem::path under;
     bool hasCarried = false;

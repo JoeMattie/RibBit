@@ -64,12 +64,12 @@ void SongDrag::mouseDown(const juce::MouseEvent& event)
 {
     song.reset();
     hasCarried = false;
-    const auto isOnEntry = view.getViewedComponent()->isParentOf(event.eventComponent); // And not on the scroll bar.
-    if (!isOnEntry || !event.source.canHover() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
+    const auto* all = view.getViewedComponent();
+    const auto isOnBar = all != event.eventComponent && !all->isParentOf(event.eventComponent);
+    if (isOnBar || !event.source.canHover() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
         return;
     pressed = event.eventComponent;
-    pressedAt = event.getEventRelativeTo(&view).getPosition();
-    song = entries.songOn(*pressed);
+    song = entries.songOn(event);
 }
 
 void SongDrag::mouseDrag(const juce::MouseEvent& event)
@@ -77,7 +77,8 @@ void SongDrag::mouseDrag(const juce::MouseEvent& event)
     if (!song)
         return;
     pointer = event.getEventRelativeTo(&view).getPosition();
-    if (title == nullptr && pointer.getDistanceFrom(pressedAt) < firstPixels)
+    // The press can have scrolled the view, so its place there says nothing.
+    if (title == nullptr && event.getDistanceFromDragStart() < firstPixels)
         return;
     if (title == nullptr)
         begin();

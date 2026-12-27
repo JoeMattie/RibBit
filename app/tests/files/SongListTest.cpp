@@ -514,10 +514,11 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, Close, "
-                     "Path, Folders and songs, Cancel");
+    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, "
+                     "Gallery, List, Close, Path, Folders and songs, Cancel");
     rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
-    CHECK(parts() == "Title, Author, New, Save as, Close, Path, Folders and songs, Open, Cancel, Delete");
+    CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folders and songs, Open, "
+                     "Cancel, Delete");
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")

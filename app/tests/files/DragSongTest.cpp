@@ -2,14 +2,16 @@
 
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
+#include "files/SynthRules.h"
 #include "shell/Picture.h"
+#include "songfile/format/SongText.h"
 
 using namespace iconsequence;
 using test::contentOf;
 using test::TwoSongs;
 
 namespace {
-const juce::String above = "Folder above";
+const juce::String above = "..";
 constexpr auto finger = juce::MouseInputSource::InputSourceType::touch;
 
 struct SongsWithFolder : TwoSongs {
@@ -27,19 +29,24 @@ struct DragPage : test::SongWindowRig {
         settle();
     }
 
-    int rowOf(const juce::String& name)
+    // Everything after this happens in the gallery, as long as the window is open.
+    void showGallery()
     {
-        for (int row = 0; row < list().getListBoxModel()->getNumRows(); ++row)
-            if (list().getListBoxModel()->getNameForRow(row).upToFirstOccurrenceOf(",", false, false) == name)
-                return row;
-        FAIL("There is no row called ", name);
-        return -1;
+        click(button("Gallery"));
+        REQUIRE(gallery().isShowing());
     }
-    juce::Point<int> placeOf(const juce::String& name) { return placeOf(rowOf(name)); }
-    juce::Point<int> placeOf(int row)
+    SongGallery& gallery() { return *test::partOf<SongGallery>(*songWindow()); }
+
+    juce::Rectangle<int> areaOf(const juce::String& name)
     {
-        return page.getLocalPoint(&list(), list().getRowPosition(row, true).getCentre());
+        const auto& rows = songWindow()->songBrowser().rows();
+        const auto found = std::ranges::find(rows, name, &SongBrowser::Row::name);
+        REQUIRE_MESSAGE(found != rows.end(), "There is no entry called ", name);
+        const auto entry = static_cast<int>(found - rows.begin());
+        return gallery().isShowing() ? page.getLocalArea(&gallery(), gallery().placeOf(entry))
+                                     : page.getLocalArea(&list(), list().getRowPosition(entry, true));
     }
+    juce::Point<int> placeOf(const juce::String& name) { return areaOf(name).getCentre(); }
 
     void press(juce::Point<int> place, juce::MouseInputSource::InputSourceType source = mouse)
     {
@@ -88,6 +95,21 @@ struct DragPage : test::SongWindowRig {
 
     static constexpr auto mouse = juce::MouseInputSource::InputSourceType::mouse;
 };
+
+Song songWithManyChips(int columns, int kind)
+{
+    auto song = makeNewSong();
+    song.patterns.assign(12, song.patterns.front());
+    for (int number = 0; auto& pattern : song.patterns)
+        pattern.id = patternWithNumber(number++);
+    song.order.clear();
+    for (int column = 0; column < columns; ++column) {
+        song.order.push_back(Column::with(patternWithNumber((column / 2 + kind) % 7)));
+        if (column % (kind + 2) != 0)
+            song.order.back().at(1) = patternWithNumber(7 + column / 4 % 5);
+    }
+    return song;
+}
 } // namespace
 
 TEST_CASE("a song dragged onto a folder moves there, and the list stays where it is")
@@ -312,6 +334,123 @@ TEST_CASE("near an edge the list scrolls during a drag, and the release chooses 
     }
 }
 
+TEST_CASE("the gallery drags songs as the list does")
+{
+    const SongsWithFolder songs;
+    DragPage rig{songs};
+    rig.showGallery();
+    const auto drafts = rig.placeOf("Drafts");
+    const auto tram = rig.placeOf("Tram");
+    SUBCASE("onto a folder")
+    {
+        rig.carry("Tram", drafts);
+        REQUIRE(rig.title() != nullptr);
+        CHECK(songs.tram.existsAsFile());
+        rig.release(drafts);
+        CHECK_FALSE(songs.tram.exists());
+        CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
+        CHECK(rig.names() == "Drafts, Bus*");
+        CHECK(rig.note() == "Tram is in Drafts now.");
+    }
+    SUBCASE("onto the folder above, also the open song")
+    {
+        const auto parent = songs.folders.songs.getParentDirectory();
+        rig.drop("Bus", above);
+        CHECK(rig.desk.file() == parent.getChildFile("Bus.rib"));
+        CHECK(rig.desk.file().existsAsFile());
+        CHECK_FALSE(songs.bus.exists());
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.names() == "Drafts, Tram");
+    }
+    SUBCASE("onto a folder that has such a song")
+    {
+        REQUIRE(songs.bus.copyFileTo(songs.drafts.getChildFile("Tram.rib")));
+        rig.drop("Tram", "Drafts");
+        CHECK(songs.tram.existsAsFile());
+        CHECK(contentOf(songs.drafts.getChildFile("Tram.rib")) == contentOf(songs.bus));
+        CHECK(rig.note() == "Drafts already has a song named Tram. Nothing was moved.");
+    }
+    SUBCASE("onto no folder")
+    {
+        auto source = DragPage::mouse;
+        auto end = drafts;
+        SUBCASE("a click, also when the hand shakes")
+        {
+            end = tram.translated(2, -2);
+            rig.press(tram);
+            rig.moveTo(end);
+            CHECK(rig.title() == nullptr);
+        }
+        SUBCASE("another song")
+        {
+            end = rig.placeOf("Bus");
+            rig.carry("Tram", end);
+            CHECK(rig.title() != nullptr);
+        }
+        SUBCASE("Escape")
+        {
+            rig.carry("Tram", drafts);
+            rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+            CHECK(rig.title() == nullptr);
+            rig.moveTo(drafts);
+        }
+        SUBCASE("a finger")
+        {
+            source = finger;
+            rig.press(tram, finger);
+            rig.moveTo(tram.translated(-10, 0), finger);
+            rig.moveTo(drafts, finger);
+            CHECK(rig.title() == nullptr);
+        }
+        rig.release(end, source);
+        CHECK(rig.songWindow() != nullptr);
+        CHECK(rig.names() == "Drafts, [Tram], Bus*");
+        CHECK(songs.tram.existsAsFile());
+        CHECK(rig.note().isEmpty());
+    }
+    CHECK(rig.title() == nullptr);
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("a press on a song that is cut off scrolls to it, which is no drag, and a drag scrolls on")
+{
+    const SongsWithFolder songs;
+    for (int number = 10; number < 40; ++number) {
+        const auto copy = songs.folders.songs.getChildFile("Song " + juce::String(number) + ".rib");
+        REQUIRE(songs.tram.copyFileTo(copy));
+        TwoSongs::setDaysOld(copy, number);
+    }
+    DragPage rig{songs};
+    auto* view = rig.list().getViewport();
+    int visiblePart = 10;
+    SUBCASE("in the list") {}
+    SUBCASE("in the gallery")
+    {
+        rig.showGallery();
+        view = test::partOf<juce::Viewport>(rig.gallery());
+        visiblePart = 60;
+    }
+    // Only its lower part is in view, below the upper edge.
+    const juce::String song = "Song 20";
+    const auto edge = [&] { return rig.page.getLocalArea(view, view->getLocalBounds()).getY(); };
+    view->setViewPosition(0, view->getViewPositionY() + rig.areaOf(song).getBottom() - edge() - visiblePart);
+    rig.settle();
+    const auto before = view->getViewPositionY();
+    const juce::Point place{rig.areaOf(song).getCentreX(), edge() + visiblePart / 2};
+    REQUIRE(rig.areaOf(song).contains(place));
+    rig.press(place);
+    CHECK(view->getViewPositionY() < before);
+    rig.moveTo(place.translated(1, 2));
+    CHECK(rig.title() == nullptr);
+    rig.moveTo(place.translated(1, 6));
+    CHECK(rig.title() != nullptr);
+    rig.moveTo({place.x, edge() + 3});
+    CHECK(rig.waitUntil([&] { return view->getViewPositionY() == 0; }));
+    rig.release(rig.placeOf("Drafts"));
+    CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());
+    CHECK(songs.drafts.getNumberOfChildFiles(juce::File::findFiles) == 1);
+}
+
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
 {
     SongBrowser::Moved moved{.song = "Night bus", .folder = "Drafts", .end = {}};
@@ -391,7 +530,7 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
     CHECK(cut[0].contains(dots));
 }
 
-// The drag and what is said after it, in both sizes of the window, when this names a folder:
+// The drag and what is said after it, in both views and both sizes of the window, when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of a song*"
 TEST_CASE("pictures of a song that is dragged into a folder")
 {
@@ -407,38 +546,42 @@ TEST_CASE("pictures of a song that is dragged into a folder")
         int age = 3;
         for (const auto* name :
              {"Night bus", "Rain on the tram", "Kitchen radio", "First try", "Slow one", "Old idea"}) {
-            const auto copy = songs.folders.songs.getChildFile(juce::String{name} + ".rib");
-            REQUIRE(songs.tram.copyFileTo(copy));
-            TwoSongs::setDaysOld(copy, age++);
+            const auto file = songs.folders.songs.getChildFile(juce::String{name} + ".rib");
+            const auto text = songToText(songWithManyChips(5 * age, age), soundRulesOf(controlTable()));
+            REQUIRE(text);
+            REQUIRE(file.replaceWithText(juce::String{text.value()}));
+            TwoSongs::setDaysOld(file, age++);
         }
         REQUIRE(songs.tram.copyFileTo(songs.drafts.getChildFile("Night bus.rib")));
         DragPage rig{songs};
         const auto save = [&](const juce::String& name) {
-            rig.settle();
-            while (rig.songWindow()->songPicture().isDrawing())
+            const auto view = juce::String{rig.gallery().isShowing() ? "gallery-" : "list-"};
+            do {
                 rig.settle();
-            const auto file = name + "-" + juce::String(rig.page.getWidth()) + ".png";
+                rig.page.createComponentSnapshot(rig.page.getLocalBounds()); // Asks for the pictures of the songs.
+            } while (rig.songWindow()->songPicture().isDrawing() || rig.gallery().isWorking());
+            const auto file = view + name + "-" + juce::String(rig.page.getWidth()) + ".png";
             CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
         };
         for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
             rig.window.setSize(size.x, size.y);
             rig.page.setSize(size.x, size.y);
-            rig.click(rig.button("Cancel"));
-            save("drag-list");
-            rig.carry("Night bus", rig.placeOf("Drafts"));
-            save("drag-over-folder");
-            rig.release(rig.placeOf("Drafts"));
-            save("drag-name-taken");
+            for (const auto* view : {"Gallery", "List"}) {
+                rig.click(rig.button(view));
+                rig.click(rig.button("Cancel"));
+                save("before");
+                rig.carry("Night bus", rig.placeOf("Drafts"));
+                save("over-folder");
+                rig.release(rig.placeOf("Drafts"));
+                save("name-taken");
+                rig.drop("Tram", "Live set");
+                save("moved");
+                rig.songWindow()->songBrowser().goTo(pathTo(songs.folders.songs.getChildFile("Finished")));
+                save("empty-folder");
+                rig.click(rig.button("Cancel"));
+                REQUIRE(songs.folders.songs.getChildFile("Live set/Tram.rib").moveFileTo(songs.tram));
+            }
         }
-        rig.drop("Kitchen radio", "Drafts");
-        save("drag-moved");
-        rig.click(rig.button("Cancel"));
-        rig.window.setSize(960, 600);
-        rig.page.setSize(960, 600);
-        rig.drop("Slow one", "Drafts");
-        save("drag-moved");
-        rig.songWindow()->songBrowser().goTo(pathTo(songs.folders.songs.getChildFile("Finished")));
-        save("drag-empty-folder");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

@@ -53,7 +53,8 @@ enum class Icon {
     about,
     // Songs
     folder,
-    drive
+    drive,
+    song
 };
 
 /// Draws a picture in the middle of an area, in the colour that is set.
