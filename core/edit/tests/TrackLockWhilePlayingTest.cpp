@@ -280,6 +280,7 @@ TEST_CASE("a row whose copy somebody took out of the song plays it as last heard
         session.change(switchTrackLockOn({}));
         session.render(stepCount - 7);
         CHECK(session.pitchesOn(8).empty());
+        CHECK(session.pitchesOn(0) == std::vector<int>(stepCount - 7, 60));
     }
     SUBCASE("the same in one block, with an edit of the pattern above")
     {
@@ -291,7 +292,6 @@ TEST_CASE("a row whose copy somebody took out of the song plays it as last heard
         session.render(stepCount - 5);
         CHECK(session.pitchesOn(8) == std::vector<int>(stepCount - 5, 60));
         CHECK(session.pitchesOn(0) == middleCsWith(72, 4, stepCount - 5));
-        return;
     }
     SUBCASE("deleted")
     {
@@ -302,8 +302,8 @@ TEST_CASE("a row whose copy somebody took out of the song plays it as last heard
         session.change(switchTrackLockOn({}));
         session.render(stepCount - 7);
         CHECK(session.pitchesOn(8) == middleCsWith(72, 1, stepCount - 7));
+        CHECK(session.pitchesOn(0) == std::vector<int>(stepCount - 7, 60));
     }
-    CHECK(session.pitchesOn(0) == std::vector<int>(stepCount - 7, 60));
 }
 
 TEST_CASE("when Track Lock goes off, two rows sharing a pattern and a third row on another of the same notes each hear their own edits")
