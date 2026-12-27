@@ -281,7 +281,7 @@ std::vector<Places> placesBySong(const std::vector<Parts>& names)
         if (isNew) {
             const auto isOneOf = [&, onlyAscii = isAscii(song)](const Places& others) {
                 const std::string_view other = names[others.front()].song;
-                return !(onlyAscii && isAscii(other)) && isSameName(other, song);
+                return !(onlyAscii && isAscii(other)) && isSameFileName(other, song);
             };
             const auto found = std::ranges::find_if(songs, isOneOf);
             entry->second = static_cast<std::size_t>(found - songs.begin());

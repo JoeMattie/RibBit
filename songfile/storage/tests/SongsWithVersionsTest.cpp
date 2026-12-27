@@ -205,7 +205,7 @@ void checkAgainstVersionOf(const Names& names)
             CHECK(sorted(versionOf(version, names).versions) == sorted(entry.versions));
             seen.push_back(version);
         }
-        CHECK(std::ranges::none_of(names, [&](const std::string& name) { return isSameName(name, entry.next); }));
+        CHECK(std::ranges::none_of(names, [&](const std::string& name) { return isSameFileName(name, entry.next); }));
     }
     CHECK(sorted(seen) == sorted(names));
 }
@@ -225,7 +225,7 @@ TEST_CASE("songs with versions: any folder is put together as each of its names 
             const std::string sign = any(signs);
             const std::string name = any(songs) + (sign.empty() ? "" : sign + any(numbers)) + (sign == " (" ? ")" : "");
             // One folder never holds two such names.
-            if (std::ranges::none_of(names, [&](const std::string& each) { return isSameName(each, name); }))
+            if (std::ranges::none_of(names, [&](const std::string& each) { return isSameFileName(each, name); }))
                 names.push_back(name);
         }
         checkAgainstVersionOf(names);
