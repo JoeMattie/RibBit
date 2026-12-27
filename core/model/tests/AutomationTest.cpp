@@ -1,0 +1,145 @@
+#include "core/model/Song.h"
+
+#include <doctest/doctest.h>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+using namespace iconsequence;
+using Owner = ControlName::Owner;
+
+namespace {
+
+AutomationNote noteWith(int changes)
+{
+    AutomationNote note;
+    for (int number = 0; number < changes; ++number)
+        note.changes["later." + std::to_string(number)] = 1.0;
+    return note;
+}
+
+} // namespace
+
+TEST_CASE("the name of a control says whose it is, and is written back as it was")
+{
+    const auto check = [](const std::string& text, const ControlName& expected) {
+        CAPTURE(text);
+        CHECK(ControlName::from(text) == expected);
+        CHECK(expected.text() == text);
+    };
+    check("instrument.6.cutoff", {Owner::instrument, 6, "cutoff"});
+    check("instrument.99.lfo_steps", {Owner::instrument, 99, "lfo_steps"});
+    check("track.16.volume", {Owner::track, 16, "volume"});
+    check("master.volume", {Owner::master, 0, "volume"});
+    check("own_instrument.4.pan", {Owner::ownInstrument, 4, "pan"});
+    check("own_track.1.mute", {Owner::ownTrack, 1, "mute"});
+}
+
+TEST_CASE("a name of another form is not one that this app knows")
+{
+    for (const char* text : {"", "cutoff", "instrument", "instrument.", "instrument.6", "instrument.6.", "instrument..cutoff",
+             "instrument.0.cutoff", "instrument.100.cutoff", "instrument.-1.cutoff", "instrument.+6.cutoff",
+             "instrument.06.cutoff", "instrument. 6.cutoff", "instrument.6 .cutoff", "instrument.99999999999.cutoff",
+             "Instrument.6.cutoff", "track.0.volume", "track.17.volume", "track.3.send.1", "master.", "master.1.volume",
+             "own_track.5.volume", "own_instrument.0.cutoff", "instrument.6.oscillator.2.cutoff", "effect.1.delay.repeats"}) {
+        CAPTURE(text);
+        CHECK(ControlName::from(text) == std::nullopt);
+    }
+}
+
+TEST_CASE("an own name means the track of the row that the pattern plays in, and the instrument with its number")
+{
+    const ControlName cutoff{Owner::ownInstrument, 2, "cutoff"};
+    const ControlName volume{Owner::ownTrack, 4, "volume"};
+    CHECK(cutoff.inRow(0).text() == "instrument.2.cutoff");
+    CHECK(cutoff.inRow(3).text() == "instrument.14.cutoff");
+    CHECK(volume.inRow(1).text() == "track.8.volume");
+    for (int row = 0; row < rowCount; ++row) {
+        CHECK(cutoff.inRow(row).ownOf(row) == cutoff);
+        CHECK(volume.inRow(row).ownOf(row) == volume);
+    }
+    // What belongs to another row, or to none, stays.
+    for (const char* text : {"instrument.5.cutoff", "instrument.99.cutoff", "track.9.mute", "master.volume"}) {
+        CAPTURE(text);
+        const ControlName name = ControlName::from(text).value();
+        CHECK(name.ownOf(0) == name);
+        CHECK(name.inRow(2) == name);
+    }
+}
+
+TEST_CASE("automation notes play step by step, and on the same step from the top track down")
+{
+    Pattern pattern;
+    for (const SlotPosition position : {SlotPosition{0, 9}, {3, 2}, {1, 2}, {2, 0}})
+        pattern.automation[position] = {};
+    std::vector<SlotPosition> order;
+    for (const auto& [position, note] : pattern.automation)
+        order.push_back(position);
+    CHECK(order == std::vector<SlotPosition>{{2, 0}, {1, 2}, {3, 2}, {0, 9}});
+}
+
+TEST_CASE("a pattern with an automation note is another one, and not an empty one")
+{
+    Pattern pattern;
+    CHECK(isEmpty(pattern));
+    const Pattern before = pattern;
+    pattern.automation[{1, 5}] = {}; // Also while it changes nothing yet.
+    CHECK_FALSE(isEmpty(pattern));
+    CHECK_FALSE(pattern == before);
+    const Pattern placed = pattern;
+    pattern.automation[{1, 5}].changes["master.volume"] = 50.0;
+    CHECK_FALSE(pattern == placed);
+    pattern.automation.clear();
+    CHECK(pattern == before);
+    pattern.at({0, 0}) = Stop{};
+    CHECK_FALSE(isEmpty(pattern));
+}
+
+TEST_CASE("a song says when it has too much automation, or some that is not right")
+{
+    Song song = makeNewSong();
+    Automation& automation = song.patterns.front().automation;
+
+    SUBCASE("changes in one note")
+    {
+        automation[{0, 0}] = noteWith(mostChangesInNote);
+        CHECK(findProblem(song) == std::nullopt);
+        automation[{0, 0}] = noteWith(mostChangesInNote + 1);
+        CHECK(findProblem(song) == "An automation note can have 200 changes at most.");
+    }
+    SUBCASE("notes and changes in the whole song")
+    {
+        const auto fill = [&](int count, const AutomationNote& note) {
+            const int perPattern = tracksInPattern * stepCount;
+            for (int added = 0; added < count; ++added) {
+                const int number = 10 + added / perPattern;
+                Pattern* pattern = song.findPattern(patternWithNumber(number));
+                if (!pattern)
+                    pattern = &song.patterns.emplace_back(Pattern{.id = patternWithNumber(number)});
+                pattern->automation[{added % tracksInPattern, added / tracksInPattern % stepCount}] = note;
+            }
+        };
+        fill(mostAutomationNotes, {});
+        CHECK(findProblem(song) == std::nullopt);
+        song.patterns.front().automation[{0, 0}] = {};
+        CHECK(findProblem(song) == "A song can have 20000 automation notes at most.");
+        song.patterns.front().automation.clear();
+        fill(mostAutomationChanges / mostChangesInNote, noteWith(mostChangesInNote));
+        CHECK(findProblem(song) == std::nullopt);
+        song.patterns.back().automation.begin()->second = noteWith(1);
+        CHECK(findProblem(song) == "A song can have 50000 changes in its automation notes at most.");
+    }
+    SUBCASE("a place outside the pattern")
+    {
+        for (const SlotPosition outside : {SlotPosition{-1, 0}, {tracksInPattern, 0}, {0, -1}, {0, stepCount}}) {
+            automation = {{outside, {}}};
+            CHECK(findProblem(song) == "An automation note stands outside its pattern.");
+        }
+    }
+    SUBCASE("a value that is no number")
+    {
+        automation[{0, 0}].changes["master.volume"] = std::numeric_limits<double>::quiet_NaN();
+        CHECK(findProblem(song) == "The change of \"master.volume\" in an automation note is not a number.");
+    }
+}

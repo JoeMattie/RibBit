@@ -1,5 +1,7 @@
+#include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/FieldReader.h"
+#include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/OldSongs.h"
@@ -22,11 +24,6 @@ namespace {
 
 constexpr int highestPatternNumber = mostPatterns - 1;
 
-std::string patternName(int number)
-{
-    return (number < 10 ? "Pattern 0" : "Pattern ") + std::to_string(number);
-}
-
 /// `size` counts tracks or steps.
 std::string count(int size, const std::string& thing)
 {
@@ -41,6 +38,22 @@ std::string shapeInWords(int rows, int tracks, int steps)
 /// The steps of a pattern in the file, by tracks. An old pattern has more of them than one of today.
 using ReadTracks = std::array<TrackSlots, oldTrackCount>;
 static_assert(tracksInPattern <= oldTrackCount);
+
+/// What an automation note gives to a control, as the file has it. A control that this app does not have keeps its value as
+/// text. Nothing comes back when that is longer than this.
+std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* rule, std::size_t mostBytes)
+{
+    if (!rule) {
+        auto json = source.compactText(mostBytes);
+        return json ? std::optional<ControlValue>(UnknownValue{std::move(*json)}) : std::nullopt;
+    }
+    if (const auto number = source.number())
+        return *number;
+    const auto text = source.text();
+    if (!text || (rule->choices.empty() && *text != settingIsOff))
+        return UnknownValue{}; // Of the wrong kind.
+    return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
+}
 
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
@@ -61,13 +74,19 @@ private:
     void readSongFields(JsonValue source);
     void readTracks();
     void readTrack(int track, JsonValue source);
+    void readSends(Sends& sends, FieldReader& fields);
+    void readEffects();
+    Effect readEffect(const std::string& part, FieldReader& fields);
+    Delay readDelay(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
     bool readSavedSounds();
-    void readPatterns(JsonValue list);
+    bool readPatterns(JsonValue list);
     ReadTracks readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
+    bool readAutomation(const std::string& part, JsonValue list, Automation& automation);
+    bool readChanges(const std::string& part, JsonValue changes, ControlChanges& found, NameList& newer);
 
     int highestNumber() const { return isOld ? highestOldPatternNumber : highestPatternNumber; }
     int tracksInFile() const { return isOld ? oldTrackCount : trackCount; }
@@ -77,6 +96,13 @@ private:
     bool isOld = false;        // From before there were rows.
     std::vector<int> oldOrder; // Only then.
     int placesWithoutPattern = 0;
+
+    // Of all patterns together.
+    int automationNotes = 0;
+    int automationNotesLeftOut = 0;
+    int changes = 0;
+    int changesLeftOut = 0;
+    std::size_t unknownAutomationBytes = 0; ///< Never more than FileWriter counts, which has the last word.
 };
 
 std::optional<Error> SongReader::read()
@@ -104,10 +130,12 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
         return tooBigToOpen(songFile);
-    readPatterns(patterns);
+    if (!readPatterns(patterns))
+        return tooBigToOpen(songFile);
     notes.add("The file", file);
     return std::nullopt;
 }
@@ -220,11 +248,87 @@ void SongReader::readTrack(int track, JsonValue source)
 {
     TrackSettings& settings = song.tracks[static_cast<std::size_t>(track)];
     const std::string part = "Track " + std::to_string(track + 1);
-    FieldReader fields(source, {"volume", "mute", "solo"});
+    FieldReader fields(source, {"volume", "mute", "solo", "sends"});
     settings.volume = fields.bounded("volume", settings.volume);
     settings.mute = fields.flag("mute", settings.mute);
     settings.solo = fields.flag("solo", settings.solo);
+    if (fields.has("sends"))
+        readSends(settings.sends, fields);
     notes.add(part, fields);
+}
+
+void SongReader::readSends(Sends& sends, FieldReader& fields)
+{
+    const JsonValue list = fields.list("sends");
+    if (!list.exists())
+        return;
+    bool isWhole = list.members().size() == sends.size();
+    std::size_t place = 0;
+    for (const JsonMember& member : list.members()) {
+        if (place == sends.size())
+            break;
+        const double amount = member.value.number().value_or(-1);
+        const double allowed = std::clamp<double>(std::round(amount), Volume::lowest, Volume::highest);
+        isWhole = isWhole && allowed == amount;
+        sends.at(place++) = Volume(static_cast<int>(allowed));
+    }
+    if (!isWhole)
+        fields.markRepaired("sends");
+}
+
+/// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
+void SongReader::readEffects()
+{
+    if (!file.has("effects"))
+        return;
+    const JsonValue list = file.list("effects");
+    if (!list.exists())
+        return;
+    song.effects.fill(NoEffect{});
+    std::set<int> found;
+    int leftOut = 0;
+    for (const JsonMember& member : list.members()) {
+        FieldReader fields(member.value, {"place", "kind", "settings"});
+        const auto place = fields.exact("place", 1, effectPlaceCount);
+        if (!place || !found.insert(*place).second) {
+            ++leftOut;
+            continue;
+        }
+        const std::string part = "FX " + std::to_string(*place);
+        song.effects.at(static_cast<std::size_t>(*place - 1)) = readEffect(part, fields);
+        notes.add(part, fields);
+    }
+    notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
+}
+
+Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
+{
+    const JsonValue kind = fields.any("kind");
+    if (kind.text() == "delay")
+        return readDelay(part, fields.object("settings"));
+    if (const auto laterKind = kind.text()) {
+        NameList unknown;
+        unknown.add(*laterKind);
+        notes.addUnknown(part, unknown);
+    } else if (kind.exists()) {
+        fields.markRepaired("kind");
+    }
+    return NoEffect{};
+}
+
+Delay SongReader::readDelay(const std::string& part, JsonValue source)
+{
+    Delay delay;
+    if (!source.exists())
+        return delay;
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
+    delay.left = fields.bounded("left", delay.left);
+    delay.right = fields.bounded("right", delay.right);
+    delay.repeats = fields.bounded("repeats", delay.repeats);
+    delay.highCut = fields.bounded("high_cut", delay.highCut);
+    delay.volume = fields.bounded("volume", delay.volume);
+    notes.add(part, fields);
+    return delay;
 }
 
 void SongReader::readMaster()
@@ -317,13 +421,16 @@ bool SongReader::readSavedSounds()
     return true;
 }
 
-void SongReader::readPatterns(JsonValue list)
+/// Whether the automation is within the limit for what this app does not know.
+bool SongReader::readPatterns(JsonValue list)
 {
     std::map<int, ReadTracks> found;
     std::map<int, OwnColour> colours;
+    std::map<int, Automation> automation;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"number", "colour", "cells"});
+        FieldReader fields = isOld ? FieldReader(member.value, {"number", "colour", "cells"})
+                                   : FieldReader(member.value, {"number", "colour", "cells", "automation"});
         const auto number = fields.exact("number", 0, highestNumber());
         if (!number || found.contains(*number)) {
             ++leftOut;
@@ -331,15 +438,23 @@ void SongReader::readPatterns(JsonValue list)
         }
         if (const auto colour = fields.colour("colour"))
             colours.emplace(*number, *colour);
+        if (!isOld && fields.has("automation")
+            && !readAutomation(patternName(*number), fields.list("automation"), automation[*number]))
+            return false;
         found.emplace(*number, readPattern(*number, fields));
     }
     notes.addLeftOut(leftOut, "pattern without a valid number of its own",
                      "patterns without a valid number of their own");
+    const std::string limit = " after the first " + std::to_string(mostAutomationNotes);
+    notes.addLeftOut(automationNotesLeftOut, "automation note" + limit, "automation notes" + limit);
+    const std::string most = " above the limit for automation";
+    notes.addLeftOut(changesLeftOut, "change" + most, "changes" + most);
     if (isOld) {
         std::erase_if(found, [this](const auto& pattern) {
             return pattern.second == ReadTracks{} && std::ranges::find(oldOrder, pattern.first) == oldOrder.end();
         });
-        return takeOldPatterns(song, std::move(found), oldOrder);
+        takeOldPatterns(song, std::move(found), oldOrder);
+        return true;
     }
     for (const auto& [number, tracks] : found) {
         Pattern& pattern = song.patterns.emplace_back();
@@ -347,7 +462,82 @@ void SongReader::readPatterns(JsonValue list)
         std::ranges::copy_n(tracks.begin(), tracksInPattern, pattern.slots.begin());
         if (const auto colour = colours.find(number); colour != colours.end())
             pattern.colour = colour->second;
+        if (const auto back = automation.find(number); back != automation.end())
+            pattern.automation = std::move(back->second);
     }
+    return true;
+}
+
+/// Whether what this app does not know is within the limit.
+bool SongReader::readAutomation(const std::string& part, JsonValue list, Automation& automation)
+{
+    NameList unknown;
+    NameList newer;
+    int leftOut = 0;
+    for (const JsonMember& member : list.members()) {
+        if (automationNotes >= mostAutomationNotes) {
+            ++automationNotesLeftOut;
+            continue;
+        }
+        FieldReader fields(member.value, {"track", "step", "glide", "changes"});
+        const auto track = fields.exact("track", 1, tracksInPattern);
+        const auto step = fields.exact("step", 1, stepCount);
+        if (!track || !step || automation.contains({*track - 1, *step - 1})) {
+            ++leftOut;
+            continue;
+        }
+        ++automationNotes;
+        AutomationNote& note = automation[{*track - 1, *step - 1}];
+        note.glide = fields.flag("glide", false);
+        const std::string place = part + ", automation on track " + std::to_string(*track) + ", step "
+            + std::to_string(*step);
+        if (!readChanges(place, fields.object("changes"), note.changes, newer))
+            return false;
+        unknown.addNew(fields.takeUnknown());
+        if (!fields.clean())
+            notes.add(place, fields);
+    }
+    // One line for the whole pattern, because a newer app may have added something to every note.
+    if (!newer.empty())
+        notes.addNewer(part, newer);
+    notes.addUnknown(part, unknown);
+    notes.addLeftOut(leftOut, "automation note of " + part, "automation notes of " + part);
+    return true;
+}
+
+bool SongReader::readChanges(const std::string& part, JsonValue source, ControlChanges& found, NameList& newer)
+{
+    NameList repaired;
+    for (const JsonMember& member : source.members()) {
+        if (changes >= mostAutomationChanges || found.size() >= mostChangesInNote) {
+            ++changesLeftOut;
+            continue;
+        }
+        const std::size_t room = mostUnknownAutomationBytes - unknownAutomationBytes;
+        const SettingRule* rule = ruleForControl(member.name, rules);
+        auto value = valueOfChange(member.value, rule, room);
+        if (!value || member.name.size() > room)
+            return false;
+        std::string control(member.name);
+        if (found.contains(control) || (rule && !isOfRightKind(*rule, *value))) {
+            repaired.add(member.name);
+            continue;
+        }
+        const SettingFit fit = rule ? makeFit(*rule, *value) : SettingFit::unknownChoice;
+        if (fit == SettingFit::changed)
+            repaired.add(member.name);
+        if (fit == SettingFit::unknownChoice) {
+            newer.addNew(member.name);
+            unknownAutomationBytes += leastBytesInSong(control, *value);
+            if (unknownAutomationBytes > mostUnknownAutomationBytes)
+                return false;
+        }
+        found.emplace(std::move(control), std::move(*value));
+        ++changes;
+    }
+    if (!repaired.empty())
+        notes.addRepair(part, listOf(repaired));
+    return true;
 }
 
 ReadTracks SongReader::readPattern(int number, FieldReader& fields)
@@ -408,7 +598,7 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
@@ -440,6 +630,8 @@ Result<std::string> songToText(const Song& song, const SoundRules& rules)
         for (const Instrument& sound : *sounds)
             if (const Status whole = findBrokenSetting(sound); !whole)
                 return whole.error();
+    if (const Status whole = findBrokenChange(finished); !whole)
+        return whole.error();
     // Two names that differ only in bytes that are not UTF-8 are the same by now.
     if (auto problem = findProblem(finished))
         return Error{ErrorKind::refused, std::move(*problem)};

@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/AutomationRules.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
@@ -9,11 +10,18 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
 
 namespace {
+
+bool usesEffects(const Song& song)
+{
+    return song.effects != usualEffects()
+        || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
+}
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
@@ -30,6 +38,8 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
+    void writeEffects(const EffectPlaces& effects);
+    void writeSettings(const Delay& delay);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
@@ -37,6 +47,8 @@ private:
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
+    void writeAutomation(const Automation& automation);
+    void writeChanges(const ControlChanges& changes);
     void writeColumn(const Column& column);
 
     void text(std::string_view name, std::string_view value);
@@ -48,6 +60,7 @@ private:
 
     const SoundRules& rules;
     JsonWriter json;
+    std::size_t unknownAutomationBytes = 0;
     bool withinLimits = true;
 };
 
@@ -90,6 +103,9 @@ void FileWriter::writeSong(const Song& song)
     for (const TrackSettings& track : song.tracks)
         writeTrack(track);
     json.endList();
+
+    if (usesEffects(song))
+        writeEffects(song.effects);
 
     json.name("master");
     json.beginObject();
@@ -162,6 +178,43 @@ void FileWriter::writeTrack(const TrackSettings& track)
     whole("volume", track.volume.value());
     flag("mute", track.mute);
     flag("solo", track.solo);
+    if (track.sends != noSends) {
+        json.name("sends");
+        json.beginList();
+        for (const Volume amount : track.sends)
+            json.whole(amount.value());
+        json.endList();
+    }
+    json.endObject();
+}
+
+/// Only the places that hold something.
+void FileWriter::writeEffects(const EffectPlaces& effects)
+{
+    json.name("effects");
+    json.beginList();
+    for (std::size_t place = 0; place < effects.size(); ++place) {
+        const auto* delay = std::get_if<Delay>(&effects[place]);
+        if (!delay)
+            continue;
+        json.beginObject();
+        whole("place", static_cast<int>(place) + 1);
+        text("kind", "delay");
+        writeSettings(*delay);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeSettings(const Delay& delay)
+{
+    json.name("settings");
+    json.beginObject();
+    whole("left", delay.left.value());
+    whole("right", delay.right.value());
+    whole("repeats", delay.repeats.value());
+    whole("high_cut", delay.highCut.value());
+    whole("volume", delay.volume.value());
     json.endObject();
 }
 
@@ -252,7 +305,45 @@ void FileWriter::writePattern(const Pattern& pattern)
         for (int step = 0; step < stepCount; ++step)
             writeCell({track, step}, pattern.at({track, step}));
     json.endList();
+    if (!pattern.automation.empty())
+        writeAutomation(pattern.automation);
     json.endObject();
+}
+
+void FileWriter::writeAutomation(const Automation& automation)
+{
+    json.name("automation");
+    json.beginList();
+    for (const auto& [position, note] : automation) {
+        json.beginObject();
+        whole("track", position.track + 1);
+        whole("step", position.step + 1);
+        flag("glide", note.glide);
+        writeChanges(note.changes);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeChanges(const ControlChanges& changes)
+{
+    json.name("changes");
+    json.beginObject();
+    for (const auto& [control, value] : changes) {
+        const SettingRule* rule = ruleForControl(control, rules);
+        const bool counts = isUnknown(rule, value);
+        if (counts && unknownAutomationBytes + leastBytesInSong(control, value) > mostUnknownAutomationBytes)
+            withinLimits = false;
+        if (!withinLimits)
+            break;
+        const std::size_t before = json.size();
+        json.name(control);
+        writeSetting(rule, value, before + mostUnknownAutomationBytes);
+        if (counts)
+            unknownAutomationBytes += json.size() - before;
+    }
+    json.endObject();
+    withinLimits = withinLimits && unknownAutomationBytes <= mostUnknownAutomationBytes;
 }
 
 void FileWriter::writeCell(SlotPosition position, const Slot& slot)
@@ -337,9 +428,13 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {
     int version = song.trackLock ? trackLockVersion : songFile.plainVersion;
+    if (std::ranges::any_of(song.patterns, [](const Pattern& pattern) { return !pattern.automation.empty(); }))
+        version = automationVersion;
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));
+    if (usesEffects(song))
+        version = std::max(version, effectsVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);
