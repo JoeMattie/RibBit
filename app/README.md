@@ -68,7 +68,7 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 
 It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and with it over the first row of the button grid, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first row of the button grid free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first row of the button grid free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does. In `openWindow` it gets 1248 x 668 units, and has a Close button of its own, as the SONG window does.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
@@ -81,8 +81,9 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `SongDesk` | Decides what happens next, such as asking about unsaved changes before another song opens. It draws nothing |
 | `Question.cpp` | The words of every question and message |
 | `FilesArea`, `SongWindow`, `SongList`, `QuestionBox` | Show what the desk says, and pass on what the person chooses |
-| `SongFinder` | Finds the songs for the list, in the Songs folder and in others. It reads each folder on a thread of its own, so a drive that does not answer holds up only its own songs |
-| `SongFolders` | Remembers in which folders songs were saved or opened, and hands them to `SongFinder`. It notes them in the same private file as `UsedFolders` in `songfile/storage`, which holds the home folders |
+| `SongBrowser` | What the SONG window shows of the disk: one folder, or the list of drives. It draws nothing. It reads through `FolderReader` in `songfile/storage`, and asks a drive only through that or `LatestAnswer`, so the screen never waits for one |
+| `LatestAnswer` | Asks something that can take long on a thread of its own. Only the answer to the last question arrives |
+| `TypedPath` | Makes a whole path of what a person has typed or pasted |
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
 | `ExportChoices` | What a person can choose for a sound file: WAV or MP3, the quality of each, and how the song ends. One table has the words for the settings file and the labels. `QuestionBox` shows the choices in the window before an export |
 | `SoundExport` | Makes a WAV or an MP3 file of the whole song on a thread and with a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |
