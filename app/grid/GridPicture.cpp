@@ -43,14 +43,6 @@ void addChangedEnd(juce::RectangleList<int>& areas, const GridLayout& layout, co
         addArea(areas, layout.slots(SlotRect::spanning({0, first}, {trackCount - 1, last})));
 }
 
-// The box has no filling.
-void addEdges(juce::RectangleList<int>& areas, juce::Rectangle<float> box)
-{
-    for (const auto& edge :
-         {box.withWidth(0), box.withLeft(box.getRight()), box.withHeight(0), box.withTop(box.getBottom())})
-        addArea(areas, edge);
-}
-
 void addPlayhead(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& picture)
 {
     if (!picture.playheadStep)
@@ -90,7 +82,7 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
         }
 
     if (before.selection != after.selection || before.liftedFrom != after.liftedFrom ||
-        before.landsAsCopy != after.landsAsCopy || before.selectionBox.has_value() != after.selectionBox.has_value())
+        before.landsAsCopy != after.landsAsCopy || before.isBoxBeingDrawn != after.isBoxBeingDrawn)
         for (const auto* picture : {&before, &after}) {
             addArea(areas, layout.slots(picture->selection));
             if (picture->liftedFrom)
@@ -98,11 +90,6 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
             if (picture->landsAsCopy)
                 addArea(areas, copySign(layout, picture->selection));
         }
-
-    if (before.selectionBox != after.selectionBox)
-        for (const auto* picture : {&before, &after})
-            if (picture->selectionBox)
-                addEdges(areas, *picture->selectionBox);
 
     if (before.playheadStep != after.playheadStep || before.playheadStyle != after.playheadStyle) {
         addPlayhead(areas, layout, before);

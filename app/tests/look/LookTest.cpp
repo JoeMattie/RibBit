@@ -55,6 +55,7 @@ int channelDifference(juce::Colour a, juce::Colour b)
 }
 
 constexpr double easyToRead = 7.0;
+constexpr double readable = 4.5;  // The least for small text in the WCAG 2 guidelines
 constexpr double easyToSee = 3.0; // For edges and shapes rather than text
 } // namespace
 
@@ -68,7 +69,7 @@ TEST_CASE("text is easy to read on every surface")
         CHECK(contrast(warning, surface) >= easyToRead);
     }
     CHECK(contrast(textOnActive, active) >= easyToRead);
-    CHECK(contrast(textOnMuteAndSolo, muteOn) >= easyToRead);
+    CHECK(contrast(textOnMuteAndSolo, muteOn) >= readable);
     CHECK(contrast(textOnMuteAndSolo, soloOn) >= easyToRead);
 }
 
@@ -111,7 +112,7 @@ TEST_CASE("what is on, chosen or being typed in has the green of the frog, and n
     }
 }
 
-TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell red from yellow")
+TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell grey from yellow")
 {
     CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
 }

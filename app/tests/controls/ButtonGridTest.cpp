@@ -193,7 +193,7 @@ TEST_CASE("the X and the edge of Clear are red, and nothing else on the button h
     ButtonsRig rig;
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
-    checkSignAndEdge(find(rig.area, "Clear"), look::colour::clearSign, find(rig.area, "Step back"));
+    checkSignAndEdge(find(rig.area, "Clear"), look::colour::ribbitRed, find(rig.area, "Step back"));
 }
 
 TEST_CASE("the ring that shows where the keyboard is takes the place of the red edge of Clear")

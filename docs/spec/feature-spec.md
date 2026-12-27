@@ -429,7 +429,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 16 tracks, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
-| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). A selection box is [red until you let go](#dragging-notes-move-or-copy) (decided by Louie, 2026-12-26). | First version |
 | Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** in steps of two octaves, and neighbouring notes have different hues. The fill is the same with every instrument. [How it is worked out](#the-fill-of-a-note) is below. **A note looks like a small raised key** and shows only its name. **The louder it is, the higher it stands.** [Its sizes](#the-shape-of-a-note) are below too. The border touches the fill. The name, the glide line and the square of a stop are **white on every note**, plain, with no outline or shadow. The first tester chose all this from pictures on 2026-12-24, and the fills on 2026-12-26. Notes after END lie under a dark cover of 60%, a default that is easy to change. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
@@ -486,7 +486,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. The three lines are solid black, fill the gap between the tracks, and go from the track numbers to the last step (**Decided**, 2026-12-25). A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
-- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these three is open, [MIDI keys](#midi-keyboards) begin no new notes.
 - **The keyboard in what is open:** Tab and Shift+Tab go round inside it and never reach a button behind it. When the mixer, a panel or the SONG window closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, the keyboard is in the grid. The keys of the grid go on working while the grid is in reach. Escape closes the mixer and the panels, also after a click in the grid, and the SONG window, also from its text fields. While a number is typed, the first Escape only ends the typing.
 - **When nothing has the keyboard,** Tab and Shift+Tab go into what is open over the page. With nothing open, they go on from the grid. Nothing has the keyboard right after the start, and when the button that had it has gone grey, such as Undo after the last step back.
 - **The logo** is not a button. It is made of small squares with thin gaps between them, at every size (**Decided** by Louie, 2026-12-25). It shrinks with the window like everything else, and all its squares have the same number of pixels.
@@ -590,27 +590,28 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 
 | Topic | What ours does |
 |---|---|
-| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
-| Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
-| How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
-| One key too many | It is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
-| Letting go of a key | It ends the note of that key only. |
+| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys, a [MIDI keyboard](#midi-keyboards) and several fingers on a touch screen. The mouse still plays one key, and that is one of the held keys. |
+| Which tracks | A track plays one note at a time, so each held pitch has a track of its own. The first key sounds on the track of the cursor. Each further pitch takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
+| How many | A row has 4 tracks, so **4 pitches sound together**, wherever the cursor is. |
+| One pitch too many | Its key is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
+| Letting go of a key | It ends the note of that key only, and not one that another key holds too. |
 | Sliding from key to key | The finger or the mouse stays on its track. |
-| The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
+| The sound | All notes have the current instrument and the velocity that is set. Only a MIDI key brings its own velocity. MUTE, SOLO and the fader of a track count for the note on it. |
 | While the song plays | Each held key takes over its track, [as a single key does](#details-that-follow-from-those-decisions), until the song's next note or stop there. A chord does so on up to 4 tracks. |
 | The song | While **Write** is off, it does not change: there is nothing to save and no Undo step. |
 
 These details are **Proposal**:
 
+- **One pitch sounds on one track,** however many keys hold it, such as a letter and the mouse, or two MIDI keyboards. A new press starts the note again, with its own velocity, and the note ends when the last of these keys is up. So a keyboard that sends every key twice plays 4 notes, as others do.
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
-- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new key sounds on the next track from the cursor on that no held key has.
+- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new pitch sounds on the next track from the cursor on that no held key has.
 - **A key whose number has no instrument** does nothing at all, with **Write** on or off, and a message says: "Choose a sound first." A new press is silent, does not go down on the screen and is not one of the held keys. A finger or the mouse that slides onto such a key stays on the key that it came from. That one sounds on, on its track, and stays down on the screen, until the finger goes up or slides to a key that can play.
 - **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
-- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
+- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger, a MIDI key or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 
 ### Writing a chord
 
-**Decided** on 2026-12-26, as a wish of the first tester: with **Write** on, keys that are held together are written together. There is no switch for it. It works the same on the piano and on the two rows, and with letters, fingers and the mouse.
+**Decided** on 2026-12-26, as a wish of the first tester: with **Write** on, keys that are held together are written together. There is no switch for it. It works the same on the piano and on the two rows, and with letters, fingers, [MIDI keys](#midi-keyboards) and the mouse.
 
 | Topic | What ours does |
 |---|---|
@@ -621,7 +622,7 @@ These details are **Proposal**:
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
 | The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up** or the next note or chord begins. This is the same for a single key. |
 | Undo | One chord is one step, and Undo gives back everything that it replaced. |
-| Instrument and velocity | Each note gets those that are set when its key goes down. [A key whose number has no instrument](#holding-several-keys) does nothing. |
+| Instrument and velocity | Each note gets those that are set when its key goes down. A MIDI key brings its own velocity. [A key whose number has no instrument](#holding-several-keys) does nothing. |
 
 These details are **Proposal**:
 
@@ -651,6 +652,31 @@ These cases are known, and that they stay like this is **Proposal**, too:
 - **When 4 keys are held,** the first key of the next chord finds no free track. It begins to sound when the first of the 4 goes up, so it is late by as long as the keys overlap. This is the same with **Write** off.
 - **A chord that is rolled slowly and let go quickly** is torn: when its last key comes more than 50 ms after the one before, and the first key goes up at most 100 ms later, the last note is on the next step.
 - **Keys that overlap for longer than 100 ms** are a chord.
+
+### MIDI keyboards
+
+**Decided** on 2026-12-26: the keys of a MIDI keyboard do what the keys on the screen do. They play the current instrument, and with **Write** on they write notes and [chords](#writing-a-chord). There is nothing to set up, and several keyboards play side by side. A MIDI key that is down is one of the [held keys](#holding-several-keys), with the same rules, except for what is said here.
+
+| Topic | What ours does |
+|---|---|
+| Which keyboards | All that are connected when RibBit starts. One that is connected later plays after the next start. |
+| Which keys | MIDI note 36 is C-0, 60 is C-2, which is middle C, and 120 is C-7. Keys below and above do nothing. On a keyboard with 88 keys, these are the lowest 15. |
+| How hard a key is hit | **Decided:** that is the velocity of its note, from 1 to 127. The velocity slider does not count for it. The slider moves only when the cursor stands on the new note, because it [shows that note](#details-that-follow-from-those-decisions). |
+| On the screen | The key is green while it is held, if it is in view. The view does not go to it. The **Octave** buttons move only the view, so a MIDI key plays the same note before and after. |
+| Another program is in front | **Decided:** a key that is held ends its note, new hits do nothing until RibBit is in front again, and a hit that RibBit gets to more than one second late does nothing. Other programs can hear the same keyboard, and nobody should change a song without seeing it. |
+| A question, the SONG window, an export or a menu covers the page | A key that is held sounds until it goes up. New hits do nothing until the page is free again. |
+| Unplugging | The notes of that keyboard end. Those of others go on. |
+| A keyboard that cannot be opened | **Decided:** RibBit starts all the same and says "RibBit cannot use Keyboard A. Another program may be using it." |
+
+These details are **Proposal**:
+
+- **MIDI keys play on where letters do not:** with Shift, Ctrl or Cmd down, while somebody types a text, and with **Computer** off.
+- **With the two rows of keys,** a note that is in both rows is green in the bottom row.
+- **A new hit on a key that is still down** starts the note again. A hit with velocity 0 lets go of the key, as MIDI says. The message "All notes off" lets go of all keys of that keyboard.
+- **When a key was hit** is what the message of the keyboard says. So [a melody without gaps](#a-melody-without-gaps) is written the same when the screen was busy for a moment.
+- **All else that a keyboard sends** does nothing yet, such as knobs, pedals, the pitch wheel, Start and Stop.
+- **Sound settings shows what came last,** in one line at the bottom, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". So somebody can see what a key, a knob or a button sends, also when RibBit does nothing with it. The clock is left out, because it comes 24 times in a beat and would hide everything else. Without a keyboard, there is no such line.
+- **On Windows 10,** usually only one program at a time can use a keyboard. While RibBit is open, others may not get it.
 
 ### Toggles and edit buttons
 
@@ -867,11 +893,22 @@ The mouse button that began the press decides, and the keys that are held when t
 
 > **A drag with Shift that starts on a filled slot always selects that slot.**
 
-- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- It makes no difference where in the slot you press, or which way you drag. The box holds the whole slot, so its row and its step are always selected.
 - Everything that can fill a slot counts like a note here, also a stop and the END mark.
 - All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
 
-**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
+**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something.
+
+**How a selection box looks**
+
+**Decided** by Louie, 2026-12-26:
+
+> **A selection box is red while you draw it. It turns green when you let go.**
+
+- One solid frame lies around the slots that the box selects, and jumps from slot to slot. No line follows the pointer between them.
+- The red is that of Clear (#ff4b4b). The frame of the cursor and the tint of the slots inside the box are red too (**our choice**).
+- This holds for every way to draw a box, and also for the box in the [Pattern Grid](#the-mouse-in-the-song), which comes later.
+- If the drag is cancelled, as with Escape, the selection from before is back, in green.
 
 **What a drop does to the grid**
 
@@ -964,7 +1001,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
 | Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
-| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
+| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. Only a [MIDI key](#midi-keyboards) brings its own. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
 | Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. **A tapped note also sounds while the song plays** (**Decided** by Louie, 2026-12-24), so that you can try out notes that fit. **Dragging a note up or down to change its pitch** follows the same rule (also **Decided** by Louie, 2026-12-24): each new pitch sounds at once, and when the playhead reaches the note, the song plays it at the pitch it has at that moment. The song itself changes only when you let go, and Escape brings the old pitch back. The notes of a step sound only while playback is stopped, so that moving the cursor does not disturb the song. |
@@ -972,7 +1009,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
-| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them, the text and signs, but it stays inside their slots. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
+| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them, the text and signs, but it stays inside their slots. The playhead runs over all tracks or stands above them. The row number of the cursor is green, also while a selection box is red. |
 | Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -1011,7 +1048,7 @@ Words used here:
 | Stopping | Press play to stop the music and the take. Press the round record button or REC to end only the take and go on playing. |
 | Which row | A key belongs to the row the cursor is on when you press it, until you let go. Moving the cursor to another row affects only the next key. The cursor follows the playhead along its row. |
 | Which pattern | The one the step belongs to when it plays. The grid follows the song. |
-| What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
+| What a new note stores | The key's pitch, the current instrument and the velocity slider's value, or the velocity of the hit on a [MIDI keyboard](#midi-keyboards). No glide. You can add that afterwards. |
 
 **Pressing a key**
 
@@ -1242,6 +1279,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | The grid of 16 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Hearing a chord from several held keys, and writing it | First version (Decided) |
+| Playing and writing with a [MIDI keyboard](#midi-keyboards) | First version (Decided) |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
@@ -1359,7 +1397,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | A click on a pattern | Selects this one. Its column comes to the screen, and the cursor moves into its row, so that the keys write there. |
 | A click on the number above a column | **Decided:** selects the whole column. |
 | An empty slot | Can be selected, too. |
-| A right click | Does not change what is selected, so several copies of one pattern can be placed one after the other. |
+| A right click | An empty slot takes a copy of the selected pattern. The copy is selected and its notes are shown immediately. A right click on a filled slot takes out its pattern. |
 | A drag | What was dropped is selected, the original or its copy. There is [one exception with LOOP](#the-mouse-in-the-song). |
 | A click in the grid of notes | Does not change what is selected in the song. |
 | When playback moves on to the next column | The selected row stays selected there. |
@@ -1403,23 +1441,24 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 |---|---|
 | Copying by dragging | **Decided:** a drag with Ctrl, or with Option on a Mac, copies the pattern to where it is dropped, in any row. So does a drag with the middle button, a drag [right after a click on the pattern](#dragging-notes-move-or-copy), and any drag while the Move/Copy button is on Copy. The button that began the press decides, and the keys that are held when the drag begins. |
 | The middle button otherwise | A click does nothing. On an empty slot or on the number of a column, a drag does nothing either. While the button is down, the wheel does not scroll, because a press on it can turn it a little. |
-| Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. |
+| Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. That box is [red while you draw it and green when you let go](#dragging-notes-move-or-copy), as in the Note Grid (**Decided** by Louie, 2026-12-26). |
 | A copy on an empty slot, or behind the last column | It gets the slot, or a column of its own. |
 | A copy on another pattern | Replaces it there. That pattern stays in the song, as after DELETE. |
 | A copy between two columns | **Decided** by the first tester, 2026-12-26: it gets a new column of its own there, in the row under the pointer, and the later columns move along. "Between" is the outer 20% of a slot on either side. Before the first column and behind the last one it works too. What is only moved never makes a column between two others. |
 | Where something is dropped | The pointer decides, and not the picture that hangs on it. |
 | What a copy is | A new pattern with a number of its own, as with CLONE. An edit of one leaves the other alone (**Decided**, 2026-12-26). |
-| A right click on an empty slot | **Decided:** puts a copy of the selected pattern there. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
+| A right click on an empty slot | **Decided:** puts a copy of the selected pattern there, selects it and shows its notes. The next right click on an empty slot copies that pattern, including any edits just made to it. While the song plays, the copy stays on screen as [an empty slot that was tapped](#playing) does. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
 | A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
-| Another right click right after that | At the same place, it does nothing within the time of a double click. So a double click takes the pattern out and does not put a copy there. Anywhere else it counts at once, with one exception: when a column has disappeared, one on the later columns does nothing for half a second at most, because they have just moved up. After Undo it always counts at once. |
+| Another right click right after that | At the same place, it does nothing within the time of a double click. So a double click takes the pattern out and does not put a copy there. Anywhere else it counts at once, with one exception: when a column has disappeared, one on the later columns does nothing for half a second at most, because they have just moved up. After Undo it always counts at once. A copy by right click can also move the song, for example when its column was cut off at the edge. Then another right click at the same place does nothing within the time of a double click, because another column lies there. When the copy has not moved the song, it takes the copy out again. |
 | When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
 | When a drag begins | After 4 pixels. Letting go where it began changes nothing. So does letting go less than 9 units from there, where a slot is 39 wide and 23 high. What is dragged up or down and less than 9 units sideways stays in its column. Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
 | What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. The slot that a copy will go into lights up green. Between two columns there is a green line instead, with the plus in its row, and the columns make room only after the drop. Where a copy cannot go, nothing lights up. |
 | Hearing it | A copy makes no sound of its own. The music goes on where it is. |
+| A right click copy while LOOP plays | The copy is selected and its notes are shown. The song strip stays with the playing section and the same section keeps looping. When LOOP is switched off, the copy stays on screen. |
 | Dragging while LOOP repeats the column on screen | What is dropped in another column, also a new one, is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
 | A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. A new column between two columns of the group belongs to it. One at its edge stays outside. |
 | At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. With 500 columns, a copy can still go into a slot. |
-| Undo | Each right click and each drag is one step. |
+| Undo | Each right click and each drag is one step. Undo of a copy by right click also selects what was selected before the click, and Redo selects the copy again. Neither does so when something else has been selected since. That the music has moved on does not count. After Undo of a copy by right click, the Pattern Grid does what it did right before the copy. If the user had scrolled away, it stays. If it was following the music, it follows again. Undo itself scrolls nothing in either case. A later Stop does not scroll there either. |
 
 ### How the song looks
 
@@ -1435,7 +1474,7 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
 | A song that is longer than the strip | 18 whole columns show, with half a column's worth of space that shows there is more to scroll to (**Decided**). At the start, the first column is whole at the left edge. At the end, the free place behind the last column is whole at the right edge. In between, a quarter of a column shows on either side (**our choice**). |
 | Scrolling | Sideways, with the two arrow buttons, the wheel or a finger. The wheel and a finger can leave the song anywhere. Once it has been still for 0.15 seconds, it glides on in the same direction until its columns stand as in the row above. A drag to the edge scrolls, too. After the drop, the song glides the shortest way, so that every column that was whole stays whole. |
-| What always shows as a whole | The column that was chosen, also by a click on its cut half, and the one that NEW, CLONE, REPEAT, a Paste, Undo or Redo leads to. While the song plays, the column that is heard, together with the next one. Once one scrolls it out of view, the song stays where it is until another column is chosen. |
+| What always shows as a whole | The column that was chosen, also by a click on its cut half, and the one that NEW, CLONE, REPEAT, a Paste, Undo or Redo leads to, but [Undo of a copy by right click](#the-mouse-in-the-song) scrolls nothing. While the song plays, the column that is heard, together with the next one. Once one scrolls it out of view, the song stays where it is until another column is chosen. While the screen [stays at an empty slot or at a copy](#playing), the song does not follow the music. |
 | A column that is cut off | It takes clicks and drags like any other. |
 | The second press of a left double click | It does nothing when the Pattern Grid has scrolled since the first press, because another slot may lie under the pointer. |
 | After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
@@ -1447,12 +1486,21 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 
 **Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
 
-1. **Place:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note is a point in the middle of its slot. A note that a stop ends is a point in each slot from the note to the stop, as [its line](#how-long-notes-ring) runs.
-2. **Colour of a point:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
-3. **Colour between the points:** everywhere on the chip, the average of all points in the OKLab colour space. The weight of a point is 1 / (*d*² + 3.5²)², where *d* is its distance on a chip of 132 × 66. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the points, with the same weights, but to at most 3 times what it was.
-4. **Without a note,** the chip is plain grey (`#5a6778`).
+**Decided by Louie, 2026-12-26,** from a picture: the chip also shows how full its pattern is. A nearly empty pattern is a dark, strong shade of the colours of its notes. A fuller one moves toward their full colours, and from 32 filled slots on it has them. There are no stripes and no cells, and nobody can count the notes on it.
 
-The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip and its line of light lie over the gradient.
+These steps give the colour of each point of a chip of 132 × 66. All mixing is done in the OKLab colour space.
+
+1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot. If a stop ends it, it also fills each slot up to the stop and that of the stop, as [its line](#how-long-notes-ring) runs. The line does not cross an END. A stop that ends no note fills nothing. *n* is the number of filled slots, out of 128.
+2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
+3. **Full colour of a point:** the average of all filled slots. The weight of a slot is 1 / (*d*² + 3.5²)², where *d* is the distance to its middle. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the slots, with the same weights, but to at most 3 times what it was. What the screen cannot show of it is cut off.
+4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 31)^0.7, and 1 from 32 filled slots on.
+5. **Glow around the filled slots:** *S* is the sum of exp(−0.5 × ((*u* / 0.26)² + (*v* / 0.34)²)) over all of them, where *u* and *v* are the distances to the middle of the slot, as shares of the width and the height of the chip. The brightness of a point is *m* = *b* + (1 − *b*) × 0.30 × *S* / (*S* + 0.75).
+6. **Dark colour of a point:** the hue of its full colour, with a lightness of 0.18 and a chroma of 0.10. If the chroma of the full colour is below 0.04, that of the dark one is smaller in the same proportion. If the screen cannot show it, its chroma is lowered until it can.
+7. **Colour of a point:** dark colour + *m* × (full colour − dark colour).
+8. **Blur:** a Gaussian blur with a sigma of 6.5 over the whole chip. Past the edges, the colours of the edge go on.
+9. **Without a note,** the chip is plain grey (`#5a6778`).
+
+The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip, its line of light and its number lie over the gradient. They are neither dimmed nor blurred.
 
 The gradient changes at once with a note or a pitch, also with Undo, and at every place where the pattern stands. Another instrument alone does not change it. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
 
@@ -1496,7 +1544,7 @@ This is the only rule for what plays next. Only the starting point differs:
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another column is on screen | Hidden. It shows only when the column on screen is the one playing. | First version |
 | Tapping a pattern or a column while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
-| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected; DELETE then takes out what the green frame shows, until a tap inside the group. The screen, the strip and the green frame stay at this slot when the next column begins. They follow the music again once something is in the slot, or after a tap on a pattern or a number, a tap in the grid that [moves the playhead](#jumping-by-tapping-the-grid), To start, Stop and Play, Paste (clone), Paste (repeat) or a pattern that is dropped (but not when [LOOP keeps the screen where it is](#the-mouse-in-the-song)), or when Undo or Redo [shows another column](#undo). If Undo, Redo or DELETE empties the slot again while its column is still on the screen, it holds the screen again. (**Proposal**) | First version |
+| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected; DELETE then takes out what the green frame shows, until a tap inside the group. The screen, the strip and the green frame stay at this slot when the next column begins. They follow the music again once something is in the slot, or after a tap on a pattern or a number, a tap in the grid that [moves the playhead](#jumping-by-tapping-the-grid), To start, Stop and Play, Paste (clone), Paste (repeat) or a pattern that is dropped (but not when [LOOP keeps the screen where it is](#the-mouse-in-the-song)), or when Undo or Redo [shows another column](#undo). If Undo, Redo or DELETE empties the slot again while its column is still on the screen, it holds the screen again. After a right click on an empty slot, all this counts for the copy, although its slot is full from the start. Undo of the copy ends it: the green frame goes on with the music in the row of the source, and the strip does [what it did before the copy](#the-mouse-in-the-song). (**Proposal**) | First version |
 | Tapping a pattern or the number of a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
@@ -1600,7 +1648,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
 | Another sound device, or closing the app | The sound fades out over 5 ms, and on the next device it fades in the same way. So nothing clicks, and the song goes on where it was. The app waits for the fade for 0.2 seconds at most, also when the computer cannot keep up. A device with a longer delay than 0.2 seconds can still click. With blocks of 4,096 frames, a delay of about 0.1 seconds can already click. | First version |
 | Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
-| MUTE and SOLO | **Decided:** every track has both in the mixer, beside its fader and under its number. A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Both are saved with the song. MUTE lights up **red** and SOLO **yellow** (decided by Louie, 2026-12-24). The words stay on the buttons, and a bar shows "on" as well, so the colour is never the only sign. | First version |
+| MUTE and SOLO | **Decided:** every track has both in the mixer, beside its fader and under its number. A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Both are saved with the song. MUTE lights up **grey** (decided by Louie, 2026-12-26) and SOLO **yellow** (decided by Louie, 2026-12-24). The grey is lighter than a button that is off. Which one is our choice and still open: `#7a8798`, the grey of the edges of the buttons. The words stay on the buttons, and a bar shows "on" as well, so the colour is never the only sign. | First version |
 | Seeing which tracks are silent | **Decided:** the grid marks every silent track with a sign, not by colour alone. That includes tracks that are silent because another one is on solo. The mixer shows the same sign (decided by Louie, 2026-12-24), beside the name of the track. A track that is heard has none, also when its fader is at 0. **Proposal** for how it looks: a crossed-out loudspeaker under the number of the track, and hollow slots where the track is empty. Notes and stops look as always. A tooltip on the number in the grid and on the sign in the mixer, and a screen reader, say why the track is silent: it is muted, or another track is on solo. | First version |
 | Muted tracks and export | **Decided:** they are left out of the file, and the app says which. The details are in [saving-and-export.md](saving-and-export.md). | First version |
 | Level meters | Not in the first version. | Later |

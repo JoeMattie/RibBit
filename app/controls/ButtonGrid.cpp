@@ -39,7 +39,7 @@ ButtonGrid::ButtonGrid(AppContext& context) : workspace(context.workspace), song
     setTitle("Edit notes");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    clear.setSignColour(look::colour::clearSign);
+    clear.setSignColour(look::colour::ribbitRed);
     connect(clear, [this] { workspace.clear(); });
     connect(patternBreak, [this] { workspace.enterBreak(); });
     connect(stopNote, [this] { workspace.enterStop(); });

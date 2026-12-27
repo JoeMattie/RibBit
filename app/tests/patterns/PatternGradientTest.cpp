@@ -48,6 +48,68 @@ std::string withDots(std::string slots)
     return slots;
 }
 
+// Tracks from the top, with a letter for the colour of each slot that is filled, such as "aa.b".
+using Letters = std::vector<std::pair<char, juce::uint32>>;
+ColouredPattern colouredLike(const std::vector<std::string>& tracks, const Letters& colours)
+{
+    ColouredPattern pattern;
+    for (size_t track = 0; track < tracks.size(); ++track)
+        for (size_t step = 0; step < tracks[track].size(); ++step)
+            for (const auto& [letter, colour] : colours)
+                if (tracks[track][step] == letter)
+                    pattern.at(track).at(step) = juce::Colour{colour};
+    return pattern;
+}
+
+// This many slots in a row, from the top left on.
+ColouredPattern firstSlots(int count, juce::Colour fill)
+{
+    ColouredPattern pattern;
+    for (int slot = 0; slot < count; ++slot)
+        at(pattern, slot / stepCount, slot % stepCount) = fill;
+    return pattern;
+}
+
+double lightnessOf(juce::Colour colour) { return look::oklabOf(colour).lightness; }
+
+double chromaOf(juce::Colour colour)
+{
+    const auto [lightness, a, b] = look::oklabOf(colour);
+    return std::hypot(a, b);
+}
+
+// The largest difference between a pixel and the next one, across or down.
+int largestStep(const juce::Image& chip)
+{
+    int largest = 0;
+    for (int y = 1; y < chip.getHeight(); ++y)
+        for (int x = 1; x < chip.getWidth(); ++x)
+            largest = std::max({largest, largestDifference(chip.getPixelAt(x, y), chip.getPixelAt(x - 1, y)),
+                                largestDifference(chip.getPixelAt(x, y), chip.getPixelAt(x, y - 1))});
+    return largest;
+}
+
+// Two patterns of the test song. The letters are the notes, each up to the stop that ends it.
+ColouredPattern longNotes()
+{
+    return colouredLike({"iiiiiiiiffffffffllllllllhhhhhhhh", "ffffffffbbbbbbbbiiiiiiiiaaaaaaaa",
+                         "cccccccceeeeeeeeaaaaaaaadddddddd", "ggggggggkkkkkkkkeeeeeeeejjjjjjjj"},
+                        {{'a', 0xff00aef0}, {'b', 0xff00b4c4}, {'c', 0xff00b6b1}, {'d', 0xff00ba81},
+                         {'e', 0xff69b61f}, {'f', 0xff73a2ff}, {'g', 0xffa56f00}, {'h', 0xffaa93ff},
+                         {'i', 0xffc588ff}, {'j', 0xffca5700}, {'k', 0xffe52f4e}, {'l', 0xffff769e}});
+}
+ColouredPattern shortNotes()
+{
+    return colouredLike({"b..ce.c.e..iiii.d..b.cb.c...ffff", "...j..n....g..j....n..o....m..o.",
+                         "iebdgdbekiebabeiebdhjhdblfcadacf"},
+                        {{'a', 0xff00e4f7}, {'b', 0xff00e6e0}, {'c', 0xff00eba5}, {'d', 0xff92d7ff},
+                         {'e', 0xff94e358}, {'f', 0xffb2a600}, {'g', 0xffb7d0ff}, {'h', 0xffd1c8ff},
+                         {'i', 0xffdb9500}, {'j', 0xffe0c3ff}, {'k', 0xffff7982}, {'l', 0xffff7f37},
+                         {'m', 0xffffb9ef}, {'n', 0xffffbdcc}, {'o', 0xffffc1a4}});
+}
+
+constexpr juce::uint32 purple = 0xffe0c3ff, green = 0xff4a8900, amber = 0xffa56f00;
+
 // Every slot has a note, and no two neighbours are alike.
 Pattern fullPattern()
 {
@@ -79,69 +141,100 @@ ColouredPattern someNotes()
 }
 } // namespace
 
+TEST_CASE("a chip has the colours that Louie approved")
+{
+    struct Approved {
+        const char* name;
+        ColouredPattern pattern;
+        int filled;
+        std::array<std::array<int, 3>, 5> colours; // Red, green and blue
+    };
+    constexpr std::array places{juce::Point{33, 16}, juce::Point{33, 49}, juce::Point{66, 33}, juce::Point{99, 16},
+                                juce::Point{99, 49}};
+    const std::vector<Approved> chips{
+        {"one purple note, track 1 step 1", colouredLike({"a"}, {{'a', purple}}), 1,
+         {{{81, 54, 107}, {68, 41, 93}, {67, 39, 91}, {63, 35, 87}, {62, 35, 86}}}},
+        {"one green note, track 4 step 17", colouredLike({"", "", "", "................a"}, {{'a', green}}), 1,
+         {{{21, 46, 0}, {25, 53, 0}, {25, 53, 0}, {21, 46, 0}, {25, 54, 0}}}},
+        {"green kicks, track 1 steps 1 5 9 13", colouredLike({"a...a...a...a"}, {{'a', green}}), 4,
+         {{{39, 77, 0}, {34, 69, 0}, {36, 72, 0}, {34, 69, 0}, {30, 62, 0}}}},
+        {"amber held, track 2 steps 1-8", colouredLike({"", "aaaaaaaa"}, {{'a', amber}}), 8,
+         {{{108, 71, 0}, {107, 70, 0}, {106, 69, 0}, {97, 63, 0}, {95, 62, 0}}}},
+        {"every slot filled by long notes", longNotes(), 128,
+         {{{120, 163, 243}, {163, 141, 73}, {93, 175, 202}, {178, 147, 236}, {121, 166, 113}}}},
+        {"many short notes", shortNotes(), 58,
+         {{{182, 211, 139}, {166, 206, 121}, {166, 212, 177}, {164, 217, 164}, {144, 209, 164}}}},
+    };
+    for (const auto& approved : chips) {
+        CAPTURE(approved.name);
+        CHECK(patterns::filledSlots(approved.pattern) == approved.filled);
+        const auto chip = drawnOnChip(approved.pattern);
+        for (size_t i = 0; i < places.size(); ++i) {
+            CAPTURE(places[i].x);
+            CAPTURE(places[i].y);
+            const auto shown = chip.getPixelAt(places[i].x, places[i].y);
+            CHECK(std::abs(shown.getRed() - approved.colours[i][0]) <= 3);
+            CHECK(std::abs(shown.getGreen() - approved.colours[i][1]) <= 3);
+            CHECK(std::abs(shown.getBlue() - approved.colours[i][2]) <= 3);
+        }
+    }
+}
+
 TEST_CASE("a gradient has the colours that the calculation gives")
 {
-    // Worked out by another program, with the rule that is in PatternGradient.cpp.
-    constexpr std::array columns{0, 1, 9, 17, 26, 32, 38, 49, 57, 64, 65};
-    constexpr std::array lines{0, 1, 4, 12, 20, 28, 32, 33};
-    constexpr std::array<std::array<juce::uint32, columns.size()>, lines.size()> expected{{
-        {0xff036c4f, 0xff036c4f, 0xff26784b, 0xff006d50, 0xffa651cc, 0xffbf4bdf, 0xffc04be0, 0xffa74de8, 0xff5754ed,
-         0xff4855ea, 0xff4855ea},
-        {0xff026c4f, 0xff016c4f, 0xff2c7949, 0xff006c50, 0xffa651cc, 0xffc04be0, 0xffc04be0, 0xffa64de8, 0xff5254ec,
-         0xff4655ea, 0xff4655ea},
-        {0xff006b4f, 0xff006b4f, 0xff5d7f31, 0xff006b4f, 0xffa751cc, 0xffc04be0, 0xffc04be0, 0xff9d4deb, 0xff4655ea,
-         0xff4155e9, 0xff4155e9},
-        {0xff647f2d, 0xff827f17, 0xffff8f5a, 0xffb08000, 0xfff17484, 0xffc854de, 0xffc04de0, 0xff6653ef, 0xff3d55e8,
-         0xff3d55e8, 0xff3d55e8},
-        {0xffd47f31, 0xffdb8138, 0xfff78c50, 0xffefb221, 0xfff2d23a, 0xfff4c208, 0xffde64d8, 0xff6855ef, 0xff5355ec,
-         0xff6854ee, 0xff6c53ee},
-        {0xffd97f2c, 0xffdc802f, 0xffeb8f2e, 0xffedb817, 0xfff1cb2d, 0xfff2bc00, 0xffee7ba2, 0xffab51e4, 0xfff349a6,
-         0xffff4d9a, 0xffff4d9a},
-        {0xffdc7e28, 0xffdd8029, 0xffea8f1f, 0xffedaf00, 0xffefbe04, 0xfff7aa00, 0xffea75ae, 0xffc54ed4, 0xfff74aa2,
-         0xfffe4d9b, 0xfffe4d9b},
-        {0xffdc7e28, 0xffde7f28, 0xffe98f1d, 0xffedac00, 0xfff0b900, 0xfff9a400, 0xffe972b2, 0xffc84ed1, 0xfff64aa3,
-         0xfffe4d9b, 0xfffe4c9b},
+    // Worked out by the program that drew the approved picture. With 13 filled slots, so partly dark. The first and
+    // last of each are the border, which repeats the edge.
+    constexpr std::array columns{0, 1, 2, 21, 41, 67, 91, 111, 131, 132, 133};
+    constexpr std::array lines{0, 1, 2, 17, 34, 50, 65, 66, 67};
+    constexpr std::array<std::array<juce::uint32, 9>, 7> inside{{
+        {0xff03513a, 0xff04513a, 0xff215835, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff4e3ab5, 0xff313cb3, 0xff313cb3},
+        {0xff04513a, 0xff05513a, 0xff245835, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff4d3ab5, 0xff313cb3, 0xff313cb3},
+        {0xff3c5732, 0xff405832, 0xff835f2e, 0xff445b42, 0xff9137a3, 0xff8135ac, 0xff3a3cb4, 0xff2c3cb3, 0xff2c3cb3},
+        {0xff965b22, 0xff985b24, 0xffb16333, 0xffa07d1d, 0xffa9636d, 0xff723ab1, 0xff3a3cb4, 0xff3d3db1, 0xff3d3db1},
+        {0xff9c5820, 0xff9d5921, 0xffa86522, 0xffa78819, 0xffad7b31, 0xff7a3fae, 0xff793aa3, 0xff9e3985, 0xff9f3984},
+        {0xff985517, 0xff985617, 0xffa0640f, 0xffa27e07, 0xffaa702b, 0xff8a3ca1, 0xffa23185, 0xffb6316d, 0xffb7316d},
+        {0xff985517, 0xff985617, 0xffa0640e, 0xffa27d06, 0xffaa702b, 0xff8a3ca1, 0xffa23184, 0xffb6316d, 0xffb6316d},
     }};
     const auto gradient = patterns::gradientOf(someNotes());
-    REQUIRE(gradient.getBounds() == juce::Rectangle{66, 34});
+    REQUIRE(gradient.getBounds() == juce::Rectangle{134, 68});
     for (size_t line = 0; line < lines.size(); ++line)
         for (size_t column = 0; column < columns.size(); ++column) {
             CAPTURE(columns[column]);
             CAPTURE(lines[line]);
-            const juce::Colour colour{expected[line][column]};
+            const auto& row = inside.at(std::clamp<size_t>(line, 1, inside.size()) - 1);
+            const juce::Colour colour{row.at(std::clamp<size_t>(column, 1, row.size()) - 1)};
             CHECK(largestDifference(gradient.getPixelAt(columns[column], lines[line]), colour) <= 1);
         }
 }
 
 TEST_CASE("the gradient fills a chip from edge to edge")
 {
-    struct Pixel {
-        int x, y;
-        juce::uint32 colour;
-    };
-    // From the same calculation, for a chip of this size. Only where the colours change slowly, because each system
-    // enlarges an image in its own way.
-    const std::vector<Pixel> expected{
-        {0, 0, 0xff026c4f}, {66, 0, 0xffc04be0}, {131, 0, 0xff4755ea}, {2, 8, 0xff006b4f},
-        {35, 8, 0xff006b4f}, {66, 8, 0xffc04be0}, {118, 8, 0xff4355e9}, {131, 24, 0xff3d55e8},
-        {52, 41, 0xfff2d23a}, {131, 58, 0xffff4d9a}, {0, 65, 0xffdd7f29}, {131, 65, 0xfffe4d9b},
-    };
+    // From the same calculation. Each system enlarges an image in its own way, so they may differ a little.
+    constexpr std::array across{0, 40, 66, 90, 131};
+    constexpr std::array down{0, 33, 65};
+    constexpr std::array<std::array<juce::uint32, across.size()>, down.size()> expected{{
+        {0xff03513a, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff313cb3},
+        {0xff965b22, 0xffa07d1d, 0xffa9636d, 0xff723ab1, 0xff3d3db1},
+        {0xff985517, 0xffa27d06, 0xffaa702b, 0xff8a3ca1, 0xffb6316d},
+    }};
     const auto chip = drawnOnChip(someNotes());
-    for (const auto& pixel : expected) {
-        CAPTURE(pixel.x);
-        CAPTURE(pixel.y);
-        CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), juce::Colour{pixel.colour}) <= 5);
-    }
+    for (size_t y = 0; y < down.size(); ++y)
+        for (size_t x = 0; x < across.size(); ++x) {
+            CAPTURE(across[x]);
+            CAPTURE(down[y]);
+            CHECK(largestDifference(chip.getPixelAt(across[x], down[y]), juce::Colour{expected[y][x]}) <= 3);
+        }
 }
 
 TEST_CASE("an edge of a chip has no colour of the opposite edge, however small the chip is")
 {
     const juce::Colour dark{0xff101010}, light{0xfff0f0f0};
     ColouredPattern lighterToTheRight, lighterDownwards;
-    for (int track = 0; track < tracksInPattern; ++track) {
-        at(lighterToTheRight, track, 0) = dark;
-        at(lighterToTheRight, track, stepCount - 1) = light;
-    }
+    for (int track = 0; track < tracksInPattern; ++track)
+        for (int step = 0; step < 4; ++step) {
+            at(lighterToTheRight, track, step) = dark;
+            at(lighterToTheRight, track, stepCount - 1 - step) = light;
+        }
     for (int step = 0; step < stepCount; ++step) {
         at(lighterDownwards, 0, step) = dark;
         at(lighterDownwards, tracksInPattern - 1, step) = light;
@@ -165,37 +258,92 @@ TEST_CASE("an edge of a chip has no colour of the opposite edge, however small t
     }
 }
 
-TEST_CASE("one note gives the whole chip its fill")
+TEST_CASE("a chip has no steps at any size")
 {
-    ColouredPattern pattern;
-    const juce::Colour fill{0xff0085a1};
-    at(pattern, 2, 20) = fill;
-    const auto chip = drawnOnChip(pattern);
-    for (const juce::Point pixel : {juce::Point{0, 0}, juce::Point{131, 0}, juce::Point{84, 41}, juce::Point{131, 65}})
-        CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), fill) <= 1);
+    const auto oneNote = colouredLike({"a"}, {{'a', purple}});
+    const auto kicks = colouredLike({"a...a...a...a"}, {{'a', green}});
+    // On a page of 1280 x 800, normal and sharp, as large as the picture itself, and on a sharp screen of 6016 pixels.
+    for (const auto& [width, forFewNotes, forMany] : {std::tuple{37, 4, 48}, {74, 2, 24}, {132, 2, 13}, {174, 2, 13}}) {
+        CAPTURE(width);
+        const juce::Point size{width, width / 2};
+        CHECK(largestStep(drawnOnChip(oneNote, size)) <= forFewNotes);
+        CHECK(largestStep(drawnOnChip(kicks, size)) <= forFewNotes);
+        CHECK(largestStep(drawnOnChip(longNotes(), size)) <= forMany);
+        CHECK(largestStep(drawnOnChip(shortNotes(), size)) <= forMany);
+    }
 }
 
-TEST_CASE("between two notes of opposite hues, the chip is as colourful as they are")
+TEST_CASE("one note gives the whole chip a dark shade of its hue, least dark around the note")
 {
-    const auto chromaOf = [](juce::Colour colour) {
+    ColouredPattern pattern;
+    const juce::Colour fill{0xff73a2ff};
+    at(pattern, 2, 4) = fill;
+    const auto chip = drawnOnChip(pattern);
+    const auto hueOf = [](juce::Colour colour) {
         const auto [lightness, a, b] = look::oklabOf(colour);
-        return std::hypot(a, b);
+        return std::atan2(b, a);
     };
+    const auto nearNote = chip.getPixelAt(18, 41);
+    for (const auto pixel : {juce::Point{0, 0}, juce::Point{131, 0}, juce::Point{66, 33}, juce::Point{131, 65}}) {
+        const auto colour = chip.getPixelAt(pixel.x, pixel.y);
+        CHECK(lightnessOf(colour) < lightnessOf(nearNote));
+        CHECK(lightnessOf(nearNote) < 0.6 * lightnessOf(fill));
+        CHECK(std::abs(hueOf(colour) - hueOf(fill)) < 0.05);
+        CHECK(chromaOf(colour) > 0.08);
+    }
+}
+
+TEST_CASE("a chip is lighter with each filled slot, and has the full colour from 32 on")
+{
+    const juce::Colour fill{green};
+    const auto middle = [&](int filled) { return drawnOnChip(firstSlots(filled, fill)).getPixelAt(66, 33); };
+    double before = 0;
+    for (const int filled : {1, 2, 4, 8, 16, 32}) {
+        CAPTURE(filled);
+        CHECK(lightnessOf(middle(filled)) > before + 0.02);
+        before = lightnessOf(middle(filled));
+    }
+    CHECK(largestDifference(middle(31), fill) > 0);
+    for (const int filled : {32, 33, 128}) {
+        const auto chip = drawnOnChip(firstSlots(filled, fill));
+        for (const juce::Point pixel : {juce::Point{0, 0}, juce::Point{66, 33}, juce::Point{131, 65}})
+            CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), fill) <= 1);
+    }
+}
+
+TEST_CASE("the brightness away from the notes goes from 0.2 for one filled slot to 1 for 32")
+{
+    for (const auto& [filled, brightness] :
+         {std::pair{1, 0.2}, {2, 0.2723}, {4, 0.3560}, {16, 0.6813}, {32, 1.0}, {128, 1.0}}) {
+        CAPTURE(filled);
+        CHECK(patterns::brightnessWith(filled) == doctest::Approx(brightness).epsilon(0.001));
+    }
+}
+
+TEST_CASE("a pattern with few notes of a nearly grey colour gets a nearly grey chip")
+{
+    const auto chromaOfChip = [](juce::uint32 fill) {
+        return chromaOf(drawnOnChip(colouredLike({"a"}, {{'a', fill}})).getPixelAt(131, 65));
+    };
+    CHECK(chromaOfChip(0xffb4b4b4) < 0.005);
+    CHECK(std::abs(chromaOfChip(0xff96909a) - 0.036) < 0.004); // The note itself has 0.016.
+    CHECK(chromaOfChip(purple) > 0.08);
+}
+
+TEST_CASE("away from where two opposite hues meet, the chip is as colourful as they are")
+{
     // C-1 and C-2, F-3 and F-4, A#5 and A-6.
     for (const auto& [left, right] : {std::pair{0xff4a8900, 0xffa252e4}, {0xff00b4c4, 0xffff7982},
                                       {0xffc4ccff, 0xffffc56f}}) {
         CAPTURE(left);
-        ColouredPattern pattern;
-        for (int track = 0; track < tracksInPattern; ++track) {
-            at(pattern, track, 12) = juce::Colour{left};
-            at(pattern, track, 19) = juce::Colour{right};
-        }
+        const std::string track = "........aaaa........bbbb";
+        const auto gradient =
+            patterns::gradientOf(colouredLike({track, track, track, track}, {{'a', left}, {'b', right}}));
         const auto least = std::min(chromaOf(juce::Colour{left}), chromaOf(juce::Colour{right}));
-        const auto gradient = patterns::gradientOf(pattern);
         int greyer = 0;
         for (int x = 0; x < gradient.getWidth(); ++x)
             greyer += chromaOf(gradient.getPixelAt(x, gradient.getHeight() / 2)) < 0.9 * least ? 1 : 0;
-        CHECK(greyer <= 1); // Exactly between them no hue is left to bring back.
+        CHECK(greyer <= 20); // Of 134
     }
 }
 
@@ -220,6 +368,60 @@ TEST_CASE("a note has colour in its own slot, and one that a stop ends in every 
         pattern.at({3, 5}) = PatternBreak{};
         CHECK(colouredSlots(pattern, 0) == withDots("#..#"));
         CHECK(colouredSlots(pattern, 3) == withDots(""));
+    }
+}
+
+TEST_CASE("a slot counts as filled when a note begins there, or sounds on there up to its stop")
+{
+    Pattern pattern;
+    const auto filled = [&pattern] { return patterns::filledSlots(patterns::colouredPattern(pattern)); };
+    CHECK(filled() == 0);
+    pattern.at({1, 4}) = Note{};
+    CHECK(filled() == 1);
+
+    SUBCASE("the stop and all slots before it")
+    {
+        pattern.at({1, 9}) = Stop{};
+        CHECK(filled() == 6);
+        pattern.at({1, 9}) = Empty{};
+        pattern.at({1, 5}) = Stop{};
+        CHECK(filled() == 2);
+    }
+    SUBCASE("only for the last note before the stop")
+    {
+        pattern.at({1, 6}) = Note{};
+        pattern.at({1, 9}) = Stop{};
+        CHECK(filled() == 5);
+        CHECK(colouredSlots(pattern, 1) == withDots("....#.####"));
+    }
+    SUBCASE("not for a stop that ends no note")
+    {
+        pattern.at({1, 2}) = Stop{};
+        pattern.at({0, 9}) = Stop{};
+        CHECK(filled() == 1);
+        pattern.at({1, 6}) = Stop{};
+        pattern.at({1, 8}) = Stop{};
+        CHECK(filled() == 3);
+    }
+    SUBCASE("not across a pattern break, on whatever track it is")
+    {
+        pattern.at({1, 9}) = Stop{};
+        for (const SlotPosition place : {SlotPosition{1, 7}, SlotPosition{3, 7}}) {
+            pattern.at(place) = PatternBreak{};
+            CHECK(filled() == 1);
+            pattern.at(place) = Empty{};
+        }
+        pattern.at({3, 10}) = PatternBreak{};
+        CHECK(filled() == 6);
+    }
+    SUBCASE("up to all 128")
+    {
+        for (int track = 0; track < tracksInPattern; ++track) {
+            pattern.at({track, 0}) = Note{};
+            pattern.at({track, stepCount - 1}) = Stop{};
+        }
+        pattern.at({1, 4}) = Empty{};
+        CHECK(filled() == tracksInPattern * stepCount);
     }
 }
 

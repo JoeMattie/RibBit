@@ -1,6 +1,7 @@
 #include "Piano.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace iconsequence {
 
@@ -44,7 +45,7 @@ void Piano::showLetters(std::vector<ComputerKey> wanted)
         repaint();
 }
 
-void Piano::touch(int finger, std::optional<Key> key)
+void Piano::touch(int finger, std::optional<Key> key, const KeyTouch& how)
 {
     const auto down = fingers.find(finger);
     const Finger before = down != fingers.end() ? down->second : Finger{};
@@ -52,7 +53,7 @@ void Piano::touch(int finger, std::optional<Key> key)
     if (isSilent || before.isOn == key)
         return;
     const bool changes = before.holds != key; // Or it is back on the key that it has held all the time.
-    const auto holds = changes && onTouch ? onTouch(finger, key) : key;
+    const auto holds = changes && onTouch ? onTouch(finger, key, how) : key;
     if (key)
         fingers.insert_or_assign(finger, Finger{.isOn = key, .holds = holds});
     else
@@ -60,9 +61,9 @@ void Piano::touch(int finger, std::optional<Key> key)
     repaint();
 }
 
-void Piano::lift(int finger)
+void Piano::lift(int finger, const KeyTouch& how)
 {
-    touch(finger, std::nullopt);
+    touch(finger, std::nullopt, how);
     fingers.erase(finger);
 }
 
@@ -75,10 +76,20 @@ void Piano::silence(int finger)
 
 void Piano::letGoOfAll()
 {
+    letGoOfAllBefore(std::numeric_limits<int>::max());
+}
+
+void Piano::letGoOfAllBefore(int firstKeptFinger)
+{
+    bool letGo = false;
     for (auto& [finger, now] : fingers)
-        if (std::exchange(now.holds, std::nullopt) && onTouch)
-            onTouch(finger, std::nullopt);
-    repaint();
+        if (finger < firstKeptFinger && std::exchange(now.holds, std::nullopt)) {
+            letGo = true;
+            if (onTouch)
+                onTouch(finger, std::nullopt, {});
+        }
+    if (letGo)
+        repaint();
 }
 
 void Piano::mouseDown(const juce::MouseEvent& event)

@@ -54,6 +54,12 @@ juce::Rectangle<int> wordOf(const juce::Button& button)
     return button.getLocalBounds().reduced(edge).withTrimmedBottom(3);
 }
 
+// Where a lit button has the bar that says "on", without its ends.
+juce::Rectangle<int> barOf(const juce::Button& button)
+{
+    return button.getLocalBounds().reduced(10, 2).removeFromBottom(3);
+}
+
 // The strongest contrast between what is behind and any pixel.
 double strongestContrast(const juce::Image& image, juce::Colour behind)
 {
@@ -100,7 +106,7 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     keepToLookAt(page, "mixer-large-window");
 }
 
-TEST_CASE("MUTE lights up red and SOLO yellow, no other button does, and the words can be read in every window")
+TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")
 {
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
@@ -109,6 +115,7 @@ TEST_CASE("MUTE lights up red and SOLO yellow, no other button does, and the wor
     const auto button = [&](int track, const juce::String& name) -> juce::Button& {
         return test::find<juce::TextButton>(page, "Track " + juce::String(track) + " " + name);
     };
+    const juce::Colour grey{0xff7a8798}, yellow{0xffffe83b};
     const auto check = [&](int muted, int solo) {
         for (const auto& size : windowSizes) {
             page.setSize(size.x, size.y);
@@ -118,11 +125,12 @@ TEST_CASE("MUTE lights up red and SOLO yellow, no other button does, and the wor
                     CAPTURE(track);
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
-                    const auto whenOn = name == "mute" ? look::colour::muteOn : look::colour::soloOn;
-                    const auto fill = isOn ? whenOn : look::colour::control;
+                    const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
                     const auto image = drawn(page, button(track, name), wordOf(button(track, name)));
                     CHECK(image.getPixelAt(0, 0) == fill);
                     CHECK(strongestContrast(image, fill) >= canBeRead);
+                    const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
+                    CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
                 }
         }
     };

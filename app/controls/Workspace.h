@@ -3,8 +3,10 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "ChordTracks.h"
+#include "CopyStep.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
+#include "KeyTouch.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
 #include "WaitingKeys.h"
@@ -74,12 +76,17 @@ public:
     /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
     /// group.
     void selectNew(int place, std::optional<int> row);
+    /// Selects a copy that a right click has just placed, leaving the current loop and what DELETE takes out as they
+    /// were. Undo selects its source again.
+    void selectRightClickCopy(OrderSlot, OrderSlot source);
+    /// Like selectInOrder(), but for a pattern that was dropped there. The screen does not stay at it.
+    void selectDropped(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
     /// selected.
     void selectByTap(int place, std::optional<int> row);
     /// The screen stays at an empty slot that was tapped while the song plays, until something is in it. So NEW goes
-    /// where the person tapped.
-    bool staysAtEmptySlot() const;
+    /// where the person tapped. It also stays at a copy placed by right click, so the next right click copies that one.
+    bool staysAtSlot() const;
 
     /// For a tap on the number of a column: shows it and selects it as a whole. While the song plays, playback goes there
     /// when the step that plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies
@@ -145,11 +152,13 @@ public:
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
-    Press pressKey(Pitch, Press slidFrom = Press::none);
+    /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
+    Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
-    /// Ends the notes of one press, except on tracks where a later press sounds by now.
-    void letGo(Press);
+    /// Ends the notes of one press, except on tracks where a later press sounds by now. `when` is now, unless the key
+    /// knows better.
+    void letGo(Press, std::optional<LiveEngine::Clock::time_point> when = std::nullopt);
     /// The keys that are down now belong together, also one that has just come. Call this before something other than a
     /// hand lets go of all of them.
     void holdTogether();
@@ -243,8 +252,11 @@ public:
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
-    /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
+    /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
+    bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
+    /// What is being done with a copy by right click, while the listeners hear of it.
+    CopyStep copyStep() const { return stepNow; }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -260,6 +272,7 @@ public:
     public:
         virtual ~Listener() = default;
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
+        virtual void historyLedHere() {}    ///< Undo or Redo led to the column on screen, maybe the same as before.
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
@@ -294,11 +307,19 @@ private:
         Side before, after;
     };
 
+    /// The same for a copy of a pattern by right click.
+    struct PlacedPattern {
+        std::size_t step;
+        OrderSlot source, copy;
+        int choiceBefore, choiceAfter; // See choice.
+    };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void playTriedPitches();
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
+    void showPlace(int place, std::optional<Identity> heldLoop);
     void showPlaceKeepingFollow(int place);
     void rememberGroup();
     std::optional<PlaceRange> groupInHistory() const;
@@ -306,7 +327,9 @@ private:
     void followPlayback();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
-    void select(int place, std::optional<int> row, bool isGroupChosen);
+    void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
+    void selectCopy(OrderSlot);
+    void holdScreen(bool isHeld, bool atCopy);
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
@@ -336,6 +359,8 @@ private:
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
+    void selectSourceOrCopy(std::size_t step);
+    CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -368,10 +393,15 @@ private:
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
     std::optional<int> chosenRow;
-    std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
+    // Each other column or slot that the person selects gets a new number. The music moves on without one.
+    int choice = 0, latestChoice = 0;
+    std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
+    bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<PlacedCopy> placedCopies;
+    std::deque<PlacedPattern> placedPatterns;
+    CopyStep stepNow = CopyStep::none; // See copyStep().
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
@@ -390,6 +420,7 @@ private:
     std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
+    std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;

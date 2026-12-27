@@ -190,7 +190,7 @@ void SongStrip::show(const StripState& next)
     if (state.order != before.order || !areSamePlaces(state.order, before.order)) {
         letGo(); // What is in hand may be something else now.
         lastClick.reset();
-        lastTakenOut.reset(); // It can be Undo, which brings it back under the pointer.
+        lastRightClick.reset(); // It can be Undo, which brings it back under the pointer.
     }
     setWidthForSong();
     if (state.playing && !before.playing)
@@ -200,12 +200,23 @@ void SongStrip::show(const StripState& next)
         return strip.playing ? std::optional(strip.playing->place) : std::nullopt;
     };
     const auto playingPlace = placeOf(state);
-    const bool personWentElsewhere = showsSomethingElse(state, before) && state.shownPlace != playingPlace;
-    if (personWentElsewhere) {
+    const bool personWentElsewhere = !state.keepsPlayingSectionInView && showsSomethingElse(state, before)
+                                    && state.shownPlace != playingPlace;
+    if (!state.staysAtSlot && !state.keepsPlayingSectionInView && state.copyStep == CopyStep::none)
+        followedBeforeCopy.reset();
+    if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
+        followsPlaying = followedBeforeCopy.value_or(followsPlaying);
+        columnForStop.reset();
+    } else if (personWentElsewhere) {
+        if (state.copyStep == CopyStep::place && !followedBeforeCopy)
+            followedBeforeCopy = followsPlaying;
         followsPlaying = true;
         bringIntoView(state.shownPlace, false);
-    } else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtEmptySlot) {
+    } else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtSlot) {
         bringIntoView(*playingPlace, true);
+    } else if (before.playing && !state.playing && before.keepsPlayingSectionInView &&
+               columnForStop == identityAt(state.order, state.shownPlace)) {
+        bringIntoView(state.shownPlace, false);
     }
     update();
 }
@@ -245,6 +256,8 @@ void SongStrip::scrolled()
     if (!scrollsByItself && distance != 0) {
         scrollingWay = held ? 0 : distance;
         followsPlaying = state.playing && isInView(state.playing->place);
+        followedBeforeCopy.reset();
+        columnForStop.reset();
         window->startTimer(stillMilliseconds);
     }
     update();
@@ -258,7 +271,9 @@ void SongStrip::glideToRest()
     if (distance == 0)
         return window->stopTimer();
     const int atLeastOne = distance > 0 ? 1 : -1;
+    const auto forStop = columnForStop;
     scrollTo(position() + distance / 3 + atLeastOne);
+    columnForStop = forStop; // The glide only ends a scroll by hand, and that can have come before the copy.
     window->startTimer(glideMilliseconds);
 }
 
@@ -323,18 +338,18 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     return isSecond ? PressKind::secondPress : PressKind::tap;
 }
 
-// Whether this right click is the second half of a double click that has taken something out, or came too fast for the
-// person to see that other columns lie here now.
+// Whether this right click is the second half of a double click that has taken something out or moved the song, or came
+// too fast for the person to see that other columns lie here now.
 bool SongStrip::isMeantForWhatIsGone(const juce::MouseEvent& event, const Part& part) const
 {
     const auto now = PressTime::of(event);
-    if (!lastTakenOut || !now.isSoonAfter(lastTakenOut->time))
+    if (!lastRightClick || !now.isSoonAfter(lastRightClick->time))
         return false;
-    if (placeOnStrip(event).getDistanceFrom(lastTakenOut->pointer) < reachOfDoubleClick)
+    if (placeOnStrip(event).getDistanceFrom(lastRightClick->pointer) < reachOfDoubleClick)
         return true;
     const bool isOnMovedUpColumn =
-        lastTakenOut->what == TakenOut::column && part.place >= lastTakenOut->place && part.place < count();
-    return isOnMovedUpColumn && (now.time - lastTakenOut->time.time).inMilliseconds() <= timeToSeeWhatMovedUp;
+        lastRightClick->what == RightClicked::tookColumn && part.place >= lastRightClick->place && part.place < count();
+    return isOnMovedUpColumn && (now.time - lastRightClick->time.time).inMilliseconds() <= timeToSeeWhatMovedUp;
 }
 
 juce::Point<float> SongStrip::placeOnStrip(const juce::MouseEvent& event) const
@@ -563,9 +578,17 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
     // All places behind the last column are the same one, because the song has no gaps.
     const OrderSlot slot{std::min(done.from.place, count()), *done.from.row};
     const auto pointer = placeOnStrip(release); // Before the columns move.
-    const auto taken = onRightClick(slot, done.selected);
-    if (taken != TakenOut::nothing)
-        lastTakenOut = LastTakenOut{taken, slot.place, pointer, PressTime::of(release)};
+    const int positionBefore = position();
+    const auto what = onRightClick(slot, done.selected);
+    const bool isCopy = what == RightClicked::copied;
+    if (isCopy) {
+        columnForStop = identityAt(state.order, slot.place);
+        if (!state.keepsPlayingSectionInView) // It can be the column that plays, and cut off.
+            bringIntoView(slot.place, false);
+    }
+    // A copy that has not moved the song still lies there, so the next right click can take it out.
+    if (isCopy ? position() != positionBefore : what != RightClicked::nothing)
+        lastRightClick = LastRightClick{what, slot.place, pointer, PressTime::of(release)};
 }
 
 void SongStrip::drop(const Press& done)

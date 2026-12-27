@@ -208,8 +208,8 @@ TEST_CASE("the mouse plays one key at a time, keeps its track in a slide and cou
         ChordRig rig(hasTwoRows);
         const char letterOfC = hasTwoRows ? 'Z' : 'A';
         rig.press(letterOfC);
-        rig.mouseOn(48); // The same key, and yet it counts as two.
-        CHECK(rig.tracksHeard() == "1 2");
+        rig.mouseOn(48); // The same pitch, so the same track.
+        CHECK(rig.tracksHeard() == "1");
         CHECK(rig.keysDown() == "C-1");
         for (const int pitch : {50, 52, 53, 55}) {
             rig.mouseOn(pitch);
@@ -224,6 +224,112 @@ TEST_CASE("the mouse plays one key at a time, keeps its track in a slide and cou
         CHECK(rig.tracksHeard() == "1");
         CHECK(rig.keysDown() == "C-1");
     }
+}
+
+TEST_CASE("one pitch sounds on one track, however many keys hold it, until the last of them is up")
+{
+    std::array order{1, 2, 3};
+    do {
+        CAPTURE(order);
+        ChordRig rig;
+        rig.touch(9, 52);
+        for (const int finger : order) {
+            const auto before = rig.app.engine.commandsSent();
+            rig.touch(finger, 48);
+            CHECK(rig.app.engine.commandsSent() == before + 1); // A new press starts the note again.
+            CHECK(rig.tracksHeard() == "1 2");
+        }
+        for (const int finger : {1, 2}) {
+            const auto before = rig.app.engine.commandsSent();
+            rig.lift(finger);
+            CHECK(rig.app.engine.commandsSent() == before);
+            CHECK(rig.tracksHeard() == "1 2");
+        }
+        rig.lift(3);
+        CHECK(rig.tracksHeard() == "1");
+        rig.lift(9);
+        CHECK(rig.tracksHeard() == "");
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST_CASE("a pitch that an older key holds sounds on its track again, also after switching Write or moving the cursor")
+{
+    for (const bool isWriting : {false, true})
+        for (const bool isWritingLater : {false, true}) {
+            CAPTURE(isWriting);
+            CAPTURE(isWritingLater);
+            ChordRig rig;
+            rig.app.workspace.setWriting(isWriting);
+            rig.touch(1, 48);
+            rig.touch(2, 52);
+            rig.app.workspace.setWriting(isWritingLater);
+            rig.app.workspace.tapSlot({1, 4});
+            rig.touch(3, 48);
+            CHECK(rig.tracksHeard() == "1 2");
+            rig.touch(4, 55);
+            CHECK(rig.tracksHeard() == "1 2 3");
+            rig.lift(1);
+            CHECK(rig.tracksHeard() == "1 2 3");
+            rig.lift(3);
+            CHECK(rig.tracksHeard() == "2 3");
+            rig.lift(2);
+            rig.lift(4);
+            CHECK(rig.tracksHeard() == "");
+        }
+}
+
+TEST_CASE("four pitches sound together, however many keys hold each of them, and a fifth pitch is silent")
+{
+    ChordRig rig;
+    for (int key = 0; key < 4; ++key)
+        for (const int hand : {1, 11})
+            rig.touch(hand + key, chord.at(static_cast<std::size_t>(key)));
+    CHECK(rig.tracksHeard() == "1 2 3 4");
+    rig.touch(5, 62);
+    CHECK(rig.keysDown() == "C-1 E-1 G-1 B-1");
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "1 2 3 4");
+    rig.lift(11);
+    CHECK(rig.tracksHeard() == "2 3 4");
+}
+
+TEST_CASE("a finger that slides onto a held pitch joins it, and one that slides on leaves it to the other")
+{
+    ChordRig rig;
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(2, 48);
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "C-1");
+    rig.touch(1, 50);
+    CHECK(rig.tracksHeard() == "1 2");
+    CHECK(rig.keysDown() == "C-1 D-1");
+    rig.lift(2);
+    CHECK(rig.tracksHeard() == "2");
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "");
+}
+
+TEST_CASE("with Write off, a key with no instrument is silent and leaves the others alone")
+{
+    ChordRig rig;
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.app.workspace.setInstrument(InstrumentNumber(9));
+    const auto before = rig.app.engine.commandsSent();
+    rig.touch(3, 48); // The pitch of a key that is held.
+    rig.touch(4, 55);
+    CHECK(rig.app.engine.commandsSent() == before);
+    rig.lift(3);
+    rig.lift(4);
+    CHECK(rig.tracksHeard() == "1 2");
+    rig.touch(2, 48); // The finger slides, and its key plays on.
+    CHECK(rig.app.engine.commandsSent() == before);
+    CHECK(rig.tracksHeard() == "1 2");
+    rig.lift(2);
+    CHECK(rig.tracksHeard() == "1");
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "");
 }
 
 TEST_CASE("the mouse and the first finger on a touch screen are two keys")
@@ -496,7 +602,7 @@ TEST_CASE(
             ChordRig rig(hasTwoRows);
             rig.openTwoColumns();
             rig.touch(1, 48);
-            rig.touch(2, 52);
+            rig.touch(2, 53);
             rig.press('D');
             rig.mouseOn(55);
             REQUIRE(rig.tracksHeard() == "1 2 3 4");

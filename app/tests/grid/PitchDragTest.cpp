@@ -125,7 +125,7 @@ TEST_CASE("Shift changes the pitch by octaves and selects nothing, also when it 
             t.dragTo(up, 0, withShift);
             const auto expected = 60 + 12 * static_cast<int>(up);
             CHECK(t.shownPitch() == expected);
-            CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+            CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
             t.finger.release();
             CHECK(t.pitch() == expected);
             CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));

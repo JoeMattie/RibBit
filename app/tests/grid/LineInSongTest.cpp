@@ -117,6 +117,7 @@ public:
 private:
     EngineSource engineSource{engine};
     SoundOutput sound{engineSource};
+    MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
     SongFinder songFinder{realDisk(), {}};
     OwnPresetsInMemory ownPresets;
@@ -128,6 +129,7 @@ private:
                        .workspace = workspace,
                        .toggles = toggles,
                        .sound = sound,
+                       .midi = midi,
                        .settings = settings,
                        .panels = *this,
                        .desk = desk,

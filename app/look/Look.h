@@ -3,8 +3,8 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` has a contrast of at least 7:1 (tested). Notes and instrument colours have
-//     rules of their own: `textOnNote` and `textOn`.
+//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on a lit MUTE at least 4.5:1 (tested).
+//     Notes and instrument colours have rules of their own: `textOnNote` and `textOn`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -19,13 +19,13 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X and the edge of Clear
+inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and the edge of Clear, and a selection box until it is done
 inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
-inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
+inline const juce::Colour muteOn = outline;
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
 inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
 // The keyboard with two rows. Its light keys have two shades, so that the narrow row stands out from the wide one.

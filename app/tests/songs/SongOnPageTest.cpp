@@ -302,7 +302,11 @@ TEST_CASE("a right click takes out the pattern under it, or puts a copy into the
             auto expected = longSong();
             at(expected, {place, row}) = after;
             rig.click(right, rig.pointOn(OrderSlot{place, row}));
-            rig.checkChange(expected, chosen);
+            const bool copied = after != none;
+            const int selectedPlace = copied ? place : chosen;
+            const int selectedRow = copied ? row : 0;
+            CHECK(rig.selected() == std::to_string(selectedPlace + 1) + ':' + std::to_string(selectedRow + 1));
+            rig.checkChange(expected, selectedPlace);
         }
     });
 }

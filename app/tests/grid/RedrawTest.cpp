@@ -189,7 +189,7 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
     const auto middle = places.slot(slot).getCentre().toInt();
     const auto brightness = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y).getBrightness(); };
     const auto asCursorOnly = brightness();
-    picture.selectionBox = places.slot(slot).reduced(5.0f);
+    picture.isBoxBeingDrawn = true;
     CHECK(brightness() > asCursorOnly + 0.1f);
 }
 
@@ -220,7 +220,26 @@ TEST_CASE("redrawing only what changed keeps up with a selection box from its pr
         }
         t.finger.release();
         checkRedraw();
+
+        t.finger.press(start);
+        t.finger.dragTo(start + juce::Point{90.0f, 60.0f});
+        checkRedraw();
+        t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        checkRedraw();
     }
+}
+
+TEST_CASE("a pointer that moves on inside a slot draws nothing again while a box is drawn")
+{
+    test::TestGrid t;
+    const auto slot = places.slot({6, 14});
+    t.finger.press(t.centreOf({3, 10}));
+    t.finger.dragTo(slot.getRelativePoint(0.6f, 0.6f));
+    const auto before = t.grid.shownPicture();
+    t.finger.dragTo(slot.getRelativePoint(0.9f, 0.9f));
+    CHECK(changedAreas(places, before, t.grid.shownPicture()).isEmpty());
+    t.finger.dragTo(places.slot({6, 15}).getRelativePoint(0.6f, 0.6f));
+    CHECK_FALSE(changedAreas(places, before, t.grid.shownPicture()).isEmpty());
 }
 
 TEST_CASE("a step of playback draws no more than the old and the new step again")
