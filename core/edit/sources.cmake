@@ -3,6 +3,7 @@ set(sources
     Editor.cpp
     InstrumentCommands.cpp
     NewPattern.cpp
+    OwnStop.cpp
     Selection.cpp
     SlotCommands.cpp
     SongCommands.cpp

@@ -87,9 +87,10 @@ public:
     // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
     // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
 
-    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays. A jump ends it.
+    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays.
     void leaveOut(int track, std::uint32_t visit);
-    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that.
+    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that. When
+    /// that is a glide note there, the sound goes on in it, and is let go one step later.
     void letGoAt(int track, std::uint32_t visit);
     /// Takes back the last letGoAt() of this track.
     void keepHolding(int track);
@@ -183,7 +184,6 @@ private:
     void startClock(const Song& song);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
-    void leaveNothingOut();
     static bool canHappen(const Jump& jump, const Song& song);
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);

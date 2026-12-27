@@ -237,17 +237,18 @@ void ControlsArea::refresh()
     record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
-    const auto isGliding = workspace.glideAtCursor();
     const bool canEdit = !workspace.isHalfDone();
+    const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
+    const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
     record.setEnabled(showsNotes);
     velocity.setEnabled(canEdit && showsNotes);
-    glide.setEnabled(canEdit && isGliding);
+    glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
-        button->setEnabled(canEdit);
+        button->setEnabled(canSelect);
 }
 
 void ControlsArea::refreshDragAction()
