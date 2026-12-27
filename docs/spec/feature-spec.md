@@ -1454,7 +1454,7 @@ All of this is **Proposal**, for the first version, with one exception that is *
 | Topic | Proposal |
 |---|---|
 | Buttons | Undo and Redo, always visible, [directly to the right of Loop](#the-two-rows-of-controls). On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
-| How far back | The last 100 changes. |
+| How far back | The last 200 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. There is one exception: Undo and Redo of a copy that [a right click](#right-click-erase-or-place-a-copy) or [Clone →](#cloning-to-the-right) has placed also change the selection. |
 | What counts as one change | One action by the person. A whole drag, one paste, one [chord](#writing-a-chord) or one turn of a knob is one change, however many slots or values it touches. Where notes and a turn alternate, [each part is one](#turning-a-sound-control-while-keys-are-held). So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |

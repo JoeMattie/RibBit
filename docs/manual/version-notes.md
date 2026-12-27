@@ -12,7 +12,6 @@ This manual describes the released build, [RibBit 0.1.0-test.49](https://github.
 - **MIDI keyboards:** a keyboard plugged in while RibBit runs works at once, without restarting. An unplugged keyboard is named as no longer connected until it returns. **Sound settings** has a field beside **Buffer** that names each MIDI keyboard RibBit hears, including one it cannot use and one that was unplugged. See [Set up sound and MIDI keyboards](sound-and-midi.md).
 - **Song picture:** the **SONG** window shows a square picture of the open song under its buttons, in place of the comment field. Old comments stay in files but are not shown. See [Song picture](saving.md#song-picture).
 - **Save during Save as:** a **Save** pressed while a **Save as** is still being written waits for it and goes into the new file with the newest changes. If the Save as fails, the old file stays as it was and the changes stay unsaved. See [Save, open, and export songs](saving.md#save-as).
-- **Undo:** Undo now covers the last 200 song changes instead of 100. See [Undo and Redo](write-notes.md#undo-and-redo).
 - **Fixed:** a column dropped in the **Pattern Grid** comes into view as a whole, also when it is the playing column. A drive that goes away during a **Save as** now has a message and offers to try again.
 
 ## Older test builds
