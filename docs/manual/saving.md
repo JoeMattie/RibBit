@@ -2,8 +2,6 @@
 
 Songs are `.rib` files. Use the **SONG** window to open or save them and to export audio. For every rule about the **SONG** window and file locations, see [Song window and files](song-window.md).
 
-> **In test 48, wait after Save as on a slow drive.** Do not save again until the message starts with "Saved" and the new name, such as "Saved Night bus.rib". If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was and the changes stay unsaved. See [Version notes](version-notes.md#save-during-save-as).
-
 ## Open a song
 
 1. Click **Song** at the top left, or press Ctrl+O. On a Mac, press Cmd+O.
@@ -14,7 +12,7 @@ A click only chooses. **Open** or a double-click opens the song and closes the *
 
 A song file dropped on the window or on the app also opens. While a song is opening, the last one chosen wins.
 
-![The SONG window from 0.1.0-test.48 over the RibBit main window. On the left are the title Pond at midnight, empty author and comment fields, and the buttons New, Save, Save as, Export project file, and Export WAV or MP3. On the right, the path shows /Users/Shared/Tester/Documents/RibBit/Songs, with folders Band and Loops, then songs Pond at midnight, Night bus, and First light, newest first. Pond at midnight is chosen in green and says Open now. Open and Delete are grey for it, and Cancel is beside Open. Behind the window, pattern 03 is chosen in the bottom row of column 5. On current main, a song picture replaces the comment field.](../images/song-window.png)
+![The SONG window from 0.1.0-test.49 over the RibBit main window. On the left are the title Pond at midnight, an empty author field, the buttons New, Save, Save as, Export project file, and Export WAV or MP3, and a square picture of the song made of pattern chips. On the right, the path shows /Users/Shared/Tester/Documents/RibBit/Songs, with folders Band and Loops, then songs Pond at midnight, Night bus, and First light, newest first. Pond at midnight is chosen in green and says Open now. Open and Delete are grey for it, and Cancel is beside Open. Behind the window, pattern 03 is chosen in the bottom row of column 5.](../images/song-window.png)
 
 The open song says "Open now" in the list, also under another name that links to it. **Open** and **Delete** are grey for it. Opening the open song again no longer returns to its last saved state.
 
@@ -43,6 +41,8 @@ If another program changed the file since you opened or saved it, **Save** asks 
 
 Save as under another name makes no copy of the old file, and the old file stays under its own name. After you save under a name that replaces an old 8-track song file, RibBit first keeps a copy of the old file beside it, named such as `Night loop (8 tracks).rib`, and says where. If that copy cannot be made, the save stops and the old file stays as it was. A song saved with this version cannot be opened by test 30 or older.
 
+If you press **Save** while a **Save as** is still being written, it waits for the Save as and goes into the new file with your newest changes. If the Save as fails, RibBit says so, the old file stays as it was, and the changes stay unsaved in the open song. If the drive goes away during a Save as so that the new file is not there in the end, RibBit says so and offers to try again. If **Keep trying** does not finish even after the drive is back, wait until RibBit says the song was not saved, then press **Try again**.
+
 ## Export a copy or audio
 
 ### Export project file
@@ -62,10 +62,10 @@ RibBit remembers your export choices, also after a restart. WAV and MP3 each kee
 
 Playback stops when an export starts. The exported file uses the track faders, **MUTE**, **SOLO**, instrument volume and pan, and the master volume. It names the tracks left out because of **MUTE** or **SOLO**. RibBit refuses an export before showing choices when the song has no notes, when every track with notes is muted or silent because of **SOLO**, when notes have no instrument, or when the master volume is at 0 or every track with notes has volume at 0. A song that renders silent for another reason, such as an instrument's own volume at 0, is refused after the name is asked. The unsaved dot does not change.
 
-## Song picture on main
+## Song picture
 
-> **Not in test 48.** On `main`, the **SONG** window shows a square picture of the open song under its buttons, in place of the comment field. The picture shows every column of the song as a grid of pattern chips, arranged to fill a square. It updates as the song changes and keeps the last picture until the new one is ready. Changing the title or author does not redraw it. The picture is not saved and is not an undo step.
->
-> Comments that songs already have stay in their files, but the window no longer shows a comment field. Test 48 shows the comment field there and has no song picture.
+The **SONG** window shows the open song as a square picture under its buttons, in place of the old comment field. The picture shows every column of the song as a grid of pattern chips, arranged to fill a square. It updates as the song changes and keeps the last picture until the new one is ready. Changing the title or author does not redraw it. The picture is not saved and is not an undo step.
+
+Comments that songs already have stay in their files, but the window does not show them.
 
 [Back to the RibBit manual](../manual.md)
