@@ -31,6 +31,9 @@ private:
     const juce::File homeForNewFiles;
 };
 
+// The home folder of any copy of the app that this one is in. Empty when there is none. Call it on another thread.
+juce::File homeAround(const juce::File& folder, const juce::File& homeInDocuments);
+
 // For the parts of the storage that know nothing of the app's folders.
 HomeOfSongs homeOf(Disk&, const AppFolders&);
 UserFolders userFolders(const AppFolders&);

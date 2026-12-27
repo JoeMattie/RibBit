@@ -7,8 +7,8 @@
 #include "Question.h"
 #include "SavedPlaces.h"
 #include "SongFiles.h"
+#include "SongFolders.h"
 #include "SpareSongs.h"
-#include "songfile/storage/SongFile.h"
 
 #include <deque>
 
@@ -47,15 +47,14 @@ public:
     // Those that are left out do nothing.
     void ask(Question, std::vector<std::function<void()>> then);
 
-    // The songs in the Songs folder, newest first. When new ones cannot go there, also those that are in Documents for
-    // that reason. Call the last one to look again.
-    const std::vector<SongInFolder>& songs() const { return songsInFolder.songs; }
-    // Empty when all of them could be read.
-    juce::File unreadableSongsFolder() const { return songsInFolder.unreadable; }
     // Songs from another folder can still come, and the app has been looking for them for longer than a second.
     bool isLookingForOldSongs() const { return looksForLong; }
     juce::File songsFolder() const { return folders.songs; }
     bool isSongsFolderBesideTheApp() const;
+    // Those besides Songs in which somebody has saved or opened a song. The one that was used last comes first.
+    const std::vector<std::filesystem::path>& foldersWithSongs() const { return songFolders.newestFirst(); }
+    // Whoever shows the songs has to look for them again.
+    std::function<void()> songsMayHaveChanged = [] {};
     void lookForSongs();
 
     void newSong();
@@ -68,7 +67,7 @@ public:
     void exportSound();
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
-    void deleteSong(const juce::File&);
+    void deleteSong(const juce::File&, const juce::String& folderToName = {}); // The question names that folder, too.
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
@@ -76,10 +75,15 @@ public:
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);
 
+    // So long, the first Save of a recovered song waits for songs that are still coming. Then it says that nothing was
+    // saved. Their drive can be slow, or not answer at all.
+    int millisecondsForSongs = 5'000;
+
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking();
+        return background.isRunning() || noting.isRunning() || songFolders.isWorking() || sound->isWorking() ||
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -132,13 +136,6 @@ private:
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
-    struct SongsInFolder {
-        std::vector<SongInFolder> songs;
-        juce::File unreadable; // The first folder that could not be read, if there is one.
-    };
-
-    static SongsInFolder songsIn(const AppFolders&);
-
     bool isFree() const;
     void finish();
     void openWaiting();
@@ -157,8 +154,17 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
+    // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
+    // belongs to the one here.
+    void findFile(const std::function<void(bool isKnown)>& then = {});
+    // Each time before a recovered song may replace a file. Songs can still be on their way, and one of them can be its
+    // file.
+    void settleFile(const std::function<void(bool isKnown)>& then);
+    void tellCouldNotReplace(const ThenIfSaved&);
+    void tellWhereItIs(bool wasRecovered);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
     void exportSoundAs(const ExportChoices&, const SongState&);
     void startExport(const Export&);
@@ -219,15 +225,18 @@ private:
     int openedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
-    SongsInFolder songsInFolder;
+    bool lookingForLeftCopies = false; // Until the keeper answers its first look for recovery copies.
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    int looksForFile = 0;
     SavedPlaces savedPlaces;
     bool arePlacesNoted = true;
     int ticksOfLook = 0;
     bool looksForLong = false;
 
     // Last, so that they go first. No answer arrives after that.
+    SongFolders songFolders;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;

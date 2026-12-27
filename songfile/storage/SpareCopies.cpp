@@ -340,7 +340,7 @@ SpareCopies::Copied SpareCopies::copySong(const std::string& name, std::optional
 /// Somebody has changed a song in the app that came from another home folder. Its old state there is not a lost song.
 bool SpareCopies::giveUpOldState(const std::optional<Checksum>& old, const Checksum& now, const FolderNote& note)
 {
-    if (!old || old == now || !note.known.contains(*old))
+    if (isOfAnotherCopy || !old || old == now || !note.known.contains(*old))
         return true;
     const auto isStillHere = canBeAtHome(*old);
     if (isStillHere != false)
@@ -426,7 +426,7 @@ bool SpareCopies::lookAtHomes(const std::string& changedHere)
     if (unreadableList())
         return false;
     // Somebody may have moved it. Then its songs are not gone. Or it is a copy, and has the mark of another one still.
-    if (!homes.isHere(home))
+    if (!homes.isHere(home, isOfAnotherCopy))
         return false;
     FolderNote note;
     const auto usedHomes = homesByMark();
@@ -1398,7 +1398,8 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
     if (isStillIn(disk, home.folder, song, then) == IsSame::no)
         return false;
     const auto locked = lock(*name);
-    if (!locked || !areAllAside() || !lookAgain(*name) || !homes.savedIn(home, song))
+    if (!locked || !areAllAside() || !lookAgain(*name) ||
+        !(isOfAnotherCopy ? homes.savedInOther(home, song) : homes.savedIn(home, song)))
         return false;
     FolderNote note;
     if (readFolderNote(disk, home.folder, note) != DiskResult::done)
@@ -1428,7 +1429,7 @@ bool SpareCopies::forget(const fs::path& song, const std::optional<Checksum>& co
     Checksum there;
     const bool isThere = disk.checksum(home.at(*name), there) == DiskResult::done && there == content;
     FolderNote note;
-    if (!locked || isThere || !homes.isHere(home) ||
+    if (!locked || isThere || !homes.isHere(home, isOfAnotherCopy) ||
         readFolderNote(disk, home.folder, note) != DiskResult::done ||
         (content && !giveUpDeleted(*content, note)) || !areAllAside())
         return false;

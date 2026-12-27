@@ -5,7 +5,9 @@
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/OldSongCopy.h"
+#include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
+#include "songfile/storage/SongPlace.h"
 #include "songfile/storage/WorkQueue.h"
 
 #include <algorithm>
@@ -77,6 +79,7 @@ struct SaveRequest {
     Agreed agreed = {};
     fs::path original = {}; ///< The file that must stay, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
 };
 
@@ -110,6 +113,45 @@ std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& ot
     if (same || (disk.look(name) != Found::nothing && disk.look(other) != Found::nothing))
         return same;
     return false;
+}
+
+/// Whether this is one of the files that were brought over from the one that must stay. They have the same parts that the
+/// app could not read. Nothing while nobody can say.
+std::optional<bool> cameFromOriginal(const KeeperParts& parts, const SaveRequest& request)
+{
+    if (parts.disk.look(request.file) == Found::nothing)
+        return false;
+    const auto files = filesFrom(parts.disk, parts.home, parts.user, request.original);
+    std::optional<bool> isOne = files ? std::optional(false) : std::nullopt;
+    for (const fs::path& each : files.value_or(std::vector<fs::path>{})) {
+        const auto leadsThere = leadsTo(parts.disk, request.file, each);
+        if (leadsThere.value_or(false))
+            return true;
+        if (!leadsThere)
+            isOne = std::nullopt;
+    }
+    return isOne;
+}
+
+/// Whether a file must stay as it is, because not all of it could be read. Nothing while nobody can say.
+std::optional<bool> mustStay(const KeeperParts& parts, const SaveRequest& request, bool isMadeBySave)
+{
+    if (request.original.empty())
+        return false;
+    const auto isOriginal = leadsTo(parts.disk, request.file, request.original);
+    if (isMadeBySave || isOriginal.value_or(false))
+        return isOriginal;
+    if (cameFromOriginal(parts, request).value_or(false))
+        return true;
+    return isOriginal;
+}
+
+/// Without a reliable import note, any existing file in the app's folder could have come from the original.
+bool canComeFromOriginal(const KeeperParts& parts, const SaveRequest& request)
+{
+    const fs::path target = parts.disk.resolved(request.file);
+    return parts.disk.look(target) != Found::nothing && !nameInHome(parts.disk, parts.home, request.original) &&
+           isFileInFolder(parts.disk, parts.home, request.file).value_or(true);
 }
 
 /// Whether the file holds this content now. Nothing while nobody can say.
@@ -151,19 +193,26 @@ Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayRep
     return OldSongLook{.file = file, .copy = std::move(kept).value()};
 }
 
-SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
+SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
-    const auto isOriginal = leadsTo(disk, request.file, request.original);
-    if (isOriginal.value_or(false))
-        return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could be "
-                                                           "read. So the file must stay as it is. Choose another name."});
+    Disk& disk = parts.disk;
     const auto isOwn = leadsTo(disk, request.file, own.file);
     const bool isOwnFile = isOwn.value_or(false);
+    const bool ownMustStay = isOwnFile && request.ownFileMustStay && !own.isFromHere;
+    const bool isMadeBySave = isOwnFile && request.newestCopy && !ownMustStay;
+    const auto stays = ownMustStay ? std::optional(true) : mustStay(parts, request, isMadeBySave);
+    if (stays.value_or(false))
+        return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could "
+                                                           "be read. So the file must stay as it is. Choose another "
+                                                           "name."});
+    if (!isMadeBySave && !request.original.empty() && canComeFromOriginal(parts, request))
+        return notSaved(request.file, {ErrorKind::refused, "The song came from outside the app's folder, and not all of "
+                                                           "it could be read. Choose a name that is not taken."});
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
     // A save has made the song's own file, unless it is the one that the song was opened from.
-    const bool mayBeOriginal = !isOriginal && !(isOwnFile && own.file != request.original);
+    const bool mayBeOriginal = !stays && !(isOwnFile && own.file != request.original);
     if (mayBeOriginal || (!request.newestCopy && !isOwn))
         return notSaved(request.file, cannotCompare(disk.look(request.file)));
     if (!request.folder)
@@ -222,6 +271,7 @@ public:
     SongToExport songToExport() const override { return {current, original, originalUnknown}; }
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
+    void findFile(std::function<void(bool isKnown)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
@@ -268,6 +318,8 @@ private:
     void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
     void tellThoseWaiting();
 
+    void belongsTo(const fs::path& broughtOver);
+    bool ownSaveIsOpen() const;
     bool songNeedsDot() const;
     void updateDot();
     void showDot(bool shows);
@@ -303,6 +355,7 @@ private:
     NextSave next = NextSave::asksForName;
     bool keepOriginal = false;
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    bool isRecovered = false;     ///< And has not been saved since then.
     bool dot = false;
     bool closing = false; ///< The person does not want the song any more, and its copies are going.
 
@@ -414,14 +467,14 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
     original = origin.protectedFile;
     if (original.empty() && origin.keepOriginal && !origin.originalUnknown)
         original = origin.file;
-    const bool recovered = origin.recoveredIn != nullptr;
+    isRecovered = origin.recoveredIn != nullptr;
     next = ownFile.empty() || keepOriginal ? NextSave::asksForName
-           : recovered                     ? NextSave::asksToReplace
+           : isRecovered                     ? NextSave::asksToReplace
                                            : NextSave::goesAhead;
-    saved = recovered ? nullptr : current;
+    saved = isRecovered ? nullptr : current;
     savedContent = origin.content;
     savedNotSeen = false;
-    if (recovered && origin.recoveredIn != before) {
+    if (isRecovered && origin.recoveredIn != before) {
         useFolder(origin.recoveredIn);
         copied = current;
         copiedNumber = newestCopy;
@@ -436,7 +489,7 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
     }
     songBegan = newestCopy;
     parts.saves([this, origin, itsFolder = folder] { own.open(origin, itsFolder); });
-    dot = recovered;
+    dot = isRecovered;
     updateBehind();
     changedSomething();
 }
@@ -491,6 +544,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
                .agreed = agreed,
                .original = original,
                .originalUnknown = originalUnknown,
+               .ownFileMustStay = keepOriginal,
                .newestCopy = ++newestCopy},
               std::move(then));
 }
@@ -515,7 +569,7 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
     parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
         own.use(request.folder);
         const auto earlier = settle(request.folder);
-        const SaveEnd end = saveSong(parts.disk, request, *rules, own);
+        const SaveEnd end = saveSong(parts, request, *rules, own);
         own.learn(request.folder, end);
         post([this, save, from = request.folder, earlier, end, then] {
             if (earlier)
@@ -568,6 +622,7 @@ void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& 
     savedNotSeen = false;
     ownFile = end.file;
     keepOriginal = false;
+    isRecovered = false;
     next = NextSave::goesAhead;
 }
 
@@ -671,6 +726,36 @@ void FileSongKeeper::filesWereShown(const SaveEnd& save)
     notShown.erase(found);
 }
 
+void FileSongKeeper::findFile(std::function<void(bool)> then)
+{
+    if (!isRecovered || ownFile.empty())
+        return post([then = std::move(then)] { then(true); });
+    parts.saves([this, from = ownFile, then = std::move(then)] {
+        post([this, from, then, now = placeOfSong(parts.disk, parts.home, parts.user, from)] {
+            const bool hasCome = now.is == SongPlace::Is::here || now.is == SongPlace::Is::gone;
+            const bool changesPlace = hasCome && now.file != from && isRecovered && ownFile == from;
+            const bool mustWait = changesPlace && ownSaveIsOpen(); // If that ends well, it decides.
+            if (changesPlace && !mustWait)
+                belongsTo(now.file);
+            then(now.is != SongPlace::Is::nobodyKnows && !mustWait);
+        });
+    });
+}
+
+/// The file that must stay is still the old one. mustStay() finds the one here itself.
+void FileSongKeeper::belongsTo(const fs::path& broughtOver)
+{
+    parts.saves([this, from = std::exchange(ownFile, broughtOver), broughtOver] {
+        if (own.file == from)
+            own.file = broughtOver;
+    });
+    if (ownFile.empty())
+        next = NextSave::asksForName;
+    forgetCopy(); // The one on the disk names the old file, so there has to be a new one.
+    updateBehind();
+    changedSomething();
+}
+
 void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
 {
     waitingForSaves.push_back(std::move(then));
@@ -706,11 +791,16 @@ void FileSongKeeper::fileWasDeleted(const fs::path& file, std::function<void()> 
 
 // The dot
 
+/// Once a later save is in its place, it does not matter how an earlier one ended.
+bool FileSongKeeper::ownSaveIsOpen() const
+{
+    return ownSavesRunning > 0 ||
+           std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
+}
+
 bool FileSongKeeper::songNeedsDot() const
 {
-    // Once a later save is in its place, it does not matter how an earlier one ended.
-    return ownSavesRunning > 0 || !isSameSong(current, saved) ||
-           std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
+    return ownSaveIsOpen() || !isSameSong(current, saved);
 }
 
 void FileSongKeeper::updateDot()
@@ -968,12 +1058,13 @@ std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts)
 }
 
 std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules rules,
-                                           std::function<void(std::function<void()>)> runOnScreen, const fs::path& home)
+                                           std::function<void(std::function<void()>)> runOnScreen, const fs::path& home,
+                                           const UserFolders& user, Disk& disk)
 {
     const auto newLane = [] {
         return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
     };
-    return makeSongKeeper({.disk = realDisk(),
+    return makeSongKeeper({.disk = disk,
                            .folder = folder,
                            .rules = std::move(rules),
                            .saves = newLane(),
@@ -987,7 +1078,8 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
                                const auto now = std::chrono::system_clock::now().time_since_epoch();
                                return std::int64_t{std::chrono::duration_cast<std::chrono::seconds>(now).count()};
                            },
-                           .home = home});
+                           .home = home,
+                           .user = user});
 }
 
 } // namespace iconsequence

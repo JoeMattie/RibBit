@@ -1,4 +1,5 @@
 #include "SongFiles.h"
+#include "LastFolders.h"
 #include "Paths.h"
 #include "RecycleBin.h"
 #include "SynthRules.h"
@@ -45,6 +46,10 @@ public:
     {
         onScreen(std::move(then));
     }
+    void findFile(std::function<void(bool)> then) override
+    {
+        onScreen([then] { then(true); });
+    }
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override
     {
         onScreen([then] { then({}); });
@@ -88,8 +93,8 @@ public:
 SongFiles SongFiles::ofThisUser()
 {
     auto folders = AppFolders::ofThisUser();
-    auto keeper =
-        makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home));
+    auto keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home),
+                                 userFolders(folders));
     auto sound = std::make_unique<SoundExport>(folders.saves);
     const auto hasTriedToWrite = !folders.found.whyDocuments || folders.found.whyDocuments == WhyDocuments::cannotWrite;
     return {.folders = std::move(folders),

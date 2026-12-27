@@ -114,11 +114,11 @@ TEST_CASE("sliding along the keys plays and writes each one")
     CHECK_FALSE(rig.noteAt(0, 3));
 }
 
-TEST_CASE("of two keys held on one track, the last one counts")
+TEST_CASE("of two fingers on one pitch, the last one counts, because they share a track")
 {
     KeyboardRig rig;
     rig.piano().touch(0, Pitch(60));
-    rig.piano().touch(1, Pitch(67));
+    rig.piano().touch(1, Pitch(60));
     rig.piano().touch(0, std::nullopt);
     rig.runSteps(4);
     CHECK(rig.run(1000) > silent);
@@ -160,6 +160,7 @@ TEST_CASE("the computer's keys play notes only when switched on")
 
     CHECK(rig.type('w'));
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(49));
+    rig.letGo();
     CHECK(rig.type(';'));
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(64));
     rig.letGo();

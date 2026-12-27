@@ -1,0 +1,416 @@
+// The song on the whole page: its slots are as large as those of the notes, and the mouse finds the right one wherever
+// the song is scrolled, in a small, the usual and a wide window.
+
+#include "../Messages.h"
+#include "../grid/HiddenWindow.h"
+#include "SongRig.h"
+#include "grid/GridArea.h"
+
+#include <algorithm>
+#include <functional>
+#include <vector>
+
+using namespace iconsequence;
+using test::ColumnNumbers;
+using test::SongRig;
+using Columns = std::vector<ColumnNumbers>;
+using Mods = juce::ModifierKeys;
+
+namespace {
+constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, right = Mods::rightButtonModifier;
+constexpr int withCtrl = left | Mods::ctrlModifier;
+constexpr int none = -1, columnCount = 60;
+constexpr std::size_t wholeInView = 18;
+
+// Every column has an empty slot in its third row.
+Columns longSong()
+{
+    Columns columns;
+    for (int number = 0; number < 3 * columnCount; number += 3)
+        columns.push_back({number, number + 1, none, number + 2});
+    return columns;
+}
+constexpr int freeNumber = 3 * columnCount; // For the first copy
+
+int& at(Columns& columns, OrderSlot slot)
+{
+    return columns.at(static_cast<std::size_t>(slot.place)).at(static_cast<std::size_t>(slot.row));
+}
+
+template <typename Kind>
+void collect(juce::Component& parent, std::vector<Kind*>& found)
+{
+    for (auto* child : parent.getChildren()) {
+        if (auto* match = dynamic_cast<Kind*>(child))
+            found.push_back(match);
+        collect(*child, found);
+    }
+}
+
+template <typename Kind>
+Kind& onlyOneIn(juce::Component& parent)
+{
+    std::vector<Kind*> found;
+    collect(parent, found);
+    REQUIRE(found.size() == 1);
+    return *found.front();
+}
+
+enum class Where { start, middle, end };
+
+struct SongPage : SongRig {
+    explicit SongPage(juce::Point<int> size) : SongRig(longSong())
+    {
+        page.setSize(size.x, size.y);
+        window.setSize(size.x, size.y);
+        deliverAll();
+    }
+
+    void scrollTo(Where where)
+    {
+        while (onPage.canTurnPage(-1))
+            onPage.turnPage(-1);
+        if (where == Where::middle)
+            onPage.turnPage(1);
+        while (where == Where::end && onPage.canTurnPage(1))
+            onPage.turnPage(1);
+    }
+
+    songs::ColumnBox& box(int place)
+    {
+        std::vector<songs::ColumnBox*> all;
+        collect(onPage, all);
+        const auto found = std::ranges::find_if(
+            all, [&](auto* column) { return !column->isAlwaysOnTop() && column->number.face().place == place; });
+        REQUIRE_MESSAGE(found != all.end(), "Not in view: place ", place);
+        return **found;
+    }
+    juce::Component& part(int place) { return box(place).number; }
+    juce::Component& part(OrderSlot slot) { return box(slot.place).slots.at(static_cast<std::size_t>(slot.row)); }
+
+    // What of it can be seen, in units of the strip. The names of the rows are beside the columns.
+    juce::Rectangle<int> visible(const juce::Component& shownPart)
+    {
+        const auto& columns = onlyOneIn<juce::Viewport>(onPage);
+        return onPage.getLocalArea(&shownPart, shownPart.getLocalBounds()).getIntersection(columns.getBounds());
+    }
+    template <typename Part>
+    juce::Point<float> pointOn(Part target)
+    {
+        const auto area = visible(part(target));
+        REQUIRE_FALSE(area.isEmpty());
+        return area.toFloat().getCentre();
+    }
+
+    struct Seen {
+        std::vector<int> whole, cutOff; // Places
+        int cutLeft = 0, cutRight = 0;  // Units
+    };
+    Seen seen()
+    {
+        std::vector<songs::ColumnBox*> all;
+        collect(onPage, all);
+        std::erase_if(all, [](auto* column) { return column->isAlwaysOnTop(); });
+        std::ranges::sort(all, {}, [](auto* column) { return column->number.face().place; });
+        Seen result;
+        for (const auto* column : all) {
+            const int width = visible(*column).getWidth(), place = column->number.face().place;
+            if (width == songs::ColumnBox::width)
+                result.whole.push_back(place);
+            else if (width > 0)
+                result.cutOff.push_back(place);
+            (result.whole.empty() ? result.cutLeft : result.cutRight) += width % songs::ColumnBox::width;
+        }
+        return result;
+    }
+    bool isAtRest()
+    {
+        const auto now = seen();
+        if (now.whole.size() != wholeInView)
+            return false;
+        const bool isAtStart = now.cutLeft == 0 && now.whole.front() == 0;
+        const bool isAtEnd = now.cutRight == 0 && now.whole.back() == std::ssize(app.editor.song().order);
+        return isAtStart || isAtEnd || (now.cutLeft == 10 && now.cutRight == 10);
+    }
+
+    void click(int button, juce::Point<float> point, int millisecondsLater = 2000)
+    {
+        window.button = Mods{button};
+        window.clickAt(onPage, point, time += millisecondsLater);
+        window.button = Mods{left};
+        deliverAll();
+    }
+    // 2 when the last one was the second of a double click.
+    static int clicksInARow() { return juce::Desktop::getInstance().getMainMouseSource().getNumberOfMultipleClicks(); }
+    void drag(int keysAndButtons, juce::Point<float> from, juce::Point<float> to)
+    {
+        window.button = Mods{keysAndButtons};
+        window.pressAt(onPage, from, time += 2000);
+        window.dragTo(onPage, to, time += 50);
+        window.releaseAt(onPage, to, time += 50);
+        window.button = Mods{left};
+        deliverAll();
+    }
+    void turnWheel(float notches)
+    {
+        const juce::MouseWheelDetails wheel{.deltaX = 0,
+                                            .deltaY = -notches * 60.0f / 256.0f,
+                                            .isReversed = false,
+                                            .isSmooth = false,
+                                            .isInertial = false};
+        window.turnWheelAt(onPage, onPage.getLocalBounds().toFloat().getCentre(), wheel, time += 2000);
+    }
+    void waitUntilStill()
+    {
+        for (int waited = 0; waited < 200 && !isAtRest(); ++waited)
+            waitForTimers(20);
+        CHECK(isAtRest());
+    }
+
+    // The song has become this one, the column on screen is whole, and one Undo takes it back.
+    void checkChange(const Columns& expected, std::optional<int> placeOnScreen = {})
+    {
+        CHECK(order() == test::orderAsText(test::songWithColumns(expected)));
+        if (placeOnScreen) {
+            CHECK(shown() == *placeOnScreen);
+            CHECK(onPage.isInView(*placeOnScreen));
+        }
+        undo();
+        CHECK(order() == test::orderAsText(test::songWithColumns(longSong())));
+        if (placeOnScreen)
+            CHECK(onPage.isInView(shown()));
+    }
+
+    void deliverAll()
+    {
+        test::deliverMessages();
+        deliverChanges();
+    }
+
+    PageView page{model};
+    test::HiddenWindow window{page};
+    songs::SongStrip& onPage = test::find<songs::SongStrip>(page, "Song");
+    juce::int64 time = 10000;
+};
+
+constexpr juce::Point<int> smallest{960, 600}, usual{1280, 800}, wideWindow{2560, 1080};
+
+// Calls it for some columns that can be seen, among them each that is cut off, and gives one far from the edges, too.
+template <typename Check>
+void everywhere(const Check& check)
+{
+    for (const auto size : {smallest, usual, wideWindow}) {
+        CAPTURE(size.x);
+        SongPage rig{size};
+        for (const auto where : {Where::start, Where::middle, Where::end}) {
+            CAPTURE(static_cast<int>(where));
+            rig.scrollTo(where);
+            REQUIRE(rig.isAtRest());
+            const auto seen = rig.seen();
+            REQUIRE(seen.cutOff.size() == (where == Where::middle ? 2u : 1u));
+            auto places = seen.cutOff;
+            places.insert(places.end(), {seen.whole.front(), seen.whole.at(12), seen.whole.at(16)});
+            for (const int place : places) {
+                CAPTURE(place);
+                rig.scrollTo(where);
+                check(rig, place, seen.whole.at(6), [&rig, where] { rig.scrollTo(where); });
+            }
+        }
+    }
+}
+} // namespace
+
+TEST_CASE("a long song opens at its first column with a hint of more columns on the right")
+{
+    for (const auto size : {smallest, usual, wideWindow}) {
+        CAPTURE(size.x);
+        SongPage rig{size};
+        const auto seen = rig.seen();
+        REQUIRE(rig.isAtRest());
+        CHECK(seen.whole.front() == 0);
+        CHECK(seen.cutOff == std::vector{18});
+    }
+}
+
+TEST_CASE("in every window that the app allows, a pattern in the song is as large as a note, and 18 and a half show")
+{
+    SongPage rig{usual};
+    const auto& grid = onlyOneIn<GridArea>(rig.page);
+    const auto check = [&](juce::Point<int> size) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        rig.page.setSize(size.x, size.y);
+        const auto onScreen = [&](const juce::Component& part, juce::Rectangle<float> area) {
+            return rig.page.getLocalArea(&part, area);
+        };
+        const auto& pattern = rig.part(OrderSlot{rig.shown(), 1});
+        const auto inSong = onScreen(pattern, pattern.getLocalBounds().toFloat());
+        const auto inGrid = onScreen(grid, grid.slotPlaces().slot({5, 3}));
+        CHECK(inSong.getWidth() == doctest::Approx(inGrid.getWidth()).epsilon(0.0001));
+        CHECK(inSong.getHeight() == doctest::Approx(inGrid.getHeight()).epsilon(0.0001));
+
+        const auto& columns = onlyOneIn<juce::Viewport>(rig.onPage);
+        const auto window = onScreen(columns, columns.getLocalBounds().toFloat());
+        CHECK(window.getWidth() / inSong.getWidth() == doctest::Approx(18.5).epsilon(0.001));
+        const auto& chosen = rig.box(rig.shown());
+        CHECK(window.expanded(0.01f).contains(onScreen(chosen, chosen.getLocalBounds().toFloat())));
+    };
+    for (const auto where : {Where::start, Where::middle, Where::end}) {
+        rig.page.setSize(usual.x, usual.y);
+        rig.scrollTo(where);
+        rig.click(left, rig.pointOn(rig.seen().whole.at(16)));
+        const auto largest = windowSize::largest();
+        for (int width = smallest.x; width <= largest.x; width += 8)
+            check({width, width * 5 / 8});
+        for (const juce::Point size : {juce::Point{640, 400}, {1366, 768}, {1920, 1080}, {3440, 1440}, {800, 1200}})
+            check(size);
+    }
+}
+
+TEST_CASE("a click finds the pattern or the number under it, and its column is whole then, also after a double click")
+{
+    everywhere([](SongPage& rig, int place, int, const auto& scrollBack) {
+        const auto name = std::to_string(place + 1);
+        for (int row = 0; row < rowCount; ++row) {
+            CAPTURE(row);
+            const auto point = rig.pointOn(OrderSlot{place, row});
+            rig.click(left, point);
+            CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
+            CHECK(rig.onPage.isInView(place));
+            CHECK(rig.isAtRest());
+            for (int again = 0; again < 2; ++again) { // Something else can lie there by now.
+                rig.click(left, point, 100);
+                CHECK(rig.clicksInARow() == again + 2);
+            }
+            CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
+            scrollBack();
+        }
+        rig.click(left, rig.pointOn(place));
+        CHECK(rig.selected() == name);
+        CHECK(rig.onPage.isInView(place));
+        CHECK(rig.order() == test::orderAsText(test::songWithColumns(longSong())));
+    });
+}
+
+TEST_CASE("a right click takes out the pattern under it, or puts a copy into the empty slot under it")
+{
+    everywhere([](SongPage& rig, int place, int chosen, const auto& scrollBack) {
+        for (const auto& [row, after] : {std::pair{1, none}, {2, freeNumber}}) {
+            CAPTURE(row);
+            scrollBack();
+            rig.click(left, rig.pointOn(OrderSlot{chosen, 0}));
+            auto expected = longSong();
+            at(expected, {place, row}) = after;
+            rig.click(right, rig.pointOn(OrderSlot{place, row}));
+            rig.checkChange(expected, chosen);
+        }
+    });
+}
+
+TEST_CASE("a pattern can be dragged out of any column in view and into any, to move it and in every way that clones")
+{
+    everywhere([](SongPage& rig, int place, int other, const auto& scrollBack) {
+        for (const auto& [from, to] : {std::pair{OrderSlot{other, 0}, OrderSlot{place, 3}},
+                                       {OrderSlot{place, 0}, OrderSlot{other, 3}},
+                                       {OrderSlot{other, 1}, OrderSlot{place, 2}}}) {
+            CAPTURE(from.place);
+            CAPTURE(to.row);
+            scrollBack();
+            auto moved = longSong();
+            std::swap(at(moved, from), at(moved, to));
+            rig.drag(left, rig.pointOn(from), rig.pointOn(to));
+            rig.checkChange(moved, to.place);
+
+            auto cloned = longSong();
+            at(cloned, to) = freeNumber;
+            for (const int button : {middle, withCtrl}) {
+                scrollBack();
+                rig.drag(button, rig.pointOn(from), rig.pointOn(to));
+                rig.checkChange(cloned, to.place);
+            }
+        }
+    });
+}
+
+TEST_CASE("a clone that is dropped between two columns gets one of its own there")
+{
+    everywhere([](SongPage& rig, int place, int other, const auto& scrollBack) {
+        if (!rig.onPage.isInView(place))
+            return;
+        for (const float beside : {-7.0f, 0.0f, 7.0f}) { // A fifth of a slot on either side.
+            CAPTURE(beside);
+            scrollBack();
+            const auto slot = rig.visible(rig.part(OrderSlot{place, 3})).toFloat();
+            const auto border = slot.getCentre().withX(slot.getX() + beside);
+            if (constexpr float scrollsLeftOf = 23 + 24; border.x < scrollsLeftOf) // The names, and the edge.
+                continue;
+            rig.drag(middle, rig.pointOn(OrderSlot{other, 0}), border);
+            auto expected = longSong();
+            expected.insert(expected.begin() + place, ColumnNumbers{none, none, none, freeNumber});
+            rig.checkChange(expected, place);
+        }
+    });
+}
+
+TEST_CASE("a column can be dragged by its number out of any place in view and into any")
+{
+    everywhere([](SongPage& rig, int place, int other, const auto& scrollBack) {
+        for (const auto& [from, to] : {std::pair{other, place}, {place, other}}) {
+            CAPTURE(from);
+            scrollBack();
+            auto expected = longSong();
+            const int shownBefore = rig.shown();
+            const auto shownColumn = expected.at(static_cast<std::size_t>(shownBefore));
+            const auto dragged = expected.at(static_cast<std::size_t>(from));
+            expected.erase(expected.begin() + from);
+            expected.insert(expected.begin() + to, dragged);
+            const auto shownAfter = static_cast<int>(std::ranges::find(expected, shownColumn) - expected.begin());
+            rig.drag(left, rig.pointOn(from), rig.pointOn(to));
+            rig.checkChange(expected, shownAfter != shownBefore ? std::optional{shownAfter} : std::nullopt);
+        }
+    });
+}
+
+TEST_CASE("after the wheel, the song glides on in its way until both sides are cut alike or an end is reached")
+{
+    for (const auto size : {smallest, usual, wideWindow})
+        for (const auto where : {Where::start, Where::middle, Where::end})
+            for (const float notches : {1.0f, -1.0f, 0.004f, -0.004f}) { // The last two are one unit, or a slow turn.
+                const bool canGoOn = where == Where::middle || (where == Where::start) == (notches > 0);
+                if (!canGoOn || (size != usual && std::abs(notches) < 1))
+                    continue;
+                CAPTURE(size.x);
+                CAPTURE(static_cast<int>(where));
+                CAPTURE(notches);
+                SongPage rig{size};
+                rig.scrollTo(where);
+                const auto before = rig.seen().whole.front();
+                rig.turnWheel(notches);
+                CHECK_FALSE(rig.isAtRest());
+                rig.waitUntilStill();
+                const int way = rig.seen().whole.front() - before;
+                CHECK((way > 0) == (notches > 0));
+                CHECK(way != 0);
+                CHECK(std::abs(way) <= 3);
+            }
+}
+
+TEST_CASE("the song waits for the mouse before it glides on, and then hides nothing that was whole")
+{
+    SongPage rig{usual};
+    rig.scrollTo(Where::middle);
+    const auto from = rig.pointOn(OrderSlot{rig.seen().whole.at(6), 0});
+    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
+    const auto edge = from.withX(static_cast<float>(rig.onPage.getWidth()) - 22.0f); // It scrolls slowly there.
+    rig.window.dragTo(rig.onPage, edge, rig.time += 50);
+    REQUIRE_FALSE(rig.isAtRest());
+    const auto whileHeld = rig.seen();
+    SongRig::waitForTimers(200);
+    CHECK_FALSE(rig.isAtRest());
+    rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
+    rig.deliverAll();
+    rig.waitUntilStill();
+    CHECK(rig.onPage.isInView(rig.shown()));
+    CHECK(rig.seen().whole.front() <= whileHeld.whole.front());
+    CHECK(rig.seen().whole.back() >= whileHeld.whole.back());
+}

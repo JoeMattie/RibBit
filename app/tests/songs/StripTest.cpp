@@ -124,7 +124,7 @@ TEST_CASE("a pattern is a chip in its own colour, lit from above")
     CHECK(std::abs(at(14).getGreen() - pink.getGreen()) <= 2);
     CHECK(std::abs(at(14).getBlue() - pink.getBlue()) <= 2);
     CHECK(at(2).getPerceivedBrightness() > at(14).getPerceivedBrightness() + 0.05f);
-    CHECK(at(31).getPerceivedBrightness() < at(14).getPerceivedBrightness() - 0.1f);
+    CHECK(at(41).getPerceivedBrightness() < at(14).getPerceivedBrightness() - 0.1f);
 }
 
 TEST_CASE("a chip shows the colours of its pattern's notes at every place, and changes with them")
@@ -429,8 +429,8 @@ TEST_CASE("what is held at the edge scrolls the strip, to the last and to the fi
             return isPattern ? rig.middleOf(OrderSlot{place, 0}) : rig.middleOf(place);
         };
         const auto isGap = [&](int place) { return rig.slotInView({place, 0}).isGap; };
-        const auto rightEdge = middle(19) + juce::Point{15.0f, 0.0f};
         const auto leftEdge = middle(0) - juce::Point{15.0f, 0.0f};
+        const auto rightEdge = leftEdge.withX(static_cast<float>(rig.strip.getWidth()) - 4.0f);
 
         rig.mouse.press(middle(2));
         rig.mouse.dragTo(rightEdge);
@@ -650,7 +650,7 @@ TEST_CASE("a finger holds something for a moment to pick it up")
 TEST_CASE("a long song makes only the columns that are in view")
 {
     SongRig rig(longSong(mostOrderEntries));
-    CHECK(boxesMade(rig.area) <= 23); // Twenty, two that can be in part, and the one for dragging.
+    CHECK(boxesMade(rig.area) <= 21); // Eighteen, two that can be in part, and the one for dragging.
     CHECK(rig.columnInView(0) != nullptr);
     CHECK(rig.columnInView(100) == nullptr);
 }
@@ -664,20 +664,20 @@ TEST_CASE("a long song needs the colours of only the patterns that are in view")
         return juce::Image{};
     };
     rig.open(test::songPlaying(longSong(mostOrderEntries))); // Each of its patterns is another one.
-    CHECK(asked.size() >= 20);
-    CHECK(asked.size() <= 22);
+    CHECK(asked.size() >= 19);
+    CHECK(asked.size() <= 20);
     CHECK_FALSE(asked.contains(test::numbered(100)));
 }
 
-TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greyed out at the ends")
+TEST_CASE("18 whole columns are in view, and the arrows scroll the strip and are greyed out at the ends")
 {
     SongRig rig(longSong(60));
-    CHECK(rig.strip.isInView(19));
-    CHECK_FALSE(rig.strip.isInView(20));
+    CHECK(rig.strip.isInView(17));
+    CHECK_FALSE(rig.strip.isInView(18));
     CHECK(rig.isGreyedOut("Scroll back"));
     rig.press("Scroll forward");
     CHECK_FALSE(rig.strip.isInView(0));
-    CHECK(rig.strip.isInView(19)); // One column stays in view.
+    CHECK(rig.strip.isInView(17)); // One column stays in view.
     CHECK_FALSE(rig.isGreyedOut("Scroll back"));
     rig.press("Scroll forward");
     rig.press("Scroll forward");
@@ -691,11 +691,11 @@ TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greye
 
 TEST_CASE("a new column past the visible part comes into view")
 {
-    SongRig rig(longSong(20));
-    rig.tap(19);
+    SongRig rig(longSong(18));
+    rig.tap(17);
     rig.press("Repeat");
-    CHECK(rig.shown() == 20);
-    CHECK(rig.strip.isInView(20));
+    CHECK(rig.shown() == 18);
+    CHECK(rig.strip.isInView(18));
 }
 
 TEST_CASE("the tooltip says what a place is, and warns when an edit would change other places too")

@@ -138,6 +138,29 @@ TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of 
     rig.keepInEverySize("two-rows-d-minor-held");
 }
 
+TEST_CASE("pictures of a chord that keys are writing, and of the page when they are up")
+{
+    for (const bool hasTwoRows : {false, true}) {
+        PageWithNotes rig;
+        rig.app.toggles.set(Toggle::twoRowKeyboard, hasTwoRows);
+        rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+        rig.app.workspace.tapSlot({4, 8});
+        const juce::String name = hasTwoRows ? "chord-two-rows" : "chord-piano";
+        auto& keys = find<Piano>(*rig.page, hasTwoRows ? "Two rows of keys" : "Piano keys");
+        const std::vector pitches{55, 48, 52};
+        for (std::size_t finger = 0; finger < pitches.size(); ++finger)
+            keys.touch(static_cast<int>(finger), Pitch(pitches[finger]));
+        deliverMessages();
+        rig.keepInEverySize(name + "-held");
+        for (std::size_t finger = 0; finger < pitches.size(); ++finger)
+            keys.lift(static_cast<int>(finger));
+        deliverMessages();
+        rig.keepInEverySize(name + "-written");
+        for (int track = 0; track < 3; ++track)
+            CHECK(rig.noteAt(4 + track, 8)->pitch == Pitch(48 + (track > 0 ? 4 : 0) + (track > 1 ? 3 : 0)));
+    }
+}
+
 TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows where the keyboard is")
 {
     PageWithNotes rig;

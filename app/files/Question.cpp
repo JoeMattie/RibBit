@@ -372,6 +372,13 @@ Question replaceWithRecovered(const juce::String& fileName)
             .escape = 2};
 }
 
+juce::String savedElsewhere(const juce::File& song, bool isAppBesideItsSongs)
+{
+    return "Saved " + song.getFileName() + ", but not in the " +
+           (isAppBesideItsSongs ? "Songs folder beside the app" : "app's Songs folder") + ". It is in " +
+           placeOf(pathTo(song.getParentDirectory())) + ".";
+}
+
 Question savingLosesParts()
 {
     return {.title = "Part of this song cannot be saved.",
@@ -453,13 +460,19 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy)
+Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy, const juce::String& folderToName)
 {
-    const juce::String what =
-        isOpen ? "This is the song that is open. It stays open, but it has no file until you save it again."
-               : "You can get it back from there.";
+    juce::String text = "You can get it back from there.";
+    if (isOpen)
+        text = "This is the song that is open. It stays open, but it has no file until you save it again.";
+    else if (folderToName.isNotEmpty()) // Or else "there" could be the folder.
+        text = juce::String{"You can get it back from the "} + recycleBin + ".";
+    if (folderToName.isNotEmpty())
+        text = "Folder: " + folderToName + "\n" + text;
+    if (hasSpareCopy)
+        text += "\nRibBit keeps a spare copy in the folder missing.";
     return {.title = "Move " + quoted(fileName) + " to the " + recycleBin + "?",
-            .text = what + (hasSpareCopy ? "\nRibBit keeps a spare copy in the folder missing." : ""),
+            .text = text,
             .lines = {},
             .answers = {{"Delete", true}, {"Cancel"}},
             .escape = 1};

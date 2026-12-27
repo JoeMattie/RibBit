@@ -4,6 +4,7 @@
 #include "BackgroundWork.h"
 #include "OtherFiles.h"
 #include "Question.h"
+#include "songfile/storage/SongPlace.h"
 #include "songfile/storage/SongsAtStart.h"
 
 #include <atomic>
@@ -44,35 +45,52 @@ public:
     void saved(const SaveEnd&);
     void deleted(const DeletedFile&);
 
-    // The home folders of this start: the one that new songs go into, and the one beside the app if that is another
-    // one.
-    std::vector<std::filesystem::path> homes() const;
+    // The home folders that this song can be in: the one that new songs go into, the one beside the app if that is
+    // another one, and that of another copy of the app if the song is in there. It looks at the disk, so call what this
+    // gives on another thread. That can also be after this object is gone.
+    std::function<std::vector<std::filesystem::path>()> homesFor(const juce::File& song) const;
+
+    // Whether this file is in the folder of another copy of the app. Nothing when nobody can say.
+    // It looks at the disk, so call what this gives on another thread.
+    std::function<std::optional<bool>()> isElsewhere(const std::filesystem::path& song) const;
 
     // What did not work before. It does this itself from time to time.
     void tryAgain();
 
     // Songs can still come over or back without anybody having to answer first.
     bool isLookingForSongs() const { return isLooking; }
+    // Once that is over, and songsHaveCome was called for all of them. This can be at once.
+    void whenNoSongsCome(std::function<void()> then);
 
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
 
 private:
-    struct SavedNow {
-        std::optional<Checksum> replaced; // What was in the file until then, if there was one.
-        std::optional<Checksum> content;
+    // Somebody has saved or deleted a song or a sound.
+    struct Change {
+        std::filesystem::path file;
+        HomeThen home;
+        std::optional<Checksum> content;  // What was saved or deleted.
+        std::optional<Checksum> replaced; // What was in the file until this save, if there was one.
+        bool isDeleted = false;
     };
     // For the songs of one home folder. Made and used on the thread of `background` only.
     struct Home {
         std::unique_ptr<SpareCopies> copies;
-        std::unique_ptr<SongsAtStart> atStart;
+        std::unique_ptr<SongsAtStart> atStart; // Not for the folder of another copy of the app.
     };
-    using Where = std::pair<juce::File, HomeThen>;
 
+    std::unique_ptr<SpareCopies> openCopies(Disk&, const HomeOfSongs&) const;
     Home openHome(Disk&, const AppFolders&) const;
-    // The file decides, and not where new ones go.
-    Home& homeOfFile(const std::filesystem::path&);
-    void keep(const Where&, const SavedNow&);
+    std::vector<std::filesystem::path> homes() const;
+    // The file decides, and not where new ones go. Null when there are no copies of it, and nothing when nobody can say
+    // that just now.
+    std::optional<Home*> homeOfFile(const Change&);
+    std::optional<Home*> otherHomeOfFile(const Change&, const std::vector<UsedFolder>& row);
+    bool hasMarkOf(const UsedFolder&, const HomeThen&) const;
+    void follow(const Change&);
+    static bool forget(const Home&, const Change&);
+    void tryLater(const Change&);
     void tellOfNoRoom();
     GoOn untilClosing() const;
     void decide(const NextSongs&);
@@ -100,8 +118,8 @@ private:
     const juce::File homeBesideTheApp; // Only when new songs go somewhere else.
     Home forNewSongs;
     Home besideTheApp;
-    std::map<Where, SavedNow> notKept; // These did not work, and it tries again.
-    std::vector<DeletedFile> notForgotten;
+    std::map<std::filesystem::path, Home> otherHomes; // Of other copies of the app, by their folder.
+    std::vector<Change> notDone; // These did not work, and it tries again. The oldest one comes first.
     std::map<std::filesystem::path, SongsElsewhere> answersNotNoted; // "Leave them there", by their folder.
     bool mustLookAgain = false;
     bool isLooking = false;

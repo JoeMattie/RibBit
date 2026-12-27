@@ -1275,6 +1275,84 @@ TEST_CASE("spare copies: only a save in the app says that nobody wants the old s
     }
 }
 
+TEST_CASE("spare copies: to save in the folder of another copy of the app does not count as going back to it")
+{
+    Rig rig;
+    for (const char* name : {"bus", "car"})
+        REQUIRE(rig.save(older, "Songs/" + std::string(name) + ".rib", name));
+    // It has come from an even older one.
+    REQUIRE(addToFolderNote(rig.disk, older.folder, knownLine({}, {checksumOf("bus")})) == DiskResult::done);
+    REQUIRE(BringOver(rig.disk, newer, user).bringAll(older).isComplete);
+    rig.app(newer).tidy();
+    REQUIRE(rig.deleteInApp(newer, "Songs/car.rib"));
+    SpareCopies there = rig.app(older);
+    there.isOfAnotherCopy = true;
+    CHECK(rig.save(there, older, "Songs/bus.rib", "bus with a roof"));
+    CHECK(rig.copies(spare / "missing") == Names{"car"});
+    SUBCASE("the folder in use is gone, with the old state")
+    {
+        rig.deleteFolder(newer.folder);
+        CHECK(rig.askedAt(moved) == Names{"Songs/bus.rib"});
+    }
+    SUBCASE("that folder is gone, with a song that was deleted in the one in use")
+    {
+        rig.deleteFolder(older.folder);
+        CHECK(rig.askedAt(newer) == Names{"Songs/bus.rib"});
+    }
+}
+
+TEST_CASE("spare copies: another song replaces one in the folder of another copy, and an even older one had it, too")
+{
+    Rig rig;
+    const HomeOfSongs oldest{computer / "user" / "Downloads" / "App 0"};
+    REQUIRE(rig.save(oldest, "Songs/Bus.rib", "bus"));
+    REQUIRE(BringOver(rig.disk, older, user).bringAll(oldest).isComplete);
+    rig.app(older).tidy();
+    SpareCopies there = rig.app(older);
+    there.isOfAnotherCopy = true;
+    CHECK(rig.save(there, older, "Songs/Bus.rib", "car"));
+    rig.deleteFolder(oldest.folder);
+    CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib"}); // Nobody has said anything about this one.
+}
+
+TEST_CASE("spare copies: the first copy from the folder of another copy of the app, and a call fails")
+{
+    const auto prepare = [](Rig& rig) {
+        REQUIRE(rig.save(newer, "Songs/Car.rib", "car"));
+        rig.put(older, "Songs/Bus.rib", "bus");
+        rig.disk.restart();
+    };
+    const auto openThere = [](Rig& rig, bool isOnlyOurs) {
+        auto app = std::make_unique<SpareCopies>(rig.disk, spare, HomeOfSongs{older.folder, isOnlyOurs}, user);
+        app->isOfAnotherCopy = true;
+        return app;
+    };
+    for (const bool isOnlyOurs : {false, true}) {
+        CAPTURE(isOnlyOurs);
+        Rig whole;
+        prepare(whole);
+        CHECK(openThere(whole, isOnlyOurs)->keep(older.at("Songs/Bus.rib"), {}));
+        for (int call = 0; call <= whole.disk.calls(); ++call) {
+            CAPTURE(call);
+            Rig rig;
+            prepare(rig);
+            const auto app = openThere(rig, isOnlyOurs);
+            if (call > 0)
+                rig.disk.failFrom(call, DiskResult::inUse);
+            static_cast<void>(app->keep(older.at("Songs/Bus.rib"), {}));
+            rig.disk.repair();
+            CHECK(app->keep(older.at("Songs/Bus.rib"), {})); // The app tries again.
+            const auto row = UsedFolders(rig.disk, spare / "homes").newestFirst();
+            REQUIRE(row);
+            REQUIRE(row->size() == 2);
+            CHECK(row->front().home.folder == newer.folder);
+            CHECK(row->back().turn == 1);
+            rig.deleteFolder(older.folder);
+            CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib"});
+        }
+    }
+}
+
 TEST_CASE("spare copies: a song that somebody has deleted is saved again, and a call fails")
 {
     const auto prepare = [](Rig& rig) {

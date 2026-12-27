@@ -19,10 +19,14 @@ SlotRect wholeStep(int step);
 // Tracks that belong together, because one row of the arranger holds them, have a line between them and the next ones.
 class GridLayout {
 public:
-    // In page units. With the 1264 x 412 area from the shell, these leave slots of exactly 39 x 24.375.
-    static constexpr float headerHeight = 16.0f;
+    static constexpr float headerHeight = 15.0f;
     static constexpr float trackLabelWidth = 16.0f;
     static constexpr float groupGap = 2.0f;
+
+    // In page units. In an area of this size, the slots have exactly the size of look::size.
+    static constexpr int wholeWidth = static_cast<int>(trackLabelWidth) + stepCount * look::size::slotWidth;
+    static constexpr int wholeHeight =
+        static_cast<int>(headerHeight + (rowCount - 1) * groupGap) + trackCount * look::size::slotHeight;
 
     GridLayout() = default;
     explicit GridLayout(juce::Rectangle<int> area);

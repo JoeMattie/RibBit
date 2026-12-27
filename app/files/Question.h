@@ -55,6 +55,8 @@ Question couldNotSave(const juce::String& fileName, const Error&);
 Question couldNotReplace(const juce::String& fileName);
 // Save as, Replace, Cancel
 Question replaceWithRecovered(const juce::String& fileName);
+// The status message for a song saved in the folder of another copy of the app.
+juce::String savedElsewhere(const juce::File&, bool isAppBesideItsSongs);
 // Save as, Cancel
 Question savingLosesParts();
 
@@ -78,7 +80,8 @@ Question openedWithReport(const juce::String& fileName, const ReadReport&);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy);
+Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy,
+                    const juce::String& folderToName = {});
 // OK
 Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.

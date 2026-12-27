@@ -7,6 +7,8 @@
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/Places.h"
 
+#include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace iconsequence {
@@ -58,11 +60,9 @@ SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& usedDisk)
             [](bool) {});
 }
 
-SpareSongs::Home SpareSongs::openHome(Disk& itsDisk, const AppFolders& itsFolders) const
+std::unique_ptr<SpareCopies> SpareSongs::openCopies(Disk& itsDisk, const HomeOfSongs& home) const
 {
-    const auto home = homeOf(itsDisk, itsFolders);
-    const auto user = userFolders(itsFolders);
-    auto copies = std::make_unique<SpareCopies>(itsDisk, pathTo(itsFolders.spareSongs), home, user);
+    auto copies = std::make_unique<SpareCopies>(itsDisk, pathTo(folders.spareSongs), home, userFolders(folders));
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
         return fileOf(folder).isOnRemovableDrive();
     };
@@ -70,19 +70,74 @@ SpareSongs::Home SpareSongs::openHome(Disk& itsDisk, const AppFolders& itsFolder
         return isWhole(name, contents, rules);
     };
     copies->today = today;
+    return copies;
+}
+
+SpareSongs::Home SpareSongs::openHome(Disk& itsDisk, const AppFolders& itsFolders) const
+{
+    const auto home = homeOf(itsDisk, itsFolders);
+    auto copies = openCopies(itsDisk, home);
     const HomeOfSongs inDocuments{pathTo(itsFolders.homeInDocuments), true};
-    auto atStart =
-        std::make_unique<SongsAtStart>(itsDisk, *copies, home, inDocuments, user, pathTo(itsFolders.usedHomes));
+    auto atStart = std::make_unique<SongsAtStart>(itsDisk, *copies, home, inDocuments, userFolders(itsFolders),
+                                                  pathTo(itsFolders.usedHomes));
     atStart->mustAsk = home.isOnlyOurs; // Other copies of the app use this folder as well.
     atStart->isOnRemovableDrive = copies->isOnRemovableDrive;
     return {std::move(copies), std::move(atStart)};
 }
 
-SpareSongs::Home& SpareSongs::homeOfFile(const std::filesystem::path& file)
+std::optional<SpareSongs::Home*> SpareSongs::homeOfFile(const Change& change)
 {
-    const auto isBeside = besideTheApp.copies && !nameInHome(disk, pathTo(folders.home), file) &&
-                          nameInHome(disk, pathTo(homeBesideTheApp), file);
-    return isBeside ? besideTheApp : forNewSongs;
+    const auto isIn = [&](const juce::File& home) { return nameInHome(disk, pathTo(home), change.file).has_value(); };
+    if (isIn(folders.home))
+        return &forNewSongs;
+    if (besideTheApp.copies && isIn(homeBesideTheApp))
+        return &besideTheApp;
+    const auto runsIn = pathTo(homeBesideTheApp == juce::File{} ? folders.home : homeBesideTheApp);
+    const auto row = UsedFolders{disk, pathTo(folders.usedHomes)}.newestFirst(runsIn);
+    return row ? otherHomeOfFile(change, *row) : std::nullopt;
+}
+
+// A folder gets a new mark when it can be a copy of the one that is noted.
+bool SpareSongs::hasMarkOf(const UsedFolder& used, const HomeThen& then) const
+{
+    if (then.mark.empty() || then.mark == used.mark) // Nobody could read it then, or it is this one.
+        return true;
+    FolderNote note;
+    if (readFolderNote(disk, used.home.folder, note) != DiskResult::done)
+        return true; // Its copies cannot follow now either, so the app tries again.
+    return note.mark == then.mark && note.marksBefore.contains(used.mark);
+}
+
+// The list of songs also shows those in the folder of another copy of the app, once somebody has used it from here. So
+// it is easy to save and to delete there, and the copies of that folder have to follow, too. Only one that is in the
+// row already counts: to save or delete there does not give it a place.
+//
+// It stays open as long as the app runs. On a drive without a number, only that says which copies are from here.
+std::optional<SpareSongs::Home*> SpareSongs::otherHomeOfFile(const Change& change, const std::vector<UsedFolder>& row)
+{
+    const UsedFolder* found = nullptr;
+    auto lengthOfName = std::numeric_limits<std::size_t>::max();
+    for (const auto& used : row) {
+        const auto name = nameInHome(disk, used.home.folder, change.file);
+        // One can be inside another one.
+        if (!name || name->size() >= lengthOfName || !hasMarkOf(used, change.home))
+            continue;
+        found = &used;
+        lengthOfName = name->size();
+    }
+    if (found == nullptr)
+        return nullptr;
+    // If it is a copy, it gets a mark of its own, and the next copy of the app must know that one, too. But another
+    // stick that has the same letter by now stays as it is.
+    if (isStillIn(disk, found->home.folder, change.file, change.home) == IsSame::no ||
+        !UsedFolders{disk, pathTo(folders.usedHomes)}.isHere(found->home, true))
+        return std::nullopt;
+    auto& home = otherHomes[found->home.folder];
+    if (!home.copies) {
+        home.copies = openCopies(disk, found->home);
+        home.copies->isOfAnotherCopy = true;
+    }
+    return &home;
 }
 
 std::vector<std::filesystem::path> SpareSongs::homes() const
@@ -95,11 +150,30 @@ std::vector<std::filesystem::path> SpareSongs::homes() const
     return all;
 }
 
+std::function<std::vector<std::filesystem::path>()> SpareSongs::homesFor(const juce::File& song) const
+{
+    return [own = homes(), folder = song.getParentDirectory(), documents = folders.homeInDocuments] {
+        auto all = own;
+        if (const auto around = own.empty() ? juce::File{} : homeAround(folder, documents); around != juce::File{})
+            all.push_back(pathTo(around));
+        return all;
+    };
+}
+
+std::function<std::optional<bool>()> SpareSongs::isElsewhere(const std::filesystem::path& song) const
+{
+    return [&usedDisk = disk, all = homes(), inDocuments = pathTo(folders.homeInDocuments), song] {
+        return isInOtherHome(usedDisk, all, inDocuments, song);
+    };
+}
+
 SpareSongs::~SpareSongs()
 {
-    isClosing = true;                                        // Songs that are on their way come at the next start.
-    for (const auto& file : std::exchange(notForgotten, {})) // But somebody deleted these on purpose.
-        deleted(file);
+    isClosing = true; // Songs that are on their way come at the next start.
+    // But somebody deleted some on purpose. And the next start makes up for what was saved in its own home folder, but
+    // not for what was saved in that of another copy of the app.
+    for (const auto& change : std::exchange(notDone, {}))
+        follow(change);
     noteAnswers();
 }
 
@@ -305,6 +379,14 @@ void SpareSongs::haveCome()
     soundsHaveCome();
 }
 
+void SpareSongs::whenNoSongsCome(std::function<void()> then)
+{
+    if (!isLooking)
+        return then();
+    // Behind what runs now. That can begin something else, such as with the next folder.
+    background.run([] { return true; }, [this, then = std::move(then)](bool) { whenNoSongsCome(then); });
+}
+
 void SpareSongs::tidy()
 {
     isLooking = false;
@@ -327,6 +409,8 @@ void SpareSongs::tellOfNoRoom()
         for (const auto* home : {&forNewSongs, &besideTheApp})
             if (home->copies)
                 home->copies->toldOfNoRoom();
+        for (const auto& each : otherHomes)
+            each.second.copies->toldOfNoRoom();
         return true;
     };
     ask(questions::noRoomForCopies(), {[this, noteThat] { background.run(noteThat, [](bool) {}); }});
@@ -337,49 +421,67 @@ void SpareSongs::saved(const SaveEnd& end)
     if (!keepsCopies())
         return;
     if (!end.oldSong.empty())
-        keep({fileOf(end.oldSong), end.home}, {.replaced = {}, .content = end.replaced});
-    keep({fileOf(end.file), end.home}, {.replaced = end.replaced, .content = end.content});
+        follow({.file = end.oldSong, .home = end.home, .content = end.replaced, .replaced = {}});
+    follow({.file = end.file, .home = end.home, .content = end.content, .replaced = end.replaced});
 }
 
-void SpareSongs::keep(const Where& song, const SavedNow& now)
+void SpareSongs::deleted(const DeletedFile& file)
 {
-    struct Kept {
-        bool isKept;
+    if (keepsCopies())
+        follow({.file = file.file, .home = file.home, .content = file.content, .replaced = {}, .isDeleted = true});
+}
+
+void SpareSongs::follow(const Change& change)
+{
+    struct Followed {
+        bool isDone;
         bool mustTell;
     };
     background.run(
-        [this, path = pathTo(song.first), home = song.second, now] {
-            auto& copies = *homeOfFile(path).copies;
-            const auto isKept = copies.keep(path, now.replaced, now.content, home);
-            return Kept{isKept, copies.mustTellOfNoRoom()};
+        [this, change] {
+            const auto home = homeOfFile(change);
+            if (!home || *home == nullptr)
+                return Followed{home.has_value(), false};
+            if (change.isDeleted)
+                return Followed{forget(**home, change), false};
+            auto& copies = *(*home)->copies;
+            const auto isKept = copies.keep(change.file, change.replaced, change.content, change.home);
+            return Followed{isKept, copies.mustTellOfNoRoom()};
         },
-        [this, song, now](const Kept& end) {
-            if (!end.isKept) // Of several saves, the first one has replaced what was kept last.
-                notKept.try_emplace(song, now).first->second.content = now.content;
+        [this, change](const Followed& end) {
+            if (!end.isDone)
+                tryLater(change);
             if (end.mustTell)
                 tellOfNoRoom();
         });
 }
 
-void SpareSongs::deleted(const DeletedFile& file)
+bool SpareSongs::forget(const Home& home, const Change& change)
 {
-    if (!keepsCopies())
-        return;
-    background.run([this, file] { return homeOfFile(file.file).atStart->forget(file.file, file.content, file.home); },
-                   [this, file](bool isForgotten) {
-                       if (!isForgotten)
-                           notForgotten.push_back(file);
-                   });
+    if (home.atStart)
+        return home.atStart->forget(change.file, change.content, change.home);
+    // It does not say what was in the song. Or else the app would not want the same song from any folder that was used
+    // before that one, and this can be the one in which somebody works now. It does not count as going back to that
+    // folder either, or the next copy of the app would bring songs from there first.
+    return home.copies->forget(change.file, {}, change.home);
+}
+
+void SpareSongs::tryLater(const Change& change)
+{
+    const auto isOfSameFile = [&](const Change& each) { return each.file == change.file && each.home == change.home; };
+    const auto last = std::find_if(notDone.rbegin(), notDone.rend(), isOfSameFile);
+    if (last == notDone.rend() || last->isDeleted || change.isDeleted)
+        notDone.push_back(change);
+    else // Of several saves, the first one has replaced what was kept last.
+        last->content = change.content;
 }
 
 void SpareSongs::tryAgain()
 {
     if (background.isRunning())
         return;
-    for (const auto& file : std::exchange(notForgotten, {}))
-        deleted(file);
-    for (const auto& [song, now] : std::exchange(notKept, {}))
-        keep(song, now);
+    for (const auto& change : std::exchange(notDone, {}))
+        follow(change);
     noteAnswers();
     if (mustLookAgain)
         lookForSongsElsewhere();

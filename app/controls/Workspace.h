@@ -7,6 +7,8 @@
 #include "HeldNotes.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
+#include "WaitingKeys.h"
+#include "WrittenChord.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
@@ -132,15 +134,32 @@ public:
     /// The same for a button that can be held down: the notes sound until letGo().
     Press pressStep(int steps);
 
-    /// A piano key goes down: sounds nextNote() until letGo(). While writing is on, it sounds on the cursor's track, and
-    /// is written unless something is dragged on the grid. While writing is off, each held key has a track of its own.
-    /// ChordTracks says which. When other keys hold them all, the key is silent, and this returns Press::none.
-    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track.
+    /// A piano key goes down: sounds nextNote() until letGo(), on a track that no other held key has. When there is none
+    /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
+    /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
+    /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
+    /// the cursor moves on if that toggle is on. After any other edit, a move of the cursor or a new selection, the
+    /// next key begins a new chord.
+    /// A key that comes while others are held may be the next note of a melody instead, which WaitingKeys decides. So it
+    /// is heard at once, but only written when that is known, a moment later at most. Then it begins the next chord, or
+    /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
+    /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
+    /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     Press pressKey(Pitch, Press slidFrom = Press::none);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
     void letGo(Press);
+    /// The keys that are down now belong together, also one that has just come. Call this before something other than a
+    /// hand lets go of all of them.
+    void holdTogether();
+    /// For tests, which move the time by hand.
+    std::function<WaitingKeys::Time()> keyClock = [] { return LiveEngine::Clock::now(); };
+    /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
+    bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
+    bool hasOpenChord() const { return chord.has_value(); }
+    bool hasOpenUndoGroup() const { return chord.has_value() || groupedSlider != nullptr; }
+    bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
@@ -166,7 +185,8 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
-    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor.
+    /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor. If keys are writing
+    /// just now, the cursor moves on from their chord first, as if they had gone up. The same for enterBreak().
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
@@ -244,6 +264,8 @@ public:
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
+        /// A key that pressKey() has taken is one too many after all. It never sounded, and nothing is held any more.
+        virtual void keyStaysSilent(Press) {}
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
         /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
@@ -291,7 +313,22 @@ private:
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownPosition() const { return {shownPlace(), 0}; }
+    bool edit(const Command&);
     void groupEditsOf(HeldSlider);
+    bool isWritingKeys() const { return writing && !dragging; }
+    Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
+    bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
+    std::optional<int> trackWhileWaiting(Pitch) const;
+    void sound(const WaitingKeys::Key&, int track);
+    bool needsMoreFingersThanAreDown(Pitch) const;
+    void settle(const WaitingKeys::Answer&);
+    void join(const WaitingKeys::Key&);
+    void refuse(const WaitingKeys::Key&);
+    void endChord();
+    void settleWaitingKeys();
+    void closeChord();
+    void finishChord();
+    void beginNextChord(const WaitingKeys::Keys&);
     void step(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
@@ -369,6 +406,10 @@ private:
 
     HeldNotes held;
     ChordTracks heldKeys;
+    std::optional<WrittenChord> chord; // While there is one, its undo group is open.
+    WaitingKeys waitingKeys;           // What they are is not known yet, so nothing of them is written.
+    juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
+    WaitingKeys::Time lastLook;
     Press slotPress = Press::none;
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
