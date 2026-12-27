@@ -81,6 +81,40 @@ TEST_CASE("the whole box stops at the edges, with its empty slots, and slides al
     }
 }
 
+TEST_CASE("a key that is let go before the button changes nothing about where a box lands, at each edge of the grid")
+{
+    using Mods = juce::ModifierKeys;
+    struct Case {
+        const char* edge;
+        OrderSlot from, to;
+        const char* order;
+    };
+    for (const auto& [edge, from, to, order] :
+         {Case{"top", {2, 2}, {2, 0}, "00/01/02 04 05/06/--/07 08"},
+          Case{"bottom", {1, 1}, {1, 3}, "00/01/02 03/--/04 05/--/--/06 08"},
+          Case{"left", {2, 2}, {0, 2}, "00/04/02 03/--/06 05/--/--/07 08"},
+          Case{"right", {1, 1}, {6, 1}, "00/01/02 03 05/--/--/07 08 --/04 --/--/06"}})
+        for (const int key : {0, int{Mods::shiftModifier}, int{Mods::ctrlModifier}})
+            for (const bool isDownFromTheStart : {true, false}) {
+                CAPTURE(edge);
+                CAPTURE(key);
+                CAPTURE(isDownFromTheStart);
+                BoxRig rig;
+                rig.draw({2, 2}, {1, 1});
+                const auto hold = [&](int keys) {
+                    rig.mouse.held = Mods{Mods::leftButtonModifier | keys};
+                    rig.strip.modifierKeysChanged(rig.mouse.held);
+                };
+                rig.press(Mods::leftButtonModifier | (isDownFromTheStart ? key : 0), rig.middleOf(from));
+                rig.mouse.dragTo(rig.middleOf(to));
+                hold(key);
+                hold(0);
+                CHECK(rig.box()->look == Look::moved);
+                rig.letGo();
+                CHECK(rig.order() == order);
+            }
+}
+
 TEST_CASE("between two columns, a box gets columns of its own")
 {
     BoxRig rig;
