@@ -14,8 +14,8 @@ public:
     explicit ButtonGrid(AppContext&);
     ~ButtonGrid() override;
 
-    /// What the rows need, with a line that is left over.
-    static constexpr int height = 177;
+    /// What the rows need, with some room under the last one.
+    static constexpr int height = 235;
 
     void paint(juce::Graphics&) override;
     void resized() override;

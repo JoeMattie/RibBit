@@ -1,7 +1,9 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../grid/HiddenWindow.h"
+#include "controls/ToolButton.h"
 #include "grid/GridArea.h"
+#include "shell/LargePanel.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -31,6 +33,23 @@ struct PageWithButtons : Rig {
         auto& button = find(page, title);
         clickAt(button, button.getLocalBounds().toFloat().getCentre());
     }
+    // Every part of the page of this kind, however deep.
+    template <typename Kind>
+    std::vector<Kind*> all()
+    {
+        std::vector<Kind*> found;
+        const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+            for (auto* child : component.getChildren()) {
+                if (auto* match = dynamic_cast<Kind*>(child))
+                    found.push_back(match);
+                search(*child);
+            }
+        };
+        search(page);
+        return found;
+    }
+    bool isPanelOpen() { return !all<LargePanel>().empty(); }
+
     void clickSlot(SlotPosition slot) { clickAt(grid, grid.slotPlaces().slot(slot).getCentre()); }
 
     void type(int keyCode)
@@ -118,4 +137,66 @@ TEST_CASE("on the page, Clone to the right goes on with every click")
     for (const int step : {5, 6})
         CHECK(rig.at(start.track, step) == rig.at(start.track, start.step));
     CHECK(rig.workspace.selection() == SlotRect::single({1, 6}));
+}
+
+TEST_CASE("the first row of the button grid works while the mixer is open")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    REQUIRE(rig.isPanelOpen());
+    rig.clickButton("Clone notes to the right");
+    CHECK(rig.at(start.track, 5) == rig.at(start.track, start.step));
+    rig.clickButton("Step forward");
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 6});
+    rig.clickButton("Step back");
+    rig.clickButton("Clear");
+    CHECK(rig.app.editor.song() == rig.song);
+    CHECK(rig.isPanelOpen());
+}
+
+TEST_CASE("beside the open mixer, Escape first ends Clone and then closes the mixer")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    rig.clickButton(cloneTitle);
+    REQUIRE(rig.workspace.isCloning());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK(rig.isPanelOpen());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.isPanelOpen());
+}
+
+TEST_CASE("a panel covers a button as a whole or not at all")
+{
+    struct WithoutTitle final : juce::Component, PanelWithoutTitle {};
+    for (const bool hasTitle : {false, true}) {
+        CAPTURE(hasTitle);
+        PageWithButtons rig;
+        const auto hosts = rig.all<PanelHost>();
+        REQUIRE(hosts.size() == 1);
+        std::unique_ptr<juce::Component> content = std::make_unique<juce::Component>();
+        if (!hasTitle)
+            content = std::make_unique<WithoutTitle>();
+        const auto buttons = rig.all<ToolButton>();
+        hosts.front()->openPanel("Test", std::move(content));
+        REQUIRE(rig.isPanelOpen());
+        auto& panel = *rig.all<LargePanel>().front();
+
+        int covered = 0;
+        for (auto* button : buttons) {
+            CAPTURE(button->getTitle());
+            const auto isCovered = [&](juce::Point<int> corner) {
+                const auto place = panel.getLocalPoint(button, corner);
+                return panel.hitTest(place.x, place.y);
+            };
+            const auto area = button->getLocalBounds();
+            const bool isTopCovered = isCovered(area.getTopLeft());
+            covered += isTopCovered ? 1 : 0;
+            CHECK(isCovered({area.getRight() - 1, 0}) == isTopCovered);
+            CHECK(isCovered({0, area.getBottom() - 1}) == isTopCovered);
+            CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
+        }
+        CHECK(covered >= (hasTitle ? 20 : 15));
+    }
 }

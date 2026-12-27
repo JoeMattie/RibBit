@@ -80,15 +80,15 @@ TEST_CASE("the button grid has four rows of five, in the order that Louie chose,
         }
 }
 
-TEST_CASE("every button in the grid is 44 units high to hit and is drawn 60 by 40, with room between it and the next")
+TEST_CASE("every button in the grid is 58 units high to hit and is drawn 60 by 52, with room between it and the next")
 {
     ButtonsRig rig;
     for (auto* child : rig.area.getChildren()) {
         auto& button = dynamic_cast<ToolButton&>(*child);
         INFO(button.getTitle());
-        CHECK(button.getHeight() == look::size::touchTarget);
+        CHECK(button.getHeight() == 58);
         CHECK(button.drawnBounds().getWidth() == 60);
-        CHECK(button.drawnBounds().getHeight() == 40);
+        CHECK(button.drawnBounds().getHeight() == 52);
         CHECK(edgeOf(button) ==
               (button.getTitle() == "Clear" && button.isEnabled() ? look::colour::ribbitRed : look::colour::outline));
         const auto whole = button.createComponentSnapshot(button.getLocalBounds());

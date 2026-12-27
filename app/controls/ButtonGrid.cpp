@@ -9,12 +9,13 @@ namespace {
 
 constexpr int buttonsInRow = 5;
 constexpr int rowCount = 4;
-constexpr int rowHeight = look::size::touchTarget;
-static_assert(ButtonGrid::height == rowCount * rowHeight + 1);
+constexpr int rowHeight = 58;
+static_assert(rowHeight >= look::size::touchTarget);
+static_assert(ButtonGrid::height == rowCount * rowHeight + 3);
 
 // They can be seen between the buttons, and belong to them, so that a finger always hits one.
 constexpr int gapInRow = 7;
-constexpr int gapBetweenRows = 4;
+constexpr int gapBetweenRows = 6;
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};
@@ -136,7 +137,7 @@ void ButtonGrid::refresh()
 
 void ButtonGrid::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    look::drawPanel(g, getLocalBounds().withTrimmedTop(1)); // The line above it parts it from the controls.
 }
 
 void ButtonGrid::resized()

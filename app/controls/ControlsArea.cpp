@@ -238,7 +238,11 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
 
 void ControlsArea::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    // The button grid comes up into the lower left corner.
+    const auto areas = layout::areaBounds();
+    const auto corner = areas.buttons - areas.controls.getPosition();
+    look::drawPanel(g, getLocalBounds().withBottom(corner.getY()));
+    look::drawPanel(g, getLocalBounds().withLeft(corner.getRight() + look::size::gap));
 }
 
 void ControlsArea::resized()

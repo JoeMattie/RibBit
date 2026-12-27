@@ -172,6 +172,12 @@ private:
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
+        // Clone is in reach beside the mixer.
+        panel->onEscape = [&workspace = context.workspace] {
+            const bool wasHalfDone = workspace.isHalfDone();
+            workspace.cancelHalfDone();
+            return wasHalfDone;
+        };
         panel->place(titlePart, contentPart);
         addAndMakeVisible(*panel);
         guardKeys();
