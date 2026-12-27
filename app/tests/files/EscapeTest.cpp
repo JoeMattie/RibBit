@@ -175,19 +175,20 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
 {
     EscapePage rig;
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
-    rig.settle(); // JUCE tells of the focus a moment later.
-    LastInput::isRepeatForSystem = [] { return true; };
+    SUBCASE("after JUCE has told of the focus")
+    {
+        rig.settle();
+    }
+    SUBCASE("before that") {}
+    LastInput::isRepeatForSystem = [] { return std::optional{true}; };
     rig.hold();
     CHECK_FALSE(rig.isSongOpen());
     SUBCASE("the page hears that it goes up")
     {
         rig.letGo();
     }
-    SUBCASE("the page does not, and no key repeats that late")
-    {
-        juce::Thread::sleep(2100);
-    }
-    LastInput::isRepeatForSystem = [] { return false; };
+    SUBCASE("the page does not, and the system knows of the new press") {}
+    LastInput::isRepeatForSystem = [] { return std::optional{false}; };
     rig.type(escape);
     CHECK(rig.isSongOpen());
 }
