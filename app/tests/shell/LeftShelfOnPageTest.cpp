@@ -1,5 +1,5 @@
 #include "PageWithButtons.h"
-#include "controls/ToolButton.h"
+#include "controls/LeftShelf.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -116,7 +116,7 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("the first row of the button grid works while the mixer is open")
+TEST_CASE("the second row of the left shelf works while the mixer is open")
 {
     PageWithButtons rig;
     rig.clickButton("Mixer");
@@ -160,7 +160,7 @@ TEST_CASE("a panel covers a button as a whole or not at all")
         REQUIRE(rig.isPanelOpen());
         auto& panel = *rig.all<LargePanel>().front();
 
-        int covered = 0;
+        int covered = 0, coveredInShelf = 0;
         for (auto* button : buttons) {
             CAPTURE(button->getTitle());
             const auto isCovered = [&](juce::Point<int> corner) {
@@ -170,10 +170,13 @@ TEST_CASE("a panel covers a button as a whole or not at all")
             const auto area = button->getLocalBounds();
             const bool isTopCovered = isCovered(area.getTopLeft());
             covered += isTopCovered ? 1 : 0;
+            if (dynamic_cast<LeftShelf*>(button->getParentComponent()) != nullptr)
+                coveredInShelf += isTopCovered ? 1 : 0;
             CHECK(isCovered({area.getRight() - 1, 0}) == isTopCovered);
             CHECK(isCovered({0, area.getBottom() - 1}) == isTopCovered);
             CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
         }
-        CHECK(covered >= (hasTitle ? 20 : 15));
+        CHECK(coveredInShelf == (hasTitle ? 20 : 15));
+        CHECK(covered >= coveredInShelf);
     }
 }

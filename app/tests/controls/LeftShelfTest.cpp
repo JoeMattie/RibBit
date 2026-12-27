@@ -2,17 +2,19 @@
 #include "../HiddenWindow.h"
 #include "Checks.h"
 
-#include "controls/ButtonGrid.h"
+#include "controls/LeftShelf.h"
+
+#include <set>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
 
-struct ButtonsRig : Rig {
-    ButtonsRig()
+struct ShelfRig : Rig {
+    ShelfRig()
     {
-        const auto place = layout::areaBounds().buttons;
+        const auto place = layout::areaBounds().shelf;
         area.setSize(place.getWidth(), place.getHeight());
     }
 
@@ -23,6 +25,7 @@ struct ButtonsRig : Rig {
     }
 
     bool canPress(const juce::String& title) { return find(area, title).isEnabled(); }
+    bool isLit(const juce::String& title) { return find(area, title).getToggleState(); }
 
     std::optional<int> pitchAt(int track, int step) const
     {
@@ -30,7 +33,7 @@ struct ButtonsRig : Rig {
         return note != nullptr ? std::optional{note->pitch.value()} : std::nullopt;
     }
 
-    ButtonGrid area{app};
+    LeftShelf area{app};
 };
 
 struct PitchButton {
@@ -46,16 +49,18 @@ constexpr PitchButton pitchButtons[] = {
 
 } // namespace
 
-TEST_CASE("the button grid is named, explained, large enough to tap and does not overlap")
+TEST_CASE("the buttons of the left shelf are named, explained, large enough to tap and do not overlap")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
+    CHECK(rig.area.getTitle() == "Play and edit"); // What a screen reader calls all of them.
     checkButtons(rig.area);
 }
 
-TEST_CASE("the button grid has four rows of five, in the order that Louie chose, and no gap that a finger could hit")
+TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, and no gap that a finger could hit")
 {
-    ButtonsRig rig;
-    const std::array<std::array<const char*, 5>, 4> rows{{
+    ShelfRig rig;
+    const std::array<std::array<const char*, 5>, 5> rows{{
+        {"Back to start", "Play", "Loop", "Undo", "Redo"},
         {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward"},
         {"Rotate left", "Rotate right", "Select between two slots", "Pattern break", "Stop note"},
         {"Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones", "Transpose up 5 semitones",
@@ -66,13 +71,12 @@ TEST_CASE("the button grid has four rows of five, in the order that Louie chose,
     const auto placeOf = [&](std::size_t row, std::size_t column) {
         return find(rig.area, rows[row][column]).getBounds();
     };
-    CHECK(rig.area.getNumChildComponents() == 20);
+    CHECK(rig.area.getNumChildComponents() == 25);
     for (std::size_t row = 0; row < rows.size(); ++row)
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
             INFO(rows[row][column]);
             CHECK(placeOf(row, column).getY() == placeOf(row, 0).getY());
             CHECK(placeOf(row, column).getX() == placeOf(0, column).getX());
-            CHECK(placeOf(row, column).getBottom() <= ButtonGrid::height);
             if (row > 0)
                 CHECK(placeOf(row, column).getY() == placeOf(row - 1, column).getBottom());
             if (column > 0)
@@ -80,26 +84,114 @@ TEST_CASE("the button grid has four rows of five, in the order that Louie chose,
         }
 }
 
-TEST_CASE("every button in the grid is 58 units high to hit and is drawn 60 by 52, with room between it and the next")
+TEST_CASE("all 25 buttons are drawn equally large, in straight columns and rows with the same gaps between them")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
+    std::set<int> columns, rows;
     for (auto* child : rig.area.getChildren()) {
         auto& button = dynamic_cast<ToolButton&>(*child);
         INFO(button.getTitle());
-        CHECK(button.getHeight() == 58);
-        CHECK(button.drawnBounds().getWidth() == 60);
-        CHECK(button.drawnBounds().getHeight() == 52);
-        CHECK(edgeOf(button) ==
-              (button.getTitle() == "Clear" && button.isEnabled() ? look::colour::ribbitRed : look::colour::outline));
+        const auto drawn = button.drawnBounds() + button.getPosition() + layout::areaBounds().shelf.getPosition();
+        CHECK(drawn.getWidth() == 60);
+        CHECK(drawn.getHeight() == 49);
+        columns.insert(drawn.getX());
+        rows.insert(drawn.getY());
+
+        const auto isPlay = button.getTitle() == "Play", isRed = button.getTitle() == "Clear" && button.isEnabled();
+        CHECK(edgeOf(button) == (isPlay  ? look::colour::ribbitGreen
+                                 : isRed ? look::colour::ribbitRed
+                                         : look::colour::outline));
         const auto whole = button.createComponentSnapshot(button.getLocalBounds());
         CHECK(whole.getPixelAt(whole.getWidth() / 2, 0).isTransparent()); // The gap, which belongs to the button.
         CHECK(whole.getPixelAt(0, whole.getHeight() / 2).isTransparent());
     }
+    CHECK(columns == std::set{16, 83, 150, 217, 284});
+    CHECK(rows == std::set{511, 568, 625, 682, 739});
+}
+
+TEST_CASE("Play lights up and turns into Stop")
+{
+    ShelfRig rig;
+    rig.press("Play");
+    CHECK(rig.app.workspace.isPlaying());
+    auto& stop = find(rig.area, "Stop");
+    CHECK(stop.getToggleState());
+    CHECK(pointsIn(stop, look::colour::textOnActive) > 100); // The square of Stop has no colour of its own.
+    CHECK(pointsIn(stop, look::colour::active) > stop.getWidth() * stop.getHeight() / 2);
+    CHECK(edgeOf(stop) == look::colour::outline); // As on every lit button.
+    rig.runSteps(3);
+    rig.press("Stop");
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK_FALSE(find(rig.area, "Play").getToggleState());
+}
+
+TEST_CASE("the triangle and the edge of Play are green, and nothing else on the button has a colour")
+{
+    ShelfRig rig;
+    checkSignAndEdge(find(rig.area, "Play"), look::colour::ribbitGreen, find(rig.area, "Back to start"));
+}
+
+TEST_CASE("the ring that shows where the keyboard is takes the place of the green edge of Play")
+{
+    ShelfRig rig;
+    HiddenWindow window{rig.area};
+    auto& play = find(rig.area, "Play");
+    play.grabKeyboardFocus();
+    REQUIRE(play.hasKeyboardFocus(false));
+    CHECK(edgeOf(play) == look::colour::focus);
+}
+
+TEST_CASE("back to start and loop do their jobs")
+{
+    ShelfRig rig;
+    rig.app.workspace.togglePlay();
+    rig.runSteps(3);
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.playhead().step != 0);
+    rig.press("Back to start");
+    CHECK(rig.app.workspace.playhead().step == 0);
+    rig.press("Loop");
+    CHECK(rig.isLit("Loop"));
+    CHECK(rig.app.workspace.isLooping());
+    rig.press("Loop");
+    CHECK_FALSE(rig.app.workspace.isLooping());
+}
+
+TEST_CASE("undo and redo can be pressed only when there is something to bring back")
+{
+    ShelfRig rig;
+    CHECK_FALSE(rig.canPress("Undo"));
+    CHECK_FALSE(rig.canPress("Redo"));
+    rig.app.workspace.enterStop();
+    rig.deliverChanges();
+    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    rig.press("Undo");
+    CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
+    CHECK_FALSE(rig.canPress("Undo"));
+    rig.press("Redo");
+    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+}
+
+TEST_CASE("the space bar plays and stops, once for each press")
+{
+    ShelfRig rig;
+    WindowKeys& keys = rig.area.windowKeys();
+    bool isHeld = true;
+    keys.isKeyDown = [&](int) { return isHeld; };
+    const juce::KeyPress space(juce::KeyPress::spaceKey, {}, ' ');
+    CHECK(keys.keyPressed(space, nullptr));
+    CHECK(keys.keyPressed(space, nullptr)); // The computer repeats a held key.
+    CHECK(rig.app.workspace.isPlaying());
+    isHeld = false;
+    keys.keyStateChanged(false, nullptr);
+    CHECK(keys.keyPressed(space, nullptr));
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
 TEST_CASE("step, stop and clear do their jobs at the cursor")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     CHECK_FALSE(rig.canPress("Clear"));
     rig.press("Step forward");
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
@@ -114,7 +206,7 @@ TEST_CASE("step, stop and clear do their jobs at the cursor")
 
 TEST_CASE("the Stop note button ends the notes on all selected tracks, and says so")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     CHECK(find(rig.area, "Stop note").getTooltip().contains("selected tracks"));
     CHECK(find(rig.area, "Stop note").getTooltip().contains("step of the cursor"));
     for (const int track : {1, 2, 3})
@@ -130,7 +222,7 @@ TEST_CASE("the Stop note button ends the notes on all selected tracks, and says 
 
 TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole name")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     auto& button = find(rig.area, "Pattern break");
     CHECK(button.getButtonText() == "Break");
     CHECK(button.getTooltip().startsWith("Pattern break"));
@@ -140,7 +232,7 @@ TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole 
 
 TEST_CASE("the Rotate buttons move the selected steps round, and can be pressed only with several steps selected")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     rig.put(0, 0, noteWith(60));
     for (const auto* title : {"Rotate left", "Rotate right"})
         CHECK_FALSE(rig.canPress(title));
@@ -155,7 +247,7 @@ TEST_CASE("the Rotate buttons move the selected steps round, and can be pressed 
 
 TEST_CASE("Clone to the right copies the selected note right behind it with each press, up to the last step")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     auto& button = find(rig.area, "Clone notes to the right");
     CHECK(button.getButtonText().startsWith("Clone "));
     CHECK(button.getTooltip().contains("Gaps erase"));
@@ -172,7 +264,7 @@ TEST_CASE("Clone to the right copies the selected note right behind it with each
 
 TEST_CASE("Clone to the right can be pressed again as soon as a drag has ended, also one that has selected a box")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     Workspace& workspace = rig.app.workspace;
     auto& button = find(rig.area, "Clone notes to the right");
     rig.put(0, 0, noteWith(60));
@@ -188,7 +280,7 @@ TEST_CASE("each pitch button moves every selected note, silently and as one undo
 {
     for (const auto& [title, semitones] : pitchButtons) {
         INFO(title);
-        ButtonsRig rig;
+        ShelfRig rig;
         rig.put(0, 0, noteWith(48));
         rig.put(1, 3, noteWith(60));
         rig.put(1, 4, noteWith(62)); // Beside the selection.
@@ -208,7 +300,7 @@ TEST_CASE("each pitch button moves every selected note, silently and as one undo
 
 TEST_CASE("the pitch buttons show only their number and can be pressed only while a note is selected")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     for (const auto& [title, semitones] : pitchButtons) {
         INFO(title);
         CHECK(find(rig.area, title).getButtonText().isEmpty());
@@ -228,19 +320,20 @@ TEST_CASE("the pitch buttons show only their number and can be pressed only whil
         CHECK_FALSE(rig.canPress(title));
 }
 
-TEST_CASE("while a finger holds the grid, none of these buttons does anything")
+TEST_CASE("while a finger holds the grid, only To start, Play and Loop do anything")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(0, 0, noteWith(60));
+    rig.put(0, 1, noteWith(62));
+    workspace.undo(); // So that Undo and Redo both have something to do.
     workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
     const Song before = rig.app.editor.song();
 
     workspace.setDragging(true);
-    std::vector<const char*> edits{"Clear",         "Clone notes to the right",
-                                   "Rotate left",   "Rotate right",
-                                   "Pattern break", "Stop note",
-                                   "Step back",     "Step forward"};
+    std::vector<const char*> edits{"Undo",        "Redo",         "Clear",         "Clone notes to the right",
+                                   "Rotate left", "Rotate right", "Pattern break", "Stop note",
+                                   "Step back",   "Step forward"};
     for (const auto& button : pitchButtons)
         edits.push_back(button.title);
     for (const auto* title : edits) {
@@ -251,6 +344,17 @@ TEST_CASE("while a finger holds the grid, none of these buttons does anything")
         CHECK(workspace.cursor() == SlotPosition{0, 0});
     }
 
+    rig.press("Loop");
+    CHECK(workspace.isLooping());
+    rig.press("Play");
+    CHECK(workspace.isPlaying());
+    rig.runSteps(3);
+    REQUIRE(workspace.playhead().step != 0);
+    rig.press("Stop");
+    CHECK_FALSE(workspace.isPlaying());
+    rig.press("Back to start");
+    CHECK(workspace.playhead().step == 0);
+
     workspace.setDragging(false);
     rig.press("Clear");
     CHECK_FALSE(rig.noteAt(0, 0));
@@ -258,7 +362,7 @@ TEST_CASE("while a finger holds the grid, none of these buttons does anything")
 
 TEST_CASE("the X and the edge of Clear are red, and nothing else on the button has a colour")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
     checkSignAndEdge(find(rig.area, "Clear"), look::colour::ribbitRed, find(rig.area, "Step back"));
@@ -266,7 +370,7 @@ TEST_CASE("the X and the edge of Clear are red, and nothing else on the button h
 
 TEST_CASE("the ring that shows where the keyboard is takes the place of the red edge of Clear")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     HiddenWindow window{rig.area};
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
@@ -278,7 +382,7 @@ TEST_CASE("the ring that shows where the keyboard is takes the place of the red 
 
 TEST_CASE("the X and the edge have no colour of their own when Clear cannot be pressed")
 {
-    ButtonsRig rig;
+    ShelfRig rig;
     REQUIRE_FALSE(rig.canPress("Clear"));
     REQUIRE_FALSE(rig.canPress("Transpose up a semitone"));
     CHECK(strongestColour(find(rig.area, "Clear")) ==
@@ -289,11 +393,14 @@ TEST_CASE("the X and the edge have no colour of their own when Clear cannot be p
 
 namespace {
 /// A chord of two notes is selected on step 7.
-struct HalfDoneRig : ButtonsRig {
+struct HalfDoneRig : ShelfRig {
     HalfDoneRig()
     {
         put(2, 6, noteWith(60));
         put(3, 6, noteWith(64));
+        put(9, 9, noteWith(67));
+        workspace.undo(); // So that Undo and Redo both have something to do.
+        deliverChanges();
         workspace.select(chord);
         song = app.editor.snapshot();
     }
@@ -315,7 +422,7 @@ struct HalfDoneRig : ButtonsRig {
     std::shared_ptr<const Song> song;
 };
 const std::vector<const char*> buttonsThatWait{
-    "Clear", "Clone notes to the right", "Rotate left", "Rotate right", "Pattern break", "Stop note"};
+    "Undo", "Redo", "Clear", "Clone notes to the right", "Rotate left", "Rotate right", "Pattern break", "Stop note"};
 } // namespace
 
 TEST_CASE("the Clone button takes the copy onto the pointer and puts it away again, and needs a note or a stop")
@@ -366,7 +473,7 @@ TEST_CASE("Clone ends a waiting Select also when there is nothing to clone, and 
 {
     for (const Slot& slot : {Slot{Empty{}}, Slot{PatternBreak{}}}) {
         CAPTURE(slot.index());
-        ButtonsRig rig;
+        ShelfRig rig;
         Workspace& workspace = rig.app.workspace;
         rig.put(0, 0, slot);
         const SlotRect selected = workspace.selection();
@@ -400,8 +507,14 @@ TEST_CASE("while Clone or Select waits, the buttons that would change something 
             else
                 CHECK(rig.canPress(title));
         }
+        rig.press("Loop");
+        CHECK(rig.workspace.isLooping());
+        rig.press("Play");
+        CHECK(rig.workspace.isPlaying());
+        CHECK(rig.workspace.isHalfDone());
         rig.workspace.cancelHalfDone();
-        for (const char* title : {"Clear", "Clone notes to the right", "Pattern break", "Stop note", "Step back",
+        for (const char* title : {"Undo", "Redo",
+                                  "Clear", "Clone notes to the right", "Pattern break", "Stop note", "Step back",
                                   "Step forward", "Transpose up a semitone"})
             CHECK(rig.canPress(title));
     }

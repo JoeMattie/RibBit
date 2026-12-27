@@ -10,11 +10,10 @@
 using namespace iconsequence;
 
 namespace {
-// Apart from the button grid, which comes up into a corner of the controls.
 std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
-    return {a.files, a.songs, a.grid, a.controls, a.synth, a.keyboard};
+    return {a.files, a.songs, a.grid, a.shelf, a.controls, a.synth, a.keyboard};
 }
 
 // Everything on the page that draws or can be pressed and holds nothing else.
@@ -44,15 +43,16 @@ TEST_CASE("areas fill the page without touching each other or the edge")
     }
 }
 
-TEST_CASE("the button grid begins under the upper row of the controls and touches no other area")
+TEST_CASE("the left shelf is as high as the controls, the synth strip and the piano together, and stands left of them")
 {
     const auto a = layout::areaBounds();
-    constexpr int aboveUpperRow = 6, smallestGap = 4;
-    CHECK(a.buttons.getY() > a.controls.getY() + aboveUpperRow + look::size::touchTarget);
-    CHECK(a.buttons.getX() == a.controls.getX());
-    CHECK(a.buttons.getBottom() == a.keyboard.getBottom());
-    for (const auto& area : {a.files, a.songs, a.grid, a.synth, a.keyboard})
-        CHECK_FALSE(area.expanded(smallestGap).intersects(a.buttons));
+    CHECK(a.shelf.getX() == a.grid.getX());
+    CHECK(a.shelf.getY() == a.controls.getY());
+    CHECK(a.shelf.getBottom() == a.keyboard.getBottom());
+    for (const auto& area : {a.controls, a.synth, a.keyboard}) {
+        CHECK(area.getX() == a.shelf.getRight() + look::size::gap);
+        CHECK(area.getRight() == a.grid.getRight());
+    }
 }
 
 TEST_CASE("no two buttons on the page lie on each other")
@@ -78,14 +78,14 @@ TEST_CASE("areas have the sizes their builders were promised")
     const auto a = layout::areaBounds();
     CHECK(a.grid.getWidth() == 1264);
     CHECK(a.grid.getHeight() == 389);
-    CHECK(a.controls.getWidth() == 1264);
+    CHECK(a.controls.getWidth() == 912);
     CHECK(a.controls.getHeight() == 104);
     CHECK(a.keyboard.getWidth() == 912);
     CHECK(a.keyboard.getHeight() == 124);
     CHECK(a.synth.getWidth() == 912);
     CHECK(a.synth.getHeight() == 48);
-    CHECK(a.buttons.getWidth() == 344);
-    CHECK(a.buttons.getHeight() == 235);
+    CHECK(a.shelf.getWidth() == 344);
+    CHECK(a.shelf.getHeight() == 286);
     CHECK(a.songs.getWidth() == 1057);
     CHECK(a.songs.getHeight() == 106);
     CHECK(a.files.getWidth() == 202);
@@ -109,7 +109,7 @@ TEST_CASE("a window covers everything below the top row")
     CHECK_FALSE(a.window.intersects(a.files));
     CHECK_FALSE(a.window.intersects(a.songs));
     for (const auto& area :
-         {a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.largePanel, a.panelTitle, a.windowTitle})
+         {a.grid, a.shelf, a.controls, a.synth, a.keyboard, a.largePanel, a.panelTitle, a.windowTitle})
         CHECK(a.window.contains(area));
 }
 
@@ -122,7 +122,7 @@ TEST_CASE("the title of a large panel lies right above it, over the lower row of
     CHECK(a.panelTitle.getRight() < a.largePanel.getRight());
     constexpr int aboveUpperRow = 6;
     CHECK(a.panelTitle.getY() >= a.controls.getY() + aboveUpperRow + look::size::touchTarget);
-    CHECK(a.panelTitle.contains(a.buttons.withBottom(a.largePanel.getY()))); // The first row of the button grid.
+    CHECK(a.panelTitle.contains(a.shelf.withTop(a.panelTitle.getY()).withBottom(a.largePanel.getY())));
 }
 
 TEST_CASE("a large panel leaves the grid and controls in view")
@@ -132,7 +132,7 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK_FALSE(a.largePanel.intersects(a.controls));
     CHECK(a.largePanel.contains(a.keyboard));
     CHECK(a.largePanel.contains(a.synth));
-    CHECK(a.largePanel.contains(a.buttons.withTop(a.largePanel.getY())));
+    CHECK(a.largePanel.contains(a.shelf.withTop(a.largePanel.getY())));
 }
 
 TEST_CASE("a warning about the sound covers the song's name and nothing else, in the smallest window and in others")
