@@ -3,6 +3,7 @@
 #include "../HiddenWindow.h"
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
+#include "keyboard/KeyRange.h"
 #include "keyboard/Piano.h"
 #include "synth/ControlTile.h"
 
@@ -53,6 +54,13 @@ struct SoundPage : Rig {
         const auto keys = computerKeysForTwoRows(Pitch(48), [](char at) { return systemLetterAt(at); });
         type(keys.at(std::string_view{"ZXCVBNM,./"}.find(place)).keyCode, systemLetterAt(place), goesUp);
     }
+    /// The octaves in view after the key that shows higher ones.
+    juce::String viewAfterOctaveUp()
+    {
+        const auto keys = computerKeysForTwoRows(Pitch(48), [](char at) { return systemLetterAt(at); });
+        type(keys.back().keyCode, systemLetterAt(']'));
+        return find<KeyRange>(page, "Range of the piano keys").getDescription();
+    }
     void type(int keyCode, char32_t letter, bool goesUp = true)
     {
         const auto character = static_cast<juce::juce_wchar>(letter);
@@ -102,6 +110,21 @@ TEST_CASE("a chosen control of a sound leaves the letters to the two rows")
     CHECK_FALSE(control.isTyping());
     REQUIRE(rig.noteAt(0, 0) != nullptr);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
+}
+
+TEST_CASE("the keys for the octave work beside an open panel, but not while a number is typed")
+{
+    for (const bool isOn : {true, false}) {
+        CAPTURE(isOn);
+        SoundPage rig;
+        rig.app.toggles.setComputerKeysPlayNotes(isOn);
+        auto& control = rig.chosenControl();
+        CHECK(rig.viewAfterOctaveUp() == "B-1 to D#4");
+
+        rig.type('1', U'1');
+        REQUIRE(control.isTyping());
+        CHECK(rig.viewAfterOctaveUp() == "B-1 to D#4");
+    }
 }
 
 TEST_CASE("a panel or the drawer that opens or closes while keys are held leaves no note behind")

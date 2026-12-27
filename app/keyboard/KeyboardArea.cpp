@@ -88,8 +88,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
             isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
     };
     keys.onRelease = [this] {
-        if (toggles.computerKeysPlayNotes())
-            noticeKeyboard(); // The key can go up under another letter than it went down.
+        noticeKeyboard(); // The key can go up under another letter than it went down.
         isWaitingForRelease = false;
     };
 
@@ -148,7 +147,7 @@ std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
 {
     const Pitch from = firstC(piano.firstKey());
     return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
-                                                : computerKeysLikeAPiano(from);
+                                                : computerKeysLikeAPiano(from, letterOnComputer);
 }
 
 void KeyboardArea::showLetters()
@@ -159,7 +158,7 @@ void KeyboardArea::showLetters()
     };
     computerKeys.change(Icon::computerKeys, "Computer", "Computer keys",
                         "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
-                            " and " + letterFor(1) + " change the octave");
+                            " and " + letterFor(1) + " change the octave, also while this is off");
     piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
 }
 
@@ -351,12 +350,14 @@ void KeyboardArea::keyStaysSilent(Press press)
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
 {
-    if (!toggles.computerKeysPlayNotes() || press.getModifiers().isAnyModifierKeyDown())
+    if (press.getModifiers().isAnyModifierKeyDown())
         return false;
     noticeKeyboard(); // Or a held key repeats under its new letter, and seems to be another one.
     const auto all = keysOfComputer();
     const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
     if (key == all.end() || isFromNumberPad(press.getKeyCode()))
+        return false;
+    if (key->octaves == 0 && !toggles.computerKeysPlayNotes())
         return false;
     if (isWaitingForRelease)
         return true;
