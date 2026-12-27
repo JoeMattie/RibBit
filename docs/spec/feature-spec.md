@@ -1709,7 +1709,7 @@ Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Not
 
 ### The picture of a song
 
-**Decided by Louie, 2026-12-27,** from pictures. A whole song is also one square picture, made of the chips of the Pattern Grid. Nothing in the app shows it yet. It is meant for the SONG window, for a picture file and for the cover of an MP3.
+**Decided by Louie, 2026-12-27,** from pictures. A whole song is also one square picture, made of the chips of the Pattern Grid. The SONG window shows it for the open song. It is meant also for a picture file and for the cover of an MP3.
 
 | What | Rule |
 |---|---|

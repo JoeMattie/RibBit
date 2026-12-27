@@ -31,7 +31,7 @@ If there is no sound, or the computer is close to its limit or cannot keep up, t
 
 ## Connect a MIDI keyboard
 
-Connect a MIDI keyboard and turn it on. Its keys play the current instrument. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. MIDI keys work while **Computer** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
+Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its keys play the current instrument. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. A keyboard plugged in while RibBit runs works at once, also while the song plays. An unplugged keyboard ends its notes and goes on working when it is plugged in again. MIDI keys work while **Computer** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
 
 - MIDI note 36 is C-0, 60 is C-2 (middle C), and 120 is C-7. Keys below or above these do nothing.
 - How hard you hit a key sets the velocity of its note, from 1 to 127. The **Velocity** slider does not change it.
@@ -39,24 +39,22 @@ Connect a MIDI keyboard and turn it on. Its keys play the current instrument. Wi
 - While you type a number, such as **Tempo** or a volume in the **Mixer**, MIDI keys still play. With **Write** on, they also write notes.
 - When another program is in front, a held key ends its note and new key presses do nothing until RibBit returns.
 - Unplugging a keyboard ends its notes.
-- If RibBit cannot use a keyboard, for example because another program is using it, it says so.
+- If RibBit cannot use a keyboard, for example because another program is using it, it says so and tries again when it comes to the front.
 - Knobs, pedals, the pitch wheel, Start, Stop, and other messages do nothing yet. **Sound settings** shows what came last from a keyboard, such as "Last from Keyboard A: knob 74, value 53 (channel 12)", and leaves out the clock.
 - The Sonicware ELZ_1 has been tried on Windows: its keys, velocity, and chords worked.
 
-### Test 48 and current main
+### Keyboard names
 
-> **Not in test 48.** On `main`, a MIDI keyboard plugged in while RibBit is running works at once, without restarting RibBit. If a keyboard cannot be opened in its first moment, RibBit tries again a second later and only then says so. If another program has the keyboard, RibBit tries again when it comes to the front. An unplugged keyboard ends its notes, and **Sound settings** names it as no longer connected until it returns.
->
-> On `main`, a field beside **Buffer** in **Sound settings** names every MIDI keyboard that RibBit hears. It also names a keyboard it cannot use, with a note that another program may be using it, and one that was unplugged. Long names are shortened in the middle on screen, but the tooltip and screen reader give the whole name. With no keyboards, the field says "None connected".
->
-> In test 48, connect a MIDI keyboard before you start RibBit. All keyboards connected then play, and one connected later plays after the next start. Test 48 does not have the keyboard names field beside **Buffer**.
+A field beside **Buffer** in **Sound settings** names every MIDI keyboard that RibBit hears. It also names a keyboard it cannot use, with a note that another program may be using it, and one that was unplugged or switched off, as no longer connected, until it returns. Long names are shortened in the middle on screen, but the tooltip and screen reader give the whole name. With no keyboards, the field says "None connected".
+
+We have tested this only with simulated keyboards so far. If you have a real one, please tell us how it goes.
 
 ## If a MIDI keyboard does not play
 
 1. Open **Sound settings** and check the MIDI line or field.
 2. Make sure RibBit is in front and no question, **SONG** window, menu, or system file window is open.
-3. If another program is using the keyboard, close that program or bring RibBit to the front on `main`.
-4. Unplug and reconnect the keyboard on `main`, or restart RibBit in test 48.
+3. If another program is using the keyboard, close that program or bring RibBit to the front.
+4. Unplug and reconnect the keyboard.
 5. Check the last message from the keyboard. If it shows knob, pedal, pitch wheel, or clock messages, those messages do not play notes yet.
 
 [Back to the RibBit manual](../manual.md)
