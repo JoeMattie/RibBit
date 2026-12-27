@@ -831,7 +831,7 @@ Louie: "maybe we do just want it to show that the kick has a 4 grid decay... and
   2. The next note on the track, glide notes included.
   3. A stop.
   4. A pattern break or the end of the pattern.
-- **On a chip,** a slot counts only if the note has at least 10 percent of its full loudness in the middle of that slot. The slot of the note itself always counts. The next note, a stop, a break and the end of the pattern cut this off too.
+- **On a chip,** a slot counts only if the loudness that the model works out at the middle of the slot, rounded to its tick, is at least 10 percent of its full loudness; the next note, a stop, a break and the end of the pattern cut this off too. **Decided by iConsequence PM, 2026-12-27:** the same pattern always gives the same count, on Windows and Mac, stopped and while it plays; the model may miss the exact 10 percent point by one slot of a note at most, and if it is ever more than that it is a fault; the slot of the note itself always counts, and stops never count; the tails in the Note Grid follow the same model, so that a tail and its chip agree.
 - **Attack, Decay, Sustain, Release and Length** of the sound say how loud the note is. Velocity, Volume, the LFO, the faders, MUTE and SOLO do not count.
 - **A sound that is held at any Sustain does not end by itself** while its Length is off. With Length on, the note is let go at that time, and its Release counts. If it has faded before, that is the end.
 - **Example:** at 120 BPM, a Kick has a tail of 3.6 steps and fills 1 slot of its chip. A Cymbal has one of 20 steps and fills 7.

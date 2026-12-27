@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -138,6 +140,95 @@ std::vector<Tail> tailsAt(const Speed& speed, const Slots& slots, const std::vec
     const TrackSlots track = trackWith(slots);
     return tailsOf(track, endSteps(std::span<const TrackSlots>(&track, 1)), sounds, Tempo{speed.tempo},
         Shuffle{speed.shuffle});
+}
+
+/// The corners of the controls that move a slot's count: Length, Attack, Decay and Sustain, with Release 10 s.
+/// Length is 10 ms, a little more than 6, 7 and 10 ticks, or 2 steps at this tempo.
+std::vector<Settings> cornerSounds(int tempo)
+{
+    const double tickMs = 75.0 / tempo;
+    struct LengthCorner {
+        bool steps;
+        double value;
+    };
+    const std::array lengths{LengthCorner{false, 10.0}, LengthCorner{false, (6.0 + 0.1) * tickMs},
+        LengthCorner{false, (7.0 + 0.1) * tickMs}, LengthCorner{false, (10.0 + 0.1) * tickMs},
+        LengthCorner{true, 2.0}};
+    const std::array attacks{10.0, 5000.0};
+    const std::array decays{10.0, 10000.0};
+    const std::array sustains{0.0, 40.0, 100.0};
+    std::vector<Settings> all;
+    for (const LengthCorner& length : lengths)
+        for (const double attack : attacks)
+            for (const double decay : decays)
+                for (const double sustain : sustains) {
+                    Settings settings{
+                        {"attack", attack}, {"decay", decay}, {"sustain", sustain}, {"release", 10000.0}};
+                    if (length.steps) {
+                        settings["length_sync"] = "on";
+                        settings["length_steps"] = "2_steps";
+                    } else {
+                        settings["length_sync"] = "off";
+                        settings["length_ms"] = length.value;
+                    }
+                    all.push_back(std::move(settings));
+                }
+    return all;
+}
+
+/// Bit n is set when slot n counts.
+std::uint32_t filledSlots(const Tail& tail)
+{
+    std::uint32_t slots = 0;
+    for (int slot = 0; slot < stepCount; ++slot)
+        if (tail.fills(slot))
+            slots |= std::uint32_t{1} << slot;
+    return slots;
+}
+
+std::uint32_t modelFilledSlots(const InstrumentSound& sound, int tempo, int shuffle)
+{
+    TrackSlots track;
+    track[0] = note();
+    const std::vector sounds{sound};
+    const std::vector<Tail> tails = tailsOf(track, endSteps(std::span<const TrackSlots>(&track, 1)), sounds,
+        Tempo{tempo}, Shuffle{shuffle});
+    return filledSlots(tails.at(0));
+}
+
+/// At the actual sample rate, NoteLoudness is the real Voice's envelope and Length; the test above holds the two
+/// equal on every sample. The slot middle is rounded to the nearest sample.
+std::uint32_t realFilledSlots(const InstrumentSound& sound, int tempo, int shuffle, double rate)
+{
+    const double oneStep = framesPerStep(Tempo{tempo}, rate);
+    const double attackMs = sound[Control::attack];
+    NoteLoudness real(sound, rate, oneStep);
+    std::uint32_t slots = 0;
+    int frame = 0;
+    double level = 0;
+    for (int slot = 0; slot < stepCount; ++slot) {
+        const auto first = stepStartTick(slot, Shuffle{shuffle});
+        const auto length = stepStartTick(slot + 1, Shuffle{shuffle}) - first;
+        const double tick = static_cast<double>(first) + 0.5 * static_cast<double>(length);
+        const int target = static_cast<int>(std::lround(exactFrame(tick, Tempo{tempo}, rate)));
+        bool quiet = false;
+        while (frame < target) {
+            level = real.next();
+            ++frame;
+            if (real.hasFaded()) {
+                quiet = true;
+                break;
+            }
+        }
+        if (quiet)
+            break;
+        if (level >= 0.1)
+            slots |= std::uint32_t{1} << slot;
+        const double elapsedMs = static_cast<double>(frame) * 1000.0 / rate;
+        if (level < 0.1 && (elapsedMs >= attackMs || !real.isHeld()))
+            break;
+    }
+    return slots;
 }
 
 /// Where the playhead is this many milliseconds after the start of a step.
@@ -525,6 +616,8 @@ TEST_CASE("a glide note right after the second END is a normal note")
 
 TEST_CASE("a Length between two ticks is let go at the next tick")
 {
+    // Decided by iConsequence PM, 2026-12-27: a slot counts by the loudness that the model works out at the middle of
+    // the slot, rounded to its tick; the model may miss the exact 10 percent point by one slot of a note at most.
     // The Reviewer's example: 40 BPM, 10 ms Length, 74 ms Attack and 10 s Release at 48 kHz. 10 ms is 5.33 ticks,
     // so the tail lets go at 6 ticks, 11.25 ms, which is 540 samples at 48 kHz.
     const Settings settings{{"attack", 74.0}, {"sustain", 100.0}, {"release", 10000.0}, {"length_ms", 10.0}};
@@ -615,6 +708,147 @@ TEST_CASE("a glide note at the moment a Length is over may take either sound")
         CHECK(tails[1].end < 2);
         CHECK(level < 0.5);
     }
+}
+
+TEST_CASE("the model and the real voice differ in at most one filled slot")
+{
+    int largest = 0;
+    int notes = 0;
+    for (const int tempo : {40, 120, 280})
+        for (const Settings& settings : cornerSounds(tempo)) {
+            const InstrumentSound sound = soundWith(settings);
+            for (const int shuffle : {0, 75}) {
+                const std::uint32_t model = modelFilledSlots(sound, tempo, shuffle);
+                for (const double rate : {44100.0, 48000.0}) {
+                    CAPTURE(tempo);
+                    CAPTURE(shuffle);
+                    CAPTURE(rate);
+                    const std::uint32_t real = realFilledSlots(sound, tempo, shuffle, rate);
+                    const int different = std::popcount(model ^ real);
+                    CHECK(different <= 1);
+                    largest = std::max(largest, different);
+                    ++notes;
+                }
+            }
+        }
+    CHECK(largest <= 1);
+    CHECK(notes == 720);
+}
+
+TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
+{
+    // Built-in sounds in builtInPresets() order, then 40, 120, 280 BPM, then shuffle 0 and 75.
+    // Bit n is set when slot n counts.
+    constexpr std::array<std::uint32_t, 126> builtInSlots{{
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
+        0x00000001, 0x00000001, 0x0000000f, 0x0000000f, 0x000001ff, 0x000001ff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000007, 0x00000007, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
+        0x00000003, 0x00000003, 0x0000007f, 0x0000003f, 0x0000ffff, 0x00007fff, 
+    }};
+    std::size_t index = 0;
+    for (const Preset& each : builtInPresets()) {
+        CAPTURE(each.sound.name);
+        for (const int tempo : {40, 120, 280}) {
+            CAPTURE(tempo);
+            for (const int shuffle : {0, 75}) {
+                CAPTURE(shuffle);
+                CHECK(modelFilledSlots(InstrumentSound(each.sound), tempo, shuffle) == builtInSlots[index]);
+                ++index;
+            }
+        }
+    }
+    CHECK(index == builtInSlots.size());
+
+    // cornerSounds(tempo) order for 40, 120, 280 BPM, then shuffle 0 and 75.
+    constexpr std::array<std::uint32_t, 360> cornerSlots{{
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x0000000f, 0x0000000f, 0x0000007f, 0x0000007f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x0000003f, 0x0000003f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x0000001f, 0x0000001f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x0000007f, 0x0000007f, 0x000007ff, 0x000007ff, 0x000001ff, 0x000001ff, 
+        0x000003ff, 0x000003ff, 0x000007ff, 0x000007ff, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 
+        0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x0003ffff, 0x0003ffff, 0x1fffffff, 0x0fffffff, 0x07ffffff, 0x07ffffff, 
+        0x0fffffff, 0x07ffffff, 0x1fffffff, 0x0fffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+    }};
+    index = 0;
+    for (const int tempo : {40, 120, 280})
+        for (const Settings& settings : cornerSounds(tempo)) {
+            for (const int shuffle : {0, 75}) {
+                CAPTURE(tempo);
+                CAPTURE(shuffle);
+                CAPTURE(index);
+                CHECK(modelFilledSlots(soundWith(settings), tempo, shuffle) == cornerSlots[index]);
+                ++index;
+            }
+        }
+    CHECK(index == cornerSlots.size());
+}
+
+TEST_CASE("stops never count and the slot of the note always does")
+{
+    const TrackSlots track = trackWith({{0, note()}, {2, Stop{}}});
+    const std::vector faintSound{soundWith({{"attack", 5000.0}})};
+    const Tail faint = tailsOf(track, endSteps(std::span<const TrackSlots>(&track, 1)), faintSound, Tempo{280}, Shuffle{0})
+                           .at(0);
+    CHECK(faint.loudnessAt(0.5) < 0.1);
+    CHECK(faint.fills(0));
+    CHECK_FALSE(faint.fills(2));
+
+    const std::vector loudSounds{soundWith({{"sustain", 100.0}})};
+    const Tail loud = tailsOf(track, endSteps(std::span<const TrackSlots>(&track, 1)), loudSounds, Tempo{120}, Shuffle{0})
+                          .at(0);
+    CHECK(loud.fills(0));
+    CHECK(loud.fills(1));
+    CHECK_FALSE(loud.fills(2));
 }
 
 TEST_CASE("a note without an instrument has an empty tail and still ends the one before")
