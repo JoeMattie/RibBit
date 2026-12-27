@@ -230,6 +230,38 @@ TEST_CASE("redrawing only what changed keeps up with a selection box from its pr
     }
 }
 
+TEST_CASE("redrawing only what changed keeps up with a drag that changes between Move and Clone")
+{
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
+        for (const auto& selected : {SlotRect::single({3, 6}), SlotRect::spanning({3, 6}, {5, 10})}) {
+            test::TestGrid t;
+            t.openBusyPattern();
+            t.context.workspace.select(selected);
+            auto before = t.grid.shownPicture();
+            auto image = test::drawGrid(before, scale);
+            const auto checkRedraw = [&] {
+                CAPTURE(scale);
+                CAPTURE(selected.tracks);
+                const auto after = t.grid.shownPicture();
+                test::redrawChanges(image, before, after, scale);
+                CHECK(test::largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+                before = after;
+            };
+
+            t.finger.press(t.centreOf({3, 6}));
+            for (const auto to : {SlotPosition{3, 7}, SlotPosition{0, 31}}) { // Beside its own place, and in a corner.
+                t.finger.dragTo(t.centreOf(to));
+                checkRedraw();
+                for (const int keys : {juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::noModifiers}) {
+                    t.finger.changeKeys(keys);
+                    checkRedraw();
+                }
+            }
+            t.finger.release();
+            checkRedraw();
+        }
+}
+
 TEST_CASE("a pointer that moves on inside a slot draws nothing again while a box is drawn")
 {
     test::TestGrid t;

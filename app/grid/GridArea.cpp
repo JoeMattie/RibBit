@@ -201,6 +201,16 @@ void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWh
         turnPitches(turned);
 }
 
+// Also comes while the pointer stands still.
+void GridArea::modifierKeysChanged(const juce::ModifierKeys& held)
+{
+    if (!press)
+        return;
+    press->held = held;
+    updateMouseCursor();
+    refresh();
+}
+
 juce::MouseCursor GridArea::getMouseCursor()
 {
     if (press && press->kind == PressKind::pitch)
@@ -209,7 +219,8 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::DraggingHandCursor;
     if (!press || press->kind != PressKind::block)
         return juce::MouseCursor::NormalCursor;
-    return press->action == DragAction::copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor;
+    return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
+                                               : juce::MouseCursor::DraggingHandCursor;
 }
 
 bool GridArea::isFollowing(const juce::MouseEvent& event) const
@@ -243,13 +254,14 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     const auto slot = places.nearestSlot(point);
     const auto underPointer = places.slotAt(point);
     const auto hasLeftSlot = !underPointer || *underPointer != press->from;
+    press->held = held;
     if (!press->firstDirection)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
         if (press->kind == PressKind::rightClickOnFilled)
-            beginRightDrag(held, hasLeftSlot);
+            beginRightDrag(hasLeftSlot);
         else if (slot != press->from)
-            beginDrag(held);
+            beginDrag();
     }
     if (!press)
         return;
@@ -261,12 +273,11 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     refresh();
 }
 
-void GridArea::beginDrag(const juce::ModifierKeys& held)
+void GridArea::beginDrag()
 {
     const auto isFilled = !std::holds_alternative<Empty>(workspace.shownSlot(press->from));
-    const auto isClone = press->kind == PressKind::secondPress;
-    press->action = isClone ? DragAction::copy : dragActionWith(press->button, held, workspace.dragAction());
-    const auto drawsBox = !isFilled || held.isShiftDown() || press->drawsBoxToTheLeft();
+    press->actionWithoutKeys = press->kind == PressKind::secondPress ? DragAction::copy : workspace.dragAction();
+    const auto drawsBox = !isFilled || press->held.isShiftDown() || press->drawsBoxToTheLeft();
     press->kind = drawsBox ? PressKind::selectionBox : PressKind::block;
     press->startsOnFilledSlot = isFilled;
     press->grabbed = slotsMovingWith(press->from);
@@ -296,7 +307,7 @@ std::vector<NotePitch> GridArea::notesMovingWith(SlotPosition slot) const
 
 // To the left it draws a box. Otherwise a note changes its pitch, together with all selected ones, or a stop is pulled
 // out of it to the right. A stop or a break is copied, and nothing begins there before the pointer leaves the slot.
-void GridArea::beginRightDrag(const juce::ModifierKeys& held, bool hasLeftSlot)
+void GridArea::beginRightDrag(bool hasLeftSlot)
 {
     const auto& contents = workspace.shownSlot(press->from);
     if (std::holds_alternative<Empty>(contents))
@@ -305,7 +316,7 @@ void GridArea::beginRightDrag(const juce::ModifierKeys& held, bool hasLeftSlot)
     if (!isNote && !hasLeftSlot)
         return;
     if (!isNote || press->drawsBoxToTheLeft())
-        return beginDrag(held);
+        return beginDrag();
     if (press->firstDirection == FirstDirection::right) {
         press->kind = PressKind::carriedStop;
     } else {
@@ -367,7 +378,7 @@ void GridArea::drop(const GridPress& done)
     if (distance == SlotDistance{})
         return;
     workspace.select(done.grabbed);
-    workspace.dropSelection(distance, done.action);
+    workspace.dropSelection(distance, done.action());
 }
 
 void GridArea::turnPitches(const std::vector<NotePitch>& notes)
@@ -450,6 +461,7 @@ void GridArea::cancelPress()
         return;
     press.reset();
     workspace.setDragging(false);
+    updateMouseCursor();
     refresh();
 }
 
@@ -495,7 +507,7 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     const auto distance = press->distance();
     if (distance == SlotDistance{})
         return;
-    picture.landsAsCopy = press->action == DragAction::copy;
+    picture.landsAsCopy = press->action() == DragAction::copy;
     picture.liftedFrom = press->grabbed;
     picture.selection = shifted(press->grabbed, distance);
     picture.cursor = topLeft(picture.selection);

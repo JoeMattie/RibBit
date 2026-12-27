@@ -18,7 +18,7 @@ struct GridPicture {
     // Where a block was before a drag that has not been let go yet. The rest of the picture then
     // shows how things will be after letting go.
     std::optional<SlotRect> liftedFrom;
-    bool landsAsCopy = false; // Whether the block also stays where it was. A plus sign says so.
+    bool landsAsCopy = false; // Whether the block also stays where it was. Its new place is red then, not white.
 
     // Whether the selection is a box that is not done yet. It is red then, and every slot in it lights up.
     bool isBoxBeingDrawn = false;
@@ -32,9 +32,6 @@ inline constexpr float outlineReach = 3.0f;
 
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.
 juce::RectangleList<int> changedAreas(const GridLayout&, const GridPicture& before, const GridPicture& after);
-
-// Where the plus sign goes: on a corner of the block that will land, and always inside the grid.
-juce::Rectangle<float> copySign(const GridLayout&, const SlotRect& landingPlace);
 
 // Draws whatever touches the clip region of the Graphics.
 void paintGrid(juce::Graphics&, const GridLayout&, const GridPicture&, const Pixels&);

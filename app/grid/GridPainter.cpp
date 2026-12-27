@@ -9,14 +9,17 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// Green is only for the cursor and the selection, and red only for a selection box until it is done. The text on notes
-// is as white as the playhead. The line and END where the pattern ends are quieter.
+// Green is only for the cursor and the selection. What is not done yet is red or white: red for a selection box and for
+// the place where a copy will land, white for the place that a block moves to. The text on notes is as white as the
+// playhead. The line and END where the pattern ends are quieter.
 const auto playheadColour = look::colour::focus;
 const auto selectionColour = look::colour::active;
 
 juce::Colour selectionColourIn(const GridPicture& picture)
 {
-    return picture.isBoxBeingDrawn ? look::colour::ribbitRed : selectionColour;
+    if (picture.isBoxBeingDrawn || picture.landsAsCopy)
+        return look::colour::ribbitRed;
+    return picture.liftedFrom ? look::colour::focus : selectionColour;
 }
 
 bool isOddBeat(int step)
@@ -174,14 +177,11 @@ void drawOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour 
     drawRoundedEdge(g, bounds, 5.0f, thickness);
 }
 
-enum class FrameEdge { solid, dashed };
-
 // Lies outside the slots, so that the borders of their notes stay in sight. A thin dark line keeps it apart from them,
 // because a border can have nearly the same colour.
 struct Frame {
     SlotRect slots;
     juce::Colour colour;
-    FrameEdge edge;
 
     static constexpr float dark = 1.25f, bright = 2.75f;
 };
@@ -199,14 +199,7 @@ void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& fr
     constexpr float bright = Frame::bright, middle = Frame::dark + bright / 2, corner = keyCorner + middle;
     const auto line = layout.slots(frame.slots).reduced(noteMargin).expanded(middle);
     g.setColour(frame.colour);
-    if (frame.edge == FrameEdge::solid)
-        return drawRoundedEdge(g, line, corner, bright);
-
-    juce::Path path, dashes;
-    path.addRoundedRectangle(line, corner);
-    constexpr std::array lengths{8.0f, 5.0f};
-    juce::PathStrokeType{bright}.createDashedStroke(dashes, path, lengths.data(), static_cast<int>(lengths.size()));
-    g.fillPath(dashes);
+    drawRoundedEdge(g, line, corner, bright);
 }
 
 // Lies under the notes, so that they stay easy to read. The cursor is enough to mark a single slot, except
@@ -219,31 +212,19 @@ void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridP
     g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
 }
 
-// Around the selected slots, around the cursor on top of them, and around the place that a dragged block leaves.
+// Around the selected slots, and around the cursor on top of them. During a drag, around the place that the block
+// leaves and the one where it will land. The cursor is left out then, because it would hide the colour around a single
+// note.
 std::vector<Frame> framesIn(const GridPicture& picture)
 {
     const auto colour = selectionColourIn(picture);
-    std::vector<Frame> frames;
     if (picture.liftedFrom)
-        frames.push_back(
-            {*picture.liftedFrom, look::colour::outline, picture.landsAsCopy ? FrameEdge::solid : FrameEdge::dashed});
-    if (picture.liftedFrom || picture.selection != SlotRect::single(picture.cursor))
-        frames.push_back({picture.selection, colour, picture.liftedFrom ? FrameEdge::dashed : FrameEdge::solid});
-    frames.push_back({SlotRect::single(picture.cursor), colour, FrameEdge::solid});
+        return {{*picture.liftedFrom, look::colour::outline}, {picture.selection, colour}};
+    std::vector<Frame> frames;
+    if (picture.selection != SlotRect::single(picture.cursor))
+        frames.push_back({picture.selection, colour});
+    frames.push_back({SlotRect::single(picture.cursor), colour});
     return frames;
-}
-
-// The sign that computers show for a copy. It does not depend on colour.
-void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& landingPlace)
-{
-    const auto sign = copySign(layout, landingPlace);
-    g.setColour(look::colour::page);
-    g.fillEllipse(sign);
-    g.setColour(selectionColour);
-    g.fillEllipse(sign.reduced(1.5f));
-    g.setColour(look::colour::page);
-    g.fillRect(sign.withSizeKeepingCentre(10.0f, 2.5f));
-    g.fillRect(sign.withSizeKeepingCentre(2.5f, 10.0f));
 }
 
 // The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.
@@ -283,8 +264,6 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         drawBrightPart(g, layout, frame);
     }
     paintTrackNumbers(g, layout, picture); // Over the frames, which reach into this column at the first step.
-    if (picture.landsAsCopy)
-        paintCopySign(g, layout, picture.selection);
 }
 
 void paintFramesOverLine(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture,

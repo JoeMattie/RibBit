@@ -391,15 +391,14 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
     }
 }
 
-TEST_CASE("only a box is red: a block, a stop or a pitch that is dragged is not")
+TEST_CASE("notes that move, a stop and a pitch that is dragged are not red")
 {
     struct Drag {
         std::string name;
         int held;
         SlotPosition to;
     };
-    for (const auto& [name, held, to] : {Drag{"a block", Mods::leftButtonModifier, {5, 14}},
-                                         Drag{"a copy", Mods::middleButtonModifier, {5, 14}},
+    for (const auto& [name, held, to] : {Drag{"notes", Mods::leftButtonModifier, {5, 14}},
                                          Drag{"a stop", Mods::rightButtonModifier, {3, 14}},
                                          Drag{"a pitch", Mods::rightButtonModifier, {1, 10}}}) {
         CAPTURE(name);
