@@ -182,6 +182,32 @@ TEST_CASE("the line and live recording each get every step, and the latest ones 
     CHECK(recorded.back().visit == rig.crossings.back().visit);
 }
 
+TEST_CASE("half speed in the middle of a step changes only the speed of the rest")
+{
+    Rig rig;
+    rig.engine.play({0, 0});
+    rig.hear(2.5 * stepSeconds);
+    rig.engine.setHalfSpeed(true);
+    rig.hear(2 * stepSeconds);
+    rig.engine.setHalfSpeed(false); // After half of step 4.
+    rig.hear(stepSeconds);
+
+    REQUIRE(rig.crossings.size() == 7); // Steps 1 to 3, the rest of step 3, step 4, the rest of it, and step 5.
+    const auto check = [&](std::size_t index, int step, double from, double start, double end) {
+        CAPTURE(index);
+        const StepCrossing& crossing = rig.crossings[index];
+        CHECK(crossing.position.step == step);
+        CHECK(crossing.from == doctest::Approx(from));
+        CHECK(crossing.start == doctest::Approx(start * stepSeconds));
+        CHECK(crossing.end == doctest::Approx(end * stepSeconds));
+    };
+    check(2, 2, 0, 2, 3);
+    check(3, 2, 0.5, 2.5, 3.5);
+    check(4, 3, 0, 3.5, 5.5);
+    check(5, 3, 0.5, 4.5, 5);
+    check(6, 4, 0, 5, 6);
+}
+
 TEST_CASE("a new shuffle in the middle of a step moves its end, and the playhead goes on from where it is")
 {
     Rig rig;

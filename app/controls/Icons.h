@@ -52,6 +52,7 @@ enum class Icon {
     playheadDash,
     // Panels
     soundSettings,
+    help,
     about,
     // Songs
     folder,

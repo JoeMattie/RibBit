@@ -262,24 +262,46 @@ TEST_CASE("exporting twice gives the same file, byte for byte")
         == exportSong(song, WavQuality::bits16, SongEnd::soundsFadeOut));
 }
 
+namespace {
+
+/// Exports the song while this engine plays. `loudest` tells whether anything was heard.
+File exportWhilePlaying(LiveEngine& engine, const Song& song, float& loudest)
+{
+    std::vector<float> left(512), right(512);
+    const JobControl listening{.onProgress = [&](double) {
+        engine.process(left.data(), right.data(), 512);
+        for (const float sample : left)
+            loudest = std::max(loudest, std::abs(sample));
+    }};
+    return exportSong(song, WavQuality::bits24, SongEnd::soundsFadeOut, 44100, listening);
+}
+
+} // namespace
+
 TEST_CASE("a file is the same, byte for byte, when the metronome clicks during the export")
 {
-    const File without = exportSong(shortSong(), WavQuality::bits24, SongEnd::soundsFadeOut);
-
     LiveEngine engine;
     engine.prepare(44100, 512);
     engine.setSong(std::make_shared<const Song>(makeNewSong())); // Without notes, so that only the click is heard.
     engine.setMetronome(true);
     engine.play({0, 0});
-    std::vector<float> left(512), right(512);
-    float loudestClick = 0;
-    const JobControl listening{.onProgress = [&](double) {
-        engine.process(left.data(), right.data(), 512);
-        for (const float sample : left)
-            loudestClick = std::max(loudestClick, std::abs(sample));
-    }};
-    CHECK(exportSong(shortSong(), WavQuality::bits24, SongEnd::soundsFadeOut, 44100, listening) == without);
-    CHECK(loudestClick > 0.1f);
+    float loudest = 0;
+    CHECK(exportWhilePlaying(engine, shortSong(), loudest)
+        == exportSong(shortSong(), WavQuality::bits24, SongEnd::soundsFadeOut));
+    CHECK(loudest > 0.1f);
+}
+
+TEST_CASE("a file is the same, byte for byte, when the song plays at half speed during the export")
+{
+    const Song song = variedSong();
+    LiveEngine engine;
+    engine.prepare(44100, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setHalfSpeed(true);
+    engine.play(startOfSong(song));
+    float loudest = 0;
+    CHECK(exportWhilePlaying(engine, song, loudest) == exportSong(song, WavQuality::bits24, SongEnd::soundsFadeOut));
+    CHECK(loudest > 0.01f);
 }
 
 TEST_CASE("writing a WAV file can be cancelled, and stops at an error")

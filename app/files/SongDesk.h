@@ -69,7 +69,8 @@ public:
     bool needsOtherFile() const;
     bool canRename() const; // Not without a file of its own, or with one that Save may not simply replace.
     void exportProjectFile();
-    // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
+    // Asks what kind of file. For a sound file, the song stops, and Save and the rest go on meanwhile. A MIDI file
+    // takes no time to speak of, so the song plays on.
     void exportSound();
     // Makes a PNG file with the name of this song file, beside it. The drawing runs on another thread.
     void savePicture(const juce::File& song, std::function<juce::Image()> draw);
@@ -94,7 +95,7 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || pictures.isWorking() ||
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || smallFiles.isWorking() ||
                spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
@@ -142,7 +143,7 @@ private:
         juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
         juce::File usualFolder;
         juce::String title;
-        juce::String ending;
+        juce::String ending;     // All that comes after the title.
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
     };
     // What the person has agreed to: this song goes, as it was then.
@@ -196,6 +197,7 @@ private:
     void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
     void exportSoundAs(const ExportChoices&, const SongState&);
+    void exportMidi(const SongState&);
     void startExport(const Export&);
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
@@ -279,7 +281,7 @@ private:
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
-    ExportSaver pictures;
+    ExportSaver smallFiles; // Pictures and MIDI, which take no time to speak of.
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;
