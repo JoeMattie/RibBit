@@ -1154,4 +1154,29 @@ TEST_CASE("spare songs: two songs are renamed while another copy of the app is a
 }
 
 
+TEST_CASE("spare songs: a song moves into another home folder, and the same song is at the old place again")
+{
+    Renaming rig;
+    rig.copies.saveInOlder("Tram", "tram");
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    const auto newFile = rig.copies.older.getChildFile("Songs/Late bus.rib");
+    const auto end = rig.rename(song, newFile, rig.copies.older);
+    DeskRig::putOnDisk(song, "bus"); // As when a program for backups brings it back.
+    rig.spare->renamed(end);
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Bus: bus", "Late bus: bus", "Tram: tram"});
+    REQUIRE(song.deleteFile()); // The person did not want it there.
+    for (int round = 0; round < 3; ++round) {
+        rig.spare->tryAgain();
+        rig.wait();
+    }
+    CHECK(rig.namesOfCopies().contains("Late bus: bus"));
+    rig.spare.reset();
+    rig.copies.deleteOlder();
+    CHECK(Started{rig.copies}.asked() == "Bring back 2 songs?");
+}
+
+
 } // namespace iconsequence::test

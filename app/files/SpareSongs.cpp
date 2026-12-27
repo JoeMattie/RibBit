@@ -485,8 +485,24 @@ void SpareSongs::follow(const Change& change)
     background.run(
         [this, change] {
             const auto home = homeThatKeeps(change);
-            if (!home || *home == nullptr)
-                return Followed{home.has_value(), false};
+            if (!home)
+                return Followed{false, false};
+            bool forgot = true;
+            if (!change.fileBefore.empty()) {
+                const auto last = homeOfFile(change.fileBefore, change.homeBefore);
+                if (!last)
+                    forgot = false;
+                else if (*last != nullptr && (*home == nullptr || *last != *home)) {
+                    const Change left{.file = change.fileBefore,
+                                      .home = change.homeBefore,
+                                      .content = change.content,
+                                      .replaced = {},
+                                      .isDeleted = true};
+                    forgot = forget(**last, left);
+                }
+            }
+            if (*home == nullptr)
+                return Followed{forgot, false};
             if (change.isDeleted)
                 return Followed{forget(**home, change), false};
             auto& copies = *(*home)->copies;
@@ -494,7 +510,7 @@ void SpareSongs::follow(const Change& change)
                 change.fileBefore.empty()
                     ? copies.keep(change.file, change.replaced, change.content, change.home)
                     : copies.renamed(change.fileBefore, change.file, change.replaced, change.content, change.home);
-            return Followed{isKept, copies.mustTellOfNoRoom()};
+            return Followed{forgot && isKept, copies.mustTellOfNoRoom()};
         },
         [this, change](const Followed& end) {
             if (!end.isDone)
@@ -507,19 +523,7 @@ void SpareSongs::follow(const Change& change)
 // A renamed song can have left another home folder, or all of them. There it counts as deleted.
 std::optional<SpareSongs::Home*> SpareSongs::homeThatKeeps(const Change& change)
 {
-    const auto home = homeOfFile(change.file, change.home);
-    if (!home || change.fileBefore.empty())
-        return home;
-    const auto last = homeOfFile(change.fileBefore, change.homeBefore);
-    if (!last)
-        return std::nullopt;
-    const Change left{.file = change.fileBefore,
-                      .home = change.homeBefore,
-                      .content = change.content,
-                      .replaced = {},
-                      .isDeleted = true};
-    const auto isDone = *last == nullptr || *last == *home || forget(**last, left);
-    return isDone ? home : std::nullopt;
+    return homeOfFile(change.file, change.home);
 }
 
 bool SpareSongs::forget(const Home& home, const Change& change)
