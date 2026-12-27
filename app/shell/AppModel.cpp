@@ -7,11 +7,8 @@ namespace iconsequence {
 AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse)
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
-      desk(editor, workspace, *settings, std::move(filesToUse)),
-      songFinder(realDisk(), songsFolders(folders))
+      desk(editor, workspace, *settings, std::move(filesToUse))
 {
-    songFinder.otherFolders = [this] { return desk.foldersWithSongs(); };
-    desk.songsMayHaveChanged = [this] { songFinder.look(); };
     if (folders.sounds == juce::File{}) {
         ownPresets = std::make_unique<OwnPresetsInMemory>();
     } else {
@@ -67,7 +64,6 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .settings = *settings,
             .panels = panels,
             .desk = desk,
-            .songFinder = songFinder,
             .ownPresets = *ownPresets};
 }
 

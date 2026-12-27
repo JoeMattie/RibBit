@@ -342,16 +342,18 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         t.context.workspace.select(SlotRect::spanning(anySlot(), anySlot()));
 
         const auto from = anySlot();
-        if (dice.nextBool())
+        const auto isAfterClick = dice.nextBool();
+        if (isAfterClick)
             t.tap(from);
         const auto isRight = dice.nextBool();
+        const auto wouldPutStop = isAfterClick && std::holds_alternative<Empty>(t.slots().at(from));
         t.finger.held = Mods{isRight ? Mods::rightButtonModifier : Mods::leftButtonModifier};
         t.finger.press(t.centreOf(from), 200);
         if (const auto first = dice.nextInt(3); first == 0) // For the pitch.
             t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
         else if (first == 1) // For a stop.
             t.finger.dragTo(t.centreOf(from) + juce::Point{5.0f, 0.0f});
-        if (isRight) // So that it is no click, which shows nothing before the release.
+        if (isRight || wouldPutStop) // So that it is no click, which shows nothing before the release.
             t.finger.dragTo(t.centreOf({from.track, from.step == 0 ? 1 : 0}));
         for (int moves = dice.nextInt(4); moves > 0; --moves)
             t.finger.dragTo(t.centreOf(anySlot()));

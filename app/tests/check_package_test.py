@@ -67,12 +67,16 @@ class CheckName(unittest.TestCase):
                 self.refuses(text.encode() + b"\0")
 
 
+def own_info():
+    own = (check_package.HERE / "Info.plist.in").read_text(encoding="utf-8")
+    for name, value in {"song_ending": "rib", "sound_ending": "bit", "ICONSEQUENCE_PRODUCT_NAME": "RibBit"}.items():
+        own = own.replace(f"@{name}@", value)
+    return plistlib.loads(own.encode())
+
+
 class CheckFileTypes(unittest.TestCase):
     def setUp(self):
-        own = (check_package.HERE / "Info.plist.in").read_text(encoding="utf-8")
-        for name, value in {"song_ending": "rib", "sound_ending": "bit", "ICONSEQUENCE_PRODUCT_NAME": "RibBit"}.items():
-            own = own.replace(f"@{name}@", value)
-        self.info = plistlib.loads(own.encode())
+        self.info = own_info()
 
     def refuses(self, change):
         info = copy.deepcopy(self.info)
@@ -98,6 +102,18 @@ class CheckFileTypes(unittest.TestCase):
 
     def test_an_app_that_opens_no_files(self):
         self.refuses(lambda info: info.pop("CFBundleDocumentTypes"))
+
+
+class CheckReasons(unittest.TestCase):
+    def test_a_reason_for_each_place(self):
+        info = own_info()
+        check_package.check_reasons(info)
+        reasons = [name for name in info if name.endswith("UsageDescription")]
+        self.assertEqual(len(reasons), 5)
+        for name in reasons:
+            for change in {}, {name: "RibBit"}:
+                with self.subTest(name, change=change), self.assertRaises(SystemExit):
+                    check_package.check_reasons({**{k: v for k, v in info.items() if k != name}, **change})
 
 
 if __name__ == "__main__":

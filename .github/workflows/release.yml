@@ -37,8 +37,12 @@ jobs:
     name: Check the request
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # For the search among the runs.
     outputs:
       commit: ${{ steps.request.outputs.commit }}
+      tested_in: ${{ steps.search.outputs.tested_in }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,10 +73,8 @@ jobs:
           [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || refuse "'$COMMIT' is not the full number of a commit, with 40 characters."
           [[ $(git cat-file -t "$COMMIT") == commit && -n $(git for-each-ref --contains "$COMMIT" refs/remotes/origin) ]] ||
             refuse "No branch here has a commit $COMMIT."
-          git rev-parse --quiet --verify "$COMMIT:.github/actions/windows-app/action.yml" ||
-            refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
-          [[ -n $(git ls-tree "$COMMIT" app/standalone/check_zip.py) ]] ||
-            refuse "Commit $COMMIT is too old: it has no app/standalone/check_zip.py to check its zip with."
+          [[ -n $(git ls-tree "$COMMIT" .github/scripts/share_tests.py) ]] ||
+            refuse "Commit $COMMIT is too old: it has no .github/scripts/share_tests.py to share its tests among machines. Join main into its branch."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
           workflows=$(git rev-parse "$COMMIT:.github/workflows")
@@ -83,41 +85,29 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "Version $VERSION, from commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
 
+      # Without an answer from here, everything is tested.
+      - name: Look for a run that has already tested these files
+        id: search
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/find_tested_run.py "$GITHUB_REPOSITORY" "$(git rev-parse "$COMMIT^{tree}")" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build and test
     needs: request
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.request.outputs.commit }}
-          submodules: true
-          persist-credentials: false
-
-      # The commit's own way to build, test, pack and check the app.
-      - uses: ./.github/actions/windows-app
-        with:
-          version: ${{ inputs.version }}
-
-      # Without the version in the name of the folder, so that a new release can go over the one before.
-      - name: Zip it as one folder
-        shell: pwsh
-        run: Compress-Archive out/RibBit $env:ZIP
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ env.ZIP }}
-          archive: false # It keeps its own name and is not zipped again.
-          if-no-files-found: error
-          retention-days: 14
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Picture-of-the-app-on-Windows
-          path: out/RibBit-on-Windows.png
-          if-no-files-found: error
-          retention-days: 14
+    # With the commit's own way to build and pack the app. It fails unless every test ran exactly once and none failed,
+    # here or in the run that was found.
+    uses: ./.github/workflows/build.yml
+    with:
+      commit: ${{ needs.request.outputs.commit }}
+      version: ${{ inputs.version }}
+      zip: RibBit-${{ inputs.version }}-Windows.zip # The same as ZIP above, which GitHub does not know here.
+      tested_in: ${{ needs.request.outputs.tested_in }}
 
   check:
     name: Start it on another machine

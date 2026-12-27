@@ -50,14 +50,6 @@ AppFolders AppFolders::in(const std::filesystem::path& folder)
             .spareSongs = ofTheApp.getChildFile("Spare")};
 }
 
-std::vector<std::filesystem::path> songsFolders(const AppFolders& folders)
-{
-    const auto inDocuments = folders.homeInDocuments.getChildFile(folders.songs.getFileName());
-    if (folders.homeTakesFiles || inDocuments == folders.songs)
-        return {pathTo(folders.songs)};
-    return {pathTo(folders.songs), pathTo(inDocuments)};
-}
-
 bool isOneFolder(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)
 {
     // Some network drives cannot compare two folders, but they can say where each name leads.

@@ -33,8 +33,8 @@ inline constexpr int slotsForFullColour = 26;
 float brightnessWith(int filled);
 
 // The pattern as a small picture, with the space between its notes blended: dark with few notes, and brighter the more
-// slots are filled. None for a pattern without a note.
-juce::Image gradientOf(const ColouredPattern&);
+// slots are filled. None for a pattern without a note. The usual kind of image is only for the message thread.
+juce::Image gradientOf(const ColouredPattern&, const juce::ImageType& = juce::NativeImageType{});
 
 // The gradient over a whole chip, whatever its size.
 juce::FillType fillWith(const juce::Image& gradient, juce::Rectangle<float> chip);

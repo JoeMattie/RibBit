@@ -8,12 +8,12 @@ namespace iconsequence {
 
 namespace {
 
-juce::String namesOf(const std::vector<juce::MidiDeviceInfo>& infos)
+juce::StringArray namesOf(const std::vector<juce::MidiDeviceInfo>& infos)
 {
     juce::StringArray names;
     for (const auto& info : infos)
         names.add(info.name);
-    return names.joinIntoString(", ");
+    return names;
 }
 
 /// These come all the time, and would hide everything else.
@@ -100,18 +100,26 @@ void MidiKeyboards::closeThoseThatWent()
     const auto isConnected = [&connected](const juce::MidiDeviceInfo& info) {
         return std::ranges::find(connected, info.identifier, &juce::MidiDeviceInfo::identifier) != connected.end();
     };
-    std::erase_if(refused, [&](const auto& info) { return !isConnected(info); });
+    const auto lostBefore = lost.size();
+    std::erase_if(refused, [&](const auto& info) {
+        const bool hasGone = !isConnected(info);
+        if (hasGone)
+            lost.push_back(info);
+        return hasGone;
+    });
 
     std::vector<int> gone;
     std::erase_if(keyboards, [&](const Keyboard& keyboard) {
         const bool hasGone = !keyboard.connection->isAlive() || !isConnected(keyboard.info);
-        if (hasGone)
+        if (hasGone) {
             gone.push_back(keyboard.number);
+            lost.push_back(keyboard.info);
+        }
         return hasGone;
     });
     for (const int number : gone)
         listeners.call([number](Listener& listener) { listener.midiKeyboardGone(number); });
-    if (!gone.empty())
+    if (lost.size() != lostBefore)
         listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
 }
 
@@ -123,10 +131,18 @@ const MidiKeyboards::Keyboard* MidiKeyboards::find(int number) const
 
 juce::String MidiKeyboards::problem() const
 {
-    if (refused.empty())
-        return {};
-    return ICONSEQUENCE_PRODUCT_NAME " cannot use " + namesOf(refused) + ". Another program may be using " +
-           (refused.size() == 1 ? "it." : "them.");
+    const auto names = namesOf(refused);
+    return names.isEmpty() ? juce::String{} : cannotUse(names.joinIntoString(", "), names.size());
+}
+
+KeyboardNames MidiKeyboards::names() const
+{
+    KeyboardNames all{.refused = namesOf(refused), .lost = namesOf(lost)};
+    for (const Keyboard& keyboard : keyboards)
+        all.open.add(keyboard.info.name);
+    if (all.open.isEmpty() || !all.refused.isEmpty() || !all.lost.isEmpty())
+        all.advice = ICONSEQUENCE_PRODUCT_NAME " looks for keyboards when it starts.";
+    return all;
 }
 
 juce::String MidiKeyboards::status() const
@@ -135,10 +151,13 @@ juce::String MidiKeyboards::status() const
         return problem();
     if (const auto* from = last ? find(last->keyboard) : nullptr)
         return "Last from " + from->info.name + ": " + wordsFor(last->message);
-    std::vector<juce::MidiDeviceInfo> open;
-    for (const Keyboard& keyboard : keyboards)
-        open.push_back(keyboard.info);
-    return "Connected: " + namesOf(open) + ". Nothing has come from there yet.";
+    return "Connected: " + names().open.joinIntoString(", ") + ". Nothing has come from there yet.";
+}
+
+juce::String cannotUse(const juce::String& names, int count)
+{
+    return ICONSEQUENCE_PRODUCT_NAME " cannot use " + names + ". Another program may be using " +
+           (count == 1 ? "it." : "them.");
 }
 
 juce::String wordsFor(const juce::MidiMessage& message)
