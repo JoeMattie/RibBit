@@ -245,11 +245,12 @@ TEST_CASE("a slow drag, the wheel and the arrow keys all stop at 25, 12.5 and 6.
         CHECK(seen.contains(width));
 }
 
-TEST_CASE("the picture of Pulse follows Width during a drag, and the other pictures stay")
+TEST_CASE("the pictures of all waves with a width follow it during a drag, and noise stays")
 {
     WidthRig rig;
     const auto square = rig.pictureOf("Pulse");
     const auto saw = rig.pictureOf("Saw");
+    const auto hiss = rig.pictureOf("Hiss");
     Pointer pointer{rig.knob()};
     pointer.press();
     pointer.moveBy(-100, 0);
@@ -259,10 +260,12 @@ TEST_CASE("the picture of Pulse follows Width during a drag, and the other pictu
     pointer.moveBy(-100, 0);
     rig.settle();
     CHECK_FALSE(isSamePicture(rig.pictureOf("Pulse"), narrower));
-    CHECK(isSamePicture(rig.pictureOf("Saw"), saw));
+    CHECK_FALSE(isSamePicture(rig.pictureOf("Saw"), saw));
+    CHECK(isSamePicture(rig.pictureOf("Hiss"), hiss));
     pointer.release();
     rig.undo();
     CHECK(isSamePicture(rig.pictureOf("Pulse"), square));
+    CHECK(isSamePicture(rig.pictureOf("Saw"), saw));
 }
 
 TEST_CASE("Width stays when another wave is chosen, and Undo takes back only the wave")

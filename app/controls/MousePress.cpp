@@ -9,13 +9,18 @@ PressButton buttonOf(const juce::MouseEvent& press)
     return press.mods.isMiddleButtonDown() ? PressButton::middle : PressButton::left;
 }
 
+bool isCloneKeyDown(const juce::ModifierKeys& held)
+{
+#if JUCE_MAC
+    if (held.isAltDown())
+        return true;
+#endif
+    return held.isCtrlDown();
+}
+
 DragAction dragActionWith(PressButton button, const juce::ModifierKeys& held, DragAction chosen)
 {
-    bool asksForCopy = button != PressButton::left || held.isCtrlDown();
-#if JUCE_MAC
-    asksForCopy = asksForCopy || held.isAltDown();
-#endif
-    return asksForCopy ? DragAction::copy : chosen;
+    return button != PressButton::left || isCloneKeyDown(held) ? DragAction::copy : chosen;
 }
 
 std::optional<FirstDirection> firstDirectionOf(juce::Point<float> way)

@@ -14,6 +14,7 @@
 #include "ShelfHotkeys.cpp"
 #include "ToolButton.cpp"
 #include "WaitingKeys.cpp"
+#include "WheelNotches.cpp"
 #include "WindowKeys.cpp"
 #include "Workspace.cpp"
 #include "WrittenChord.cpp"

@@ -9,7 +9,8 @@
 #                                         that release, and adds it there as a zip. A Mac zip that is already
 #                                         there stays, unless you say --replace.
 #
-# The signature is local ("ad hoc"). It needs no Apple account, and other Macs will not trust it.
+# The signature is local ("ad hoc"). It needs no Apple account, and other Macs will not trust it. Only the app of a
+# release gets one that they trust, if this Mac has what sign_app.py needs.
 set -eu -o pipefail
 
 repository=$(cd "$(dirname "$0")/../.." && pwd)
@@ -86,6 +87,8 @@ release_app() {
     git fetch --quiet origin "$commit"
     began=$(date '+%Y-%m-%d %H:%M')
     build_commit "$commit" "$version"
+    # When this fails, it says why, and the release goes on with the local signature.
+    python3 "$repository/app/mac/sign_app.py" "$checkout/build/mac/RibBit.app" "$version" "$commit" || true
 
     zip=$checkout/build/$name
     ditto -c -k --norsrc --noextattr --noacl --keepParent "$checkout/build/mac/RibBit.app" "$zip"
