@@ -275,6 +275,20 @@ TEST_CASE("a row whose copy somebody took out of the song plays it as last heard
         CHECK(session.pitchesOn(8).empty());
         CHECK(session.pitchesOn(0) == std::vector<int>(stepCount - 7, 60));
     }
+    SUBCASE("emptied, and a new pattern in its place gets its number")
+    {
+        session.change(clearSlots(0, SlotRect::wholeTrack(8)));
+        session.change(removeFromColumn({0, 2}));
+        session.render(1);
+        session.change(addPatternIn({0, 2}));
+        session.change(setSlot(0, {8, 12}, Note{.pitch = Pitch{72}}));
+        session.render(1);
+        session.change(switchTrackLockOn({}));
+        session.render(stepCount - 7);
+        CHECK(session.pitchesOn(8).empty());
+        session.render(stepCount);
+        CHECK(session.pitchesOn(8) == std::vector{72});
+    }
     SUBCASE("the same in one block, with an edit of the pattern above")
     {
         session.change(clearSlots(0, SlotRect::wholeTrack(8)));

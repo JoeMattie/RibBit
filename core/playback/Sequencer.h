@@ -35,14 +35,14 @@ enum class RingingNotes {
 /// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
 /// column joins in, and one that began empty in such a slot goes when Undo takes it out of the song.
 ///
-/// Instrument Track Lock Mode, Song::trackLock, can be switched while a column plays. Undo and Redo of a switch count as
-/// one. The switch writes other instruments into the notes, and it can give a row another pattern: a copy of its own when
-/// the mode goes off, and the shared pattern again with Undo. From the next column on, everything plays as the song has
-/// it. Until then there are three rules:
+/// Instrument Track Lock Mode, Song::trackLock, can be switched while a column plays. Undo and Redo of a switch count
+/// as one. The switch writes other instruments into the notes, and it can give a row another pattern: a copy of its own
+/// when the mode goes off, and the shared pattern again with Undo. From the next column on, everything plays as the
+/// song has it. Until then there are three rules:
 /// 1. The notes keep their instruments. A new note plays by the mode that the column began with.
 /// 2. A row goes on with the pattern that the switch gave it, so edits are heard in it as before. Only a row whose
-///    pattern did not stand in its slot of the song any more plays that one to the end. In rare orders of edits, such as
-///    a pattern that is put into a second row before the mode goes off, a row can join in early or miss an edit.
+///    pattern did not stand in its slot of the song any more plays that one to the end. In rare orders of edits, such
+///    as a pattern that is put into a second row before the mode goes off, a row can join in early or miss an edit.
 /// 3. When the column ends, every held note ends, on all tracks. The pattern that would have stopped it may be gone.
 ///
 /// After the constructor, every function is safe on the sound thread.

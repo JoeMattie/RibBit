@@ -152,8 +152,8 @@ void Sequencer::noteJump(const Song& song)
         waitingJump = Jump{placeAt(song, request->place.value_or(-1)), request->step};
 }
 
-/// Notices that Track Lock was switched since the last block, and takes each row over to the pattern that the switch gave
-/// it.
+/// Notices that Track Lock was switched since the last block, and takes each row over to the pattern that the switch
+/// gave it.
 void Sequencer::followSwitch(const Song& song)
 {
     if (song.trackLockSwitch == followedSwitch)
@@ -315,7 +315,6 @@ bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& so
     playingPlace = placeAt(song, position->place.value_or(-1));
     playingPatterns = {};
     playingSlots = {};
-    rowsInPlace = {};
     playsByTracks = song.trackLock;
     for (int row = 0; row < rowCount; ++row)
         startPattern(row, song);

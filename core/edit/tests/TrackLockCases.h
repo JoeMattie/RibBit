@@ -139,11 +139,12 @@ struct Moment {
     std::vector<Act> acts;
 };
 
-/// When a case may play other notes than without the mode, until the column ends.
+/// When a case may play other notes than without the mode, until the column ends. What follows must be right in any
+/// case: no note goes on past the end of the column, and the next one plays what the song has.
 enum class MayDiffer {
     never,
     inOneBlock, ///< Only when all acts of a moment come between two blocks, faster than a person can do them.
-    always
+    always ///< Or the song without the mode cannot show it: there no copy uses a number again, and none can be deleted.
 };
 
 struct TrackLockCase {
@@ -461,9 +462,9 @@ inline std::vector<TrackLockCase> splitCases(const Command& on, const Command& o
     const Command stopAbove = setSlot(0, {0, 8}, Stop{});
     const Command stopBelow = setSlot(0, {8, 8}, Stop{});
     const Command copyOfRow3IntoRow2 = setInOrder({0, 2}, patternWithNumber(3));
-    // The held note is from the copy. Then the shared pattern is in its slot again, and the copy is gone for good.
+    // The held note is from the copy. Then the shared pattern is in its slot again, and a new one gets its number.
     const std::vector<Act> replaceCopy{clearSlots(0, SlotRect::wholeTrack(8)),
-        setInOrder({0, 2}, patternWithNumber(0)), addPatternIn({1, 1})};
+        setInOrder({0, 2}, patternWithNumber(0)), addPatternIn({0, 1})};
     // The copy of row 2 also stands in the top row of the next column, so the second time off makes a copy of it.
     const std::vector<Act> copyTheCopy{off, setInOrder({1, 0}, patternWithNumber(2)), on, off};
     const auto join = [](std::vector<Act> acts, const std::vector<Act>& more) {
@@ -618,6 +619,67 @@ inline std::vector<TrackLockCase> splitCases(const Command& on, const Command& o
     };
 }
 
+/// A copy that is moved, replaced, deleted or copied once more, and numbers that are used again, all in the column that
+/// plays.
+inline std::vector<TrackLockCase> copyCases(const Command& on, const Command& off)
+{
+    const Pattern ahead = pattern(0, {{{0, 8}, note(60)}});
+    const Pattern next = pattern(9, {{{1, 2}, note(85)}});
+    const Song shared = song({ahead, next}, {column({{0, 0}, {2, 0}}), column({{0, 9}})});
+    const PatternId copy = patternWithNumber(1);
+    const Command otherPitch = setSlot(0, {8, 8}, note(72));
+    const Command otherPitchAbove = setSlot(0, {0, 8}, note(73));
+    return {
+        {.name = "a copy moved into an empty row while it plays, then on and off",
+            .song = song({ahead}, {column({{0, 0}, {1, 0}}), column({{0, 0}, {1, 0}})}),
+            .before = {on},
+            .during = {{1, {off}}, {2, {on, movePattern({0, 1}, {0, 2}), off}}},
+            .mayDiffer = MayDiffer::inOneBlock},
+        {.name = "an empty pattern replaced while it plays, then off: a copy gets its number",
+            .song = song({pattern(1, {}), pattern(2, {{{0, 8}, note(73)}}), next},
+                {column({{0, 1}, {2, 1}}), column({{0, 9}})}),
+            .before = {on, addPatternIn({0, 1})},
+            .during = {{1, {setInOrder({0, 1}, patternWithNumber(2)), off}}},
+            .mayDiffer = MayDiffer::always},
+        {.name = "a copy with another pitch deleted, then on",
+            .song = shared,
+            .before = {on},
+            .during = {{1, {off, otherPitch}}, {2, {removePattern(copy), on}}},
+            .mayDiffer = MayDiffer::always},
+        {.name = "a copy put into the top row too, then on and off, and another pitch in the copy of it",
+            .song = shared,
+            .before = {on},
+            .during = {{1, {off, setInOrder({0, 0}, copy), on, off, otherPitch}}}},
+        {.name = "a copy of a copy before Play, all of it undone, then another pitch in the shared pattern",
+            .song = shared,
+            .before = {on, off, setInOrder({0, 1}, copy), on, off},
+            .during = {{1, {UndoOne{}, UndoOne{}, UndoOne{}, UndoOne{}, otherPitchAbove}}}},
+        {.name = "on and off undone, then on, the column taken out, a new pattern with the number of the copy, a stop",
+            .song = song({pattern(0, {{{0, 0}, note(60)}}), pattern(1, {}), next},
+                {column({{0, 0}, {2, 0}}), column({{0, 1}}), column({{0, 0}, {2, 0}})}),
+            .before = {on, off},
+            .during = {{1, {UndoOne{}, UndoOne{}, on, removeFromOrder(0), addPatternIn({0, 1}),
+                               setSlot(1, {8, 8}, Stop{})}}},
+            .mayDiffer = MayDiffer::inOneBlock},
+        {.name = "two copies for the same row, and the newer one has the lower number",
+            .song = song({ahead, pattern(1, {}), pattern(5, {}), next},
+                {column({{0, 0}, {2, 0}}), column({{0, 1}, {3, 5}})}),
+            .before = {on},
+            .during = {{1, {off, otherPitch, removeFromColumn({1, 0}), setInOrder({1, 2}, patternWithNumber(0)), on,
+                               off}}},
+            .mayDiffer = MayDiffer::always},
+        {.name = "a copy moved before Play, and that and off undone",
+            .song = shared,
+            .before = {on, off, movePattern({0, 2}, {0, 1})},
+            .during = {{1, {UndoOne{}, UndoOne{}, otherPitchAbove}}}},
+        {.name = "off, then a copy for another row put into an empty one",
+            .song = song({ahead}, {column({{1, 0}}), column({{0, 0}, {1, 0}, {2, 0}})}),
+            .before = {on},
+            .during = {{1, {off}}, {2, {movePattern({1, 2}, {0, 2})}}},
+            .mayDiffer = MayDiffer::always},
+    };
+}
+
 } // namespace lock_cases
 
 inline std::vector<TrackLockCase> trackLockCases()
@@ -626,7 +688,8 @@ inline std::vector<TrackLockCase> trackLockCases()
     const Command off = switchTrackLockOff();
     std::vector<TrackLockCase> cases;
     for (const auto& group :
-        {lock_cases::undoCases(on, off), lock_cases::editCases(on, off), lock_cases::splitCases(on, off)})
+        {lock_cases::undoCases(on, off), lock_cases::editCases(on, off), lock_cases::splitCases(on, off),
+            lock_cases::copyCases(on, off)})
         cases.insert(cases.end(), group.begin(), group.end());
     return cases;
 }

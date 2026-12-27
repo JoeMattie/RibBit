@@ -119,8 +119,8 @@ private:
         fresh.play(sequencer.position(), RingingNotes::leaveAlone);
         std::vector<NoteEvent> expected;
         fresh.render(song, 1, expected);
-        if (const int late = static_cast<int>(fresh.framesLeftInStep(song) - sequencer.framesLeftInStep(song)); late > 0)
-            fresh.render(song, late, expected);
+        const auto behind = fresh.framesLeftInStep(song) - sequencer.framesLeftInStep(song);
+        fresh.render(song, static_cast<int>(behind), expected); // Nothing, when it is 0.
         if (columns > 1 && std::exchange(wasSwitched, false)) {
             ++columnsAfterSwitch;
             REQUIRE(textsOf(events) == withEveryTrackLetGo(expected));

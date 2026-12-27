@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <vector>
 
 using namespace iconsequence;
@@ -60,8 +61,8 @@ TEST_CASE("after a Track Lock switch the same tracks sound as without the mode, 
             CAPTURE(lockCase.name);
             CAPTURE(inOneBlock);
             HeardEngine locked;
-            HeardEngine plain; // Plays the first column as it is without the mode,
-            HeardEngine fresh; // and this one begins with the next column.
+            HeardEngine plain; // Plays the first column as it is without the mode.
+            HeardEngine fresh; // Begins with the next column.
             WithoutTrackLock withoutTrackLock;
             Editor editor{lockCase.song};
             editor.onChange = [&] {
@@ -75,11 +76,15 @@ TEST_CASE("after a Track Lock switch the same tracks sound as without the mode, 
             REQUIRE(locked.engine.play({lockCase.place, 0}));
             REQUIRE(plain.engine.play({lockCase.place, 0}));
 
+            std::optional<Identity> lastSwitch = editor.song().trackLockSwitch;
+            bool isSwitched = false; // If not, held notes go on into the next column.
             int lastStep = 0;
             bool hasEnded = false;
             playThrough(lockCase, editor, inOneBlock, [&](int frames, int step) {
                 if (step > middleOfNextColumn)
                     return;
+                isSwitched = isSwitched || editor.song().trackLockSwitch.value != lastSwitch;
+                lastSwitch = editor.song().trackLockSwitch;
                 const int fading = std::min(frames, longEnoughToFade);
                 locked.play(fading);
                 const PlayPosition position = locked.engine.playhead().position;
@@ -100,7 +105,7 @@ TEST_CASE("after a Track Lock switch the same tracks sound as without the mode, 
                     CAPTURE(track);
                     // Without the mode, a track may play an instrument that the song has while its own is gone.
                     const bool hasInstrument = track < static_cast<int>(editor.song().instruments.size());
-                    if (hasEnded || (isExact(lockCase, inOneBlock) && hasInstrument))
+                    if (hasEnded ? isSwitched : isExact(lockCase, inOneBlock) && hasInstrument)
                         CHECK((heard.tracks[track] > 0.0f) == (wanted.tracks[track] > 0.0f));
                 }
             });
