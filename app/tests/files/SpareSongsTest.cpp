@@ -669,11 +669,12 @@ TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the 
         }
         rig.edit(99);
         rig.desk.save();
-        REQUIRE_MESSAGE(rig.waitUntil([&] { return isDone(rig) && tries > 0; }),
-                        "unsaved changes: ", rig.desk.hasUnsavedChanges(), "; save running: ", rig.desk.isSaving(),
-                        "; disk work: ", diskWorkOf(rig.desk), "; tries to write the copy: ", tries.load(),
-                        "; spare copies put off: ", putOffBy(rig.desk), "; next round of tries in ",
-                        millisecondsToNextTry(start), " ms");
+        REQUIRE_MESSAGE(
+            rig.waitUntil([&] { return isDone(rig) && tries > 0; }), "unsaved changes: ", rig.desk.hasUnsavedChanges(),
+            "; save running: ", rig.desk.isSaving(), "; disk work: ", diskWorkOf(rig.desk),
+            "; tries to write the copy: ", tries.load(), "; spare copies put off: ", putOffBy(rig.desk),
+            "; estimated time to the next round of tries: ", millisecondsToNextTry(start),
+            " ms; open question: ", rig.desk.question() != nullptr ? rig.desk.question()->title : juce::String{"none"});
         CHECK(rig.desk.question() == nullptr);
         CHECK(copies.kept() == states); // The last copy is still there.
         states.add(song.loadFileAsString());

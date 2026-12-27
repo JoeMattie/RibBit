@@ -378,22 +378,79 @@ TEST_CASE("not all of a song could be read: neither its old file nor the one tha
     rig.killAndCheckBoth();
 }
 
-TEST_CASE("not all of a song could be read, and neither can the note: no file at all may be replaced")
+TEST_CASE("not all of a song could be read: no file of the app's folder is replaced, whatever the note says")
 {
-    DamagedRig rig;
-    rig.recoverAndBringOver();
-    const fs::path other = desktop / "Other.rib";
-    rig.disk.put(other, textOfSong("Other"));
-    const Agreed agreed = rig.app->agree(here);
-    const Agreed agreedToOther = rig.app->agree(other);
-    rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
-    CHECK(rig.app->save(here, agreed).error.kind == ErrorKind::refused);
-    CHECK(rig.app->save(other, agreedToOther).error.kind == ErrorKind::refused);
-    CHECK(rig.disk.at(here) == rig.damaged);
-    CHECK(songIn(rig.disk, other) == "Other");
-    CHECK(rig.app->save(desktop / "Free.rib").saved);
-    rig.app->change("Even more work");
-    CHECK(rig.app->save(desktop / "Free.rib").saved); // It has made this one itself.
+    for (const bool canReadNote : {false, true}) {
+        CAPTURE(canReadNote);
+        DamagedRig rig;
+        rig.recoverAndBringOver();
+        const fs::path sea = newer.at("Songs/Sea.rib");
+        const fs::path outside = desktop / "Other.rib";
+        const fs::path otherWay = desktop / "Way.rib"; // It leads into the folder.
+        rig.disk.put(sea, textOfSong("Sea"));
+        rig.disk.put(outside, textOfSong("Other"));
+        rig.disk.links[otherWay] = sea;
+        rig.disk.failComparisons();
+        CHECK(rig.save(outside).error.kind == ErrorKind::refused);
+        rig.disk.repair();
+        if (!canReadNote)
+            rig.disk.failEvery("read", "about-this-folder", DiskResult::inUse);
+        for (const fs::path& each : {here, sea, otherWay}) {
+            CAPTURE(textOf(each));
+            CHECK(rig.save(each).error.kind == ErrorKind::refused);
+        }
+        CHECK(rig.disk.at(here) == rig.damaged);
+        CHECK(songIn(rig.disk, sea) == "Sea");
+        CHECK(rig.save(outside).saved);
+        CHECK(rig.app->save(desktop / "Free.rib").saved);
+        rig.app->change("Even more work");
+        CHECK(rig.app->save(desktop / "Free.rib").saved); // It has made this one itself.
+    }
+}
+
+TEST_CASE("not all of a song could be read, and the note here is deleted: files in Songs and Exports stay")
+{
+    for (const bool isRecovered : {false, true})
+        for (const bool hasNewNote : {false, true}) {
+            CAPTURE(isRecovered);
+            CAPTURE(hasNewNote);
+            DamagedRig rig;
+            rig.bringOver(documents);
+            const fs::path exported = newer.at("Exports/Existing.rib");
+            REQUIRE(rig.disk.makeFolder(exported.parent_path()) == DiskResult::done);
+            rig.disk.put(exported, textOfSong("Existing project"));
+            if (isRecovered)
+                rig.leaveWork("Work", oldLake, true);
+            rig.disk.takeAway(noteIn(newer.folder));
+            if (hasNewNote)
+                REQUIRE(!giveMark(rig.disk, newer.folder).empty());
+            rig.start();
+            if (isRecovered)
+                rig.recover();
+            else
+                rig.app->openFile(oldLake);
+            CHECK(rig.findFile());
+            for (const fs::path& target : {here, exported}) {
+                CAPTURE(textOf(target));
+                const auto before = rig.disk.at(target);
+                REQUIRE(before);
+                CHECK(rig.app->saveCopy(target, rig.app->agree(target)).error.kind == ErrorKind::refused);
+                CHECK(rig.disk.at(target) == before);
+                CHECK(rig.save(target).error.kind == ErrorKind::refused);
+                CHECK(rig.disk.at(target) == before);
+            }
+            CHECK(rig.disk.at(oldLake) == rig.damaged);
+            const fs::path free = newer.at("Songs/Free.rib");
+            CHECK(rig.app->save(free).saved);
+            rig.app->change("More work");
+            CHECK(rig.app->save(free).saved); // It has made this one itself.
+            CHECK(songIn(rig.disk, free) == "More work");
+            const fs::path freeExport = newer.at("Exports/Free.rib");
+            CHECK(rig.app->saveCopy(freeExport, {}).saved);
+            rig.app->change("Even more work");
+            CHECK(rig.app->saveCopy(freeExport, rig.app->agree(freeExport)).error.kind == ErrorKind::refused);
+            CHECK(songIn(rig.disk, freeExport) == "More work");
+        }
 }
 
 TEST_CASE("not all of a song could be read, and after Save as to another place, both files still stay")
