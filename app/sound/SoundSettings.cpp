@@ -38,6 +38,7 @@ SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
     };
     prepareLabel(deviceLabel, "Play through");
     prepareLabel(bufferLabel, "Buffer: smaller answers faster, larger is safer");
+    prepareLabel(keyboardsLabel, "MIDI keyboard");
     prepareLabel(midiStatus, {});
     midiStatus.setTitle("MIDI keyboard");
     device.setTitle("Play through");
@@ -67,6 +68,7 @@ SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
     addAndMakeVisible(device);
     addAndMakeVisible(buffer);
     addChildComponent(lowLatency);
+    addAndMakeVisible(keyboards);
     addAndMakeVisible(resetDropouts);
     addAndMakeVisible(status);
     addChildComponent(overload);
@@ -95,7 +97,16 @@ void SoundSettings::resized()
     };
     place(deviceLabel, device, deviceWidth);
     place(bufferLabel, buffer, bufferWidth);
-    lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
+    if (lowLatency.isVisible()) {
+        labels.removeFromLeft(settingsButtonWidth + look::size::gap);
+        lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
+        controls.removeFromLeft(look::size::gap);
+    }
+    keyboardsLabel.setBounds(labels);
+    const auto border = keyboardsLabel.getBorderSize(); // So that both texts begin at the same place.
+    keyboards.setBounds(controls.withHeight(MidiKeyboardField::height)
+                            .withTrimmedLeft(border.getLeft())
+                            .withTrimmedRight(border.getRight()));
 
     area.removeFromTop(2 * look::size::gap);
     auto lastRow = area.removeFromTop(look::size::touchTarget);
@@ -130,6 +141,7 @@ void SoundSettings::refresh()
 void SoundSettings::showMidi()
 {
     midiStatus.setText(midi.status(), juce::dontSendNotification);
+    keyboards.show(midi.names());
 }
 
 void SoundSettings::showDevices()

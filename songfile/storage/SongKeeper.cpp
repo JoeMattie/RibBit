@@ -314,6 +314,7 @@ public:
 
     bool hasUnsavedChanges() const override { return dot; }
     bool isSaving() const override { return savesRunning > 0; }
+    bool isStillTrying(const SaveEnd& save) const override;
     fs::path file() const override { return ownFile; }
     NextSave nextSave() const override { return next; }
 
@@ -461,6 +462,11 @@ void FileSongKeeper::post(std::function<void()> work)
         if (stillThere.lock())
             work();
     });
+}
+
+bool FileSongKeeper::isStillTrying(const SaveEnd& save) const
+{
+    return std::ranges::any_of(unfinished, [&](const Unfinished& each) { return each.end.note == save.note; });
 }
 
 bool FileSongKeeper::haveFolder()

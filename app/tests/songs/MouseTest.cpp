@@ -2889,7 +2889,7 @@ TEST_CASE("a drag with the right button carries nothing yet")
     }
 }
 
-TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot or on a number")
+TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     const auto pressAndGo = [&](juce::Point<float> from, juce::Point<float> to) {
@@ -2911,7 +2911,6 @@ TEST_CASE("the middle button does nothing without a drag, and nothing on an empt
             pressAndGo(start, start.translated(shake, 0));
     pressAndGo(empty, pattern);
     pressAndGo(behind, pattern);
-    pressAndGo(number, rig.middleOf(2));
 
     // Nor is it the first half of a click and another press.
     rig.click(middle, rig.middleOf(framed));
@@ -3269,7 +3268,7 @@ TEST_CASE("at the limits of a song nothing changes, and the message says why")
     }
 }
 
-TEST_CASE("the numbers above the columns know no right click and no copy yet")
+TEST_CASE("the numbers above the columns know no right click and no middle click, and Ctrl copies no column")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     rig.click(right, rig.middleOf(0));

@@ -12,7 +12,8 @@ namespace iconsequence::grid {
 bool handleKey(const juce::KeyPress&, Workspace&);
 // Whether it would do something with this key.
 bool isShortcut(const juce::KeyPress&);
-// While Select waits, the arrows move its second corner instead of the cursor.
-bool isArrow(const juce::KeyPress&);
+// Where an arrow points. None for any other key, or with Shift, Ctrl, Alt or Cmd.
+// While Select waits, the arrows move its second corner instead of the cursor. While Clone waits, they place its copy.
+std::optional<SlotDistance> directionOfArrow(const juce::KeyPress&);
 
 } // namespace iconsequence::grid
