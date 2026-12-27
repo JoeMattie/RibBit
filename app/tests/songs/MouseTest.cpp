@@ -2871,22 +2871,26 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
     }
 }
 
-TEST_CASE("a drag with the right button carries nothing yet")
+TEST_CASE("a right drag that begins to the left, up or down does nothing with a pattern, wherever it goes then")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     const auto cursor = [&] { return rig.strip.getComponentAt(rig.middleOf(framed))->getMouseCursor(); };
-    for (const OrderSlot to : {OrderSlot{0, 0}, {1, 2}, {2, 1}, {3, 0}}) {
-        CAPTURE(to.place);
-        rig.pressHolding(right, framed);
-        rig.mouse.dragTo(rig.middleOf(to));
-        CHECK(rig.boxesInView() == "00/01 04/05 08");
-        CHECK(cursor() == juce::MouseCursor::NormalCursor);
-        rig.mouse.release();
-        rig.deliverChanges();
-        CHECK(rig.order() == "00/01 04/05 08");
-        CHECK(rig.selected() == "2:2");
-        CHECK_FALSE(rig.app.editor.canUndo());
-    }
+    for (const auto first : {juce::Point{-6.0f, 0.0f}, {0.0f, -6.0f}, {0.0f, 6.0f}, {4.0f, 5.0f}})
+        for (const OrderSlot to : {OrderSlot{0, 0}, {1, 2}, {2, 1}, {3, 0}}) {
+            CAPTURE(first.x);
+            CAPTURE(first.y);
+            CAPTURE(to.place);
+            rig.pressHolding(right, framed);
+            rig.mouse.dragTo(rig.middleOf(framed) + first);
+            rig.mouse.dragTo(rig.middleOf(to));
+            CHECK(rig.boxesInView() == "00/01 04/05 08");
+            CHECK(cursor() == juce::MouseCursor::NormalCursor);
+            rig.mouse.release();
+            rig.deliverChanges();
+            CHECK(rig.order() == "00/01 04/05 08");
+            CHECK(rig.selected() == "2:2");
+            CHECK_FALSE(rig.app.editor.canUndo());
+        }
 }
 
 TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot")

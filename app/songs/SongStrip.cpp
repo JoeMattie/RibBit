@@ -427,8 +427,8 @@ void SongStrip::drag(const juce::MouseEvent& event)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
     useKeys(event.mods);
-    if (isRightDragOnNumber())
-        return dragNumberByRightButton(event);
+    if (held->button == PressButton::right)
+        return dragByRightButton(event);
     const int distance = event.getDistanceFromDragStart();
     if (!held->isLifted && !isReadyToLift(event)) {
         // A press that counts as a right click stays down and carries nothing, but from an empty slot it is no click
@@ -438,25 +438,22 @@ void SongStrip::drag(const juce::MouseEvent& event)
         return;
     }
     held->hasMoved = held->hasMoved || distance > mouseSlip;
-    if (held->button == PressButton::right)
-        return; // It carries nothing yet. All that has changed is that it is no click any more.
     if (!held->isLifted)
         lift();
     columns->setViewportIgnoreDragFlag(true); // From here on a finger moves this and not the strip.
     moveWhatIsLifted(event);
 }
 
-void SongStrip::dragNumberByRightButton(const juce::MouseEvent& event)
+// The first way decides what it does, for a pattern and for a number. See Press::firstWay.
+void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 {
-    if (!held->firstWay)
+    held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
+    if (!held->firstWay && held->hasMoved)
         held->firstWay = firstDirectionOf(event.position - event.mouseDownPosition);
-    if (!held->firstWay)
-        return;
-    held->hasMoved = true;
     if (held->drawsGroup()) {
         aimAtPointer(scrollAtEdge(event));
         update();
-    } else if (held->firstWay == FirstDirection::right) {
+    } else if (held->firstWay == FirstDirection::right && canBeDragged(held->from)) {
         if (!held->isLifted)
             lift();
         moveWhatIsLifted(event);
@@ -500,10 +497,10 @@ void SongStrip::lift()
     const bool isPattern = held->from.row.has_value();
     const bool clones = held->button == PressButton::middle ||
                         (isPattern && (held->kind == PressKind::secondPress || state.dragAction == DragAction::copy));
-    if (clones)
-        held->copiesWithoutKeys = CopyOfPattern::withNewNumber;
-    else if (held->button == PressButton::right)
+    if (held->button == PressButton::right)
         held->copiesWithoutKeys = CopyOfPattern::withSameNumber;
+    else if (clones)
+        held->copiesWithoutKeys = CopyOfPattern::withNewNumber;
     held->copies = copiesNow();
     columns->updateMouseCursor();
 }
@@ -948,7 +945,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
             ? "clone it, or with Shift to repeat it."
             : "move it, with Ctrl or the middle button to clone it, or with Shift to repeat it.";
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
-                " Right-click to take it out.";
+                " Right-click to take it out, or drag it to the right with the right button to repeat it.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

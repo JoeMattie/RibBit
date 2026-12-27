@@ -119,7 +119,7 @@ private:
         friend bool operator==(const Part&, const Part&) = default;
     };
 
-    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button on a pattern.
+    // How a press began. Each can become a drag, unless it is on an empty slot.
     //   secondPress: on what was just tapped. A pattern is always copied then.
     //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
     //   rightClick: on a number it does nothing unless it becomes a drag.
@@ -158,12 +158,12 @@ private:
         juce::Point<float> pointer{};                  // In the window, once something is lifted
         std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
         std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
-        // With the right button on a number, the first way decides, and it stays: to the right repeats, to the left
-        // selects a group, up or down does nothing.
+        // With the right button, the first way decides, and it stays. To the right repeats, and to the left selects a
+        // group when it begins on a number. The others do nothing.
         std::optional<FirstDirection> firstWay;
 
         bool changesNothing() const { return to == from && !isBetween; }
-        bool drawsGroup() const { return firstWay == FirstDirection::left; }
+        bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
         PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };
 
@@ -200,8 +200,7 @@ private:
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
-    bool isRightDragOnNumber() const { return held->button == PressButton::right && !held->from.row; }
-    void dragNumberByRightButton(const juce::MouseEvent&);
+    void dragByRightButton(const juce::MouseEvent&);
     void lift();
     void useKeys(const juce::ModifierKeys&);
     std::optional<CopyOfPattern> copiesNow() const;
