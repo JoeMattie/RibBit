@@ -15,6 +15,7 @@
 #include "SmallButtons.cpp"
 #include "SoundList.cpp"
 #include "SynthArea.cpp"
+#include "SynthDisplay.cpp"
 #include "SynthPage.cpp"
 #include "ValueText.cpp"
 #include "WaveShape.cpp"

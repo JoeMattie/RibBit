@@ -576,3 +576,45 @@ TEST_CASE("a full pattern has a gradient")
     MESSAGE("a gradient of ", tracksInPattern * stepCount, " notes takes ", milliseconds, " ms");
     CHECK(drawn == repeats);
 }
+
+TEST_CASE("a gradient with fewer points looks the same on a small chip")
+{
+    using patterns::Fineness;
+    struct Chip {
+        Fineness fineness;
+        juce::Point<int> size;
+        int mostDifference; // Of 255, with many notes of any pitch, which is the worst case
+    };
+    for (const auto& [fineness, size, mostDifference] :
+         {Chip{Fineness::small, {26, 15}, 14}, Chip{Fineness::small, {9, 5}, 20}, Chip{Fineness::tiny, {5, 3}, 36}})
+        for (const int notes : {1, 6, 40, 128}) {
+            CAPTURE(size.x);
+            CAPTURE(notes);
+            ColouredPattern pattern;
+            for (int note = 0; note < notes; ++note)
+                at(pattern, note * 5 % 4, note * 37 % 32) = look::noteFill(Pitch{Pitch::lowest + note * 11 % 60});
+            const auto draw = [&](Fineness wanted, juce::Point<int> pixels) {
+                juce::Image chip{juce::Image::RGB, pixels.x, pixels.y, true, juce::SoftwareImageType{}};
+                juce::Graphics g{chip};
+                g.setFillType(patterns::fillWith(patterns::gradientOf(pattern, juce::SoftwareImageType{}, wanted),
+                                                 chip.getBounds().toFloat()));
+                g.fillRect(chip.getBounds());
+                return chip;
+            };
+            constexpr int finer = 8; // So that each pixel has the average of all points there.
+            const auto coarse = draw(fineness, size), full = draw(Fineness::full, size * finer);
+            int most = 0;
+            for (int y = 0; y < size.y; ++y)
+                for (int x = 0; x < size.x; ++x) {
+                    std::array<int, 3> sum{};
+                    for (int part = 0; part < finer * finer; ++part) {
+                        const auto one = full.getPixelAt(x * finer + part % finer, y * finer + part / finer);
+                        sum[0] += one.getRed(), sum[1] += one.getGreen(), sum[2] += one.getBlue();
+                    }
+                    const auto share = [](int all) { return static_cast<juce::uint8>(all / (finer * finer)); };
+                    const juce::Colour average{share(sum[0]), share(sum[1]), share(sum[2])};
+                    most = std::max(most, largestDifference(coarse.getPixelAt(x, y), average));
+                }
+            CHECK(most <= mostDifference);
+        }
+}

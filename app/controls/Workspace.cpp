@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
 #include "core/playback/SongNames.h"
@@ -196,8 +197,11 @@ void Workspace::showPlace(int place)
 void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
 {
     followedInHistory.reset(); // The person looked at a column or slot.
-    if (!identityAt(editor.song().order, place))
+    const auto column = identityAt(editor.song().order, place);
+    if (!column)
         return;
+    if (turnedTo != column)
+        turnedTo.reset();
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
         const bool endsHalfDone = forgetHalfDone();
@@ -290,6 +294,13 @@ void Workspace::selectCopy(OrderSlot slot)
 
 void Workspace::selectByTap(int place, std::optional<int> row)
 {
+    turnedTo.reset();
+    selectAndHold(place, row);
+    sendPlayOptions();
+}
+
+void Workspace::selectAndHold(int place, std::optional<int> row)
+{
     select(place, row, isInGroup(place));
     const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
     holdScreen(playing && isEmptySlot, false);
@@ -348,15 +359,58 @@ void Workspace::goTo(int place, std::optional<int> row)
 {
     if (!identityAt(editor.song().order, place))
         return;
-    const bool leavesGroup = group() && !isInGroup(place);
-    // selectByTap() would tell listeners of the same change that setGroup() tells them of below.
-    if (leavesGroup)
-        groupWasChosenLast = false;
-    selectByTap(place, row);
-    if (leavesGroup)
-        setGroup(std::nullopt);
+    turnedTo.reset();
+    selectToGoThere(place, row);
     if (playing)
         jump(place, [&] { return engine.jumpToPlace(place); });
+}
+
+void Workspace::selectToGoThere(int place, std::optional<int> row)
+{
+    const bool leavesGroup = group() && !isInGroup(place);
+    // selectAndHold() would tell listeners of the same change that setGroup() tells them of below.
+    if (leavesGroup)
+        groupWasChosenLast = false;
+    selectAndHold(place, row);
+    if (leavesGroup)
+        setGroup(std::nullopt);
+}
+
+void Workspace::turnTo(int place)
+{
+    const auto column = identityAt(editor.song().order, place);
+    if (!column)
+        return;
+    if (playing)
+        turnedTo = column;
+    selectToGoThere(place, chosenRow);
+    if (!playing)
+        return;
+    sendPlayOptions();
+    lastTurn = juce::Time::getMillisecondCounter();
+    wheelRests.startTimer(millisecondsUntilTurnEnds);
+}
+
+void Workspace::goWhereWheelRests()
+{
+    // A JUCE timer can come up to 100 ms early, because it also counts what passed before it began.
+    const auto rested = static_cast<int>(juce::Time::getMillisecondCounter() - lastTurn);
+    if (rested < millisecondsUntilTurnEnds && turnedTo)
+        return wheelRests.startTimer(millisecondsUntilTurnEnds - rested);
+    wheelRests.stopTimer();
+    if (const auto place = turnedTo ? findPlace(editor.song().order, *turnedTo) : std::nullopt; place && playing)
+        jump(place, [&] { return engine.jumpToPlace(*place); });
+    turnedTo.reset();
+    sendPlayOptions();
+}
+
+/// The end of a column is decided on the sound thread, so it has to know beforehand where the wheel is. A column that
+/// cannot play, such as one with a break on step 1, would end the music, so the one that plays comes once more.
+PlaceRange Workspace::nextWhileWheelTurns() const
+{
+    const int place = shownPlace();
+    const int next = canPlay(editor.song(), {place, 0}) ? place : playhead().place.value_or(place);
+    return {next, next};
 }
 
 std::optional<PlaceRange> Workspace::group() const
@@ -1440,6 +1494,8 @@ std::optional<PlaceRange> Workspace::loopedPlaces() const
 
 PlayOptions Workspace::playOptions() const
 {
+    if (turnedTo)
+        return {.loopPattern = true, .group = nextWhileWheelTurns()};
     return {.loopPattern = looping, .group = loopedPlaces()};
 }
 
@@ -1631,6 +1687,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
+        turnedTo.reset();
         loopBeforeCopy.reset();
         followedInHistory.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
@@ -1657,7 +1714,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || isDragging() || isCarrying())
+    if (jumpsFirst || isDragging() || isCarrying() || turnedTo)
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1836,6 +1893,8 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         return false;
     }
     heldColumn.reset(); // The music comes to the screen, or goes on with it.
+    if (std::exchange(turnedTo, std::nullopt))
+        sendPlayOptions(); // After the jump, or the column that plays could end in between and go on without it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
     return true;
@@ -1883,6 +1942,7 @@ bool Workspace::stopPlaying()
         return false;
     waitAt(playhead());
     playing = false;
+    turnedTo.reset();
     loopBeforeCopy.reset();
     followedInHistory.reset();
     followPlayback();

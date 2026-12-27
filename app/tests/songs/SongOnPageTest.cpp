@@ -581,6 +581,33 @@ TEST_CASE("a right click that takes out a column before the chosen one leaves th
     rig.checkStaysAt(position);
 }
 
+namespace {
+// Drags a column by its number over the edge, until the song is scrolled to its end there. Returns how far it was
+// scrolled when the button was let go.
+int dragToEnd(SongPage& rig, int column, Where end)
+{
+    const auto number = rig.pointOn(column);
+    const auto edge = number.withX(end == Where::end ? static_cast<float>(rig.onPage.getWidth()) + 40.0f : -40.0f);
+    rig.window.pressAt(rig.onPage, number, rig.time += 2000);
+    const int way = end == Where::end ? 1 : -1;
+    for (int step = 0; rig.onPage.canTurnPage(way); ++step) { // JUCE hears only of a pointer that moves.
+        REQUIRE(step < mostSteps);
+        rig.window.dragTo(rig.onPage, edge.translated(0, step % 2 == 0 ? 0.0f : 0.1f), rig.time += 16);
+    }
+    const int position = rig.position();
+    rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
+    rig.deliverAll();
+    return position;
+}
+
+void play(SongPage& rig)
+{
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.deliverAll();
+}
+} // namespace
+
 TEST_CASE("a column that is dragged over an edge and past the chosen one stays in view where it is dropped")
 {
     struct Case {
@@ -592,17 +619,7 @@ TEST_CASE("a column that is dragged over an edge and past the chosen one stays i
         CAPTURE(from);
         SongPage rig{usual};
         chooseAndLeave(rig, chosen, begin);
-        const auto number = rig.pointOn(from);
-        const auto edge = number.withX(end == Where::end ? static_cast<float>(rig.onPage.getWidth()) + 40.0f : -40.0f);
-        rig.window.pressAt(rig.onPage, number, rig.time += 2000);
-        const int way = end == Where::end ? 1 : -1;
-        for (int step = 0; rig.onPage.canTurnPage(way); ++step) { // JUCE hears only of a pointer that moves.
-            REQUIRE(step < mostSteps);
-            rig.window.dragTo(rig.onPage, edge.translated(0, step % 2 == 0 ? 0.0f : 0.1f), rig.time += 16);
-        }
-        const int position = rig.position();
-        rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
-        rig.deliverAll();
+        const int position = dragToEnd(rig, from, end);
         CHECK(rig.selected() == firstPatternOf(chosenAfter));
         CHECK(rig.onPage.isInView(to));
         rig.checkStaysAt(position);
@@ -736,6 +753,75 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             rig.deliverAll();
             REQUIRE(rig.app.workspace.playhead().place == nextPlace);
             CHECK(rig.position() == position);
+        }
+}
+
+TEST_CASE("a clone that is dropped right beside the column that Loop repeats leaves the song where it is")
+{
+    for (const bool isBefore : {true, false}) {
+        CAPTURE(isBefore);
+        SongPage rig{usual};
+        const int looped = isBefore ? rig.seen().cutOff.back() : 0;
+        rig.click(left, rig.pointOn(OrderSlot{looped, 0}));
+        rig.app.workspace.setLooping(true);
+        play(rig);
+        rig.scrollTo(Where::start);
+        if (!isBefore)
+            rig.turnWheel(0.2f);
+        REQUIRE_FALSE(rig.onPage.isInView(looped));
+        const int position = rig.position();
+
+        const auto column = rig.visible(rig.part(OrderSlot{looped, emptyRow})).toFloat();
+        const auto beside = column.getCentre().withX(isBefore ? column.getX() - 7 : column.getRight() + 7);
+        rig.window.button = Mods{middle};
+        rig.window.pressAt(rig.onPage, rig.pointOn(OrderSlot{8, 0}), rig.time += 2000);
+        rig.window.dragTo(rig.onPage, beside, rig.time += 50);
+        REQUIRE(rig.position() == position); // It is not so near the edge that the drag scrolls.
+        rig.window.releaseAt(rig.onPage, beside, rig.time += 50);
+        rig.window.button = Mods{left};
+        rig.deliverAll();
+
+        auto expected = longSong();
+        expected.insert(expected.begin() + looped + (isBefore ? 0 : 1), ColumnNumbers{none, none, freeNumber});
+        REQUIRE(rig.order() == test::orderAsText(test::songWithColumns(expected)));
+        CHECK(rig.shown() == looped + (isBefore ? 1 : 0));
+        CHECK(rig.app.workspace.playhead().place == rig.shown());
+        rig.checkStaysAt(position);
+        rig.runSteps(stepCount);
+        rig.deliverAll();
+        CHECK(rig.position() == position);
+    }
+}
+
+TEST_CASE("Undo and Redo of a drag of the column that plays take the song along only while it follows the music")
+{
+    constexpr int from = 4, to = columnCount - 1;
+    for (const bool isLooping : {false, true})
+        for (const bool hasScrolledAway : {false, true}) {
+            CAPTURE(isLooping);
+            CAPTURE(hasScrolledAway);
+            SongPage rig{usual};
+            rig.app.workspace.setLooping(isLooping);
+            rig.click(left, rig.pointOn(from));
+            dragToEnd(rig, from, Where::end);
+            play(rig);
+            REQUIRE(rig.app.workspace.playhead().place == to);
+            REQUIRE(rig.onPage.isInView(to));
+            if (hasScrolledAway)
+                rig.scrollTo(Where::middle);
+            const int position = rig.position();
+
+            const auto check = [&](int place) {
+                CHECK(rig.shown() == place);
+                CHECK(rig.app.workspace.playhead().place == place);
+                CHECK(rig.onPage.isInView(place) != hasScrolledAway);
+                if (hasScrolledAway)
+                    rig.checkStaysAt(position);
+            };
+            rig.undo();
+            check(from);
+            rig.redo();
+            check(to);
         }
 }
 
