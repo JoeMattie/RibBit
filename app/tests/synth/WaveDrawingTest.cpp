@@ -1,8 +1,7 @@
 // Drawing a wave in the display of the synth page.
 
 #include "../HiddenWindow.h"
-#include "SynthRig.h"
-#include "core/edit/InstrumentCommands.h"
+#include "DrawingRig.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -12,48 +11,9 @@
 
 using namespace iconsequence;
 using test::Pointer;
-using test::SynthRig;
+using test::DrawingRig;
 
 namespace {
-struct DrawingRig : SynthRig {
-    DrawingRig() : SynthRig{controlTable(), builtInPresets()}
-    {
-        openPage();
-        put("waveform", "saw");
-    }
-
-    void put(const char* id, const ControlValue& value)
-    {
-        REQUIRE(app.workspace.change(setInstrumentControl(instrument.number(), id, value)));
-        settle();
-    }
-    juce::Component& display() { return test::find<SynthDisplay>(*page, "Display"); }
-    void drawNew()
-    {
-        test::press(*page, "Draw new");
-        settle();
-    }
-    bool isDrawing() { return nameLine().isVisible(); }
-    juce::TextEditor& name() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the wave"); }
-    juce::Component& nameLine() { return *name().getParentComponent(); }
-    juce::Button& save() { return test::buttonNamed(nameLine(), "Save"); }
-
-    // From edge to edge, up to the middle and down again, or the other way round.
-    void draw(bool isHill = true)
-    {
-        const auto area = display().getLocalBounds().toFloat();
-        Pointer pointer{display()};
-        pointer.press(isHill ? area.getBottomLeft() : area.getTopLeft());
-        const auto height = isHill ? -area.getHeight() : area.getHeight();
-        pointer.moveBy(area.getWidth() / 2, height);
-        pointer.releaseAfter(area.getWidth() / 2, -height);
-        settle();
-    }
-    const DrawnWave* drawnWave() { return drawnWaveIn(sound().controls); }
-    int middleOfDrawing() { return drawnWave()->points.at(drawnWave()->points.size() / 2); }
-    juce::Image picture() { return display().createComponentSnapshot(display().getLocalBounds()); }
-};
-
 const ControlValue saw{"saw"};
 const ControlValue drawn{"drawn"};
 
@@ -514,7 +474,7 @@ TEST_CASE("a drawn wave comes back unchanged with the saved song and with a save
     CHECK(song.value().song.instruments.at(0).controls.at("drawn_wave") == ControlValue{*rig.drawnWave()});
 
     REQUIRE(rig.instrument.saveAs("My sound").ok());
-    const auto sound = soundFromText(soundToText(rig.own.all().at(0).sound, rules).value(), rules);
+    const auto sound = soundFromText(soundToText(*rig.presets.allNamed("My sound").at(0).sound, rules).value(), rules);
     REQUIRE(sound.ok());
     CHECK(sound.value().sound.controls == finishedSound(rig.sound(), rules).controls);
 }

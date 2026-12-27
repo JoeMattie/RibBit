@@ -12,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     NameUsedAgainTest.cpp
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
+    OwnWavesTest.cpp
     SameNameTest.cpp
     SetNotesTest.cpp
     SongSoundsTest.cpp

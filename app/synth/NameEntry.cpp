@@ -6,12 +6,14 @@
 namespace iconsequence {
 
 namespace {
-constexpr int nameWidth = 212;   // A longer name scrolls. The message beside it has to be read in full.
+constexpr int nameWidth = 212; // A longer name scrolls. The message beside it has to be read in full.
+constexpr int leastNameWidth = 130;
+constexpr int messageWidth = 190;
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
 } // namespace
 
-NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets), name("Name of the " + allPresets.noun)
+NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets), name("Name of the " + allPresets.noun())
 {
     name.setJustification(juce::Justification::centredLeft);
     name.setInputRestrictions(PresetList::longestName);
@@ -100,15 +102,15 @@ void NameEntry::showWhatNameMeans()
     look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(isReady && !problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
-    acceptButton.setTooltip((renamedFrom ? "Gives your " + presets.noun : "Keeps this " + presets.noun + " under") + " this name");
+    const auto noun = presets.noun();
+    acceptButton.setTooltip((renamedFrom ? "Gives your " + noun : "Keeps this " + noun + " under") + " this name");
 
     if (problem)
         say(typed.isEmpty() ? juce::String{} : *problem);
     else if (isTaken)
-        say("You already have a " + presets.noun + " with this name."
-            + (renamedFrom ? "" : " This replaces it."));
+        say("You already have a " + noun + " with this name." + (renamedFrom ? "" : " This replaces it."));
     else if (!presets.own().areKeptForNextTime())
-        say("For now, your own " + presets.noun + "s are gone when the app closes. The song keeps the ones it uses.");
+        say("For now, your own " + noun + "s are gone when the app closes. The song keeps the ones it uses.");
     else
         say({});
 }
@@ -131,7 +133,8 @@ void NameEntry::say(const juce::String& text)
 void NameEntry::resized()
 {
     auto area = getLocalBounds();
-    name.setBounds(area.removeFromLeft(nameWidth));
+    const auto besideMessage = area.getWidth() - acceptWidth - cancelWidth - 3 * look::size::gap - messageWidth;
+    name.setBounds(area.removeFromLeft(juce::jlimit(leastNameWidth, nameWidth, besideMessage)));
     area.removeFromLeft(look::size::gap);
     acceptButton.setBounds(area.removeFromLeft(acceptWidth));
     area.removeFromLeft(look::size::gap);

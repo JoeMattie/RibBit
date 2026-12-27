@@ -9,11 +9,6 @@ namespace iconsequence {
 
 namespace {
 constexpr float waveLineThickness = 1.5f;
-
-double widthIn(const OpenInstrument& instrument)
-{
-    return instrument.value(controlInfo(Control::width));
-}
 } // namespace
 
 ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview, WaveDrawing& waveDrawing)
@@ -21,14 +16,16 @@ ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePrev
       preview(notePreview),
       drawing(waveDrawing),
       oscillators(openInstrument),
+      deleteWave(openInstrument),
       display(openInstrument, waveDrawing),
-      width(widthIn(openInstrument))
+      looks(looksNow())
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
     shown = shownControls();
     oscillators.onLeave = [this] { letGo(); };
     oscillators.onOpen = [this] { refresh(); };
+    newWave.onClick = [this] { drawing.begin(); };
     display.onDraw = [this] {
         onDraw();
         preview.hearChosenWaveform();
@@ -57,6 +54,7 @@ void ControlsView::refresh()
     oscillators.refresh();
     for (const auto& tile : tiles)
         tile->refresh();
+    deleteWave.refresh();
     for (const auto& choices : buttons)
         choices->refresh();
     if (waves() == nullptr)
@@ -77,18 +75,18 @@ ChoiceButtons* ControlsView::waves() const
     return nullptr;
 }
 
-WaveLook ControlsView::lookOf(int choice) const
+std::vector<WaveLook> ControlsView::looksNow() const
 {
-    const auto waveform = static_cast<Waveform>(choice);
-    return {waveform, width, waveform == Waveform::drawn ? drawnPoints : std::vector<std::int16_t>{}};
+    std::vector<WaveLook> now;
+    for (int place = 0; place < instrument.choicesNow(controlInfo(Control::waveform)); ++place)
+        now.push_back(instrument.lookOfWave(place));
+    return now;
 }
 
 void ControlsView::redrawWaves()
 {
-    const auto* drawn = drawnWaveIn(instrument.settingsIn(instrument.oscillator()));
-    auto points = drawn != nullptr ? drawn->points : std::vector<std::int16_t>{};
-    const auto before = std::exchange(width, widthIn(instrument));
-    if (std::exchange(drawnPoints, points) != points || before != width)
+    auto now = looksNow();
+    if (std::exchange(looks, now) != now)
         waves()->redrawPictures();
 }
 
@@ -96,7 +94,7 @@ void ControlsView::redrawWaves()
 void ControlsView::scrollToChosenWave()
 {
     const auto chosen = waves()->boundsOfChosen();
-    const auto wave = instrument.value(controlInfo(Control::waveform));
+    const auto wave = instrument.placeNow(controlInfo(Control::waveform));
     if (!chosen.isEmpty() && std::exchange(waveInView, wave) != wave)
         scrollTo(chosen);
 }
@@ -107,13 +105,22 @@ void ControlsView::scrollTo(juce::Rectangle<int> wave)
     waveList.setViewPosition(0, juce::jlimit(wave.getBottom() - view.getHeight(), wave.getY(), view.getY()));
 }
 
+// The keyboard also gets to a button that is out of view.
+void ControlsView::focusOfChildComponentChanged(FocusChangeType)
+{
+    for (const auto* button : std::initializer_list<juce::Button*>{&newWave, &deleteWave})
+        if (button->hasKeyboardFocus(false))
+            scrollTo(button->getBounds());
+}
+
 ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) const
 {
     if (info.control != Control::waveform)
         return nullptr;
-    return [this](juce::Graphics& g, int waveform, juce::Rectangle<float> area) {
-        g.strokePath(waveShape(lookOf(waveform), area).line,
-                     juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
+    return [this](juce::Graphics& g, int wave, juce::Rectangle<float> area) {
+        if (wave < static_cast<int>(looks.size()))
+            g.strokePath(waveShape(looks[static_cast<size_t>(wave)], area).line,
+                         juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
     };
 }
 
@@ -207,8 +214,8 @@ ChoiceButtons& ControlsView::buttonsFor(const synthpage::ControlPlace& place)
             found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
         if (place.control->control == Control::waveform) {
             (*found)->onChoose = [this] { preview.hearChosenWaveform(); };
-            (*found)->onGoToNew = [this](juce::Rectangle<int> button) { scrollTo(button); };
-            (*found)->addButtonForNew("Draw new", "Draws a wave of your own in the display", [this] { drawing.begin(); });
+            (*found)->addButton(newWave);
+            (*found)->addButton(deleteWave);
         }
     }
     return **found;
