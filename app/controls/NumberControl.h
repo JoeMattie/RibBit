@@ -34,10 +34,12 @@ public:
     /// The number, its name above it and the slider beside it, also for a control that is not one of these but stands
     /// in a row with them.
     static void place(juce::Rectangle<int>, juce::Component& numberToPlace, juce::Component& sliderToPlace);
-    static void paintName(juce::Graphics&, const juce::String&, juce::Rectangle<int> placeOfNumber);
+    static void paintName(juce::Graphics&, const juce::String&, juce::Rectangle<int> placeOfNumber,
+                          bool canBeUsed = true);
 
 private:
     void change(int newValue);
+    void enablementChanged() override;
     void paint(juce::Graphics&) override;
 
     Range range;

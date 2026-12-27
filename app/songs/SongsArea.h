@@ -40,12 +40,14 @@ private:
     bool canUseStrip() const;
     Selected selectedNow() const;
 
+    void arrange(const std::function<void()>& change);
     void refresh();
     void refreshButtons();
     void explainButtons();
     void refreshGroupButtons();
     void refreshScrolling();
     void refreshStrip();
+    void showInStrip();
     songs::StripState stripState() const;
     std::optional<int> playingPlace() const;
 
@@ -58,6 +60,10 @@ private:
     AppContext& context;
     Workspace& workspace;
     songs::Arranger arranger{context};
+
+    bool isArranging = false; // See arrange().
+    bool isStripWaiting = false; // For the end of Undo or Redo
+    bool hasHistoryArranged = false; // Undo or Redo has changed the columns, and the strip has not heard of it yet.
 
     // GROUP asks for the first column and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;

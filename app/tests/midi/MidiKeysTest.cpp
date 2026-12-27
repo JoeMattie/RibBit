@@ -71,6 +71,40 @@ TEST_CASE("a hard hit is louder than a soft one")
     CHECK(loudnessOf(120) > 2 * soft);
 }
 
+TEST_CASE("a MIDI key brings its own velocity while Clone or Select waits, and Velocity keeps its number")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        CAPTURE(press == &Workspace::pressClone);
+        const auto loudnessOf = [press](int velocity) {
+            MidiRig rig;
+            auto& workspace = rig.app.workspace;
+            rig.put(0, 0, noteWith(60, 90));
+            rig.cursorOn(1, 1);
+            (workspace.*press)();
+            REQUIRE(workspace.isHalfDone());
+            const Song before = rig.app.editor.song();
+            rig.hit(48, velocity);
+            const float loudness = rig.run(Rig::framesPerStep);
+            rig.letGoOfKey(48);
+            CHECK(rig.app.editor.song() == before);
+            CHECK(workspace.isHalfDone());
+            CHECK(workspace.velocity() == Velocity(90));
+
+            workspace.cancelHalfDone();
+            CHECK(workspace.velocity() == Velocity(90));
+            rig.cursorOn(1, 5);
+            rig.hit(48, velocity);
+            rig.letGoOfKey(48);
+            REQUIRE(rig.noteAt(0, 4) != nullptr);
+            CHECK(rig.noteAt(0, 4)->velocity == Velocity(velocity));
+            return loudness;
+        };
+        const float soft = loudnessOf(30);
+        CHECK(soft > silent);
+        CHECK(loudnessOf(120) > 2 * soft);
+    }
+}
+
 TEST_CASE("the note numbers of MIDI from C-0 to C-7 play, and all others do nothing")
 {
     MidiRig rig;

@@ -5,6 +5,7 @@
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
 #include "grid/GridArea.h"
+#include "keyboard/Piano.h"
 
 #include <algorithm>
 #include <functional>
@@ -533,4 +534,105 @@ TEST_CASE("a click on a column that the wheel has left cut off brings it in as a
         CHECK(rig.onPage.isInView(place));
         rig.checkStaysAt(rig.position());
     }
+}
+
+namespace {
+// Chooses the first pattern of this column and then scrolls away with the wheel, a little beyond that end.
+void chooseAndLeave(SongPage& rig, int place, Where where)
+{
+    rig.scrollTo(place < columnCount / 2 ? Where::start : Where::end);
+    while (!rig.onPage.isInView(place))
+        rig.turnWheel(place < columnCount / 2 ? 1.0f : -1.0f);
+    rig.click(left, rig.pointOn(OrderSlot{place, 0}));
+    rig.scrollTo(where);
+    rig.turnWheel(where == Where::end ? -1.0f : 1.0f);
+    REQUIRE_FALSE(rig.isAtRest());
+    REQUIRE_FALSE(rig.onPage.isInView(place));
+}
+
+std::string firstPatternOf(int place)
+{
+    return std::to_string(place + 1) + ":1";
+}
+} // namespace
+
+TEST_CASE("a right click that takes out a column before the chosen one leaves the song where it is, and so does Redo")
+{
+    constexpr int gone = 3, chosen = 25;
+    SongPage rig{usual};
+    chooseAndLeave(rig, chosen, Where::start);
+    const int position = rig.position();
+    for (const int row : {0, 1, 3})
+        rig.click(right, rig.pointOn(OrderSlot{gone, row}));
+    REQUIRE(rig.app.editor.song().order.size() == columnCount - 1);
+    CHECK(rig.selected() == firstPatternOf(chosen - 1));
+    rig.checkStaysAt(position);
+
+    rig.undo(); // This does choose a column, the one that comes back.
+    CHECK(rig.shown() == gone);
+    CHECK(rig.onPage.isInView(gone));
+    chooseAndLeave(rig, chosen, Where::start);
+    rig.redo();
+    CHECK(rig.selected() == firstPatternOf(chosen - 1));
+    rig.checkStaysAt(position);
+}
+
+TEST_CASE("a column that is dragged over an edge and past the chosen one stays in view where it is dropped")
+{
+    struct Case {
+        int from, to, chosen, chosenAfter;
+        Where begin, end;
+    };
+    for (const auto& [from, to, chosen, chosenAfter, begin, end] :
+         {Case{4, 59, 25, 24, Where::start, Where::end}, {55, 0, 30, 31, Where::end, Where::start}}) {
+        CAPTURE(from);
+        SongPage rig{usual};
+        chooseAndLeave(rig, chosen, begin);
+        const auto number = rig.pointOn(from);
+        const auto edge = number.withX(end == Where::end ? static_cast<float>(rig.onPage.getWidth()) + 40.0f : -40.0f);
+        rig.window.pressAt(rig.onPage, number, rig.time += 2000);
+        const int way = end == Where::end ? 1 : -1;
+        for (int step = 0; rig.onPage.canTurnPage(way); ++step) // JUCE hears only of a pointer that moves.
+            rig.window.dragTo(rig.onPage, edge.translated(0, step % 2 == 0 ? 0.0f : 0.1f), rig.time += 16);
+        const int position = rig.position();
+        rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.selected() == firstPatternOf(chosenAfter));
+        CHECK(rig.onPage.isInView(to));
+        rig.checkStaysAt(position);
+
+        rig.undo();
+        CHECK(rig.selected() == firstPatternOf(chosen));
+        rig.checkStaysAt(position);
+        rig.redo();
+        CHECK(rig.selected() == firstPatternOf(chosenAfter));
+        rig.checkStaysAt(position);
+    }
+}
+
+TEST_CASE("a note that makes a pattern in the chosen column leaves the song where it is, and so do Undo and Redo")
+{
+    constexpr int chosen = 25;
+    constexpr OrderSlot emptySlot{chosen, 2};
+    SongPage rig{usual};
+    chooseAndLeave(rig, chosen, Where::start);
+    const int position = rig.position();
+    const auto hasPattern = [&rig] { return rig.app.workspace.shownColumn().at(emptySlot.row).has_value(); };
+
+    const auto& grid = onlyOneIn<GridArea>(rig.page);
+    const auto slot = grid.slotPlaces().slot({emptySlot.row * tracksInPattern, 4}).getCentre();
+    rig.window.clickAt(grid, slot, rig.time += 2000);
+    rig.deliverAll();
+    const auto& piano = test::find<Piano>(rig.page, "Piano keys");
+    const auto key = piano.getLocalBounds().toFloat().getBottomRight().translated(-5, -5);
+    rig.window.clickAt(piano, key, rig.time += 2000);
+    rig.deliverAll();
+    REQUIRE(hasPattern());
+    rig.checkStaysAt(position);
+    rig.undo();
+    REQUIRE_FALSE(hasPattern());
+    rig.checkStaysAt(position);
+    rig.redo();
+    REQUIRE(hasPattern());
+    rig.checkStaysAt(position);
 }

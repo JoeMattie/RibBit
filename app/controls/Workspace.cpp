@@ -1530,6 +1530,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     if (chord && !(change && haveSameNotes(*songBefore, editor.song())))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
+    const juce::ScopedValueSetter<const HistoryStep*> untilItIsShown{historyStep, change ? &*change : nullptr};
     followSong(groupInHistory());
     if (!change)
         return std::nullopt;
