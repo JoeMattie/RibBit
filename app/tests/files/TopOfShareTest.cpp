@@ -7,36 +7,67 @@
 #include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
 
-// Only for Windows. There, the top of a share, such as \\server\share, is a folder that the system treats in its own way,
-// and there are four ways to write it. Nothing in it may get lost, whichever one leads there.
+// Only for Windows. There, the top of a share, such as \\server\share, is a folder that the system treats in its own
+// way, and there are four ways to write it. Nothing in it may get lost, whichever one leads there.
 
 using namespace iconsequence;
 using test::RealRig;
 using Path = std::filesystem::path;
 
 namespace {
-bool runs(const juce::StringArray& command)
+enum class RunState {
+    ended,
+    couldNotStart,
+    hung,
+};
+
+struct RunResult {
+    RunState state;
+    int exitCode;
+};
+
+RunResult runs(const juce::StringArray& command, int limitMs = 20'000)
 {
     juce::ChildProcess process;
-    if (!process.start(command))
-        return false;
-    const auto said = process.readAllProcessOutput();
-    const auto hasWorked = process.waitForProcessToFinish(20'000) && process.getExitCode() == 0;
-    if (!hasWorked)
-        MESSAGE(command.joinIntoString(" "), ": ", said);
-    return hasWorked;
+    const auto shown = command.joinIntoString(" ");
+    if (!process.start(command)) {
+        MESSAGE(shown, ": could not start");
+        return {RunState::couldNotStart, 0};
+    }
+    if (!process.waitForProcessToFinish(limitMs)) {
+        process.kill();
+        MESSAGE(shown, ": hung");
+        return {RunState::hung, 0};
+    }
+    const auto exitCode = static_cast<int>(process.getExitCode());
+    if (exitCode != 0)
+        MESSAGE(shown, ": ", process.readAllProcessOutput());
+    return {RunState::ended, exitCode};
 }
 
-// This computer shares a folder of the test with itself, for as long as this exists. Only an administrator can do that.
+// Shares a folder of the test with the account that runs the test, for as long as this exists, only on GitHub.
 struct Share {
     explicit Share(const juce::File& folder)
-        : isThere(runs({"net", "share", name + "=" + folder.getFullPathName(), "/grant:everyone,full"}))
     {
+        if (!test::isAtGitHub())
+            return;
+        auto user = juce::SystemStats::getLogonName();
+        const auto domain = juce::SystemStats::getEnvironmentVariable("USERDOMAIN", {});
+        if (domain.isNotEmpty())
+            user = domain + "\\" + user;
+        const auto shared = runs({"net", "share", name + "=" + folder.getFullPathName(), "/grant:" + user + ",full"});
+        isThere = shared.state == RunState::ended && shared.exitCode == 0;
     }
     ~Share()
     {
-        if (isThere)
-            runs({"net", "share", name, "/delete", "/y"});
+        if (!isThere)
+            return;
+        const auto removed = runs({"net", "share", name, "/delete", "/y"});
+        const auto asked = runs({"net", "share", name});
+        if (removed.state != RunState::ended || removed.exitCode != 0)
+            FAIL_CHECK("Could not remove the share ", name);
+        if (asked.state != RunState::ended || asked.exitCode == 0)
+            FAIL_CHECK("The share ", name, " is still there or could not be checked");
     }
     Share(const Share&) = delete;
     Share& operator=(const Share&) = delete;
@@ -49,7 +80,7 @@ struct Share {
     }
 
     const juce::String name = "ribbit-test-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64());
-    const bool isThere;
+    bool isThere = false;
 };
 } // namespace
 
@@ -58,8 +89,8 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
     const test::TemporaryFolder disk, shared;
     const Share share{shared.folder};
     if (!share.isThere) {
-        REQUIRE_FALSE(test::isAtGitHub()); // Nobody would see there that this was left out.
-        MESSAGE("Not tested, because only an administrator can share a folder of this computer");
+        REQUIRE_FALSE(test::isAtGitHub()); // At GitHub, failing to share is a failure.
+        MESSAGE("Not tested, because this test shares a folder only on a computer of GitHub");
         return;
     }
     const auto folders = disk.appFolders();
@@ -114,7 +145,8 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
         rig.desk.save();
         CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
         CHECK(rig.desk.question() == nullptr);
-        const auto saved = openSongFile(real, pathTo(shared.folder.getChildFile("Bus.rib")), soundRulesOf(controlTable()));
+        const auto saved =
+            openSongFile(real, pathTo(shared.folder.getChildFile("Bus.rib")), soundRulesOf(controlTable()));
         REQUIRE(saved);
         CHECK(saved.value().song.tempo == Tempo{tempo});
 
