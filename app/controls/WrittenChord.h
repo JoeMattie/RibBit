@@ -39,6 +39,10 @@ public:
     bool isWholeHeld() const;
 
     bool isEmpty() const { return notes.empty(); }
+    /// The smallest box round all of its notes. When they go round in the row, a slot that is not of the chord is in it.
+    SlotRect box() const;
+    /// The song still has all of these notes, but they and those beside them can have other velocities by now.
+    void takeVelocitiesFrom(const Song&);
     /// Writes the whole chord in one change.
     Command command() const;
 

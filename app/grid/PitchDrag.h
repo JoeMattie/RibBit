@@ -6,12 +6,14 @@
 
 namespace iconsequence::grid {
 
+// How far the pointer goes for a semitone, or for an octave with Shift. Less than a slot, so it stays near the note.
+inline constexpr float wayForOneStep = 8.0f;
+
 // These notes this many semitones or octaves higher. The distances between them stay, so all of them stop when the
 // first one reaches the lowest or the highest note. Octaves stay whole. Needs at least one note.
 std::vector<NotePitch> movedBy(std::vector<NotePitch>, int steps, bool byOctaves);
 
-// Changes pitches by dragging up or down: a semitone for each small piece of the way, or an octave with Shift.
-// The pieces are smaller than a slot, so that the pointer stays near the note.
+// Changes pitches by dragging up or down: a semitone for each piece of the way, or an octave with Shift.
 class PitchDrag {
 public:
     PitchDrag(std::vector<NotePitch>, float y);

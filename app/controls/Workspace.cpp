@@ -39,11 +39,17 @@ int afterEdit(int place, const std::vector<Column>& before, const std::vector<Co
     return identity ? findPlace(after, *identity).value_or(place) : place;
 }
 
-/// Null when the pattern has gone, or the slot holds something else.
-Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+/// Null when the pattern has gone.
+Slot* findSlot(Song& song, const Identity& pattern, SlotPosition position)
 {
     const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
-    return found == song.patterns.end() ? nullptr : std::get_if<Note>(&found->at(inPattern(position)));
+    return found == song.patterns.end() ? nullptr : &found->at(inPattern(position));
+}
+
+/// Null also when the slot holds something else.
+Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+{
+    return std::get_if<Note>(findSlot(song, pattern, position)); // Which takes null as well.
 }
 
 bool holdsNoteOrStop(const SlotBlock& block)
@@ -499,25 +505,36 @@ void Workspace::soundSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, holdNotes(SlotRect::single(position))));
 }
 
-void Workspace::tryPitches(const std::vector<NotePitch>& notes)
+void Workspace::tryPitches(const std::vector<NotePitch>& notes, const std::optional<Note>& insteadOfStop)
 {
     letGoOfNotes();
     const auto patterns = shownPatterns().patterns;
     std::vector<TriedPitch> tried;
     for (const auto& [position, pitch] : notes)
         if (const auto& pattern = patterns.at(static_cast<std::size_t>(rowOf(position.track))))
-            tried.push_back({*pattern, position, pitch});
+            tried.push_back({*pattern, position, pitch, insteadOfStop});
     if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
     triedPitches = std::move(tried);
     playTriedPitches();
     const auto& [position, pitch] = notes.front();
-    if (const Note* note = noteAt(position)) {
+    const auto isStop = std::holds_alternative<Stop>(shownSlot(position));
+    const Note* newNote = insteadOfStop && isStop ? &*insteadOfStop : nullptr;
+    if (const Note* note = insteadOfStop ? newNote : noteAt(position)) {
         Note heardNote = *note;
         heardNote.pitch = pitch;
         slotPress = held.newPress();
         held.sound(slotPress, position.track, heardNote, layerBesideSong());
     }
+}
+
+/// Null when there is nothing left in the slot that the drag would change.
+Note* Workspace::noteToTry(Song& song, const TriedPitch& tried)
+{
+    if (!tried.insteadOfStop)
+        return findNote(song, tried.pattern, tried.slot);
+    Slot* slot = findSlot(song, tried.pattern, tried.slot);
+    return slot && std::holds_alternative<Stop>(*slot) ? &slot->emplace<Note>(*tried.insteadOfStop) : nullptr;
 }
 
 /// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
@@ -526,11 +543,12 @@ void Workspace::playTriedPitches()
     if (triedPitches.empty())
         return;
     auto song = std::make_shared<Song>(editor.song());
-    if (const auto& dragged = triedPitches.front(); !findNote(*song, dragged.pattern, dragged.slot))
-        return; // The drag changes nothing any more, and the engine has the open song.
-    for (const auto& [pattern, position, pitch] : triedPitches)
-        if (Note* note = findNote(*song, pattern, position))
-            note->pitch = pitch;
+    for (const auto& tried : triedPitches) {
+        if (Note* note = noteToTry(*song, tried))
+            note->pitch = tried.pitch;
+        else if (&tried == &triedPitches.front())
+            return; // The drag changes nothing any more, and the engine has the open song.
+    }
     engine.setSong(std::move(song));
 }
 
@@ -593,10 +611,8 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
     followedInHistory.reset();
     Note note = nextNote(pitch);
     note.velocity = touch.velocity.value_or(note.velocity);
-    if (!editor.song().findInstrument(note.instrument)) {
-        say("Choose a sound first.");
+    if (!hasSoundFor(note))
         return slidFrom;
-    }
     const auto when = touch.when ? *touch.when : keyClock();
     if (slidFrom != Press::none) {
         if (waitingKeys.waitsWithoutTrack(slidFrom)) {
@@ -652,6 +668,7 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (beginsChord)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
     WrittenChord next = *chord;
+    next.takeVelocitiesFrom(editor.song()); // The slider, Undo or Redo can have changed them.
     std::optional<int> track;
     if (key.isDown)
         track = next.press(key.press, key.note, slidFrom, heldKeys);
@@ -771,13 +788,15 @@ void Workspace::closeChord()
     endChord();
 }
 
-/// The same, and the cursor moves on, as after any note.
+/// The same, and what was played is selected, as after any note.
 void Workspace::finishChord()
 {
     if (!chord)
         return;
-    closeChord();
-    moveCursorAfterEntry();
+    holdTogether();
+    const SlotRect played = chord->box();
+    endChord();
+    selectWritten(played);
 }
 
 /// The chord is over, although some of its keys can be down for another moment. What waits still waits.
@@ -789,8 +808,9 @@ void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
     });
     if (!chord)
         return;
+    const SlotRect played = chord->box();
     endChord();
-    moveCursorAfterEntry();
+    selectWritten(played);
 }
 
 void Workspace::letGo(Press press, std::optional<LiveEngine::Clock::time_point> when)
@@ -934,22 +954,44 @@ Note Workspace::nextNote(Pitch pitch) const
     return {.pitch = pitch, .instrument = currentInstrument, .velocity = nextVelocity, .glide = false};
 }
 
+/// Says why not when it has none.
+bool Workspace::hasSoundFor(const Note& note)
+{
+    if (editor.song().findInstrument(note.instrument))
+        return true;
+    say("Choose a sound first.");
+    return false;
+}
+
+std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
+{
+    Pitch pitch{60}; // Middle C.
+    for (int step = stop.step - 1; step >= 0; --step) {
+        if (const Note* before = noteAt({stop.track, step})) {
+            pitch = before->pitch;
+            break;
+        }
+    }
+    const Note note = nextNote(pitch);
+    return hasSoundFor(note) ? std::optional(note) : std::nullopt;
+}
+
 void Workspace::enterNote(Pitch pitch)
 {
     if (change(setSlot(shownPlace(), cursorPosition, nextNote(pitch))))
-        moveCursorAfterEntry();
+        selectWritten(SlotRect::single(cursorPosition));
 }
 
 void Workspace::enterStop()
 {
     holdTogether();
-    const SlotRect tracks = selectedSlots; // When the cursor moves on from a chord, it selects a single slot.
     finishChord();
+    const SlotRect tracks = selectedSlots; // After a chord, those of the chord.
     std::vector<NewSlot> stops;
     for (int track = tracks.track; track < tracks.track + tracks.tracks; ++track)
         stops.push_back({{track, cursorPosition.step}, Stop{}});
-    if (change(setSlots(shownPlace(), std::move(stops))))
-        moveCursorAfterEntry();
+    if (change(setSlots(shownPlace(), std::move(stops))) && toggles.isOn(Toggle::moveCursorAfterNote))
+        moveCursorOn(tracks);
 }
 
 void Workspace::enterBreak()
@@ -966,11 +1008,10 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
-    holdTogether();
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    change(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
+    changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
@@ -1175,21 +1216,25 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
-    held.letGo(chosenPresetPress);
-    const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
-        crossPlacedCopy(*left, step->number, true);
-        showVelocityOfNoteAtCursor();
-    }
+    undoOrRedo(true);
 }
 
 void Workspace::redo()
 {
+    undoOrRedo(false);
+}
+
+void Workspace::undoOrRedo(bool isUndo)
+{
     held.letGo(chosenPresetPress);
+    if (chord)
+        holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
-        crossPlacedCopy(*left, step->number, false);
-        showVelocityOfNoteAtCursor();
+    if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
+        crossPlacedCopy(*left, step->number, isUndo);
+        // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
+        if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
+            showVelocityOfNoteAtCursor();
     }
 }
 
@@ -1300,8 +1345,15 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 {
     if (chord && touchesNotes(editor.song(), command))
         closeChord();
+    return changeDuringChord(command, slider);
+}
+
+/// An open chord goes on, because it takes over what this changes.
+bool Workspace::changeDuringChord(const Command& command, HeldSlider slider)
+{
     hold(slider);
-    collectStepOf(slider ? StepOf::slider : StepOf::nobody);
+    if (!chord || wouldChange(editor.song(), command)) // Else it would only divide the undo step of the chord.
+        collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
 }
 
@@ -1477,12 +1529,21 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
         tellModeChanged();
 }
 
-void Workspace::moveCursorAfterEntry()
+/// Notes were written here, with the lowest one at the cursor. They are selected now, or the same tracks on the next
+/// step if the cursor moves on.
+void Workspace::selectWritten(const SlotRect& notes)
 {
-    if (!toggles.isOn(Toggle::moveCursorAfterNote))
-        return;
+    if (toggles.isOn(Toggle::moveCursorAfterNote))
+        moveCursorOn(notes);
+    else
+        placeCursor(cursorPosition, notes);
+}
+
+/// One step on. The selection keeps the tracks, so what comes next, such as Stop note, is for all of them.
+void Workspace::moveCursorOn(const SlotRect& written)
+{
     const SlotPosition next = stepCursor(cursorPosition, 1);
-    placeCursor(next, SlotRect::single(next));
+    placeCursor(next, {.track = written.track, .step = next.step, .tracks = written.tracks, .steps = 1});
 }
 
 void Workspace::moveCursorBy(int steps)
@@ -1510,8 +1571,6 @@ void Workspace::showVelocityOfNoteAtCursor()
 /// Undoes or redoes something, and shows it.
 std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
-    if (chord)
-        holdTogether(); // What waits is written first, because it came last.
     hold(nullptr);
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();
@@ -1520,7 +1579,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
-    if (chord && !(change && haveSameNotes(*songBefore, editor.song())))
+    if (chord && !(change && (change->changesOnlyVelocity || haveSameNotes(*songBefore, editor.song()))))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
     const juce::ScopedValueSetter<bool> untilItIsShown{isHistoryShown, change.has_value()};
@@ -1580,6 +1639,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
+    if (shownPlace() != before)
+        endChord(); // Its next key would write into a column that is not on screen any more.
     selectSourceOrCopy(change->number);
     const Column& now = shownColumn();
     const bool hasArranged = !change->place && now.identity == columnBefore.identity && now != columnBefore;

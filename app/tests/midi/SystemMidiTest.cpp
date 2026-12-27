@@ -68,7 +68,7 @@ bool waitFor(const std::function<bool()>& isSo)
 
 } // namespace
 
-TEST_CASE("a keyboard of the system is opened, heard and missed when it goes")
+TEST_CASE("a keyboard of the system is opened, heard, missed when it goes and opened when it is back")
 {
     if (!isAtGitHub())
         return;
@@ -111,6 +111,16 @@ TEST_CASE("a keyboard of the system is opened, heard and missed when it goes")
 
     source.reset();
     CHECK(waitFor([&] { return heard.gone == 1; }));
+    CHECK_FALSE(keyboards.names().open.contains(name));
+
+    source = juce::MidiOutput::createNewDevice(name);
+    REQUIRE(source != nullptr);
+    REQUIRE(waitFor([&] { return keyboards.names().open.contains(name); }));
+    heard.messages.clear();
+    source->sendMessageNow(keyDown(52));
+    CHECK(waitFor([&] { return !heard.messages.empty(); }));
+    source.reset();
+    CHECK(waitFor([&] { return heard.gone == 2; }));
     keyboards.removeListener(&heard);
     sayFoundOut("the way through the system's MIDI works");
 }
