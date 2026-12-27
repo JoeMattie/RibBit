@@ -1,5 +1,6 @@
 #include "KeyboardArea.h"
 
+#include "../controls/TypedNumber.h"
 #include "../shell/LastInput.h"
 
 #include <algorithm>
@@ -41,6 +42,15 @@ juce::StringArray scaleNames()
     for (const ScaleInfo& info : scaleTable())
         names.add(info.label);
     return names;
+}
+
+/// A number that somebody types is modal as well, but it covers nothing.
+bool isMenuOpen()
+{
+    for (int index = 0; index < juce::Component::getNumCurrentlyModalComponents(); ++index)
+        if (dynamic_cast<const TypedNumber*>(juce::Component::getCurrentlyModalComponent(index)) == nullptr)
+            return true;
+    return false;
 }
 
 } // namespace
@@ -256,7 +266,7 @@ bool KeyboardArea::isAway() const
 
 bool KeyboardArea::isCovered() const
 {
-    return !panels.isPageInReach() || juce::Component::getNumCurrentlyModalComponents() > 0 || !keys.isInFront();
+    return !panels.isPageInReach() || isMenuOpen() || !keys.isInFront();
 }
 
 void KeyboardArea::coverClosed()

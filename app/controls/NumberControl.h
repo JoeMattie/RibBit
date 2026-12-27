@@ -39,6 +39,7 @@ private:
     int current;
     bool isHeld = false;
     TypedNumber number;
+    juce::String textBeforeTyping;
     juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NumberControl)
