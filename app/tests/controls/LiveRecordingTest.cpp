@@ -216,6 +216,23 @@ TEST_CASE("a MIDI key counts from when it was hit, and with how hard")
     CHECK(rig.noteAt(0, 2)->velocity == Velocity{33});
 }
 
+TEST_CASE("with Keytar on, a MIDI key records the note that it plays there")
+{
+    RecordingRig rig(8);
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    rig.play();
+    for (const auto& [number, pressed, letGo] : {std::tuple{55, 5, 180}, {49, 490, 700}}) {
+        rig.goTo(pressed);
+        rig.midi.send("Keyboard A", keyDown(number).withTimeStamp(rig.secondsNow()));
+        rig.goTo(letGo);
+        rig.midi.send("Keyboard A", keyUp(number).withTimeStamp(rig.secondsNow()));
+    }
+    rig.goTo(3000);
+    CHECK(rig.steps() == "n-..n.-.");
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch{52}); // The 5th white key from the first C, a semitone each.
+    CHECK(rig.noteAt(0, 4)->pitch == Pitch{53}); // 5 semitones above the first C.
+}
+
 TEST_CASE("a key counts for the step that comes out of the speakers, however late that is")
 {
     for (const int delay : {0, 12, 200, 700}) {
