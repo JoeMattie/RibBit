@@ -72,11 +72,12 @@ std::vector<Change> allChanges()
     struct Fader {
         juce::String name;
         juce::Point<int> distance;
-        int stepsOfDoubleClick; // The first click on a slider that lies down moves it to the mouse.
+        /// The first click on Tempo and Shuffle % moves them to the mouse and is a step of its own.
+        int stepsOfDoubleClick;
     };
     for (const auto& [name, distance, stepsOfDoubleClick] :
          {Fader{"Tempo", {-9, 0}, 2}, Fader{"Shuffle %", {9, 0}, 2}, Fader{"Track 2 volume", {0, 20}, 1},
-          Fader{"Master volume", {0, 20}, 1}}) {
+          Fader{"Master volume", {0, 20}, 1}, Fader{"Volume", {-20, 0}, 1}}) {
         const auto add = [&changes, &name](const char* way, std::function<void(MixingPage&)> happens, int steps = 1) {
             changes.push_back({(name + way).toStdString(), std::move(happens), steps});
         };
