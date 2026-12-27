@@ -57,6 +57,9 @@ public:
     bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
     bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
 
+    // The slot plays this pattern from now on, and is selected as after a drop.
+    bool changeNumber(OrderSlot, PatternId);
+
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
@@ -81,6 +84,7 @@ private:
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
+    void selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew);
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();

@@ -159,14 +159,28 @@ bool Arranger::dropPattern(OrderSlot from, const DropTarget& to, std::optional<C
     const auto shownBefore = workspace.shownColumn().identity;
     if (!workspace.change(dropAt(from, to, copies)))
         return false;
+    selectAfterDrop(landing, shownBefore, copies.has_value());
+    return true;
+}
+
+bool Arranger::changeNumber(OrderSlot slot, PatternId pattern)
+{
+    const auto shownBefore = workspace.shownColumn().identity;
+    if (!workspace.change(setInOrder(slot, pattern)))
+        return false;
+    selectAfterDrop(slot, shownBefore, false);
+    return true;
+}
+
+void Arranger::selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew)
+{
     const auto kept = placeKeptByLoop(shownBefore);
     if (kept && *kept != landing.place)
         workspace.selectInOrder(*kept, workspace.selectedRow());
-    else if (copies && !kept)
+    else if (isNew && !kept)
         workspace.selectNew(landing.place, landing.row);
     else
         workspace.selectDropped(landing);
-    return true;
 }
 
 // Where the column on screen is now, if the music would follow the screen to another one. Then the screen stays there.

@@ -59,6 +59,9 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
         return arranger.dropPattern(from, to, copies);
     });
+    strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
+        return arranger.changeNumber(slot, pattern);
+    });
     strip.canDropPattern = [this](OrderSlot from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
         return canUseStrip() && arranger.canDropPattern(from, to, copies);
     };

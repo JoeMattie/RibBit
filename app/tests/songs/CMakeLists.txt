@@ -5,6 +5,7 @@ iconsequence_app_test(songs SOURCES
     DragKeysTest.cpp
     NumberDragTest.cpp
     NumberWheelTest.cpp
+    PatternNumberDragTest.cpp
     PictureTest.cpp
     PlacesTest.cpp
     RepeatDragTest.cpp

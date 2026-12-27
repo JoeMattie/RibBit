@@ -457,6 +457,11 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
         if (!held->isLifted)
             lift();
         moveWhatIsLifted(event);
+    } else if (held->firstWay == FirstDirection::upOrDown && held->from.row && canBeDragged(held->from)) {
+        if (!held->number)
+            held->number.emplace(shownNumber(*patternIn(slotOf(held->from))), event.mouseDownPosition.y);
+        held->number->moveTo(event.position.y, event.mods.isShiftDown());
+        update();
     }
 }
 
@@ -726,6 +731,8 @@ void SongStrip::release(const juce::MouseEvent& event)
     useKeys(event.mods);
     if (held->isLifted || held->drawsGroup())
         aimAtPointer(event.getEventRelativeTo(window.get()).position);
+    if (held->number)
+        held->number->moveTo(event.position.y, event.mods.isShiftDown());
     const auto done = *held;
     letGo();
     finish(done, event);
@@ -735,6 +742,9 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
     if (done.drawsGroup()) {
         onSelectGroup(done.drawnGroup());
+    } else if (done.number) {
+        if (done.number->isOther())
+            drop(done);
     } else if (done.hasMoved) {
         if (!done.changesNothing())
             drop(done);
@@ -792,6 +802,8 @@ void SongStrip::drop(const Press& done)
 
 bool SongStrip::sendDrop(const Press& done)
 {
+    if (done.number)
+        return onChangeNumber(slotOf(done.from), patternWithNumber(done.number->number()));
     // Copies are asked for also when there is no room. The message then says why.
     if (!done.from.row)
         return done.copies ? onCopyColumns(columnsToCopy(done.from.place), done.to.place, *done.copies)
@@ -939,7 +951,8 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
 {
     SlotFace face{.slot = shownAt, .isInSong = shownAt.place < count()};
     face.isSelected = isSelected(slot);
-    if (const auto pattern = patternIn(slot)) {
+    const bool changesNumber = held && held->number && slot == slotOf(held->from);
+    if (const auto pattern = changesNumber ? patternWithNumber(held->number->number()) : patternIn(slot)) {
         face.number = shownNumber(*pattern);
         if (const auto gradient = gradientOf(*pattern); gradient.isValid())
             face.fill = patterns::fillWith(gradient, SlotBox::chip());
@@ -968,7 +981,8 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
             ? "clone it, or with Shift to repeat it."
             : "move it, with Ctrl or the middle button to clone it, or with Shift to repeat it.";
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
-                " Right-click to take it out, or drag it to the right with the right button to repeat it.";
+                " Right-click to take it out. With the right button, drag it to the right to repeat it, or up or down to "
+                "change its number.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

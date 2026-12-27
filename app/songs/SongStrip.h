@@ -5,6 +5,7 @@
 #include "../controls/PlaceGroup.h"
 #include "../controls/WheelNotches.h"
 #include "ColumnBox.h"
+#include "NumberDrag.h"
 #include "Places.h"
 #include "Scrolling.h"
 
@@ -64,13 +65,14 @@ public:
     std::function<void(OrderSlot)> onTapSlot;
     // The second click of two. The place after the last column is possible, too.
     std::function<void(OrderSlot)> onDoubleClickEmpty;
-    // These three say whether they have changed the song.
+    // These four say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
     // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
     // The place after the last column is possible, too, also for a right click.
     // Without a kind of copy, the pattern itself moves there.
     std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
+    std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // Whether the song has room for it. Only then does the strip show that it would land there.
     std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
         [](auto...) { return true; };
@@ -160,9 +162,11 @@ private:
         juce::Point<float> pointer{};                  // In the window, once something is lifted
         std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
         std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
-        // With the right button, the first way decides, and it stays. To the right repeats, and to the left selects a
-        // group when it begins on a number. The others do nothing.
+        // With the right button, the first way decides, and it stays. To the right repeats. To the left selects a group
+        // when it begins on the number of a column, and up or down changes the number of a pattern. The others do
+        // nothing.
         std::optional<FirstDirection> firstWay;
+        std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
 
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }

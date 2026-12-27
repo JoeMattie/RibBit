@@ -2912,11 +2912,11 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
     }
 }
 
-TEST_CASE("a right drag that begins to the left, up or down does nothing with a pattern, wherever it goes then")
+TEST_CASE("a right drag that begins to the left does nothing with a pattern, wherever it goes then")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     const auto cursor = [&] { return rig.strip.getComponentAt(rig.middleOf(framed))->getMouseCursor(); };
-    for (const auto first : {juce::Point{-6.0f, 0.0f}, {0.0f, -6.0f}, {0.0f, 6.0f}, {4.0f, 5.0f}})
+    for (const auto first : {juce::Point{-6.0f, 0.0f}, {-6.0f, 5.0f}})
         for (const OrderSlot to : {OrderSlot{0, 0}, {1, 2}, {2, 1}, {3, 0}}) {
             CAPTURE(first.x);
             CAPTURE(first.y);
@@ -2972,10 +2972,11 @@ TEST_CASE("the button that began the press counts, and one that comes down after
         int first, second;
         const char* after;
     };
-    const char *moved = "00/01 04 08/--/--/05", *copied = "00/01 04/05 08/--/--/02", *asBefore = "00/01 04/05 08";
+    const char *moved = "00/01 04 08/--/--/05", *copied = "00/01 04/05 08/--/--/02";
+    const char* renumbered = "00/01 04/00 08"; // Down, so to a lower number.
     for (const auto& [first, second, after] :
          {Case{left, middle, moved}, Case{left, right, moved}, Case{middle, left, copied}, Case{middle, right, copied},
-          Case{right, left, asBefore}, Case{right, middle, asBefore}})
+          Case{right, left, renumbered}, Case{right, middle, renumbered}})
         for (const bool firstGoesUpFirst : {true, false}) {
             CAPTURE(first);
             CAPTURE(second);
