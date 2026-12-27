@@ -33,25 +33,6 @@ constexpr bool isInRowsOfPiano(int index)
     return rowOf(index) >= 3;
 }
 
-/// Whether a click on the middle of it would get there, and not to something that lies over it. The pause after a click
-/// that has closed something is only for clicks.
-bool isInReach(const juce::Component& part)
-{
-    const juce::Component* below = &part;
-    for (const auto* parent = part.getParentComponent(); parent != nullptr; parent = below->getParentComponent()) {
-        for (int index = parent->getNumChildComponents(); --index > parent->getIndexOfChildComponent(below);) {
-            auto* above = parent->getChildComponent(index);
-            const auto middle = above->getLocalPoint(&part, part.getLocalBounds().getCentre());
-            const bool goesAway = dynamic_cast<const juce::TooltipWindow*>(above) != nullptr;
-            if (above->isVisible() && !goesAway && above->getLocalBounds().contains(middle) &&
-                above->hitTest(middle.x, middle.y))
-                return false;
-        }
-        below = parent;
-    }
-    return true;
-}
-
 /// A number, a text or a list takes every key, also those that it has no use for.
 bool isTypingOrChoosing()
 {
@@ -64,6 +45,8 @@ bool isTypingOrChoosing()
 ShelfHotkeys::ShelfHotkeys(const Buttons& buttonsToPress, const Toggles& togglesToAsk, LetterAt letterAtPlace)
     : buttons(buttonsToPress), toggles(togglesToAsk), letterAt(std::move(letterAtPlace))
 {
+    for (int index = 0; index < count; ++index)
+        buttons[static_cast<std::size_t>(index)]->keyNow = [this, index] { return shownKey(index); };
     juce::Desktop::getInstance().addFocusChangeListener(this);
     juce::Desktop::getInstance().addGlobalMouseListener(this);
 }
@@ -74,15 +57,26 @@ ShelfHotkeys::~ShelfHotkeys()
     juce::Desktop::getInstance().removeFocusChangeListener(this);
 }
 
-std::array<ComputerKey, ShelfHotkeys::count> ShelfHotkeys::keys() const
+ComputerKey ShelfHotkeys::keyAt(int index) const
 {
+    constexpr int firstInRows = inRow;
+    if (index == 0)
+        return keyAtPlace('`', letterAt);
+    if (index >= firstInRows)
+        return keyAtPlace(placesUnderFirstRow[static_cast<std::size_t>(index - firstInRows)], letterAt);
     using Key = juce::KeyPress;
-    std::array<ComputerKey, count> all{keyAtPlace('`', letterAt), ComputerKey{Key::F1Key, "F1"},
-                                       ComputerKey{Key::F2Key, "F2"}, ComputerKey{Key::F3Key, "F3"},
-                                       ComputerKey{Key::F4Key, "F4"}};
-    std::ranges::transform(placesUnderFirstRow, all.begin() + inRow,
-                           [this](char place) { return keyAtPlace(place, letterAt); });
-    return all;
+    const std::array codes{Key::F1Key, Key::F2Key, Key::F3Key, Key::F4Key};
+    return {.keyCode = codes[static_cast<std::size_t>(index - 1)], .label = "F" + juce::String(index)};
+}
+
+/// The first one shows ~ if it has one, because more people know that than what it says without Shift.
+juce::String ShelfHotkeys::shownKey(int index) const
+{
+    if (isInRowsOfPiano(index) && toggles.computerKeysPlayNotes())
+        return {};
+    if (isDigit(index)) // Also on a French keyboard, which needs Shift for them.
+        return juce::String(index - inRow + 1);
+    return index == 0 && letterAt('~') == U'~' ? juce::String("~") : keyAt(index).label;
 }
 
 std::optional<int> ShelfHotkeys::buttonFor(const juce::KeyPress& press) const
@@ -90,13 +84,14 @@ std::optional<int> ShelfHotkeys::buttonFor(const juce::KeyPress& press) const
     const auto modifiers = press.getModifiers();
     if (modifiers.isCtrlDown() || modifiers.isAltDown() || modifiers.isCommandDown())
         return std::nullopt;
-    const auto all = keys();
     if (modifiers.isShiftDown()) { // Only for the first one, and a Mac then reports what stands there with Shift.
-        const bool isFirst = all.front().isPressedBy(press) || keyAtPlace('~', letterAt).isPressedBy(press);
+        const bool isFirst = keyAt(0).isPressedBy(press) || keyAtPlace('~', letterAt).isPressedBy(press);
         return isFirst ? std::optional{0} : std::nullopt;
     }
-    const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
-    return key != all.end() ? std::optional{static_cast<int>(key - all.begin())} : std::nullopt;
+    for (int index = 0; index < count; ++index)
+        if (keyAt(index).isPressedBy(press))
+            return index;
+    return std::nullopt;
 }
 
 bool ShelfHotkeys::isForOthers(int index) const

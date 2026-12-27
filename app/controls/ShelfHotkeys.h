@@ -22,7 +22,8 @@ public:
     using Buttons = std::array<ToolButton*, count>;
     using LetterAt = std::function<char32_t(char place)>;
 
-    /// The buttons row by row from the left. `letterAt` says what stands on the computer's keyboard.
+    /// The buttons row by row from the left. Each of them learns its key. `letterAt` says what stands on the computer's
+    /// keyboard.
     ShelfHotkeys(const Buttons&, const Toggles&, LetterAt);
     ~ShelfHotkeys() override;
 
@@ -31,10 +32,10 @@ public:
     void repeat(int keyCode);
     void letGo(int keyCode);
 
-    /// What the keyboard in use has at the place of each button.
-    std::array<ComputerKey, count> keys() const;
-
 private:
+    /// What the keyboard in use has at the place of this button.
+    ComputerKey keyAt(int index) const;
+    juce::String shownKey(int index) const;
     std::optional<int> buttonFor(const juce::KeyPress&) const;
     bool isForOthers(int index) const;
     bool isNumberChosen() const;

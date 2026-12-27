@@ -88,11 +88,47 @@ private:
     juce::String text;
 };
 
+/// Only the pointer uses it, or a finger that is held on it. A click does nothing, so nobody leaves the keys on by
+/// accident. Who cannot see them hears each key at its button.
+class ControlsArea::KeysField final : public juce::Component {
+public:
+    explicit KeysField(PanelHost& panelsToUse) : panels(panelsToUse) { setAccessible(false); }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto drawn = getLocalBounds().withTrimmedLeft(4).withWidth(21).toFloat();
+        if (isMouseOver()) {
+            g.setColour(look::colour::control);
+            g.fillRoundedRectangle(drawn, look::size::corner);
+        }
+        g.setColour(isMouseOver() ? look::colour::active : look::colour::outline);
+        constexpr int keysInRow = 3;
+        constexpr float keySize = 4.6f, step = 5.7f;
+        const auto keys = drawn.withSizeKeepingCentre(2 * step + keySize, 2 * step + keySize);
+        for (int key = 0; key < keysInRow * keysInRow; ++key) {
+            const juce::Point place{static_cast<float>(key % keysInRow), static_cast<float>(key / keysInRow)};
+            g.fillRoundedRectangle(keys.withSize(keySize, keySize) + place * step, 1.1f);
+        }
+    }
+
+private:
+    void mouseEnter(const juce::MouseEvent&) override { showKeys(true); }
+    void mouseExit(const juce::MouseEvent&) override { showKeys(false); }
+    void showKeys(bool areShown)
+    {
+        panels.showHotkeys(areShown);
+        repaint();
+    }
+
+    PanelHost& panels;
+};
+
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       volume(contextToUse),
       mixer(contextToUse),
+      keysField(std::make_unique<KeysField>(contextToUse.panels)),
       message(std::make_unique<Message>())
 {
     setTitle("Controls");
@@ -103,6 +139,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectOptions();
     addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
+    addAndMakeVisible(*keysField);
     addChildComponent(*message);
 
     workspace.addListener(this);
@@ -160,6 +197,8 @@ void ControlsArea::connectNoteTools()
     connectEdit(paste, [this] { workspace.paste(); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
+    for (const auto& [button, letter] : {std::pair{&cut, "X"}, {&copy, "C"}, {&paste, "V"}, {&selectAll, "A"}})
+        button->keyNow = [key = withCommandKey(letter)] { return key; };
     connect(dragAction, [this] {
         workspace.setDragAction(workspace.dragAction() == DragAction::move ? DragAction::copy : DragAction::move);
     });
@@ -241,7 +280,9 @@ void ControlsArea::resized()
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
     placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}}, {317, {{&tempo, 200}}}, {540, {{&volume, 240}}}});
-    placeRow(bottom, {{29, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
+    constexpr int leftOfCut = 29;
+    keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
+    placeRow(bottom, {{leftOfCut, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
                       {243, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     placeMessage();

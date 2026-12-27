@@ -15,13 +15,6 @@ constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;
 constexpr int dotWidth = 18;
 
-const juce::String shortcutKey =
-#if JUCE_MAC
-    "Cmd+";
-#else
-    "Ctrl+";
-#endif
-
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
 bool isForOpen(const juce::KeyPress& key)
@@ -88,7 +81,9 @@ FilesArea::FilesArea(AppContext& appContext)
 {
     setTitle("Files");
     song.setTooltip("Title, author and picture, your songs, New and Open");
-    save.setTooltip("Saves the song (" + shortcutKey + "S)");
+    save.setTooltip("Saves the song (" + withCommandKey("S") + ")");
+    song.keyNow = [] { return "Esc"; };
+    save.keyNow = [] { return withCommandKey("S"); };
     song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { desk.save(); };
     keys.onDown = [this](const juce::KeyPress& key) { return useShortcut(key); };

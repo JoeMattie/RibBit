@@ -313,3 +313,29 @@ TEST_CASE("while Clone or Select waits, its own key ends it, and the first three
         CHECK_FALSE(rig.app.workspace.isHalfDone());
     }
 }
+
+TEST_CASE("each button knows what its key says on the keyboard in use, and forgets it while the piano has the key")
+{
+    for (const auto& [keyboard, first, rows] : {std::tuple{us, U'~', "12345QWERTASDFGZXCVB"},
+                                                {german, U'^', "12345QWERTASDFGYXCVB"},
+                                                {french, U'\u00b2', "12345AZERTQSDFGWXCVB"}}) {
+        CAPTURE(keyboard.name);
+        HotkeyRig rig{keyboard};
+        const auto keyOf = [&rig](const char* title) {
+            return dynamic_cast<ToolButton&>(find(rig.area, title)).keyNow();
+        };
+        CHECK(keyOf("Back to start") == juce::String::charToString(static_cast<juce::juce_wchar>(first)));
+        CHECK(keyOf("Play") == "F1");
+        CHECK(keyOf("Redo") == "F4");
+        juce::String shown;
+        for (const auto& key : otherRows)
+            shown += keyOf(key.title);
+        CHECK(shown == rows);
+
+        rig.app.toggles.setComputerKeysPlayNotes(true);
+        shown.clear();
+        for (const auto& key : otherRows)
+            shown += keyOf(key.title);
+        CHECK(shown == juce::String(rows).substring(0, 10));
+    }
+}
