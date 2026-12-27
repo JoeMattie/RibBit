@@ -57,14 +57,15 @@ struct Share {
             user = domain + "\\" + user;
         const auto shared = runs({"net", "share", name + "=" + folder.getFullPathName(), "/grant:" + user + ",full"});
         isThere = shared.state == RunState::ended && shared.exitCode == 0;
+        canBeThere = shared.state != RunState::couldNotStart; // Also when the command hung or failed.
     }
     ~Share()
     {
-        if (!isThere)
+        if (!canBeThere)
             return;
         const auto removed = runs({"net", "share", name, "/delete", "/y"});
         const auto asked = runs({"net", "share", name});
-        if (removed.state != RunState::ended || removed.exitCode != 0)
+        if (isThere && (removed.state != RunState::ended || removed.exitCode != 0))
             FAIL_CHECK("Could not remove the share ", name);
         if (asked.state != RunState::ended || asked.exitCode == 0)
             FAIL_CHECK("The share ", name, " is still there or could not be checked");
@@ -81,6 +82,7 @@ struct Share {
 
     const juce::String name = "ribbit-test-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt64());
     bool isThere = false;
+    bool canBeThere = false;
 };
 } // namespace
 
