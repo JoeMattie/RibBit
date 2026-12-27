@@ -788,13 +788,15 @@ void Workspace::closeChord()
     endChord();
 }
 
-/// The same, and the cursor moves on, as after any note.
+/// The same, and what was played is selected, as after any note.
 void Workspace::finishChord()
 {
     if (!chord)
         return;
-    closeChord();
-    moveCursorAfterEntry();
+    holdTogether();
+    const SlotRect played = chord->box();
+    endChord();
+    selectWritten(played);
 }
 
 /// The chord is over, although some of its keys can be down for another moment. What waits still waits.
@@ -806,8 +808,9 @@ void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
     });
     if (!chord)
         return;
+    const SlotRect played = chord->box();
     endChord();
-    moveCursorAfterEntry();
+    selectWritten(played);
 }
 
 void Workspace::letGo(Press press, std::optional<LiveEngine::Clock::time_point> when)
@@ -976,19 +979,19 @@ std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
 void Workspace::enterNote(Pitch pitch)
 {
     if (change(setSlot(shownPlace(), cursorPosition, nextNote(pitch))))
-        moveCursorAfterEntry();
+        selectWritten(SlotRect::single(cursorPosition));
 }
 
 void Workspace::enterStop()
 {
     holdTogether();
-    const SlotRect tracks = selectedSlots; // When the cursor moves on from a chord, it selects a single slot.
     finishChord();
+    const SlotRect tracks = selectedSlots; // After a chord, those of the chord.
     std::vector<NewSlot> stops;
     for (int track = tracks.track; track < tracks.track + tracks.tracks; ++track)
         stops.push_back({{track, cursorPosition.step}, Stop{}});
-    if (change(setSlots(shownPlace(), std::move(stops))))
-        moveCursorAfterEntry();
+    if (change(setSlots(shownPlace(), std::move(stops))) && toggles.isOn(Toggle::moveCursorAfterNote))
+        moveCursorOn(tracks);
 }
 
 void Workspace::enterBreak()
@@ -1526,12 +1529,21 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
         tellModeChanged();
 }
 
-void Workspace::moveCursorAfterEntry()
+/// Notes were written here, with the lowest one at the cursor. They are selected now, or the same tracks on the next
+/// step if the cursor moves on.
+void Workspace::selectWritten(const SlotRect& notes)
 {
-    if (!toggles.isOn(Toggle::moveCursorAfterNote))
-        return;
+    if (toggles.isOn(Toggle::moveCursorAfterNote))
+        moveCursorOn(notes);
+    else
+        placeCursor(cursorPosition, notes);
+}
+
+/// One step on. The selection keeps the tracks, so what comes next, such as Stop note, is for all of them.
+void Workspace::moveCursorOn(const SlotRect& written)
+{
     const SlotPosition next = stepCursor(cursorPosition, 1);
-    placeCursor(next, SlotRect::single(next));
+    placeCursor(next, {.track = written.track, .step = next.step, .tracks = written.tracks, .steps = 1});
 }
 
 void Workspace::moveCursorBy(int steps)
