@@ -303,7 +303,7 @@ TEST_CASE("the playing column decides for a new preset before and after the end 
         rig.openTwoColumnsAndInstruments();
         rig.workspace.togglePlay();
         rig.playStepByStep(afterEnd ? stepCount + 1 : 1);
-        rig.put(0, 0, quietNote(48)); // The pattern is put into the playing column, so it counts at once.
+        rig.put(0, 0, quietNote(48)); // A note is written into the playing column, so it counts at once.
         REQUIRE_FALSE(rig.workspace.hasHeldNoteOwners());
         rig.hearPreset(); // Silent.
         return rig.workspace.hasHeldNoteOwners();
@@ -312,6 +312,45 @@ TEST_CASE("the playing column decides for a new preset before and after the end 
         CAPTURE(afterEnd);
         CHECK(removed(afterEnd));
         CHECK_FALSE(putIn(afterEnd));
+    }
+}
+
+TEST_CASE("a whole pattern that is put into the playing column counts at once for the next preset")
+{
+    using PutIn = Command (*)(PatternId);
+    const std::pair<const char*, PutIn> ways[]{
+        {"the same pattern", [](PatternId pattern) { return setInOrder({0, 1}, pattern); }},
+        {"a repeat", [](PatternId) { return copyPatternTo({1, 0}, {0, 1}, CopyOfPattern::withSameNumber); }},
+        {"a copy", [](PatternId) { return copyPatternTo({1, 0}, {0, 1}, CopyOfPattern::withNewNumber); }},
+        {"moved there", [](PatternId) { return movePattern({1, 0}, {0, 1}); }},
+        {"in place of the other", [](PatternId pattern) { return setInOrder({0, 0}, pattern); }}};
+    for (const auto& [name, putIn] : ways) {
+        for (const int stepsAfter : {0, 2 * stepCount}) { // At once, and when the column has come round again.
+            CAPTURE(name);
+            CAPTURE(stepsAfter);
+            ChoiceRig rig;
+            rig.openTwoColumnsAndInstruments();
+            const PatternId pattern = rig.app.editor.song().order.at(1).at(0).value();
+            rig.workspace.showPlace(1);
+            rig.put(0, 0, quietNote(48));
+            rig.workspace.showPlace(0);
+            rig.workspace.togglePlay();
+            rig.playStepByStep(1);
+            rig.hearPreset(); // The playing column has no note of the instrument yet.
+            CHECK(rig.workspace.hasHeldNoteOwners());
+            rig.workspace.setInstrument(anotherOne); // Ends the sound before.
+            rig.workspace.setInstrument(chosenOne);
+            rig.apply(putIn(pattern));
+            rig.playStepByStep(stepsAfter);
+            REQUIRE(rig.workspace.playhead().place == 0);
+            REQUIRE_FALSE(rig.workspace.hasHeldNoteOwners());
+            rig.hearPreset();
+            CHECK_FALSE(rig.workspace.hasHeldNoteOwners());
+            rig.workspace.undo(); // Takes the pattern out again.
+            rig.deliverChanges();
+            rig.hearPreset();
+            CHECK(rig.workspace.hasHeldNoteOwners());
+        }
     }
 }
 
