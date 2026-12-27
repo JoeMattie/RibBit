@@ -40,6 +40,13 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
     strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { return arranger.moveColumn(from, to); });
+    strip.onCopyColumns = whenUsable([this](PlaceRange from, int place, CopyOfPattern kind) {
+        return arranger.copyColumns(from, place, kind);
+    });
+    strip.canCopyColumns = [this](PlaceRange from, int place, CopyOfPattern kind) {
+        return canUseStrip() && arranger.canCopyColumns(from, place, kind);
+    };
+    strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { return arranger.movePattern(from, to); });
     strip.onCopyPattern =
         whenUsable([this](OrderSlot from, songs::CopyTarget to) { return arranger.copyPattern(from, to); });
@@ -156,13 +163,19 @@ void SongsArea::tap(int place, std::optional<int> row)
         else
             workspace.selectByTap(place, row); // There is nothing to hear in it, so what plays goes on.
     } else if (const auto first = firstOfNewGroup()) {
-        isChoosingGroup = false;
-        chosenFirst.reset();
-        workspace.setGroup(PlaceRange{std::min(*first, place), std::max(*first, place)});
+        selectGroup({std::min(*first, place), std::max(*first, place)});
     } else {
         workspace.cancelHalfDone();
         chosenFirst = context.editor.song().order[static_cast<size_t>(place)].identity;
     }
+}
+
+void SongsArea::selectGroup(PlaceRange places)
+{
+    isChoosingGroup = false;
+    chosenFirst.reset();
+    workspace.setGroup(std::nullopt); // Or DELETE would go on with what was chosen beside an older group.
+    workspace.setGroup(places);
 }
 
 // It can have been taken out of the song since.

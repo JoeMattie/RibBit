@@ -19,6 +19,7 @@ struct EditorOptions {
 struct HistoryStep {
     std::string label;
     std::optional<int> place; ///< The column that it was in, counted from 0. Empty when it was not in a single one.
+    bool changesOnlyVelocity; ///< The step wrote nothing but velocities, so a held chord goes on through it.
     std::size_t number;       ///< Tells one step from another, and never used again.
 };
 

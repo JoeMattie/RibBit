@@ -114,7 +114,7 @@ juce::TextLayout fitted(const KeyboardNames& names, juce::Rectangle<float> area)
 
 void MidiKeyboardField::show(const KeyboardNames& now)
 {
-    if (now == names)
+    if (now == names && getTitle().isNotEmpty()) // Without a keyboard, the first names are as empty as those before.
         return;
     names = now;
     const auto whole = write(names, {}).getText();
