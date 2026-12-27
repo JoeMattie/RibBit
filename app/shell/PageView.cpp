@@ -1,6 +1,6 @@
 #include "../about/Logo.h"
-#include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
+#include "../controls/LeftShelf.h"
 #include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
 #include "../grid/GridArea.h"
@@ -50,8 +50,8 @@ public:
         place(files, bounds.files);
         place(songs, bounds.songs);
         place(grid, bounds.grid);
+        place(shelf, bounds.shelf);
         place(controls, bounds.controls);
-        place(buttons, bounds.buttons);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(logo, bounds.logo);
@@ -268,8 +268,8 @@ private:
     FilesArea files{context};
     SongsArea songs{context};
     GridArea grid{context};
+    LeftShelf shelf{context};
     ControlsArea controls{context};
-    ButtonGrid buttons{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.

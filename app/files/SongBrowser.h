@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DriveWait.h"
 #include "LatestAnswer.h"
 #include "Paths.h"
 #include "SongDesk.h"
@@ -32,6 +33,7 @@ public:
 
     // To the folder of the open song, with that song chosen. A song that was never saved leads to the Songs folder.
     void goHome();
+    bool isAway() const; // Whether goHome() would lead anywhere.
     // Give it a whole path. The path of a file leads to its folder.
     void goTo(const std::filesystem::path& folder, const std::filesystem::path& toChoose = {});
     void goToTyped(const juce::String&);
@@ -60,24 +62,6 @@ public:
     bool isWorking() const { return isReading || checking.isWaiting() || comparing.isWaiting(); }
 
 private:
-    // For a drive that takes long: after a moment it says so, and later it no longer expects an answer.
-    class Wait final : private juce::Timer {
-    public:
-        std::function<void()> changed, gaveUp;
-
-        void begin(const BrowsedDisk&, bool isQuiet = false); // A quiet one only says when it has given up.
-        void end();
-        bool isOn() const { return isTimerRunning() || says == Says::noAnswer; }
-        juce::String text() const;
-
-    private:
-        enum class Says { nothing, reading, noAnswer };
-
-        void timerCallback() override;
-
-        Says says = Says::nothing;
-        int millisecondsMore = 0; // Until it gives up.
-    };
     // A song, right before it is opened or deleted.
     struct Checked {
         std::filesystem::path file; // With the links on the way to its folder followed.
@@ -87,6 +71,7 @@ private:
 
     using Path = std::filesystem::path;
 
+    Path homeFolder() const;
     void leave();
     void read();
     void show(const FolderContents&);
@@ -102,6 +87,7 @@ private:
 
     Path folder; // Empty in the list of drives.
     bool showsDrives = false;
+    bool isLost = false; // Somebody has typed a path to nowhere.
     bool isReading = false;
     bool isRead = false; // Since somebody has come here.
     juce::String trouble;
@@ -112,8 +98,9 @@ private:
     std::vector<Path> openRows; // Of the same song. Links can lead to it as well.
     int visited = 0;
     int filesChanged;
+    int songsOpened;
 
-    Wait forFolder, forSong;
+    DriveWait forFolder, forSong;
     FolderReader reader;
     LatestAnswer checking, comparing;
 

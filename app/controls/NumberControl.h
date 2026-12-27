@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EscapableSlider.h"
 #include "TypedNumber.h"
 
 namespace iconsequence {
@@ -16,11 +17,13 @@ public:
     NumberControl(const juce::String& name, const juce::String& explanation, Range);
 
     int value() const { return current; }
-    /// Shows a value without calling onChange.
+    /// Shows a value from elsewhere without calling onChange.
     void show(int value);
 
     std::function<void(int)> onChange;
     std::function<void()> onLetGo; ///< A drag of the slider has ended.
+    /// Escape during a drag, with the value from before it. Without this, onChange gets that value.
+    std::function<void(int valueBefore)> onTakeBack;
     /// This control while its slider is dragged, otherwise null.
     const juce::Component* heldSlider() const { return isHeld ? this : nullptr; }
 
@@ -39,6 +42,7 @@ public:
 
 private:
     void change(int newValue);
+    void display(int value);
     void enablementChanged() override;
     void paint(juce::Graphics&) override;
 
@@ -47,7 +51,7 @@ private:
     bool isHeld = false;
     TypedNumber number;
     juce::String textBeforeTyping;
-    juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
+    EscapableSlider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NumberControl)
 };

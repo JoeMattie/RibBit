@@ -31,6 +31,11 @@ struct PageRig : DeskRig {
         auto* open = songWindow();
         return open != nullptr ? &open->songBrowser() : nullptr;
     }
+    bool isWindowWorking() override
+    {
+        const auto* open = songWindow();
+        return open != nullptr && open->isWorking();
+    }
     QuestionBox* box() { return partOf<QuestionBox>(window); }
     SongWindow& openSongWindow();
 

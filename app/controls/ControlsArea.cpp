@@ -91,7 +91,6 @@ private:
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
-      play(contextToUse.workspace),
       volume(contextToUse),
       mixer(contextToUse),
       message(std::make_unique<Message>())
@@ -99,20 +98,12 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    connectPlaying();
     connectNumbers();
     connectNoteTools();
     connectOptions();
     addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
     addChildComponent(*message);
-
-    keys.onDown = [this](const juce::KeyPress& key) {
-        const bool isPlayKey = key == juce::KeyPress{juce::KeyPress::spaceKey};
-        if (isPlayKey)
-            workspace.togglePlay();
-        return isPlayKey;
-    };
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -136,21 +127,12 @@ void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
     connect(button, unlessDragging(workspace, std::move(action)));
 }
 
-void ControlsArea::connectPlaying()
+void ControlsArea::connectNumbers()
 {
-    connect(toStart, [this] { workspace.backToStart(); });
-    addAndMakeVisible(play);
-    connect(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
-    connectEdit(undo, [this] { workspace.undo(); });
-    connectEdit(redo, [this] { workspace.redo(); });
     connect(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
     connect(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
     slower.setRepeatSpeed(400, 60);
     faster.setRepeatSpeed(400, 60);
-}
-
-void ControlsArea::connectNumbers()
-{
     tempo.onChange = [this](int value) { workspace.change(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
     shuffle.onChange = [this](int value) {
         workspace.change(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider());
@@ -160,6 +142,10 @@ void ControlsArea::connectNumbers()
             velocity.show(workspace.velocity().value());
         else
             workspace.setVelocity(Velocity::clamped(value), velocity.heldSlider());
+    };
+    velocity.onTakeBack = [this](int valueBefore) {
+        if (!workspace.isDragging())
+            workspace.takeBackVelocity(Velocity::clamped(valueBefore), velocity.heldSlider());
     };
     for (auto* number : {&tempo, &shuffle, &velocity}) {
         number->onLetGo = [this, number] { workspace.letGoOfSlider(number); };
@@ -202,8 +188,6 @@ void ControlsArea::refresh()
     faster.setEnabled(song.tempo < Tempo(Tempo::highest));
     shuffle.show(song.shuffle.value());
     velocity.show(workspace.velocity().value());
-
-    loop.setOn(workspace.isLooping());
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
@@ -212,8 +196,6 @@ void ControlsArea::refresh()
     glide.setEnabled(canEdit && note);
     glide.setOn(note && note->glide);
 
-    undo.setEnabled(canEdit && context.editor.canUndo());
-    redo.setEnabled(canEdit && context.editor.canRedo());
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canEdit);
@@ -250,11 +232,7 @@ void ControlsArea::placeMessage()
 
 void ControlsArea::paint(juce::Graphics& g)
 {
-    // The button grid comes up into the lower left corner.
-    const auto areas = layout::areaBounds();
-    const auto corner = areas.buttons - areas.controls.getPosition();
-    look::drawPanel(g, getLocalBounds().withBottom(corner.getY()));
-    look::drawPanel(g, getLocalBounds().withLeft(corner.getRight() + look::size::gap));
+    look::drawPanel(g, getLocalBounds());
 }
 
 void ControlsArea::resized()
@@ -266,14 +244,10 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{8, {{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}}},
-                   {354, {{&velocity, 240}, {&glide, button}}},
-                   {669, {{&tempo, 200}}},
-                   {892, {{&volume, 240}}}});
-    // The button grid stands to the left of this row.
-    placeRow(bottom, {{381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
-                      {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
-                      {891, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
+    placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}}, {317, {{&tempo, 200}}}, {540, {{&volume, 240}}}});
+    placeRow(bottom, {{29, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
+                      {243, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
+                      {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     placeMessage();
 }
 

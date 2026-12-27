@@ -49,11 +49,14 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onTurnWheel = [this](int columns) {
         if (!canUseStrip())
-            return; // What waits in the grid of notes would end by accident.
+            return false; // What waits in the grid of notes would end by accident.
         const int last = static_cast<int>(context.editor.song().order.size()) - 1;
         const int place = std::clamp(workspace.shownPlace() + columns, 0, last);
         if (place != workspace.shownPlace())
             workspace.turnTo(place);
+        else
+            workspace.keepTurning();
+        return true;
     };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
@@ -63,6 +66,15 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return arranger.changeNumber(slot, pattern);
     });
     strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
+    strip.onEndBlock = whenTappable([this] { arranger.selectBlock(std::nullopt); });
+    strip.onDropBlock = whenUsable(
+        [this](const songs::PatternBlock& from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
+            return arranger.dropBlock(from, to, copies);
+        });
+    strip.canDropBlock = [this](const songs::PatternBlock& from, const songs::DropTarget& to,
+                                std::optional<CopyOfPattern> copies) {
+        return canUseStrip() && arranger.canDropBlock(from, to, copies);
+    };
     strip.canDropPattern = [this](OrderSlot from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
         return canUseStrip() && arranger.canDropPattern(from, to, copies);
     };
@@ -151,10 +163,13 @@ void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Sel
 
 void SongsArea::perform(Action action, HeldSlider heldButton)
 {
+    const auto boxBefore = arranger.block();
     arrange([&] {
         if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
             arranger.perform(action, heldButton);
     });
+    if (const auto box = arranger.block(); box && box != boxBefore)
+        strip.showCopy(box->places.last);
 }
 
 void SongsArea::pressGroup()
@@ -323,6 +338,8 @@ void SongsArea::refreshGroupButtons()
         remove.setButtonText("DELETE BOX");
         look::setSmallWords(remove);
         remove.explain("Takes the patterns in the box out of the song. They keep their notes.");
+        clone.explain("Adds copies of the patterns in the box to its right. Edits to one leave the other alone.");
+        repeat.explain("Plays the patterns in the box once more to its right. An edit changes both.");
     }
 
     group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);

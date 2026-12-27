@@ -33,6 +33,11 @@ struct QuickPage : DeskRig {
         auto* open = partOf<SongWindow>(page);
         return open != nullptr ? &open->songBrowser() : nullptr;
     }
+    bool isWindowWorking() override
+    {
+        const auto* open = partOf<SongWindow>(page);
+        return open != nullptr && open->isWorking();
+    }
     juce::String panel()
     {
         const auto* open = partOf<LargePanel>(page);
