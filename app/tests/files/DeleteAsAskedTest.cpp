@@ -432,7 +432,7 @@ TEST_CASE("Delete: a song that nobody can read, neither at the question nor at t
     }
 }
 
-TEST_CASE("Delete: a link whose song has gone is the same one as long as it leads to the same place")
+TEST_CASE("Delete: a link whose song has gone is still the same one, and one that leads to another song by now is not")
 {
     TemporaryFolder folder;
     const auto bus = folder.folder.getChildFile("Bus.rib");
@@ -459,8 +459,10 @@ TEST_CASE("Delete: a link whose song has gone is the same one as long as it lead
         const auto then = look();
         REQUIRE(bus.deleteFile());
         REQUIRE(link.deleteFile());
-        REQUIRE(folder.folder.getChildFile("Tram.rib").createSymbolicLink(link, false));
-        CHECK(isItStillThere(realDisk(), pathTo(link), then) == IsItStillThere::nobodyKnows);
+        const auto tram = folder.folder.getChildFile("Tram.rib");
+        DeskRig::putOnDisk(tram, "tram");
+        REQUIRE(tram.createSymbolicLink(link, false));
+        CHECK(isItStillThere(realDisk(), pathTo(link), then) == IsItStillThere::anotherOne);
     }
     SUBCASE("by now, there is a file instead of the link")
     {

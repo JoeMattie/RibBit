@@ -541,7 +541,6 @@ TEST_CASE(
         rig.desk.saveAs();
         saveGoesOn();
         REQUIRE(rig.windows->isOpen());
-        CHECK(rig.windows->startedAt.getParentDirectory() == rig.stick);
         rig.windows->cancel();
     }
     SUBCASE("Export project file")

@@ -503,6 +503,8 @@ void SongDesk::save()
         return;
     if (!canSave())
         return;
+    if (savesAsRunning > 0) // It belongs into the new file, and not into the old one.
+        return keeper->whenNoSaveRuns([this] { save(); });
     ++savesBegun;
     saveThen([](const SongState&) {});
 }
@@ -650,9 +652,11 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy && !isReading;
     const auto wasRecovered = keeper->nextSave() == NextSave::asksToReplace;
+    savesAsRunning += isSaveAs ? 1 : 0;
     keeper->save(pathTo(place.file), place.agreed,
                  [this, place, then, isPartOfMore, isSaveAs, wasRecovered,
                   song = editor.snapshot()](const SaveEnd& end) {
+                     savesAsRunning -= isSaveAs ? 1 : 0;
                      if (end.saved) {
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);

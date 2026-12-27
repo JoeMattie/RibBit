@@ -268,6 +268,7 @@ private:
     int filesToLookInto = 0;
     int looksForSong = 0; // Those that are not for an export.
     int exportsRunning = 0;
+    int savesAsRunning = 0;
     int failedSavesBeingAnswered = 0;
     Then afterDeleting;
     Then afterAsking;
