@@ -63,7 +63,7 @@ Reference::Reference(const Values& settings, const Note& note, std::uint64_t see
     , velocityTo(velocityFrom)
     , lfoNoise(2 * seed + 1)
     , wave(static_cast<int>(settings[Control::waveform]))
-    , width(settings[Control::width])
+    , width(hasWidth(static_cast<Waveform>(wave)) ? settings[Control::width] : 50)
     , widthBefore(width)
     , nextWidth(width)
     , subOctave(static_cast<int>(settings[Control::subOctave]))
@@ -189,13 +189,13 @@ void Reference::moveWave()
     follow(subOctave, subShare, subComesIn, wanted[Control::subOctave]);
 }
 
-/// A pulse fades from one width to the next in 10 ms, and does not take another one before the end.
+/// A wave fades from one width to the next in 10 ms, and does not take another one before the end. While it goes out for
+/// another wave, it keeps its width.
 void Reference::moveWidth()
 {
-    constexpr int pulse = static_cast<int>(Waveform::pulse);
-    if (wanted[Control::waveform] == pulse)
-        nextWidth = wanted[Control::width];
-    if (wave != pulse || waveComesIn) {
+    if (wanted[Control::waveform] == wave)
+        nextWidth = hasWidth(static_cast<Waveform>(wave)) ? wanted[Control::width] : 50;
+    if (waveComesIn) {
         width = widthBefore = nextWidth;
         shareOfWidthBefore = 0;
     } else if (shareOfWidthBefore == 0) {
@@ -256,14 +256,15 @@ double Reference::nextTone(double framesPerStep)
         const WaveLayer& layer = source.table->layerFor(oscillator.pitch * loops);
         return oscillator.loudness * static_cast<double>(source.at(layer, place - std::floor(place)));
     };
-    const auto playWave = [&](const Oscillator& oscillator, const Wave& source) {
-        if (source.kind != Wave::Kind::pulse)
-            return play(oscillator, {&*source.table}, source.loopsPerCycle);
-        const double now = play(oscillator, pulseOf(width), 1);
-        return std::lerp(now, play(oscillator, pulseOf(widthBefore), 1), shareOfWidthBefore);
+    const auto waveform = static_cast<Waveform>(wave);
+    const Wave& source = waveOf(waveform);
+    const auto playWave = [&](const Oscillator& oscillator) {
+        const double now = play(oscillator, sourceOf(waveform, width).source, source.loopsPerCycle);
+        if (shareOfWidthBefore == 0)
+            return now;
+        const double before = play(oscillator, sourceOf(waveform, widthBefore).source, source.loopsPerCycle);
+        return std::lerp(now, before, shareOfWidthBefore);
     };
-
-    const Wave& source = waveOf(static_cast<Waveform>(wave));
     const double highest =
         source.table ? topPitch / source.loopsPerCycle : std::numeric_limits<double>::infinity();
     const std::size_t count = rollPerStep > 0 ? 1 : chord.size();
@@ -274,7 +275,7 @@ double Reference::nextTone(double framesPerStep)
         const double rollNote = rollPerStep > 0 ? chord[place] : 0;
         moveOscillator(oscillators[index], typed * std::exp2(chord[place] / 12.0), rollNote, highest, waveComesIn);
         if (source.table)
-            waves += playWave(oscillators[index], source) / std::sqrt(static_cast<double>(count));
+            waves += playWave(oscillators[index]) / std::sqrt(static_cast<double>(count));
     }
     rolled += rollPerStep / framesPerStep;
     if (!source.table)
@@ -295,8 +296,14 @@ double Reference::nextNoise(const Wave& source)
     const double hiss = 0.5 * std::sqrt(3.0) * noise.at(samples);
     if (source.kind == Wave::Kind::hiss)
         return hiss;
-    if (source.kind == Wave::Kind::crunch)
-        return noise.at(static_cast<std::uint64_t>(typedNote.cycles * 16)) < 0 ? -0.5 : 0.5;
+    if (source.kind == Wave::Kind::crunch) {
+        const auto crunchAt = [&](double percent) {
+            const double cycle = std::floor(typedNote.cycles);
+            const double place = cycle + bent(typedNote.cycles - cycle, percent / 100);
+            return noise.at(static_cast<std::uint64_t>(place * 16)) < 0 ? -0.5 : 0.5;
+        };
+        return std::lerp(crunchAt(width), crunchAt(widthBefore), shareOfWidthBefore);
+    }
     const double ms = static_cast<double>(samples) / framesPerMs;
     const double ramp = ms / 11 - std::floor(ms / 11);
     return hiss * (1 - std::max(0.0, 1 - ms / 55) * ramp);

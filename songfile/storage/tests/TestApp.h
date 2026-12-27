@@ -45,6 +45,13 @@ public:
     SaveEnd save(const std::filesystem::path& file, Agreed agreed = {});
     SaveEnd saveCopy(const std::filesystem::path& file, Agreed agreed = {});
     SaveEnd saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed = {});
+    struct Renamed {
+        SaveEnd save;
+        RenameEnd rename;
+    };
+    /// Saves the song first.
+    Renamed rename(const std::filesystem::path& newFile, Agreed agreed = {});
+    RenameEnd renameFile(const std::filesystem::path& newFile);
     /// The person says yes to replacing the file that has this name now.
     Agreed agree(const std::filesystem::path& file) { return contentNow(disk, file); }
     bool dropCopies();

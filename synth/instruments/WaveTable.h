@@ -57,18 +57,22 @@ public:
     /// The highest sound allowed, as a share of the sample rate. Half is what the sample rate can carry.
     static constexpr double highestPitch = 0.45;
 
+    /// How far a pitch may rise until its layer is no longer safe, as a factor.
+    static constexpr double usualRoomToRise = 1.03;
+
     /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
-    explicit WaveTable(std::span<const Harmonic> harmonics);
+    explicit WaveTable(std::span<const Harmonic> harmonics, double roomToRise = usualRoomToRise);
 
     /// The number of the fullest layer that is safe at this pitch, and a little above it, so that it can still fade
-    /// out while the pitch rises. Above the highest pitch no layer is safe. Tables with all harmonics have the same
-    /// layers.
+    /// out while the pitch rises. Above the highest pitch no layer is safe. Tables with all harmonics and the same
+    /// room to rise have the same layers.
     std::size_t layerNumberFor(double loopsPerSample) const;
 
     const WaveLayer& layer(std::size_t number) const { return layers[number]; }
     const WaveLayer& layerFor(double loopsPerSample) const { return layer(layerNumberFor(loopsPerSample)); }
 
 private:
+    double roomToRise;
     std::vector<WaveLayer> layers;
 };
 
@@ -84,6 +88,8 @@ struct WaveSource {
     /// Not 0 for a pulse that is made of a saw: the difference between two places in it, this part of the loop apart.
     double pulseWidth = 0;
     float gain = 1; ///< Only for such a pulse.
+
+    double crunchWidth = 0.5; ///< Only for Crunch, which has no table: the part of its cycle that the first half takes.
 
     /// `phase` is the place in the loop, from 0 up to but not including 1. The layer is one of the table.
     float at(const WaveLayer& layer, double phase) const

@@ -37,6 +37,7 @@ public:
     SongToExport songToExport() const override { return {current, origin.keepOriginal ? origin.file : ""}; }
     void saveCopy(const SongToExport&, const std::filesystem::path&, Agreed,
                   std::function<void(const SaveEnd&)>) override;
+    void renameFile(const std::filesystem::path&, std::function<void(const RenameEnd&)>) override;
     void whenNoSaveRuns(std::function<void()>) override;
     void dropCopies(std::function<void(bool)>) override;
     void giveUp(std::uint64_t save) override { givenUp.push_back(save); }

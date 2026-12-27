@@ -55,4 +55,17 @@ struct SaveEnd {
     std::optional<std::uint64_t> newestCopy;
 };
 
+/// How it ended when a file was to get another name.
+struct RenameEnd {
+    bool renamed = false; ///< Also when the drive takes both names for the same one and keeps the old one.
+    std::filesystem::path before; ///< Its whole path until then.
+    std::filesystem::path file;   ///< Its whole path now, as the drive has it.
+    SaveTrouble trouble = SaveTrouble::none; ///< When it was not renamed. nameIsTaken means the new name.
+    Error error{ErrorKind::cannotWrite, ""}; ///< The same, for the person.
+
+    std::optional<Checksum> content; ///< What is in the file.
+    HomeThen homeBefore;             ///< Where the file was until then, and where it is now.
+    HomeThen home;
+};
+
 } // namespace iconsequence

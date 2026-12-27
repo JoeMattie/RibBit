@@ -139,6 +139,11 @@ public:
     /// again.
     bool keep(const std::filesystem::path& song, const std::optional<Checksum>& replaced,
               const std::optional<Checksum>& content = {}, const HomeThen& then = {});
+    /// The same after a song in the home folder got another name in there. If it was saved right before that, one call
+    /// tells of both. Its copy follows, so that nobody takes the state from before the save for a lost song.
+    bool renamed(const std::filesystem::path& from, const std::filesystem::path& to,
+                 const std::optional<Checksum>& replaced, const std::optional<Checksum>& content,
+                 const HomeThen& then = {});
     /// After somebody has deleted a song in the app. Its copy is put aside. It is not offered again, not even from an
     /// older home folder. Give what was in it, if it could be read. If not, an older home folder can offer it. False
     /// when it did not work, or when another home folder is there than the one in which it was deleted: try again.
@@ -201,6 +206,7 @@ private:
     bool keepOldState(const std::string& name, const std::string& mark);
     bool copyOldState(const std::string& name, const std::string& mark);
     bool giveUpDeleted(const Checksum& content, const FolderNote& note);
+    bool copyFollows(const std::string& before, const std::string& now);
     bool moveCopy(const std::filesystem::path& copy, const std::filesystem::path& to);
 
     // What is gone from the home folders gets a place of its own.

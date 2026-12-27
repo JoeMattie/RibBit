@@ -1,7 +1,9 @@
 // Instrument Track Lock Mode as it is heard in the app.
 
 #include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
+#include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
@@ -23,8 +25,8 @@ namespace {
 
 constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second.
 
-/// The pattern stands in the first, the third and the fourth row, with a note on two of its tracks. No two instruments
-/// sound the same.
+/// The pattern stands in the first, the third and the fourth row, with notes on two of its tracks. They end with the
+/// pattern, because a switch ends them there. No two instruments sound the same.
 Song sharedPattern()
 {
     Song song = songOf({.id = patternWithNumber(0)});
@@ -34,6 +36,8 @@ Song sharedPattern()
         slotIn(song, 0, {0, step}) = Note{.pitch = Pitch{50 + step}};
         slotIn(song, 0, {1, step + 2}) = Note{.pitch = Pitch{60 + step}, .glide = step > 12};
     }
+    for (const int track : {0, 1})
+        slotIn(song, 0, {track, stepCount - 2}) = Stop{};
     song.instruments.clear();
     for (int number = 1; number <= trackCount; ++number)
         song.instruments.push_back({.name = "Sound",
@@ -68,6 +72,69 @@ float loudest(const std::vector<float>& sound)
     return std::abs(*std::ranges::max_element(sound, {}, [](float sample) { return std::abs(sample); }));
 }
 
+/// A song and its engine, where every edit goes to the engine at once.
+struct SoundSession {
+    explicit SoundSession(Song songToUse) : editor{std::move(songToUse)}
+    {
+        engine.prepare(48000, stepFrames);
+        editor.onChange = [this] { engine.setSong(editor.snapshot()); };
+        engine.setSong(editor.snapshot());
+    }
+
+    std::vector<float> render(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames));
+        std::vector<float> right(left.size());
+        engine.process(left.data(), right.data(), frames);
+        return left;
+    }
+
+    std::vector<float> renderSteps(int steps) { return render(steps * stepFrames); }
+    void apply(const Command& command) { REQUIRE(editor.apply(command).ok()); }
+
+    Editor editor;
+    LiveEngine engine;
+};
+
+/// Pattern 0 in the last row of the first column has notes on track 16 at steps 1 and 5. The next column has a note on
+/// track 1 and a Stop on track 16.
+Song removedInstrumentSong()
+{
+    Song song = makeNewSong();
+    song.patterns.clear();
+    Pattern playing{.id = patternWithNumber(0)};
+    for (const int step : {0, 4})
+        playing.at({3, step}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}};
+    Pattern next{.id = patternWithNumber(1)};
+    for (int step = 0; step < stepCount; ++step)
+        next.at({0, step}) = Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{1}};
+    Pattern stop{.id = patternWithNumber(2)};
+    stop.at({3, 0}) = Stop{};
+    song.patterns = {playing, next, stop};
+    Column first;
+    first.at(3) = patternWithNumber(0);
+    Column second;
+    second.at(0) = patternWithNumber(1);
+    second.at(3) = patternWithNumber(2);
+    song.order = {first, second};
+    return song;
+}
+
+/// Rows 0 and 2 share a pattern that begins a note in its last step. Nothing in the next column stops it.
+Song sharedLastNoteSong()
+{
+    Song song = makeNewSong();
+    Pattern held{.id = patternWithNumber(0)};
+    held.at({0, stepCount - 1}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}};
+    song.patterns = {held, Pattern{.id = patternWithNumber(1)}};
+    Column playing;
+    playing.at(0) = playing.at(2) = patternWithNumber(0);
+    Column next;
+    next.at(0) = patternWithNumber(1);
+    song.order = {playing, next};
+    return song;
+}
+
 } // namespace
 
 TEST_CASE("switching Track Lock off, and Undo and Redo of it, change no sample of what plays")
@@ -91,7 +158,7 @@ TEST_CASE("switching Track Lock off, and Undo and Redo of it, change no sample o
         const bool isSame = switches.play(9 * stepFrames + 321) == expected;
         CHECK(isSame);
         const bool isSameWithoutCopies = loses.play(9 * stepFrames + 321) == expected;
-        CHECK_FALSE(isSameWithoutCopies);
+        CHECK(isSameWithoutCopies == (turn < 2)); // The next column begins in turn 2.
         REQUIRE((switches.editor.song().trackLock ? switches.editor.redo() : switches.editor.undo()));
     }
 }
@@ -141,4 +208,128 @@ TEST_CASE("Track Lock can be switched on one thread while the sound comes from a
     soundCard.join();
     CHECK(allocations == 0);
     CHECK(app.engine.playhead().state == PlayState::playing);
+}
+
+TEST_CASE("every held note ends with the column in which Track Lock was switched, also a key that is held by hand")
+{
+    enum class Switch { none, on, off, onAndOff, undo };
+    for (const Switch kind : {Switch::none, Switch::on, Switch::off, Switch::onAndOff, Switch::undo}) {
+        CAPTURE(static_cast<int>(kind));
+        SoundSession session{sharedLastNoteSong()};
+        if (kind == Switch::off || kind == Switch::undo)
+            session.apply(switchTrackLockOn({}));
+        REQUIRE(session.engine.play({0, 0}));
+        session.renderSteps(stepCount - 1);
+        REQUIRE(session.engine.keyDown(5, Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{1}}));
+        session.renderSteps(1);
+        if (kind == Switch::on || kind == Switch::onAndOff)
+            session.apply(switchTrackLockOn({}));
+        if (kind == Switch::off || kind == Switch::onAndOff)
+            session.apply(switchTrackLockOff());
+        if (kind == Switch::undo)
+            REQUIRE(session.editor.undo());
+
+        session.renderSteps(1); // The notes fade out.
+        session.engine.takeLevels();
+        session.renderSteps(1);
+        const Levels levels = session.engine.takeLevels();
+        for (const int track : {0, 5, 8}) {
+            CAPTURE(track);
+            CHECK((levels.tracks[track] > 0.0f) == (kind == Switch::none));
+        }
+    }
+}
+
+TEST_CASE("a new note in an empty pattern that was moved before Track Lock went off sounds in the old row only with that track's instrument")
+{
+    Song song = makeNewSong();
+    song.patterns.clear();
+    Pattern empty{.id = patternWithNumber(0)};
+    Pattern glide{.id = patternWithNumber(1)};
+    glide.at({0, 0}) = Note{.pitch = Pitch{72}, .instrument = InstrumentNumber{9}, .glide = true};
+    song.patterns = {empty, glide};
+    song.order.clear();
+    Column first;
+    first.at(2) = patternWithNumber(0);
+    Column next;
+    next.at(1) = patternWithNumber(0);
+    next.at(2) = patternWithNumber(1);
+    song.order = {first, next};
+    song.instruments.clear();
+    for (int number = 0; number < trackCount; ++number)
+        song.instruments.push_back({.name = "Sound", .controls = {}, .sound = Identity()});
+    song.instruments.at(8).controls["volume"] = 0.0;
+
+    SoundSession session{std::move(song)};
+    session.apply(switchTrackLockOn({}));
+    REQUIRE(session.engine.play({0, 0}));
+    session.renderSteps(4);
+    session.apply(movePattern({0, 2}, {0, 1}));
+    session.apply(switchTrackLockOff());
+    session.renderSteps(1);
+    session.apply(setSlot(0, {4, stepCount - 1}, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}}));
+    session.renderSteps(stepCount - 6);
+    session.engine.takeLevels();
+    session.renderSteps(1); // Until the column ends, the note plays in the old row. Instrument 9 is silent.
+    const Levels lastStep = session.engine.takeLevels();
+    CHECK(lastStep.tracks[8] == 0.0f);
+    CHECK(lastStep.tracks[4] == 0.0f);
+    session.renderSteps(1); // The next column starts with the glide note on the old row.
+    const Levels atStart = session.engine.takeLevels();
+    CHECK(atStart.tracks[8] == 0.0f);
+    CHECK(atStart.tracks[4] == 0.0f);
+    session.renderSteps(stepCount - 1); // In the row where the pattern stands, its last-step note plays.
+    const Levels atEnd = session.engine.takeLevels();
+    CHECK(atEnd.tracks[4] > 0.01f);
+    CHECK(atEnd.tracks[8] == 0.0f);
+}
+
+TEST_CASE("after Track Lock is switched off in a column, a note of a removed instrument stays silent")
+{
+    const auto play = [](bool remove) {
+        SoundSession session{removedInstrumentSong()};
+        session.apply(switchTrackLockOn({}));
+        REQUIRE(session.engine.play({0, 0}));
+        session.renderSteps(1); // Step 1 starts the note on track 16.
+        const Levels first = session.engine.takeLevels();
+        CHECK(first.tracks[15] > 0.01f);
+
+        session.apply(switchTrackLockOff());
+        if (remove)
+            session.apply(removeInstrument(InstrumentNumber{16}));
+        session.renderSteps(1); // Step 2 lets a removed note end.
+        session.engine.takeLevels();
+        const auto middle = session.renderSteps(1); // Step 3.
+        const Levels middleLevels = session.engine.takeLevels();
+        if (remove) {
+            CHECK(loudest(middle) == 0.0f);
+            CHECK(middleLevels.tracks[15] == 0.0f);
+        } else {
+            CHECK(loudest(middle) > 0.01f);
+            CHECK(middleLevels.tracks[15] > 0.01f);
+        }
+        for (int track = 0; track < trackCount; ++track)
+            if (track != 15)
+                CHECK(middleLevels.tracks[track] == 0.0f);
+
+        const auto rest = session.renderSteps(stepCount - 3); // The rest of the playing column.
+        if (remove)
+            CHECK(loudest(rest) == 0.0f);
+        else
+            CHECK(loudest(rest) > 0.01f);
+        session.renderSteps(1); // The next column's Stop lets any held note go.
+        session.engine.takeLevels();
+        const auto next = session.renderSteps(1);
+        const Levels nextLevels = session.engine.takeLevels();
+        CHECK(loudest(next) > 0.01f);
+        CHECK(nextLevels.tracks[0] > 0.01f);
+        CHECK(nextLevels.tracks[15] == 0.0f);
+
+        REQUIRE(session.engine.stop());
+        session.renderSteps(1);
+        CHECK(loudest(session.renderSteps(3)) == 0.0f);
+    };
+
+    SUBCASE("with the instrument kept, the note sounds") { play(false); }
+    SUBCASE("with the instrument removed, the note is silent") { play(true); }
 }

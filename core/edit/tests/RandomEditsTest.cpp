@@ -674,8 +674,11 @@ TEST_CASE("with Track Lock on, random edits leave each note the instrument of it
 
 TEST_CASE("switching Track Lock off, back and off again while the song plays sounds as if it had stayed on")
 {
+    // Except that every held note ends with the column that a switch came in. TrackLockEditsTest.cpp shows that no other
+    // note does.
     constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second. The edits can change the tempo.
     std::size_t eventsHeard = 0;
+    std::size_t endsWithColumn = 0;
     for (unsigned seed = 0; seed < 400; ++seed) {
         CAPTURE(seed);
         Dice dice{seed};
@@ -691,7 +694,12 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
         }
         const auto playBoth = [&](const Song& locked, int frames) {
             const auto expected = hear(stays, locked, frames);
-            REQUIRE(hear(switches, editor.song(), frames) == expected);
+            auto heard = hear(switches, editor.song(), frames);
+            endsWithColumn += std::erase_if(heard, [&](const std::string& event) {
+                const bool isNote = event.find("pitch") != std::string::npos;
+                return !isNote && std::ranges::find(expected, event) == expected.end();
+            });
+            REQUIRE(heard == expected);
             eventsHeard += expected.size();
         };
 
@@ -709,4 +717,6 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
         }
     }
     CHECK(eventsHeard > 100'000);
+    CHECK(endsWithColumn > 0);
+    CHECK(endsWithColumn < eventsHeard / 10);
 }

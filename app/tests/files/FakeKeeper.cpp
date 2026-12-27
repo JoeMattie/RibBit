@@ -91,6 +91,24 @@ void FakeKeeper::saveCopy(const SongToExport& copy, const std::filesystem::path&
     });
 }
 
+void FakeKeeper::renameFile(const std::filesystem::path& path, std::function<void(const RenameEnd&)> then)
+{
+    later([this, path, then = std::move(then)] {
+        RenameEnd end{.before = origin.file, .file = origin.file};
+        auto moved = files.contains(path) ? std::map<std::filesystem::path, ReadSong>::node_type{}
+                                          : files.extract(origin.file);
+        end.renamed = !moved.empty();
+        if (end.renamed) {
+            moved.key() = path;
+            files.insert(std::move(moved));
+            end.file = origin.file = path;
+        } else {
+            end.trouble = files.contains(path) ? SaveTrouble::nameIsTaken : SaveTrouble::other;
+        }
+        then(end);
+    });
+}
+
 void FakeKeeper::endSaveWell(const std::optional<Checksum>& replaced)
 {
     SaveEnd end;

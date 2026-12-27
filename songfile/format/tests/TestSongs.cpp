@@ -200,13 +200,26 @@ const SoundRules& synthRules()
                    "off"),
             choice("roll",
                    {"off", "1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step"}, "off"),
-        }};
+        },
+        .wavesWithWidth = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ", "chime",
+            "voice", "tear", "metal", "crunch"},
+        .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
+}
+
+SoundRules rulesBeforeWaveWidth()
+{
+    SoundRules before = synthRules();
+    before.wavesWithWidth = {"pulse"};
+    before.wavesWithoutWidth.clear();
+    return before;
 }
 
 SoundRules rulesBeforeWidth()
 {
     SoundRules before = synthRules();
+    before.wavesWithWidth.clear();
+    before.wavesWithoutWidth.clear();
     std::erase_if(before.settings, [](const SettingRule& rule) { return rule.id == "width"; });
     SettingRule& waves = *std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id);
     waves.choices = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square", "pulse_25", "pulse_12",
@@ -229,6 +242,11 @@ std::string sampleSong()
 std::string fileWithWidth(std::string_view name)
 {
     return testFile("version3/" + std::string(name));
+}
+
+std::string fileWithWaveWidth(std::string_view name)
+{
+    return testFile("version4/" + std::string(name));
 }
 
 std::string laterFile(std::string_view name)
