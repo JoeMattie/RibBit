@@ -79,6 +79,9 @@ public:
     /// Selects a copy that a right click has just placed, leaving the current loop and what DELETE takes out as they
     /// were. Undo selects its source again.
     void selectRightClickCopy(OrderSlot, OrderSlot source);
+    /// Takes out the selected pattern and selects its source, like Undo, if it is a copy that a right click has just
+    /// made. Returns false if it is not, if something else has been selected since, or if the source has gone.
+    bool takeOutCopy(const Command&, HeldSlider = nullptr);
     /// Like selectInOrder(), but for a pattern that was dropped there. The screen does not stay at it.
     void selectDropped(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
@@ -237,6 +240,10 @@ public:
     /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
     /// it is held is one step, up to an edit from anywhere else.
     bool change(const Command&, HeldSlider = nullptr);
+    /// Begins the step of a slider already before its first change. Until then, an open chord goes on.
+    void hold(HeldSlider);
+    /// Whether what this slider changes next still goes into the step that it began.
+    bool isHeld(HeldSlider slider) const { return groupedSlider == slider; }
     void letGoOfSlider(HeldSlider);
     /// These show the column that changed.
     void undo();
@@ -307,11 +314,14 @@ private:
         Side before, after;
     };
 
-    /// The same for a copy of a pattern by right click.
+    /// The same for a copy of a pattern by right click, and for the step that takes out this copy again.
     struct PlacedPattern {
         std::size_t step;
         OrderSlot source, copy;
-        int choiceBefore, choiceAfter; // See choice.
+        Identity sourceColumn;
+        PatternId sourcePattern, copiedPattern;
+        int choiceBefore, choiceAfter; // Before and after the copy was placed. See choice.
+        bool isTakenOut = false;
     };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -447,7 +457,7 @@ private:
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
-    HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
+    HeldSlider groupedSlider = nullptr;         // Whose undo group is open, or begins when the chord ends.
 
     // What the listeners were told last.
     bool toldPlaying = false;

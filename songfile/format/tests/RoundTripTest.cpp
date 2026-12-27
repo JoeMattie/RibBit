@@ -97,11 +97,11 @@ TEST_CASE("only empty patterns that never play are left out")
     CHECK(back.order == song.order);
 }
 
-TEST_CASE("every setting is written, even when the instrument in the app has none")
+TEST_CASE("every setting comes back, even when the instrument in the app has none")
 {
     const Song back = opened(textOf(makeNewSong())).song;
     CHECK(back.instruments[0].controls.size() == test::synthRules().settings.size());
-    CHECK(back.instruments[0].controls.at("waveform") == ControlValue("square"));
+    CHECK(back.instruments[0].controls.at("waveform") == ControlValue("pulse"));
 }
 
 TEST_CASE("the text does not depend on the language of the computer")
@@ -140,7 +140,7 @@ TEST_CASE("a song in the app can always be saved, whatever its settings hold")
     CHECK(back.song.instruments[0].controls.at("cutoff") == ControlValue(18'000.0));
     CHECK(back.song.instruments[0].controls.at("tune") == ControlValue(3.0));
     CHECK(back.song.instruments[0].controls.at("attack") == ControlValue(1.0));
-    CHECK(back.song.instruments[0].controls.at("waveform") == ControlValue("square"));
+    CHECK(back.song.instruments[0].controls.at("waveform") == ControlValue("pulse"));
 }
 
 TEST_CASE("bytes that are not UTF-8 are replaced, so that the song can still be saved")

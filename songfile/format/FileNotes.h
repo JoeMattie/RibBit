@@ -31,6 +31,7 @@ public:
     /// "Left out: 2 patterns without a valid number of their own". Says nothing when the count is 0.
     void addLeftOut(int count, std::string_view one, std::string_view many);
 
+    /// Whether the file is from before FileKind::plainVersion.
     bool isFileOlder() const { return fileIsOlder; }
 
 private:

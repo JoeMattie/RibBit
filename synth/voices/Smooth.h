@@ -76,4 +76,44 @@ private:
     double share = 1;
 };
 
+/// A choice that changes without a click or a gap: the new one fades in over the old one. Another one waits for the
+/// end of that.
+template <typename Choice>
+class CrossFade {
+public:
+    void jumpTo(const Choice& choice)
+    {
+        playing = leaving = choice;
+        share = 0;
+    }
+
+    /// Moves on by this part of a fade.
+    void follow(const Choice& wanted, double step)
+    {
+        if (share == 0) {
+            leaving = playing;
+            share = begins(wanted) ? 1 : 0;
+            playing = wanted;
+        }
+        share = stepped(share, 0, step);
+    }
+
+    /// The next tick must not go past the end of a fade.
+    int framesUntilEnd(const Choice& wanted, double perFrame) const
+    {
+        return iconsequence::framesUntilEnd(begins(wanted) ? 1 : share, perFrame);
+    }
+
+    const Choice& now() const { return playing; }
+    const Choice& before() const { return leaving; }
+    double shareOfBefore() const { return share; }
+
+private:
+    bool begins(const Choice& wanted) const { return share == 0 && playing != wanted; }
+
+    Choice playing{};
+    Choice leaving{};
+    double share = 0;
+};
+
 } // namespace iconsequence

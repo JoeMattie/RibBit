@@ -21,10 +21,7 @@ constexpr ChoicesOf<Waveform> waveforms{{
     {"stair_triangle", "Stair Triangle"},
     {"saw", "Saw"},
     {"stair_saw", "Stair Saw"},
-    {"square", "Square"},
-    {"pulse_25", "Pulse 25"},
-    {"pulse_12", "Pulse 12"},
-    {"pulse_6", "Pulse 6"},
+    {"pulse", "Pulse"},
     {"bump", "Bump"},
     {"organ", "Organ"},
     {"chime", "Chime"},
@@ -104,6 +101,21 @@ constexpr std::array<ControlChoice, 7> rolls{{
     {"8_per_step", "8", 8},
 }};
 
+/// Whole percents, and the two widths between them that many old game machines had.
+constexpr auto pulseWidths = [] {
+    std::array<double, 48> stops{};
+    std::size_t next = 0;
+    for (int percent = 5; percent <= 50; ++percent) {
+        stops[next++] = percent;
+        if (percent == 6)
+            stops[next++] = 6.25;
+        if (percent == 12)
+            stops[next++] = 12.5;
+    }
+    return stops;
+}();
+static_assert(pulseWidths.back() == 50);
+
 constexpr std::string_view off = "off";
 
 constexpr std::array<ControlChoice, 2> offOrOn{{{"off", "Off"}, {"on", "On"}}};
@@ -125,7 +137,7 @@ static_assert(lfoLengths[static_cast<std::size_t>(fourSteps)].amount == 4);
 constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::waveform, .id = "waveform", .name = "Wave", .group = "Wave",
      .explanation = "The basic tone, or noise.",
-     .highest = lastOf(waveforms), .defaultValue = placeOf(Waveform::square),
+     .highest = lastOf(waveforms), .defaultValue = placeOf(Waveform::pulse),
      .scale = ControlScale::choice, .choices = waveforms, .choicesInView = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
@@ -143,6 +155,11 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
      .explanation = "How long a glide note takes to slide.",
      .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
+    {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
+     .explanation = "How much of its cycle the pulse is high. 50% is a square wave, and less sounds thinner.",
+     .unit = "%", .lowest = pulseWidths.front(), .highest = pulseWidths.back(), .defaultValue = 50,
+     .scale = ControlScale::stops, .shownWhen = ShownWhen{Control::waveform, placeOf(Waveform::pulse)},
+     .stops = pulseWidths},
 
     {.control = Control::filterType, .id = "filter_type", .name = "Type", .group = "Filter",
      .explanation = "What the filter lets through: Low is darker, High is thinner, Band is both.",
@@ -285,6 +302,10 @@ double valueAt(const ControlInfo& info, double position)
         return inRange(info, info.lowest + range * position * position);
     case ControlScale::cubed:
         return inRange(info, info.highest * std::pow(2 * position - 1, 3));
+    case ControlScale::stops: {
+        const auto last = static_cast<double>(info.stops.size() - 1);
+        return info.stops[static_cast<std::size_t>(std::round(std::clamp(position, 0.0, 1.0) * last))];
+    }
     }
     return info.defaultValue;
 }
@@ -304,6 +325,14 @@ double positionOf(const ControlInfo& info, double value)
         return std::sqrt(share);
     case ControlScale::cubed:
         return (std::cbrt(inside / info.highest) + 1) / 2;
+    case ControlScale::stops: {
+        const auto first = info.stops.begin();
+        const auto last = info.stops.end() - 1;
+        const auto next = std::clamp(std::ranges::lower_bound(info.stops, inside), first + 1, last);
+        const double before = *(next - 1);
+        const auto number = static_cast<double>(next - first - 1);
+        return (number + (inside - before) / (*next - before)) / static_cast<double>(last - first);
+    }
     }
     return share;
 }
@@ -344,6 +373,8 @@ InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrumen
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
     waveToPlay = &waveOf(choice<Waveform>(Control::waveform));
+    if (waveToPlay->kind == Wave::Kind::pulse)
+        pulseToPlay = pulseOf(static_cast<double>((*this)[Control::width]));
 }
 
 double InstrumentSound::chosenAmount(Control control) const

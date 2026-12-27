@@ -76,8 +76,8 @@ struct SongRig : Rig {
     std::string selectedInView();
 
     // The mouse on a button.
-    void press(const juce::String& title);
-    void holdDown(const juce::String& title);
+    void press(const juce::String& title, int clicks = 1); // 2 for the second click of a double click
+    void holdDown(const juce::String& title, int clicks = 1);
     void letGo(const juce::String& title);
     bool isGreyedOut(const juce::String& title) { return !find(area, title).isEnabled(); }
     juce::String tooltip(const juce::String& title) { return find(area, title).getTooltip(); }

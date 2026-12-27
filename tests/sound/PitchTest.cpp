@@ -49,16 +49,18 @@ double slideSeconds(const Tape& tape, double slideStart, double from, double to)
 /// there, these tests try every seventh note.
 constexpr int notesApart = IS_THREAD_CHECK ? 7 : 1;
 
-/// The waves that have a pitch. The other three are noise.
-const std::array<std::string, 15> wavesWithPitch{"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square",
-    "pulse_25", "pulse_12", "pulse_6", "bump", "organ", "chime", "voice", "tear", "metal"};
+/// The waves that have a pitch. The other three are noise. Four pulses have tables of their own, and the rest are made
+/// of a saw.
+const std::array<std::string, 19> wavesWithPitch{"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse 50",
+    "pulse 25", "pulse 12.5", "pulse 6.25", "pulse 5", "pulse 11.3", "pulse 37", "pulse 49.9", "bump", "organ", "chime",
+    "voice", "tear", "metal"};
 
 void checkStrayTones(const std::string& wave, int note, double sampleRate)
 {
     CAPTURE(wave);
     CAPTURE(note);
     CAPTURE(sampleRate);
-    Tape tape(songWith({{{"waveform", wave}}}), sampleRate);
+    Tape tape(songWith({withWave(wave)}), sampleRate);
     tape.player.sound(0, Note{.pitch = Pitch{note}});
     tape.record(40000);
     const bool isMetal = wave == "metal"; // Its loop lasts two cycles of the note.
@@ -84,7 +86,7 @@ TEST_CASE("all 85 notes are in tune within half a cent, as a sine and as the sta
             }
 }
 
-// All waves on all notes at both sample rates are 2,550 sounds, too many for every run. So every run tries all 85
+// All waves on all notes at both sample rates are 3,230 sounds, too many for every run. So every run tries all 85
 // notes twice: with Saw, which has every harmonic and so shows a mistake on any note, and with the waves taking
 // turns. Then it tries every wave on the highest note. The next test tries the rest.
 TEST_CASE("notes bring in no tones that do not belong to them, down to 80 dB below the loudest")
@@ -105,7 +107,7 @@ TEST_CASE("no wave sounds twice or three times as high as its note")
         for (int note = Pitch::lowest; note <= 96; note += 12 * notesApart) {
             CAPTURE(wave);
             CAPTURE(note);
-            Tape tape(songWith({{{"waveform", wave}}}));
+            Tape tape(songWith({withWave(wave)}));
             tape.player.sound(0, Note{.pitch = Pitch{note}});
             tape.record(40000);
             const double hertz = hertzOfNote(note) / (wave == "metal" ? 2 : 1); // Its loop lasts two cycles.

@@ -20,6 +20,14 @@ std::optional<double> readableValue(const Instrument* sound, const ControlInfo& 
     return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
 }
 
+// Whether another value makes it another sound. Width does not where the wave is no pulse, and then no file keeps it.
+bool matters(const ControlInfo& info, const Instrument& sound)
+{
+    const auto& wave = controlInfo(Control::waveform);
+    return info.control != Control::width
+        || readableValue(&sound, wave).value_or(wave.defaultValue) == static_cast<double>(Waveform::pulse);
+}
+
 bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> controls)
 {
     return std::ranges::any_of(sound.controls, [&](const auto& setting) {
@@ -36,6 +44,24 @@ juce::String newerSoundMessage()
 }
 
 } // namespace
+
+// To the workspace, each turn is a slider of its own.
+class OpenInstrument::Turn {
+public:
+    Turn(Workspace& changedWorkspace, const SoundAt& turnedSound) : sound(turnedSound), workspace(changedWorkspace)
+    {
+        workspace.hold(&slider);
+    }
+    ~Turn() { workspace.letGoOfSlider(&slider); }
+
+    const SoundAt sound;
+    const juce::Component slider;
+
+private:
+    Workspace& workspace;
+
+    JUCE_DECLARE_NON_COPYABLE(Turn)
+};
 
 OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
     : editor(context.editor),
@@ -132,22 +158,49 @@ double OpenInstrument::presetValue(const ControlInfo& info) const
 
 void OpenInstrument::set(const ControlInfo& info, double newValue)
 {
-    if (isEmptySlot() || newValue == readableValue(sound(), info))
+    if (newValue != readableValue(sound(), info))
+        put(info, toStore(info, newValue));
+}
+
+std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) const
+{
+    if (isEmptySlot())
+        return std::nullopt;
+    const auto stored = sound()->controls.find(std::string{info.id});
+    return stored == sound()->controls.end() ? std::nullopt : std::optional{stored->second};
+}
+
+void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlValue>& wanted, const Turn* turn)
+{
+    if (isEmptySlot() || wanted == setting(info))
         return;
     rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
-    workspace.change(setInstrumentControl(number(), std::string{info.id}, toStore(info, newValue)),
-                     turns > 0 ? &turnedControls : nullptr);
+    const std::string id{info.id};
+    auto command = setInstrumentControl(number(), id, wanted.value_or(info.defaultValue));
+    if (!wanted)
+        command.change = [index = static_cast<size_t>(number().value() - 1), id](Song& song) -> Status {
+            song.instruments.at(index).controls.erase(id);
+            return Done{};
+        };
+    workspace.change(command, turn != nullptr ? &turn->slider : nullptr);
 }
 
-void OpenInstrument::beginTurn()
+std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFinger)
 {
-    ++turns;
+    const auto here = soundHere();
+    if (!here)
+        return nullptr;
+    if (auto other = turnByFinger.lock(); byFinger && other && isOpen(*other))
+        return other;
+    auto turn = std::make_shared<const Turn>(workspace, *here);
+    if (byFinger)
+        turnByFinger = turn;
+    return turn;
 }
 
-void OpenInstrument::endTurn()
+bool OpenInstrument::isOpen(const Turn& turn) const
 {
-    if (--turns == 0)
-        workspace.letGoOfSlider(&turnedControls);
+    return workspace.isHeld(&turn.slider) && isStillOn(turn.sound);
 }
 
 bool OpenInstrument::isShown(const ControlInfo& info) const
@@ -203,7 +256,7 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
 {
     return one.isDrum == other.isDrum && std::ranges::all_of(allControls, [&](const ControlInfo& info) {
-               return readableValue(&one, info) == readableValue(&other, info);
+               return !matters(info, one) || readableValue(&one, info) == readableValue(&other, info);
            });
 }
 

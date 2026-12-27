@@ -1,5 +1,6 @@
 #pragma once
 
+#include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/tests/FakeDisk.h"
@@ -28,7 +29,8 @@ public:
 
     static const std::filesystem::path privateFolder;
 
-    explicit TestApp(FakeDisk& usedDisk, const std::filesystem::path& home = {}, const UserFolders& user = {});
+    explicit TestApp(FakeDisk& usedDisk, const std::filesystem::path& home = {}, const UserFolders& user = {},
+                     const SoundRules& rules = synthRules());
 
     /// Does the next thing in this line. False when there is none.
     bool step(Lane lane);

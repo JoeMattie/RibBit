@@ -1,13 +1,9 @@
 #pragma once
 
+#include "../AtGitHub.h"
 #include "DeskRig.h"
 
 namespace iconsequence::test {
-
-inline bool isAtGitHub()
-{
-    return juce::SystemStats::getEnvironmentVariable("GITHUB_ACTIONS", {}).isNotEmpty();
-}
 
 // A song file on the real disk of Windows, for tests that use the real Recycle Bin. It leaves nothing in there.
 struct FileToDelete {

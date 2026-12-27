@@ -4,6 +4,7 @@
 #include "../Messages.h"
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
+#include "grid/GridKeys.h"
 #include "mixer/MixerButton.h"
 #include "mixer/MixerPanel.h"
 #include "shell/LargePanel.h"
@@ -675,6 +676,8 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone after a right click th
         CAPTURE(hasGroup);
         {
             HeldCopyRig rig(hasGroup);
+            REQUIRE(rig.app.workspace.change(removeFromColumn(framed))); // Its source
+            rig.deliverChanges();
             rig.rightClick(HeldCopyRig::firstCopy); // Takes it out again, so an empty slot is selected.
             check(rig, {5, 1}, "Tap one pattern in the song first.");
         }
@@ -801,15 +804,11 @@ TEST_CASE("stopping leaves the strip alone when the column of the latest copy is
             constexpr OrderSlot behindTheLast{7, 1};
             rig.rightClick(behindTheLast);
             REQUIRE(rig.selected() == "8:2");
-            if (byUndo) {
+            if (byUndo)
                 rig.undo();
-                REQUIRE(rig.selected() == "4:4"); // The copy that it was a copy of.
-            } else {
+            else
                 rig.rightClick(behindTheLast); // Takes it out again.
-                REQUIRE(rig.selected() == "7:2");
-                rig.strip.turnPage(-1);
-                rig.strip.turnPage(-1);
-            }
+            REQUIRE(rig.selected() == "4:4"); // The copy that it was a copy of.
             rig.checkStopLeavesTheStrip();
         }
 }
@@ -1385,16 +1384,28 @@ TEST_CASE("when Loop is switched off, the screen follows the music if a copy by 
     }
 }
 
-TEST_CASE("with Loop off, taking out a copy by right click leaves the screen at its slot, as at any empty one")
+namespace {
+std::vector<Ending> waysToTakeOut()
 {
-    const std::vector<Ending> waysOut{{"a right click", [](auto& rig, OrderSlot held) { rig.rightClick(held); }},
-                                      {"DELETE", [](auto& rig, OrderSlot) { rig.press("Delete"); }}};
+    return {{"a right click", [](auto& rig, OrderSlot slot) { rig.rightClick(slot); }},
+            {"DELETE", [](auto& rig, OrderSlot) { rig.press("Delete"); }}};
+}
+
+void takeOutSource(LoopOffRig& rig)
+{
+    REQUIRE(rig.app.workspace.change(removeFromColumn({LoopOffRig::firstPlace, 1})));
+    rig.deliverChanges();
+}
+} // namespace
+
+TEST_CASE("with Loop off, taking out a copy whose source is gone leaves the screen at its slot, as at any empty one")
+{
     const std::vector<Ending> waysToFill{{"NEW", [](auto& rig, OrderSlot) { rig.press("New"); }},
                                          {"a note", [](auto& rig, OrderSlot) {
                                               rig.app.workspace.enterNote(Pitch{100});
                                               rig.deliverChanges();
                                           }}};
-    for (const auto& [name, act] : waysOut)
+    for (const auto& [name, act] : waysToTakeOut())
         for (const auto& [filledBy, fill] : waysToFill)
             for (const bool isNextColumn : {false, true}) {
                 CAPTURE(name);
@@ -1404,9 +1415,11 @@ TEST_CASE("with Loop off, taking out a copy by right click leaves the screen at 
                 copied.copyFarAway();
                 tapped.scrollByHand();
                 tapped.tap(LoopOffRig::copy);
-                if (isNextColumn)
-                    for (auto* rig : {&copied, &tapped})
+                for (auto* rig : {&copied, &tapped}) {
+                    takeOutSource(*rig);
+                    if (isNextColumn)
                         rig->playUntil(6);
+                }
                 act(copied, LoopOffRig::copy);
                 REQUIRE_FALSE(copied.patternIn(LoopOffRig::copy));
                 for (int step = 0; step < 12; ++step) {
@@ -1423,6 +1436,212 @@ TEST_CASE("with Loop off, taking out a copy by right click leaves the screen at 
                 }
                 copied.checkFollowsTheMusic();
             }
+}
+
+TEST_CASE("taking out the copy that a right click has just made does the same as Undo of it")
+{
+    for (const auto playing : playingOrNot)
+        for (const auto& [name, takeOut] : waysToTakeOut())
+            for (const OrderSlot copy : {OrderSlot{14, 2}, LoopOffRig::copy, OrderSlot{60, 2}}) {
+                CAPTURE(static_cast<int>(playing));
+                CAPTURE(name);
+                CAPTURE(copy.place); // The last one gets a column of its own.
+                LoopOffRig taken, undone;
+                const auto before = taken.app.editor.snapshot();
+                for (auto* rig : {&taken, &undone}) {
+                    set(*rig, playing);
+                    if (copy == LoopOffRig::copy)
+                        rig->scrollByHand();
+                    while (copy.place == 60 && rig->strip.canTurnPage(1))
+                        rig->strip.turnPage(1);
+                    rig->copyInto(copy);
+                    if (playing != Playing::no)
+                        rig->runSteps(3);
+                }
+                takeOut(taken, copy);
+                undone.undo();
+                CHECK(taken.app.editor.song().order == before->order);
+                CHECK(taken.selected() == "6:2");
+                CHECK(taken.scene() == undone.scene());
+                for (int column = 0; playing != Playing::no && column < 3; ++column) {
+                    taken.runSteps(3);
+                    undone.runSteps(3);
+                    CHECK(taken.scene() == undone.scene());
+                }
+                const OrderSlot meant{copy.place - 1, 3};
+                const auto source = taken.app.workspace.selectedSlot();
+                taken.copyInto(meant);
+                CHECK(taken.patternAt(meant).slots == taken.patternAt(*source).slots);
+            }
+}
+
+TEST_CASE("Undo of taking out a copy by right click brings the copy back and selects it, and Redo its source")
+{
+    for (const auto playing : playingOrNot)
+        for (const auto& [name, takeOut] : waysToTakeOut()) {
+            CAPTURE(static_cast<int>(playing));
+            CAPTURE(name);
+            LoopOffRig rig;
+            set(rig, playing);
+            const auto before = rig.app.editor.snapshot();
+            rig.copyFarAway();
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            const auto edited = rig.app.editor.snapshot();
+            takeOut(rig, LoopOffRig::copy);
+            CHECK(rig.selected() == "6:2");
+            rig.undo();
+            CHECK(rig.app.editor.song() == *edited);
+            CHECK(rig.selected() == "22:3");
+            if (playing == Playing::withLoopOff)
+                rig.checkStaysAt(LoopOffRig::copy, {6, 7});
+            rig.redo();
+            CHECK(rig.selected() == "6:2");
+            for (const std::string expected : {"22:3", "22:3", "6:2"}) { // Taken out, the note, the copy
+                rig.undo();
+                CHECK(rig.selected() == expected);
+            }
+            CHECK(rig.app.editor.song() == *before);
+            CHECK(rig.position() == LoopOffRig::farAway);
+        }
+}
+
+TEST_CASE("taking out several copies by right click goes back from each one to its source")
+{
+    for (const auto& [name, takeOut] : waysToTakeOut()) {
+        CAPTURE(name);
+        LoopOffRig rig;
+        for (const OrderSlot copy : {OrderSlot{12, 2}, OrderSlot{12, 3}, OrderSlot{14, 3}})
+            rig.copyInto(copy);
+        for (const std::string expected : {"13:4", "13:3", "6:2"}) {
+            takeOut(rig, *rig.app.workspace.selectedSlot());
+            CHECK(rig.selected() == expected);
+        }
+    }
+}
+
+namespace {
+void pressReturnOnDelete(LoopOffRig& rig, bool isLetGo)
+{
+    juce::Component& button = test::find(rig.area, "Delete");
+    button.keyPressed(KeyPress{KeyPress::returnKey});
+    if (isLetGo)
+        button.keyStateChanged(false); // No key is really down.
+    test::deliverMessages();
+    rig.deliverChanges();
+}
+
+// Copies of copies, each selected by taking out the next one.
+std::unique_ptr<LoopOffRig> withThreeCopies()
+{
+    auto rig = std::make_unique<LoopOffRig>();
+    rig->togglePlay();
+    for (const OrderSlot copy : {OrderSlot{12, 2}, OrderSlot{12, 3}, OrderSlot{14, 3}})
+        rig->copyInto(copy);
+    return rig;
+}
+} // namespace
+
+TEST_CASE("a double click on DELETE takes out one copy by right click, and not its source as well")
+{
+    const auto rig = withThreeCopies();
+    for (const std::string expected : {"13:4", "13:3", "6:2"}) {
+        for (const int clicks : {1, 2, 3})
+            rig->press("Delete", clicks);
+        CHECK(rig->selected() == expected);
+        CHECK(rig->patternIn(*rig->app.workspace.selectedSlot()));
+    }
+    rig->press("Delete"); // A click of its own
+    CHECK_FALSE(rig->patternIn({LoopOffRig::firstPlace, 1}));
+}
+
+TEST_CASE("Return that is held on DELETE takes out one copy by right click, and not its source as well")
+{
+    const auto rig = withThreeCopies();
+    for (const std::string expected : {"13:4", "13:3", "6:2"}) {
+        for (const bool isLetGo : {false, false, true})
+            pressReturnOnDelete(*rig, isLetGo);
+        CHECK(rig->selected() == expected);
+        CHECK(rig->patternIn(*rig->app.workspace.selectedSlot()));
+    }
+    pressReturnOnDelete(*rig, true);
+    CHECK_FALSE(rig->patternIn({LoopOffRig::firstPlace, 1}));
+}
+
+TEST_CASE("a screen reader can press DELETE again after a double click that took out a copy by right click")
+{
+    const auto rig = withThreeCopies();
+    for (const int clicks : {1, 2})
+        rig->press("Delete", clicks);
+    REQUIRE(rig->selected() == "13:4");
+    test::find(rig->area, "Delete").triggerClick(); // What JUCE does for one.
+    test::deliverMessages();
+    rig->deliverChanges();
+    CHECK(rig->selected() == "13:3");
+}
+
+TEST_CASE("quick clicks on DELETE still take out one pattern after the other when none is a fresh copy")
+{
+    LoopOffRig rig;
+    rig.togglePlay();
+    rig.tap(12); // The whole column
+    const auto before = rig.app.editor.song().order.size();
+    for (const int clicks : {1, 2, 3})
+        rig.press("Delete", clicks);
+    CHECK(rig.app.editor.song().order.size() == before - 3);
+}
+
+TEST_CASE("the Delete key takes out no pattern, also held down on a copy by right click")
+{
+    const auto rig = withThreeCopies();
+    const auto before = rig->app.editor.snapshot();
+    for (const int key : {KeyPress::deleteKey, KeyPress::backspaceKey})
+        for (int repeat = 0; repeat < 5; ++repeat)
+            CHECK(grid::handleKey(KeyPress{key}, rig->app.workspace));
+    rig->deliverChanges();
+    CHECK(rig->app.editor.song().order == before->order);
+    CHECK(rig->selected() == "15:4");
+}
+
+TEST_CASE("DELETE leaves the frame at the slot of a copy when it is not the copy or something has been selected since")
+{
+    const std::vector<Ending> before{
+        {"another pattern was selected",
+         [](auto& rig, OrderSlot copy) {
+             rig.tap(OrderSlot{24, 0});
+             rig.tap(copy);
+         }},
+        {"another pattern was dropped there", [](auto& rig, OrderSlot copy) { rig.dragHolding(left, {24, 0}, copy); }},
+        {"another number was chosen there", [](auto& rig, OrderSlot) { rig.press("Lower pattern number"); }},
+        {"the source is gone", [](auto& rig, OrderSlot) { takeOutSource(rig); }},
+        {"another pattern is where the source was",
+         [](auto& rig, OrderSlot) {
+             REQUIRE(rig.app.workspace.change(setInOrder({LoopOffRig::firstPlace, 1}, test::numbered(3))));
+             rig.deliverChanges();
+         }},
+    };
+    for (const auto& [name, act] : before) {
+        CAPTURE(name);
+        LoopOffRig rig;
+        rig.togglePlay();
+        rig.copyFarAway();
+        act(rig, LoopOffRig::copy);
+        REQUIRE(rig.selected() == "22:3");
+        rig.press("Delete");
+        CHECK_FALSE(rig.patternIn(LoopOffRig::copy));
+        CHECK(rig.selected() == "22:3");
+        CHECK(rig.position() == LoopOffRig::farAway);
+    }
+    INFO("A right click on another pattern takes out that one.");
+    LoopOffRig rig;
+    rig.togglePlay();
+    rig.copyFarAway();
+    rig.rightClick({24, 0});
+    CHECK(rig.selected() == "22:3");
+    rig.tap(OrderSlot{24, 1});
+    rig.rightClick(LoopOffRig::copy);
+    CHECK_FALSE(rig.patternIn(LoopOffRig::copy));
+    CHECK(rig.selected() == "25:2");
 }
 
 TEST_CASE("with Loop off, Undo of a copy behind the last column shows its source, and then the column that plays")
@@ -1630,6 +1849,31 @@ TEST_CASE("a copy into the column that plays shows it whole when it was cut off,
         CHECK(rig.strip.isInView(LoopOffRig::firstPlace) == !loops);
         CHECK((rig.position() == position) == loops);
     }
+}
+
+TEST_CASE("a copy that Redo brings back into the column that plays is shown whole, unless Loop holds the song")
+{
+    for (const bool loops : {false, true})
+        for (const bool wasTakenOut : {false, true}) { // Then Undo brings it back.
+            CAPTURE(loops);
+            CAPTURE(wasTakenOut);
+            LoopOffRig rig;
+            rig.setLooping(loops);
+            rig.copyInto({LoopOffRig::firstPlace, 2});
+            if (wasTakenOut)
+                rig.press("Delete");
+            else
+                rig.undo();
+            rig.scrollByHand();
+            if (wasTakenOut)
+                rig.undo();
+            else
+                rig.redo();
+            REQUIRE(rig.heard() == LoopOffRig::firstPlace);
+            CHECK(rig.selected() == "6:3");
+            CHECK(rig.strip.isInView(LoopOffRig::firstPlace) == !loops);
+            CHECK((rig.position() == LoopOffRig::farAway) == loops);
+        }
 }
 
 TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")

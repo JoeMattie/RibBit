@@ -141,14 +141,8 @@ Wave make(Waveform waveform)
         return tableOf(harmonicsOf({{0, 1, -1, 1}}));
     case Waveform::stairSaw:
         return tableOf(steps({0, 1, 2, 3, 4, 5, 6, 7}));
-    case Waveform::square:
-        return tableOf(pulse(1.0 / 2));
-    case Waveform::pulse25:
-        return tableOf(pulse(1.0 / 4));
-    case Waveform::pulse12:
-        return tableOf(pulse(1.0 / 8));
-    case Waveform::pulse6:
-        return tableOf(pulse(1.0 / 16));
+    case Waveform::pulse:
+        return {Wave::Kind::pulse, WaveTable(pulse(1.0 / 2))};
     case Waveform::bump:
         return tableOf(bump());
     case Waveform::organ:
@@ -173,19 +167,77 @@ Wave make(Waveform waveform)
     return make(Waveform::sine);
 }
 
+/// Builds each part the first time that somebody asks for it. Any thread may ask.
+template <typename Part, std::size_t count>
+class BuiltWhenAsked {
+public:
+    template <typename Build>
+    const Part& at(std::size_t index, Build build)
+    {
+        Entry& entry = entries.at(index);
+        std::call_once(entry.built, [&] { entry.part = build(); });
+        return *entry.part;
+    }
+
+private:
+    struct Entry {
+        std::once_flag built;
+        std::optional<Part> part;
+    };
+    std::array<Entry, count> entries;
+};
+
+constexpr std::size_t widthsInCycle = 256;
+using GainsOfWidths = std::array<float, widthsInCycle / 2 + 1>;
+
+/// What makes pulses of these widths, made of a saw, as loud as the other waves. The first one is not used.
+GainsOfWidths gainsOfPulses(const WaveTable& saw)
+{
+    constexpr std::size_t places = 16 * WaveTable::mostHarmonics;
+    std::vector<float> loop(places);
+    for (std::size_t place = 0; place < places; ++place)
+        loop[place] = saw.layerFor(0).at(static_cast<double>(place) / places);
+
+    GainsOfWidths gains{};
+    for (std::size_t width = 1; width < gains.size(); ++width) {
+        const std::size_t further = places - width * places / widthsInCycle;
+        double squares = 0;
+        float peak = 0;
+        for (std::size_t place = 0; place < places; ++place) {
+            const float value = loop[(place + further) % places] - loop[place];
+            squares += double{value} * double{value};
+            peak = std::max(peak, std::abs(value));
+        }
+        gains[width] = evenGain(std::sqrt(squares / places), peak);
+    }
+    return gains;
+}
+
 } // namespace
 
 const Wave& waveOf(Waveform waveform)
 {
-    struct Entry {
-        std::once_flag built;
-        std::optional<Wave> wave;
-    };
-    static std::array<Entry, static_cast<std::size_t>(Waveform::count)> entries;
+    static BuiltWhenAsked<Wave, static_cast<std::size_t>(Waveform::count)> waves;
+    return waves.at(static_cast<std::size_t>(waveform), [=] { return make(waveform); });
+}
 
-    Entry& entry = entries.at(static_cast<std::size_t>(waveform));
-    std::call_once(entry.built, [&] { entry.wave = make(waveform); });
-    return *entry.wave;
+WaveSource pulseOf(double percent)
+{
+    if (percent == 50)
+        return {&*waveOf(Waveform::pulse).table};
+
+    static constexpr std::array narrowWidths{25.0, 12.5, 6.25};
+    static BuiltWhenAsked<WaveTable, narrowWidths.size()> narrow;
+    for (std::size_t index = 0; index < narrowWidths.size(); ++index)
+        if (percent == narrowWidths[index])
+            return {&narrow.at(index, [=] { return WaveTable(pulse(percent / 100)); })};
+
+    const WaveTable& saw = *waveOf(Waveform::saw).table;
+    static const GainsOfWidths gains = gainsOfPulses(saw);
+    const double place = percent / 100 * widthsInCycle;
+    const auto below = static_cast<std::size_t>(place);
+    const auto between = static_cast<float>(place - static_cast<double>(below));
+    return {&saw, 1, percent / 100, std::lerp(gains.at(below), gains.at(below + 1), between)};
 }
 
 } // namespace iconsequence

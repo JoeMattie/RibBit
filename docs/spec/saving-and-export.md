@@ -457,7 +457,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules the file was written with. Now 2. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, 2 or 3. It is 3 only with [a pulse of its own width](#the-width-of-a-pulse-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
@@ -523,7 +523,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 | Id | A fixed name, such as `cutoff` or `filter_type`: small letters, digits, `_` and `.`, up to 64 characters. It is never renamed and never reused for something else. The name on screen can change freely. |
 | Kind | A number, or one choice from a list. Later also a list of values. |
 | Range | For a number: limits in real units such as Hz, milliseconds, percent or steps, **not** the position of a knob. |
-| Choices | For a choice: a list, where each entry has a fixed id and a name for the screen. The file holds the **id**, as text: `"square"`, never its place in the list. The rules for a control's id apply here too. |
+| Choices | For a choice: a list, where each entry has a fixed id and a name for the screen. The file holds the **id**, as text: `"saw"`, never its place in the list. The rules for a control's id apply here too. |
 | Starting value | Used when someone makes a new instrument. |
 | Value when missing | Used when a file does not have this control. It must leave the sound as it was before the control existed. Often it equals the starting value. |
 
@@ -532,6 +532,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
+- **`width`** is a number from 5 to 50, and `waveform` has four names for a pulse. [See below](#the-width-of-a-pulse-in-a-file).
 
 When file and app do not match:
 
@@ -542,6 +543,24 @@ When file and app do not match:
 | A known control has a choice this app does not know | Plays with the "value when missing", but keeps the unknown id and writes it back until the user changes that control. | Yes, as a newer file |
 | The value is outside the range | Uses the nearest allowed value. | Yes, as a repair |
 | The value is of the wrong kind | Uses the "value when missing". | Yes, as a repair |
+
+#### The width of a pulse in a file
+
+Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-pulse). A file still names one of these four, so that the older releases can play it:
+
+| `waveform` | Width |
+|---|---|
+| `square` | 50 |
+| `pulse_25` | 25 |
+| `pulse_12` | 12.5 |
+| `pulse_6` | 6.25 |
+
+- **One of these four widths:** the file has the name, and no `width`. So it is the same file as before.
+- **Any other width:** the file has the name of the nearest of the four, of the wider one in the middle between two, and the exact number in `width`. Only then it gets the new [version number](#versions-of-the-files): 3 for a song, 2 for a sound. An older release plays the nearest wave, says that the file is newer, keeps `width`, and asks for a new name at the first Save.
+- **When reading, the name wins.** `width` counts only if `waveform` is the nearest of the four to it. If it is not, somebody has chosen another wave in an older release, and Width is what the name says.
+- **With another wave,** such as Saw, the file has no `width`, whatever the app still remembers.
+- **`pulse`** is the id inside the app. The app never writes it, but reads it with the `width` beside it.
+- **The four names stay known for good,** and never get another meaning.
 
 **Improving the synth later** must not change existing songs:
 
@@ -665,7 +684,7 @@ It uses only the top row. It plays pattern 00 twice, cut to 11 steps by the brea
 
 ### Writing rules
 
-- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, and `colour`, when there is none.
+- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, `colour`, when there is none, and `width`, when the [name of the wave](#the-width-of-a-pulse-in-a-file) says it.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
 - Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
@@ -680,7 +699,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | File ending | `.bit` (**Decided**) |
 | Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder |
 | `format` | `pattern-sound` |
-| `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
+| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with [a pulse of its own width](#the-width-of-a-pulse-in-a-file), and `oldestReader` is 1. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
@@ -713,7 +732,7 @@ Read in this order, and stop at the first problem:
 | File | What happens | Message |
 |---|---|---|
 | Same version | Opens. | None |
-| Older | Opens. Saving writes the current version. A song of version 1 gets [16 tracks](#songs-of-version-1), and the first Save [keeps its file](#rules). | None. Save says where the old file is. |
+| Older | Opens. Saving writes [the version that the song needs](#versions-of-the-files). A song of version 1 gets [16 tracks](#songs-of-version-1), and the first Save [keeps its file](#rules). | None. Save says where the old file is. |
 | Another [shape](#shape) | Refused. | It names both shapes, and says that the file stays as it is. |
 | Newer, or with any setting, choice or `synthVersion` this app does not know | Opens, if `oldestReader` is no newer than this app's version. | "This song was made with a newer version. Some of it will be missing or sound different." It lists the sounds and patterns concerned. |
 | Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of RibBit." |
@@ -737,7 +756,21 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 - The first Save [keeps a copy of the file](#rules), because older versions of RibBit cannot open the new one.
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
-**When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.
+### Versions of the files
+
+| Kind | `formatVersion` | What is new in it | `oldestReader` |
+|---|---|---|---|
+| Song | 1 | – | 1 |
+| | 2 | 16 tracks, in rows of 4 | 2 |
+| | 3 | A [pulse of its own width](#the-width-of-a-pulse-in-a-file) | 2 |
+| Sound | 1 | – | 1 |
+| | 2 | A pulse of its own width | 1 |
+
+**When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
+
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a pulse of its own width is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
+
+**What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
 Louie will make real songs with test builds. So from the first build that saves songs and goes to Louie, every later build must open its files.
 
@@ -778,7 +811,7 @@ Planned next are a small step sequencer inside a sound, then drawn waveforms and
 
 The original file is safe in every case, because the first Save asks for a new name. When effects or curves would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
 
-**There is room for four drawn waves and more.** An older app refuses a sound with more than [262,144 bytes](#limits) that it does not know. Four waves of 1,024 points, each 10 characters long, leave 156,616 bytes of that, even when each new oscillator has every setting that a sound has today. With 24 characters, the most that a number needs, they leave 99,272. All other new settings, such as the steps of the sequencer, must fit into the rest. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
+**There is room for four drawn waves and more.** An older app refuses a sound with more than [262,144 bytes](#limits) that it does not know. Four waves of 1,024 points, each 10 characters long, leave 156,526 bytes of that, even when each new oscillator has every setting that a sound has today. With 24 characters, the most that a number needs, they leave 99,182. All other new settings, such as the steps of the sequencer, must fit into the rest. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
 
 **The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves.
 

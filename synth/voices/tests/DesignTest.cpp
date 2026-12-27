@@ -76,9 +76,30 @@ TEST_CASE("no wave makes a tone that does not belong to it")
     }
 }
 
+TEST_CASE("a pulse of any width makes no tone that does not belong to it")
+{
+    for (const double width : {5.0, 5.3, 6.25, 12.5, 14.0, 25.0, 33.0, 41.7, 49.9})
+        for (const int pitch : {60, 79, 95, 106, 113, 120}) {
+            CAPTURE(width);
+            CAPTURE(pitch);
+            const std::vector<float> sound = heldNote(with({{Control::width, width}}), pitch, 0.4);
+            CHECK(cleannessOf(sound, hertzOf(Pitch{pitch})) > 80);
+        }
+}
+
+TEST_CASE("a narrow pulse is quieter than the other waves, because its peak would get too high")
+{
+    const std::map<double, double> quieterBy{{50, 0}, {37, 0}, {25, 0}, {17, 0}, {12.5, 1.4}, {6.25, 4.7}, {5, 5.8}};
+    for (const auto& [width, reduction] : quieterBy) {
+        CAPTURE(width);
+        const double level = decibels(powerOf(heldNote(with({{Control::width, width}}), 60, 1)) / usualPower);
+        CHECK(std::abs(level + reduction) < 0.1);
+    }
+}
+
 TEST_CASE("every wave and every chord is about as loud as the others")
 {
-    const std::map<Waveform, double> quieterBy{{Waveform::pulse12, 0.5}, {Waveform::voice, 2.3}, {Waveform::pulse6, 3.8}};
+    const std::map<Waveform, double> quieterBy{{Waveform::voice, 2.3}};
     for (int number = 0; number < static_cast<int>(Waveform::count); ++number) {
         CAPTURE(number);
         const auto reduction = quieterBy.find(static_cast<Waveform>(number));
