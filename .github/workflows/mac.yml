@@ -1,20 +1,11 @@
-# Runs all tests on a Mac with Apple silicon: on main after merges, and by hand for any branch here:
+# Runs all tests on a Mac with Apple silicon, started by hand for the newest commit of a branch here:
 #   gh workflow run mac.yml --ref <branch>
-# Pull requests do not start it. It is a workflow of its own because GitHub does not always have a Mac free. After 15
-# minutes without one the run fails, and has tested nothing.
+# Pull requests and merges do not start it. It is a workflow of its own because GitHub does not always have a Mac free.
+# After 15 minutes without one the run fails, and has tested nothing.
 name: Mac tests
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
-
-# Merges can come faster than a run takes, so a merge must not stop the one that is going, or none would finish. Of the
-# waiting ones, GitHub keeps only the newest. Runs by hand wait apart from these, so that no merge takes their place.
-concurrency:
-  group: mac-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -36,8 +27,10 @@ jobs:
       - name: Say which commit is tested
         run: echo "Tested commit $(git rev-parse HEAD) with the tree $(git rev-parse 'HEAD^{tree}')." >> "$GITHUB_STEP_SUMMARY"
 
+      # Without optimisation, the tests take more than twice as long. It is still a Debug build, so assertions stay on,
+      # also those of JUCE. The Windows build is a Release build and has none.
       - name: Configure
-        run: cmake --preset app
+        run: cmake --preset app -D CMAKE_C_FLAGS_DEBUG=-O1 -D CMAKE_CXX_FLAGS_DEBUG=-O1
 
       # -k carries on after an error, so one run reports every problem.
       - name: Build

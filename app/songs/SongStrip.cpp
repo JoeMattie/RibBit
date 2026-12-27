@@ -313,10 +313,9 @@ bool SongStrip::turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce:
     if (wheel.isInertial || keys.isCtrlDown() || keys.isAltDown() || keys.isCommandDown())
         return true;
     const auto reported = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
-    if (const int notches = wheelRun->notches.add(reported, wheel.isSmooth); notches != 0) {
-        onTurnWheel(-notches);
+    const int notches = wheelRun->notches.add(reported, wheel.isSmooth);
+    if (onTurnWheel(-notches) && notches != 0)
         bringIntoView(state.shownPlace, false); // It can be the column that plays, and cut off.
-    }
     return true;
 }
 
@@ -401,13 +400,15 @@ void SongStrip::press(const juce::MouseEvent& event)
     const bool isPlainLeft = buttonOf(event) == PressButton::left && !event.mods.isAnyModifierKeyDown();
     if (isPlainLeft && hasMovedSincePress && event.getNumberOfClicks() > 1)
         return; // The other half of a double click, but something else lies under the pointer by now.
-    hasMovedSincePress = false;
+    const bool hasScrolled = std::exchange(hasMovedSincePress, false);
 
     const auto earlierClick = std::exchange(lastClick, std::nullopt);
     const auto part = partAt(event.position);
-    const auto kind = kindOfPress(event, part, earlierClick);
+    auto kind = kindOfPress(event, part, earlierClick);
     if (!kind)
         return;
+    if (kind == PressKind::secondPress && hasScrolled && !canBeDragged(part))
+        kind = PressKind::tap; // The pointer has followed an empty slot, which is no double click.
     held = Press{.source = event.source,
                  .button = buttonOf(event),
                  .kind = *kind,
@@ -447,24 +448,33 @@ void SongStrip::drag(const juce::MouseEvent& event)
     moveWhatIsLifted(event);
 }
 
-// The first way decides what it does, for a pattern and for a number. See Press::firstWay.
+// The first way of the right button decides what it does, for a pattern and for a number. See Press::firstWay.
+void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
+{
+    const bool canBeClick = held->from.row && !held->hasMoved; // On a number, no click could change the song.
+    if (held->firstWay || canBeClick)
+        return;
+    held->firstWay = firstDirectionOf(event.position - event.mouseDownPosition);
+    if (!canBeDragged(held->from))
+        return;
+    if (held->firstWay == FirstDirection::right)
+        lift();
+    else if (held->firstWay == FirstDirection::upOrDown && held->from.row)
+        held->number.emplace(shownNumber(*patternIn(slotOf(held->from))), event.mouseDownPosition.y);
+}
+
 void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 {
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
-    if (!held->firstWay && held->hasMoved)
-        held->firstWay = firstDirectionOf(event.position - event.mouseDownPosition);
+    chooseByFirstWay(event);
     if (drawsBlock(event)) {
         drawBlock(event);
     } else if (held->drawsGroup()) {
         aimAtPointer(scrollAtEdge(event));
         update();
-    } else if (held->firstWay == FirstDirection::right && canBeDragged(held->from)) {
-        if (!held->isLifted)
-            lift();
+    } else if (held->isLifted) {
         moveWhatIsLifted(event);
-    } else if (held->firstWay == FirstDirection::upOrDown && held->from.row && canBeDragged(held->from)) {
-        if (!held->number)
-            held->number.emplace(shownNumber(*patternIn(slotOf(held->from))), event.mouseDownPosition.y);
+    } else if (held->number) {
         held->number->moveTo(event.position.y, event.mods.isShiftDown());
         update();
     }
@@ -513,9 +523,9 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
 
 void SongStrip::CopyKeys::update(const juce::ModifierKeys& keys)
 {
-    const bool hadClone = std::exchange(asksForClone, isCloneKeyDown(keys));
+    const int hadCloneKeys = std::exchange(cloneKeys, countCloneKeysDown(keys));
     const bool hadRepeat = std::exchange(asksForRepeat, keys.isShiftDown());
-    if (asksForClone && !hadClone)
+    if (cloneKeys > hadCloneKeys)
         latest = CopyOfPattern::withNewNumber;
     else if (asksForRepeat && !hadRepeat)
         latest = CopyOfPattern::withSameNumber;
@@ -523,9 +533,9 @@ void SongStrip::CopyKeys::update(const juce::ModifierKeys& keys)
 
 std::optional<CopyOfPattern> SongStrip::CopyKeys::asked() const
 {
-    if (asksForClone && asksForRepeat)
+    if (cloneKeys > 0 && asksForRepeat)
         return latest;
-    if (asksForClone)
+    if (cloneKeys > 0)
         return CopyOfPattern::withNewNumber;
     return asksForRepeat ? std::optional(CopyOfPattern::withSameNumber) : std::nullopt;
 }
@@ -674,7 +684,7 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
         return;
     }
     if (!held->from.row && held->copies)
-        return aimBetweenColumns(pointer.x + left);
+        return aimBetweenColumns(pointer.translated(left, 0));
     if (!held->from.row) {
         const auto furthest = left + static_cast<float>(window->getWidth() - ColumnBox::width);
         const auto x = juce::jlimit(left, juce::jmax(left, furthest), pointer.x + left - held->grabbedAt.x);
@@ -693,12 +703,12 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
 }
 
 // Whole columns never land on another one. They come in where the nearest two meet, or at an end of the song.
-void SongStrip::aimBetweenColumns(float pointer)
+void SongStrip::aimBetweenColumns(juce::Point<float> pointer)
 {
-    const auto start = static_cast<float>(topLeftOf(held->from).x) + held->grabbedAt.x;
-    const bool isBetween = std::abs(pointer - start) >= reachOfStart;
+    const auto start = topLeftOf(held->from).toFloat() + held->grabbedAt;
+    const bool isBetween = pointer.getDistanceFrom(start) >= reachOfStart;
     const auto inView = window->getViewArea().toFloat();
-    const auto landing = juce::jlimit(inView.getX(), inView.getRight(), pointer);
+    const auto landing = juce::jlimit(inView.getX(), inView.getRight(), pointer.x);
     const auto to = isBetween ? Part{std::min(nearest(landing, ColumnBox::width), count()), std::nullopt} : held->from;
     if (std::exchange(held->to, to) == to && held->isBetween == isBetween)
         return;
@@ -723,7 +733,8 @@ bool SongStrip::givesTheSameSong(const Part& to, bool isBetween) const
         return false; // It is back where it began, or changes places with another one.
     const auto from = slotOf(held->from);
     const auto block = held->box ? *held->box : blockBetween(from, from);
-    return moveBlock(state.order, block, cornerTarget(block, from, slotOf(to), isBetween)).order == state.order;
+    const auto after = moveBlock(state.order, block, cornerTarget(block, from, slotOf(to), isBetween)).order;
+    return after == state.order && areSamePlaces(after, state.order); // The music goes along with a column.
 }
 
 // Where the corner of the box goes when the slot that was pressed goes there.
@@ -801,9 +812,14 @@ void SongStrip::release(const juce::MouseEvent& event)
 {
     if (!held || held->source != event.source)
         return;
-    held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
+    // The release can be all that tells of a way.
+    held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
+    if (held->kind == PressKind::rightClick)
+        held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
+    if (held->button == PressButton::right)
+        chooseByFirstWay(event);
     useKeys(event.mods);
-    if (held->isLifted || held->drawsGroup() || held->drawsBlock)
+    if (drawsBlock(event) || held->isLifted || held->drawsGroup())
         aimAtPointer(event.getEventRelativeTo(window.get()).position);
     if (held->number)
         held->number->moveTo(event.position.y, event.mods.isShiftDown());
@@ -817,6 +833,8 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     if (done.drawsBlock) {
         if (const auto block = blockDrawnBy(done))
             onSelectBlock(*block);
+        else
+            onEndBlock();
     } else if (done.drawsGroup()) {
         onSelectGroup(done.drawnGroup());
     } else if (done.number) {
@@ -831,7 +849,9 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
-    } else if (done.kind == PressKind::rightClick && done.from.row && !done.hasLeft && !done.skipsRightClick) {
+    } else if (done.kind == PressKind::rightClick && !done.from.row) {
+        onEndBlock();
+    } else if (done.kind == PressKind::rightClick && !done.hasLeft && !done.skipsRightClick) {
         rightClick(done, release);
     }
 }

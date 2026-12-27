@@ -31,7 +31,10 @@ public:
     std::optional<SoundAt> soundHere() const;
     bool isStillOn(const std::optional<SoundAt>& sound) const;
 
-    // The instruments of the song. The empty slot counts as one, until a song has all it can hold.
+    // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
+    bool belongsToTrack() const { return editor.song().trackLock; }
+    // The instruments of the song. The empty slot counts as one, until a song has all it can hold. In that mode, only
+    // those of the tracks.
     int slotCount() const;
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot. See shownName() about the others.
     void open(int slotNumber);

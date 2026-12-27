@@ -98,7 +98,7 @@ bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
 
 int OpenInstrument::slotCount() const
 {
-    return std::min(instrumentCount() + 1, InstrumentNumber::highest);
+    return belongsToTrack() ? trackCount : std::min(instrumentCount() + 1, InstrumentNumber::highest);
 }
 
 juce::String OpenInstrument::nameOf(int slotNumber) const
@@ -119,7 +119,7 @@ void OpenInstrument::open(int slotNumber)
 
 void OpenInstrument::addCopy()
 {
-    if (isEmptySlot())
+    if (isEmptySlot() || belongsToTrack())
         return;
     rememberPresetOf(*sound());
     const auto from = cameFrom.find({sound()->sound, sound()->name});

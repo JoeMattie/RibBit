@@ -100,6 +100,9 @@ TEST_CASE("pictures of the page to check by eye")
     click(*rig.page, "Options");
     rig.keepInEverySize("options-open");
     click(*rig.page, "Options");
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    rig.keepInEverySize("piano-letters");
+    rig.app.toggles.setComputerKeysPlayNotes(false);
 
     rig.app.workspace.togglePlay();
     deliverMessages();

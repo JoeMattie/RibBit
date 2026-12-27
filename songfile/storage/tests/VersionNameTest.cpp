@@ -188,15 +188,32 @@ TEST_CASE("versions: every name in a folder belongs to one song, whichever name 
                        "Mix_3",         "Mix-3",          "Night bus", "Sonata 1", "Sonata 2",  "Beat1",    "Beat2",
                        "Night bus v2",  "Jam 2026-12-26", "Track 808", "New song", "New song 2", "New song 2 v2",
                        "New song v2",   "Jam 2026-12-27", "Track 909", "",         "v2",        "v3",       "_4"};
+    const auto isNewSongNumber = [](const std::string& text) {
+        const std::string small = withSmallLetters(text);
+        if (small == "new song")
+            return true;
+        constexpr std::string_view start = "new song ";
+        if (!small.starts_with(start))
+            return false;
+        const std::string_view digits = std::string_view(small).substr(start.size());
+        return !digits.empty() && std::ranges::all_of(digits, [](char letter) { return letter >= '0' && letter <= '9'; });
+    };
     for (const std::string& name : folder) {
-        const Names versions = versionOf(name, folder).versions;
+        const VersionName found = versionOf(name, folder);
+        const Names versions = found.versions;
         CAPTURE(name);
         CHECK(std::ranges::count(versions, name) == 1);
         for (const std::string& each : versions) {
             CAPTURE(each);
             CHECK(versionOf(each, folder).versions == versions);
         }
-        CHECK(std::ranges::count(folder, versionOf(name, folder).next) == 0);
+        CHECK(std::ranges::count(folder, found.next) == 0);
+        Names withNext = folder;
+        withNext.push_back(found.next);
+        if (!isNewSongNumber(name)) {
+            CAPTURE(found.next);
+            CHECK(versionOf(found.next, withNext).song == found.song);
+        }
     }
 }
 
@@ -268,4 +285,29 @@ TEST_CASE("versions: names that are no text, empty or only signs do no harm")
         CHECK(found.versions == Names{name, name});
         CHECK_FALSE(found.next.empty());
     }
+}
+
+TEST_CASE("versions: capitals and the two ways to write an accent do not matter in any language")
+{
+    CHECK(nextOf("Étude v2", {"Étude v2", "étude v3"}) == "Étude v4");
+    CHECK(versionOf("Étude v2", {"Étude v2", "étude v3"}).versions == Names{"Étude v2", "étude v3"});
+    CHECK(nextOf("ПЕСНЯ v2", {"ПЕСНЯ v2", "песня v3"}) == "ПЕСНЯ v4");
+    CHECK(nextOf("\u00c9tude v2", {"\u00c9tude v2", "E\u0301tude v3"}) == "\u00c9tude v4");
+    CHECK(nextOf("Etude v2", {"Etude v2", "Étude v3"}) == "Etude v3"); // Another letter, so another song.
+    CHECK(nextOf("Song v02", {"Song v02", "Song v2"}) == "Song v03");  // Two files, one number.
+}
+
+TEST_CASE("versions: the next name of a name without a version is one of the same song, too")
+{
+    const auto check = [](const std::string& name, const Names& names, const std::string& next) {
+        CAPTURE(name);
+        CHECK(nextOf(name, names) == next);
+        Names after = names;
+        after.push_back(next);
+        CHECK(versionOf(next, after).song == name);
+        CHECK(std::ranges::count(names, next) == 0);
+    };
+    check("Take 5", {"Take 5", "Take 5-0"}, "Take 5 v2");
+    check("Mix", {"Mix", "Mix_1899"}, "Mix v2");
+    check("Mix", {"Mix", "Mix_999999999"}, "Mix v2");
 }

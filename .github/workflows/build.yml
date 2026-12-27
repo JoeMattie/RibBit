@@ -1,14 +1,10 @@
-# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts: on main
-# after merges, and by hand for any branch here, which gives a Windows build of exactly its newest commit:
+# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts. It is
+# part of release.yml, for the commit of a release. Otherwise it is started by hand, for the newest commit of a branch:
 #   gh workflow run build.yml --ref <branch>
-# Pull requests do not start it. release.yml uses the same jobs for the commit of a release. mac.yml runs the tests on
-# a Mac.
+# Pull requests and merges do not start it. mac.yml runs the tests on a Mac.
 name: Build
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -24,13 +20,6 @@ on:
       tested_in:
         description: The run that has already tested exactly these files. Empty means that the tests run here.
         type: string
-
-# Merges can come faster than a run takes, so a merge must not stop the one that is going, or none would finish. Of the
-# waiting ones, GitHub keeps only the newest. Runs by hand and releases wait apart from these. All releases run on
-# main, so each has its version here.
-concurrency:
-  group: build-${{ inputs.version || format('{0}-{1}', github.event_name, github.ref) }}
-  cancel-in-progress: false
 
 permissions:
   contents: read

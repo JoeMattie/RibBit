@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
+
 namespace iconsequence {
 
 class MainWindow final : public juce::DocumentWindow {
@@ -25,6 +27,7 @@ private:
     };
 
     PageShape pageShape{*this};
+    AccentKeys accentKeys;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainWindow)
 };

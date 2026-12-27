@@ -1,0 +1,104 @@
+# Play notes with the keyboard
+
+The keyboard at the bottom right plays the current instrument and, with **Write** on, writes notes into the **Note Grid**. This page covers the piano, the **Keytar** rows, computer keys, MIDI keys, **Write**, and chords. For connecting a MIDI keyboard and choosing the audio device, see [Set up sound and MIDI keyboards](sound-and-midi.md).
+
+## Play and write with Write
+
+**Write** is above the keys at the right. It is on at first.
+
+- With **Write** on, pressing a key writes a note at the cursor in the **Note Grid** and plays it.
+- With **Write** off, pressing a key plays it and changes no note.
+- Switching **Write** lets go of nothing. A key held before you switch it on is not written, and a held key keeps its track. New keys follow the new setting.
+- Pressing a key whose instrument number has no sound does nothing, with **Write** on or off, and RibBit says "Choose a sound first."
+
+A key on the screen takes over the track of the cursor until the song's next note or stop on that track. It can cut short a note of the song that is already sounding on that track. While you hold a key, its note plays for as long as you hold it, or until its sound's **Length** ends.
+
+## Use the piano
+
+The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
+
+With **Computer** on above the keys, the computer keyboard plays the on-screen piano. Letters appear on the keys that the computer keys play. The piano uses these places:
+
+- A, W, S, E, D, F, T, G, Y, H, U, J, K, O, L, and P play from a C upward.
+- Z moves down an octave. X moves up an octave.
+- Only the place of a key counts, so the layout works on a different keyboard language. The number pad plays nothing.
+- With Shift, Ctrl, Alt, or Cmd held, the computer keys play nothing, so shortcuts keep working.
+
+**Computer** is off at first. The app remembers it.
+
+## Use the Keytar rows
+
+Turn on **Keytar** behind **Options** to replace the piano with two rows of keys. The app remembers the switch.
+
+Each row has all 12 notes without a gap, so a chord keeps the same shape wherever you play it. A top key is 5 semitones above the bottom key to its left and 4 above the one to its right. Each key shows its note name. Every C has a gold circle. The dark keys in both rows are the same black with a thin grey edge.
+
+Above the keys is a small overview of the whole keyboard from C-0 to C-7. It shows the bottom keys for each semitone and the top keys on the lines between them, with no gaps, light and dark keys, and a gold dot on every C. A green frame shows the keys in view. Keys outside the frame are less bright, and their dots stay gold. Drag on the overview to bring keys into view.
+
+With **Computer** on and the Keytar shown:
+
+- Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on.
+- A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on.
+- Q moves down an octave. W moves up an octave.
+- Z, A, and F play C, E, and G on a US keyboard layout.
+
+With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. The colouring changes only the colours. Every key still plays and writes its own note. The piano is unchanged.
+
+![The RibBit main window from 0.1.0-test.48 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. Pattern chips, note tails, stops, controls, the four-row button grid, and the selected pattern are shown for the test song Pond at midnight.](../images/two-rows.png)
+
+## Hold several keys and write chords
+
+Keys held together sound together, with **Write** on or off. This works on the piano, the **Keytar** rows, the computer keys, and MIDI keys. Several fingers on a touch screen do not work for chords yet on Windows. The mouse plays one key and counts as one held key.
+
+A track plays one note at a time, so each held key gets its own track. The first key sounds on the track of the cursor. Each further key takes the next track in the same pattern row that no key holds, wrapping to the first after the last. A row has 4 tracks, so 4 keys sound together. A fifth key is silent, does not stay down on the screen, and writes nothing. There is no message. A key that found all tracks held stays silent until it is pressed again, even if another key goes up meanwhile. A new key pressed after one of the 4 keys goes up begins the next chord at once.
+
+A finger or the mouse that slides from key to key stays on its track. Letting go of a key ends only its note. Moving the cursor leaves held notes where they are, and the next key looks for a free track from the new cursor row, so more than 4 keys can sound after moving to another row. Each note gets the current instrument and velocity when its key goes down. **MUTE**, **SOLO**, and the track fader count for the note on its track.
+
+A finger or the mouse that slides onto a key whose number has no instrument stays on the key it came from. That key sounds on and stays down until the finger goes up or slides to a key that can play.
+
+### Write a chord
+
+With **Write** on, keys held together write a chord on the step of the first key, in the pattern on screen at that moment.
+
+- The chord puts up to 4 notes on the tracks of its pattern row, in pitch order. The lowest note goes on the track of the cursor, and the others go on the next tracks in that row.
+- Keys added while another key is held join the same chord. Holding C and tapping E and then G puts all three in the chord.
+- A second press of the same pitch does not write it twice.
+- The chord replaces whatever is in its slots: a note, a stop, a glide note, or an **END** mark. When an **END** mark goes, the pattern gets longer up to the first **END** left on any track. Tracks that the chord does not need stay as they are.
+- One chord is one undo step. Undo removes the chord and restores everything it replaced.
+- The cursor stays on the lowest note while the keys are held. With **Auto step** on, the cursor moves one step when the last key goes up or the next chord begins.
+
+When the keys go up, the selection becomes as tall as the chord that was played, on the tracks of its pattern row. With **Auto step** on, the selection is on the next step, so **Stop note** ends all notes of the chord. Without **Auto step**, the pitch buttons, **Copy**, **Cut**, and **Delete** work on the whole chord. **Stop note** while the keys are held works the same as after they go up. A larger manual selection is replaced to fit what the keys played. **Step** and **Break** after a chord use the track of its lowest note. A chord that goes round in its row, such as one on tracks 3, 4 and 1, selects all 4 tracks; **Stop note** and **Delete** then also replace what is on track 2, and **Undo** brings it back.
+
+### What ends a chord
+
+Moving the cursor, changing the selection, pressing in the **Note Grid**, **Clone**, **Select**, choosing another pattern, or changing a note, the playing order, a pattern, or an instrument ends the chord as it is. So do **Glide**, Paste, and the other edit buttons. The cursor does not move on after it. The next key begins a new chord at the cursor, even when older keys are still held.
+
+These changes do not end the chord:
+
+- The controls of the Synth panel, **Tempo**, **Shuffle %**, **Volume**, a track fader in the **Mixer**, **MUTE**, and **SOLO**.
+- A change of **Velocity**. **Velocity** changes the note at the cursor, or every selected note with **Vel. to all**, and the keys pressed afterward get that velocity.
+- Undo and Redo of any of these changes. The chord goes on too. If Undo or Redo brings another column on screen, the chord always ends. While you hold a chord, **Velocity** follows Undo and Redo only when they change the note at the cursor.
+
+Undo of notes written by the chord ends the chord and takes out what the keys wrote, or only the last part of it. The keys sound on, and the next key begins a new chord at the cursor. If other notes of the chord are left, the new one takes the place of the lowest, and one more Undo restores it.
+
+**Stop note**, **Break**, and switching **Write** end the chord as if its keys went up. **Stop note** goes on all tracks that were selected when you pressed it.
+
+### Write a melody without gaps
+
+1. Turn on **Auto step** behind **Options**.
+2. Play keys in quick succession. The next key can go down before the last key comes up.
+
+When a held key goes up and a newer key went down at most 100 ms before that, and the newer key went down more than 50 ms after the press before it, the newer key becomes the next note. The chord ends without the newer key, and the newer key begins the next chord there with its own undo step. With **Auto step** on, the cursor moves one step between them. The newer note appears in the **Note Grid** once RibBit knows where it belongs, after about 0.13 seconds at most.
+
+Keys that go down at most 50 ms after each other stay in one chord. Three keys that go down while three others go up make two chords with three notes each. With **Auto step** off, the newer note writes over the older one at the cursor, as a single key does.
+
+A finger or the mouse that slides alone with **Write** on writes each key it crosses, each on its own step when **Auto step** is on. If other keys of the chord are held, it changes only its own note, and what that note replaced comes back if nothing else takes its slot.
+
+While something is dragged in the **Note Grid**, keys still sound together and write nothing, also with **Write** on.
+
+### When held keys are released
+
+Stop, swapping the piano and the two **Keytar** rows, opening another song, and another window coming to the front release every held key, whether a letter, a finger, a MIDI key, or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until you press it again or slide off and back on. A held computer letter also ends when the computer keyboard changes.
+
+With **Write** off, playing keys changes no note and adds no undo step.
+
+[Back to the RibBit manual](../manual.md)
