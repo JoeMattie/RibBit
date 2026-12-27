@@ -88,7 +88,11 @@ void ButtonGrid::connectStepButton(ToolButton& button, int steps, Press& press)
         if (!button.isDown())
             workspace.letGo(std::exchange(press, Press::none));
     };
-    connect(button, [this, steps, &press] { press = workspace.pressStep(steps); });
+    button.onClick = [this, steps, &press] {
+        if (!workspace.isDragging() || workspace.isSelecting())
+            press = workspace.pressStep(steps);
+    };
+    addAndMakeVisible(button);
 }
 
 void ButtonGrid::addPitchButtons()

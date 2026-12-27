@@ -20,15 +20,17 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     setFocusContainerType(FocusContainerType::focusContainer);
 
     // The places that the strip names mean something only as long as the song has not changed.
-    const auto whenUsable = [this](auto action) {
-        return [this, action](auto... places) {
-            if (canUseStrip())
+    const auto when = [this](bool (SongsArea::*isAllowed)() const, auto action) {
+        return [this, isAllowed, action](auto... places) {
+            if ((this->*isAllowed)())
                 action(places...);
             refresh();
         };
     };
-    strip.onTapNumber = whenUsable([this](int place) { tap(place, std::nullopt); });
-    strip.onTapSlot = whenUsable([this](OrderSlot slot) { tap(slot.place, slot.row); });
+    const auto whenTappable = [when](auto action) { return when(&SongsArea::canTapStrip, action); };
+    const auto whenUsable = [when](auto action) { return when(&SongsArea::canUseStrip, action); };
+    strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
+    strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
     strip.onCopyPattern = whenUsable([this](OrderSlot from, songs::CopyTarget to) { arranger.copyPattern(from, to); });
@@ -148,10 +150,16 @@ std::optional<int> SongsArea::firstOfNewGroup() const
 }
 
 // The strip hears about a change to the song a moment later. Until then, its places can mean other columns.
-bool SongsArea::canUseStrip() const
+bool SongsArea::canTapStrip() const
 {
     const auto& order = context.editor.song().order;
-    return !workspace.isDragging() && strip.order() == order && areSamePlaces(strip.order(), order);
+    return !workspace.isGridHeld() && strip.order() == order && areSamePlaces(strip.order(), order);
+}
+
+// What changes the song waits for Clone and Select, but a tap does not: another column ends them.
+bool SongsArea::canUseStrip() const
+{
+    return canTapStrip() && !workspace.isHalfDone();
 }
 
 SongsArea::Selected SongsArea::selectedNow() const

@@ -1463,6 +1463,39 @@ TEST_CASE("tapping a greyed out button says why, for fingers, which get no toolt
     rig.app.workspace.removeListener(&said);
 }
 
+TEST_CASE("another column ends Clone and Select in the grid, and what changes the song waits for them")
+{
+    const auto clone = &Workspace::pressClone, select = &Workspace::pressSelect;
+    for (const auto press : {clone, select}) {
+        SongRig rig({0, 1, 2});
+        rig.put(0, 0, Note{});
+        rig.app.workspace.select(SlotRect::single({0, 0}));
+        const auto begin = [&] {
+            (rig.app.workspace.*press)();
+            REQUIRE(rig.app.workspace.isHalfDone());
+        };
+        begin();
+        rig.press("New");
+        rig.drag(0, 2);
+        rig.drag(OrderSlot{0, 0}, OrderSlot{2, 1});
+        CHECK(rig.order() == "00 01 02");
+        CHECK(rig.app.workspace.isHalfDone());
+
+        rig.tap(0); // The one on screen.
+        CHECK(rig.app.workspace.isHalfDone());
+        rig.tap(2);
+        CHECK_FALSE(rig.app.workspace.isHalfDone());
+        CHECK(rig.shown() == 2);
+        rig.tap(OrderSlot{0, 0});
+        CHECK(rig.shown() == 0);
+        begin();
+        rig.tap(OrderSlot{1, 0});
+        CHECK_FALSE(rig.app.workspace.isHalfDone());
+        CHECK(rig.selected() == "2:1");
+        CHECK(rig.order() == "00 01 02");
+    }
+}
+
 TEST_CASE("nothing here changes the song or the screen while a finger holds the grid")
 {
     SongRig rig({0, 1, 2});

@@ -286,3 +286,32 @@ TEST_CASE("the X and the edge have no colour of their own when Clear cannot be p
     CHECK(edgeOf(find(rig.area, "Clear")) == look::colour::outline);
     CHECK(edgeOf(find(rig.area, "Transpose up a semitone")) == look::colour::outline);
 }
+
+TEST_CASE("Step moves the second corner while Select waits for it, and the other buttons wait, as they do for Clone")
+{
+    ButtonsRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.put(2, 6, noteWith(60));
+    workspace.select(SlotRect::single({2, 6}));
+    const auto song = rig.app.editor.snapshot();
+    const auto checkOthersWait = [&] {
+        for (const char* title : {"Clear", "Pattern break", "Stop note", "Transpose up a semitone"})
+            rig.press(title);
+        CHECK(rig.app.editor.snapshot() == song);
+        CHECK(workspace.selection() == SlotRect::single({2, 6}));
+    };
+
+    workspace.pressSelect();
+    checkOthersWait();
+    for (const auto& [title, step] : {std::pair{"Step forward", 7}, {"Step forward", 8}, {"Step back", 7}}) {
+        rig.press(title);
+        REQUIRE(workspace.isSelecting());
+        CHECK(workspace.openSelection()->to == SlotPosition{2, step});
+    }
+    checkOthersWait();
+
+    workspace.pressClone();
+    rig.press("Step forward");
+    CHECK(workspace.isCloning());
+    checkOthersWait();
+}

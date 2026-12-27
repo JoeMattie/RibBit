@@ -3,6 +3,10 @@
 
 #include <doctest/doctest.h>
 
+#include <functional>
+#include <string>
+#include <vector>
+
 using namespace iconsequence;
 using test::deliverMessages;
 
@@ -83,6 +87,40 @@ TEST_CASE("closing a panel does not close one that replaced it in the meantime")
     deliverMessages();
     REQUIRE(app.panel() != nullptr);
     CHECK(app.panel()->getTitle() == "About");
+}
+
+TEST_CASE("whatever opens over the page ends Clone and Select in the grid")
+{
+    using Content = std::unique_ptr<juce::Component>;
+    struct Opening {
+        std::string name;
+        std::function<void(PanelHost&, App&, Content)> open;
+    };
+    const std::vector<Opening> openings{
+        {"a panel", [](auto& host, auto&, Content part) { host.openPanel("Test", std::move(part)); }},
+        {"a window", [](auto& host, auto&, Content part) { host.openWindow("Test", std::move(part)); }},
+        {"a drawer",
+         [](auto& host, auto& app, Content part) { host.openDrawer(app.button("Options"), std::move(part)); }},
+        {"a question", [](auto& host, auto&, Content part) { host.showQuestion(std::move(part)); }},
+        {"progress", [](auto& host, auto&, Content part) { host.showProgress(std::move(part)); }}};
+    for (const auto& opening : openings) {
+        CAPTURE(opening.name);
+        App app;
+        PanelHost* host = nullptr;
+        for (auto* child : app.page->getChildren())
+            if (auto* match = dynamic_cast<PanelHost*>(child))
+                host = match;
+        REQUIRE(host != nullptr);
+        auto& workspace = app.model.contextWith(*host).workspace;
+        workspace.enterNote(Pitch{60});
+        workspace.selectAll();
+        for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+            (workspace.*press)();
+            REQUIRE(workspace.isHalfDone());
+            opening.open(*host, app, std::make_unique<juce::Component>());
+            CHECK_FALSE(workspace.isHalfDone());
+        }
+    }
 }
 
 TEST_CASE("a page that goes away while its panel is closing is not touched again")

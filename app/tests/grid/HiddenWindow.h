@@ -29,6 +29,12 @@ public:
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
     }
+    void changeKeys(int keys) // Holds only these from now on. The buttons and the pointer stay as they are.
+    {
+        button = button.withOnlyMouseButtons().withFlags(keys);
+        juce::ModifierKeys::currentModifiers = button;
+        getPeer()->handleModifierKeysChange();
+    }
     void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
         pressAt(target, localPoint, time);
