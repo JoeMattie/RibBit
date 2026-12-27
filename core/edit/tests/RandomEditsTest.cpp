@@ -3,6 +3,7 @@
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
+#include "core/playback/Sequencer.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
@@ -337,6 +338,22 @@ Song songWithSharedPatterns(Dice& dice)
     return song;
 }
 
+/// Everything that a sequencer says while it plays this many samples, one string for each event.
+std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames)
+{
+    std::vector<NoteEvent> events;
+    sequencer.render(song, frames, events);
+    std::vector<std::string> heard;
+    for (const NoteEvent& event : events) {
+        std::string& text = heard.emplace_back(std::to_string(event.frame) + " track " + std::to_string(event.track));
+        if (const auto* start = std::get_if<NoteStart>(&event.action))
+            text += " step " + std::to_string(start->step) + " pitch " + std::to_string(start->note.pitch.value())
+                + " instrument " + std::to_string(start->note.instrument.value()) + " velocity "
+                + std::to_string(start->note.velocity.value()) + (start->note.glide ? " glide" : "");
+    }
+    return heard;
+}
+
 } // namespace
 
 // The checks below ask of every slot in the grid, "what should be here now?", which is the opposite
@@ -653,4 +670,43 @@ TEST_CASE("with Track Lock on, random edits leave each note the instrument of it
         }
     }
     CHECK(copies > 100);
+}
+
+TEST_CASE("switching Track Lock off, back and off again while the song plays sounds as if it had stayed on")
+{
+    constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second. The edits can change the tempo.
+    std::size_t eventsHeard = 0;
+    for (unsigned seed = 0; seed < 400; ++seed) {
+        CAPTURE(seed);
+        Dice dice{seed};
+        Editor editor{songWithSharedPatterns(dice)};
+        REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        Sequencer stays{48000};
+        Sequencer switches{48000};
+        const bool loops = dice.oneIn(2);
+        const PlayPosition from{dice.between(0, 2), dice.between(0, stepCount / 2)};
+        for (Sequencer* sequencer : {&stays, &switches}) {
+            sequencer->setOptions({.loopPattern = loops});
+            sequencer->play(from);
+        }
+        const auto playBoth = [&](const Song& locked, int frames) {
+            const auto expected = hear(stays, locked, frames);
+            REQUIRE(hear(switches, editor.song(), frames) == expected);
+            eventsHeard += expected.size();
+        };
+
+        playBoth(editor.song(), dice.between(1, 2 * stepFrames));
+        for (int edit = dice.between(0, 4); edit > 0; --edit) {
+            static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
+            playBoth(editor.song(), dice.between(1, 2 * stepFrames));
+        }
+        const auto locked = editor.snapshot();
+        REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        for (int turn = 0; turn < 6; ++turn) {
+            playBoth(*locked, dice.between(1, 20 * stepFrames));
+            if (dice.oneIn(2))
+                REQUIRE((editor.song().trackLock ? editor.redo() : editor.undo()));
+        }
+    }
+    CHECK(eventsHeard > 100'000);
 }
