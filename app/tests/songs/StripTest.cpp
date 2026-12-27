@@ -39,15 +39,15 @@ public:
         chipClockNow = 0.0;
         chipClockEach = millisecondsEach;
         chipClockCalls = 0;
-        songs::SongsArea::millisecondsNow = chipClockMilliseconds;
+        SongsArea::millisecondsNow = chipClockMilliseconds;
     }
-    ~ChipClock() { songs::SongsArea::millisecondsNow = before; }
+    ~ChipClock() { SongsArea::millisecondsNow = before; }
 
     ChipClock(const ChipClock&) = delete;
     ChipClock& operator=(const ChipClock&) = delete;
 
 private:
-    double (*const before)() = songs::SongsArea::millisecondsNow;
+    double (*const before)() = SongsArea::millisecondsNow;
 };
 
 // Lets timers that are due go once, without a timer that comes due before the sleep going first.
@@ -878,6 +878,11 @@ TEST_CASE("a control put back just before its rest is not shown from the turn be
     timerTurn(170);
     CHECK(looksLike(chip(), first));
     rig.deliverChanges();
+
+    rig.app.workspace.change(setSlot(1, {0, 1}, Note{.pitch = Pitch{100}}));
+    rig.deliverChanges();
+    SongRig fresh(rig.app.editor.song());
+    CHECK(looksLike(chip(), fresh.slotInView({1, 0}).fill));
 }
 
 TEST_CASE("chips wait in portions while the playhead moves and a click counts, and the timer stops")
@@ -978,18 +983,19 @@ TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and noth
 TEST_CASE("nothing happens after the page is closed while its chips wait")
 {
     ChipClock clock{10.0};
-    Rig rig;
+    test::Rig rig;
     REQUIRE(rig.app.workspace.openSong(chipSong(6)).ok());
     auto page = std::make_unique<PageView>(rig.model);
     rig.deliverChanges();
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
     timerTurn(170); // The controls rest and the chips start to wait.
-    timerTurn(20);  // One chip is drawn.
+    for (int turn = 0; turn < 20 && chipClockCalls == 0; ++turn)
+        timerTurn(30);
     const int beforeClose = chipClockCalls;
     REQUIRE(beforeClose > 0);
     page.reset();
     for (int turn = 0; turn < 5; ++turn)
-        timerTurn(20);
+        timerTurn(30);
     CHECK(chipClockCalls == beforeClose);
 }

@@ -54,7 +54,9 @@ struct PlayingRig : SongRig {
     {
         strip.gradientOf = [this, pictureOf = strip.gradientOf](PatternId pattern) {
             const auto picture = pictureOf(pattern);
-            changed += std::exchange(shownPictures[pattern], picture) != picture;
+            if (const auto found = shownPictures.find(pattern); found != shownPictures.end())
+                changed += found->second != picture;
+            shownPictures[pattern] = picture;
             return picture;
         };
         graphics.addTransform(juce::AffineTransform::scale(2.0f));
