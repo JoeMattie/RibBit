@@ -680,7 +680,8 @@ void SongStrip::drop(const Press& done)
                              ? std::nullopt // They are new, and a new column that is chosen comes into view anyway.
                              : identityAt(state.order, (done.from.row ? done.to : done.from).place);
     const bool isChanged = sendDrop(done);
-    const bool isChosen = landing && landing == identityAt(state.order, state.shownPlace);
+    // A copy that gets a column of its own is not a drop on the column that stood at the border.
+    const bool isChosen = !done.isBetween && landing && landing == identityAt(state.order, state.shownPlace);
     if (!isChanged || !isChosen || state.keepsPlayingSectionInView)
         return;
     const bool plays = state.playing && state.playing->place == state.shownPlace;
