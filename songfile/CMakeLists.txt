@@ -3,7 +3,8 @@ include(Yyjson.cmake)
 
 iconsequence_library(songfile
     FOLDERS format storage
-    DEPENDS_ON iconsequence::core)
+    DEPENDS_ON iconsequence::core
+    SLOW_TESTS RealFilesTest.cpp SpareCopiesTest.cpp)
 target_compile_definitions(iconsequence_songfile
     PUBLIC ICONSEQUENCE_PRODUCT_NAME="${ICONSEQUENCE_PRODUCT_NAME}"
     PRIVATE ICONSEQUENCE_VERSION="${PROJECT_VERSION}")
