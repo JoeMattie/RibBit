@@ -189,7 +189,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut")
         rig.app.toggles.setComputerKeysPlayNotes(playsNotes);
         const auto keep = [&rig](const juce::String& name) {
             HiddenWindow window{*rig.page};
-            for (const float x : {-15.0f, -14.0f}) // The first event of a pointer can be lost.
+            for (const float x : {600.0f, -14.0f}) // It comes from somewhere else, or JUCE does not say that it enters.
                 window.releaseAt(find(*rig.page, "Cut"), {x, 22.0f}, juce::Time::currentTimeMillis());
             deliverMessages();
             rig.keepInEverySize(name);

@@ -1,7 +1,8 @@
 #include "PageWithButtons.h"
 #include "controls/ControlsArea.h"
-#include "controls/LeftShelf.h"
-#include "keyboard/KeyboardArea.h"
+#include "controls/ToolButton.h"
+#include "keyboard/ComputerKeyboard.h"
+#include "keyboard/ComputerKeys.h"
 #include "shell/KeyGuide.h"
 
 using namespace iconsequence;
@@ -29,14 +30,25 @@ struct GuidePage : PageWithButtons {
         REQUIRE(guides.size() == 1);
         return guides.front()->shownCaps();
     }
-    /// What the cap on this button says, or nothing.
-    juce::String capOn(const juce::String& title)
+    /// The one with this name for screen readers, or with these words on it.
+    juce::Button& button(const juce::String& name)
     {
-        const auto& button = find(page, title);
-        const auto* parent = all<KeyGuide>().front()->getParentComponent();
-        const auto place = parent->getLocalArea(&button, button.getLocalBounds());
+        const auto buttons = all<juce::Button>();
+        const auto found = std::ranges::find_if(buttons, [&name](const auto* one) {
+            return one->getTitle() == name || (one->getTitle().isEmpty() && one->getButtonText() == name);
+        });
+        REQUIRE_MESSAGE(found != buttons.end(), "No button is called ", name);
+        return **found;
+    }
+    /// What the cap on the corner of this button says, or nothing.
+    juce::String capOn(const juce::String& name)
+    {
+        const auto& target = button(name);
+        const auto* tool = dynamic_cast<const ToolButton*>(&target);
+        const auto drawn = tool != nullptr ? tool->drawnBounds() : target.getLocalBounds();
+        const auto corner = all<KeyGuide>().front()->getLocalArea(&target, drawn).getPosition();
         for (const auto& cap : caps())
-            if (place.expanded(1).contains(cap.place.getCentre()))
+            if (cap.place.contains(corner))
                 return cap.key;
         return {};
     }
@@ -154,7 +166,7 @@ TEST_CASE("the keys go when something opens over the page while the pointer stay
     GuidePage rig;
     rig.pointAtField();
     REQUIRE(rig.isGuideShown());
-    find(rig.page, "Mixer").triggerClick();
+    rig.button("Mixer").onClick();
     deliverMessages();
     REQUIRE(rig.isPanelOpen());
     CHECK_FALSE(rig.isGuideShown());
@@ -166,7 +178,7 @@ TEST_CASE("a key does the same while the guide is there")
     rig.clickSlot(PageWithButtons::start);
     rig.pointAtField();
     REQUIRE(rig.isGuideShown());
-    rig.type(juce::KeyPress{'1', {}, '1'});
+    rig.type(keyAtPlace('1', [](char place) { return systemLetterAt(place); }).keyCode);
     CHECK(rig.app.editor.song() != rig.song);
     CHECK(rig.isGuideShown());
 }
@@ -176,19 +188,25 @@ TEST_CASE("Tab does not stop at the field, and screen readers find neither it no
     GuidePage rig;
     rig.pointAtField();
     auto& controls = *rig.all<ControlsArea>().front();
+    const auto field = controls.getLocalPoint(&find(rig.page, "Cut"), GuidePage::besideCut);
     for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(&controls))
-        CHECK(part->getTitle().isNotEmpty());
-    for (const auto* child : controls.getChildren())
-        if (child->isAccessible())
-            CHECK((child->getTitle().isNotEmpty() || dynamic_cast<const NumberControl*>(child) != nullptr));
+        CHECK_FALSE(controls.getLocalArea(part, part->getLocalBounds()).toFloat().contains(field));
+    int fields = 0;
+    for (const auto* child : controls.getChildren()) {
+        if (!child->getBounds().toFloat().contains(field))
+            continue;
+        CHECK_FALSE(child->isAccessible());
+        ++fields;
+    }
+    CHECK(fields == 1);
     CHECK_FALSE(rig.all<KeyGuide>().front()->isAccessible());
 }
 
 TEST_CASE("the tooltip of a button ends with its key, also for screen readers")
 {
     GuidePage rig;
-    const auto textOf = [&rig](const juce::String& title) {
-        auto& button = find(rig.page, title);
+    const auto textOf = [&rig](const juce::String& name) {
+        auto& button = rig.button(name);
         const auto handler = static_cast<juce::Component&>(button).createAccessibilityHandler();
         CHECK(handler->getHelp() == button.getTooltip());
         return button.getTooltip();
