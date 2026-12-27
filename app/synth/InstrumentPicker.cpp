@@ -17,12 +17,25 @@ public:
 
     std::function<void()> onRightClick;
 
+    // JUCE would take the release of any button for a click.
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (event.mods.isPopupMenu())
-            onRightClick();
-        else
+        isRightClick = event.mods.isPopupMenu();
+        if (!isRightClick)
             Button::mouseDown(event);
+    }
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (!isRightClick)
+            Button::mouseDrag(event);
+    }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!isRightClick)
+            return Button::mouseUp(event);
+        setState(buttonNormal);
+        if (contains(event.getPosition()))
+            onRightClick();
     }
 
 private:
@@ -43,6 +56,7 @@ private:
     }
 
     const OpenInstrument& instrument;
+    bool isRightClick = false;
 };
 
 InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& appContext)

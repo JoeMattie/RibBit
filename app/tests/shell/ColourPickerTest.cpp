@@ -12,24 +12,25 @@ using namespace iconsequence::test;
 
 namespace {
 constexpr OwnColour green{55, 201, 113};
-const juce::String strip = "Synth", panel = "Edit instrument"; // Each has the number of the instrument.
+enum class Place { strip, panel }; // Each has the number of the instrument.
 
 struct PickerPage : PageWithButtons {
-    explicit PickerPage(const juce::String& placeOfNumber = strip) : place(placeOfNumber)
+    explicit PickerPage(Place place = Place::strip)
     {
-        if (place == panel)
+        if (place == Place::panel)
             clickText("Edit");
+        REQUIRE(isPanelOpen() == (place == Place::panel));
         before = app.editor.snapshot();
     }
 
     juce::Button& number()
     {
-        auto& parent = find<juce::Component>(page, place);
+        juce::Button* found = nullptr;
         for (auto* button : all<juce::Button>())
-            if (parent.isParentOf(button) && button->getTitle().startsWith("Instrument "))
-                return *button;
-        FAIL("no number");
-        return *all<juce::Button>().front();
+            if (button->getTitle().startsWith("Instrument 1, "))
+                found = button; // The one in the panel comes after the one in the strip.
+        REQUIRE(found);
+        return *found;
     }
     void rightClickNumber()
     {
@@ -44,12 +45,17 @@ struct PickerPage : PageWithButtons {
         rightClickNumber();
         REQUIRE(isPickerOpen());
     }
+    juce::Button& buttonThatSays(const juce::String& text)
+    {
+        const auto buttons = all<juce::Button>();
+        const auto found = std::ranges::find(buttons, text, &juce::Button::getButtonText);
+        REQUIRE_MESSAGE(found != buttons.end(), "No button says ", text);
+        return **found;
+    }
     void clickText(const juce::String& text)
     {
-        for (auto* button : all<juce::Button>())
-            if (button->getButtonText() == text)
-                return clickAt(*button, button->getLocalBounds().toFloat().getCentre());
-        FAIL("No button says ", text);
+        auto& button = buttonThatSays(text);
+        clickAt(button, button.getLocalBounds().toFloat().getCentre());
     }
 
     // Distances are from the middle of the slider.
@@ -89,7 +95,6 @@ struct PickerPage : PageWithButtons {
         return image.getPixelAt(static_cast<int>(corner.x) + 2, static_cast<int>(corner.y) - 14);
     }
 
-    const juce::String place;
     std::shared_ptr<const Song> before;
     juce::Slider* held = nullptr;
 };
@@ -103,8 +108,8 @@ int difference(juce::Colour a, juce::Colour b)
 
 TEST_CASE("a right click on the number opens the picker below it, and another click there closes it")
 {
-    for (const auto& place : {strip, panel}) {
-        CAPTURE(place);
+    for (const auto place : {Place::strip, Place::panel}) {
+        CAPTURE((place == Place::panel));
         PickerPage rig{place};
         for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
             CAPTURE(size.x);
@@ -116,7 +121,7 @@ TEST_CASE("a right click on the number opens the picker below it, and another cl
             const auto picker = onPage(rig.picker());
             CHECK(rig.page.getLocalBounds().contains(picker));
             CHECK_FALSE(picker.intersects(onPage(rig.number())));
-            if (place == strip)
+            if (place == Place::strip)
                 CHECK_FALSE(picker.intersects(onPage(rig.grid))); // So that all notes stay in sight.
             for (auto* part : rig.picker().getChildren())
                 CHECK(rig.picker().getLocalBounds().contains(part->getBounds()));
@@ -197,7 +202,7 @@ TEST_CASE("Randomize and Reset to default change only this instrument, one step 
     rig.deliver();
     const auto undoStep = rig.app.editor.undoStepNumber();
     rig.openPicker();
-    auto& reset = find(rig.page, "Reset to default");
+    auto& reset = rig.buttonThatSays("Reset to default");
     CHECK_FALSE(reset.isEnabled());
 
     rig.clickText("Randomize");
@@ -286,13 +291,9 @@ TEST_CASE("Undo during a drag counts, and the hand that still holds the slider c
 
 TEST_CASE("the Synth panel can close while the picker of its number is open")
 {
-    PickerPage rig{panel};
+    PickerPage rig{Place::panel};
     rig.openPicker();
-    for (auto* button : rig.all<juce::Button>())
-        if (button->getButtonText() == "Close") { // As a screen reader presses it. The mouse cannot get there.
-            button->onClick();
-            break;
-        }
+    rig.buttonThatSays("Close").onClick(); // As a screen reader presses it. The mouse cannot get there.
     rig.deliver();
     CHECK_FALSE(rig.isPickerOpen());
     CHECK_FALSE(rig.isPanelOpen());

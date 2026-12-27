@@ -224,15 +224,14 @@ TEST_CASE("pictures of the picker for the colour of an instrument")
     HiddenWindow window{*rig.page};
     auto time = juce::Time::currentTimeMillis();
     const auto sound = juce::String{rig.app.editor.song().instruments.front().name};
-    // The strip and the Synth panel have a number each.
-    const auto rightClickNumberIn = [&](const juce::String& place) {
+    const auto rightClickNumber = [&] { // In the Synth panel when that is open, else in the strip.
         window.button = juce::ModifierKeys::rightButtonModifier;
-        window.click(find(find<juce::Component>(*rig.page, place), "Instrument 1, " + sound), time += 1000);
+        window.click(find(*rig.page, "Instrument 1, " + sound), time += 1000);
         window.button = juce::ModifierKeys::leftButtonModifier;
         deliverMessages();
     };
 
-    rightClickNumberIn("Synth");
+    rightClickNumber();
     rig.keepInEverySize("colour-default");
     auto& hue = find<juce::Slider>(*rig.page, "Hue");
     window.press(hue, time += 1000);
@@ -240,14 +239,14 @@ TEST_CASE("pictures of the picker for the colour of an instrument")
     deliverMessages();
     rig.keepInEverySize("colour-during-a-drag");
     window.releaseAt(hue, {150.0f, 24.0f}, time += 20);
-    find<juce::Slider>(*rig.page, "Brightness").setValue(100);
-    find<juce::Slider>(*rig.page, "Saturation").setValue(30);
+    find<juce::Slider>(*rig.page, "Brightness").setValue(100, juce::sendNotificationSync);
+    find<juce::Slider>(*rig.page, "Saturation").setValue(30, juce::sendNotificationSync);
     deliverMessages();
     rig.keepInEverySize("colour-bright");
-    rightClickNumberIn("Synth"); // Closes it.
+    rightClickNumber(); // Closes it.
 
     pressText(*rig.page, "Edit");
     deliverMessages();
-    rightClickNumberIn("Edit instrument");
+    rightClickNumber();
     rig.keepInEverySize("colour-synth-open");
 }
