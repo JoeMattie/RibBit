@@ -357,6 +357,7 @@ private:
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
+    std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();

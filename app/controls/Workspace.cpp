@@ -854,17 +854,14 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const SlotBlock block = copySlots(shownSlots(), selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
-    const SlotRect landed =
-        SlotRect::spanning(topLeft, {topLeft.track + block.tracks - 1, topLeft.step + block.steps - 1});
-    const SlotBlock fitting =
-        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landed.tracks, landed.steps});
+    const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
     const bool isPlaced =
         isSingle ? change(setSlot(shownPlace(), topLeft, block.slots.front())) : pasteAt(topLeft, block);
-    if (!isPlaced || !holdsNoteOrStop(fitting))
+    if (!isPlaced || !landing)
         return;
-    select(landed);
+    select(*landing);
     if (editor.snapshot() != before.song) {
         if (const auto step = editor.undoStepNumber()) {
             placedCopies.push_back({*step, before, selectedNow()});
@@ -873,6 +870,18 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     }
     if (isSingle)
         soundSlotForABeat(topLeft);
+}
+
+/// The slots that a copy of the selection would take with its top left here. Empty when no note or stop of it fits.
+std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
+{
+    if (!isInGrid(topLeft))
+        return std::nullopt;
+    const SlotRect landing =
+        SlotRect::spanning(topLeft, {topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1});
+    const SlotBlock fitting =
+        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landing.tracks, landing.steps});
+    return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
