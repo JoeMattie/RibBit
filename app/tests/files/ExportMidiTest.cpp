@@ -356,3 +356,65 @@ TEST_CASE("the end names the tracks that are left out, and says when FL Studio m
     song.tracks[0].mute = true;
     CHECK(endFor(song) == "Left out: track 1 (muted).\nIt has 17 tracks. FL Studio may join some of them.");
 }
+
+TEST_CASE("an export as MIDI that cannot be saved says why, keeps the older file, and can be tried again")
+{
+    MidiRig rig;
+    DeskRig::putOnDisk(rig.midi, "Another tune");
+    juce::String why;
+    SUBCASE("the drive is full")
+    {
+        rig.exportDisk.bytesFree = [](const auto&) { return 10; };
+        why = "Not enough space on ";
+    }
+    SUBCASE("the drive gets full while the file is written")
+    {
+        rig.exportDisk.writesUntilFull = 0;
+        why = "Not enough space on ";
+    }
+    SUBCASE("the drive takes no file")
+    {
+        rig.exportDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::failed; };
+    }
+    rig.exportTo(rig.midi, asMidi);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().startsWith(why));
+    CHECK(rig.midi.loadFileAsString() == "Another tune");
+    CHECK(rig.filesIn(rig.folders.exports) == 1);
+    CHECK(rig.scratchFiles() == 0);
+
+    SUBCASE("Try again, once it works")
+    {
+        rig.exportDisk.bytesFree = nullptr;
+        rig.exportDisk.writesUntilFull.reset();
+        rig.exportDisk.insteadOfMakeFile = nullptr;
+        rig.answer("Try again");
+        CHECK(rig.asked().contains("Exported"));
+        CHECK(readByJuce(rig.midi)[0] == "Night bus:");
+    }
+    SUBCASE("Other place")
+    {
+        rig.answer("Other place");
+        CHECK(rig.windows->isOpen());
+        CHECK(rig.windows->heading == "Export MIDI");
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+    }
+}
+
+TEST_CASE("Cancel in the system's window makes no MIDI file, and the next export works")
+{
+    MidiRig rig;
+    rig.askForName(asMidi);
+    rig.windows->cancel();
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.filesIn(rig.folders.exports) == 0);
+    CHECK(rig.scratchFiles() == 0);
+    rig.exportTo(rig.midi);
+    CHECK(rig.asked().contains("Exported"));
+    CHECK(rig.midi.existsAsFile());
+}
