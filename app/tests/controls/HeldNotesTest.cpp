@@ -418,7 +418,7 @@ TEST_CASE("a key on the pitch and track of a sound that is tried out ends it whe
         const Press first = rig.workspace.pressKey(Pitch(60));
         const Press other = rig.workspace.pressKey(Pitch(64));
         rig.workspace.letGo(first);
-        rig.workspace.hearChosenSound(noteWith(60)); // For half a second, on the track of the cursor.
+        rig.workspace.hearChosenPreset(noteWith(60)); // For half a second, on the track of the cursor.
         const Press again = rig.workspace.pressKey(Pitch(60));
         CHECK(rig.soundsAfter(1));
         rig.workspace.letGo(again);

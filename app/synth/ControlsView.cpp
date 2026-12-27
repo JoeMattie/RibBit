@@ -109,7 +109,7 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
             found = buttons.insert(
                 found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
             if (place.control->control == Control::waveform)
-                (*found)->onChoose = [this] { preview.hearChosenSound(); };
+                (*found)->onChoose = [this] { preview.hearChosenWaveform(); };
         }
         (*found)->setButtonsInRow(place.choicesInRow);
         return **found;
