@@ -562,7 +562,7 @@ TEST_CASE("browsing: a save gives the open song its new place, and another song 
 
     rig.rig.desk.newSong();
     rig.settle();
-    CHECK(rig.shown() == "Demos/, Old/, Bus, [Tram]"); // No song here is open now.
+    CHECK(rig.shown() == "Demos/, Old/, Bus, Tram"); // The new song is the open one, and it has no row.
 }
 
 TEST_CASE("browsing: while the shown folder is read again, its songs stay in sight")
