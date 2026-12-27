@@ -1,0 +1,301 @@
+#include "OtherSongRig.h"
+#include "TitleRig.h"
+#include "files/SaveButtons.h"
+
+using namespace iconsequence;
+using test::BusRig;
+using test::DeskRig;
+using test::PageRig;
+using test::SongWindowRig;
+using test::TwoSongs;
+using Folder = SaveState::Folder;
+
+namespace {
+// Such as "Rename, (Save new)". A grey one is in brackets.
+juce::String namesOf(const SaveButtons& buttons)
+{
+    const juce::String first = buttons.first == SaveButtons::First::rename ? "Rename" : "Save";
+    const juce::String second = buttons.second == SaveButtons::Second::overwrite ? "Overwrite" : "Save new";
+    const auto shown = [](const juce::String& name, bool canUse) { return canUse ? name : "(" + name + ")"; };
+    return shown(first, buttons.canUseFirst) + ", " + shown(second, buttons.canUseSecond);
+}
+
+const juce::String isTaken = "This folder already has a song with that name.";
+
+// The folder of the song has another one, Tram.
+struct TwoInFolder : BusRig {
+    TwoInFolder()
+    {
+        for (const auto* name : {"Bus", "Tram"})
+            DeskRig::putOnDisk(song(name), "a song");
+        keeper->files.insert_or_assign(pathTo(song("Tram")), ReadSong{test::songCalled("Tram"), {}, {}});
+        songBrowser()->goHome();
+        settle();
+    }
+
+    void chooseTram()
+    {
+        songBrowser()->choose(pathTo(song("Tram")));
+        settle();
+    }
+};
+} // namespace
+
+TEST_CASE("the two buttons that save, in each case")
+{
+    struct Case {
+        const char* what;
+        SaveState state;
+        const char* buttons;
+        juce::String why = {};
+    };
+    const SaveState open{.hasFile = true, .canRename = true};
+    const auto with = [&open](const auto& change) {
+        auto state = open;
+        change(state);
+        return state;
+    };
+    using S = SaveState;
+    const std::vector<Case> cases{
+        {"nothing has changed", open, "(Save), (Save new)"},
+        {"the song has changed", with([](S& s) { s.needsSaving = true; }), "Save, (Save new)"},
+        {"a new title that is free", with([](S& s) { s.hasNewTitle = true; }), "Rename, Save new"},
+        {"a new title that is taken", with([](S& s) { s.hasNewTitle = s.isTaken = true; }), "(Rename), Overwrite",
+         isTaken},
+        {"only the capitals of the title", with([](S& s) { s.hasNewTitle = s.isSameName = true; }),
+         "Rename, (Save new)"},
+        {"a title that no file can have",
+         with([](S& s) {
+             s.hasNewTitle = true;
+             s.problem = NameProblem::badEnd;
+         }),
+         "(Rename), (Save new)", "A title cannot end with a dot."},
+        {"a new title for a file that has to stay as it is",
+         with([](S& s) {
+             s.hasNewTitle = true;
+             s.canRename = false;
+         }),
+         "(Rename), Save new", "This song cannot be renamed now. Use Save new."},
+        {"another song is selected", with([](S& s) { s.isOtherChosen = true; }), "(Save), Overwrite"},
+        {"another song is selected, and the open one has changed",
+         with([](S& s) { s.isOtherChosen = s.needsSaving = true; }), "Save, Overwrite"},
+        {"another folder", with([](S& s) { s.folder = Folder::other; }), "(Save), Save new"},
+        {"another folder that has a song with this title",
+         with([](S& s) {
+             s.folder = Folder::other;
+             s.isTaken = s.needsSaving = true;
+         }),
+         "Save, Overwrite"},
+        {"another folder that has a song with the new title",
+         with([](S& s) {
+             s.folder = Folder::other;
+             s.isTaken = s.hasNewTitle = true;
+         }),
+         "Rename, Overwrite"},
+        {"other capitals, in another folder",
+         with([](S& s) {
+             s.folder = Folder::other;
+             s.isSameName = s.hasNewTitle = true;
+         }),
+         "Rename, Save new"},
+        {"the list of drives", with([](S& s) { s.folder = Folder::none; }), "(Save), (Save new)"},
+        {"the list of drives, with a new title",
+         with([](S& s) {
+             s.folder = Folder::none;
+             s.hasNewTitle = true;
+         }),
+         "Rename, (Save new)"},
+        {"a new song", {.folder = Folder::other}, "Save, (Save new)"},
+        {"a new song with a title that is taken", {.folder = Folder::other, .isTaken = true}, "(Save), Overwrite",
+         isTaken},
+        {"a new song without a title", {.problem = NameProblem::empty, .folder = Folder::other}, "(Save), (Save new)",
+         "Type a title."},
+    };
+    for (const auto& each : cases) {
+        CAPTURE(each.what);
+        const auto buttons = saveButtonsFor(each.state);
+        CHECK(namesOf(buttons) == each.buttons);
+        CHECK(buttons.why == each.why);
+    }
+}
+
+TEST_CASE("Save new keeps the old file and goes on with the new one")
+{
+    BusRig rig;
+    CHECK(rig.buttons() == "(Save), (Save new)");
+    rig.edit(133);
+    rig.settle();
+    CHECK(rig.buttons() == "Save, (Save new)");
+    rig.typeTitle("Bus v2");
+    CHECK(rig.buttons() == "Rename, Save new");
+
+    rig.press(*rig.songWindow(), "Save new");
+    CHECK(rig.desk.title() == "Bus v2");
+    CHECK(rig.title().getText() == "Bus v2");
+    CHECK(rig.savedAs("Bus v2").name == "Bus v2");
+    CHECK(rig.savedAs("Bus v2").tempo == Tempo{133});
+    CHECK(rig.savedAs("Bus").tempo != Tempo{133});
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen()); // Nobody has to look for the place in the system's window.
+    CHECK(rig.buttons() == "(Save), (Save new)");
+    REQUIRE(rig.songWindow() != nullptr);
+}
+
+TEST_CASE("a title that another song has turns Save new into Overwrite, which asks with both names")
+{
+    TwoInFolder rig;
+    rig.edit(133);
+    rig.typeTitle("tram");
+    CHECK(rig.buttons() == "(Rename), Overwrite");
+    CHECK(rig.second().findColour(juce::TextButton::textColourOffId) == look::colour::ribbitRed);
+    rig.press(*rig.songWindow(), "Overwrite");
+    CHECK(rig.asked() ==
+          "Replace " + questions::quoted("Tram") + " with your song " + questions::quoted("Bus") + "?");
+    CHECK(rig.keeper->allSaves.size() == 1);
+    SUBCASE("Overwrite")
+    {
+        rig.answer("Overwrite");
+        CHECK(rig.desk.title() == "Tram");
+        CHECK(rig.savedAs("Tram").tempo == Tempo{133});
+        CHECK(rig.savedAs("Tram").name == "Tram");
+        CHECK(rig.savedAs("Bus").tempo != Tempo{133});
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        CHECK(rig.buttons() == "(Save), (Save new)");
+        CHECK(rig.second().findColour(juce::TextButton::textColourOffId) == look::colour::text);
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.title() == "Bus");
+        CHECK(rig.keeper->allSaves.size() == 1);
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.title().getText() == "tram");
+    }
+}
+
+TEST_CASE("beside another song that is selected, Save keeps the open one and Overwrite asks")
+{
+    TwoInFolder rig;
+    rig.typeTitle("Bus v2");
+    rig.chooseTram();
+    CHECK(rig.buttons() == "(Save (Current)), Overwrite");
+    rig.edit(133);
+    rig.settle();
+    CHECK(rig.buttons() == "Save (Current), Overwrite");
+    rig.press(*rig.songWindow(), "Save (Current)");
+    CHECK(rig.savedAs("Bus").tempo == Tempo{133});
+    CHECK(rig.savedAs("Tram").tempo != Tempo{133});
+    CHECK(rig.desk.title() == "Bus");
+
+    rig.press(*rig.songWindow(), "Cancel");
+    CHECK(rig.title().getText() == "Bus v2"); // What was typed is still there.
+    CHECK(rig.buttons() == "Rename, Save new");
+}
+
+TEST_CASE("a song that was never saved goes into the folder that is shown, under its title")
+{
+    PageRig rig;
+    rig.addSong("Tram");
+    rig.openSongWindow();
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    const auto type = [&](const juce::String& text) {
+        title.selectAll();
+        title.insertTextAtCaret(text);
+        rig.settle();
+    };
+    DeskRig::putOnDisk(rig.song("Tram"), "a song");
+    rig.songBrowser()->refresh();
+    rig.settle();
+    type("Tram");
+    CHECK_FALSE(PageRig::button(*rig.songWindow(), "Save").isEnabled());
+    CHECK(PageRig::button(*rig.songWindow(), "Overwrite").isEnabled());
+    type("Ferry");
+    SUBCASE("with the button")
+    {
+        rig.press(*rig.songWindow(), "Save");
+    }
+    SUBCASE("with Return")
+    {
+        title.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    }
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("Save new puts the song into the folder that is shown, also with the same title")
+{
+    BusRig rig;
+    const auto demos = rig.folders.songs.getChildFile("Demos");
+    REQUIRE(demos.createDirectory().wasOk());
+    rig.songBrowser()->goTo(pathTo(demos));
+    rig.settle();
+    CHECK(rig.buttons() == "(Save), Save new");
+    rig.press(*rig.songWindow(), "Save new");
+    CHECK(rig.desk.file() == demos.getChildFile("Bus.rib"));
+    CHECK(rig.isInKeeper("Bus"));
+
+    rig.songBrowser()->goTo({}); // Nobody can save there.
+    rig.settle();
+    rig.typeTitle("Bus v2");
+    CHECK(rig.buttons().endsWith("(Save new)"));
+}
+
+TEST_CASE("Return in the title never renames or overwrites a song")
+{
+    TwoInFolder rig;
+    for (const auto* title : {"Bus v2", "Tram"}) {
+        rig.typeTitle(title);
+        rig.title().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.title() == "Bus");
+        CHECK(rig.title().getText() == title);
+    }
+    CHECK(rig.keeper->allSaves.size() == 1);
+}
+
+TEST_CASE("signs that no file name can have do not get into a title")
+{
+    BusRig rig;
+    rig.typeTitle("a/b\\c:d*e?f\"g<h>i|j");
+    CHECK(rig.title().getText() == "abcdefghij");
+}
+
+TEST_CASE("real files: Save new and Overwrite change one file each, and Cancel none")
+{
+    const TwoSongs songs;
+    SongWindowRig rig{songs.folders, songs.bus};
+    const auto busBefore = test::contentOf(songs.bus), tramBefore = test::contentOf(songs.tram);
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    const auto type = [&](const juce::String& text) {
+        title.selectAll();
+        title.insertTextAtCaret(text);
+        rig.settle();
+    };
+    const auto isDone = [&] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); };
+    rig.edit(150);
+
+    type("Bus v2");
+    rig.click(rig.button("Save new"));
+    REQUIRE(rig.waitUntil([&] { return rig.desk.title() == "Bus v2" && isDone(); }));
+    CHECK(test::contentOf(songs.bus) == busBefore);
+    CHECK(test::contentOf(songs.tram) == tramBefore);
+    rig.settle();
+    const auto newSong = songs.bus.getSiblingFile("Bus v2.rib");
+    const auto newBefore = test::contentOf(newSong);
+
+    rig.edit(160);
+    type("Tram");
+    rig.click(rig.button("Overwrite"));
+    rig.answer("Cancel");
+    CHECK(test::contentOf(songs.tram) == tramBefore);
+    rig.click(rig.button("Overwrite"));
+    rig.answer("Overwrite");
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() == songs.tram && isDone(); }));
+    CHECK(test::contentOf(songs.tram) != tramBefore);
+    CHECK(test::contentOf(songs.bus) == busBefore);
+    CHECK(test::contentOf(newSong) == newBefore);
+}

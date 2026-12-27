@@ -15,6 +15,7 @@
 #include "Question.cpp"
 #include "QuestionBox.cpp"
 #include "RecycleBin.cpp"
+#include "SaveButtons.cpp"
 #include "SavedPlaces.cpp"
 #include "SharedSettings.cpp"
 #include "SongBrowser.cpp"

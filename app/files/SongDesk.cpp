@@ -469,10 +469,33 @@ void SongDesk::saveAs()
         saveAsThen([](const SongState&) {});
 }
 
-void SongDesk::saveAsNew(const juce::String& title)
+void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& title)
 {
-    if (isFree())
-        saveAsThen([](const SongState&) {}, title);
+    const auto name = title.toStdString();
+    if (!isFree() || problemWithName(name))
+        return;
+    const Place place{.file = fileOf(folder / pathOf(name + std::string{songFile.ending})), .agreed = {}};
+    warnAboutLostParts([this, place] { saveTo(place, [](const SongState&) {}, true); }, {});
+}
+
+void SongDesk::overwrite(const juce::File& other, const juce::String& remark)
+{
+    if (!isFree())
+        return;
+    lookInto(other, [this, other, remark](const Place& now) {
+        if (!now.agreed)
+            return now.isThere ? ask(questions::couldNotReplace(other.getFileName()),
+                                     {[this, other, remark] { overwrite(other, remark); }, [this] { saveAs(); }, {}})
+                               : ask(questions::songIsGone(other.getFileName()), {});
+        const auto replace = [this, now] { saveTo(now, [](const SongState&) {}, true); };
+        ask(questions::overwriteSong(titleIn(other), title(), remark),
+            {[this, replace] { warnAboutLostParts(replace, {}); }, {}});
+    });
+}
+
+bool SongDesk::needsOtherFile() const
+{
+    return keeper->nextSave() == NextSave::asksForName || savingLosesParts;
 }
 
 bool SongDesk::canRename() const

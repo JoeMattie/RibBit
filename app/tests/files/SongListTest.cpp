@@ -510,7 +510,7 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Close, "
+    CHECK(parts() == "Title, Author, New, Save, Save new, Export project file, Export WAV or MP3, Close, "
                      "Path, Folder above, Folders and songs, Cancel");
     rig.click(rig.placeOfRow(1)); // Now Open and Delete have something to do, and both exports have not.
     CHECK(parts() == "Title, Author, New, Save as, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
