@@ -372,9 +372,9 @@ InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrumen
         if (const auto control = findControl(id))
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
-    waveToPlay = &waveOf(choice<Waveform>(Control::waveform));
-    if (waveToPlay->kind == Wave::Kind::pulse)
-        pulseToPlay = pulseOf(static_cast<double>((*this)[Control::width]));
+    const auto waveform = choice<Waveform>(Control::waveform);
+    waveToPlay = &waveOf(waveform);
+    toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
 }
 
 double InstrumentSound::chosenAmount(Control control) const

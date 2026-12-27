@@ -2,6 +2,7 @@
 
 #include "synth/instruments/WaveTable.h"
 
+#include <memory>
 #include <optional>
 
 namespace iconsequence {
@@ -31,7 +32,7 @@ enum class Waveform {
 struct Wave {
     enum class Kind {
         table,  ///< One loop, read at the pitch of the note.
-        pulse,  ///< The same, but the control Width decides which loop. See pulseOf().
+        pulse,  ///< The same, but its widths are made of the saw. See pulseOf().
         crunch, ///< A new random high or low, 16 times per cycle of the note.
         hiss,   ///< A new random value for every sample.
         clap    ///< Hiss in quick bursts.
@@ -45,6 +46,31 @@ struct Wave {
 /// Built the first time it is asked for, which allocates memory. So ask away from the sound thread.
 /// Any thread may ask, and the wave lasts as long as the program.
 const Wave& waveOf(Waveform waveform);
+
+/// Whether the control Width changes this wave. The sound, the song file and the screen all go by this.
+bool hasWidth(Waveform waveform);
+
+/// What Width does: the first half of the wave takes this part of the cycle, and the second half takes the rest.
+/// Gives the place in the wave as it is for a place in the cycle. All of them run from 0 to 1.
+double bent(double phase, double width);
+
+/// A source, and its table when that does not last as long as the program. It lasts for as long as anybody holds it.
+struct HeldSource {
+    WaveSource source;
+    std::shared_ptr<const WaveTable> table = nullptr;
+
+    friend bool operator==(const HeldSource&, const HeldSource&) = default;
+};
+
+/// A wave whose first half takes this many percent of its cycle, from 5 to 50. At 50 it is the wave as it is.
+///
+/// Every other width has a table of its own, made when it is asked for. That takes some milliseconds. So ask away from
+/// the sound thread. Any thread may ask. A few tables that nobody holds are kept for the next time, and the others are
+/// let go here. So the sound thread may drop its hold on a table: it never frees one.
+HeldSource sourceOf(Waveform waveform, double percent);
+
+/// How many tables that nobody holds are kept.
+inline constexpr std::size_t unusedTablesKept = 8;
 
 /// The wave Pulse, high for this many percent of its cycle, from 5 to 50. The same rules hold as for waveOf().
 ///

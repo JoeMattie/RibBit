@@ -80,6 +80,7 @@ struct Change {
 };
 
 constexpr double pulse = static_cast<double>(Waveform::pulse);
+constexpr int wavesThatCouldHaveWidth = static_cast<int>(Waveform::hiss); ///< They come first. Crunch is the last one.
 
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
@@ -164,40 +165,46 @@ double worstErrorOf(const Change& change, double from, double to, int changeAt, 
 
 TEST_CASE("one width fades into the next in 10 ms, and what comes in the meantime waits for the end of that")
 {
-    for (const int between : {1, 16, 100, 440, 441, 442, 700}) {
-        CAPTURE(between);
-        Values settings;
-        settings[Control::width] = 50;
-        Comparison comparison(settings, noteOf(60));
-        comparison.play(1003);
-        for (const double width : {25.0, 30.0, 12.5, 12.5, 5.0, 44.0}) {
-            settings[Control::width] = width;
-            comparison.set(settings);
-            comparison.play(between);
+    for (int wave = 0; wave < wavesThatCouldHaveWidth; ++wave)
+        for (const int between : {1, 16, 100, 440, 441, 442, 700}) {
+            CAPTURE(wave);
+            CAPTURE(between);
+            Values settings;
+            settings[Control::waveform] = wave;
+            settings[Control::width] = 50;
+            Comparison comparison(settings, noteOf(60));
+            comparison.play(1003);
+            for (const double width : {25.0, 30.0, 12.5, 12.5, 5.0, 44.0}) {
+                settings[Control::width] = width;
+                comparison.set(settings);
+                comparison.play(between);
+            }
+            comparison.play(2000);
+            CHECK(comparison.worstError() < largestGapOfOneMove);
         }
-        comparison.play(2000);
-        CHECK(comparison.worstError() < largestGapOfOneMove);
-    }
 }
 
-TEST_CASE("Width is heard at once when Pulse comes in, and does not change while Pulse goes out")
+TEST_CASE("Width is heard at once when a wave comes in, and does not change while that wave goes out")
 {
-    for (const int between : {30, 200, 400, 900}) {
-        CAPTURE(between);
-        Values settings;
-        settings[Control::waveform] = 0;
-        Comparison comparison(settings, noteOf(60));
-        comparison.play(1003);
-        for (const auto& [wave, width] :
-            {std::pair(pulse, 30.0), std::pair(0.0, 7.0), std::pair(pulse, 12.5), std::pair(pulse, 40.0)}) {
-            settings[Control::waveform] = wave;
-            settings[Control::width] = width;
-            comparison.set(settings);
-            comparison.play(between);
+    for (int wave = 1; wave < wavesThatCouldHaveWidth; ++wave)
+        for (const int between : {30, 200, 400, 900}) {
+            CAPTURE(wave);
+            CAPTURE(between);
+            Values settings;
+            settings[Control::waveform] = 0;
+            settings[Control::width] = 20;
+            Comparison comparison(settings, noteOf(60));
+            comparison.play(1003);
+            for (const auto& [next, width] :
+                {std::pair(wave, 30.0), std::pair(0, 7.0), std::pair(wave, 12.5), std::pair(wave, 40.0)}) {
+                settings[Control::waveform] = next;
+                settings[Control::width] = width;
+                comparison.set(settings);
+                comparison.play(between);
+            }
+            comparison.play(2000);
+            CHECK(comparison.worstError() < largestGapOfOneMove);
         }
-        comparison.play(2000);
-        CHECK(comparison.worstError() < largestGapOfOneMove);
-    }
 }
 
 TEST_CASE("every setting takes hold on its exact sample, also when the tempo changes")

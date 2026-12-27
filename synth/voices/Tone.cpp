@@ -27,6 +27,7 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
 
     noise = noiseToUse;
     notePitch.jumpTo(motion.notePitch());
+    crunchWidth = motion.source().crunchWidth;
     cyclesSoFar = 0;
     samplesSoFar = 0;
 }
@@ -34,8 +35,8 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
 void Tone::beginTick(const Motion& motion, int frames)
 {
     kind = motion.wave().kind;
-    const WaveSource source = motion.source();
-    const WaveSource before = motion.sourceBefore();
+    const WaveSource& source = motion.source();
+    const WaveSource& before = motion.sourceBefore();
     const bool isFading = source != before;
     if (!isFading)
         shareOfOldSource.jumpTo(0);
@@ -53,6 +54,7 @@ void Tone::beginTick(const Motion& motion, int frames)
     waveGain.moveTo(motion.waveGain(), frames);
     subGain.moveTo(motion.subGain(), frames);
     notePitch.moveTo(motion.notePitch(), frames);
+    crunchWidth = source.crunchWidth;
 }
 
 float Tone::next()
@@ -75,7 +77,8 @@ float Tone::nextNoise()
     switch (kind) {
     case Wave::Kind::crunch: {
         constexpr double changesPerCycle = 16;
-        const double place = std::floor(cyclesSoFar * changesPerCycle);
+        const double cycle = std::floor(cyclesSoFar);
+        const double place = std::floor((cycle + bent(cyclesSoFar - cycle, crunchWidth)) * changesPerCycle);
         return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
     }
     case Wave::Kind::hiss:

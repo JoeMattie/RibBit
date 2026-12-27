@@ -31,6 +31,15 @@ double powerOf(std::span<const Harmonic> harmonics)
     return std::sqrt(sum);
 }
 
+/// Half a turn around the circle, in this many steps.
+std::vector<std::complex<double>> halfTurn(std::size_t steps)
+{
+    std::vector<std::complex<double>> points(steps);
+    for (std::size_t step = 0; step < steps; ++step)
+        points[step] = std::polar(1.0, std::numbers::pi * static_cast<double>(step) / static_cast<double>(steps));
+    return points;
+}
+
 } // namespace
 
 void addUpHarmonics(std::span<std::complex<double>> values)
@@ -44,16 +53,17 @@ void addUpHarmonics(std::span<std::complex<double>> values)
         if (index < mirrored)
             std::swap(values[index], values[mirrored]);
     }
+    const std::vector<std::complex<double>> turns = halfTurn(size / 2);
     for (std::size_t half = 1; half < size; half *= 2)
-        for (std::size_t turn = 0; turn < half; ++turn) {
-            const auto factor = std::polar(1.0, std::numbers::pi * static_cast<double>(turn) / static_cast<double>(half));
-            for (std::size_t index = turn; index < size; index += 2 * half) {
-                const std::complex<double> first = values[index];
-                const std::complex<double> second = values[index + half] * factor;
-                values[index] = first + second;
-                values[index + half] = first - second;
+        for (std::size_t start = 0; start < size; start += 2 * half)
+            for (std::size_t turn = 0; turn < half; ++turn) {
+                std::complex<double>& low = values[start + turn];
+                std::complex<double>& high = values[start + turn + half];
+                const std::complex<double> first = low;
+                const std::complex<double> second = high * turns[turn * (size / 2 / half)];
+                low = first + second;
+                high = first - second;
             }
-        }
 }
 
 WaveLayer::WaveLayer(std::span<const Harmonic> harmonics)

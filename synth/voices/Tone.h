@@ -43,6 +43,7 @@ private:
     RandomStream noise;
     Ramp notePitch;
     double cyclesSoFar = 0;
+    double crunchWidth = 0.5;
     std::uint64_t samplesSoFar = 0;
 };
 

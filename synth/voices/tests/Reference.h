@@ -94,7 +94,7 @@ private:
     int wave;
     double waveShare = 1;
     bool waveComesIn = false;
-    double width; ///< In percent. The one that Pulse plays, and the one that fades out under it.
+    double width; ///< In percent. The one that the wave plays, and the one that fades out under it.
     double widthBefore;
     double nextWidth;
     double shareOfWidthBefore = 0;

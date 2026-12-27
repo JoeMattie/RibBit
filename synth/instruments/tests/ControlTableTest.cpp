@@ -93,15 +93,25 @@ TEST_CASE("the knob for Width stops at 50, 25, 12.5 and 6.25% and at whole perce
     CHECK(valueFrom(width, 80.0) == 50);
 }
 
-TEST_CASE("a sound has a pulse of its Width, but only when its wave is Pulse")
+TEST_CASE("a sound plays its wave as wide as Width says, and noise has no width")
 {
-    const auto sound = [](const char* wave, double width) {
+    const auto sound = [](const std::string& wave, double width) {
         return InstrumentSound({.name = "Test", .controls = {{"waveform", wave}, {"width", width}}});
     };
-    CHECK(InstrumentSound().pulse() == pulseOf(50));
-    CHECK(sound("pulse", 12.5).pulse() == pulseOf(12.5));
-    CHECK(sound("pulse", 30).pulse() == pulseOf(30));
-    CHECK(sound("saw", 30).pulse().table == nullptr);
+    CHECK(InstrumentSound().source() == pulseOf(50));
+    CHECK(sound("pulse", 12.5).source() == pulseOf(12.5));
+    CHECK(sound("pulse", 30).source() == pulseOf(30));
+    for (std::size_t index = 0; index < static_cast<std::size_t>(Waveform::count); ++index) {
+        const auto waveform = static_cast<Waveform>(index);
+        const std::string id{controlInfo(Control::waveform).choices[index].id};
+        CAPTURE(id);
+        CHECK((sound(id, 30).source() != sound(id, 50).source()) == hasWidth(waveform));
+        CHECK(sound(id, 30).source() == sound(id, 30).source());
+        CHECK(sound(id, 50).source().table == (waveOf(waveform).table ? &*waveOf(waveform).table : nullptr));
+        CHECK(sound(id, 50).heldTable() == nullptr);
+    }
+    for (const Waveform noise : {Waveform::crunch, Waveform::hiss, Waveform::clap})
+        CHECK_FALSE(hasWidth(noise));
 }
 
 TEST_CASE("every choice of a list has its own id")

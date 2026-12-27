@@ -85,6 +85,8 @@ struct WaveSource {
     double pulseWidth = 0;
     float gain = 1; ///< Only for such a pulse.
 
+    double crunchWidth = 0.5; ///< Only for Crunch, which has no table: the part of its cycle that the first half takes.
+
     /// `phase` is the place in the loop, from 0 up to but not including 1. The layer is one of the table.
     float at(const WaveLayer& layer, double phase) const
     {
