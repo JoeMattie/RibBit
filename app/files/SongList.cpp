@@ -27,7 +27,12 @@ SongList::SongList(SongBrowser& songBrowser)
       drag(*list.getViewport(), {.songOn = [this](auto& press) { return songOn(*press.eventComponent); },
                                  .folderAt = [this](auto place) { return folderAt(place); }})
 {
-    drag.changed = [this] { drag.takesRelease() ? list.repaint() : refresh(); };
+    drag.changed = [this] {
+        if (drag.takesRelease())
+            return list.repaint();
+        chooseAgain();
+        refresh();
+    };
     drag.dropped = [this](const auto& song, const auto& folder) {
         if (const auto* onto = entryOf(rows, folder))
             browser.moveSong(song, *onto);
@@ -95,6 +100,13 @@ void SongList::refresh()
     message = browser.message();
     repaint();
     tellScreenReader(list, message);
+}
+
+// After a drag that scrolled, the row that was pressed shows another song. JUCE chooses that one on the release.
+void SongList::chooseAgain()
+{
+    const juce::ScopedValueSetter<bool> isBusy{isRefreshing, true};
+    list.selectRow(chosenRow(), true);
 }
 
 void SongList::showChosen()

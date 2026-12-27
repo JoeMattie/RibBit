@@ -893,6 +893,8 @@ void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadabl
 {
     const auto name = failed.place.file.getFileName();
     lookInto(placeNow(failed.place, failed.isOwnFile).file, [this, failed, name, afterUnreadable](const Place& now) {
+        if (placeNow(now, failed.isOwnFile).file != now.file) // The song was moved meanwhile.
+            return askAboutNameIsTaken(failed, afterUnreadable);
         if (!now.agreed && now.isThere)
             return ask(questions::couldNotReplace(name),
                        {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});

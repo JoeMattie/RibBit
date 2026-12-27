@@ -38,6 +38,7 @@ private:
     std::optional<SongDrag::Song> songOn(juce::Component&) const;
     std::filesystem::path folderAt(juce::Point<int>) const;
     int chosenRow() const; // -1 when none is.
+    void chooseAgain();
 
     SongBrowser& browser;
     std::vector<Row> rows;

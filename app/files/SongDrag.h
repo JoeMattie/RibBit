@@ -51,6 +51,7 @@ private:
     std::optional<Song> song; // Pressed, and carried as soon as there is a title.
     juce::Component::SafePointer<juce::Component> pressed;
     juce::Point<int> pointer; // In the view.
+    juce::Point<int> scrolledTo;
     std::unique_ptr<Title> title;
     std::filesystem::path under;
     bool hasCarried = false;

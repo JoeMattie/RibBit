@@ -1,4 +1,5 @@
 #include "SongDrag.h"
+#include "../shell/PageView.h"
 
 namespace iconsequence {
 
@@ -9,12 +10,13 @@ constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
 constexpr int stepsBeforeScroll = 15; // So that a song on its way out of the last row in view moves nothing.
 
-// Everything up to here has the same scale as the view.
+// Everything in it has the same scale as the view.
 juce::Component& pageAround(juce::Component& view)
 {
     auto* page = &view;
-    while (page->getParentComponent() != nullptr && !page->isTransformed())
-        page = page->getParentComponent();
+    for (auto* next = page; next != nullptr && dynamic_cast<PageView*>(next) == nullptr;
+         next = next->getParentComponent())
+        page = next;
     return *page;
 }
 } // namespace
@@ -98,6 +100,7 @@ void SongDrag::begin()
 void SongDrag::follow()
 {
     constexpr juce::Point<int> besidePointer{14, 10};
+    scrolledTo = view.getViewPosition();
     auto& page = *title->getParentComponent();
     title->setTopLeftPosition(page.getLocalPoint(&view, pointer) + besidePointer);
     const auto isInView = view.getLocalBounds().withWidth(view.getMaximumVisibleWidth()).contains(pointer);
@@ -115,9 +118,9 @@ void SongDrag::timerCallback()
     const auto isBeside = pointer.x < 0 || pointer.x >= view.getWidth();
     const auto isNearEdge = pointer.y < edgeThatScrolls || pointer.y >= view.getHeight() - edgeThatScrolls;
     stepsNearEdge = isNearEdge && !isBeside ? stepsNearEdge + 1 : 0;
-    if (stepsNearEdge > stepsBeforeScroll &&
-        view.autoScroll(pointer.x, pointer.y, edgeThatScrolls, fastestScroll))
-        follow();
+    if (stepsNearEdge > stepsBeforeScroll)
+        view.autoScroll(pointer.x, pointer.y, edgeThatScrolls, fastestScroll);
+    follow(); // The wheel and a folder that is read again move the entries as well.
 }
 
 void SongDrag::mouseUp(const juce::MouseEvent& event)
@@ -125,6 +128,8 @@ void SongDrag::mouseUp(const juce::MouseEvent& event)
     if (!hasCarried)
         return song.reset();
     if (title != nullptr) {
+        // A JUCE list hears of the release first. It can choose a row then, and scroll to it.
+        view.setViewPosition(scrolledTo);
         pointer = event.getEventRelativeTo(&view).getPosition();
         follow();
     }
