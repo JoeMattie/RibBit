@@ -96,6 +96,11 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         {"shorter time", turnDelay([](Delay& delay) { delay.right = EchoSteps{1}; })},
         {"no repeats", turnDelay([](Delay& delay) { delay.repeats = Repeats{0}; })},
         {"high cut", turnDelay([](Delay& delay) { delay.highCut = HighCut{HighCut::lowest}; })},
+        {"high cut and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.highCut = HighCut{HighCut::lowest}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
         {"taken out", edit([](Song& song) { song.effects[0] = NoEffect{}; })},
         {"taken out and back", [](Tape& tape) {
