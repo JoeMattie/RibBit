@@ -93,7 +93,7 @@ TEST_CASE("when a key has brought the window back, the question soon has the key
         rig.hearOfFocus();
         // The app looks every tenth of a second whether it is in front. On a slow computer that takes longer.
         for (int more = 0; more < 1000 && !rig.answer("Save").hasKeyboardFocus(false); ++more)
-            rig.wait(5);
+            rig.waitInRealTime(5);
         REQUIRE(rig.answer("Save").hasKeyboardFocus(false));
         rig.waitUntilAnswersCount();
         rig.clickOn("Save");
@@ -114,7 +114,7 @@ TEST_CASE("a click does not answer when the app is not in front at that moment, 
 TEST_CASE("a question in a window that was never behind takes an answer after half a second")
 {
     AskingPage rig;
-    rig.wait(520);
+    rig.waitInRealTime(520);
     rig.clickOn("Save");
     CHECK(rig.given == juce::StringArray{"Save"});
 }

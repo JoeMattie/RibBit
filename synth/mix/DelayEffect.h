@@ -61,7 +61,8 @@ class DelayEffect {
 public:
     explicit DelayEffect(double sampleRateToUse);
 
-    /// Counts for what comes next. `stepFrames` is the length of a step now, also while the song is stopped.
+    /// Counts for what comes next. `stepFrames` is the length of a step now, with half speed, also while the song is
+    /// stopped.
     void follow(const Delay& delay, double stepFrames);
 
     /// Adds the echoes, and not the sound itself.
