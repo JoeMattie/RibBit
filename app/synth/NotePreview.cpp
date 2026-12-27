@@ -31,9 +31,14 @@ void NotePreview::playShortNote()
     startTimer(shortNoteMilliseconds);
 }
 
-void NotePreview::hearChosenSound()
+void NotePreview::hearChosenWaveform()
 {
-    workspace.hearChosenSound(note());
+    workspace.hearChosenWaveform(note());
+}
+
+void NotePreview::hearChosenPreset(bool isChosenAgain)
+{
+    workspace.hearChosenPreset(note(), isChosenAgain);
 }
 
 void NotePreview::timerCallback()

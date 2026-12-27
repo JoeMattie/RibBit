@@ -88,6 +88,22 @@ TEST_CASE("an exported song sounds as the app plays it, with its title and autho
     CHECK(furthest <= roundingAndDither);
 }
 
+TEST_CASE("an export at half the volume is the same, whichever of Volume and Master was moved")
+{
+    const auto exportedWith = [](const char* number, const char* percent) {
+        ExportPageRig rig;
+        rig.press(rig.page(), "Mixer");
+        test::find<juce::Label>(rig.page(), number).setText(percent, juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rig.app.editor.song().masterVolume.value() == juce::String{percent}.getIntValue());
+        rig.exportTo(rig.wav);
+        return test::bytesOf(rig.wav);
+    };
+    const auto byVolume = exportedWith("Volume number", "50");
+    CHECK(byVolume == exportedWith("Master volume number", "50"));
+    CHECK(byVolume != exportedWith("Volume number", "70"));
+}
+
 TEST_CASE("the end says where the file is and shows it there")
 {
     ExportRig rig;
