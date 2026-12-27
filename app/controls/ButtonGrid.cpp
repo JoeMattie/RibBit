@@ -119,7 +119,7 @@ void ButtonGrid::refresh()
     const bool canEdit = !workspace.isHalfDone();
     const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
     clear.setEnabled(canEdit && std::ranges::any_of(selected, holdsAnything));
-    clone.setEnabled(workspace.canClone());
+    clone.setEnabled(workspace.canClone() || workspace.isSelecting()); // A press on it also ends Select.
     clone.setOn(workspace.isCloning());
     cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
     select.setOn(workspace.isSelecting());

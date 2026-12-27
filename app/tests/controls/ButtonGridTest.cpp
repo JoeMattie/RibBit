@@ -362,6 +362,24 @@ TEST_CASE("Clone and Select put an end to each other, so only one of the two but
     }
 }
 
+TEST_CASE("Clone ends a waiting Select also when there is nothing to clone, and is grey again after that")
+{
+    for (const Slot& slot : {Slot{Empty{}}, Slot{PatternBreak{}}}) {
+        CAPTURE(slot.index());
+        ButtonsRig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(0, 0, slot);
+        const SlotRect selected = workspace.selection();
+        CHECK_FALSE(rig.canPress("Clone notes"));
+        rig.press("Select between two slots");
+        CHECK(rig.canPress("Clone notes"));
+        rig.press("Clone notes");
+        CHECK_FALSE(workspace.isHalfDone());
+        CHECK_FALSE(rig.canPress("Clone notes"));
+        CHECK(workspace.selection() == selected);
+    }
+}
+
 TEST_CASE("while Clone or Select waits, the buttons that would change something are grey, and come back after it")
 {
     for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
