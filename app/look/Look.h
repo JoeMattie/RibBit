@@ -75,9 +75,17 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 // light, in steps of two octaves, and neighbours have different hues.
 juce::Colour noteFill(Pitch);
 
-// The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
-// on screen. Each has a colour of its own, but some are nearly alike, so always show the number as well.
+// The default colour of an instrument. Instruments count from 1, as on screen. Each has a colour of its own, but some
+// are nearly alike, so always show the number as well.
 juce::Colour instrumentColour(int instrumentNumber);
+
+// The border of an instrument's notes, and the instrument's number in the synth strip: the colour that somebody chose
+// for it in this song, or else the default.
+juce::Colour instrumentColour(const Song&, InstrumentNumber);
+
+// The same for every number, from the lowest up.
+using InstrumentColours = std::array<juce::Colour, InstrumentNumber::highest>;
+InstrumentColours instrumentColours(const Song&);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);

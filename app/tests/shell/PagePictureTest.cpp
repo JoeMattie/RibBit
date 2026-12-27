@@ -118,8 +118,10 @@ TEST_CASE("pictures of the page to check by eye")
     keepWith("waveform", "saw", "playing-synth-open-saw");
     keepWith("waveform", "hiss", "playing-synth-open-hiss");
     click(*rig.page, "Options");
-    pressText(*rig.page, "Sound settings");
-    rig.keepInEverySize("playing-sound-settings-open");
+    pressText(*rig.page, "Settings");
+    rig.keepInEverySize("playing-settings-open");
+    pressText(*rig.page, "MIDI");
+    rig.keepInEverySize("playing-settings-midi");
     click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
@@ -269,4 +271,43 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     deliverMessages();
     CHECK(rig.app.workspace.isCloning());
     rig.keepInEverySize("clone-waits");
+}
+
+TEST_CASE("pictures of the picker for the colour of an instrument")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(rig.app.editor.song().instruments.front())));
+    for (int step = 3; step < stepCount; step += 8) {
+        auto note = noteWith(48);
+        note.instrument = InstrumentNumber{2};
+        rig.put(2, step, note);
+    }
+    HiddenWindow window{*rig.page};
+    auto time = juce::Time::currentTimeMillis();
+    const auto sound = juce::String{rig.app.editor.song().instruments.front().name};
+    const auto rightClickNumber = [&] { // In the Synth panel when that is open, else in the strip.
+        window.button = juce::ModifierKeys::rightButtonModifier;
+        window.click(find(*rig.page, "Instrument 1, " + sound), time += 1000);
+        window.button = juce::ModifierKeys::leftButtonModifier;
+        deliverMessages();
+    };
+
+    rightClickNumber();
+    rig.keepInEverySize("colour-default");
+    auto& hue = find<juce::Slider>(*rig.page, "Hue");
+    window.press(hue, time += 1000);
+    window.dragTo(hue, {150.0f, 24.0f}, time += 20);
+    deliverMessages();
+    rig.keepInEverySize("colour-during-a-drag");
+    window.releaseAt(hue, {150.0f, 24.0f}, time += 20);
+    find<juce::Slider>(*rig.page, "Brightness").setValue(100, juce::sendNotificationSync);
+    find<juce::Slider>(*rig.page, "Saturation").setValue(30, juce::sendNotificationSync);
+    deliverMessages();
+    rig.keepInEverySize("colour-bright");
+    rightClickNumber(); // Closes it.
+
+    pressText(*rig.page, "Edit");
+    deliverMessages();
+    rightClickNumber();
+    rig.keepInEverySize("colour-synth-open");
 }

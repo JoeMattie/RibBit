@@ -133,6 +133,22 @@ TEST_CASE("a moving playhead redraws only the step it leaves and the one it ente
     CHECK(changedAreas(places, busyPicture(), busyPicture()).isEmpty());
 }
 
+TEST_CASE("another colour of an instrument redraws its notes and no others")
+{
+    GridPicture before;
+    const std::vector<SlotPosition> itsNotes{{0, 0}, {5, 20}};
+    for (const auto place : itsNotes)
+        before.slots.at(place) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
+    before.slots.at({3, 9}) = Note{.pitch = Pitch{60}};
+    before.slots.at({4, 9}) = Stop{};
+    auto after = before;
+    after.instrumentColours[1] = juce::Colours::orange;
+    const auto changed = changedAreas(places, before, after);
+    CHECK(changed.getNumRectangles() == 2);
+    for (const auto place : itsNotes)
+        CHECK(changed.containsRectangle(places.slot(place).toNearestInt()));
+}
+
 // Clipping can round a soft edge slightly differently. A forgotten area differs by far more.
 constexpr int tooSmallToSee = 8;
 
@@ -165,6 +181,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
         pictures.push_back(with(start, [&](auto& p) { p.playheadStyle = style; }));
     pictures.push_back(
         with(start, [](auto& p) { p.isSilent = {false, true, true, false, false, false, false, true}; }));
+    pictures.push_back(with(start, [](auto& p) { p.instrumentColours[0] = juce::Colours::orange; }));
 
     for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
         for (size_t i = 0; i < pictures.size(); ++i) {
