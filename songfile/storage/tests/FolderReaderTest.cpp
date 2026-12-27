@@ -301,6 +301,14 @@ TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked
     CHECK(above("/Volumes/Blue stick/") == "the drives");
     CHECK(above("/Volumes") == "/");
     CHECK(above("Songs/Band") == "the drives");
+    const std::vector<fs::path> drives{pathOf("/"), pathOf("/private/tmp/x/drive")};
+    const auto aboveOn = [&drives](const char* folder) {
+        const auto found = folderAbove(pathOf(folder), drives);
+        return found ? textOf(*found) : std::string("the drives");
+    };
+    CHECK(aboveOn("/private/tmp/x/drive/Songs") == "/private/tmp/x/drive");
+    CHECK(aboveOn("/private/tmp/x/drive") == "the drives");
+    CHECK(aboveOn("/private/tmp/x/drive/Songs/Band") == "/private/tmp/x/drive/Songs");
 #endif
     CHECK(above("") == "the drives");
 }

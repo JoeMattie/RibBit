@@ -73,11 +73,18 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
     return contents;
 }
 
-std::optional<fs::path> folderAbove(const fs::path& folder)
+std::optional<fs::path> folderAbove(const fs::path& folder, const std::vector<fs::path>& drives)
 {
     const fs::path here = withoutSeparatorAtEnd(folder.lexically_normal());
+    if (!here.is_absolute())
+        return std::nullopt;
+    const auto isDrive = [&](const fs::path& drive) {
+        return here == withoutSeparatorAtEnd(drive.lexically_normal());
+    };
+    if (std::ranges::any_of(drives, isDrive) || here == withoutSeparatorAtEnd(topOfDrive(here)))
+        return std::nullopt;
     const fs::path above = here.parent_path();
-    if (!here.is_absolute() || above == here || here == withoutSeparatorAtEnd(topOfDrive(here)))
+    if (above == here)
         return std::nullopt;
     return above;
 }

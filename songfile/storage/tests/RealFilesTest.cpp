@@ -1575,7 +1575,7 @@ TEST_CASE("real files: the drives of this computer")
         CAPTURE(drive);
         CHECK(drive.is_absolute());
         CHECK(!textOf(drive).starts_with("/System/")); // A Mac keeps those for itself.
-        CHECK(!folderAbove(topOfDrive(drive)));
+        CHECK(!folderAbove(drive, drives));
     }
 }
 

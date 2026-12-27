@@ -41,14 +41,26 @@ struct FolderContents {
 /// it up for as long as it likes, so see FolderReader.
 FolderContents readFolder(Disk& disk, const std::filesystem::path& folder, const GoOn& goOn = {});
 
-/// Where the way up leads. Nothing at the top of a drive, because only the list of drives is above it. No disk is
-/// asked, so it also leads out of a drive that does not answer.
-std::optional<std::filesystem::path> folderAbove(const std::filesystem::path& folder);
+/// Where the way up leads. Nothing at the top of a drive, because only the list of drives is above it. The drives are
+/// those that the reader has, so that it also works for a drive that is not under /Volumes. No disk is asked, so it
+/// also leads out of a drive that does not answer.
+std::optional<std::filesystem::path> folderAbove(const std::filesystem::path& folder,
+                                                 const std::vector<std::filesystem::path>& drives = {});
 
 struct Drive {
     std::filesystem::path folder;
     std::string name; ///< Empty until the drive has said it.
 };
+
+inline std::optional<std::filesystem::path> folderAbove(const std::filesystem::path& folder,
+                                                        const std::vector<Drive>& drives)
+{
+    std::vector<std::filesystem::path> folders;
+    folders.reserve(drives.size());
+    for (const Drive& drive : drives)
+        folders.push_back(drive.folder);
+    return folderAbove(folder, folders);
+}
 
 /// Reads folders for a person who looks around in them. Each folder has a thread of its own that nobody waits for. So a
 /// drive that never answers holds up neither the screen, nor a save, nor another folder, nor the end of the app.
