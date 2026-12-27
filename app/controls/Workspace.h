@@ -102,6 +102,8 @@ public:
     /// the song plays, playback follows once the wheel has rested. If the column that plays ends before that, the one
     /// on screen comes next.
     void turnTo(int place);
+    /// For a movement of the wheel that does not reach another column. The wheel has not rested, so playback waits on.
+    void keepTurning();
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
