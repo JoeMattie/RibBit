@@ -306,7 +306,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
     const JsonValue kind = fields.any("kind");
     if (kind.text() == "delay") {
         Delay delay = readDelay(part, fields.object("settings"));
-        delay.isOn = fields.flag("on", true);
+        if (fields.has("on"))
+            delay.isOn = fields.flag("on", true);
         return delay;
     }
     if (const auto laterKind = kind.text()) {
