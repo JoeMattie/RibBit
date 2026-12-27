@@ -116,6 +116,34 @@ TEST_CASE("another sound takes over the colour of the instrument's number")
     CHECK(editor.song().instruments[1].colour == green);
 }
 
+TEST_CASE("the colour of a number can be chosen and taken away again, each as one undo step")
+{
+    const InstrumentNumber second{2};
+    const OwnColour green{55, 201, 113};
+    Editor editor = withThreeInstruments();
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(setInstrumentColour(second, green)).ok());
+    Song expected = withThreeInstruments().song();
+    expected.instruments[1].colour = green;
+    CHECK(editor.song() == expected);
+
+    REQUIRE(editor.apply(setInstrumentColour(second, std::nullopt)).ok());
+    CHECK(editor.snapshot() == before);
+    editor.undo();
+    CHECK(editor.song() == expected);
+    editor.undo();
+    CHECK(editor.snapshot() == before);
+    CHECK_FALSE(editor.canUndo());
+}
+
+TEST_CASE("a copy of an instrument does not take its colour along")
+{
+    Editor editor = withThreeInstruments();
+    REQUIRE(editor.apply(setInstrumentColour(InstrumentNumber{2}, OwnColour{55, 201, 113})).ok());
+    REQUIRE(editor.apply(addInstrument(editor.song().instruments[1])).ok());
+    CHECK(editor.song().instruments.back() == kick);
+}
+
 TEST_CASE("an instrument that is replaced by an equal one is a new sound too, with an undo step")
 {
     const InstrumentNumber second{2};
@@ -167,6 +195,7 @@ TEST_CASE("an instrument that does not exist cannot be changed")
     const InstrumentNumber missing{2};
     checkRefused(editor, renameInstrument(missing, "Lead"));
     checkRefused(editor, replaceInstrument(missing, kick));
+    checkRefused(editor, setInstrumentColour(missing, OwnColour{55, 201, 113}));
     checkRefused(editor, setInstrumentDrum(missing, true));
     checkRefused(editor, setInstrumentControl(missing, "decay", 1.0));
 }
