@@ -50,6 +50,8 @@ public:
     bool canRedo() const { return !redoSteps.empty() && !groupChangedSong(); }
     std::optional<HistoryStep> undo();
     std::optional<HistoryStep> redo();
+    /// Whether the song differs now from the one with which the open group began.
+    bool groupChangedSong() const;
     /// The number of the step that undo() would take back now, also inside a group.
     std::optional<std::size_t> undoStepNumber() const;
     /// Whether the history still holds the step with this number, to undo or to redo.
@@ -72,7 +74,6 @@ private:
         HistoryStep step;
     };
 
-    bool groupChangedSong() const;
     void addUndoStep(Entry entry);
     void finishStep();
     HistoryStep swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);
