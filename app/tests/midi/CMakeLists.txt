@@ -8,8 +8,8 @@ iconsequence_app_test(midi
         MidiKeyboardsTest.cpp
         MidiKeysTest.cpp
         MidiOnPageTest.cpp
+    SLOW
         MixOnPageTest.cpp
         TurnOnPageTest.cpp
-    SLOW
         SystemMidiTest.cpp) # Not slow, but this way everybody sees when it was left out.
 set_tests_properties(app_midi_tests_SystemMidiTest PROPERTIES SKIP_REGULAR_EXPRESSION "Left out:")

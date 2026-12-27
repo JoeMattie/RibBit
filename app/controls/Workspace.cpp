@@ -668,6 +668,7 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (beginsChord)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
     WrittenChord next = *chord;
+    next.takeVelocitiesFrom(editor.song()); // The slider, Undo or Redo can have changed them.
     std::optional<int> track;
     if (key.isDown)
         track = next.press(key.press, key.note, slidFrom, heldKeys);
@@ -1004,11 +1005,10 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
-    holdTogether();
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    change(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
+    changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
@@ -1213,21 +1213,25 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
-    held.letGo(chosenPresetPress);
-    const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
-        crossPlacedCopy(*left, step->number, true);
-        showVelocityOfNoteAtCursor();
-    }
+    undoOrRedo(true);
 }
 
 void Workspace::redo()
 {
+    undoOrRedo(false);
+}
+
+void Workspace::undoOrRedo(bool isUndo)
+{
     held.letGo(chosenPresetPress);
+    if (chord)
+        holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
-        crossPlacedCopy(*left, step->number, false);
-        showVelocityOfNoteAtCursor();
+    if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
+        crossPlacedCopy(*left, step->number, isUndo);
+        // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
+        if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
+            showVelocityOfNoteAtCursor();
     }
 }
 
@@ -1338,8 +1342,15 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 {
     if (chord && touchesNotes(editor.song(), command))
         closeChord();
+    return changeDuringChord(command, slider);
+}
+
+/// An open chord goes on, because it takes over what this changes.
+bool Workspace::changeDuringChord(const Command& command, HeldSlider slider)
+{
     hold(slider);
-    collectStepOf(slider ? StepOf::slider : StepOf::nobody);
+    if (!chord || wouldChange(editor.song(), command)) // Else it would only divide the undo step of the chord.
+        collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
 }
 
@@ -1548,8 +1559,6 @@ void Workspace::showVelocityOfNoteAtCursor()
 /// Undoes or redoes something, and shows it.
 std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
-    if (chord)
-        holdTogether(); // What waits is written first, because it came last.
     hold(nullptr);
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();
@@ -1558,7 +1567,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
-    if (chord && !(change && haveSameNotes(*songBefore, editor.song())))
+    if (chord && !(change && (change->changesOnlyVelocity || haveSameNotes(*songBefore, editor.song()))))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
     const juce::ScopedValueSetter<bool> untilItIsShown{isHistoryShown, change.has_value()};
@@ -1618,6 +1627,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
+    if (shownPlace() != before)
+        endChord(); // Its next key would write into a column that is not on screen any more.
     selectSourceOrCopy(change->number);
     const Column& now = shownColumn();
     const bool hasArranged = !change->place && now.identity == columnBefore.identity && now != columnBefore;

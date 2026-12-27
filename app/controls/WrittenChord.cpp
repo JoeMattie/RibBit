@@ -15,6 +15,12 @@ SlotRect slotsOfChord(SlotPosition cursor)
             .steps = 1};
 }
 
+/// The order in which they lie on the tracks.
+void sortByPitch(auto& notes)
+{
+    std::ranges::sort(notes, {}, [](const auto& one) { return one.note.pitch.value(); });
+}
+
 } // namespace
 
 WrittenChord::WrittenChord(int placeInSong, SlotPosition cursorNow, const SlotGrid& slots)
@@ -96,10 +102,24 @@ std::optional<int> WrittenChord::newTrack(Pitch pitch, Press slidFrom, const Cho
     return heldKeys.trackFor(pitch, cursor.track, slidFrom, hasNote);
 }
 
+void WrittenChord::takeVelocitiesFrom(const Song& song)
+{
+    const SlotRect all = slotsOfChord(cursor);
+    const SlotBlock now = copySlots(slotsOf(song, song.order.at(static_cast<std::size_t>(place))), all);
+    sortByPitch(notes);
+    for (int index = 0; index < ChordTracks::count; ++index) {
+        const auto slot = static_cast<std::size_t>(ChordTracks::after(cursor.track, index) - all.track);
+        if (index >= size())
+            before.slots[slot] = now.slots[slot];
+        else if (const auto* note = std::get_if<Note>(&now.slots[slot]))
+            notes[static_cast<std::size_t>(index)].note.velocity = note->velocity;
+    }
+}
+
 Command WrittenChord::command() const
 {
     auto fromLowest = notes;
-    std::ranges::sort(fromLowest, {}, [](const auto& one) { return one.note.pitch.value(); });
+    sortByPitch(fromLowest);
     std::vector<NewSlot> slots;
     for (const auto& one : fromLowest) {
         const int track = ChordTracks::after(cursor.track, static_cast<int>(slots.size()));

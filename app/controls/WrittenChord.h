@@ -39,6 +39,8 @@ public:
     bool isWholeHeld() const;
 
     bool isEmpty() const { return notes.empty(); }
+    /// The song still has all of these notes, but they and those beside them can have other velocities by now.
+    void takeVelocitiesFrom(const Song&);
     /// Writes the whole chord in one change.
     Command command() const;
 
