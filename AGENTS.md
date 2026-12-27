@@ -64,7 +64,7 @@ Change only the files that your task gives you. Ask the coordinator for a change
 
 **Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Test here first, and leave `.github/` to its owner.
 
-**Before a merge.** All tests are green at GitHub, on Windows and on a Mac, and the tests for what you changed have passed on this Mac. A test that really fails always blocks.
+**Before a merge.** All tests are green at GitHub on Windows, and the tests for what you changed have passed on this Mac. A test that really fails always blocks.
 
-- **No Mac at GitHub.** If the Mac run got no machine and ran no test, start it again once. If it gets none again, the full Windows run and the tests here are enough. The full Mac run then comes with the release candidate, before the release.
+- **All tests on a Mac.** GitHub runs them on `main` after merges, for the newest state only, and no merge waits for that. The page of each run names the commit it tested. A green run of exactly the commit that ships counts as the complete Mac run of the release candidate. Without one, that run is still to do before the release.
 - **Memory check and planted faults.** They run for changes to storage or the sound engine, and once for each release candidate. A planted fault is a mistake put into the code on purpose, to see that a test notices it.
