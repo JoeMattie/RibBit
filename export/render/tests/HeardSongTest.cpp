@@ -113,6 +113,17 @@ TEST_CASE("a silent track adds no silence at the end")
     CHECK(exported(song).left.size() == withoutIt);
 }
 
+TEST_CASE("an effect that is turned down adds no silence at the end")
+{
+    Song song = shortSong();
+    const Sound dry = exported(song);
+    song.effects[0] = Delay{.repeats = Repeats{80}, .volume = Volume{0}};
+    song.tracks[0].sends[0] = Volume{100};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Delay{.repeats = Repeats{80}, .volume = Volume{1}};
+    CHECK(exported(song).left.size() > dry.left.size() + 44100);
+}
+
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")
 {
     Song song = twoTracks();

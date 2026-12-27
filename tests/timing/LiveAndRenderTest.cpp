@@ -58,7 +58,7 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<c
     return sound;
 }
 
-/// Notes on all tracks, stops, glides, breaks and several instruments.
+/// Notes on all tracks, stops, glides, breaks, several instruments and two effects.
 Song busySong(int tempo, int shuffle)
 {
     Song song = makeNewSong();
@@ -82,6 +82,10 @@ Song busySong(int tempo, int shuffle)
             }
     slotIn(song, 1, {2 * tracksInPattern, 11}) = PatternBreak{};
     song.tracks[2].volume = Volume{35};
+    song.effects[5] = Delay{.left = EchoSteps{1}, .right = EchoSteps{5}, .repeats = Repeats{60}, .highCut = HighCut{1500}};
+    song.tracks[0].sends[0] = Volume{70};
+    song.tracks[3].sends[0] = Volume{20};
+    song.tracks[3].sends[5] = Volume{90};
     song.order.push_back(again(song.order[1]));
     return song;
 }

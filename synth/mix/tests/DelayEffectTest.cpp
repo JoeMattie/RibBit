@@ -1,0 +1,230 @@
+#include "synth/mix/DelayEffect.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+#include <random>
+#include <span>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr double sampleRate = 48000;
+constexpr int step = 6000; // At 120 beats per minute.
+
+/// Lets nearly everything through, so that an echo is easy to compare with the sound.
+constexpr HighCut wideOpen{HighCut::highest};
+
+struct Echoes {
+    std::vector<float> left;
+    std::vector<float> right;
+};
+
+/// What comes back from the same sound on both sides, in blocks of this size.
+Echoes echoesOf(
+    DelayEffect& effect, const Delay& delay, std::vector<float> sound, double stepFrames = step, int block = 512)
+{
+    Echoes echoes{std::vector<float>(sound.size()), std::vector<float>(sound.size())};
+    const StereoBlock in{sound, sound};
+    const StereoBlock out{echoes.left, echoes.right};
+    for (int done = 0; done < in.frames(); done += block) {
+        const int frames = std::min(block, in.frames() - done);
+        effect.follow(delay, stepFrames);
+        effect.addTo(out.part(done, frames), in.part(done, frames));
+    }
+    return echoes;
+}
+
+std::vector<float> click(int frames, float loudness = 1)
+{
+    std::vector<float> sound(static_cast<std::size_t>(frames));
+    sound[0] = loudness;
+    return sound;
+}
+
+std::vector<float> tone(double hertz, int frames, int soundingFrames)
+{
+    std::vector<float> sound(static_cast<std::size_t>(frames));
+    for (int frame = 0; frame < soundingFrames; ++frame)
+        sound[static_cast<std::size_t>(frame)] =
+            static_cast<float>(std::sin(2 * std::numbers::pi * hertz * frame / sampleRate));
+    return sound;
+}
+
+float loudest(std::span<const float> sound)
+{
+    float most = 0;
+    for (const float sample : sound)
+        most = std::max(most, std::abs(sample));
+    return most;
+}
+
+/// The loudest sample in the step that begins this many steps after the sound.
+float loudestInStep(const std::vector<float>& sound, int steps)
+{
+    return loudest(std::span(sound).subspan(static_cast<std::size_t>(steps) * step, step));
+}
+
+std::vector<int> stepsWithSound(const std::vector<float>& sound)
+{
+    std::vector<int> steps;
+    for (int number = 0; number < static_cast<int>(sound.size()) / step; ++number)
+        if (loudestInStep(sound, number) > 0.001f)
+            steps.push_back(number);
+    return steps;
+}
+
+} // namespace
+
+TEST_CASE("the echoes come after the steps of each side, on the exact sample, and the sound itself does not come back")
+{
+    DelayEffect effect(sampleRate);
+    const Echoes echoes =
+        echoesOf(effect, {.left = EchoSteps{2}, .right = EchoSteps{3}, .highCut = wideOpen}, click(10 * step));
+    CHECK(stepsWithSound(echoes.left) == std::vector{2, 4, 6, 8});
+    CHECK(stepsWithSound(echoes.right) == std::vector{3, 6, 9});
+    CHECK(echoes.left[2 * step - 1] == 0.0f);
+    CHECK(echoes.left[2 * step] == loudestInStep(echoes.left, 2));
+    CHECK(echoes.right[3 * step - 1] == 0.0f);
+    CHECK(echoes.right[3 * step] == loudestInStep(echoes.right, 3));
+}
+
+TEST_CASE("the first echo has the volume of the delay, and Repeats is what is left of it in each next one")
+{
+    const Delay delay{.left = EchoSteps{1},
+        .right = EchoSteps{1},
+        .repeats = Repeats{50},
+        .highCut = wideOpen,
+        .volume = Volume{80}};
+    DelayEffect effect(sampleRate);
+    const Echoes echoes = echoesOf(effect, delay, tone(200, 5 * step, step / 2));
+    CHECK(loudestInStep(echoes.left, 1) == doctest::Approx(0.8).epsilon(0.01));
+    CHECK(loudestInStep(echoes.left, 2) == doctest::Approx(0.4).epsilon(0.01));
+    CHECK(loudestInStep(echoes.left, 3) == doctest::Approx(0.2).epsilon(0.01));
+
+    Delay single = delay;
+    single.repeats = Repeats{0};
+    DelayEffect other(sampleRate);
+    CHECK(stepsWithSound(echoesOf(other, single, click(10 * step)).left) == std::vector{1});
+}
+
+TEST_CASE("High cut takes more of the high tones away with every echo, and hardly any of the low ones")
+{
+    const Delay delay{.left = EchoSteps{1}, .repeats = Repeats{90}, .highCut = HighCut{2000}, .volume = Volume{100}};
+    const auto leftOf = [&](double hertz) {
+        DelayEffect effect(sampleRate);
+        const auto echoes = echoesOf(effect, delay, tone(hertz, 4 * step, step / 2)).left;
+        return std::pair(loudestInStep(echoes, 1), loudestInStep(echoes, 2) / loudestInStep(echoes, 1));
+    };
+    const auto [low, lowNext] = leftOf(100);
+    CHECK(low > 0.98f);
+    CHECK(lowNext > 0.88f);
+    const auto [high, highNext] = leftOf(8000);
+    CHECK(high < 0.35f);
+    CHECK(highNext < 0.35f);
+}
+
+TEST_CASE("the highest Repeats with a loud sound that never ends stays within bounds, and dies away after it")
+{
+    const Delay delay{.left = EchoSteps{1},
+        .right = EchoSteps{1},
+        .repeats = Repeats{Repeats::highest},
+        .highCut = wideOpen,
+        .volume = Volume{100}};
+    DelayEffect effect(sampleRate);
+    float most = 0;
+    for (int second = 0; second < 60; ++second)
+        most = std::max(most, loudest(echoesOf(effect, delay, std::vector<float>(48000, 1.0f)).left));
+    CHECK(most > 9.9f);
+    CHECK(most <= 10.01f); // 1 + 0.9 + 0.81 and so on.
+
+    int secondsToSilence = 0;
+    while (!effect.isSilent() && secondsToSilence < 60) {
+        echoesOf(effect, delay, std::vector<float>(48000));
+        ++secondsToSilence;
+    }
+    CHECK(secondsToSilence > 10);
+    CHECK(secondsToSilence < 30); // 100 dB down takes 110 echoes of 125 ms, and some more from ten times full scale.
+}
+
+TEST_CASE("it is silent once the last echo is over, and not in the gap before an echo")
+{
+    const Delay delay{.left = EchoSteps{2}, .right = EchoSteps{4}, .repeats = Repeats{0}, .highCut = wideOpen};
+    DelayEffect effect(sampleRate);
+    CHECK(effect.isSilent());
+    echoesOf(effect, delay, click(3 * step));
+    CHECK_FALSE(effect.isSilent());
+    echoesOf(effect, delay, std::vector<float>(step + 100));
+    CHECK(effect.isSilent());
+    CHECK(loudest(echoesOf(effect, delay, std::vector<float>(20 * step)).right) == 0.0f);
+
+    echoesOf(effect, delay, click(step));
+    effect.clear();
+    CHECK(effect.isSilent());
+    CHECK(loudest(echoesOf(effect, delay, std::vector<float>(20 * step)).left) == 0.0f);
+}
+
+TEST_CASE("the longest time at the slowest tempo fits, at every sample rate")
+{
+    const Delay longest{.left = EchoSteps{16}, .right = EchoSteps{16}, .repeats = Repeats{0}, .highCut = wideOpen};
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        DelayEffect effect(rate);
+        const int due = static_cast<int>(6 * rate);
+        const auto echoes = echoesOf(effect, longest, click(due + 100), 0.375 * rate).left;
+        CHECK(loudest(std::span(echoes).first(static_cast<std::size_t>(due))) == 0.0f);
+        CHECK(echoes[static_cast<std::size_t>(due)] > 0.1f);
+    }
+}
+
+TEST_CASE("another tempo moves the echoes that are still to come, without a jump in the sound")
+{
+    const Delay delay{.left = EchoSteps{1}, .repeats = Repeats{80}, .highCut = wideOpen, .volume = Volume{100}};
+    DelayEffect effect(sampleRate);
+    const std::vector<float> steady = tone(100, 4 * step, 4 * step);
+    echoesOf(effect, delay, steady);
+    const auto slower = echoesOf(effect, delay, steady, 1.5 * step).left;
+    float steepest = 0;
+    for (std::size_t frame = 1; frame < slower.size(); ++frame)
+        steepest = std::max(steepest, std::abs(slower[frame] - slower[frame - 1]));
+    CHECK(loudest(slower) > 0.3f);
+    CHECK(steepest < 0.05f);
+
+    DelayEffect quiet(sampleRate);
+    echoesOf(quiet, delay, click(step / 2));
+    CHECK(stepsWithSound(echoesOf(quiet, delay, std::vector<float>(3 * step), 2 * step).left).front() == 1);
+}
+
+TEST_CASE("blocks of any size give the same echoes, also when the settings change")
+{
+    std::mt19937 dice(1);
+    std::vector<float> sound(3 * step);
+    for (float& sample : sound)
+        sample = static_cast<float>(dice() % 2001) / 1000 - 1;
+    const Delay first{.left = EchoSteps{1}, .right = EchoSteps{2}, .repeats = Repeats{70}};
+    const Delay second{.left = EchoSteps{2},
+        .right = EchoSteps{1},
+        .repeats = Repeats{20},
+        .highCut = HighCut{900},
+        .volume = Volume{30}};
+    const auto inBlocksOf = [&](int block) {
+        DelayEffect effect(sampleRate);
+        std::vector<float> all;
+        for (const Delay& delay : {first, second, first}) {
+            const Echoes echoes = echoesOf(effect, delay, sound, step, block);
+            all.insert(all.end(), echoes.left.begin(), echoes.left.end());
+            all.insert(all.end(), echoes.right.begin(), echoes.right.end());
+        }
+        return all;
+    };
+    const auto whole = inBlocksOf(3 * step);
+    CHECK(loudest(whole) > 0.1f);
+    for (const int block : {1, 77, 512})
+        CHECK(inBlocksOf(block) == whole);
+}

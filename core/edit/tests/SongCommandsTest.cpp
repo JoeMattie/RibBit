@@ -844,3 +844,38 @@ TEST_CASE("mute and solo are set for each track by itself, and each is one undo 
         CHECK_FALSE(editor.check(setSolo(noTrack, true)).ok());
     }
 }
+
+TEST_CASE("a new song has a delay in FX 1 that no track sends to")
+{
+    const Song song = makeNewSong();
+    CHECK(song.effects[0] == Effect{Delay{}});
+    CHECK(std::all_of(song.effects.begin() + 1, song.effects.end(), [](const Effect& effect) { return effect == Effect{NoEffect{}}; }));
+    CHECK(std::ranges::all_of(song.tracks, [](const TrackSettings& track) { return track.sends == noSends; }));
+}
+
+TEST_CASE("each send and each effect is set by itself, and each is one undo step")
+{
+    Editor editor;
+    const Song before = editor.song();
+    const Delay slow{.left = EchoSteps{8}, .right = EchoSteps{6}, .repeats = Repeats{55}};
+    REQUIRE(editor.apply(setSend(2, 7, Volume{40})).ok());
+    REQUIRE(editor.apply(setEffect(7, slow)).ok());
+    for (int track = 0; track < trackCount; ++track)
+        for (int place = 0; place < effectPlaceCount; ++place) {
+            CAPTURE(track);
+            CAPTURE(place);
+            CHECK(editor.song().tracks.at(track).sends.at(place) == Volume{track == 2 && place == 7 ? 40 : 0});
+        }
+    CHECK(editor.song().effects.at(0) == before.effects.at(0));
+    CHECK(editor.song().effects.at(7) == Effect{slow});
+    CHECK(editor.undo()->label == "Effect");
+    CHECK(editor.undo()->label == "Send");
+    CHECK(editor.song() == before);
+
+    for (const int noTrack : {-1, trackCount})
+        CHECK_FALSE(editor.check(setSend(noTrack, 0, Volume{1})).ok());
+    for (const int noPlace : {-1, effectPlaceCount}) {
+        CHECK_FALSE(editor.check(setSend(0, noPlace, Volume{1})).ok());
+        CHECK_FALSE(editor.check(setEffect(noPlace, NoEffect{})).ok());
+    }
+}

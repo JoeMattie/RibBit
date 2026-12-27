@@ -1,5 +1,7 @@
 #include "synth/mix/Mixer.h"
 
+#include "core/playback/Timing.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -17,7 +19,12 @@ constexpr double sampleRate = 44100;
 /// Eight tracks at volume 80 that all hold the same sound, mixed into memory. The others are turned down.
 struct Desk {
     explicit Desk(int frameCount)
-        : buffers(frameCount), silence(frameCount), left(frameCount), right(frameCount), frames(frameCount)
+        : mixer(sampleRate, frameCount)
+        , buffers(frameCount)
+        , silence(frameCount)
+        , left(frameCount)
+        , right(frameCount)
+        , frames(frameCount)
     {
         settings.fill({.volume = Volume{0}});
         std::fill_n(settings.begin(), 8, TrackSettings{.volume = Volume{80}});
@@ -31,14 +38,15 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(settings, master, tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(song, framesPerStep(song.tempo, sampleRate), tracks, silence.blocks(frames), {left, right});
     }
 
-    Mixer mixer{sampleRate};
+    Song song;
+    std::array<TrackSettings, trackCount>& settings = song.tracks;
+    Volume& master = song.masterVolume;
+    Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers silence;
-    std::array<TrackSettings, trackCount> settings{};
-    Volume master{100};
     std::vector<float> left;
     std::vector<float> right;
     int frames;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "synth/mix/EffectRack.h"
 #include "synth/mix/Limiter.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -16,16 +17,17 @@ struct Levels {
     float right = 0;
 };
 
-/// Applies MUTE, SOLO and the track volumes, adds the tracks together, applies the master volume and keeps the
-/// result at or below -1 dBFS. Safe on the sound thread.
+/// Applies MUTE, SOLO and the track volumes, adds the tracks and what comes back from the effects together, applies
+/// the master volume and keeps the result at or below -1 dBFS. Safe on the sound thread, apart from the constructor.
 class Mixer {
 public:
-    explicit Mixer(double sampleRate);
+    Mixer(double sampleRate, int mostFrames);
 
-    /// Replaces what is in `out`. All blocks have the same length. `earlier` is what each track still plays of
-    /// a song that was open before. It has its faders in it already, so the settings and `master` leave it alone.
-    Levels mix(const std::array<TrackSettings, trackCount>& settings,
-        Volume master,
+    /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders,
+    /// and stay like that. `earlier` is what each track still plays of a song that was open before. It has its faders
+    /// in it already, so this song leaves it alone. `stepFrames` is the length of a step now, for the effects.
+    Levels mix(const Song& song,
+        double stepFrames,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         StereoBlock out);
@@ -33,8 +35,14 @@ public:
     /// What each track is multiplied by now, with the master volume.
     std::array<float, trackCount> faders() const;
 
-    /// Another song is opened. The next mix starts with its settings instead of moving there.
-    void leaveSong() { isFirstMix = true; }
+    /// Another song is opened. The next mix starts with its settings instead of moving there, and the effects end.
+    void leaveSong();
+
+    /// Ends what still comes back from the effects with a short fade.
+    void endEffects() { effects.end(); }
+
+    /// Whether the effects have nothing left to play, also not after a gap.
+    bool isSilent() const { return effects.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead.
     int delayFrames() const { return limiter.delayFrames(); }
@@ -43,6 +51,7 @@ private:
     int gainFrames;
     bool isFirstMix = true;
     std::array<SmoothGain, trackCount> gains;
+    EffectRack effects;
     SmoothGain masterGain;
     Limiter limiter;
 };

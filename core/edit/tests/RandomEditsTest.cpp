@@ -145,6 +145,13 @@ Command anySlotEdit(Dice& dice, const Song& song)
     }
 }
 
+Effect anyEffect(Dice& dice)
+{
+    if (dice.oneIn(3))
+        return NoEffect{};
+    return Delay{.left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}};
+}
+
 Command anySongEdit(Dice& dice, const Song& song)
 {
     const PatternId pattern = anyPattern(dice, song);
@@ -158,7 +165,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 27)) {
+    switch (dice.between(0, 29)) {
     case 0: return addColumn(anyPlace());
     case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
@@ -189,6 +196,8 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 25:
         return copyPatternBetween(anySlotOfSong(), anySlotOfSong(),
             dice.oneIn(2) ? CopyOfPattern::withNewNumber : CopyOfPattern::withSameNumber);
+    case 26: return setSend(dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
+    case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

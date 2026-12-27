@@ -73,12 +73,12 @@ Status renderSong(
     for (std::int64_t done = 0; done < mostFrames;) {
         if (job.cancelled())
             return Error{ErrorKind::cancelled, "The export was cancelled."};
-        const bool everyNoteHasEnded = player.isSilent();
-        if (done >= lastStepEnd && everyNoteHasEnded && framesOnTheWay == 0)
+        const bool everythingHasEnded = player.isSilent();
+        if (done >= lastStepEnd && everythingHasEnded && framesOnTheWay == 0)
             break;
         std::int64_t frames = (done < lastStepEnd ? lastStepEnd : mostFrames) - done;
         // After the last step, wait only for what is still on its way through the limiter.
-        if (done >= lastStepEnd && everyNoteHasEnded)
+        if (done >= lastStepEnd && everythingHasEnded)
             frames = std::min<std::int64_t>(frames, framesOnTheWay);
         const StereoBlock whole{left, right};
         const StereoBlock block = whole.part(0, static_cast<int>(std::min<std::int64_t>(blockFrames, frames)));
@@ -90,7 +90,7 @@ Status renderSong(
         // The track levels tell that sound is still on its way through the limiter.
         const bool soundInBlock = std::any_of(
             levels.tracks.begin(), levels.tracks.end(), [](float level) { return level > 0.0f; });
-        if (everyNoteHasEnded && !soundInBlock && player.isSilent())
+        if (everythingHasEnded && !soundInBlock && player.isSilent())
             framesOnTheWay = std::max(0, framesOnTheWay - block.frames());
         else
             framesOnTheWay = delay;

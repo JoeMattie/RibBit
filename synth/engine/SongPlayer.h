@@ -133,7 +133,8 @@ public:
     /// See Sequencer::playingColumn().
     std::optional<Identity> playingColumn() const { return sequencer.playingColumn(); }
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
-    bool isSilent() const { return synth.isSilent(); }
+    /// True once every note has faded out and the last echo is over.
+    bool isSilent() const { return synth.isSilent() && mixer.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
     /// come when isSilent() turns true. An export leaves out this many at the beginning.

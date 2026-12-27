@@ -1,0 +1,160 @@
+#include "synth/mix/EffectRack.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr double sampleRate = 48000;
+constexpr int step = 6000;
+constexpr Delay oneStep{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .volume = Volume{100}};
+
+/// A rack that gets a steady sound from every track, as loud as the number of the track.
+struct Rack {
+    Rack()
+    {
+        song.effects.fill(NoEffect{});
+        song.effects[0] = oneStep;
+    }
+
+    /// What comes back on the left side.
+    std::vector<float> play(int frames, bool isSounding = true)
+    {
+        std::vector<float> left;
+        for (int done = 0; done < frames; done += blockFrames) {
+            const TrackBlocks tracks = buffers.blocks(blockFrames);
+            for (std::size_t track = 0; track < tracks.size(); ++track)
+                for (const auto side : {tracks[track].left, tracks[track].right})
+                    std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
+            std::vector<float> outLeft(blockFrames);
+            std::vector<float> outRight(blockFrames);
+            rack.addTo({outLeft, outRight}, tracks, song, step);
+            rack.addEarlierSongTo({outLeft, outRight});
+            left.insert(left.end(), outLeft.begin(), outLeft.end());
+        }
+        return left;
+    }
+
+    /// Once everything has arrived.
+    float level() { return play(4 * step).back(); }
+
+    static constexpr int blockFrames = 100;
+    Song song;
+    EffectRack rack{sampleRate, blockFrames};
+    TrackBuffers buffers{blockFrames};
+};
+
+bool isAllZero(const std::vector<float>& sound)
+{
+    return std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; });
+}
+
+float steepest(const std::vector<float>& sound)
+{
+    float most = 0;
+    for (std::size_t frame = 1; frame < sound.size(); ++frame)
+        most = std::max(most, std::abs(sound[frame] - sound[frame - 1]));
+    return most;
+}
+
+} // namespace
+
+TEST_CASE("nothing comes back until a track sends something")
+{
+    Rack rack;
+    CHECK(isAllZero(rack.play(4 * step)));
+    CHECK(rack.rack.isSilent());
+    rack.song.tracks[4].sends[3] = Volume{100}; // Nothing stands there.
+    CHECK(isAllZero(rack.play(4 * step)));
+    CHECK(rack.rack.isSilent());
+}
+
+TEST_CASE("each track goes to each place by its own amount")
+{
+    Rack rack;
+    rack.song.tracks[1].sends[0] = Volume{100};
+    CHECK(rack.level() == doctest::Approx(2));
+    rack.song.tracks[9].sends[0] = Volume{25};
+    CHECK(rack.level() == doctest::Approx(2 + 2.5));
+
+    Delay quieter = oneStep;
+    quieter.volume = Volume{50};
+    rack.song.effects[7] = quieter;
+    rack.song.tracks[9].sends[7] = Volume{40};
+    CHECK(rack.level() == doctest::Approx(2 + 2.5 + 2));
+    rack.song.tracks[9].sends[0] = Volume{0};
+    CHECK(rack.level() == doctest::Approx(2 + 2));
+}
+
+TEST_CASE("what came in before a send is turned down still comes back")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.song.tracks[0].sends[0] = Volume{0};
+    CHECK(rack.play(step / 2).back() == doctest::Approx(1));
+    CHECK_FALSE(rack.rack.isSilent());
+    CHECK(rack.play(2 * step).back() == 0.0f);
+    CHECK(rack.rack.isSilent());
+}
+
+TEST_CASE("an effect that is taken out, or ended, fades in 5 ms and leaves nothing behind")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    bool isTakenOut = false;
+    SUBCASE("taken out")
+    {
+        rack.song.effects[0] = NoEffect{};
+        isTakenOut = true;
+    }
+    SUBCASE("ended") { rack.rack.end(); }
+    SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
+
+    const auto after = rack.play(step - 100);
+    CHECK(after[0] > 0.9f);
+    CHECK(steepest(after) < 0.01f);
+    CHECK(after[250] == 0.0f);
+    CHECK(isAllZero({after.begin() + 250, after.end()}));
+
+    const auto later = rack.play(4 * step);
+    CHECK(later.back() == doctest::Approx(isTakenOut ? 0 : 1));
+}
+
+TEST_CASE("a sound that goes on over an end comes back without a jump at its start")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.song.effects[0] = Delay{.left = EchoSteps{1},
+        .repeats = Repeats{0},
+        .highCut = HighCut{HighCut::highest},
+        .volume = Volume{100}};
+    rack.level();
+    rack.rack.end();
+    CHECK(steepest(rack.play(4 * step)) < 0.01f);
+}
+
+TEST_CASE("another song starts with its sends in place, and a changed song moves there")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.rack.leaveSong(1);
+    rack.song.tracks[0].sends[0] = Volume{0};
+    rack.song.tracks[1].sends[0] = Volume{100};
+    const auto opened = rack.play(2 * step);
+    CHECK(opened[step - 1] == 0.0f);
+    CHECK(opened[step + 100] == doctest::Approx(2));
+
+    rack.song.tracks[1].sends[0] = Volume{0};
+    const auto changed = rack.play(2 * step);
+    CHECK(changed[step + 480] == doctest::Approx(1).epsilon(0.05)); // Halfway through 20 ms.
+    CHECK(steepest(changed) < 0.01f);
+}

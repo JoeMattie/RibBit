@@ -21,7 +21,11 @@ public:
         step = (target - current) / static_cast<float>(frames);
     }
 
+    /// Is at once where it was going.
+    void arrive() { jumpTo(aim); }
+
     float now() const { return current; }
+    bool isStill() const { return framesLeft == 0; }
 
     float next()
     {

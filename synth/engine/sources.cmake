@@ -6,6 +6,7 @@ set(sources
     Synth.cpp)
 set(tests
     tests/CommandOrderTest.cpp
+    tests/EffectsTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
     tests/MuteSoloTest.cpp

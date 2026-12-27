@@ -1,0 +1,185 @@
+// The rack of effects in the song that plays: what goes into it, and what ends the echoes.
+
+#include "synth/engine/SongPlayer.h"
+#include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr double sampleRate = 48000;
+constexpr int step = 6000; // At 120 beats per minute.
+
+/// Track 1 has a short note on step 1. Its echo comes each 4 steps on both sides.
+Song shortNoteWithEchoes()
+{
+    Song song = makeNewSong();
+    song.instruments[0].controls = {{"attack", 1.0}, {"decay", 50.0}, {"sustain", 0.0}, {"release", 10.0}};
+    slotIn(song, 0, {0, 0}) = Note{};
+    song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{50}, .volume = Volume{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    return song;
+}
+
+class Playing {
+public:
+    explicit Playing(const Song& song) { change(song); }
+
+    void change(const Song& song) { playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(song)); }
+
+    std::vector<float> record(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames));
+        std::vector<float> right(left.size());
+        const std::size_t before = allocationsOnThisThread();
+        player.render(*playable, {left, right});
+        CHECK(allocationsOnThisThread() == before);
+        return left;
+    }
+
+    float loudestIn(int frames)
+    {
+        float most = 0;
+        for (const float sample : record(frames))
+            most = std::max(most, std::abs(sample));
+        return most;
+    }
+
+    /// The first five steps have the note, a gap, and the first echo.
+    void playUpToFirstEcho(const Song& song)
+    {
+        player.play(startOfSong(song));
+        record(4 * step + 1000);
+    }
+
+    SongPlayer player{sampleRate};
+
+private:
+    std::unique_ptr<PlayableSong> playable;
+};
+
+std::vector<float> soundOf(const Song& song, int frames)
+{
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    return playing.record(frames);
+}
+
+} // namespace
+
+TEST_CASE("a send adds echoes in time with the song, and leaves the sound of the track itself alone")
+{
+    const Song song = shortNoteWithEchoes();
+    Song dry = song;
+    dry.tracks[0].sends = noSends;
+    const auto heard = soundOf(song, 16 * step);
+    const auto withoutEchoes = soundOf(dry, 16 * step);
+    const int echo = 4 * step + 96; // The limiter is 2 ms late.
+    CHECK(std::equal(heard.begin(), heard.begin() + echo, withoutEchoes.begin()));
+    const auto loudestFrom = [&](int from) {
+        float most = 0;
+        for (int frame = from; frame < from + step; ++frame)
+            most = std::max(most, std::abs(heard[static_cast<std::size_t>(frame)]));
+        return most;
+    };
+    CHECK(loudestFrom(0) > 0.1f);
+    CHECK(loudestFrom(4 * step) > 0.8f * loudestFrom(0));
+    CHECK(loudestFrom(8 * step) == doctest::Approx(0.5 * loudestFrom(4 * step)).epsilon(0.1));
+    CHECK(loudestFrom(6 * step) == 0.0f);
+
+    Song faster = song;
+    faster.tempo = Tempo{240};
+    const auto fast = soundOf(faster, 8 * step);
+    const auto first = std::ranges::find_if(fast.begin() + step, fast.end(), [](float sample) { return sample != 0; });
+    CHECK(first - fast.begin() >= 2 * step + 96);
+    CHECK(first - fast.begin() < 2 * step + 100);
+}
+
+TEST_CASE("an effect that no track sends to changes no sample")
+{
+    Song song = shortNoteWithEchoes();
+    song.tracks[0].sends = noSends;
+    Song without = song;
+    without.effects.fill(NoEffect{});
+    CHECK(soundOf(song, 10 * step) == soundOf(without, 10 * step));
+}
+
+TEST_CASE("volume, MUTE and SOLO of a track count for what it sends, too")
+{
+    const Song song = shortNoteWithEchoes();
+    const auto loudestEcho = [](const Song& played) {
+        const auto sound = soundOf(played, 6 * step);
+        return *std::max_element(sound.begin() + 4 * step, sound.end());
+    };
+    const float usual = loudestEcho(song);
+    REQUIRE(usual > 0.05f);
+    Song quieter = song;
+    quieter.tracks[0].volume = Volume{song.tracks[0].volume.value() / 2};
+    CHECK(loudestEcho(quieter) == doctest::Approx(usual / 2).epsilon(0.001));
+
+    Song silent = song;
+    SUBCASE("mute") { silent.tracks[0].mute = true; }
+    SUBCASE("another track is on solo") { silent.tracks[3].solo = true; }
+    SUBCASE("volume 0") { silent.tracks[0].volume = Volume{0}; }
+    CHECK(loudestEcho(silent) == 0.0f);
+}
+
+TEST_CASE("the master volume counts for the echoes")
+{
+    Song song = shortNoteWithEchoes();
+    song.masterVolume = Volume{0};
+    const auto sound = soundOf(song, 6 * step);
+    CHECK(std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; }));
+}
+
+TEST_CASE("a stop lets the echoes ring out")
+{
+    const Song song = shortNoteWithEchoes();
+    Playing playing(song);
+    playing.playUpToFirstEcho(song);
+    playing.player.stop();
+    playing.record(3 * step);
+    CHECK_FALSE(playing.player.isSilent());
+    CHECK(playing.loudestIn(2 * step) > 0.05f); // The second echo.
+    for (int seconds = 0; seconds < 20 && !playing.player.isSilent(); ++seconds)
+        playing.record(48000);
+    CHECK(playing.player.isSilent());
+}
+
+TEST_CASE("a jump and the next round of a loop leave the echoes alone")
+{
+    Song song = shortNoteWithEchoes();
+    song.patterns.push_back({.id = PatternId{5}});
+    song.order.push_back(Column::with(PatternId{5}));
+    Playing playing(song);
+    playing.playUpToFirstEcho(song);
+    playing.player.jumpToPlace(1);
+    playing.record(3 * step);
+    CHECK(playing.loudestIn(2 * step) > 0.05f);
+}
+
+TEST_CASE("Play from a step and another song end the echoes that still ring")
+{
+    const Song song = shortNoteWithEchoes();
+    Playing playing(song);
+    playing.playUpToFirstEcho(song);
+    SUBCASE("Play from a step without a note") { playing.player.play({.place = 0, .step = 8}); }
+    SUBCASE("another song")
+    {
+        playing.player.stop();
+        Song other = shortNoteWithEchoes();
+        other.masterVolume = Volume{20};
+        playing.change(other);
+    }
+    playing.record(1000);
+    CHECK(playing.loudestIn(10 * step) == 0.0f);
+}

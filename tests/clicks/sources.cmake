@@ -3,4 +3,5 @@ set(tests
     ../sound/Measuring.cpp
     ../sound/Tape.cpp
     ClickTest.cpp
+    EffectClickTest.cpp
     WaveClickTest.cpp)

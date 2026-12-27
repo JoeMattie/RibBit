@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/model/Values.h"
+
+#include <array>
+#include <variant>
+
+namespace iconsequence {
+
+/// The places of the one rack that all tracks share, FX 1 to 8 on screen.
+inline constexpr int effectPlaceCount = 8;
+
+/// Echoes in time with the song. Each side has a time of its own.
+struct Delay {
+    EchoSteps left{2};
+    EchoSteps right{3};
+    Repeats repeats{30};
+    HighCut highCut{4000};
+    Volume volume{70};
+
+    friend bool operator==(const Delay&, const Delay&) = default;
+};
+
+struct NoEffect {
+    friend bool operator==(const NoEffect&, const NoEffect&) = default;
+};
+
+/// What stands in one place of the rack.
+using Effect = std::variant<NoEffect, Delay>;
+using EffectPlaces = std::array<Effect, effectPlaceCount>;
+
+/// FX 1 is a delay. Nothing is heard of it until a track sends to it.
+inline EffectPlaces usualEffects()
+{
+    EffectPlaces places;
+    places[0] = Delay{};
+    return places;
+}
+
+/// How much of a track goes to each place.
+using Sends = std::array<Volume, effectPlaceCount>;
+inline constexpr Sends noSends{
+    Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}};
+
+} // namespace iconsequence

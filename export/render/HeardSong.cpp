@@ -82,6 +82,10 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
+    for (Effect& effect : song.effects)
+        if (const auto* delay = std::get_if<Delay>(&effect); delay && delay->volume.value() == 0)
+            effect = NoEffect{};
+
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
     const auto silent = silentTracks(song.tracks);

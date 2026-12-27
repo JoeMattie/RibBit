@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Column.h"
+#include "core/model/Effects.h"
 #include "core/model/Identity.h"
 #include "core/model/Instrument.h"
 #include "core/model/Pattern.h"
@@ -29,6 +30,7 @@ struct TrackSettings {
     Volume volume{60}; ///< The limiter then has as little to do with 16 tracks as with eight at 80.
     bool mute = false; ///< The track is silent.
     bool solo = false; ///< While any track has this on, the tracks without it are silent.
+    Sends sends = noSends; ///< To the places of Song::effects, after the volume, MUTE and SOLO.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
 };
@@ -43,6 +45,7 @@ struct Song {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
+    EffectPlaces effects = usualEffects();
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.

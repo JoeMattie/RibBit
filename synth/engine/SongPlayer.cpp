@@ -51,7 +51,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
     , synth(sampleRateToUse)
-    , mixer(sampleRateToUse)
+    , mixer(sampleRateToUse, longestSlice)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
@@ -102,8 +102,9 @@ Levels SongPlayer::renderSlice(
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
+    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
+    synth.render(events, song.instruments(), stepFrames, tracks, earlier);
+    return mixer.mix(song.song(), stepFrames, tracks, earlier, out);
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
@@ -162,6 +163,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
             sounded[track] = {};
     }
     endPreviews(NoteCut{});
+    mixer.endEffects();
     sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
