@@ -281,4 +281,5 @@ TEST_CASE("Escape goes to whatever is there when the panel has closed during the
     REQUIRE(rig.workspace.isCloning());
     rig.escape();
     CHECK_FALSE(rig.workspace.isCloning());
+    rig.window.releaseAt(rig.page, {1.0f, 1.0f}, rig.time += 20); // Or the next test begins with the button down.
 }
