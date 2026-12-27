@@ -118,7 +118,9 @@ public:
     void visibleAreaChanged(const juce::Rectangle<int>&) override { strip.scrolled(); }
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details) override
     {
-        if (!event.mods.isMiddleButtonDown()) // A press on the wheel can turn it by a notch.
+        if (event.mods.isMiddleButtonDown()) // A press on the wheel can turn it by a notch.
+            return;
+        if (!strip.turnWheelOnNumbers(event, details))
             Viewport::mouseWheelMove(event, details);
     }
 
@@ -291,6 +293,30 @@ void SongStrip::turnPage(int direction)
 bool SongStrip::canTurnPage(int direction) const
 {
     return scrolling().restAfterPage(position(), direction) != position();
+}
+
+// Whether the wheel is for the numbers. Then it chooses columns, in the direction in which it scrolls elsewhere.
+bool SongStrip::turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails& wheel)
+{
+    if (inWindow.mods.isAnyMouseButtonDown())
+        return false; // It scrolls under what is being dragged.
+    const auto rest = juce::RelativeTime::milliseconds(millisecondsUntilTurnEnds);
+    if (!wheelRun || inWindow.eventTime - wheelRun->last > rest)
+        wheelRun = WheelRun{.isOnNumbers = inWindow.position.y < static_cast<float>(NumberBox::height),
+                            .last = inWindow.eventTime,
+                            .notches = {}};
+    wheelRun->last = inWindow.eventTime;
+    if (!wheelRun->isOnNumbers)
+        return false;
+    const auto& keys = inWindow.mods;
+    if (wheel.isInertial || keys.isCtrlDown() || keys.isAltDown() || keys.isCommandDown())
+        return true;
+    const auto reported = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
+    if (const int notches = wheelRun->notches.add(reported, wheel.isSmooth); notches != 0) {
+        onTurnWheel(-notches);
+        bringIntoView(state.shownPlace, false); // It can be the column that plays, and cut off.
+    }
+    return true;
 }
 
 SongStrip::Part SongStrip::partAt(juce::Point<float> point) const
