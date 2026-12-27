@@ -113,6 +113,12 @@ private:
         Then elsewhere;
         Then cancel;
     };
+    // A Save as of which nobody knows yet how it ended, because its drive does not say. The keeper goes on trying.
+    struct OpenSaveAs {
+        Place place;
+        KeeperTrouble trouble;
+        std::filesystem::path before; // The song's file until then. It has worked when there is another one.
+    };
     struct NameToSuggest {
         juce::String heading;
         juce::String folderSetting;
@@ -150,6 +156,9 @@ private:
     void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
+    void saveAtLast();
+    void tellSaveAsFailed(const ThenIfSaved&);
+    void giveUp(const KeeperTrouble&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
@@ -168,6 +177,7 @@ private:
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
     void exportEnded();
+    FailedSave whenFailed(const SaveEnd&, const Place&, const ThenIfSaved&, bool isSaveAs);
     void askAfterFailedSave(const FailedSave&);
     void askAboutNameIsTaken(const FailedSave&, bool afterUnreadable = false);
     void askAboutReplacing(const Place&, Then replaceIt, Then elsewhere, Then cancel);
@@ -218,6 +228,9 @@ private:
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
+    int savesAsRunning = 0;
+    std::optional<OpenSaveAs> openSaveAs;
+    bool saveWaits = false; // For a Save as, because it belongs into the new file.
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterDeleting;
     std::optional<juce::File> waitingToOpen;
