@@ -23,9 +23,10 @@ const juce::String high = "High, 320 kbps";
 const juce::String medium = "Medium, 192 kbps";
 const juce::String smallFile = "Small file, 128 kbps";
 
-const KeyPress returnKey{KeyPress::returnKey}, tabKey{KeyPress::tabKey}, rightKey{KeyPress::rightKey};
+const KeyPress returnKey{KeyPress::returnKey}, tabKey{KeyPress::tabKey}, rightKey{KeyPress::rightKey},
+    leftKey{KeyPress::leftKey};
 
-constexpr ExportChoices asMp3{.format = SoundFormat::mp3};
+constexpr ExportChoices asMp3{.format = ExportFormat::mp3};
 
 using MadeEncoder = Result<std::unique_ptr<Mp3Encoder>>;
 
@@ -78,7 +79,7 @@ struct HelpRig {
             opened.push_back(page.toString(true));
             return true;
         }};
-    QuestionBox box{questions::exportSound(offerWithHelp())};
+    QuestionBox box{questions::exportSong(offerWithHelp())};
     const juce::Button& help = test::PageRig::button(box, "Open Microsoft's page");
     const juce::Button& exporting = test::PageRig::button(box, "Export");
     std::optional<test::HiddenWindow> window;
@@ -259,7 +260,7 @@ TEST_CASE("the keyboard picks MP3 and its quality")
         CHECK(rig.isOn(medium));
         rig.type(rightKey);
         CHECK(rig.isOn(smallFile));
-        CHECK(offeredBy(rig) == ExportChoices{.format = SoundFormat::mp3, .mp3Quality = Mp3Quality::smallFile});
+        CHECK(offeredBy(rig) == ExportChoices{.format = ExportFormat::mp3, .mp3Quality = Mp3Quality::smallFile});
         rig.rest();
         rig.type(returnKey);
         CHECK(rig.box() == nullptr);
@@ -333,7 +334,7 @@ TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title, t
 TEST_CASE("the app remembers MP3 after a restart, and each kind of file keeps its quality")
 {
     const SettingsFile settings;
-    const ExportChoices chosen{.format = SoundFormat::mp3,
+    const ExportChoices chosen{.format = ExportFormat::mp3,
                                .wavQuality = WavQuality::bits24,
                                .mp3Quality = Mp3Quality::smallFile,
                                .songEnd = SongEnd::stopAtLastStep};
@@ -364,9 +365,12 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
             rig.click(rig.button(mp3File));
             rig.type(tabKey);
             rig.type(tabKey);
-            rig.type(rightKey);
             CHECK(rig.isOn(wavFile));
-            CHECK_FALSE(rig.isOn(mp3File));
+            for (const auto& key : {rightKey, leftKey}) { // Past MP3 to MIDI and back.
+                rig.type(key);
+                CHECK(rig.isOn(wavFile) == (key == leftKey));
+                CHECK_FALSE(rig.isOn(mp3File));
+            }
             rig.click(rig.button("Stop exactly at the last step"));
             rig.rest();
             rig.type(returnKey);
@@ -376,7 +380,7 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
             CHECK(test::readWav(rig.wav).bits == 16);
             // MP3 is there again with the encoder.
             CHECK(rememberedExportChoices(rig.app.settings) ==
-                  ExportChoices{.format = SoundFormat::mp3, .songEnd = SongEnd::stopAtLastStep});
+                  ExportChoices{.format = ExportFormat::mp3, .songEnd = SongEnd::stopAtLastStep});
         });
     };
     SUBCASE("a Mac")
@@ -486,7 +490,7 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
 
     constexpr auto quality = Mp3Quality::medium;
     const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
-    rig.exportTo(mp3, ExportChoices{.format = SoundFormat::mp3, .mp3Quality = quality});
+    rig.exportTo(mp3, ExportChoices{.format = ExportFormat::mp3, .mp3Quality = quality});
     CHECK(rig.asked().contains("Exported"));
     CHECK(test::coverIn(bytesOf(mp3)).getBounds() == juce::Rectangle{936, 936});
     rig.answer("OK");
