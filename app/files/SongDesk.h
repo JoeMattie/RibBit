@@ -124,6 +124,7 @@ private:
         std::function<void(const Place&)> again;
         Then elsewhere;
         Then cancel;
+        bool isOwnFile = false; // Of the open song. It can have another place by the time of the answer.
     };
     // A Save as of which nobody knows yet how it ended, because its drive does not say. The keeper goes on trying.
     struct OpenSaveAs {
@@ -185,6 +186,7 @@ private:
     void tellCouldNotReplace(const ThenIfSaved&);
     void tellWhereItIs(bool wasRecovered);
     void saveAsThen(const ThenIfSaved&, const juce::String& suggestedTitle = {});
+    Place placeNow(const Place& asked, bool isOwnFile) const;
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);

@@ -663,13 +663,18 @@ void SongDesk::timerCallback()
         changed();
 }
 
+// The song's own file can have been moved since somebody was asked. What was meant for it goes along.
+SongDesk::Place SongDesk::placeNow(const Place& asked, bool isOwnFile) const
+{
+    return {.file = isOwnFile ? file() : asked.file, .agreed = asked.agreed, .isThere = asked.isThere};
+}
+
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
 {
+    const auto isOwnFile = !isSaveAs || place.file == file();
     if (isChangingFile) // It could be the same file.
-        return afterChangingFile.push_back([this, place, then, isSaveAs] {
-            // The song's own file has another place by now, if it was moved.
-            const auto fileNow = isSaveAs ? place.file : file();
-            saveTo({.file = fileNow, .agreed = place.agreed, .isThere = place.isThere}, then, isSaveAs);
+        return afterChangingFile.push_back([this, place, then, isSaveAs, isOwnFile] {
+            saveTo(placeNow(place, isOwnFile), then, isSaveAs);
         });
     if (isSaveAs || keeper->nextSave() == NextSave::goesAhead)
         return writeTo(place, then, isSaveAs);
@@ -735,11 +740,15 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
 SongDesk::FailedSave SongDesk::whenFailed(const SaveEnd& end, const Place& place, const ThenIfSaved& then,
                                           bool isSaveAs)
 {
+    const auto isOwnFile = place.file == file();
     return {.end = end,
             .place = place,
-            .again = [this, then, isSaveAs](const Place& now) { saveTo(now, then, isSaveAs); },
+            .again = [this, then, isSaveAs, isOwnFile](const Place& now) {
+                saveTo(placeNow(now, isOwnFile), then, isSaveAs);
+            },
             .elsewhere = [this, then] { saveAsThen(then); },
-            .cancel = [then] { then(nullptr); }};
+            .cancel = [then] { then(nullptr); },
+            .isOwnFile = isOwnFile};
 }
 
 void SongDesk::exportProjectFile()
@@ -883,7 +892,7 @@ void SongDesk::askAboutReplacing(const Place& place, Then replaceIt, Then elsewh
 void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadable)
 {
     const auto name = failed.place.file.getFileName();
-    lookInto(failed.place.file, [this, failed, name, afterUnreadable](const Place& now) {
+    lookInto(placeNow(failed.place, failed.isOwnFile).file, [this, failed, name, afterUnreadable](const Place& now) {
         if (!now.agreed && now.isThere)
             return ask(questions::couldNotReplace(name),
                        {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});
