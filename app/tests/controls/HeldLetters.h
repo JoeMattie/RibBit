@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "KeyboardRig.h"
 
 #include <set>

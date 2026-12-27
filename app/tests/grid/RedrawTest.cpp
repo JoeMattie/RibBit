@@ -21,31 +21,31 @@ const std::vector everyStyle{PlayheadStyle::box, PlayheadStyle::dash};
 
 GridPicture busyPicture()
 {
-    return {.slots = test::busyPattern(),
-            .cursor = {2, 5},
-            .selection = {.track = 2, .step = 5, .tracks = 3, .steps = 6},
-            .playheadStep = 12,
-            .playheadStyle = PlayheadStyle::box,
-            .liftedFrom = std::nullopt};
+    return test::withTails({.slots = test::busyPattern(),
+                            .cursor = {2, 5},
+                            .selection = {.track = 2, .step = 5, .tracks = 3, .steps = 6},
+                            .playheadStep = 12,
+                            .playheadStyle = PlayheadStyle::box,
+                            .liftedFrom = std::nullopt});
 }
 
 template <typename Change>
 GridPicture with(GridPicture picture, Change change)
 {
     change(picture);
-    return picture;
+    return test::withTails(picture);
 }
 
 const auto playheadColour = juce::Colours::white;
 
-// The text on notes is as white as the playhead.
-GridPicture withoutNotes(GridPicture picture)
+// The text on notes and the square of a stop are as white as the playhead.
+GridPicture withoutNotesAndStops(GridPicture picture)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            if (auto& slot = picture.slots.at({track, step}); std::holds_alternative<Note>(slot))
+            if (auto& slot = picture.slots.at({track, step}); !std::holds_alternative<PatternBreak>(slot))
                 slot = Empty{};
-    return picture;
+    return test::withTails(picture);
 }
 
 // The smallest rectangle around every pixel in the playhead's own colour.
@@ -67,7 +67,7 @@ TEST_CASE("each playhead style marks the right column in its own way")
     const auto column = places.slots(grid::wholeStep(12)).toNearestInt();
     const auto header = places.header(12).toNearestInt();
     const auto centreOfGap = places.slot({7, 12}).getCentre().toInt();
-    auto picture = withoutNotes(busyPicture());
+    auto picture = withoutNotesAndStops(busyPicture());
 
     const auto draw = [&](PlayheadStyle style) {
         picture.playheadStyle = style;
@@ -90,10 +90,9 @@ TEST_CASE("each playhead style marks the right column in its own way")
     }
 }
 
-TEST_CASE("marks, the cursor and the selection are clearly darker than the white playhead")
+TEST_CASE("an END, the cursor and the selection are clearly darker than the white playhead")
 {
     auto picture = GridPicture{.slots = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}, .playheadStep = std::nullopt};
-    picture.slots.at({4, 12}) = Stop{};
     picture.slots.at({7, 28}) = PatternBreak{};
     const auto brightest = [](const juce::Image& image) {
         float most = 0;
@@ -110,7 +109,7 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 TEST_CASE("a playhead in another pattern is not drawn")
 {
     for (const auto style : everyStyle) {
-        auto picture = withoutNotes(busyPicture());
+        auto picture = withoutNotesAndStops(busyPicture());
         picture.playheadStyle = style;
         picture.playheadStep.reset();
         CHECK(whereThePlayheadIs(test::drawGrid(picture)).isEmpty());
@@ -199,7 +198,7 @@ TEST_CASE("redrawing only what changed keeps up with a selection box from its pr
 {
     for (const auto scale : {1.0f, inSmallestWindow, 1.5f}) {
         test::TestGrid t;
-        t.openBusyPattern();
+        t.openPattern(test::busyPattern(), test::songWithEverySound());
         t.tap({4, 10}); // The first slot that the box selects, so that at first only the box is new.
         auto before = t.grid.shownPicture();
         auto image = test::drawGrid(before, scale);
@@ -236,7 +235,7 @@ TEST_CASE("redrawing only what changed keeps up with a drag that changes between
     for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
         for (const auto& selected : {SlotRect::single({3, 6}), SlotRect::spanning({3, 6}, {5, 10})}) {
             test::TestGrid t;
-            t.openBusyPattern();
+            t.openPattern(test::busyPattern(), test::songWithEverySound());
             t.context.workspace.select(selected);
             auto before = t.grid.shownPicture();
             auto image = test::drawGrid(before, scale);
@@ -270,7 +269,7 @@ TEST_CASE("redrawing only what changed keeps up with a copy on the pointer")
             CAPTURE(scale);
             CAPTURE(selected.tracks);
             test::TestGrid t;
-            t.openBusyPattern();
+            t.openPattern(test::busyPattern(), test::songWithEverySound());
             t.context.workspace.select(selected);
             auto before = t.grid.shownPicture();
             auto image = test::drawGrid(before, scale);
@@ -366,8 +365,10 @@ TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
     for (const auto& [name, slots] : {std::pair{std::string{"A full pattern: "}, test::fullPattern()},
-                                      {"Many stops: ", test::patternWithManyStops()}}) {
-        const GridPicture picture{.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+                                      {"Many stops: ", test::patternWithManyStops()},
+                                      {"Many tails: ", test::patternWithManyTails()}}) {
+        const auto picture =
+            test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});
         test::drawGrid(picture, 2.0f); // The first one also loads the font.
         std::vector<double> times;
         for (int round = 0; round < rounds; ++round) {

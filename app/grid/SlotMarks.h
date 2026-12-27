@@ -15,20 +15,8 @@ juce::String noteName(Pitch);
 // told apart without colour:
 //   note   a small raised key with the name on its face, and a rising curve if it glides. The face shows the pitch, and
 //          the key around and below it has the colour of the instrument. The louder the note, the higher the key.
-//   stop   a small square, as on a stop button, on a low grey key
+//   stop   a small square, as on a stop button, on a low grey key, whatever note it ends
 //   break  a thick bar on the left, where the pattern ends, and the word END
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const Pixels&);
-
-struct BlockColours {
-    juce::Colour fill, border, text; // The text colour is also for the signs.
-};
-BlockColours noteColours(Pitch, InstrumentNumber);
-
-// A stop that ends a note has the colours of that note.
-void drawStop(juce::Graphics&, juce::Rectangle<float> slotBounds, const BlockColours&, const Pixels&);
-
-// From the key in one slot to the key in the other, and a little under both. Draw the keys after it.
-void drawStopLine(juce::Graphics&, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
-                  const BlockColours& note);
 
 } // namespace iconsequence::grid

@@ -2,7 +2,7 @@
 // on the whole page. Clicks and the wheel go the whole way through JUCE, so it counts them as it does in the app.
 
 #include "../DoubleClickTime.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "grid/GridArea.h"

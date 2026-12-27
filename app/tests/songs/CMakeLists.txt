@@ -1,5 +1,6 @@
 iconsequence_app_test(songs SOURCES
     ButtonsTest.cpp
+    ChipTimeTest.cpp
     PictureTest.cpp
     PlacesTest.cpp
     SongRig.cpp

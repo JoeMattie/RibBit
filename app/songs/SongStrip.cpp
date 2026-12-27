@@ -234,6 +234,29 @@ bool SongStrip::isInView(int place) const
     return scrolling().isWhole(place, position());
 }
 
+std::vector<PatternId> SongStrip::patternsInView() const
+{
+    std::vector<PatternId> patterns;
+    const int width = window->getWidth();
+    if (width <= 0)
+        return patterns;
+    const int left = position(), right = left + width;
+    for (int place = left / ColumnBox::width; place < count(); ++place) {
+        const int start = place * ColumnBox::width;
+        if (start >= right)
+            break;
+        if (start + ColumnBox::width <= left)
+            continue;
+        const auto& column = state.order[static_cast<std::size_t>(place)];
+        for (int row = 0; row < rowCount; ++row) {
+            const auto pattern = column.at(row);
+            if (pattern && std::ranges::find(patterns, *pattern) == patterns.end())
+                patterns.push_back(*pattern);
+        }
+    }
+    return patterns;
+}
+
 void SongStrip::showCopy(int place)
 {
     if (!state.keepsPlayingSectionInView)

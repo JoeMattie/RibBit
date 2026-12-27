@@ -1,6 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "keyboard/Piano.h"
 
 using namespace iconsequence;

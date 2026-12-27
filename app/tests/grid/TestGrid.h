@@ -45,6 +45,7 @@ public:
     void put(SlotPosition, const Slot&);
     void openBusyPattern();
     void openPattern(const SlotGrid&);
+    void openPattern(const SlotGrid&, Song); // With the sounds, the tempo and the shuffle of this song.
     int addColumn(); // Four empty patterns, at the end of the song. Returns their place.
     SlotGrid slots() const { return context.workspace.shownSlots(); }
     SlotGrid slotsAt(int place) const;

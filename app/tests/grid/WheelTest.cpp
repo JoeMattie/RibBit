@@ -1,5 +1,5 @@
 #include "ExamplePatterns.h"
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include "core/edit/SongCommands.h"

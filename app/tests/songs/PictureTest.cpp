@@ -1,5 +1,5 @@
 #include "../AtGitHub.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "SongRig.h"
 
 #include "core/edit/SongCommands.h"

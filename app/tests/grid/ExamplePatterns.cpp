@@ -1,5 +1,7 @@
 #include "ExamplePatterns.h"
 
+#include "synth/instruments/Presets.h"
+
 namespace iconsequence::test {
 
 SlotGrid busyPattern()
@@ -92,6 +94,24 @@ SlotGrid patternWithManyStops()
     pattern.at({3, 5}) = Empty{};
     pattern.at({7, 29}) = PatternBreak{};
     return pattern;
+}
+
+SlotGrid patternWithManyTails()
+{
+    SlotGrid pattern;
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; step += 2)
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 4 * track + step / 2}};
+    return pattern;
+}
+
+Song songWithEverySound()
+{
+    auto song = makeNewSong();
+    song.instruments.clear();
+    for (const auto& preset : builtInPresets())
+        song.instruments.push_back(preset.sound);
+    return song;
 }
 
 void fillColumn(Song& song, int place, const SlotGrid& grid)

@@ -37,19 +37,20 @@ void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool 
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)
 {
-    const auto colours = noteColours(note.pitch, note.instrument);
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
-    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
-    g.setColour(colours.text);
+    drawRaisedKey(g, key, look::instrumentColour(note.instrument.value()), look::noteFill(note.pitch), pixels);
+    g.setColour(look::colour::textOnNote);
     drawName(g, key.face, note.pitch, note.glide);
 }
 
-// Grey, because it ends no note in this pattern.
-void drawLoneStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Pixels& pixels)
+// Only notes and their tails have colours.
+void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Pixels& pixels)
 {
-    const auto fill = look::colour::outline.interpolatedWith(look::colour::control, 0.4f);
-    const BlockColours grey{.fill = fill, .border = look::colour::outline, .text = look::colour::textQuiet};
-    drawStop(g, slotBounds, grey, pixels);
+    const juce::Colour fill{98, 106, 118}, border{162, 170, 182};
+    const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
+    drawRaisedKey(g, key, border, fill, pixels);
+    g.setColour(look::colour::textOnNote);
+    g.fillRect(key.face.withSizeKeepingCentre(8.0f, 8.0f));
 }
 
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
@@ -71,41 +72,12 @@ juce::String noteName(Pitch pitch)
     return names[static_cast<size_t>(semitones % perOctave)] + juce::String{semitones / perOctave};
 }
 
-BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
-{
-    return {.fill = look::noteFill(pitch),
-            .border = look::instrumentColour(instrument.value()),
-            .text = look::colour::textOnNote};
-}
-
-void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours, const Pixels& pixels)
-{
-    const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
-    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
-    g.setColour(colours.text);
-    g.fillRect(key.face.withSizeKeepingCentre(8.0f, 8.0f));
-}
-
-void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
-                  const BlockColours& note)
-{
-    constexpr float thickness = 5.5f, edge = 1.0f, underKey = noteMargin + 1.25f;
-    constexpr float aboveBottom = 9.5f; // Where the face of every key is, however high it stands.
-    const auto middle = noteSlot.getBottom() - noteMargin - aboveBottom;
-    const auto line = juce::Rectangle<float>::leftTopRightBottom(noteSlot.getRight() - underKey, middle - thickness / 2,
-                                                                 stopSlot.getX() + underKey, middle + thickness / 2);
-    g.setColour(note.border);
-    g.fillRect(line);
-    g.setColour(note.fill);
-    g.fillRect(line.reduced(0, edge));
-}
-
 void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot, const Pixels& pixels)
 {
     if (const auto* note = std::get_if<Note>(&slot))
         drawNote(g, slotBounds, *note, pixels);
     else if (std::holds_alternative<Stop>(slot))
-        drawLoneStop(g, slotBounds, pixels);
+        drawStop(g, slotBounds, pixels);
     else if (std::holds_alternative<PatternBreak>(slot))
         drawBreak(g, slotBounds);
 }

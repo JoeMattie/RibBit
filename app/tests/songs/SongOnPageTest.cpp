@@ -2,7 +2,7 @@
 // the song is scrolled, in a small, the usual and a wide window.
 
 #include "../Messages.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "SongRig.h"
 #include "grid/GridArea.h"
 #include "keyboard/Piano.h"

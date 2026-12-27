@@ -2,7 +2,7 @@
 // says which: white for Move, red for Clone.
 
 #include "Drawing.h"
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -406,7 +406,8 @@ TEST_CASE("empty slots in a dragged block light up in the colour of its box")
 {
     DraggedGrid t{true};
     const auto colourOfGap = [&] {
-        const auto gap = t.centreOf({target.track, target.step + 1}).toInt();
+        const auto slot = t.grid.slotPlaces().slot({target.track, target.step + 1});
+        const auto gap = slot.getRelativePoint(0.5f, 0.25f).toInt(); // Above the tail of the note before it.
         return t.image().getPixelAt(gap.x, gap.y);
     };
     const auto before = colourOfGap();

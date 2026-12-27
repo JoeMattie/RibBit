@@ -60,16 +60,33 @@ bool wouldChange(const Song& song, const Command& command)
     return command.change(after) && after != song;
 }
 
-/// Whether these two sides of a step differ only by what changeSound() changes.
-bool isTurn(const Song& before, Song after)
+/// Whether a held chord can go on from one to the other. They may differ only in what is named here, so anything else
+/// that a song has, now or later, ends the chord.
+bool haveSameNotes(const Song& before, Song after)
 {
     if (!haveSameIdentities(before, after)) // Another sound can stand under the same number.
         return false;
+    after.name = before.name;
+    after.author = before.author;
+    after.comment = before.comment;
+    after.tempo = before.tempo;
+    after.shuffle = before.shuffle;
+    after.tracks = before.tracks;
+    after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
     }
     return after == before;
+}
+
+/// A change in a column is one of notes, also when all that it writes is there already.
+bool touchesNotes(const Song& song, const Command& command)
+{
+    if (command.place)
+        return true;
+    Song after = song;
+    return !command.change(after) || !haveSameNotes(song, std::move(after));
 }
 
 /// Whether Undo or Redo brought this column into the order, or a pattern into the column.
@@ -1266,12 +1283,8 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
-    closeChord();
-    return changeSound(command, slider);
-}
-
-bool Workspace::changeSound(const Command& command, HeldSlider slider)
-{
+    if (chord && touchesNotes(editor.song(), command))
+        closeChord();
     hold(slider);
     collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
@@ -1492,7 +1505,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
-    if (chord && !(change && isTurn(*songBefore, editor.song())))
+    if (chord && !(change && haveSameNotes(*songBefore, editor.song())))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
     const juce::ScopedValueSetter<bool> untilItIsShown{isHistoryShown, change.has_value()};
