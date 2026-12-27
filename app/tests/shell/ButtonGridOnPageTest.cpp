@@ -11,6 +11,7 @@ using namespace iconsequence::test;
 namespace {
 const juce::String cloneTitle = "Clone notes", selectTitle = "Select between two slots";
 constexpr SlotPosition start{1, 4};
+constexpr auto pen = juce::MouseInputSource::InputSourceType::pen; // JUCE knows no fingers on a Mac.
 
 // The page in a window that JUCE takes for a real one, with the cursor on a note.
 struct PageWithButtons : Rig {
@@ -20,6 +21,7 @@ struct PageWithButtons : Rig {
         put(4, 9, noteWith(67));
         workspace.tapSlot(start);
         song = app.editor.song();
+        window.clickAt(page, {1.0f, 1.0f}, 1, pen); // The first event of a new source can be lost.
         deliverMessages();
     }
 
@@ -32,6 +34,26 @@ struct PageWithButtons : Rig {
     {
         auto& button = find(page, title);
         clickAt(button, button.getLocalBounds().toFloat().getCentre());
+    }
+    // As a second finger does, beside the mouse, which may still hold something.
+    void touchButton(const juce::String& title)
+    {
+        auto& button = find(page, title);
+        window.clickAt(button, button.getLocalBounds().toFloat().getCentre(), time += 1000, pen);
+        deliverMessages();
+    }
+    juce::Point<float> centreOf(SlotPosition slot) { return grid.slotPlaces().slot(slot).getCentre(); }
+    void pressSlot(SlotPosition slot)
+    {
+        window.pressAt(grid, centreOf(slot), time += 1000);
+        deliverMessages();
+        REQUIRE(workspace.isGridHeld());
+    }
+    void releaseSlot(SlotPosition slot)
+    {
+        window.releaseAt(grid, centreOf(slot), time += 1000);
+        deliverMessages();
+        CHECK_FALSE(workspace.isGridHeld());
     }
     // Every part of the page of this kind, however deep.
     template <typename Kind>
@@ -50,7 +72,7 @@ struct PageWithButtons : Rig {
     }
     bool isPanelOpen() { return !all<LargePanel>().empty(); }
 
-    void clickSlot(SlotPosition slot) { clickAt(grid, grid.slotPlaces().slot(slot).getCentre()); }
+    void clickSlot(SlotPosition slot) { clickAt(grid, centreOf(slot)); }
 
     void type(int keyCode)
     {
@@ -137,6 +159,49 @@ TEST_CASE("on the page, Clone to the right goes on with every click")
     for (const int step : {5, 6})
         CHECK(rig.at(start.track, step) == rig.at(start.track, start.step));
     CHECK(rig.workspace.selection() == SlotRect::single({1, 6}));
+}
+
+TEST_CASE("a second finger on Clone or Select ends what the mouse holds on the grid, and starts nothing")
+{
+    for (const auto& [waiting, pressed] : {std::pair{cloneTitle, cloneTitle},
+                                           {cloneTitle, selectTitle},
+                                           {selectTitle, selectTitle},
+                                           {selectTitle, cloneTitle}}) {
+        CAPTURE(waiting);
+        CAPTURE(pressed);
+        PageWithButtons rig;
+        constexpr SlotPosition target{4, 12};
+        const SlotRect selected = rig.workspace.selection();
+        rig.clickButton(waiting);
+        rig.pressSlot(target);
+        REQUIRE(rig.workspace.isHalfDone());
+        rig.touchButton(pressed);
+        CHECK_FALSE(rig.workspace.isHalfDone());
+        rig.releaseSlot(target);
+        CHECK_FALSE(rig.workspace.isHalfDone());
+        CHECK(rig.app.editor.song() == rig.song);
+        CHECK(rig.workspace.selection() == selected);
+        rig.clickButton(pressed);
+        CHECK(rig.workspace.isHalfDone()); // The next press counts again.
+    }
+}
+
+TEST_CASE("a second finger on Step moves the corner that the mouse holds, and the release puts it under the mouse")
+{
+    PageWithButtons rig;
+    constexpr SlotPosition target{4, 12};
+    rig.clickButton(selectTitle);
+    rig.pressSlot(target);
+    for (const auto& [title, step] : {std::pair{"Step forward", 13}, {"Step forward", 14}, {"Step back", 13}}) {
+        rig.touchButton(title);
+        CHECK(rig.workspace.openSelection()->to == SlotPosition{4, step});
+    }
+    rig.releaseSlot(target);
+    REQUIRE(rig.workspace.isSelecting());
+    rig.clickButton("Step forward");
+    rig.clickButton(selectTitle);
+    CHECK(rig.workspace.selection() == SlotRect::spanning(start, {4, 13}));
+    CHECK(rig.app.editor.song() == rig.song);
 }
 
 TEST_CASE("the first row of the button grid works while the mixer is open")

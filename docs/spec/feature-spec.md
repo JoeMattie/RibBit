@@ -520,7 +520,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Row 4** | -1 | -2 | -3 | -5 | -12 |
 
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
-- **Clone →** is described in [Cloning to the right](#cloning-to-the-right), and **Select** in [Select: everything between two slots](#select-everything-between-two-slots).
+- **Clone** is described in [Clone: a copy on the pointer](#clone-a-copy-on-the-pointer), **Clone →** in [Cloning to the right](#cloning-to-the-right), and **Select** in [Select: everything between two slots](#select-everything-between-two-slots).
 - **Clone and Select need a second press or a click in the Note Grid.** Until then, the button is red, with the bar that every lit button has. A press on the other one of the two ends the first. So Clone is not grey while Select waits, even when there is nothing to clone.
 - **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All and Glide; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits.
 - **The two Rotate buttons** came here on 2026-12-26. Louie: "that is editing related, yes, and never really used when editing mixer or instrument." [What they do](#toggles-and-edit-buttons) is the same as before.
@@ -660,7 +660,7 @@ These details are **Proposal**:
 - **The order by pitch** is made at each new key, so notes can change places in the grid while the fingers go down. Nothing moves when they go up. It cannot be heard: a held key goes on sounding on the track where it began, and a step that sounds already plays its new notes the next time round.
 - **The same pitch again,** from another key or a second press, is not written twice. It sounds on the same track as before, and the note lasts until the last key that holds it is up. Each new press starts it again with the instrument and the velocity that are set then.
 - **A finger or the mouse that slides alone** writes each key that it crosses, each on a step of its own if the cursor moves on. If other keys of the chord are held, it changes only its own note, and what that note had replaced comes back if nothing else takes its slot.
-- **Moving the cursor, another selection, a press on the grid, or another pattern that somebody chooses** ends the chord as it is. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
+- **Moving the cursor, another selection, a press on the grid, Clone, Select, or another pattern that somebody chooses** ends the chord as it is, also after a turn of a sound control. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
 - **Any other change of the song** does the same, such as the velocity slider, the tempo or Paste. [The sound controls](#turning-a-sound-control-while-keys-are-held) are the exception.
 - **Undo and Redo while keys are held** end the chord in the same way. Undo takes out all that the keys have written, or [the last part of it](#turning-a-sound-control-while-keys-are-held). They sound on, and the next key begins a new chord at the cursor.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
@@ -1030,7 +1030,7 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 - Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. On a Mac, Ctrl with a click is a right click here too.
 - While a finger or the mouse holds the copy on the grid, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 
-The button comes with the new pad of buttons, together with Select. All of these are **Proposal**, for the first version:
+The button is in [the button grid](#the-button-grid). All of these are **Proposal**, for the first version:
 
 | Topic | Rule |
 |---|---|
@@ -1043,9 +1043,9 @@ The button comes with the new pad of buttons, together with Select. All of these
 | The middle button, and the number of a track | Do nothing. The copy stays on the pointer. |
 | Keys and the Move/Copy button | Make no difference. It is always a copy. |
 | Hearing it | It lands without a sound, like any drop. |
-| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. The piano sounds, and Play works. |
+| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. [Those buttons are grey](#the-button-grid). The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Clone was pressed, and the copy goes into that one. Then the grid catches up with the song. |
-| What else ends it | Select, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. |
+| What else ends it | Select, GROUP, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. |
 
 ### Select: everything between two slots
 
@@ -1054,7 +1054,6 @@ The button comes with the new pad of buttons, together with Select. All of these
 > **The first press on Select marks the slot of the cursor. A click or Step marks a second one. The second press selects everything between them.**
 
 - The box between the two slots is a [selection box](#dragging-notes-move-or-copy) that is not done yet, so it is red from the first press on, also around a single slot. The second press turns it green (**Decided**).
-- While Select waits, its button is red, with the bar that every lit button has.
 - Escape or a right click brings the old selection back. On a Mac, Ctrl with a click is a right click here too.
 - While a finger or the mouse holds the second corner, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 - It changes no notes, and is not a step to undo.
@@ -1070,7 +1069,7 @@ The button is in [the button grid](#the-button-grid). All of these are **Proposa
 | Which slots are selected | Both marked slots and all between them, on all tracks from one to the other. It does not matter which one is on the left or above. The cursor goes to the top left. |
 | What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit or change the selection, and writing with the piano. [Those buttons are grey](#the-button-grid). Only Step and the arrow keys work, as described above. The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Select was pressed. After the second press it catches up with the song, as after a box that is drawn with the mouse. |
-| What else ends it | Clone, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. The marked slots are forgotten then. |
+| What else ends it | Clone, GROUP, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. The marked slots are forgotten then. |
 
 ### Right click: erase or place a copy
 

@@ -259,7 +259,7 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     const bool endsHalfDone = (isOtherColumn || isOtherRow) && forgetHalfDone();
     if (isOtherColumn || isOtherRow)
         choice = ++latestChoice;
-    std::exchange(chosenRow, row);
+    chosenRow = row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
     if (row)
