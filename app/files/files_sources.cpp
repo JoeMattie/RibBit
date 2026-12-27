@@ -26,3 +26,4 @@
 #include "SoundExport.cpp"
 #include "SpareSongs.cpp"
 #include "SynthRules.cpp"
+#include "TypedPath.cpp"
