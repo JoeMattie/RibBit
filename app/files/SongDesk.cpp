@@ -302,6 +302,7 @@ void SongDesk::showNotOpened(const Source& source, const Error& error)
 // Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
 bool SongDesk::isStillAgreed(const Leaving& leaving)
 {
+    workspace.finishRecording();
     if (editor.snapshot() == leaving.song)
         return true;
     tellKeeper(); // It needs its recovery copies again.
@@ -392,6 +393,7 @@ void SongDesk::leaveSong(const AskToSave& askToSave, std::function<void(const Le
             afterFailedSaves = [this, askToSave, then] { leaveSong(askToSave, then); };
             return;
         }
+        workspace.finishRecording(); // Or its last note could come after the song was saved.
         if (!keeper->hasUnsavedChanges())
             return then({.song = editor.snapshot(), .isSaved = true});
 
