@@ -75,6 +75,9 @@ public:
 
     bool isInView(int place) const; // As a whole
 
+    // The patterns of the slots that are on screen, from left to right and from the top row down. Each one once.
+    std::vector<PatternId> patternsInView() const;
+
     // The gradient that fills the chips of a pattern. Without one they are grey.
     std::function<juce::Image(PatternId)> gradientOf = [](PatternId) { return juce::Image{}; };
 

@@ -8,6 +8,8 @@ namespace {
 constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
 constexpr int millisecondsUntilTheSoundsRest = 150;
+constexpr double chipPortionMilliseconds = 10.0;
+constexpr int chipPortionsPerSecond = 60;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)
 {
@@ -81,6 +83,8 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
 
 SongsArea::~SongsArea()
 {
+    soundsRest.stopTimer();
+    chipsTimer.stopTimer();
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
 }
@@ -270,9 +274,46 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
-    if (pictures.show(context.editor.snapshot()))
+    const bool moved = pictures.show(context.editor.snapshot());
+    if (moved) {
+        chipsTimer.stopTimer();
         soundsRest.startTimer(millisecondsUntilTheSoundsRest);
+    }
     strip.show(stripState());
+    if (!moved && !pictures.hasWaiting())
+        chipsTimer.stopTimer();
+}
+
+void SongsArea::soundsRestTimer()
+{
+    soundsRest.stopTimer();
+    if (pictures.show(context.editor.snapshot())) {
+        chipsTimer.stopTimer();
+        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
+        strip.show(stripState());
+        return;
+    }
+    pictures.soundsRest();
+    strip.show(stripState());
+    if (pictures.hasWaiting())
+        chipsTimer.startTimerHz(chipPortionsPerSecond);
+}
+
+void SongsArea::chipsTimerCallback()
+{
+    if (pictures.show(context.editor.snapshot())) {
+        chipsTimer.stopTimer();
+        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
+        strip.show(stripState());
+        return;
+    }
+    const double started = millisecondsNow();
+    const bool waiting = pictures.drawWaiting(strip.patternsInView(), [started] {
+        return SongsArea::millisecondsNow() - started >= chipPortionMilliseconds;
+    });
+    strip.show(stripState());
+    if (!waiting)
+        chipsTimer.stopTimer();
 }
 
 songs::StripState SongsArea::stripState() const
