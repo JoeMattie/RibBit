@@ -139,6 +139,12 @@ TEST_CASE("only a tap switches the instrument")
          }},
         {"a stop that is carried out of a note",
          [](auto& t) {
+             t.pressMiddle(bassNote);
+             t.finger.dragTo(t.centreOf({bassNote.track, 7}));
+             t.finger.release();
+         }},
+        {"a right drag that erases",
+         [](auto& t) {
              t.pressRight(bassNote);
              t.finger.dragTo(t.centreOf({bassNote.track, 7}));
              t.finger.release();

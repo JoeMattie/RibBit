@@ -131,6 +131,9 @@ public:
     /// unless the first one has gone. The open song stays as it is.
     /// With `insteadOfStop`, the first slot holds a stop, and the drag turns it into this note.
     void tryPitches(const std::vector<NotePitch>&, const std::optional<Note>& insteadOfStop = std::nullopt);
+    /// For a drag that will empty these slots, which are on one track. Until setDragging(false), the song plays without
+    /// what is in them, through any edit. The open song stays as it is.
+    void tryErasing(const SlotRect&);
     /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
@@ -182,7 +185,7 @@ public:
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
-    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() does.
+    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() and tryErasing() do.
     void setDragging(bool);
     /// Whether something is held on the grid, or half done. Buttons outside the grid that edit, or change the selection,
     /// do nothing while this is true.
@@ -412,8 +415,8 @@ private:
     void beginHalfDone(HalfDone);
     bool forgetHalfDone();
     static Note* noteToTry(Song&, const TriedPitch&);
-    void playTriedPitches();
-    void forgetTriedPitches();
+    void playTriedChange();
+    void forgetTriedChange();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
     void showPlace(int place, std::optional<Identity> heldLoop);
@@ -567,7 +570,9 @@ private:
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;
-    std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
+    // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
+    // returns false once the drag changes nothing any more.
+    std::function<bool(Song&)> triedChange;
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;
