@@ -47,6 +47,7 @@ DiskResult resultOf(int error)
     case ENOSPC:
     case EDQUOT: return DiskResult::full;
     case EFBIG: return DiskResult::tooBig;
+    case EXDEV: return DiskResult::otherDrive;
     default: return DiskResult::failed;
     }
 }

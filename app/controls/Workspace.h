@@ -243,8 +243,8 @@ public:
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
     /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
-    /// isRecordOn(). All that changes the song from then on is one undo step, until the last note or stop that waits for
-    /// its step is written.
+    /// isRecordOn(). All that changes the song from then on is one undo step, until the last note or stop that waits
+    /// for its step is written.
     bool isRecording() const { return playing && recordOn && writing; }
     /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so
     /// only tests call it.
@@ -356,6 +356,10 @@ public:
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
+    /// Whether a click is heard on every fourth step while the song plays. Off at first, also in the next run of the
+    /// app. It is no part of the song.
+    bool isMetronomeOn() const { return metronomeOn; }
+    void setMetronomeOn(bool);
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -616,6 +620,7 @@ private:
     std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
+    bool metronomeOn = false;
     std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.

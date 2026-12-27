@@ -10,6 +10,7 @@ enum class Icon {
     toStart,
     loop,
     record,
+    metronome,
     // Editing
     undo,
     redo,
@@ -53,7 +54,6 @@ enum class Icon {
     soundSettings,
     about,
     // Songs
-    up,
     folder,
     drive,
     song

@@ -48,6 +48,8 @@ Every change that testers can see gets a release of its own, as soon as it is re
    app/mac/make_app.sh --release 0.1.0-test.2
    ```
 
+   Set `ICONSEQUENCE_NOTARY_PROFILE` to the name of the login for Apple's check first. The script then signs the app, and Apple checks it. If that does not work, it says NOT SIGNED FOR OTHER MACS with the reason, and the zip has the local signature. Run it again with `--replace` when the reason is gone.
+
    This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/RibBit Test Builds`. It does not run the tests again.
 
    It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone: it is deleted before the new one is uploaded. If that upload fails, the release has no Mac zip until you run the command again.

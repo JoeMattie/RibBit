@@ -102,6 +102,10 @@ public:
     /// place that plays repeats. After an edit, send the song first and then the group again.
     bool setOptions(const PlayOptions& options);
 
+    /// Whether a click is heard on every fourth step while the song plays. Off at first. It belongs to what is heard
+    /// here and not to the song, so no export has it.
+    bool setMetronome(bool isOn);
+
     /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
     /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
     /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.

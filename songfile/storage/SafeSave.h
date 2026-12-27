@@ -65,13 +65,17 @@ public:
     /// Gives a file with this content another name, in the same folder or in another one on the same drive. It never
     /// replaces anything. A link goes on leading to the old name.
     ///
+    /// Without a content, it does the same with any file, also with a read-only one. What is in that is looked at only
+    /// afterwards, and not at all when the file is only in the cloud.
+    ///
     /// This is one step of the disk, so that the file is complete under one of the two names whenever the app stops. It
     /// has no note of its own. As long as there is one of a save of this file, that save could put an older state back
     /// under the old name, and the file is not renamed.
     ///
     /// rightBefore is called when nothing is in the way any more, with the two names as the disk gets them. When it says
     /// no, because the app cannot write in its own folder, the file keeps its name.
-    RenameEnd rename(const std::filesystem::path& file, const std::filesystem::path& newFile, const Checksum& content,
+    RenameEnd rename(const std::filesystem::path& file, const std::filesystem::path& newFile,
+                     const std::optional<Checksum>& content,
                      const std::function<bool(const std::filesystem::path& from, const std::filesystem::path& to)>&
                          rightBefore = {});
 
@@ -110,8 +114,9 @@ private:
 
     using MaybeProblem = std::optional<SaveProblem>;
 
-    std::optional<SaveProblem> whyNotRename(const std::filesystem::path& from, const std::filesystem::path& to,
-                                            const Checksum& content);
+    MaybeProblem whyNotRename(const std::filesystem::path& from, const std::filesystem::path& to,
+                              const std::optional<Checksum>& content);
+    MaybeProblem whyNotThisFile(const std::filesystem::path& file, const std::optional<Checksum>& content);
     std::optional<bool> hasNoteAbout(const std::filesystem::path& file);
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);

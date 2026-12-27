@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 
 namespace iconsequence {
@@ -60,6 +61,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
+    , metronome(sampleRateToUse, longestSlice)
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
@@ -74,6 +76,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
+    metronome.setOn(old.metronome.isOn());
     waiting = old.waiting;
 }
 
@@ -102,14 +105,16 @@ Levels SongPlayer::renderSlice(
     const std::size_t firstSongEvent = events.size();
     if (times)
         times->beforePart(sequencer, song.song(), lastCommand);
+    metronome.beforePart(sequencer, song.song());
     sequencer.render(song.song(), out.frames(), events);
     if (times)
         times->afterPart(sequencer, song.song(), out.frames());
+    const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
+    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out, click);
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
@@ -244,6 +249,11 @@ void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
         events.push_back({0, command.track, NoteRelease{}, layer});
         note = {};
     }
+}
+
+void SongPlayer::carryOut(const SetMetronome& command, const Song&)
+{
+    metronome.setOn(command.isOn);
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)

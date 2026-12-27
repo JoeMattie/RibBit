@@ -71,6 +71,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
+    octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
+    octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {
@@ -88,8 +90,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
             isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
     };
     keys.onRelease = [this] {
-        if (toggles.computerKeysPlayNotes())
-            noticeKeyboard(); // The key can go up under another letter than it went down.
+        noticeKeyboard(); // The key can go up under another letter than it went down.
         isWaitingForRelease = false;
     };
 
@@ -104,6 +105,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     midiKeyboardsChanged();
     modeChanged();
     togglesChanged();
+    constexpr int everySecond = 1000;
+    startTimer(everySecond);
 }
 
 KeyboardArea::~KeyboardArea()
@@ -148,7 +151,7 @@ std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
 {
     const Pitch from = firstC(piano.firstKey());
     return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
-                                                : computerKeysLikeAPiano(from);
+                                                : computerKeysLikeAPiano(from, letterOnComputer);
 }
 
 void KeyboardArea::showLetters()
@@ -159,7 +162,7 @@ void KeyboardArea::showLetters()
     };
     computerKeys.change(Icon::computerKeys, "Computer", "Computer keys",
                         "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
-                            " and " + letterFor(1) + " change the octave");
+                            " and " + letterFor(1) + " change the octave, also while this is off");
     piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
 }
 
@@ -206,13 +209,8 @@ void KeyboardArea::togglesChanged()
     computerKeys.setOn(hasLetters);
     showView();
     noticeKeyboard();
-    constexpr int everySecond = 1000;
-    if (hasLetters) {
-        startTimer(everySecond);
-    } else {
-        stopTimer();
+    if (!hasLetters)
         letGoOfLetters();
-    }
 }
 
 /// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each
@@ -351,12 +349,14 @@ void KeyboardArea::keyStaysSilent(Press press)
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
 {
-    if (!toggles.computerKeysPlayNotes() || press.getModifiers().isAnyModifierKeyDown())
+    if (press.getModifiers().isAnyModifierKeyDown())
         return false;
     noticeKeyboard(); // Or a held key repeats under its new letter, and seems to be another one.
     const auto all = keysOfComputer();
     const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
     if (key == all.end() || isFromNumberPad(press.getKeyCode()))
+        return false;
+    if (key->octaves == 0 && !toggles.computerKeysPlayNotes())
         return false;
     if (isWaitingForRelease)
         return true;
