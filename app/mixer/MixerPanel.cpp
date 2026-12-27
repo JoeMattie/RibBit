@@ -63,7 +63,7 @@ void MixerPanel::change(mixer::VolumeControl& control, const Command& command)
 
 void MixerPanel::press(const Command& command)
 {
-    if (!context.workspace.isDragging()) // While a finger holds the grid, a second one must not change the song.
+    if (!context.workspace.isGridHeld()) // While a finger holds the grid, a second one must not change the song.
         context.workspace.change(command);
     showSong(); // A screen reader may have switched the button by itself.
 }
