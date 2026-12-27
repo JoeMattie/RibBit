@@ -519,3 +519,18 @@ TEST_CASE("a link to the song with the name of the copy does not count as the co
     CHECK_FALSE(file.hasIdenticalContentTo(example));
     CHECK(folders.songs.getChildFile("Night loop (8 tracks) 2.rib").hasIdenticalContentTo(example));
 }
+
+#if JUCE_WINDOWS
+TEST_CASE("the root of a network share can be listed")
+{
+    const auto share = pathOf("\\\\localhost\\C$");
+    const FolderContents found = readFolder(realDisk(), share);
+    if (found.state != FolderContents::State::read) {
+        MESSAGE("Not tested, because this computer does not let us list ", textOf(share));
+        return;
+    }
+    CHECK(realDisk().look(share) == Found::folder);
+    CHECK_FALSE(folderAbove(share).has_value());
+    CHECK(realDisk().look(pathOf("C:\\")) == Found::folder); // A drive letter works as before.
+}
+#endif

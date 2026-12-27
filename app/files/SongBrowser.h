@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+
 #include "LatestAnswer.h"
+#include "Paths.h"
 #include "SongDesk.h"
 #include "songfile/storage/FolderReader.h"
 
@@ -44,7 +47,10 @@ public:
     juce::String message() const;
     juce::String pathText() const; // Empty in the list of drives.
     int visits() const { return visited; } // One more each time that somebody goes somewhere, also to the same place.
-    bool isOpenSong(const Row& row) const { return !openRow.empty() && row.path == openRow; }
+    bool isOpenSong(const Row& row) const
+    {
+        return std::ranges::find(openRows, row.path) != openRows.end();
+    }
 
     void choose(const std::filesystem::path&); // Empty for none.
     const Row* chosen() const;
@@ -78,6 +84,7 @@ private:
     struct Checked {
         std::filesystem::path file; // With the links on the way to its folder followed.
         bool isThere = false;
+        SamePlace sameSong = SamePlace::no;
     };
 
     using Path = std::filesystem::path;
@@ -86,9 +93,9 @@ private:
     void read();
     void show(const FolderContents&);
     void showDrives(const Path& toChoose);
-    void check(std::function<void(const juce::File&)> then);
+    void check(std::function<void(const juce::File&)> then, bool isDelete);
     void findOpenSong();
-    void markOpenSong(const Path& row);
+    void markOpenSong(std::vector<Path> rows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     SongDesk& desk;
@@ -102,8 +109,9 @@ private:
     juce::String trouble;
     std::vector<Row> all;
     Path chosenPath;
+    bool chosenForOpen = false; // The chosen row follows the open song, such as after Cancel.
     Path openFile; // Of the open song. Empty when it has none.
-    Path openRow;  // The same song, as its path is written here.
+    std::vector<Path> openRows; // Every row that is the file of the open song, as its path is written here.
     int visited = 0;
     int filesChanged;
 

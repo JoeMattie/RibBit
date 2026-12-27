@@ -698,18 +698,6 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
         rig.answer("Cancel");
         CHECK(rig.recycled.empty());
     }
-    SUBCASE("the song that is open")
-    {
-        rig.askToDelete(rig.song("Bus"));
-        CHECK(rig.askedText().contains("the song that is open"));
-        rig.answer("Delete");
-        CHECK(rig.desk.hasUnsavedChanges()); // It is nowhere on the disk now.
-        rig.desk.save();
-        rig.settle();
-        CHECK_FALSE(rig.windows->isOpen()); // Gone: Save writes it again.
-        CHECK(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
-        CHECK_FALSE(rig.desk.hasUnsavedChanges());
-    }
     SUBCASE("it does not work")
     {
         rig.recycleBinWorks = false;

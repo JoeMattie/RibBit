@@ -397,6 +397,53 @@ TEST_CASE("a folder: one that goes away after its names are read shows nothing a
     }
 }
 
+TEST_CASE("a folder: the top of a share still shows when the disk cannot say what it is")
+{
+#ifdef _WIN32
+    const fs::path share = fs::path(L"\\\\server\\share\\");
+#else
+    const fs::path share = fs::path("/Volumes/Share");
+#endif
+    const auto check = [](const FolderContents& found, State expected, const Names& wanted) {
+        CHECK(found.state == expected);
+        CHECK(songsIn(found) == wanted);
+    };
+    SUBCASE("the list at the top of the share counts")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        disk.folders.insert(share);
+        disk.put(share / "Bus.rib", "");
+        disk.lookSaysNothing.insert(share);
+        const FolderContents found = readFolder(disk, share);
+        check(found, State::read, Names{"Bus.rib"});
+    }
+    SUBCASE("the same below the top does not count")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        const fs::path below = share / "Songs";
+        disk.folders.insert(share);
+        disk.folders.insert(below);
+        disk.put(below / "Bus.rib", "");
+        disk.lookSaysNothing.insert(below);
+        const FolderContents found = readFolder(disk, below);
+        check(found, State::notThere, Names{});
+        CHECK(found.folders.empty());
+    }
+    SUBCASE("a drive that went away meanwhile still says so")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        disk.folders.insert(share);
+        disk.put(share / "Bus.rib", "");
+        disk.failEvery("look", "", DiskResult::unreachable);
+        const FolderContents found = readFolder(disk, share);
+        check(found, State::outOfReach, Names{});
+        CHECK(found.folders.empty());
+    }
+}
+
 TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked")
 {
     const auto above = [](const char* folder) {

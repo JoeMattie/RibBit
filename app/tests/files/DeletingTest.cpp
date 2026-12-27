@@ -5,13 +5,17 @@ using namespace iconsequence;
 using test::DeskRig;
 
 namespace {
-// The open song is a file and has no unsaved changes, and the person has just said yes to deleting it.
+// Another song is open with unsaved changes, and the person has just said yes to deleting Bus.
 struct Deleting : DeskRig {
     Deleting()
     {
         addSong("Tram");
         saveOpenSongAs("Bus");
         putOnDisk(song("Bus"), "bus"); // The desk looks at the real file.
+        desk.open(song("Tram"));
+        settle();
+        REQUIRE(desk.file() == song("Tram"));
+        edit(97);
         askToDelete(song("Bus"));
         REQUIRE(asked().contains("Move"));
         desk.answer(0);
@@ -45,9 +49,9 @@ TEST_CASE("nothing else begins between Delete and the moment when the app knows 
     rig.settle();
     CHECK(rig.recycled == std::vector{rig.song("Bus")});
     CHECK(rig.keeper->allSaves.empty());
-    CHECK(rig.app.editor.song().name == "New song");
+    CHECK(rig.app.editor.song().name == "Tram");
 
-    CHECK(rig.desk.hasUnsavedChanges()); // It is nowhere on the disk.
+    CHECK(rig.desk.hasUnsavedChanges()); // The save of Tram never ran while Bus was being deleted.
     rig.desk.close([&] { rig.hasClosed = true; });
     rig.settle();
     CHECK_FALSE(rig.hasClosed);
@@ -57,13 +61,14 @@ TEST_CASE("nothing else begins between Delete and the moment when the app knows 
 TEST_CASE("a song that is dropped on the page while another one is being deleted opens afterwards")
 {
     Deleting rig;
-    rig.desk.open(rig.song("Tram"));
+    rig.addSong("Ferry");
+    rig.desk.open(rig.song("Ferry"));
     rig.keeper->deliver();
-    CHECK(rig.app.editor.song().name == "New song");
+    CHECK(rig.app.editor.song().name == "Tram");
     rig.settle();
     CHECK(rig.asked().contains("Save changes"));
     rig.answer("Don't save");
-    CHECK(rig.app.editor.song().name == "Tram");
+    CHECK(rig.app.editor.song().name == "Ferry");
 }
 
 TEST_CASE("after a file could not be deleted, everything can be done again")

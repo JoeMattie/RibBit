@@ -826,23 +826,27 @@ void SongDesk::deleteSong(const juce::File& song)
             --filesToLookInto;
             const auto begin = [this, song, then = found.song] {
                 isDeleting = true;
-                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then); });
+                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then, pathTo(file())); });
             };
-            ask(questions::deleteSong(song.getFileName(), song == file(), found.hasCopy), {begin, {}});
+            ask(questions::deleteSong(song.getFileName(), found.hasCopy), {begin, {}});
             finishLook();
         });
 }
 
-void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
+void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then, std::filesystem::path open)
 {
     struct Deleted {
         IsItStillThere found;
         bool isGone;
         bool isThere;
+        bool isOpenSong = false;
     };
     background.run(
-        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
+        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin,
+         open = std::move(open)] {
             auto& disk = realDisk();
+            if (!open.empty() && samePlace(disk, path, open) != SamePlace::no)
+                return Deleted{.found = IsItStillThere::yes, .isOpenSong = true};
             const auto found = isItStillThere(disk, path, then);
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
@@ -854,6 +858,11 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
             return Deleted{found, isGone, realDisk().look(path) == Found::file};
         },
         [this, song, then](const Deleted& end) {
+            if (end.isOpenSong) {
+                ask(questions::couldNotDelete(song.getFileName()), {});
+                finishDeleting();
+                return;
+            }
             filesMayHaveChanged();
             if (end.isGone) {
                 spare.deleted({pathTo(song), then.content, then.home});

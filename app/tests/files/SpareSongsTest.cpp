@@ -285,6 +285,8 @@ TEST_CASE("spare songs: a copy is kept after Save, and put aside when the song i
     DeskRig::putOnDisk(rig.song("Bus"), "bus"); // The keeper of the test writes no files.
     rig.saveOpenSongAs("Bus");
     rig.settle();
+    rig.desk.newSong();
+    rig.settle();
     CHECK(copies.kept() == juce::StringArray{"bus"});
     rig.desk.exportProjectFile();
     rig.settle();
@@ -309,6 +311,9 @@ TEST_CASE("spare songs: a song that was deleted in the app is in no question of 
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         DeskRig::putOnDisk(rig.song("Bus"), "bus");
         rig.saveOpenSongAs("Bus");
+        rig.settle();
+        rig.desk.newSong();
+        rig.settle();
         rig.saveSound("Bass");
         rig.askToDelete(rig.song("Bus"));
         rig.answer("Delete");
@@ -366,6 +371,8 @@ TEST_CASE("spare songs: a song beside the app has its copy also when new ones go
     {
         Started rig{copies, folders};
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        rig.desk.newSong();
+        rig.settle();
         rig.askToDelete(rig.song("Bus"));
         rig.answer("Delete");
         CHECK(copies.songsPutAside() == juce::StringArray{"bus"});
@@ -492,6 +499,9 @@ TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy
     rig.recycleBinWorks = false;
     DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.saveOpenSongAs("Bus");
+    rig.settle();
+    rig.desk.newSong();
+    rig.settle();
     rig.askToDelete(rig.song("Bus"));
     rig.answer("Delete");
     CHECK(copies.kept() == juce::StringArray{"bus"});
@@ -768,6 +778,8 @@ TEST_CASE("spare songs: a song that was deleted just before the app closes does 
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         DeskRig::putOnDisk(rig.song("Bus"), "bus");
         rig.saveOpenSongAs("Bus");
+        rig.settle();
+        rig.desk.newSong();
         rig.settle();
         std::unique_ptr<FolderLock> anotherApp;
         REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);

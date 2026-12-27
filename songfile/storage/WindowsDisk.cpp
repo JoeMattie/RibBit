@@ -68,6 +68,19 @@ fs::path longPath(const fs::path& path)
     return name.starts_with(LR"(\\)") ? fs::path(LR"(\\?\UNC\)" + name.substr(2)) : fs::path(LR"(\\?\)" + name);
 }
 
+/// Whether this is the top of a share such as \\server\share, where GetFileAttributesW does not work.
+bool isRootOfShare(const fs::path& path)
+{
+    const std::wstring& root = path.root_name().native();
+    const bool isUnc = (root.starts_with(LR"(\\)") && !root.starts_with(LR"(\\?\)") &&
+                        !root.starts_with(LR"(\\.\)")) ||
+                       root.starts_with(LR"(\\?\UNC\)");
+    if (!isUnc)
+        return false;
+    const fs::path rest = path.relative_path();
+    return rest.empty() || rest == rest.root_path();
+}
+
 /// Closes a file when it goes out of scope.
 class OpenFile {
 public:
@@ -241,6 +254,17 @@ public:
         const DiskResult result = lastResult();
         if (result == DiskResult::missing)
             return Found::nothing;
+        // GetFileAttributesW fails with ERROR_BAD_NETPATH on the root of a network share even when it is there;
+        // FindFirstFileW cannot open the share itself either, but "\\server\share\*" lists it.
+        if (result == DiskResult::unreachable && isRootOfShare(path)) {
+            WIN32_FIND_DATAW found{};
+            const HANDLE search = ::FindFirstFileW((longPath(path) / L"*").c_str(), &found);
+            if (search != INVALID_HANDLE_VALUE) {
+                ::FindClose(search);
+                return Found::folder;
+            }
+            return lastResult() == DiskResult::missing ? Found::folder : Found::unreachable;
+        }
         return result == DiskResult::inUse ? Found::file : Found::unreachable;
     }
 
@@ -333,6 +357,8 @@ public:
 
     bool isLink(const fs::path& path) override
     {
+        if (isRootOfShare(path))
+            return false;
         const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING,
                              FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
         if (!named)

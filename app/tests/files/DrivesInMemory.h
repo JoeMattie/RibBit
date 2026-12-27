@@ -5,10 +5,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <condition_variable>
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
+#include <vector>
 
 namespace iconsequence::test {
 
@@ -70,6 +73,14 @@ public:
         states.erase(folder);
         answers.notify_all();
     }
+    // A drive that cannot say whether two names lead to the same file.
+    void cannotTellSameFile() { cannotCompare = true; }
+    bool hasFile(const Path& path)
+    {
+        const std::lock_guard guard(mutex);
+        const auto found = things.find(real(path));
+        return found != things.end() && found->second.file != 0;
+    }
 
     int timesAskedByScreen() const { return askedByScreen; } // It must never wait for a drive.
 
@@ -102,25 +113,37 @@ public:
                 return state == State::out     ? DiskResult::unreachable
                        : state == State::fails ? DiskResult::failed
                                                : DiskResult::notAllowed;
-            const auto thing = things.find(place);
-            if (thing == things.end() || thing->second.file != 0)
+            const auto atPlace = things.find(place);
+            if (atPlace == things.end() || atPlace->second.file != 0)
                 return DiskResult::missing;
             const auto add = [&](const Path& name, const Thing& what, bool isLink) {
                 const auto text = textOf(name.filename());
                 if (name.parent_path() == place && name != place && (what.file == 0 || isWanted(text)))
                     found.push_back({text, what.file == 0, what.changed, isLink});
             };
+            std::vector<Path> names;
             for (const auto& [name, what] : things)
-                add(name, what, false);
+                if (name.parent_path() == place)
+                    names.push_back(name);
             for (const auto& [name, leadsTo] : links)
-                if (const auto what = things.find(leadsTo); what != things.end())
-                    add(name, what->second, true);
+                if (name.parent_path() == place)
+                    names.push_back(name);
+            std::ranges::sort(names);
+            for (const Path& name : names) {
+                if (const auto foundThing = things.find(name); foundThing != things.end()) {
+                    add(name, foundThing->second, false);
+                } else if (const auto target = things.find(real(name)); target != things.end()) {
+                    add(name, target->second, true);
+                }
+            }
             return DiskResult::done;
         });
     }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override
     {
         return ask(one, [&]() -> std::optional<bool> {
+            if (cannotCompare)
+                return std::nullopt;
             const auto first = things.find(real(one)), second = things.find(real(other));
             if (first == things.end() || second == things.end())
                 return std::nullopt;
@@ -192,10 +215,19 @@ private:
     }
     Path real(const Path& path) const
     {
-        for (const auto& [name, leadsTo] : links)
-            if (isIn(path, name))
-                return path == name ? leadsTo : leadsTo / path.lexically_relative(name);
-        return path;
+        Path at = path;
+        for (std::set<Path> seen; seen.insert(at).second;) {
+            bool stepped = false;
+            for (const auto& [name, leadsTo] : links)
+                if (isIn(at, name)) {
+                    at = at == name ? leadsTo : leadsTo / at.lexically_relative(name);
+                    stepped = true;
+                    break;
+                }
+            if (!stepped)
+                break;
+        }
+        return at;
     }
     template <typename Work>
     std::invoke_result_t<Work> ask(const Path& path, Work work)
@@ -223,6 +255,7 @@ private:
     std::map<Path, State> states;
     std::condition_variable answers;
     int newestFile = 0;
+    bool cannotCompare = false;
     std::atomic<int> askedByScreen = 0, othersCalled = 0;
 };
 

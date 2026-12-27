@@ -56,25 +56,6 @@ Row rowOf(const Drive& drive)
     return {Row::Kind::drive, drive.folder, drive.name.empty() ? textFor(name) : toText(drive.name)};
 }
 
-// Many drives do not care about capitals, and some keep an accent as a letter of its own.
-bool haveSameName(const std::filesystem::path& one, const std::filesystem::path& other)
-{
-    const auto nameOf = [](const std::filesystem::path& path) {
-#if JUCE_MAC
-        return textFor(path.filename()).convertToPrecomposedUnicode();
-#else
-        return textFor(path.filename());
-#endif
-    };
-    return nameOf(one).equalsIgnoreCase(nameOf(other));
-}
-
-// The same file can have several names, and one path can be written in several ways.
-bool isSamePlace(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)
-{
-    return haveSameName(one, other) && disk.isSameFile(one.parent_path(), other.parent_path()) == true &&
-           disk.isSameFile(one, other) == true;
-}
 } // namespace
 
 // A drive that takes long
@@ -149,6 +130,7 @@ void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
     leave();
     folder = newFolder;
     chosenPath = toChoose;
+    chosenForOpen = !toChoose.empty() && toChoose == openFile;
     if (folder.empty()) { // The app has no folder for songs.
         isRead = true;
         return;
@@ -210,7 +192,8 @@ void SongBrowser::leave()
     trouble.clear();
     all.clear();
     chosenPath.clear();
-    openRow.clear();
+    chosenForOpen = false;
+    openRows.clear();
     ++visited;
     changes.sendChangeMessage();
 }
@@ -290,29 +273,47 @@ void SongBrowser::findOpenSong()
     comparing.forget();
     if (openFile.empty())
         return markOpenSong({});
-    std::vector<Path> alike;
+    // What is written exactly as the open song marks at once. Every other row is compared in the background.
+    std::vector<Path> matched;
+    std::vector<Path> songs;
     for (const auto& row : all) {
+        if (row.kind != Row::Kind::song)
+            continue;
+        songs.push_back(row.path);
         if (row.path == openFile || row.leadsTo == openFile)
-            return markOpenSong(row.path);
-        if (row.kind == Row::Kind::song && haveSameName(row.path, openFile))
-            alike.push_back(row.path);
+            matched.push_back(row.path);
     }
-    if (alike.empty())
-        return markOpenSong({});
+    markOpenSong(matched);
+    if (songs.empty())
+        return;
     comparing.ask(
-        [&drive = disk.disk, alike, open = openFile] {
-            const auto isIt = [&](const Path& path) { return isSamePlace(drive, path, open); };
-            const auto found = std::ranges::find_if(alike, isIt);
-            return found == alike.end() ? Path{} : *found;
+        [&drive = disk.disk, songs, open = openFile] {
+            std::vector<Path> found;
+            const auto target = drive.resolved(open);
+            for (const Path& song : songs)
+                if (samePlaceOfResolved(drive, drive.resolved(song), target) == SamePlace::yes)
+                    found.push_back(song);
+            return found;
         },
-        [this](const Path& row) { markOpenSong(row); });
+        [this](const std::vector<Path>& rows) { markOpenSong(rows); });
 }
 
-void SongBrowser::markOpenSong(const Path& row)
+void SongBrowser::markOpenSong(std::vector<Path> rows)
 {
-    if (chosenPath == openFile && !row.empty())
-        chosenPath = row;
-    openRow = row;
+    openRows = std::move(rows);
+    if (chosenForOpen || chosenPath == openFile) {
+        const auto firstOf = [&](const auto& wanted) -> Path {
+            for (const auto& row : all)
+                if (row.kind == Row::Kind::song && isOpenSong(row) && wanted(row))
+                    return row.path;
+            return {};
+        };
+        Path chosen = firstOf([](const Row& row) { return row.leadsTo.empty(); });
+        if (chosen.empty())
+            chosen = firstOf([](const Row&) { return true; });
+        if (!chosen.empty())
+            chosenPath = chosen;
+    }
     changes.sendChangeMessage();
 }
 
@@ -322,6 +323,7 @@ void SongBrowser::choose(const Path& path)
 {
     if (std::exchange(chosenPath, path) == path)
         return;
+    chosenForOpen = false;
     checking.forget(); // Somebody who goes on does not expect the last song to open any more.
     forSong.end();
     changes.sendChangeMessage();
@@ -339,35 +341,47 @@ void SongBrowser::openChosen()
     if (row != nullptr && row->kind != Row::Kind::song)
         goTo(Path{row->path});
     else
-        check([this](const juce::File& song) { desk.open(song); });
+        check([this](const juce::File& song) { desk.open(song); }, false);
 }
 
 void SongBrowser::deleteChosen()
 {
-    check([this](const juce::File& song) { desk.deleteSong(song); });
+    check([this](const juce::File& song) { desk.deleteSong(song); }, true);
 }
 
 // What comes after this uses the thread that saves, so a drive that does not answer must not get that far. And another
 // program can have renamed or deleted the song.
-void SongBrowser::check(std::function<void(const juce::File&)> then)
+void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDelete)
 {
     const auto* row = chosen();
     if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row))
         return;
     forSong.begin(disk);
     checking.ask(
-        [&drive = disk.disk, song = row->path, open = openFile] {
+        [&drive = disk.disk, song = row->path, open = openFile, isDelete] {
             Checked found{.file = drive.resolved(song.parent_path()) / song.filename()};
             found.isThere = drive.look(found.file) == Found::file;
-            if (found.isThere && !open.empty() && isSamePlace(drive, found.file, open))
-                found.file = open;
+            if (found.isThere && !open.empty()) {
+                found.sameSong = samePlace(drive, found.file, open);
+                if (!isDelete && found.sameSong == SamePlace::yes)
+                    found.file = open;
+            }
             return found;
         },
-        [this, then = std::move(then)](const Checked& found) {
+        [this, then = std::move(then), isDelete](const Checked& found) {
             forSong.end();
             changes.sendChangeMessage();
-            if (found.isThere)
+            if (found.isThere) {
+                if (isDelete && found.sameSong == SamePlace::yes) {
+                    findOpenSong(); // Mark every row that is the open song again.
+                    return;
+                }
+                if (isDelete && found.sameSong == SamePlace::unknown) {
+                    desk.ask(questions::couldNotDelete(fileOf(found.file).getFileName()), {});
+                    return;
+                }
                 return then(fileOf(found.file));
+            }
             refresh();
             desk.ask(questions::songIsGone(fileOf(found.file).getFileName()), {});
         });

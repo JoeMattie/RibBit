@@ -460,11 +460,9 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy)
+Question deleteSong(const juce::String& fileName, bool hasSpareCopy)
 {
     juce::String text = "You can get it back from there.";
-    if (isOpen)
-        text = "This is the song that is open. It stays open, but it has no file until you save it again.";
     if (hasSpareCopy)
         text += "\nRibBit keeps a spare copy in the folder missing.";
     return {.title = "Move " + quoted(fileName) + " to the " + recycleBin + "?",

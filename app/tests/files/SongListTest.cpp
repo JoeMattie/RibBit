@@ -553,3 +553,101 @@ TEST_CASE("a list with 1,000 songs does not hold up the screen")
     MESSAGE("to fill and draw the list took ", withMany, " ms, and with 4 rows ", withFew, " ms");
     CHECK(withMany < 500);
 }
+
+namespace {
+struct LinkedPage : SongPage {
+    explicit LinkedPage(test::DrivesInMemory& used)
+        : SongPage(BrowsedDisk{.disk = used, .nameOfDrive = [](const auto&) { return std::string{"Disk"}; }}),
+          disk(used)
+    {
+    }
+    void openFake(const std::filesystem::path& path)
+    {
+        keeper->files.insert_or_assign(path, ReadSong{test::songCalled(textOf(path.stem())), {}, {}});
+        desk.open(fileOf(path));
+        settle();
+        REQUIRE(pathTo(desk.file()) == path);
+    }
+    int rowOf(const std::filesystem::path& path)
+    {
+        const auto& all = songBrowser()->rows();
+        for (int row = 0; row < static_cast<int>(all.size()); ++row)
+            if (all[static_cast<size_t>(row)].path == path)
+                return row;
+        return -1;
+    }
+    test::DrivesInMemory& disk;
+};
+
+void checkEveryNameIsProtected(LinkedPage& rig, const std::filesystem::path& opened,
+                               const std::vector<std::filesystem::path>& openPaths, const juce::String& chosenName)
+{
+    rig.openSongWindow();
+    rig.settle();
+    CHECK(rig.chosen() == chosenName);
+    const auto openedFile = rig.desk.file();
+    const auto openedCount = rig.desk.filesOpened();
+    for (const auto& path : openPaths) {
+        CAPTURE(path.string());
+        const int row = rig.rowOf(path);
+        REQUIRE(row >= 0);
+        rig.click(rig.placeOfRow(row));
+        CHECK(rig.chosen() == toText(textOf(path.stem())));
+        CHECK_FALSE(rig.windowButton("Open").isEnabled());
+        CHECK_FALSE(rig.windowButton("Delete").isEnabled());
+
+        rig.type(deleteKey);
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.recycled.empty());
+
+        rig.clickTimes(2, rig.placeOfRow(row));
+        CHECK(rig.songWindow() != nullptr);
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.recycled.empty());
+        CHECK(rig.desk.file() == openedFile);
+        CHECK(rig.desk.filesOpened() == openedCount);
+    }
+    for (const auto& path : openPaths)
+        CHECK(rig.disk.hasFile(path));
+    CHECK(rig.disk.hasFile(opened));
+}
+} // namespace
+
+TEST_CASE("the open song is protected under every name and link in the list")
+{
+    auto& disk = test::DrivesInMemory::make();
+    LinkedPage rig{disk};
+    const auto songs = pathTo(rig.folders.songs);
+    const auto bus = songs / "Bus.rib";
+    disk.addSong(bus, 2);
+    SUBCASE("a link first and the song second")
+    {
+        const auto link = songs / "A link.rib";
+        disk.addLink(link, bus);
+        rig.openFake(bus);
+        checkEveryNameIsProtected(rig, bus, {link, bus}, "Bus");
+    }
+    SUBCASE("the song first and a link second")
+    {
+        const auto link = songs / "Z link.rib";
+        disk.addLink(link, bus);
+        rig.openFake(bus);
+        checkEveryNameIsProtected(rig, bus, {bus, link}, "Bus");
+    }
+    SUBCASE("two links and the song")
+    {
+        const auto first = songs / "A link.rib";
+        const auto second = songs / "Z link.rib";
+        disk.addLink(first, bus);
+        disk.addLink(second, first);
+        rig.openFake(bus);
+        checkEveryNameIsProtected(rig, bus, {first, bus, second}, "Bus");
+    }
+    SUBCASE("only a link")
+    {
+        const auto link = songs / "Links/Only.rib";
+        disk.addLink(link, bus);
+        rig.openFake(link);
+        checkEveryNameIsProtected(rig, link, {link}, "Only");
+    }
+}

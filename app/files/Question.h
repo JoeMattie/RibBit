@@ -80,7 +80,7 @@ Question openedWithReport(const juce::String& fileName, const ReadReport&);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy);
+Question deleteSong(const juce::String& fileName, bool hasSpareCopy);
 // OK
 Question songIsGone(const juce::String& fileName);
 Question couldNotDelete(const juce::String& fileName);

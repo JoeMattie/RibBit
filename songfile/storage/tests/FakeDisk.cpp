@@ -340,6 +340,8 @@ fs::path FakeDisk::there(const fs::path& path) const
 Found FakeDisk::look(const fs::path& asked)
 {
     const fs::path path = there(asked);
+    if (lookSaysNothing.contains(path))
+        return Found::nothing;
     Found found = Found::unreachable;
     static_cast<void>(call("look", path, [&] {
         const auto link = links.find(path);

@@ -66,7 +66,7 @@ On the left is the open song. On the right is one folder with its path, its fold
 
 | Topic | What ours does |
 |---|---|
-| Where it begins | In the folder of the open song, with that song chosen. For a song that was never saved, in the Songs folder. |
+| Where it begins | In the folder of the open song, with that song chosen: the real file if it is in the list, otherwise a link to it. For a song that was never saved, in the Songs folder. |
 | What shows | The folders in it by name, and the songs in it with the newest first. Capitals do not matter, "Set 2" comes before "Set 10", and an accent decides only between names that are otherwise the same. The order is that of the system for English, whatever language the computer has. Windows and a Mac differ in details, such as where й stands. On the same system, the same names always come in the same order, whatever drive they are on. Names that are no valid text come last. Other files are left out. |
 | Hidden folders | Left out, such as `$Recycle.Bin` on Windows and Library on a Mac. |
 | Links | A link to a folder or a song counts as one. A link to nothing is left out, also while its drive is out. Shortcuts of Windows and aliases of Finder are other files, so they do not show. |
@@ -76,14 +76,16 @@ On the left is the open song. On the right is one folder with its path, its fold
 | The way up | The arrow beside the path leads to the folder around it, with the one it came from chosen, and from the top of a drive to the list of drives. That also works while the drive does not answer. |
 | The path | Can be typed or pasted, then Return. The path of a song leads to its folder with that song chosen, and does not open it. The path of another file leads to its folder. A path that does not begin at a drive counts from the folder that is shown. `~` at the beginning is the person's own folder, and quotation marks around the path do not count. |
 | Drives | On Windows, every drive with a letter. On a Mac, those that Finder shows. They show at once, and each name follows when its drive has said it. |
-| Cancel | Leads back to the folder of the open song, with that song chosen. Escape and Close close the window. |
-| The open song | Says "Open now", whatever way led to its folder. If another folder has the same file under a second name, that one does not say so, because Save replaces only the one that is open. |
+| Cancel | Leads back to the folder of the open song, with that song chosen: the real file if it is in the list, otherwise a link to it. Escape and Close close the window. |
+| The open song | Every row whose file is the open song says "Open now", whichever name or link leads to it. A second hard link in another folder does not, because Save replaces only the one that is open. |
 | After a save | The folder is read again, and what is chosen stays chosen. Save writes only the file of the open song, whatever is chosen in the list. After Save as, the folder of the new file shows. |
-| Open and Delete | First the app asks the drive, in the background, whether the song is still there. If not, it says so and reads the folder again. If somebody chooses something else before the drive has answered, the song does not open any more. For the open song, both buttons are grey, and the keys and a double click do nothing. Folders cannot be deleted. |
+| Open and Delete | First the app asks the drive, in the background, whether the song is still there. If not, it says so and reads the folder again. If somebody chooses something else before the drive has answered, the song does not open any more. For every row of the open song, both buttons are grey, and the keys and a double click do nothing. Folders cannot be deleted. |
+| Delete and the open song | Delete asks the drive again, in the background, right before the file would move to the Recycle Bin; if it is the open song then, or the drive cannot say, nothing moves and nothing is noted for the recovery or the spare copies. A link to another song still goes into the Recycle Bin alone, and its song stays. |
 | A double click | Opens a song only when both clicks are on it. If the first one is beside the list, or songs arrive in between and move another one under the pointer, nothing opens. |
 | A drive that is slow or does not answer | Holds up only its own folder. After 0.2 seconds the list says "Reading…". After 5 seconds it says that the drive does not answer. The path, the arrow and Cancel work all the time, and an answer that comes later still shows. The screen, a save, other folders and closing the app never wait for a drive. |
 | Somebody goes on before the folder is there | The app stops reading it and never shows it late. |
 | Nothing can be shown | The list says why: the folder is gone, its drive is out, the system does not allow it, or reading failed. If reading fails halfway, it shows nothing rather than half a folder. |
+| The top of a share | A folder at the top of a drive or network share still shows when the system cannot say what it is, because Windows does not answer for the root of a share; a drive that really went away still says so. |
 | What macOS asks | Whether the app may see the Desktop, Documents, Downloads, a stick or a drive in the network. Each question gives the app's reason. It comes when somebody goes to such a place for the first time. The Songs folder itself lies in Documents, so that question comes as soon as the app looks there. |
 | What it changes | Nothing. To look into folders writes no file and changes none. The app does not note which folders somebody has looked into. |
 

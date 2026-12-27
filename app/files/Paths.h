@@ -30,4 +30,44 @@ inline juce::Time timeOf(std::filesystem::file_time_type time)
            juce::RelativeTime::milliseconds(std::chrono::duration_cast<milliseconds>(age).count());
 }
 
+// Whether two paths name the same place, after links are followed. Unknown when the drive cannot say.
+enum class SamePlace { no, yes, unknown };
+
+// Many drives do not care about capitals, and some keep an accent as a letter of its own.
+inline bool haveSameFileName(const std::filesystem::path& one, const std::filesystem::path& other)
+{
+    const auto nameOf = [](const std::filesystem::path& path) {
+#if JUCE_MAC
+        return toText(textOf(path.filename())).convertToPrecomposedUnicode();
+#else
+        return toText(textOf(path.filename()));
+#endif
+    };
+    return nameOf(one).equalsIgnoreCase(nameOf(other));
+}
+
+// Both paths have already had their links followed by the disk.
+inline SamePlace samePlaceOfResolved(Disk& disk, const std::filesystem::path& one,
+                                     const std::filesystem::path& other)
+{
+    if (one == other)
+        return SamePlace::yes;
+    if (!haveSameFileName(one, other))
+        return SamePlace::no;
+    const auto sameFolder = disk.isSameFile(one.parent_path(), other.parent_path());
+    if (!sameFolder)
+        return SamePlace::unknown;
+    if (!*sameFolder)
+        return SamePlace::no;
+    const auto sameFile = disk.isSameFile(one, other);
+    if (!sameFile)
+        return SamePlace::unknown;
+    return *sameFile ? SamePlace::yes : SamePlace::no;
+}
+
+inline SamePlace samePlace(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)
+{
+    return samePlaceOfResolved(disk, disk.resolved(one), disk.resolved(other));
+}
+
 } // namespace iconsequence

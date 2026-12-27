@@ -618,3 +618,108 @@ TEST_CASE("browsing: 1,000 songs and 1,000 folders do not hold up the screen")
     REQUIRE(rig.browser.chosen() != nullptr);
     CHECK(rig.browser.isOpenSong(*rig.browser.chosen()));
 }
+
+TEST_CASE("browsing: every row of the open song is marked, whichever name or link leads to it")
+{
+    Browsing rig;
+    const auto bus = rig.songs / "Bus.rib";
+    const auto linkA = rig.songs / "A link.rib";
+    const auto linkZ = rig.songs / "Z link.rib";
+    const auto links = rig.songs / "Links";
+    Path chosen;
+    std::vector<Path> openPaths;
+    juce::String expected;
+    SUBCASE("a link first and the song second")
+    {
+        rig.disk.addLink(linkA, bus);
+        rig.openSong(bus);
+        rig.goHome();
+        chosen = bus;
+        openPaths = {linkA, bus};
+        expected = "Demos/, Old/, Tram, A link*, [Bus]*";
+    }
+    SUBCASE("the song first and a link second")
+    {
+        rig.disk.addLink(linkZ, bus);
+        rig.openSong(bus);
+        rig.goHome();
+        chosen = bus;
+        openPaths = {bus, linkZ};
+        expected = "Demos/, Old/, Tram, [Bus]*, Z link*";
+    }
+    SUBCASE("two links, one to the other, and the song")
+    {
+        rig.disk.addLink(linkA, bus);
+        rig.disk.addLink(linkZ, linkA); // A link to a link.
+        rig.openSong(bus);
+        rig.goHome();
+        chosen = bus;
+        openPaths = {linkA, bus, linkZ};
+        expected = "Demos/, Old/, Tram, A link*, [Bus]*, Z link*";
+    }
+    SUBCASE("only a link")
+    {
+        rig.disk.addLink(links / "Only.rib", bus);
+        rig.openSong(links / "Only.rib");
+        rig.goHome();
+        chosen = links / "Only.rib";
+        openPaths = {links / "Only.rib"};
+        expected = "[Only]*";
+    }
+    SUBCASE("a song in a folder that is itself a link")
+    {
+        rig.disk.addSong(rig.songs / "Real/Bus.rib", 2);
+        rig.disk.addLink(rig.songs / "Band link", rig.songs / "Real");
+        rig.openSong(rig.songs / "Real/Bus.rib");
+        rig.browser.goTo(rig.songs / "Band link", rig.songs / "Real/Bus.rib");
+        rig.settle();
+        chosen = rig.songs / "Band link/Bus.rib";
+        openPaths = {chosen};
+        expected = "[Bus]*";
+    }
+    CHECK(rig.shown() == expected);
+    REQUIRE(rig.browser.chosen() != nullptr);
+    CHECK(rig.browser.chosen()->path == chosen);
+    for (const auto& row : rig.browser.rows()) {
+        const auto isOfSong = std::ranges::find(openPaths, row.path) != openPaths.end();
+        CHECK(rig.browser.isOpenSong(row) == isOfSong);
+    }
+    const auto openedFile = rig.rig.desk.file();
+    const auto openedCount = rig.rig.desk.filesOpened();
+    for (const Path& path : openPaths) {
+        CAPTURE(path.string());
+        rig.browser.choose(path);
+        REQUIRE(rig.browser.chosen() != nullptr);
+        rig.browser.openChosen();
+        rig.settle();
+        CHECK(rig.rig.desk.file() == openedFile);
+        CHECK(rig.rig.desk.filesOpened() == openedCount);
+        CHECK(rig.rig.asked().isEmpty());
+
+        rig.browser.choose(path);
+        rig.browser.deleteChosen();
+        rig.settle();
+        CHECK(rig.rig.asked().isEmpty());
+        CHECK(rig.rig.recycled.empty());
+    }
+    CHECK(rig.disk.hasFile(bus));
+    for (const Path& path : openPaths)
+        CHECK(rig.disk.hasFile(path));
+}
+
+TEST_CASE("browsing: a drive that cannot say whether a song is the open one does not delete it")
+{
+    Browsing rig;
+    const auto other = rig.stick / "Band/Bus.rib";
+    rig.disk.addSong(other, 2);
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.disk.cannotTellSameFile();
+    rig.goTo(rig.stick / "Band");
+    rig.choose(other);
+    CHECK_FALSE(rig.browser.isOpenSong(*rig.browser.chosen())); // The mark cannot tell either.
+    rig.browser.deleteChosen();
+    rig.settle();
+    CHECK(rig.rig.recycled.empty());
+    CHECK(rig.rig.asked() == questions::couldNotDelete("Bus.rib").title);
+    CHECK(rig.disk.hasFile(other));
+}
