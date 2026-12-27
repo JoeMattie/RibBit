@@ -18,6 +18,7 @@ struct SoundPageBehind : test::PageBehind {
         press("Edit");
         test::partOf<SynthPage>(page)->show(SynthPage::Shows::sounds);
         settle();
+        press("Custom 1");
         press("Bass");
         press("Drum");
         REQUIRE_FALSE(hasReplaced());

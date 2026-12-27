@@ -110,17 +110,25 @@ private:
 
 class SoundList::FolderButton final : public juce::TextButton {
 public:
-    FolderButton(SoundList& list, SoundFolder folderToOpen)
-        : TextButton(folderToOpen.shownName()), folder(std::move(folderToOpen))
+    // Without a folder, it makes a new one.
+    FolderButton(SoundList& list, std::optional<SoundFolder> folderToOpen)
+        : TextButton(folderToOpen ? folderToOpen->shownName() : "+ New folder"), folder(std::move(folderToOpen))
     {
-        setTooltip("Shows the sounds in " + folder.shownName()); // A long name does not fit on the button.
+        // A long name does not fit on the button.
+        setTooltip(folder ? "Shows the sounds in " + folder->shownName() : "Makes a folder for your own sounds");
+        if (!folder)
+            setTitle("New folder"); // For a screen reader.
         onClick = [this, &list] {
-            if (!list.folders->isScrolling())
-                list.pressed(folder);
+            if (list.folders->isScrolling())
+                return;
+            if (folder)
+                list.choose(*folder);
+            else
+                list.onNewFolder();
         };
     }
 
-    const SoundFolder folder;
+    const std::optional<SoundFolder> folder;
 };
 
 class SoundList::SoundButton final : public juce::TextButton {
@@ -239,21 +247,23 @@ void SoundList::resized()
     sounds->setBounds(area);
 }
 
-void SoundList::pressed(const SoundFolder& folder)
+void SoundList::choose(SoundFolder folder)
 {
     if (isSaving)
         return onSaveInto(folder.name);
-    chosen = folder;
-    if (folder.kind == SoundFolder::Kind::own)
-        instrument.useFolder(folder.name);
+    chosen = std::move(folder);
+    if (chosen.kind == SoundFolder::Kind::own)
+        instrument.useFolder(chosen.name);
     refresh();
 }
 
 void SoundList::showFolders()
 {
-    const auto all = instrument.presets().folders();
-    if (std::ranges::find(all, chosen) == all.end())
+    const auto inList = instrument.presets().folders();
+    if (std::ranges::find(inList, chosen) == inList.end())
         chosen = SoundFolder{};
+    std::vector<std::optional<SoundFolder>> all{inList.begin(), inList.end()};
+    all.push_back(std::nullopt);
     const auto folderOn = [](const auto& button) { return static_cast<const FolderButton&>(*button).folder; };
     if (!std::ranges::equal(folders->all(), all, {}, folderOn)) {
         Shelf::Buttons buttons;
@@ -263,7 +273,7 @@ void SoundList::showFolders()
     }
     for (const auto& button : folders->all()) {
         button->setToggleState(folderOn(button) == chosen, juce::dontSendNotification);
-        button->setEnabled(!isSaving || folderOn(button).kind == SoundFolder::Kind::own);
+        button->setEnabled(!isSaving || folderOn(button) != SoundFolder{}); // Nobody can save into Defaults.
     }
     if (chosen != shown)
         folders->showChosen();

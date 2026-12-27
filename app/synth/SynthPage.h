@@ -33,6 +33,7 @@ private:
     void refresh();
     void startSavingAs();
     void startRenaming();
+    void startNewFolder();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
     bool keepsInstrument() const override;

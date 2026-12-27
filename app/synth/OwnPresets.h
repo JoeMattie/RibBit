@@ -45,8 +45,10 @@ public:
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
-    // In the order to show them. Custom 1 is always there and comes first.
+    // In the order to show them. Custom 1 is always there and comes first. The others stay when they are empty.
     virtual std::vector<std::string> folders() const = 0;
+    // The caller has already checked the name with PresetList::problemWithFolderName().
+    virtual Status makeFolder(const std::string& name) = 0;
 
     // Keeps a new sound. Refused when one in that folder has its name.
     virtual Status save(OwnPreset) = 0;
@@ -74,6 +76,7 @@ class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }
     std::vector<std::string> folders() const override;
+    Status makeFolder(const std::string& name) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
@@ -86,11 +89,15 @@ public:
     OwnPresetNumber newNumber() { return ++newestNumber; }
     // Puts a sound into the list under its number and its name. Another one with that name gets the next free one.
     void put(OwnPreset);
+    // Folders whose names differ only in the case of the letters are one. Returns the name that is in the list.
+    std::string putFolder(const std::string& name);
+    void removeFolderIfEmpty(const std::string& name);
 
 private:
     void sortByName();
 
     std::vector<OwnPreset> presets;
+    std::vector<std::string> folderNames{std::string{}};
     OwnPresetNumber newestNumber = 0;
 };
 

@@ -889,6 +889,11 @@ Question soundNotRenamed(const juce::String& name, const Error& error)
     return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));
 }
 
+Question folderNotMade(const juce::String& name, const Error& error)
+{
+    return message("The folder " + quoted(name) + " was not made.", toText(error.message));
+}
+
 Question soundNotDeleted(const juce::String& name, const Error& error)
 {
     return message("The sound " + quoted(name) + " was not deleted.", toText(error.message));

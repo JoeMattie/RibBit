@@ -381,8 +381,7 @@ std::string OpenInstrument::folderToSaveIn() const
     if (const auto from = preset(); from && from->isOwn)
         return from->folder;
     const auto last = settings.getValue(lastFolderSetting).toStdString();
-    const auto folders = allPresets.own().folders();
-    return std::ranges::find(folders, last) != folders.end() ? last : std::string{};
+    return allPresets.hasOwnFolder(last) ? last : std::string{};
 }
 
 void OpenInstrument::useFolder(const std::string& own)

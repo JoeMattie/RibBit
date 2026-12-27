@@ -192,6 +192,8 @@ TEST_CASE("a sound from Defaults goes into the own folder that was used last, al
     {
         rig.instrument.useFolder("Bass");
         REQUIRE(rig.own.remove({"Deep", "Bass"}).ok());
+        CHECK(isMarkedAfterRestart() == "Bass"); // Empty now.
+        rig.own.removeFolderIfEmpty("Bass");
         CHECK(isMarkedAfterRestart().empty());
     }
 }

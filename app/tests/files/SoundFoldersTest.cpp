@@ -1,0 +1,172 @@
+#include "SoundsRig.h"
+#include "songfile/format/SoundText.h"
+
+using namespace iconsequence;
+using test::soundCalled;
+using test::valueOf;
+
+namespace {
+struct FoldersRig : test::SoundsRig {
+    FoldersRig() { settle(); }
+
+    // Such as "Custom 1, Drums".
+    juce::String shownFolders() const
+    {
+        juce::StringArray names;
+        for (const auto& name : own->folders())
+            names.add(shownFolderName(name));
+        return names.joinIntoString(", ");
+    }
+
+    // Such as "Custom 1/Air, Drums/Kick".
+    juce::String shownSounds() const
+    {
+        juce::StringArray names;
+        for (const auto& preset : own->all())
+            names.add(shownFolderName(preset.folder) + "/" + toText(preset.sound.name));
+        names.sort(false);
+        return names.joinIntoString(", ");
+    }
+
+    juce::File folderOnDisk(const char* name) const { return folders.sounds.getChildFile(name); }
+
+    // As somebody does it with the mouse, outside the app.
+    juce::File putSoundInto(const juce::File& folder, const char* name, double value)
+    {
+        const auto text = soundToText(soundCalled(name, value), soundRulesOf(controlTable()));
+        REQUIRE(text);
+        const auto file = folder.getChildFile(name + toText(soundFile.ending));
+        REQUIRE(folder.createDirectory().wasOk());
+        REQUIRE(file.replaceWithText(toText(text.value()), false, false, nullptr));
+        return file;
+    }
+};
+} // namespace
+
+TEST_CASE("a new folder is in the list at once, and still there after a restart when it is empty")
+{
+    FoldersRig rig;
+    CHECK(rig.shownFolders() == "Custom 1");
+    REQUIRE(rig.own->makeFolder("Drums"));
+    REQUIRE(rig.own->makeFolder("Bass"));
+    CHECK(rig.shownFolders() == "Custom 1, Bass, Drums");
+    CHECK_FALSE(rig.own->areFinished()); // Closing waits for them.
+    rig.settle();
+    CHECK(rig.own->areFinished());
+    CHECK(rig.folderOnDisk("Drums").isDirectory());
+
+    rig.restart();
+    CHECK(rig.shownFolders() == "Custom 1, Bass, Drums");
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("a sound can go into a new folder before the disk has made it, and the folder stays without it")
+{
+    FoldersRig rig;
+    REQUIRE(rig.own->makeFolder("Drums"));
+    REQUIRE(rig.own->save({soundCalled("Kick"), "Drums"}));
+    rig.settle();
+    CHECK(rig.folderOnDisk("Drums").getChildFile("Kick" + toText(soundFile.ending)).existsAsFile());
+    rig.restart();
+    CHECK(rig.shownSounds() == "Drums/Kick");
+
+    REQUIRE(rig.own->remove({"Kick", "Drums"}));
+    CHECK(rig.shownFolders() == "Custom 1, Drums");
+    rig.settle();
+    rig.restart();
+    CHECK(rig.shownFolders() == "Custom 1, Drums");
+}
+
+TEST_CASE("a folder that cannot be made leaves the list, and the person hears why")
+{
+    FoldersRig rig;
+    REQUIRE(rig.folders.sounds.createDirectory().wasOk());
+    REQUIRE(rig.folderOnDisk("Drums").replaceWithText("Not a folder"));
+    REQUIRE(rig.own->makeFolder("Drums"));
+    rig.settle();
+    CHECK(rig.shownFolders() == "Custom 1");
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.front().first.title.contains("Drums"));
+    CHECK(rig.folderOnDisk("Drums").loadFileAsString() == "Not a folder");
+}
+
+TEST_CASE("a folder called Custom 1 on the disk is part of Custom 1, and none of its files changes")
+{
+    FoldersRig rig;
+    const auto loose = rig.putSoundInto(rig.folders.sounds, "Air", 0.1);
+    const auto inFolder = rig.putSoundInto(rig.folderOnDisk("custom 1"), "Air", 0.9);
+    const auto looseBefore = loose.loadFileAsString();
+    const auto inFolderBefore = inFolder.loadFileAsString();
+    rig.restart();
+    CHECK(rig.shownFolders() == "Custom 1");
+    CHECK(rig.shownSounds() == "Custom 1/Air, Custom 1/Air 2");
+    CHECK(loose.loadFileAsString() == looseBefore);
+    CHECK(inFolder.loadFileAsString() == inFolderBefore);
+
+    REQUIRE(rig.replace({soundCalled("Air 2", 0.5)}));
+    rig.settle();
+    CHECK(loose.loadFileAsString() == looseBefore);
+    CHECK(inFolder.loadFileAsString() != inFolderBefore); // Its own file, where it was.
+    CHECK(rig.files().size() == 2);
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("folders with one name in two places are one in the list, and new things go into the last place")
+{
+    FoldersRig rig;
+    rig.folders.homeInDocuments = rig.disk.folder.getChildFile("Documents/App");
+    rig.folders.homeTakesFiles = false;
+    const auto inDocuments = rig.folders.homeInDocuments.getChildFile(rig.folders.sounds.getFileName());
+    rig.putSoundInto(rig.folderOnDisk("Drums"), "Kick", 0.1);
+    rig.putSoundInto(inDocuments.getChildFile("DRUMS"), "Kick", 0.9);
+    rig.restart();
+    CHECK(rig.shownFolders() == "Custom 1, Drums");
+    CHECK(rig.shownSounds() == "Drums/Kick, Drums/Kick 2");
+
+    REQUIRE(rig.own->makeFolder("Bass"));
+    rig.settle();
+    CHECK(inDocuments.getChildFile("Bass").isDirectory());
+    CHECK_FALSE(rig.folderOnDisk("Bass").exists());
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("folders that somebody makes outside the app come into the list, except hidden ones")
+{
+    FoldersRig rig;
+    REQUIRE(rig.folderOnDisk("Empty").createDirectory().wasOk());
+    REQUIRE(rig.folderOnDisk(".hidden").createDirectory().wasOk());
+    rig.putSoundInto(rig.folderOnDisk("Drums"), "Kick", 0.1);
+    SUBCASE("while it runs")
+    {
+        rig.own->lookForNew();
+        rig.settle();
+    }
+    SUBCASE("before it starts")
+    {
+        rig.restart();
+    }
+    CHECK(rig.shownFolders() == "Custom 1, Drums, Empty");
+    CHECK(rig.shownSounds() == "Drums/Kick");
+}
+
+TEST_CASE("200 sounds in five folders are where they were after a restart")
+{
+    FoldersRig rig;
+    const std::vector<std::string> folders{"", "Bass", "Drums", "Keys", "Leads"};
+    for (int index = 0; index < 200; ++index) {
+        const auto name = "Sound " + std::to_string(index / 5 + 1); // Each name is in every folder.
+        const auto sound = soundCalled(name.c_str(), index / 200.0);
+        REQUIRE(rig.own->save({sound, folders[static_cast<size_t>(index) % folders.size()]}));
+    }
+    const auto before = rig.own->all();
+    rig.restart();
+    CHECK(rig.shownFolders() == "Custom 1, Bass, Drums, Keys, Leads");
+    REQUIRE(rig.own->all().size() == 200);
+    for (const auto& preset : before) {
+        const auto same =
+            std::ranges::find_if(rig.own->all(), [&](const auto& one) { return isSamePreset(one.id(), preset.id()); });
+        REQUIRE(same != rig.own->all().end());
+        CHECK(valueOf(same->sound) == valueOf(preset.sound));
+    }
+    CHECK(rig.asked.empty());
+}

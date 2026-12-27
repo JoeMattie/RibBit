@@ -209,6 +209,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"sound-got-other-name", questions::soundGotOtherName("Deep bass", "Deep bass 2")},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
+            {"folder-not-made",
+             questions::folderNotMade(
+                 "Drums", {ErrorKind::cannotWrite, "There may be a file with this name. Choose another name."})},
             {"sound-not-deleted",
              questions::soundNotDeleted(
                  "Deep bass",

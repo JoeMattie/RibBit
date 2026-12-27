@@ -2,7 +2,6 @@
 #include "ToText.h"
 
 #include <algorithm>
-#include <set>
 #include <utility>
 
 namespace iconsequence {
@@ -40,7 +39,7 @@ bool isSameName(const std::string& a, const std::string& b)
 
 bool isSamePreset(const OwnPresetId& a, const OwnPresetId& b)
 {
-    return a.folder == b.folder && isSameName(a.name, b.name);
+    return isSameName(a.name, b.name) && isSameName(a.folder, b.folder);
 }
 
 juce::String nextFreeName(const juce::String& name, const std::function<bool(const juce::String&)>& isTaken)
@@ -60,14 +59,31 @@ juce::String nextFreeName(const juce::String& name, const std::function<bool(con
 
 std::vector<std::string> OwnPresetsInMemory::folders() const
 {
-    std::set<std::string> names{std::string{}};
-    for (const auto& preset : presets)
-        names.insert(preset.folder);
-    std::vector<std::string> sorted{names.begin(), names.end()};
-    std::ranges::stable_sort(sorted, [](const std::string& a, const std::string& b) {
+    return folderNames;
+}
+
+Status OwnPresetsInMemory::makeFolder(const std::string& name)
+{
+    putFolder(name);
+    return Done{};
+}
+
+std::string OwnPresetsInMemory::putFolder(const std::string& name)
+{
+    const auto found = std::ranges::find_if(folderNames, [&](const auto& other) { return isSameName(other, name); });
+    if (found != folderNames.end())
+        return *found;
+    folderNames.push_back(name);
+    std::ranges::stable_sort(folderNames, [](const std::string& a, const std::string& b) {
         return toText(a).compareNatural(toText(b)) < 0;
     });
-    return sorted;
+    return name;
+}
+
+void OwnPresetsInMemory::removeFolderIfEmpty(const std::string& name)
+{
+    if (!name.empty() && std::ranges::find(presets, name, &OwnPreset::folder) == presets.end())
+        std::erase(folderNames, name);
 }
 
 Status OwnPresetsInMemory::save(OwnPreset preset)
@@ -123,6 +139,7 @@ const OwnPreset* OwnPresetsInMemory::find(const OwnPresetId& id) const
 
 void OwnPresetsInMemory::put(OwnPreset preset)
 {
+    preset.folder = putFolder(preset.folder);
     if (const auto other = placeOf(presets, preset.id()); other != presets.end() && other->number != preset.number)
         other->sound.name = nextFreeName(toText(other->sound.name), [&](const juce::String& name) {
                                 return find(OwnPresetId{name.toStdString(), preset.folder}) != nullptr;

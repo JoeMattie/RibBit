@@ -71,7 +71,14 @@ struct ListRig : SynthRig {
                 all.push_back(button);
         return all;
     }
-    std::vector<juce::Button*> folders() { return buttonsIn(*viewsIn(*page).at(0)); }
+    std::vector<juce::Button*> foldersAndNewFolder() { return buttonsIn(*viewsIn(*page).at(0)); }
+    std::vector<juce::Button*> folders()
+    {
+        auto buttons = foldersAndNewFolder();
+        REQUIRE(test::nameOf(*buttons.back()) == "New folder");
+        buttons.pop_back();
+        return buttons;
+    }
     std::vector<juce::Button*> sounds() { return buttonsIn(*viewsIn(*page).at(1)); }
 
     static juce::String namesOn(const std::vector<juce::Button*>& buttons)
@@ -208,7 +215,7 @@ TEST_CASE("every sound has a button that a finger can hit, however many own soun
         rig.openFolder("Custom 1");
         auto buttons = rig.sounds();
         CHECK(buttons.size() == static_cast<size_t>(ownCount));
-        std::ranges::copy(rig.folders(), std::back_inserter(buttons));
+        std::ranges::copy(rig.foldersAndNewFolder(), std::back_inserter(buttons));
         for (size_t index = 0; index < buttons.size(); ++index) {
             auto& button = *buttons[index];
             CAPTURE(button.getButtonText().toStdString());
@@ -263,9 +270,9 @@ TEST_CASE("the list shows the sound that is in use")
     CHECK(rig.isInView(rig.sound().name));
 }
 
-// Draws the page with the list and 0, 3, 12 and 60 own sounds when this names a folder:
+// Draws the page with the list when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures of the list*"
-TEST_CASE("pictures of the list with few and many own sounds")
+TEST_CASE("pictures of the list with own folders")
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
     if (folder.isEmpty())
@@ -278,30 +285,41 @@ TEST_CASE("pictures of the list with few and many own sounds")
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView view{model};
         view.setSize(size.x, size.y);
-        test::press(view, "Edit");
-        auto& page = test::find<SynthPage>(view, "Edit instrument");
-        int saved = 0;
-        for (const int ownCount : {0, 3, 12, 60}) {
-            for (; saved < ownCount; ++saved) {
-                test::press(view, "Save as");
-                test::find<juce::TextEditor>(view, "Name of the sound").setText(toText(ownName(saved)));
-                test::deliverMessages();
-                test::press(view, "Save");
-                test::deliverMessages();
-            }
-            page.show(SynthPage::Shows::sounds);
+        const auto save = [&](const juce::String& what) {
             test::deliverMessages();
-            const auto save = [&](const juce::String& where) {
-                const auto name = "own-" + juce::String(ownCount) + where + "-" + juce::String(size.x) + ".png";
-                CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
-            };
-            for (auto* shelf : viewsIn(page))
-                shelf->setViewPosition(0, 0);
-            save("");
-            scrollToTheEnd(page);
-            if (ownCount > 0)
-                save("-end");
-            page.show(SynthPage::Shows::controls);
+            const auto name = "sounds-" + what + "-" + juce::String(size.x) + ".png";
+            CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
+        };
+        const auto press = [&](const juce::String& name) {
+            test::press(view, name);
+            test::deliverMessages();
+        };
+        const auto type = [&](const char* field, const juce::String& text) {
+            test::find<juce::TextEditor>(view, field).setText(text);
+            test::deliverMessages();
+        };
+        press("Edit");
+        test::find<SynthPage>(view, "Edit instrument").show(SynthPage::Shows::sounds);
+        save("first");
+        for (const auto* name : {"Leads", "Pads", "Bass", "Drums"}) {
+            press("New folder");
+            type("Name of the folder", name);
+            if (juce::String{"Drums"} == name)
+                save("new-folder");
+            press("Create");
         }
+        save("empty-folder");
+        for (int index = 0; index < 40; ++index) {
+            press("Save as");
+            type("Name of the sound", toText(ownName(index)));
+            press("Save");
+        }
+        press("Defaults");
+        save("defaults");
+        press("Drums");
+        save("own-folder");
+        press("Save as");
+        press("Bass");
+        save("saving");
     }
 }

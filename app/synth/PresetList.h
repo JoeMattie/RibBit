@@ -37,6 +37,7 @@ public:
 
     std::vector<Entry> all() const;
     std::vector<SoundFolder> folders() const; // In the order of the list. Defaults come first.
+    bool hasOwnFolder(const std::string& name) const;
     std::vector<Entry> soundsIn(const SoundFolder&) const;
     // More than one when several folders have a sound with this name.
     std::vector<Entry> allNamed(const std::string& name) const;
@@ -45,16 +46,21 @@ public:
 
     // Says why the person cannot give a sound this name in any folder, or nothing when they can.
     static std::optional<juce::String> problemWithName(const juce::String& name);
+    // The same for a new folder. It gets this name on the disk too, and that has to work on every system.
+    std::optional<juce::String> problemWithFolderName(const juce::String& name) const;
 
     // The name to begin with when this sound is saved in one of the person's folders. One of Defaults always gets a
     // number, such as "Kick 1", so that people know their own version from it. Any other keeps its name, and gets a
     // number only when that name belongs to another sound there.
     juce::String suggestName(const Entry&, const std::string& folder) const;
+    juce::String suggestFolderName() const; // Such as "Custom 2".
 
     OwnPresets& own() { return ownPresets; }
     const OwnPresets& own() const { return ownPresets; }
 
 private:
+    bool hasFolder(const juce::String& shownName) const;
+
     const std::vector<Preset>& builtInPresets;
     OwnPresets& ownPresets;
 };

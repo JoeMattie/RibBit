@@ -25,6 +25,7 @@ public:
     const std::vector<OwnPreset>& all() const override { return list.all(); }
     std::vector<std::string> folders() const override { return list.folders(); }
     // These are refused until the list has been read, which takes a moment after the start.
+    Status makeFolder(const std::string& name) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
@@ -47,6 +48,7 @@ private:
     struct Found;
     struct Saved;
     struct LookedAgain;
+    struct NewOnDisk;
     struct KnownSound;
 
     void show(const Found&);
