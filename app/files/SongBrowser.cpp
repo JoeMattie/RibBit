@@ -273,9 +273,9 @@ void SongBrowser::findOpenSong()
     comparing.forget();
     std::vector<Path> certain, marked, alike;
     for (const auto& row : all) {
-        const auto& real = row.leadsTo.empty() ? row.path : row.leadsTo;
         if (openFile.empty() || row.kind != Row::Kind::song)
             continue;
+        const auto& real = row.leadsTo.empty() ? row.path : row.leadsTo;
         const auto isCertain = row.path == openFile || real == openFile;
         if (!isCertain && !haveSameName(real, openFile))
             continue;
@@ -299,16 +299,15 @@ void SongBrowser::findOpenSong()
 void SongBrowser::markOpenSong(std::vector<Path> rows)
 {
     openRows = std::move(rows);
-    const auto choose = [this](const auto& isWanted) {
-        const auto found =
-            std::ranges::find_if(all, [&](const Row& row) { return isOpenSong(row) && isWanted(row); });
+    const auto chooseFirst = [this](const auto& isWanted) {
+        const auto found = std::ranges::find_if(all, [&](const Row& row) { return isOpenSong(row) && isWanted(row); });
         if (found == all.end())
             return false;
         chosenPath = found->path;
         return true;
     };
-    if (followsOpenSong && !choose([](const Row& row) { return row.leadsTo.empty(); }))
-        choose([](const Row&) { return true; });
+    if (followsOpenSong && !chooseFirst([](const Row& row) { return row.leadsTo.empty(); }))
+        chooseFirst([](const Row&) { return true; });
     changes.sendChangeMessage();
 }
 
