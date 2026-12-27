@@ -22,7 +22,8 @@ struct RealPage : test::RealRig {
         REQUIRE(bus.loadFileAsData(saved));
         edit(150);
         click(placeOf(test::PageRig::button(page, "Song")));
-        REQUIRE(waitUntil([&] { return list() != nullptr && list()->getListBoxModel()->getNumRows() == songsInList + 1; }));
+        const auto rows = songsInList + 1; // With the way up.
+        REQUIRE(waitUntil([&] { return list() != nullptr && list()->getListBoxModel()->getNumRows() == rows; }));
     }
     ~RealPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
 
