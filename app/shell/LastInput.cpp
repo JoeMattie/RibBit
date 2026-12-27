@@ -1,7 +1,6 @@
 #include "LastInput.h"
 #include "../controls/DeliberatePress.h"
 #include "../files/QuestionBox.h"
-#include "KeyRepeat.h"
 #include "RefusedClicks.h"
 
 namespace iconsequence {
@@ -171,20 +170,6 @@ bool LastInput::keyCameToNobody(const juce::KeyPress& key)
     return isHeldEscape;
 }
 
-// A list that is open takes Escape for itself, and so does a window of the system, so nobody has told us of it. It
-// repeats a moment after that has closed, but no system repeats a key before the second look. The first one does not
-// count: Windows says that a key is down before we get it.
-void LastInput::lookForHeldEscape()
-{
-    const auto wasDown = std::exchange(wasEscapeDown, isEscapeDown());
-    if (wasDown && wasEscapeDown) {
-        heldKey = juce::KeyPress::escapeKey;
-        heldKeyCameAt = juce::Time::getMillisecondCounter();
-    } else if (wasDown && heldKey == juce::KeyPress::escapeKey) {
-        heldKey = 0; // Another window can have had the release.
-    }
-}
-
 bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
 {
     const auto isForBehind = isForPartBehind(key, *part); // First, because the part can go when the focus moves.
@@ -207,7 +192,7 @@ bool LastInput::isRepeat(const juce::KeyPress& key)
     const auto now = juce::Time::getMillisecondCounter();
     const auto isSoon = now - std::exchange(heldKeyCameAt, now) < longest;
     const auto isSame = std::exchange(heldKey, key.getKeyCode()) == key.getKeyCode();
-    return (isSame && isSoon) || systemRepeatsKey();
+    return (isSame && isSoon) || isRepeatForSystem();
 }
 
 // Whether this is a second Return, and the first one has brought the question.

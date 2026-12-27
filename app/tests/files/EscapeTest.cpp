@@ -12,7 +12,7 @@ namespace {
 const juce::KeyPress escape{juce::KeyPress::escapeKey};
 
 struct EscapePage : test::QuickPage {
-    ~EscapePage() { LastInput::isEscapeDown = &isUp; }
+    ~EscapePage() { LastInput::isRepeatForSystem = isRepeatOfHeldKey; }
 
     static juce::Component* focused() { return juce::Component::getCurrentlyFocusedComponent(); }
     bool isSongOpen() { return partOf<SongWindow>(page) != nullptr; }
@@ -31,20 +31,6 @@ struct EscapePage : test::QuickPage {
         window.getPeer()->handleKeyUpOrDown(false);
         settle();
     }
-
-    // Goes down or up where the page does not hear of it.
-    void holdElsewhere(bool isDown)
-    {
-        LastInput::isEscapeDown = isDown ? &isHeld : &isUp;
-        looks = 0;
-        for (int tries = 0; tries < 1000 && looks < 3; ++tries)
-            wait(5);
-        REQUIRE(looks >= 3);
-    }
-
-    static bool isUp() { return ++looks < 0; }
-    static bool isHeld() { return ++looks > 0; }
-    static inline int looks = 0;
 };
 } // namespace
 
@@ -189,7 +175,7 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
 {
     EscapePage rig;
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
-    rig.holdElsewhere(true);
+    LastInput::isRepeatForSystem = [] { return true; };
     rig.hold();
     CHECK_FALSE(rig.isSongOpen());
     SUBCASE("the page hears that it goes up")
@@ -197,21 +183,7 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
         rig.letGo();
     }
     SUBCASE("the page does not") {}
-    rig.holdElsewhere(false);
-    rig.type(escape);
-    CHECK(rig.isSongOpen());
-}
-
-TEST_CASE("an Escape counts, although Windows has said a moment earlier that the key is down")
-{
-    EscapePage rig;
-    partOf<GridArea>(rig.page)->grabKeyboardFocus();
-    rig.holdElsewhere(false);
-    LastInput::isEscapeDown = &EscapePage::isHeld;
-    rig.looks = 0;
-    for (int tries = 0; tries < 1000 && rig.looks == 0; ++tries)
-        rig.wait(1);
-    REQUIRE(rig.looks == 1);
+    LastInput::isRepeatForSystem = [] { return false; };
     rig.type(escape);
     CHECK(rig.isSongOpen());
 }

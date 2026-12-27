@@ -5,7 +5,9 @@
 #include "../HiddenWindow.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
+#include "../files/PageRig.h"
 #include "keyboard/ComputerKeyboard.h"
+#include "shell/LargePanel.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -25,6 +27,7 @@ namespace {
 constexpr unsigned short keyOfLeftBracket = 0x21;
 constexpr unsigned short keyOfX = 0x07;
 constexpr unsigned short keyOfSpace = 0x31;
+constexpr unsigned short keyOfEscape = 0x35;
 constexpr unsigned short keyOfCmd = 0x37;
 constexpr unsigned short keyOfShift = 0x38;
 
@@ -361,4 +364,52 @@ TEST_CASE("on a Mac, a key that repeats after Cmd or Shift has gone up or was ta
                 }
     }
     juce::ModifierKeys::currentModifiers = modifiersBefore;
+}
+
+TEST_CASE("on a Mac, an Escape that is held ends or opens one thing, and none if it went down in a window of the system")
+{
+    @autoreleasepool {
+        for (const bool pageHasPress : {true, false}) {
+            CAPTURE(pageHasPress);
+            Rig rig;
+            PageInWindow page{rig.model};
+            CurrentEvent now;
+            const auto press = [&](bool isRepeat) {
+                now.event = keyEvent(NSEventTypeKeyDown, keyOfEscape, @"\x1b", 0, isRepeat);
+                [page.view() keyDown:now.event];
+                deliverMessages();
+            };
+            const auto hold = [&] {
+                for (int time = 0; time < 3; ++time)
+                    press(true);
+            };
+            const auto letGo = [&] {
+                now.event = keyEvent(NSEventTypeKeyUp, keyOfEscape, @"\x1b");
+                [page.view() keyUp:now.event];
+            };
+            const auto isOpen = [&] { return partOf<LargePanel>(page.page) != nullptr; };
+            const auto isSongOpen = [&] { return partOf<SongWindow>(page.page) != nullptr; };
+
+            if (pageHasPress) {
+                find<juce::Button>(page.page, "Mixer").onClick();
+                REQUIRE(isOpen());
+                press(false);
+            }
+            hold();
+            CHECK_FALSE(isOpen());
+            letGo();
+
+            press(false);
+            CHECK(isSongOpen());
+            hold();
+            CHECK(isSongOpen());
+            letGo();
+
+            press(false);
+            CHECK_FALSE(isOpen());
+            hold();
+            CHECK_FALSE(isOpen());
+            letGo();
+        }
+    }
 }

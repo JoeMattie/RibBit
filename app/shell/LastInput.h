@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
+
 namespace iconsequence {
 
 // Whether this moment, in JUCE's milliseconds, is so recent that a double click could still be going on.
@@ -19,8 +21,8 @@ public:
 
     // Whether this program is in front of all others. A test program never is, so the tests answer for it.
     static inline bool (*isAppInFront)() = [] { return juce::Process::isForegroundProcess(); };
-    // Tests answer for this as well, or somebody at the keyboard would disturb them.
-    static inline bool (*isEscapeDown)() = [] { return juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey); };
+    // The system also knows of a key that went down in a list or in a window of its own. Tests answer for this as well.
+    static inline bool (*isRepeatForSystem)() = isRepeatOfHeldKey;
 
     // Hears every click in the app, and every key before the part that has the focus can use it. An Escape that is held
     // counts once, so that it never closes one thing and then the next.
@@ -44,7 +46,6 @@ private:
     bool isClickedPart(const juce::Component*) const;
     void keyCame();
     bool isRepeat(const juce::KeyPress&);
-    void lookForHeldEscape();
     bool isForOtherQuestion(const juce::KeyPress&);
     bool isForPartBehind(const juce::KeyPress&, const juce::Component&) const;
     void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
@@ -60,11 +61,7 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     void globalFocusChanged(juce::Component*) override;
-    void timerCallback() override
-    {
-        lookForWindow();
-        lookForHeldEscape();
-    }
+    void timerCallback() override { lookForWindow(); }
 
     juce::Component& page;
     const FindQuestion findQuestion;
@@ -72,7 +69,6 @@ private:
     int clicksBeforeKey = 0;
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
-    bool wasEscapeDown = false;
     bool isOtherWindowInFront = false; // One of the system or of another program.
 
     // The first click of a run, and when the last one was that reached something or was lost on a question.
