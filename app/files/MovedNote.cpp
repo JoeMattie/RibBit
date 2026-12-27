@@ -38,6 +38,8 @@ Line whyNot(const SongBrowser::Moved& moved)
     switch (*moved.end.reason) {
     case DiskResult::inUse:
         return {{}, "Another program is using it."};
+    case DiskResult::locked:
+        return {{}, "The file is locked."};
     case DiskResult::notAllowed:
         return {{}, "RibBit isn't allowed to change this folder."};
     case DiskResult::otherDrive:

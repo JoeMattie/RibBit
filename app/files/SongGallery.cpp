@@ -194,7 +194,7 @@ void SongGallery::refresh()
     const auto [first, end] = entriesInView();
     const auto before = chosenEntry();
     const auto wasInView = before >= first && before < end;
-    const auto scrolls = isElsewhere || rows.empty() || (wasInView && drag.carried() == nullptr);
+    const auto isNew = isElsewhere || rows.empty();
     if (isElsewhere) {
         icons.startAgain();
         view->setViewPosition(0, 0);
@@ -204,7 +204,7 @@ void SongGallery::refresh()
         drag.stop();
     resized();
     placeEntries();
-    if (scrolls)
+    if (isNew || (wasInView && chosenEntry() != before && drag.carried() == nullptr))
         showChosen();
     message = browser.message();
     tellScreenReader(*this, message);

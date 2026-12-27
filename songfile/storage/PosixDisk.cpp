@@ -165,6 +165,17 @@ DiskResult readFile(const fs::path& path, Take take, std::size_t wantedAtOnce = 
     return file ? readAll(file.get(), take, wantedAtOnce) : resultFor(path, errno);
 }
 
+/// A Mac gives the same error for a locked file as for a folder in which nothing may be changed.
+bool isLocked([[maybe_unused]] const fs::path& path)
+{
+#ifdef __APPLE__
+    struct stat about {};
+    return ::lstat(path.c_str(), &about) == 0 && (about.st_flags & (UF_IMMUTABLE | SF_IMMUTABLE)) != 0;
+#else
+    return false;
+#endif
+}
+
 DiskResult renameWithoutReplacing(const fs::path& from, const fs::path& to)
 {
 #ifdef RENAME_EXCL
@@ -445,7 +456,7 @@ public:
         const DiskResult result = renameWithoutReplacing(from, to);
         if (result == DiskResult::done)
             flushFolderOf(to);
-        return result;
+        return result == DiskResult::notAllowed && isLocked(from) ? DiskResult::locked : result;
     }
 
     DiskResult remove(const fs::path& path) override

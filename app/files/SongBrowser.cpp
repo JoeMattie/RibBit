@@ -260,8 +260,13 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isOther = std::exchange(openFile, file) != file;
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
-    if (isOther && !file.empty())
-        return goHome(); // It was saved under a new name.
+    if (isOther && !file.empty()) { // It was saved under a new name.
+        const auto lastMove = lastMoved;
+        goHome();
+        if (lastMove && !lastMove->end.renamed)
+            lastMoved = lastMove; // Nobody has gone on from there, and may not have seen yet that the song stays.
+        return;
+    }
     if (isOtherSong) { // A new one, which has no row.
         chosenPath.clear();
         followsOpenSong = false;

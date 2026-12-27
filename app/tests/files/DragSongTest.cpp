@@ -17,6 +17,16 @@ const juce::String above = "..";
 struct SongsWithFolder : TwoSongs {
     SongsWithFolder() { REQUIRE(drafts.createDirectory().wasOk()); }
 
+    // From "Song 10" to "Song 39", one day older each.
+    void addMany() const
+    {
+        for (int number = 10; number < 40; ++number) {
+            const auto copy = folders.songs.getChildFile("Song " + juce::String(number) + ".rib");
+            REQUIRE(tram.copyFileTo(copy));
+            setDaysOld(copy, number);
+        }
+    }
+
     const juce::File drafts = folders.songs.getChildFile("Drafts");
 };
 
@@ -450,11 +460,7 @@ TEST_CASE("the gallery drags songs as the list does")
 TEST_CASE("a press on a song that is cut off scrolls to it, which is no drag, and a drag scrolls on")
 {
     const SongsWithFolder songs;
-    for (int number = 10; number < 40; ++number) {
-        const auto copy = songs.folders.songs.getChildFile("Song " + juce::String(number) + ".rib");
-        REQUIRE(songs.tram.copyFileTo(copy));
-        TwoSongs::setDaysOld(copy, number);
-    }
+    songs.addMany();
     DragPage rig{songs};
     auto* view = rig.list().getViewport();
     int visiblePart = 10;
@@ -484,6 +490,32 @@ TEST_CASE("a press on a song that is cut off scrolls to it, which is no drag, an
     rig.release(rig.placeOf("Drafts"));
     CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());
     CHECK(songs.drafts.getNumberOfChildFiles(juce::File::findFiles) == 1);
+}
+
+TEST_CASE("the gallery stays at the folders after a drop, also when the song that has gone was partly in view")
+{
+    const SongsWithFolder songs;
+    songs.addMany();
+    DragPage rig{songs};
+    rig.showGallery();
+    auto& view = *test::partOf<juce::Viewport>(rig.gallery());
+    view.setViewPosition(0, 0);
+    const auto inView = [&] { return rig.page.getLocalArea(&view, view.getLocalBounds()); };
+    const auto& rows = rig.songWindow()->songBrowser().rows();
+    const auto cutOff = std::ranges::find_if(rows, [&](const SongBrowser::Row& row) {
+        const auto lowest = inView().getBottom();
+        return rig.areaOf(row.name).getY() < lowest && rig.areaOf(row.name).getBottom() > lowest;
+    });
+    REQUIRE(cutOff != rows.end());
+    const auto song = cutOff->name;
+    const auto place = rig.areaOf(song).getIntersection(inView()).getCentre();
+    rig.press(place);
+    rig.moveTo(place.translated(0, -10));
+    rig.moveTo({place.x, inView().getY() + 3});
+    REQUIRE(rig.waitUntil([&] { return view.getViewPositionY() == 0; }));
+    rig.release(rig.placeOf("Drafts"));
+    CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());
+    CHECK(view.getViewPositionY() == 0);
 }
 
 TEST_CASE("when Windows takes the mouse away, nobody has let go, and no song moves")
@@ -592,6 +624,11 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
     {
         fails(DiskResult::inUse);
         lines = {"Night bus was not moved.", "Another program is using it."};
+    }
+    SUBCASE("locked")
+    {
+        fails(DiskResult::locked);
+        lines = {"Night bus was not moved.", "The file is locked."};
     }
     SUBCASE("not allowed")
     {
