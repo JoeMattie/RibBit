@@ -30,21 +30,7 @@ struct FileKind {
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{.ending = ".rib",
-    .format = "pattern-song",
-    .noun = "song",
-    .version = 4,
-    .plainVersion = 2,
-    .pulseWidthVersion = 3,
-    .waveWidthVersion = 4,
-    .oldestReader = 2};
-inline constexpr FileKind soundFile{.ending = ".bit",
-    .format = "pattern-sound",
-    .noun = "sound",
-    .version = 3,
-    .plainVersion = 1,
-    .pulseWidthVersion = 2,
-    .waveWidthVersion = 3,
-    .oldestReader = 1};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 4, 2, 3, 4, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 3, 1, 2, 3, 1};
 
 } // namespace iconsequence
