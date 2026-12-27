@@ -1,10 +1,8 @@
-#include "Rig.h"
+#include "KeyboardRig.h"
 
 #include "controls/LeftShelf.h"
 #include "controls/HeldNotes.h"
 #include "core/edit/SongCommands.h"
-#include "keyboard/KeyboardArea.h"
-#include "keyboard/Piano.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -128,14 +126,14 @@ TEST_CASE("letting go of a step button does not end a key pressed since on the s
 TEST_CASE("letting go of a key of the computer does not end the same note played on screen since")
 {
     HeldRig rig;
-    KeyboardArea keyboard(rig.app);
+    KeyboardArea keyboard(rig.app, letterOnUsKeyboard);
     auto& piano = find<Piano>(keyboard, "Piano keys");
     auto& keys = keyboard.windowKeys();
     bool isHeld = true;
     keys.isKeyDown = [&](int) { return isHeld; };
     click(keyboard, "Computer keys");
 
-    REQUIRE(keys.keyPressed(juce::KeyPress('a'), nullptr));
+    REQUIRE(keys.keyPressed(juce::KeyPress('z'), nullptr));
     piano.touch(0, rig.noteAt(0, 0)->pitch);
     isHeld = false;
     keys.keyStateChanged(false, nullptr);

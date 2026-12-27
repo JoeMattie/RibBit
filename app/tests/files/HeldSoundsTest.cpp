@@ -1,5 +1,7 @@
 #include "QuickPage.h"
 #include "files/Paths.h"
+#include "keyboard/ComputerKeyboard.h"
+#include "keyboard/KeyRange.h"
 #include "keyboard/Piano.h"
 
 using namespace iconsequence;
@@ -100,12 +102,16 @@ TEST_CASE("the Song window that opens while keys are held leaves no note behind"
     auto& keys = *test::partOf<Piano>(rig.page);
     const juce::Point<int> lowOnKey{0, keys.getHeight() / 2 - 5};
     rig.window.press(keys, rig.time += 5000, lowOnKey);
-    rig.window.getPeer()->handleKeyPress(juce::KeyPress{'A', {}, 'a'});
+    const auto letters = computerKeysLikeAPiano(Pitch{48}, [](char place) { return systemLetterAt(place); });
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{letters.front().keyCode});
     REQUIRE(isHeard());
 
     rig.button("Song").onClick();
     rig.settle();
     REQUIRE(test::partOf<SongWindow>(rig.page) != nullptr);
+    const auto view = test::partOf<KeyRange>(rig.page)->getDescription();
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{letters.back().keyCode}); // An octave higher.
+    CHECK(test::partOf<KeyRange>(rig.page)->getDescription() == view);
     rig.window.release(keys, rig.time += 1000, lowOnKey);
     CHECK(isHeard()); // The letter.
     rig.window.getPeer()->handleKeyUpOrDown(false);
