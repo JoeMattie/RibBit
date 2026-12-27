@@ -11,6 +11,9 @@ using Recording = std::vector<float>;
 // A song whose notes sound on the cursor's track and on another one. The page has instrument 1 open and shows
 // all sounds, with one of the person's own among them.
 struct ChoosingRig : SynthRig {
+    // The limiter at the end of the mixer leaves the sum of a few such notes as it is.
+    static constexpr Velocity quiet{40};
+
     explicit ChoosingRig(InstrumentNumber songPlays = InstrumentNumber{2}) : SynthRig(controlTable(), builtInPresets())
     {
         auto song = makeNewSong();
@@ -18,7 +21,7 @@ struct ChoosingRig : SynthRig {
         const auto put = [&](int track, int step, int pitch) {
             const SlotPosition place{track, step};
             song.patterns.at(static_cast<size_t>(rowOf(track))).at(inPattern(place)) =
-                Note{.pitch = Pitch{pitch}, .instrument = songPlays};
+                Note{.pitch = Pitch{pitch}, .instrument = songPlays, .velocity = quiet};
         };
         put(0, 0, 60);
         put(0, 2, 64);
@@ -67,6 +70,12 @@ struct ChoosingRig : SynthRig {
         app.workspace.togglePlay();
         REQUIRE(app.workspace.isPlaying());
     }
+
+    void clearNotes()
+    {
+        REQUIRE(app.editor.apply(clearSlots(app.workspace.shownPlace(), SlotRect::wholeGrid())));
+        settle();
+    }
 };
 
 float loudest(const Recording& recording)
@@ -75,6 +84,18 @@ float loudest(const Recording& recording)
     for (const float sample : recording)
         level = std::max(level, std::abs(sample));
     return level;
+}
+
+Recording minus(Recording one, const Recording& other)
+{
+    REQUIRE(one.size() == other.size());
+    std::ranges::transform(one, other, one.begin(), std::minus{});
+    return one;
+}
+
+void append(Recording& to, const Recording& from)
+{
+    to.insert(to.end(), from.begin(), from.end());
 }
 
 using Choice = std::function<void(ChoosingRig&)>;
@@ -95,12 +116,17 @@ const std::vector<NamedChoice>& everyWaveformChoice()
     return all;
 }
 
-// Everything on the page that puts a sound into an instrument.
-const std::vector<NamedChoice>& everySoundChoice()
+const std::vector<NamedChoice>& everyArrowChoice()
 {
     static const std::vector<NamedChoice> all{
         {"the next sound", [](ChoosingRig& rig) { test::press(rig.page->titleRow(), "Next sound"); }},
-        {"the previous sound", [](ChoosingRig& rig) { test::press(rig.page->titleRow(), "Previous sound"); }},
+        {"the previous sound", [](ChoosingRig& rig) { test::press(rig.page->titleRow(), "Previous sound"); }}};
+    return all;
+}
+
+const std::vector<NamedChoice>& everyListChoice()
+{
+    static const std::vector<NamedChoice> all{
         {"a built-in sound in the list", [](ChoosingRig& rig) { test::press(*rig.page, "Kick"); }},
         {"an own sound in the list", [](ChoosingRig& rig) { test::press(*rig.page, "Mine"); }},
         {"the first sound of a new instrument", [](ChoosingRig& rig) {
@@ -114,13 +140,31 @@ const std::vector<NamedChoice>& everySoundChoice()
 
 std::vector<NamedChoice> everyChoice()
 {
-    auto all = everySoundChoice();
+    auto all = everyArrowChoice();
+    all.insert(all.end(), everyListChoice().begin(), everyListChoice().end());
     all.insert(all.end(), everyWaveformChoice().begin(), everyWaveformChoice().end());
     return all;
 }
 
-// A choice for instrument 1, and what the page does with the song then, but without the page. So only what the page
-// adds can differ.
+// Another sound for instrument 1.
+std::vector<NamedChoice> everyOtherSound()
+{
+    auto all = everyArrowChoice();
+    all.insert(all.end(), {everyListChoice().at(0), everyListChoice().at(1)});
+    return all;
+}
+
+// What the page does with the song for a choice, but without the page. So only what the page adds can differ.
+Choice changeOf(const Choice& choice)
+{
+    ChoosingRig rig;
+    choice(rig);
+    return [sound = rig.sound()](ChoosingRig& other) {
+        REQUIRE(other.app.workspace.change(replaceInstrument(InstrumentNumber{1}, sound)));
+    };
+}
+
+// The same, written out for one sound and one waveform.
 struct ChoiceAndChange {
     NamedChoice choice;
     Choice change;
@@ -163,21 +207,307 @@ Recording songWith(const Choice& choice, InstrumentNumber songPlays = Instrument
 }
 } // namespace
 
-TEST_CASE("choosing any sound or waveform while the song plays leaves the recording exactly the song")
+TEST_CASE("choosing a waveform while the song plays leaves the recording exactly the song")
 {
     const auto song = songWith([](ChoosingRig&) {});
     REQUIRE(loudest(song) > 0.01f);
-    for (const auto& choice : everyChoice()) {
+    for (const auto& choice : everyWaveformChoice()) {
         CAPTURE(choice.name);
         CHECK((songWith(choice.make) == song));
     }
 }
 
+TEST_CASE("while the song plays, another sound is left to its audible notes, and a chosen one is heard each time")
+{
+    struct Column {
+        std::string name;
+        Choice arrange;
+        bool letsSoundBeHeard; // With notes of instrument 1, so another sound for that is silent.
+    };
+    const auto one = InstrumentNumber{1}, two = InstrumentNumber{2};
+    const auto changeAll = [](ChoosingRig& rig, std::vector<Command> commands) {
+        for (const auto& command : commands)
+            REQUIRE(rig.app.workspace.change(command));
+    };
+    const SlotRect firstTrack{.track = 0, .step = 0, .tracks = 1, .steps = stepCount};
+    const std::vector<Column> columns{
+        {"notes of the instrument", [](ChoosingRig&) {}, true},
+        {"notes of another one",
+         [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, SlotRect::wholeGrid(), two)}); }, false},
+        {"notes of the instrument on a muted track",
+         [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, firstTrack, two), setMuted(3, true)}); },
+         false},
+        {"notes of the instrument, and SOLO on another track",
+         [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, firstTrack, two), setSolo(0, true)}); },
+         false}};
+    const auto recordingWith = [&](const Column& column, const Choice& choice, bool hasNotes) {
+        ChoosingRig rig{one};
+        column.arrange(rig);
+        rig.app.workspace.tapSlot({0, 1}); // An empty slot, so that the choice plays C-2 with and without the notes.
+        if (!hasNotes)
+            rig.clearNotes();
+        return songIn(rig, choice);
+    };
+    const auto check = [&](const Column& column, const Choice& choice, const Choice& change, bool isHeard) {
+        const auto song = recordingWith(column, change, true), both = recordingWith(column, choice, true);
+        REQUIRE(loudest(song) > 0.01f);
+        if (!isHeard) {
+            CHECK((both == song));
+            return;
+        }
+        const auto alone = recordingWith(column, choice, false);
+        CHECK(loudest(alone) > 0.01f);
+        CHECK(loudest(minus(minus(both, song), alone)) < 0.0001f);
+    };
+    for (const auto& column : columns) {
+        CAPTURE(column.name);
+        for (const auto& choice : everyOtherSound()) {
+            CAPTURE(choice.name);
+            check(column, choice.make, changeOf(choice.make), !column.letsSoundBeHeard);
+        }
+        const auto again = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
+        check(column, again, [](ChoosingRig&) {}, true);
+    }
+}
+
+TEST_CASE("a silent choice right after the chosen sound ends it, leaving the song exactly")
+{
+    constexpr int quickGap = 4800; // 100 ms, well under half a second.
+    constexpr int releaseFrames = 4800; // Longer than the 60 ms release of this sound.
+    const auto recording = [&](const NamedChoice& second, bool movesCursor, bool firstClick) {
+        ChoosingRig rig{InstrumentNumber{1}};
+        rig.play();
+        Recording all = rig.record(middleOfAStep);
+        append(all, rig.record(quickGap));
+        if (firstClick) {
+            test::press(*rig.page, "Buzz Bass"); // Already chosen, so heard each time.
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        if (movesCursor)
+            rig.app.workspace.select(SlotRect::single({5, 3}));
+        second.make(rig); // Silent, because the column has notes of instrument 1.
+        rig.settle();
+        append(all, rig.record(6 * stepFrames));
+        return all;
+    };
+    for (const auto& choice : everyOtherSound()) {
+        CAPTURE(choice.name);
+        for (const bool movesCursor : {false, true}) {
+            CAPTURE(movesCursor);
+            const auto song = recording(choice, movesCursor, false);
+            const auto both = recording(choice, movesCursor, true);
+            REQUIRE(both.size() == song.size());
+            const auto extra = minus(both, song);
+            const auto secondChoice = 2 * (middleOfAStep + 2 * quickGap);
+            const auto firstPart = Recording(extra.begin(), extra.begin() + secondChoice);
+            REQUIRE(loudest(firstPart) > 0.001f);
+            const auto window = 2 * 240; // 5 ms, stereo.
+            const Recording before(extra.begin() + secondChoice - window, extra.begin() + secondChoice);
+            const Recording after(extra.begin() + secondChoice, extra.begin() + secondChoice + window);
+            REQUIRE(loudest(before) > 0.001f);
+            CHECK(loudest(after) > 0.25f * loudest(before)); // Fades for its release, without a jump.
+            const auto afterRelease = static_cast<std::ptrdiff_t>(secondChoice + 2 * releaseFrames);
+            const Recording tailBoth(both.begin() + afterRelease, both.end());
+            const Recording tailSong(song.begin() + afterRelease, song.end());
+            CHECK(loudest(minus(tailBoth, tailSong)) < 0.00001f);
+        }
+    }
+}
+
+TEST_CASE("three quick choices through the list and both arrows are heard, silent and heard again")
+{
+    constexpr int quickGap = 4800;
+    constexpr int releaseFrames = 4800;
+    const auto recording = [&](const NamedChoice& second, bool firstAndThird) {
+        ChoosingRig rig{InstrumentNumber{1}};
+        rig.play();
+        Recording all = rig.record(middleOfAStep);
+        append(all, rig.record(quickGap));
+        if (firstAndThird) {
+            test::press(*rig.page, "Buzz Bass");
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        second.make(rig); // Silent.
+        rig.settle();
+        append(all, rig.record(2 * quickGap));
+        if (firstAndThird) {
+            const juce::String chosenName = rig.sound().name;
+            test::press(*rig.page, chosenName); // The sound that is chosen again is heard.
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        append(all, rig.record(3 * stepFrames));
+        return all;
+    };
+    for (const auto& choice : everyOtherSound()) {
+        CAPTURE(choice.name);
+        const auto song = recording(choice, false), both = recording(choice, true);
+        REQUIRE(both.size() == song.size());
+        const auto firstChoice = 2 * (middleOfAStep + quickGap);
+        const auto secondChoice = 2 * (middleOfAStep + 2 * quickGap);
+        const auto thirdChoice = secondChoice + 2 * 2 * quickGap;
+        const auto from = [](int frame) { return static_cast<std::ptrdiff_t>(frame); };
+        const Recording firstExtra(both.begin() + from(firstChoice), both.begin() + from(secondChoice));
+        const Recording firstSong(song.begin() + from(firstChoice), song.begin() + from(secondChoice));
+        CHECK(loudest(minus(firstExtra, firstSong)) > 0.001f);
+        const auto afterRelease = from(secondChoice + 2 * releaseFrames);
+        const Recording tailBoth(both.begin() + afterRelease, both.begin() + from(thirdChoice));
+        const Recording tailSong(song.begin() + afterRelease, song.begin() + from(thirdChoice));
+        CHECK(loudest(minus(tailBoth, tailSong)) < 0.00001f);
+        const Recording thirdExtra(both.begin() + from(thirdChoice), both.end());
+        const Recording thirdSong(song.begin() + from(thirdChoice), song.end());
+        CHECK(loudest(minus(thirdExtra, thirdSong)) > 0.001f);
+    }
+}
+
+TEST_CASE("each click on the sound that is chosen already plays it, and changes nothing")
+{
+    for (const auto songPlays : {false, true}) {
+        CAPTURE(songPlays);
+        ChoosingRig rig{InstrumentNumber{1}};
+        rig.put(0, 5, Stop{});
+        rig.put(3, 5, Stop{});
+        if (songPlays)
+            rig.play();
+        rig.record(12 * stepFrames); // The notes are over. They count all the same until the column ends.
+        const auto song = rig.app.editor.song();
+        const auto steps = test::undoStepsIn(rig.app.editor);
+        for (int click = 0; click < 3; ++click) {
+            REQUIRE(loudest(rig.record(4800)) < 0.0001f);
+            test::press(*rig.page, "Buzz Bass");
+            CHECK(loudest(rig.record(4800)) > 0.01f);
+            test::wait(600);
+            rig.record(4 * stepFrames);
+        }
+        CHECK(rig.app.editor.song() == song);
+        CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    }
+}
+
+TEST_CASE("of a double click on another sound, the song keeps the first one silent, and the second one is heard")
+{
+    constexpr int framesBetweenClicks = 5760; // 120 ms
+    const auto afterClicks = [](int clicks, InstrumentNumber songPlays) {
+        ChoosingRig rig{songPlays};
+        test::HiddenWindow window{*rig.page};
+        rig.play();
+        const auto stepsBefore = test::undoStepsIn(rig.app.editor);
+        auto recording = rig.record(middleOfAStep);
+        for (int click = 0; click < clicks; ++click) {
+            window.click(test::buttonNamed(*rig.page, "Kick"), 1'000'000 + 120 * click);
+            rig.settle();
+            const auto part = rig.record(framesBetweenClicks);
+            recording.insert(recording.end(), part.begin(), part.end());
+        }
+        CHECK(test::undoStepsIn(rig.app.editor) == stepsBefore + 1);
+        CHECK(rig.sound() == ChoosingRig::soundCalled("Kick"));
+        const auto rest = rig.record(4 * stepFrames - framesBetweenClicks * clicks);
+        recording.insert(recording.end(), rest.begin(), rest.end());
+        return recording;
+    };
+    const auto kick = changeOf([](ChoosingRig& rig) { test::press(*rig.page, "Kick"); });
+    for (const auto songPlays : {InstrumentNumber{1}, InstrumentNumber{2}}) {
+        CAPTURE(songPlays.value());
+        ChoosingRig rig{songPlays};
+        rig.play();
+        auto song = rig.record(middleOfAStep);
+        kick(rig);
+        const auto rest = rig.record(4 * stepFrames);
+        song.insert(song.end(), rest.begin(), rest.end());
+        const auto first = minus(afterClicks(1, songPlays), song), both = minus(afterClicks(2, songPlays), song);
+        const auto secondClick = both.begin() + 2 * (middleOfAStep + framesBetweenClicks);
+        const Recording untilSecond{both.begin(), secondClick}, fromSecond{secondClick, both.end()};
+        CHECK((loudest(first) > 0.01f) == (songPlays == InstrumentNumber{2}));
+        CHECK((loudest(untilSecond) > 0.01f) == (songPlays == InstrumentNumber{2}));
+        CHECK(loudest(fromSecond) > 0.01f);
+    }
+}
+
+TEST_CASE("a click in the list on a sound that was changed by hand brings it back, and counts as another sound")
+{
+    for (const auto songPlays : {InstrumentNumber{1}, InstrumentNumber{2}}) {
+        CAPTURE(songPlays.value());
+        const Choice turn = [](ChoosingRig& rig) { rig.instrument.set(controlInfo(Control::cutoff), 2000.0); };
+        const Choice click = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
+        ChoosingRig rig{songPlays};
+        turn(rig);
+        rig.settle();
+        REQUIRE(rig.instrument.differsFromPreset());
+        CHECK(test::buttonNamed(*rig.page, "Buzz Bass").getToggleState()); // The list still marks it.
+        const auto song = songIn(rig, click);
+        CHECK(rig.sound() == ChoosingRig::soundCalled("Buzz Bass"));
+        CHECK(test::undoStepsIn(rig.app.editor) == 2);
+
+        ChoosingRig without{songPlays};
+        turn(without);
+        const auto expected = songIn(without, [](ChoosingRig& other) {
+            const auto buzz = ChoosingRig::soundCalled("Buzz Bass");
+            REQUIRE(other.app.workspace.change(replaceInstrument(InstrumentNumber{1}, buzz)));
+        });
+        CHECK((song == expected) == (songPlays == InstrumentNumber{1}));
+    }
+}
+
+TEST_CASE("going quickly through the list lets each sound be heard, and none of them rings on")
+{
+    for (const auto songPlays : {false, true}) {
+        CAPTURE(songPlays);
+        ChoosingRig rig;
+        rig.clearNotes();
+        if (songPlays)
+            rig.play();
+        test::HiddenWindow window{*rig.page};
+        juce::int64 time = 1'000'000;
+        std::vector<std::string> names;
+        for (const auto& preset : builtInPresets())
+            names.push_back(preset.sound.name);
+        names.push_back("Major Pad"); // The last one is a sound that would ring on.
+        for (const auto& name : names) {
+            CAPTURE(name);
+            window.click(test::buttonNamed(*rig.page, name), time += 120);
+            rig.settle();
+            REQUIRE(rig.sound().name == name);
+            rig.record(3360); // The one before fades out for 60 ms.
+            CHECK(loudest(rig.record(1440)) > 0.001f);
+        }
+        test::wait(700);
+        rig.record(longestFadeOut);
+        CHECK_FALSE(rig.isStillSounding());
+        CHECK(rig.app.workspace.isPlaying() == songPlays);
+    }
+}
+
+TEST_CASE("choosing an instrument by its number is silent, while the song is stopped and while it plays")
+{
+    const std::vector<NamedChoice> ways{
+        {"the arrow", [](ChoosingRig& rig) { test::press(rig.page->titleRow(), "Next instrument"); }},
+        {"the list of instruments", [](ChoosingRig& rig) { rig.instrument.open(2); }}, // What an entry does.
+        {"the arrow there and back", [](ChoosingRig& rig) {
+             test::press(rig.page->titleRow(), "Next instrument");
+             rig.settle();
+             test::press(rig.page->titleRow(), "Previous instrument");
+         }}};
+    const auto song = songWith([](ChoosingRig&) {});
+    for (const auto& way : ways) {
+        CAPTURE(way.name);
+        CHECK((songWith(way.make) == song));
+        ChoosingRig rig;
+        way.make(rig);
+        rig.settle();
+        CHECK(loudest(rig.record(4800)) == 0.0f);
+    }
+}
+
 TEST_CASE("choosing any sound or waveform while the song is stopped plays it for a moment")
 {
-    for (const auto& choice : everyChoice()) {
+    auto choices = everyChoice();
+    choices.push_back(
+        {"the sound that is chosen already", [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); }});
+    for (const auto& choice : choices) {
         CAPTURE(choice.name);
-        ChoosingRig rig;
+        ChoosingRig rig{InstrumentNumber{1}}; // Its notes do not matter while the song is stopped.
         CHECK(loudest(rig.record(4800)) == 0.0f);
         choice.make(rig);
         rig.settle();
@@ -187,16 +517,14 @@ TEST_CASE("choosing any sound or waveform while the song is stopped plays it for
     }
 }
 
-TEST_CASE("a choice for the notes of the song itself changes those notes and adds nothing")
+TEST_CASE("a waveform for the notes of the song itself changes those notes and adds nothing")
 {
     const auto one = InstrumentNumber{1};
     const auto unchanged = songWith([](ChoosingRig&) {}, one);
-    for (const auto& [choice, change] : choicesAndChanges()) {
-        CAPTURE(choice.name);
-        const auto expected = songWith(change, one);
-        REQUIRE((expected != unchanged));
-        CHECK((songWith(choice.make, one) == expected));
-    }
+    const auto& [choice, change] = choicesAndChanges().back();
+    const auto expected = songWith(change, one);
+    REQUIRE((expected != unchanged));
+    CHECK((songWith(choice.make, one) == expected));
 }
 
 TEST_CASE("choices are heard again once the song was stopped")
@@ -214,11 +542,14 @@ TEST_CASE("choices are heard again once the song was stopped")
 TEST_CASE("hold to hear and the piano keys sound while the song plays, also after a choice")
 {
     ChoosingRig rig;
-    REQUIRE(rig.app.editor.apply(clearSlots(rig.app.workspace.shownPlace(), SlotRect::wholeGrid())));
+    rig.clearNotes();
     rig.play();
     test::press(*rig.page, "Major Pad");
     rig.settle();
-    REQUIRE(loudest(rig.record(4800)) == 0.0f);
+    CHECK(loudest(rig.record(4800)) > 0.01f);
+    test::wait(700);
+    rig.record(longestFadeOut);
+    REQUIRE_FALSE(rig.isStillSounding());
 
     SUBCASE("hold to hear")
     {

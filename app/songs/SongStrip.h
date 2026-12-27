@@ -175,7 +175,6 @@ private:
     int position() const;
     void scrollTo(int newPosition);
     void scrolled();
-    void glideToRest();
     void bringIntoView(int place, bool withWhatComesNext);
     void update();
     void setWidthForSong();
@@ -197,7 +196,6 @@ private:
     bool scrollsByItself = false;
     std::optional<Identity> columnForStop; // See showAtStop().
     int lastPosition = 0;
-    int scrollingWay = 0; // Below 0 when the person scrolls to the left, above it to the right. 0 for a drag.
     bool hasMovedSincePress = false;
 
     std::unique_ptr<Columns> columns;

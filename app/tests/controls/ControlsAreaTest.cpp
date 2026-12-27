@@ -56,7 +56,7 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE("the controls stand in two rows, in the order and beside the free places that Louie drew")
+TEST_CASE("the controls stand in two rows, in the order and beside the free place that Louie drew")
 {
     ControlsRig rig;
     const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
@@ -77,7 +77,8 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
             end = place.getRight();
         }
     };
-    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Mixer"});
+    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Volume",
+              "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
               "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
@@ -97,10 +98,23 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
     const auto rightOfButtonGrid = areas.buttons.getRight() + look::size::gap - areas.controls.getX();
     CHECK(placeOf("Cut").getX() >= rightOfButtonGrid);
 
-    const auto roomForVolume = between("Tempo", "Mixer");
-    CHECK(roomForVolume.getWidth() >= placeOf("Velocity").getWidth() + 2 * look::size::gap);
-    for (const auto* child : rig.area.getChildren())
-        CHECK_FALSE(child->getBounds().intersects(roomForVolume));
+    for (const juce::String part : {"", " number"}) // As large as Velocity, and in its box in the same place.
+        CHECK(find<juce::Component>(rig.area, "Volume" + part).getBounds() ==
+              find<juce::Component>(rig.area, "Velocity" + part).getBounds());
+    CHECK(placeOf("Volume").getX() + areas.controls.getX() == 900);
+    CHECK(between("Tempo", "Volume").getWidth() >= look::size::gap);
+    CHECK(between("Volume", "Mixer").getWidth() >= look::size::gap);
+}
+
+TEST_CASE("a message leaves Volume in reach")
+{
+    ControlsRig rig;
+    rig.app.workspace.say("Saved Night bus.rib.");
+    const auto& message = find<juce::Component>(rig.area, "Message");
+    REQUIRE(message.isVisible());
+    const auto& volume = find<juce::Component>(rig.area, "Volume number");
+    CHECK_FALSE(message.getBounds().intersects(rig.area.getLocalArea(&volume, volume.getLocalBounds())));
+    CHECK(message.getRight() < volume.getParentComponent()->getX());
 }
 
 TEST_CASE("Play lights up and turns into Stop")

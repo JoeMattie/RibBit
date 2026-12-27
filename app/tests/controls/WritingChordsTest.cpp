@@ -1566,8 +1566,8 @@ TEST_CASE("a preview on C that a key takes over does not outlive the deadline or
         CHECK(rig.tracksHeard() == "2");
         const auto note = rig.app.workspace.noteAtCursor();
         REQUIRE(note.has_value());
-        rig.app.workspace.hearChosenSound(*note); // Previews C on the cursor's track for 500 ms.
-        rig.touch(1, 48);                         // C again, within that time.
+        rig.app.workspace.hearChosenPreset(*note); // Previews C on the cursor's track for 500 ms.
+        rig.touch(1, 48);                          // C again, within that time.
         if (keysGoUpLater) {
             Rig::waitForTimers(600);
             CHECK(rig.tracksHeard() == "1 2");

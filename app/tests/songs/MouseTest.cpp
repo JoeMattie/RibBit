@@ -8,7 +8,6 @@
 #include "mixer/MixerButton.h"
 #include "mixer/MixerPanel.h"
 #include "shell/LargePanel.h"
-#include "songs/Scrolling.h"
 
 #include "core/edit/SongCommands.h"
 
@@ -696,7 +695,7 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone after a right click th
     }
 }
 
-TEST_CASE("stopping shows a copy that was made before the strip came to rest after the wheel")
+TEST_CASE("stopping shows a copy that was made right after the wheel, which leaves the strip between two columns")
 {
     PageRig rig(Columns(30, {0}));
     auto& viewport = test::find<juce::Viewport>(rig.stripOnPage, "");
@@ -711,18 +710,13 @@ TEST_CASE("stopping shows a copy that was made before the strip came to rest aft
         .deltaX = 0, .deltaY = -60.0f / 256.0f, .isReversed = false, .isSmooth = false, .isInertial = false};
     rig.window.turnWheelAt(rig.stripOnPage, test::pointInStrip({6, 0}), notch, rig.time += 2000);
     const int scrolledTo = viewport.getViewPositionX();
-    const songs::Scrolling song{.places = 31, .window = viewport.getWidth()};
-    const int rest = song.restAfter(scrolledTo, 1);
     constexpr OrderSlot second{1, 1};
     const auto rightEdgeOfSecond = test::pointInStrip(second).translated(14.0f - static_cast<float>(scrolledTo), 0);
     rig.window.button = Mods{right};
     rig.click(rig.stripOnPage, rightEdgeOfSecond);
     rig.window.button = Mods{left};
     REQUIRE(rig.selected() == "2:2");
-    REQUIRE(viewport.getViewPositionX() != rest);
-    for (int waited = 0; waited < 200 && viewport.getViewPositionX() != rest; ++waited)
-        SongRig::waitForTimers(20);
-    REQUIRE(viewport.getViewPositionX() == rest);
+    REQUIRE(viewport.getViewPositionX() == scrolledTo);
     REQUIRE_FALSE(rig.stripOnPage.isInView(second.place));
 
     REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{5, 5});
@@ -1094,7 +1088,7 @@ TEST_CASE("a double right click at the end of the song makes one copy if it move
                 rig.click(right, pointer);
                 CHECK(rig.patternIn({place, 2}));
                 const bool hasMoved = rig.position() != position;
-                CHECK(hasMoved == (isCutOff || place == 60)); // A new column needs room.
+                CHECK(hasMoved == isCutOff); // A new column has its room at the end already.
                 const auto copied = rig.order();
                 rig.click(right, pointer, atOnce);
                 CHECK(rig.order() == (hasMoved ? copied : test::orderAsText(*before)));

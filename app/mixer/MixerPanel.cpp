@@ -6,9 +6,6 @@ namespace iconsequence {
 namespace {
 constexpr int spaceBetween = 4;
 
-// The wheel and the arrow keys have no end that anyone hears of. A pause this long is taken for one.
-constexpr int pauseMilliseconds = 500;
-
 Volume usualMasterVolume()
 {
     return Song{}.masterVolume;
@@ -59,7 +56,7 @@ void MixerPanel::change(mixer::VolumeControl& control, const Command& command)
         if (turned != &control)
             endUndoStep();
         turned = &control;
-        startTimer(pauseMilliseconds);
+        startTimer(mixer::VolumeControl::pauseMilliseconds);
     }
     context.workspace.change(command, this);
 }
