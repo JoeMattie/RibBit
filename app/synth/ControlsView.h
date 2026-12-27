@@ -25,6 +25,8 @@ private:
     std::vector<const ControlInfo*> shownControls() const;
     void makeControls();
     juce::Component& componentFor(const synthpage::ControlPlace&);
+    ChoiceButtons::DrawPicture pictureFor(const ControlInfo&) const;
+    void showWidthOfPulse();
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -32,6 +34,7 @@ private:
     std::vector<synthpage::ControlBlock> blocks;
     std::vector<std::unique_ptr<ControlTile>> tiles;
     std::vector<std::unique_ptr<ChoiceButtons>> buttons;
+    double pulseWidth; // In the picture of the wave Pulse, also while another wave is chosen.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)
 };

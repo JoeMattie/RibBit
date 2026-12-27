@@ -115,6 +115,12 @@ void ChoiceButtons::refresh()
         repaint(); // The ring around the chosen one.
 }
 
+void ChoiceButtons::redrawPicture(int choice)
+{
+    if (auto* button = buttons[choice])
+        button->repaint();
+}
+
 void ChoiceButtons::resized()
 {
     const auto rows = (buttons.size() + inRow - 1) / inRow;

@@ -21,6 +21,8 @@ public:
     void setButtonsInRow(int);
 
     void refresh();
+    // The picture of this choice looks different now.
+    void redrawPicture(int choice);
     void letGo() { turn.end(); }
 
     void paintOverChildren(juce::Graphics&) override;

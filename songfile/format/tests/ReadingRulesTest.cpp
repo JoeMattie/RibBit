@@ -151,7 +151,8 @@ TEST_CASE("a missing field gets its default, which is a repair unless the file i
         const OpenedSong song = opened(text);
         CHECK(field.get(song.song) == field.fallback);
         CHECK(song.report.repairs.count() == 1);
-        CHECK(opened(with(text, "\"formatVersion\":2", "\"formatVersion\":3")).report.repairs.count() == 1);
+        for (const char* newer : {"\"formatVersion\":3", "\"formatVersion\":4"})
+            CHECK(opened(with(text, "\"formatVersion\":2", newer)).report.repairs.count() == 1);
     }
 
     JsonProblem problem{};
@@ -159,7 +160,7 @@ TEST_CASE("a missing field gets its default, which is a repair unless the file i
     FieldReader fields(empty->root(), {"volume"});
     CHECK(fields.bounded("volume", Volume{80}) == Volume{80});
     FileNotes older;
-    older.setFileVersion(songFile.version - 1, songFile);
+    older.setFileVersion(songFile.plainVersion - 1, songFile);
     older.add("The master", fields);
     CHECK(older.report.repairs.empty());
 }
@@ -438,7 +439,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
     CHECK(same.report.repairs.count() == 1);
     CHECK(same.report.losesParts);
     CHECK_FALSE(same.report.newer);
-    const OpenedSong newer = opened(with(text, "\"formatVersion\":2", "\"formatVersion\":3"));
+    const OpenedSong newer = opened(with(text, "\"formatVersion\":2", "\"formatVersion\":4"));
     CHECK(newer.report.repairs.empty());
     CHECK(newer.report.losesParts);
     CHECK(newer.report.newer);
@@ -448,7 +449,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
 TEST_CASE("something new in every note is one line for the pattern")
 {
     std::string text = with(plain, "\"glide\":true}", R"("glide":true,"chance":5},{"track":1,"step":1,"type":"stop","chance":5})");
-    text = with(text, "\"formatVersion\":2", "\"formatVersion\":3");
+    text = with(text, "\"formatVersion\":2", "\"formatVersion\":4");
     const OpenedSong song = opened(text);
     CHECK(song.report.newerParts.kept() == std::vector<std::string>{"Pattern 00: chance"});
     CHECK(song.report.losesParts);
@@ -472,8 +473,8 @@ TEST_CASE("settings are moved into range, or get the value for a missing one")
     check("500.0", "null", "cutoff", 18'000.0);
     check("\"tune\":4", "\"tune\":4.5", "tune", 5.0);
     check("\"tune\":4", "\"tune\":-99", "tune", -36.0);
-    check("\"saw\"", "3", "waveform", "square");
-    check("\"saw\"", "true", "waveform", "square");
+    check("\"saw\"", "3", "waveform", "pulse");
+    check("\"saw\"", "true", "waveform", "pulse");
 
     const OpenedSong missing = opened(with(plain, "\"cutoff\":500.0,", ""));
     CHECK(setting(missing, "cutoff") == ControlValue(18'000.0));
@@ -484,11 +485,11 @@ TEST_CASE("a control that a file lacks sounds as it did before the control exist
 {
     SoundRules rules = test::synthRules();
     rules.settings.push_back(
-        {.id = "width", .lowest = 0, .highest = 100, .startingValue = 50.0, .whenMissing = 0.0});
+        {.id = "drive", .lowest = 0, .highest = 100, .startingValue = 50.0, .whenMissing = 0.0});
     const auto old = songFromText(plain, rules);
     REQUIRE(old.ok());
-    CHECK(old.value().song.instruments[0].controls.at("width") == ControlValue(0.0));
-    CHECK(finishedSong(makeNewSong(), rules).instruments[0].controls.at("width") == ControlValue(50.0));
+    CHECK(old.value().song.instruments[0].controls.at("drive") == ControlValue(0.0));
+    CHECK(finishedSong(makeNewSong(), rules).instruments[0].controls.at("drive") == ControlValue(50.0));
 }
 
 TEST_CASE("everything a newer synth wrote is reported, kept and written back")
@@ -519,7 +520,7 @@ TEST_CASE("a newer file opens when it says that this app can read it")
 {
     const std::string newer = with(plain, "\"formatVersion\":2", "\"formatVersion\":4");
     CHECK(opened(newer).report.newer);
-    for (const std::string& text : {with(newer, "\"oldestReader\":2", "\"oldestReader\":3"),
+    for (const std::string& text : {with(newer, "\"oldestReader\":2", "\"oldestReader\":4"),
                                     with(newer, "\"oldestReader\":2,", ""),
                                     with(newer, "\"oldestReader\":2", "\"oldestReader\":1e999")}) {
         const auto refused = read(text);

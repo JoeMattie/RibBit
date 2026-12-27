@@ -15,7 +15,7 @@ using namespace iconsequence::measure;
 namespace {
 
 constexpr const char* sineWave = "sine";
-constexpr const char* squareWave = "square";
+constexpr const char* squareWave = "pulse"; // At its usual width.
 
 const Settings sine{{"waveform", sineWave}};
 
@@ -572,4 +572,18 @@ TEST_CASE("voices allocate no memory while they play")
     recorder.release();
     recorder.record(2000);
     CHECK(allocationsOnThisThread() == before);
+}
+
+TEST_CASE("a pulse allocates no memory while its width changes")
+{
+    Recorder recorder;
+    recorder.left.reserve(100000);
+    recorder.right.reserve(100000);
+    recorder.start(noteOf(60));
+    for (const double width : {25.0, 30.0, 6.25, 41.7}) {
+        recorder.set(1, {{"width", width}});
+        const std::size_t before = allocationsOnThisThread();
+        recorder.record(700);
+        CHECK(allocationsOnThisThread() == before);
+    }
 }

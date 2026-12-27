@@ -1,6 +1,7 @@
 #include "core/support/Text.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/JsonWriter.h"
+#include "songfile/format/PulseNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 
@@ -66,6 +67,7 @@ Instrument finishedSound(Instrument sound, const SoundRules& rules)
         if (auto* choice = std::get_if<std::string>(&setting->second))
             *choice = validText(*choice);
     }
+    finishPulse(sound.controls, rules);
     return sound;
 }
 

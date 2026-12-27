@@ -38,14 +38,16 @@ std::optional<std::string> songIn(const FakeDisk& disk, const fs::path& file)
     return known[*contents] = opened.value().song.name;
 }
 
-TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const UserFolders& user) : disk(usedDisk)
+TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const UserFolders& user,
+                 const SoundRules& rules)
+    : disk(usedDisk)
 {
     const auto into = [](std::deque<std::function<void()>>& lane) {
         return [&lane](std::function<void()> work) { lane.push_back(std::move(work)); };
     };
     keeper = makeSongKeeper({.disk = disk,
                              .folder = privateFolder,
-                             .rules = synthRules(),
+                             .rules = rules,
                              .saves = into(saves),
                              .copies = into(copies),
                              .screen = into(screen),
