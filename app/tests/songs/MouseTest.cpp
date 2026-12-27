@@ -4,6 +4,7 @@
 #include "../Messages.h"
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
+#include "grid/GridKeys.h"
 #include "mixer/MixerButton.h"
 #include "mixer/MixerPanel.h"
 #include "shell/LargePanel.h"
@@ -1519,6 +1520,89 @@ TEST_CASE("taking out several copies by right click goes back from each one to i
     }
 }
 
+namespace {
+void pressReturnOnDelete(LoopOffRig& rig, bool isLetGo)
+{
+    juce::Component& button = test::find(rig.area, "Delete");
+    button.keyPressed(KeyPress{KeyPress::returnKey});
+    if (isLetGo)
+        button.keyStateChanged(false); // No key is really down.
+    test::deliverMessages();
+    rig.deliverChanges();
+}
+
+// Copies of copies, each selected by taking out the next one.
+std::unique_ptr<LoopOffRig> withThreeCopies()
+{
+    auto rig = std::make_unique<LoopOffRig>();
+    rig->togglePlay();
+    for (const OrderSlot copy : {OrderSlot{12, 2}, OrderSlot{12, 3}, OrderSlot{14, 3}})
+        rig->copyInto(copy);
+    return rig;
+}
+} // namespace
+
+TEST_CASE("a double click on DELETE takes out one copy by right click, and not its source as well")
+{
+    const auto rig = withThreeCopies();
+    for (const std::string expected : {"13:4", "13:3", "6:2"}) {
+        for (const int clicks : {1, 2, 3})
+            rig->press("Delete", clicks);
+        CHECK(rig->selected() == expected);
+        CHECK(rig->patternIn(*rig->app.workspace.selectedSlot()));
+    }
+    rig->press("Delete"); // A click of its own
+    CHECK_FALSE(rig->patternIn({LoopOffRig::firstPlace, 1}));
+}
+
+TEST_CASE("Return that is held on DELETE takes out one copy by right click, and not its source as well")
+{
+    const auto rig = withThreeCopies();
+    for (const std::string expected : {"13:4", "13:3", "6:2"}) {
+        for (const bool isLetGo : {false, false, true})
+            pressReturnOnDelete(*rig, isLetGo);
+        CHECK(rig->selected() == expected);
+        CHECK(rig->patternIn(*rig->app.workspace.selectedSlot()));
+    }
+    pressReturnOnDelete(*rig, true);
+    CHECK_FALSE(rig->patternIn({LoopOffRig::firstPlace, 1}));
+}
+
+TEST_CASE("a screen reader can press DELETE again after a double click that took out a copy by right click")
+{
+    const auto rig = withThreeCopies();
+    for (const int clicks : {1, 2})
+        rig->press("Delete", clicks);
+    REQUIRE(rig->selected() == "13:4");
+    test::find(rig->area, "Delete").triggerClick(); // What JUCE does for one.
+    test::deliverMessages();
+    rig->deliverChanges();
+    CHECK(rig->selected() == "13:3");
+}
+
+TEST_CASE("quick clicks on DELETE still take out one pattern after the other when none is a fresh copy")
+{
+    LoopOffRig rig;
+    rig.togglePlay();
+    rig.tap(12); // The whole column
+    const auto before = rig.app.editor.song().order.size();
+    for (const int clicks : {1, 2, 3})
+        rig.press("Delete", clicks);
+    CHECK(rig.app.editor.song().order.size() == before - 3);
+}
+
+TEST_CASE("the Delete key takes out no pattern, also held down on a copy by right click")
+{
+    const auto rig = withThreeCopies();
+    const auto before = rig->app.editor.snapshot();
+    for (const int key : {KeyPress::deleteKey, KeyPress::backspaceKey})
+        for (int repeat = 0; repeat < 5; ++repeat)
+            CHECK(grid::handleKey(KeyPress{key}, rig->app.workspace));
+    rig->deliverChanges();
+    CHECK(rig->app.editor.song().order == before->order);
+    CHECK(rig->selected() == "15:4");
+}
+
 TEST_CASE("DELETE leaves the frame at the slot of a copy when it is not the copy or something has been selected since")
 {
     const std::vector<Ending> before{
@@ -1765,6 +1849,31 @@ TEST_CASE("a copy into the column that plays shows it whole when it was cut off,
         CHECK(rig.strip.isInView(LoopOffRig::firstPlace) == !loops);
         CHECK((rig.position() == position) == loops);
     }
+}
+
+TEST_CASE("a copy that Redo brings back into the column that plays is shown whole, unless Loop holds the song")
+{
+    for (const bool loops : {false, true})
+        for (const bool wasTakenOut : {false, true}) { // Then Undo brings it back.
+            CAPTURE(loops);
+            CAPTURE(wasTakenOut);
+            LoopOffRig rig;
+            rig.setLooping(loops);
+            rig.copyInto({LoopOffRig::firstPlace, 2});
+            if (wasTakenOut)
+                rig.press("Delete");
+            else
+                rig.undo();
+            rig.scrollByHand();
+            if (wasTakenOut)
+                rig.undo();
+            else
+                rig.redo();
+            REQUIRE(rig.heard() == LoopOffRig::firstPlace);
+            CHECK(rig.selected() == "6:3");
+            CHECK(rig.strip.isInView(LoopOffRig::firstPlace) == !loops);
+            CHECK((rig.position() == LoopOffRig::farAway) == loops);
+        }
 }
 
 TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")
