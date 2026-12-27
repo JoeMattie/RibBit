@@ -188,6 +188,7 @@ TEST_CASE("another change ends the move, and the next arrow begins a new one fro
 {
     const std::vector<std::pair<const char*, std::function<void(CarryRig&)>>> events{
         {"the tempo", [](auto& rig) { rig.workspace.change(setTempo(Tempo{90})); }},
+        {"the same tempo again", [](auto& rig) { rig.workspace.change(setTempo(rig.app.editor.song().tempo)); }},
         {"a pitch button", [](auto& rig) { rig.workspace.transpose(12); }}};
     for (const auto& [name, happens] : events) {
         CAPTURE(name);
@@ -195,12 +196,13 @@ TEST_CASE("another change ends the move, and the next arrow begins a new one fro
         rig.carry({down});
         happens(rig);
         const auto changed = rig.app.editor.song();
-        rig.carry({down});
+        rig.carry({down, right, left});
         rig.workspace.dropCarried();
         CHECK(rig.workspace.selection().track == 3);
         rig.workspace.undo();
-        CHECK(rig.app.editor.song() == changed);
-        rig.workspace.undo();
+        CHECK(rig.app.editor.song() == changed); // One step for all three arrows.
+        if (changed != rig.dragged(down))
+            rig.workspace.undo();
         CHECK(rig.app.editor.song() == rig.dragged(down));
         rig.workspace.undo();
         CHECK(rig.app.editor.song() == rig.start);

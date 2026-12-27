@@ -959,7 +959,8 @@ bool Workspace::pickUpSelection()
 
 bool Workspace::isCarriedHere() const
 {
-    return carried && carried->now == editor.snapshot() && carried->place == shownPlace() &&
+    return carried && openStep == StepOf::carry && carried->now == editor.snapshot() &&
+           carried->place == shownPlace() &&
            selectedSlots == shifted(carried->before.slots, carried->distance);
 }
 
