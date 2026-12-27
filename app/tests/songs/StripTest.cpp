@@ -150,6 +150,41 @@ TEST_CASE("a chip shows the colours of its pattern's notes at every place, and c
     CHECK(looksLike(fill({0, 0}), before));
 }
 
+TEST_CASE("a chip changes at once with a held note, a paste, undo and redo, also while the song plays")
+{
+    SongRig rig({{0, 1}});
+    SUBCASE("while the song plays")
+    {
+        rig.app.workspace.togglePlay();
+        rig.runSteps(3);
+    }
+    SUBCASE("while it stands still") {}
+
+    const auto shown = [&rig] { return rig.slotInView({0, 0}).fill; };
+    const auto change = [&rig](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        rig.deliverChanges();
+    };
+    const auto oneNote = shown();
+
+    change(setSlot(0, {0, 12}, Stop{}));
+    const auto held = shown();
+    CHECK_FALSE(looksLike(held, oneNote));
+
+    const auto& song = rig.app.editor.song();
+    change(pasteSlots(0, {2, 0}, copySlots(slotsOf(song, song.order.front()), SlotRect{0, 0, 1, 13})));
+    const auto pasted = shown();
+    CHECK_FALSE(looksLike(pasted, held));
+
+    rig.undo();
+    CHECK(looksLike(shown(), held));
+    rig.undo();
+    CHECK(looksLike(shown(), oneNote));
+    rig.redo();
+    rig.redo();
+    CHECK(looksLike(shown(), pasted));
+}
+
 TEST_CASE("a pattern without notes is grey, and so is one that was just made")
 {
     SongRig rig({{0, 1}});

@@ -18,6 +18,9 @@ juce::Image PatternPictures::of(PatternId id)
     if (!pattern)
         return {};
     auto& entry = kept[id];
+    entry.lastAsked = ++timesAsked;
+    if (kept.size() > mostKept)
+        kept.erase(std::ranges::min_element(kept, {}, [](const auto& other) { return other.second.lastAsked; }));
     if (!std::exchange(entry.isUpToDate, true)) {
         // By its colours, because the number may belong to another pattern now.
         const auto colours = colouredPattern(*pattern);

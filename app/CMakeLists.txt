@@ -67,6 +67,11 @@ target_link_libraries(iconsequence_ui PUBLIC
 target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
+if(NOT MSVC)
+    # The tests work out tens of thousands of pattern chips. Without -O2 each takes up to 16 ms in a Debug build, and
+    # app_songs_tests runs into its time limit.
+    set_source_files_properties(app_patterns.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+endif()
 if(WIN32)
     target_link_libraries(iconsequence_ui PRIVATE wtsapi32) # Tells whose Windows session this is.
 elseif(APPLE)

@@ -74,11 +74,48 @@ TEST_CASE("a pattern keeps the very same picture until one of its colours change
         pictures.change(transposeSlots(place, SlotRect{0, 4, 1, 1}, 12));
         CHECK_FALSE(lookAlike(pictures.of(first), before));
     }
-    SUBCASE("one more note")
+    SUBCASE("one more note, also of the same pitch")
     {
-        pictures.change(setSlot(place, {2, 20}, Note{.pitch = Pitch{90}}));
+        pictures.change(setSlot(place, {2, 20}, Note{.pitch = Pitch{40}}));
         CHECK_FALSE(lookAlike(pictures.of(first), before));
+        pictures.change(setSlot(place, {2, 20}, Empty{}));
+        CHECK(lookAlike(pictures.of(first), before));
     }
+    SUBCASE("a stop that holds the note longer")
+    {
+        pictures.change(setSlot(place, {0, 9}, Stop{}));
+        const auto held = pictures.of(first);
+        CHECK_FALSE(lookAlike(held, before));
+        pictures.change(setSlot(place, {0, 9}, Empty{}));
+        pictures.change(setSlot(place, {0, 20}, Stop{}));
+        CHECK_FALSE(lookAlike(pictures.of(first), held));
+    }
+}
+
+TEST_CASE("only the pictures asked for last are kept, so that a long song takes no more memory")
+{
+    constexpr int kept = static_cast<int>(patterns::PatternPictures::mostKept);
+    Song song = threePatterns();
+    song.patterns.clear();
+    for (int number = 0; number <= kept; ++number) {
+        auto& pattern = song.patterns.emplace_back();
+        pattern.id = patternWithNumber(number);
+        pattern.at({0, 4}) = Note{};
+    }
+    song.order.front().patterns = {patternWithNumber(0), std::nullopt, std::nullopt, std::nullopt};
+    Pictures pictures{song};
+
+    std::vector<juce::Image> before;
+    for (int number = 0; number < kept; ++number)
+        before.push_back(pictures.of(patternWithNumber(number)));
+    CHECK(pictures.of(patternWithNumber(0)) == before.front()); // So number 1 is the one to go.
+    pictures.of(patternWithNumber(kept));
+    CHECK(pictures.of(patternWithNumber(0)) == before.front());
+    CHECK(pictures.of(patternWithNumber(2)) == before[2]);
+    CHECK(pictures.of(patternWithNumber(kept - 1)) == before.back());
+    const auto again = pictures.of(patternWithNumber(1));
+    CHECK(again != before[1]);
+    CHECK(lookAlike(again, before[1]));
 }
 
 TEST_CASE("undo and redo change the picture as well, and never draw over one that was handed out")

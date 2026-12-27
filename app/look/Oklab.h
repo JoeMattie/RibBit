@@ -34,9 +34,9 @@ inline Light lightOf(const Oklab& colour)
             -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s};
 }
 
-inline Oklab oklabOf(juce::Colour colour)
+inline Oklab oklabOf(const Light& light)
 {
-    const auto [red, green, blue] = lightOf(colour);
+    const auto [red, green, blue] = light;
     const auto l = std::cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
     const auto m = std::cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
     const auto s = std::cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
@@ -44,6 +44,8 @@ inline Oklab oklabOf(juce::Colour colour)
             .a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
             .b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s};
 }
+
+inline Oklab oklabOf(juce::Colour colour) { return oklabOf(lightOf(colour)); }
 
 // The nearest colour that the screen can show.
 inline juce::Colour onScreen(const Light& light)
