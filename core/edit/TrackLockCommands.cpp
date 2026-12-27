@@ -26,7 +26,7 @@ Status separateRows(Song& song)
                 slot = known->second;
                 continue;
             }
-            if (const Status status = splitPattern(song, slot, row); !status)
+            if (const Status status = putCopy(song, slot, *song.findPattern(original)); !status)
                 return status;
             copies.emplace(original, *slot);
         }

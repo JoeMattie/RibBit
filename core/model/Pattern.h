@@ -70,23 +70,14 @@ constexpr SlotPosition inPattern(SlotPosition position)
     return {position.track % tracksInPattern, position.step};
 }
 
-/// Where a copy comes from that a row got when Instrument Track Lock Mode went off.
-struct PatternSplit {
-    Identity from; ///< Of the pattern that the row shared with one above it.
-    int row;
-};
-
 /// The notes of a few tracks. It can stand in any row, and in many places of the song.
 struct Pattern {
     PatternId id{};
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
     Identity identity{};
     /// Whether it began empty in a slot that had no pattern: with NEW, or for the first note or break there. Undo of
-    /// that takes it away again. It is not saved, and a copy that somebody makes starts without it.
+    /// that takes it away again. It is not saved, and a copy starts without it.
     bool beganEmpty = false;
-    /// Tells a copy that the mode made for a row from a pattern that somebody put there, so that a column that plays
-    /// goes on with the one and not with the other. It is not saved, and a copy that somebody makes starts without it.
-    std::optional<PatternSplit> split{};
     std::array<TrackSlots, tracksInPattern> slots{};
     /// The app keeps it, but does not show it yet.
     std::optional<OwnColour> colour{};

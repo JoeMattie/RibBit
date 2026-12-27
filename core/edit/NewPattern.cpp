@@ -47,20 +47,12 @@ Status putNewPattern(Song& song, std::optional<PatternId>& slot, Pattern pattern
 Status putCopy(Song& song, std::optional<PatternId>& slot, Pattern pattern)
 {
     pattern.beganEmpty = false;
-    pattern.split.reset();
     return putNewPattern(song, slot, std::move(pattern));
 }
 
 Status putEmptyPattern(Song& song, std::optional<PatternId>& slot)
 {
     return putNewPattern(song, slot, {.beganEmpty = true});
-}
-
-Status splitPattern(Song& song, std::optional<PatternId>& slot, int row)
-{
-    Pattern copy = *song.findPattern(slot.value());
-    copy.split = {copy.identity, row};
-    return putNewPattern(song, slot, std::move(copy));
 }
 
 } // namespace iconsequence

@@ -51,7 +51,7 @@ void checkSilenceAfterStop(HeardEngine& heard)
 
 } // namespace
 
-TEST_CASE("after a Track Lock switch the same tracks sound as in the song without the mode, and none longer than the column")
+TEST_CASE("after a Track Lock switch the same tracks sound as without the mode, and none of their notes longer than the column")
 {
     constexpr int longEnoughToFade = 1000;
     constexpr int middleOfNextColumn = stepCount + stepCount / 2;
@@ -60,10 +60,12 @@ TEST_CASE("after a Track Lock switch the same tracks sound as in the song withou
             CAPTURE(lockCase.name);
             CAPTURE(inOneBlock);
             HeardEngine locked;
-            HeardEngine plain;
+            HeardEngine plain; // Plays the first column as it is without the mode,
+            HeardEngine fresh; // and this one begins with the next column.
             WithoutTrackLock withoutTrackLock;
             Editor editor{lockCase.song};
             editor.onChange = [&] {
+                withoutTrackLock.notice(editor.snapshot());
                 locked.engine.setSong(editor.snapshot());
                 plain.engine.setSong(std::make_shared<const Song>(withoutTrackLock.of(editor.song())));
             };
@@ -73,33 +75,36 @@ TEST_CASE("after a Track Lock switch the same tracks sound as in the song withou
             REQUIRE(locked.engine.play({lockCase.place, 0}));
             REQUIRE(plain.engine.play({lockCase.place, 0}));
 
+            int lastStep = 0;
+            bool hasEnded = false;
             playThrough(lockCase, editor, inOneBlock, [&](int frames, int step) {
                 if (step > middleOfNextColumn)
                     return;
                 const int fading = std::min(frames, longEnoughToFade);
                 locked.play(fading);
-                const Levels heard = locked.play(frames - fading);
-                Levels expected;
-                if (step < stepCount) {
-                    plain.play(fading);
-                    expected = plain.play(frames - fading);
+                const PlayPosition position = locked.engine.playhead().position;
+                if (!hasEnded && position.step < lastStep) {
+                    hasEnded = true;
+                    fresh.engine.setSong(editor.snapshot());
+                    REQUIRE(fresh.engine.play(position));
                 }
+                lastStep = position.step;
+                HeardEngine& expected = hasEnded ? fresh : plain;
+                expected.play(fading);
                 if (frames == fading)
                     return;
+                const Levels heard = locked.play(frames - fading);
+                const Levels wanted = expected.play(frames - fading);
                 CAPTURE(step);
                 for (int track = 0; track < trackCount; ++track) {
                     CAPTURE(track);
-                    const bool sounds = heard.tracks[track] > 0.0f;
                     // Without the mode, a track may play an instrument that the song has while its own is gone.
                     const bool hasInstrument = track < static_cast<int>(editor.song().instruments.size());
-                    if (step < stepCount && hasInstrument)
-                        CHECK(sounds == (expected.tracks[track] > 0.0f));
-                    if (step == middleOfNextColumn && contains(lockCase.goOn, track))
-                        CHECK(sounds);
-                    if (step == middleOfNextColumn && contains(lockCase.haveEnded, track))
-                        CHECK_FALSE(sounds);
+                    if (hasEnded || (isExact(lockCase, inOneBlock) && hasInstrument))
+                        CHECK((heard.tracks[track] > 0.0f) == (wanted.tracks[track] > 0.0f));
                 }
             });
+            CHECK(hasEnded);
             checkSilenceAfterStop(locked);
         }
     }

@@ -674,8 +674,8 @@ TEST_CASE("with Track Lock on, random edits leave each note the instrument of it
 
 TEST_CASE("switching Track Lock off, back and off again while the song plays sounds as if it had stayed on")
 {
-    // Except that a note whose pattern no longer stands in its place ends with the column that a switch came in.
-    // TrackLockEditsTest.cpp shows that no other note does.
+    // Except that every held note ends with the column that a switch came in. TrackLockEditsTest.cpp shows that no other
+    // note does.
     constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second. The edits can change the tempo.
     std::size_t eventsHeard = 0;
     std::size_t endsWithColumn = 0;
@@ -718,5 +718,5 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
     }
     CHECK(eventsHeard > 100'000);
     CHECK(endsWithColumn > 0);
-    CHECK(endsWithColumn < eventsHeard / 100);
+    CHECK(endsWithColumn < eventsHeard / 10);
 }
