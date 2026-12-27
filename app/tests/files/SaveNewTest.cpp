@@ -1,3 +1,4 @@
+#include "../DoubleClickTime.h"
 #include "OtherSongRig.h"
 #include "TitleRig.h"
 #include "files/SaveButtons.h"
@@ -298,6 +299,7 @@ TEST_CASE("signs that no file name can have do not get into a title")
 TEST_CASE("real files: Save new and Overwrite change one file each, and Cancel none")
 {
     const TwoSongs songs;
+    const test::DoubleClickTime time{0}; // For that long, the page takes no click after a question.
     SongWindowRig rig{songs.folders, songs.bus};
     const auto busBefore = test::contentOf(songs.bus), tramBefore = test::contentOf(songs.tram);
     auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
