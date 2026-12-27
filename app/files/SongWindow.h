@@ -58,6 +58,8 @@ private:
     void connectBrowser();
     void refresh();
     void refreshSaving();
+    void refreshSavePicture();
+    juce::File fileOfShownSong() const;
     void showPicture();
     void refreshMessage();
     void refreshBrowser();
@@ -82,6 +84,7 @@ private:
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
+    juce::TextButton savePicture{"Save picture"};
     juce::Rectangle<int> pictureArea;
     SongPictureBox picture;
     juce::Label message; // About the song that is selected, below its picture or in place of it.

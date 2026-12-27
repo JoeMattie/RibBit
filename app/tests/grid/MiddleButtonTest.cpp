@@ -1,4 +1,4 @@
-// A drag with the middle button clones, as one with Ctrl does. A click with it does nothing.
+// A drag with the middle button carries a stop out of a note or a stop, and clones an END mark. A click does nothing.
 
 #include "../HiddenWindow.h"
 #include "TestGrid.h"
@@ -29,9 +29,34 @@ struct MiddleGrid : test::TestGrid {
 };
 } // namespace
 
-TEST_CASE("a drag with the middle button clones what is in the slot, whatever the Move/Copy button says")
+TEST_CASE("a drag with the middle button leaves a note or a stop where it is, and a stop lands where it is let go")
 {
-    for (const auto& dragged : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}})
+    for (const auto& dragged : {Slot{note}, Slot{Stop{}}})
+        for (const auto button : {DragAction::move, DragAction::copy})
+            for (const auto place : {target, SlotPosition{0, source.step}, SlotPosition{source.track, 0}}) {
+                MiddleGrid t{dragged};
+                t.context.workspace.setDragAction(button);
+                t.context.workspace.select(SlotRect::spanning(source, target)); // Only one stop, also from in there.
+                const auto before = t.song();
+                auto expected = t.slots();
+                expected.at(place) = Stop{};
+                t.finger.press(t.centreOf(source));
+                t.finger.dragTo(t.centreOf(place));
+                CHECK(t.song() == before); // Nothing changes before the release.
+                CHECK(t.grid.shownPicture().slots == expected);
+                CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
+                CHECK(t.grid.getMouseCursor() == juce::MouseCursor::DraggingHandCursor);
+                t.finger.release();
+                CHECK(t.slots() == expected);
+                CHECK(t.context.workspace.selection() == SlotRect::single(place));
+                t.context.workspace.undo();
+                CHECK(*t.song() == *before);
+            }
+}
+
+TEST_CASE("a drag with the middle button clones an END mark, whatever the Move/Copy button says")
+{
+    for (const Slot dragged : {Slot{PatternBreak{}}})
         for (const auto button : {DragAction::move, DragAction::copy}) {
             MiddleGrid t{dragged};
             t.context.workspace.setDragAction(button);
@@ -50,18 +75,19 @@ TEST_CASE("a drag with the middle button clones what is in the slot, whatever th
         }
 }
 
-TEST_CASE("the middle button takes the whole selection along, and only the note when that is outside of it")
+TEST_CASE("from an END mark, the middle button copies the whole selection around it, or only the mark")
 {
     const Note other{.pitch = Pitch{72}};
     for (const bool isSelected : {true, false}) {
         CAPTURE(isSelected);
-        MiddleGrid t;
+        const Slot mark{PatternBreak{}};
+        MiddleGrid t{mark};
         t.put({source.track + 1, source.step + 2}, other);
         const auto area = SlotRect::spanning(source, {source.track + 1, source.step + 2});
         t.context.workspace.select(isSelected ? area : SlotRect::single({source.track + 1, source.step + 2}));
         t.drag(source, target);
-        CHECK(t.slots().at(source) == Slot{note});
-        CHECK(t.slots().at(target) == Slot{note});
+        CHECK(t.slots().at(source) == mark);
+        CHECK(t.slots().at(target) == mark);
         CHECK((t.slots().at({target.track + 1, target.step + 2}) == Slot{other}) == isSelected);
     }
 }
@@ -151,7 +177,7 @@ TEST_CASE("the button that began the press counts, and one that comes down after
             t.finger.held = Mods{firstGoesUpFirst ? second : first};
             t.finger.dragTo(t.centreOf(target));
             t.finger.release(); // JUCE says so once all buttons are up.
-            CHECK(t.slots().at(target) == Slot{note});
+            CHECK(t.slots().at(target) == (stays ? Slot{Stop{}} : Slot{note}));
             CHECK((t.slots().at(source) == Slot{note}) == stays);
         }
 }
@@ -162,8 +188,9 @@ TEST_CASE("Escape ends a drag with the middle button")
     const auto before = t.song();
     t.finger.press(t.centreOf(source));
     t.finger.dragTo(t.centreOf(target));
+    CHECK(t.grid.shownPicture().slots.at(target) == Slot{Stop{}});
     t.type(KeyPress{KeyPress::escapeKey});
-    CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
+    CHECK(t.grid.shownPicture().slots.at(target) == empty);
     t.finger.dragTo(t.centreOf({6, 12}));
     t.finger.release();
     CHECK(t.song() == before);

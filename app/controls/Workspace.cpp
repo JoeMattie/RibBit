@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
 #include "core/playback/SongNames.h"
@@ -196,8 +197,11 @@ void Workspace::showPlace(int place)
 void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
 {
     followedInHistory.reset(); // The person looked at a column or slot.
-    if (!identityAt(editor.song().order, place))
+    const auto column = identityAt(editor.song().order, place);
+    if (!column)
         return;
+    if (turnedTo != column)
+        turnedTo.reset();
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
         const bool endsHalfDone = forgetHalfDone();
@@ -290,6 +294,13 @@ void Workspace::selectCopy(OrderSlot slot)
 
 void Workspace::selectByTap(int place, std::optional<int> row)
 {
+    turnedTo.reset();
+    selectAndHold(place, row);
+    sendPlayOptions();
+}
+
+void Workspace::selectAndHold(int place, std::optional<int> row)
+{
     select(place, row, isInGroup(place));
     const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
     holdScreen(playing && isEmptySlot, false);
@@ -348,15 +359,58 @@ void Workspace::goTo(int place, std::optional<int> row)
 {
     if (!identityAt(editor.song().order, place))
         return;
-    const bool leavesGroup = group() && !isInGroup(place);
-    // selectByTap() would tell listeners of the same change that setGroup() tells them of below.
-    if (leavesGroup)
-        groupWasChosenLast = false;
-    selectByTap(place, row);
-    if (leavesGroup)
-        setGroup(std::nullopt);
+    turnedTo.reset();
+    selectToGoThere(place, row);
     if (playing)
         jump(place, [&] { return engine.jumpToPlace(place); });
+}
+
+void Workspace::selectToGoThere(int place, std::optional<int> row)
+{
+    const bool leavesGroup = group() && !isInGroup(place);
+    // selectAndHold() would tell listeners of the same change that setGroup() tells them of below.
+    if (leavesGroup)
+        groupWasChosenLast = false;
+    selectAndHold(place, row);
+    if (leavesGroup)
+        setGroup(std::nullopt);
+}
+
+void Workspace::turnTo(int place)
+{
+    const auto column = identityAt(editor.song().order, place);
+    if (!column)
+        return;
+    if (playing)
+        turnedTo = column;
+    selectToGoThere(place, chosenRow);
+    if (!playing)
+        return;
+    sendPlayOptions();
+    lastTurn = juce::Time::getMillisecondCounter();
+    wheelRests.startTimer(millisecondsUntilTurnEnds);
+}
+
+void Workspace::goWhereWheelRests()
+{
+    // A JUCE timer can come up to 100 ms early, because it also counts what passed before it began.
+    const auto rested = static_cast<int>(juce::Time::getMillisecondCounter() - lastTurn);
+    if (rested < millisecondsUntilTurnEnds && turnedTo)
+        return wheelRests.startTimer(millisecondsUntilTurnEnds - rested);
+    wheelRests.stopTimer();
+    if (const auto place = turnedTo ? findPlace(editor.song().order, *turnedTo) : std::nullopt; place && playing)
+        jump(place, [&] { return engine.jumpToPlace(*place); });
+    turnedTo.reset();
+    sendPlayOptions();
+}
+
+/// The end of a column is decided on the sound thread, so it has to know beforehand where the wheel is. A column that
+/// cannot play, such as one with a break on step 1, would end the music, so the one that plays comes once more.
+PlaceRange Workspace::nextWhileWheelTurns() const
+{
+    const int place = shownPlace();
+    const int next = canPlay(editor.song(), {place, 0}) ? place : playhead().place.value_or(place);
+    return {next, next};
 }
 
 std::optional<PlaceRange> Workspace::group() const
@@ -423,7 +477,7 @@ Status Workspace::openSong(Song song)
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
-    placedCopies.clear();
+    movedSelections.clear();
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
@@ -515,8 +569,16 @@ void Workspace::tryPitches(const std::vector<NotePitch>& notes, const std::optio
             tried.push_back({*pattern, position, pitch, insteadOfStop});
     if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
-    triedPitches = std::move(tried);
-    playTriedPitches();
+    triedChange = [tried = std::move(tried)](Song& song) {
+        for (const auto& each : tried) {
+            if (Note* note = noteToTry(song, each))
+                note->pitch = each.pitch;
+            else if (&each == &tried.front())
+                return false;
+        }
+        return true;
+    };
+    playTriedChange();
     const auto& [position, pitch] = notes.front();
     const auto isStop = std::holds_alternative<Stop>(shownSlot(position));
     const Note* newNote = insteadOfStop && isStop ? &*insteadOfStop : nullptr;
@@ -537,24 +599,33 @@ Note* Workspace::noteToTry(Song& song, const TriedPitch& tried)
     return slot && std::holds_alternative<Stop>(*slot) ? &slot->emplace<Note>(*tried.insteadOfStop) : nullptr;
 }
 
-/// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
-void Workspace::playTriedPitches()
+void Workspace::tryErasing(const SlotRect& slots)
 {
-    if (triedPitches.empty())
+    const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(slots.track)));
+    if (!pattern)
         return;
-    auto song = std::make_shared<Song>(editor.song());
-    for (const auto& tried : triedPitches) {
-        if (Note* note = noteToTry(*song, tried))
-            note->pitch = tried.pitch;
-        else if (&tried == &triedPitches.front())
-            return; // The drag changes nothing any more, and the engine has the open song.
-    }
-    engine.setSong(std::move(song));
+    triedChange = [pattern = *pattern, slots](Song& song) {
+        for (int step = slots.step; step < slots.step + slots.steps; ++step)
+            if (Slot* slot = findSlot(song, pattern, {slots.track, step}))
+                *slot = Empty{};
+        return true;
+    };
+    playTriedChange();
 }
 
-void Workspace::forgetTriedPitches()
+/// Gives the engine a changed copy of the song. Only the engine gets it, so undo and files never see it.
+void Workspace::playTriedChange()
 {
-    if (!std::exchange(triedPitches, {}).empty())
+    if (!triedChange)
+        return;
+    auto song = std::make_shared<Song>(editor.song());
+    if (triedChange(*song))
+        engine.setSong(std::move(song)); // Otherwise it has the open song.
+}
+
+void Workspace::forgetTriedChange()
+{
+    if (std::exchange(triedChange, nullptr))
         engine.setSong(editor.snapshot());
 }
 
@@ -840,7 +911,7 @@ void Workspace::setDragging(bool isDragging)
         closeChord(); // Or the cursor could move on in the middle of the drag.
     } else {
         letGoOfNotes();
-        forgetTriedPitches();
+        forgetTriedChange();
     }
     followPlayback();
     if (hasEnded)
@@ -1053,7 +1124,26 @@ int Workspace::selectedNotes() const
 void Workspace::clear()
 {
     holdTogether();
-    change(clearSlots(shownPlace(), selectedSlots));
+    const auto before = editor.snapshot();
+    if (change(clearSlots(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+        tellErased();
+}
+
+void Workspace::tellErased()
+{
+    lastErasure = {keyClock(), editor.snapshot(), shownPatterns(), selectedNow()};
+    listeners.call([](Listener& listener) { listener.erased(); });
+}
+
+float Workspace::redness() const
+{
+    using Milliseconds = std::chrono::duration<float, std::milli>;
+    constexpr Milliseconds wholeRed{200}, untilGreen{1000};
+    if (!lastErasure || lastErasure->song != editor.snapshot() || lastErasure->patterns != shownPatterns() ||
+        lastErasure->selected != selectedNow())
+        return 0;
+    const Milliseconds since = keyClock() - lastErasure->when;
+    return std::clamp((untilGreen - since) / (untilGreen - wholeRed), 0.0f, 1.0f);
 }
 
 void Workspace::cut()
@@ -1087,7 +1177,7 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const auto landing = landingOfCopyAt(topLeft);
-    const PlacedCopy::Side before = selectedNow();
+    const MovedSelection::Side before{editor.snapshot(), selectedNow()};
     const bool isSingle = block.slots.size() == 1;
     const bool isPlaced = landing
                               ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
@@ -1095,12 +1185,7 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!isPlaced || !landing)
         return;
     select(landing->to);
-    if (editor.snapshot() != before.song) {
-        if (const auto step = editor.undoStepNumber()) {
-            placedCopies.push_back({*step, before, selectedNow()});
-            std::erase_if(placedCopies, [this](const PlacedCopy& copy) { return !editor.holdsStep(copy.step); });
-        }
-    }
+    rememberSelection(before);
     if (isSingle)
         soundSlotForABeat(topLeft);
 }
@@ -1146,20 +1231,67 @@ void Workspace::placeCloneBeside(SlotDistance direction)
     cancelHalfDone();
 }
 
-/// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
+void Workspace::eraseToTheLeft()
+{
+    holdTogether();
+    finishChord();
+    if (selectedSlots.step == 0)
+        return;
+    const SlotRect column{
+        .track = selectedSlots.track, .step = selectedSlots.step - 1, .tracks = selectedSlots.tracks, .steps = 1};
+    MovedSelection::Side before{editor.snapshot(), selectedNow()};
+    const bool wasRed = redness() > 0;
+    if (!change(clearSlots(shownPlace(), column)))
+        return;
+    const Selected next{{cursorPosition.track, column.step}, column};
+    const bool hasErased = editor.snapshot() != before.song;
+    if (wasRed && !hasErased)
+        lastErasure->selected = next; // The rest of its time goes on there.
+    placeCursor(next.cursor, next.slots);
+    // Undo and Redo of what was erased before can have led here, or still lead here.
+    for (auto& moved : movedSelections) {
+        if (!moved.after.has(before.selected))
+            continue;
+        if (hasErased) {
+            before.passed = moved.after.passed;
+            before.passed.push_back(moved.after.selected);
+        } else {
+            moved.after.passed.push_back(selectedNow());
+        }
+    }
+    if (hasErased) {
+        rememberSelection(before);
+        tellErased();
+    }
+}
+
+bool Workspace::MovedSelection::Side::has(const Selected& one) const
+{
+    return selected == one || std::ranges::find(passed, one) != passed.end();
+}
+
+/// After a change that has moved the selection from there to where it is now.
+void Workspace::rememberSelection(const MovedSelection::Side& before)
+{
+    const auto step = editor.undoStepNumber();
+    if (editor.snapshot() == before.song || !step)
+        return;
+    movedSelections.push_back({*step, before, {editor.snapshot(), selectedNow()}});
+    std::erase_if(movedSelections, [this](const MovedSelection& moved) { return !editor.holdsStep(moved.step); });
+}
+
+/// When Undo or Redo has gone from one side of such a change to the other, selects what was selected there.
 /// Only the step that was undone or redone is looked for. The songs are compared by what is in them, because a
 /// wheel that is turned and turned back leaves an equal one.
-void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
+void Workspace::crossMovedSelection(const Song& left, std::size_t step, bool isUndo)
 {
-    for (const auto& copied : placedCopies) {
-        if (copied.step != step)
+    for (const auto& moved : movedSelections) {
+        if (moved.step != step)
             continue;
-        const auto& from = isUndo ? copied.after : copied.before;
-        const auto& to = isUndo ? copied.before : copied.after;
-        if (cursorPosition != from.cursor || selectedSlots != from.slots)
-            continue;
-        if (left == *from.song && editor.song() == *to.song) {
-            placeCursor(to.cursor, to.slots);
+        const auto& from = isUndo ? moved.after : moved.before;
+        const auto& to = isUndo ? moved.before : moved.after;
+        if (from.has(selectedNow()) && left == *from.song && editor.song() == *to.song) {
+            placeCursor(to.selected.cursor, to.selected.slots);
             return;
         }
     }
@@ -1231,7 +1363,7 @@ void Workspace::undoOrRedo(bool isUndo)
         holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
-        crossPlacedCopy(*left, step->number, isUndo);
+        crossMovedSelection(*left, step->number, isUndo);
         // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
         if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
             showVelocityOfNoteAtCursor();
@@ -1291,6 +1423,8 @@ std::optional<PlaceRange> Workspace::loopedPlaces() const
 
 PlayOptions Workspace::playOptions() const
 {
+    if (turnedTo)
+        return {.loopPattern = true, .group = nextWhileWheelTurns()};
     return {.loopPattern = looping, .group = loopedPlaces()};
 }
 
@@ -1422,7 +1556,7 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// tapped during playback or a copy placed by right click then. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
-    playTriedPitches(); // Because the engine has just got the song without them.
+    playTriedChange(); // Because the engine has just got the song without it.
     const auto& order = editor.song().order;
     const int before = shown;
     const bool showsHeldColumn = heldColumn && heldColumn == identityAt(knownOrder, shown);
@@ -1481,6 +1615,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
+        turnedTo.reset();
         loopBeforeCopy.reset();
         followedInHistory.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
@@ -1507,7 +1642,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || isDragging())
+    if (jumpsFirst || isDragging() || turnedTo)
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1688,6 +1823,8 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         return false;
     }
     heldColumn.reset(); // The music comes to the screen, or goes on with it.
+    if (std::exchange(turnedTo, std::nullopt))
+        sendPlayOptions(); // After the jump, or the column that plays could end in between and go on without it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
     return true;
@@ -1735,6 +1872,7 @@ bool Workspace::stopPlaying()
         return false;
     waitAt(playhead());
     playing = false;
+    turnedTo.reset();
     loopBeforeCopy.reset();
     followedInHistory.reset();
     followPlayback();

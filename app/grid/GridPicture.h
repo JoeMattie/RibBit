@@ -28,6 +28,9 @@ struct GridPicture {
     std::array<bool, trackCount> isSilent{};
 
     std::shared_ptr<const NoteTails> tails = std::make_shared<const NoteTails>(); // Of the notes in slots. Never null.
+
+    // How red the frame of the selection is, from 0 to 1. It is for a moment after something was erased.
+    float redness = 0;
 };
 
 // Outlines may reach this far outside the slots they surround. At the edges of the grid, that is outside the grid.

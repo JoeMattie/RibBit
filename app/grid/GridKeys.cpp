@@ -28,7 +28,7 @@ const std::vector<Shortcut>& shortcuts()
         {Key{Key::upKey}, [](Workspace& w) { moveCursorToTrack(w, -1); }},
         {Key{Key::downKey}, [](Workspace& w) { moveCursorToTrack(w, 1); }},
         {Key{Key::deleteKey}, [](Workspace& w) { w.clear(); }},
-        {Key{Key::backspaceKey}, [](Workspace& w) { w.clear(); }},
+        {Key{Key::backspaceKey}, [](Workspace& w) { w.eraseToTheLeft(); }},
         {Key{'x', command, 0}, [](Workspace& w) { w.cut(); }},
         {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }},
         {Key{'v', command, 0}, [](Workspace& w) { w.paste(); }},

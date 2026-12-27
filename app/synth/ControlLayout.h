@@ -27,4 +27,15 @@ struct ControlBlock {
 // other, where the first of them belongs. Everything is at least as high as a finger needs, if the area allows it.
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area);
 
+// The waves as a list that scrolls up and down, and the display to the right of it, where three of their columns were.
+struct WavesAndDisplay {
+    juce::Rectangle<int> list; // With the scroll bar at its right edge.
+    juce::Rectangle<int> display;
+    int wavesInRow = 1;
+    int heightOfAllWaves = 0; // More than the list, because some rows are out of view.
+};
+inline constexpr int scrollBarOfWaves = 8; // How wide it is.
+inline constexpr int gapInBlock = 4;       // Also between the waves and their scroll bar.
+WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves);
+
 } // namespace iconsequence::synthpage

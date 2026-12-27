@@ -314,8 +314,8 @@ TEST_CASE("a drag that always clones is red whatever keys are held or let go of"
         bool isSecondPress;
     };
     for (const auto& [name, button, dragged, isSecondPress] :
-         {Case{"the middle button", middle, note, false}, Case{"right after a click", left, note, true},
-          Case{"a stop with the right button", right, Stop{}, false},
+         {Case{"END with the middle button", middle, PatternBreak{}, false},
+          Case{"right after a click", left, note, true},
           Case{"END with the right button", right, PatternBreak{}, false}}) {
         CAPTURE(name);
         DraggedGrid t{false, dragged};
@@ -325,6 +325,7 @@ TEST_CASE("a drag that always clones is red whatever keys are held or let go of"
         if (!isSecondPress)
             t.finger.press(t.centreOf(source));
         const auto before = t.song();
+        t.finger.dragTo(t.centreOf({source.track - 1, source.step})); // To the right, the right button would erase.
         t.finger.dragTo(t.centreOf(target));
         for (const auto keys : {noKey, ctrl, noKey, static_cast<int>(Mods::shiftModifier), noKey}) {
             t.finger.changeKeys(keys);
