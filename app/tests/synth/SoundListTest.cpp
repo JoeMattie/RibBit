@@ -70,14 +70,7 @@ struct ListRig : SynthRig {
                 all.push_back(button);
         return all;
     }
-    std::vector<juce::Button*> foldersAndNewFolder() { return buttonsIn(*viewsIn(*page).at(0)); }
-    std::vector<juce::Button*> folders()
-    {
-        auto buttons = foldersAndNewFolder();
-        REQUIRE(test::nameOf(*buttons.back()) == "New folder");
-        buttons.pop_back();
-        return buttons;
-    }
+    std::vector<juce::Button*> folders() { return buttonsIn(*viewsIn(*page).at(0)); }
     std::vector<juce::Button*> sounds() { return buttonsIn(*viewsIn(*page).at(1)); }
 
     static juce::String namesOn(const std::vector<juce::Button*>& buttons)
@@ -214,7 +207,7 @@ TEST_CASE("every sound has a button that a finger can hit, however many own soun
         rig.openFolder("Custom 1");
         auto buttons = rig.sounds();
         CHECK(buttons.size() == static_cast<size_t>(ownCount));
-        std::ranges::copy(rig.foldersAndNewFolder(), std::back_inserter(buttons));
+        std::ranges::copy(rig.folders(), std::back_inserter(buttons));
         for (size_t index = 0; index < buttons.size(); ++index) {
             auto& button = *buttons[index];
             CAPTURE(button.getButtonText().toStdString());
@@ -267,4 +260,42 @@ TEST_CASE("the list shows the sound that is in use")
         CHECK(rig.instrument.preset()->isOwn);
     }
     CHECK(rig.isInView(rig.sound().name));
+}
+
+TEST_CASE("New folder is always in view, except while the question before Delete needs the room")
+{
+    ListRig rig{3};
+    rig.openList();
+    auto& newFolder = test::buttonNamed(*rig.page, "New folder");
+    auto& list = *newFolder.getParentComponent();
+    const auto checkRoom = [&] {
+        CHECK(newFolder.isVisible());
+        CHECK(newFolder.isEnabled());
+        CHECK(newFolder.getHeight() >= look::size::touchTarget);
+        CHECK(list.getLocalBounds().contains(newFolder.getBounds()));
+        for (auto* other : list.getChildren()) {
+            if (other != &newFolder && other->isVisible())
+                CHECK_FALSE(other->getBounds().intersects(newFolder.getBounds()));
+            auto* heading = dynamic_cast<juce::Label*>(other);
+            if (heading == nullptr)
+                continue;
+            CAPTURE(heading->getText());
+            const auto room = heading->getBorderSize().subtractedFrom(heading->getLocalBounds());
+            const auto width = juce::GlyphArrangement::getStringWidthInt(heading->getFont(), heading->getText());
+            CHECK(width <= room.getWidth());
+            CHECK(heading->getFont().getHeight() <= static_cast<float>(room.getHeight()));
+        }
+    };
+    checkRoom();
+    rig.openFolder("Custom 1");
+    test::press(*rig.page, toText(rig.own.all().front().sound.name));
+    rig.settle();
+    checkRoom();
+    test::press(*rig.page, "Delete");
+    CHECK_FALSE(newFolder.isVisible());
+    test::wait(4500); // Until nobody has answered.
+    checkRoom();
+    test::press(rig.page->titleRow(), "Save as");
+    rig.settle();
+    checkRoom();
 }

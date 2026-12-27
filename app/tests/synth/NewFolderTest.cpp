@@ -79,6 +79,15 @@ TEST_CASE("New folder asks for a name, and opens the folder")
     CHECK(rig.inTitle("Save as").isVisible());
 }
 
+TEST_CASE("another press on New folder leaves the name that somebody is typing")
+{
+    NewFolderRig rig;
+    rig.press("New folder");
+    rig.type(rig.folderName(), "Kicks");
+    rig.press("New folder");
+    CHECK(rig.folderName().getText() == "Kicks");
+}
+
 TEST_CASE("a folder only gets a name that works on every computer and that no other has")
 {
     NewFolderRig rig;

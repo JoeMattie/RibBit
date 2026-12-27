@@ -110,25 +110,17 @@ private:
 
 class SoundList::FolderButton final : public juce::TextButton {
 public:
-    // Without a folder, it makes a new one.
-    FolderButton(SoundList& list, std::optional<SoundFolder> folderToOpen)
-        : TextButton(folderToOpen ? folderToOpen->shownName() : "+ New folder"), folder(std::move(folderToOpen))
+    FolderButton(SoundList& list, SoundFolder folderToOpen)
+        : TextButton(folderToOpen.shownName()), folder(std::move(folderToOpen))
     {
-        // A long name does not fit on the button.
-        setTooltip(folder ? "Shows the sounds in " + folder->shownName() : "Makes a folder for your own sounds");
-        if (!folder)
-            setTitle("New folder"); // For a screen reader.
+        setTooltip("Shows the sounds in " + folder.shownName()); // A long name does not fit on the button.
         onClick = [this, &list] {
-            if (list.folders->isScrolling())
-                return;
-            if (folder)
-                list.choose(*folder);
-            else
-                list.onNewFolder();
+            if (!list.folders->isScrolling())
+                list.choose(folder);
         };
     }
 
-    const std::optional<SoundFolder> folder;
+    const SoundFolder folder;
 };
 
 class SoundList::SoundButton final : public juce::TextButton {
@@ -168,6 +160,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setFont(look::font::label());
     heading.setColour(juce::Label::textColourId, look::colour::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
+    newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
     remove.onClick = [this] {
@@ -177,10 +170,12 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
         else if (wasMeant)
             deleteOwn();
     };
+    newFolder.setTooltip("Makes a folder for your own sounds");
     done.setTooltip("Goes back to the controls of this sound");
     rename.setTooltip("Gives your own sound another name");
 
     addAndMakeVisible(heading);
+    addAndMakeVisible(newFolder);
     addAndMakeVisible(done);
     addChildComponent(rename);
     addChildComponent(remove);
@@ -209,14 +204,14 @@ void SoundList::refresh(const std::optional<std::string>& folderToSaveIn)
         askBeforeDeleting(std::nullopt);
     done.setVisible(!isSaving);
     done.setEnabled(!instrument.isEmptySlot());
-    heading.setText(isSaving ? juce::String{"Choose the folder for your sound"}
-                             : (instrument.isEmptySlot() ? "Choose a sound for the new instrument "
-                                                         : "Sound for instrument ") +
+    heading.setText(isSaving ? juce::String{"Choose a folder for the sound"}
+                             : (instrument.isEmptySlot() ? "Sound for new instrument " : "Sound for instrument ") +
                                    juce::String(instrument.number().value()),
                     juce::dontSendNotification);
 }
 
-// The question stands in the place of the heading. A label would cut off the end of a name in one long word.
+// The question stands in the place of the heading and New folder, because a long name needs four lines. A label would
+// cut off the end of a name in one long word.
 void SoundList::paint(juce::Graphics& g)
 {
     if (!soundToDelete)
@@ -226,7 +221,7 @@ void SoundList::paint(juce::Graphics& g)
     question.setColour(look::colour::text);
     question.setJustification(juce::Justification::centredLeft);
     question.setWordWrap(juce::AttributedString::byChar); // Between words, and inside those longer than a line.
-    question.draw(g, heading.getBorderSize().subtractedFrom(heading.getBounds()).toFloat());
+    question.draw(g, heading.getBorderSize().subtractedFrom(questionArea).toFloat());
 }
 
 void SoundList::resized()
@@ -234,7 +229,10 @@ void SoundList::resized()
     auto area = getLocalBounds();
     auto side = area.removeFromLeft(sideWidth);
     area.removeFromLeft(2 * look::size::gap);
-    heading.setBounds(side.removeFromTop(side.getHeight() - 2 * look::size::touchTarget - look::size::gap));
+    questionArea = side.removeFromTop(side.getHeight() - 2 * look::size::touchTarget - look::size::gap);
+    auto top = questionArea.withTrimmedBottom(look::size::gap);
+    newFolder.setBounds(top.removeFromBottom(look::size::touchTarget));
+    heading.setBounds(top);
     done.setBounds(side.removeFromBottom(look::size::touchTarget));
     side.removeFromBottom(look::size::gap);
     auto ownRow = side.removeFromBottom(look::size::touchTarget);
@@ -259,11 +257,9 @@ void SoundList::choose(SoundFolder folder)
 
 void SoundList::showFolders()
 {
-    const auto inList = instrument.presets().folders();
-    if (std::ranges::find(inList, chosen) == inList.end())
+    const auto all = instrument.presets().folders();
+    if (std::ranges::find(all, chosen) == all.end())
         chosen = SoundFolder{};
-    std::vector<std::optional<SoundFolder>> all{inList.begin(), inList.end()};
-    all.push_back(std::nullopt);
     const auto folderOn = [](const auto& button) { return static_cast<const FolderButton&>(*button).folder; };
     if (!std::ranges::equal(folders->all(), all, {}, folderOn)) {
         Shelf::Buttons buttons;
@@ -273,7 +269,7 @@ void SoundList::showFolders()
     }
     for (const auto& button : folders->all()) {
         button->setToggleState(folderOn(button) == chosen, juce::dontSendNotification);
-        button->setEnabled(!isSaving || folderOn(button) != SoundFolder{}); // Nobody can save into Defaults.
+        button->setEnabled(!isSaving || folderOn(button).kind == SoundFolder::Kind::own);
     }
     if (chosen != shown)
         folders->showChosen();
@@ -322,6 +318,7 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
         deleting.warningAppears();
     const auto isAsking = soundToDelete.has_value();
     heading.setVisible(!isAsking);
+    newFolder.setVisible(!isAsking);
     repaint();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTitle(isAsking ? askToDelete(*soundToDelete) : juce::String{}); // For a screen reader.

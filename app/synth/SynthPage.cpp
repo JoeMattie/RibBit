@@ -100,19 +100,20 @@ public:
     // The line for a sound that is being saved comes back afterwards, with what is on it.
     void showNamingFolder(bool isNaming)
     {
-        isNamingFolder = isNaming;
+        showsFolderNaming = isNaming;
         showLine();
     }
+    bool isNamingFolder() const { return showsFolderNaming; }
 
     void ownPresetsChanged()
     {
         if (soundToName)
             naming.ownPresetsChanged();
-        if (isNamingFolder)
+        if (isNamingFolder())
             folderNaming.ownPresetsChanged();
     }
 
-    bool isNaming() const { return soundToName || isNamingFolder; }
+    bool isNaming() const { return soundToName || isNamingFolder(); }
     // False once another sound was chosen. The name that is being typed was not meant for that one.
     bool isNamingOpenSound() const { return soundToName && soundToName == openSound(); }
     // While a sound is being saved.
@@ -163,15 +164,15 @@ private:
 
     void showLine()
     {
-        folderNaming.setVisible(isNamingFolder);
-        naming.setVisible(soundToName && !isNamingFolder);
+        folderNaming.setVisible(isNamingFolder());
+        naming.setVisible(soundToName && !isNamingFolder());
         for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &hold})
             component->setVisible(!isNaming());
     }
 
     OpenInstrument& instrument;
     std::optional<NamedSound> soundToName;
-    bool isNamingFolder = false;
+    bool showsFolderNaming = false;
     std::optional<OpenInstrument::SoundAt> drumSound;
     InstrumentPicker picker;
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
@@ -317,6 +318,8 @@ void SynthPage::startRenaming()
 
 void SynthPage::startNewFolder()
 {
+    if (title->isNamingFolder())
+        return title->folderNaming.takeKeyboard(); // With what somebody has typed so far.
     title->showNamingFolder(true);
     title->folderNaming.openForFolder(
         instrument.presets().suggestFolderName(), [this](const juce::String& chosen, auto) -> Status {

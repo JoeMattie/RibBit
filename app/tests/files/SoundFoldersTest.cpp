@@ -204,11 +204,11 @@ TEST_CASE("pictures of sounds in folders")
     };
     save("1-at-first");
     for (const auto* name : {"Leads", "Pads", "Bass"}) {
-        rig.press(page, "+ New folder");
+        rig.press(page, "New folder");
         type("Name of the folder", name);
         rig.press(page.titleRow(), "Create");
     }
-    rig.press(page, "+ New folder");
+    rig.press(page, "New folder");
     type("Name of the folder", "Drums");
     save("2-new-folder");
     rig.press(page.titleRow(), "Create");
@@ -229,6 +229,10 @@ TEST_CASE("pictures of sounds in folders")
     save("6-save-as");
     rig.press(page, "Bass");
     rig.press(page.titleRow(), "Save");
+    page.show(SynthPage::Shows::sounds);
+    save("7-own-sound");
+    rig.press(page, "Delete");
+    save("8-really-delete");
     rig.press(page.titleRow(), "Save as");
-    save("7-save-as-replaces");
+    save("9-save-as-replaces");
 }

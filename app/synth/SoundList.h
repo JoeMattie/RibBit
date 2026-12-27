@@ -50,11 +50,13 @@ private:
     OpenInstrument& instrument;
     NotePreview& preview;
     juce::Label heading;
+    juce::TextButton newFolder{"New folder"};
     juce::TextButton done{"Show controls"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
     DeliberatePress deleting{remove};
     std::optional<OwnPresetId> soundToDelete; // While the question is open.
+    juce::Rectangle<int> questionArea;
     SoundFolder chosen;
     bool isSaving = false;
     std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
