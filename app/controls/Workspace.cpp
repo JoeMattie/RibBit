@@ -130,19 +130,30 @@ ShownPatterns Workspace::shownPatterns() const
 
 void Workspace::showPlace(int place)
 {
+    showPlace(place, std::nullopt);
+}
+
+void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
+{
     followedInHistory.reset(); // The person looked at a column or slot.
-    if (shownPlace() == place || !identityAt(editor.song().order, place))
+    if (!identityAt(editor.song().order, place))
         return;
-    shown = place;
-    columnToFill.reset();
-    sendPlayOptions();
-    listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+    const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
+    if (shownPlace() != place) {
+        shown = place;
+        columnToFill.reset();
+        sendPlayOptions();
+        listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+    } else if (changedLoop) {
+        sendPlayOptions();
+        tellModeChanged();
+    }
 }
 
 void Workspace::showPlaceKeepingFollow(int place)
 {
     const auto follow = followedInHistory;
-    showPlace(place);
+    showPlace(place, loopBeforeCopy);
     followedInHistory = follow;
 }
 
@@ -153,12 +164,19 @@ std::optional<OrderSlot> Workspace::selectedSlot() const
 
 void Workspace::selectInOrder(int place, std::optional<int> row)
 {
-    select(place, row, groupWasChosenLast);
+    select(place, row, groupWasChosenLast, loopBeforeCopy);
 }
 
 void Workspace::selectNew(int place, std::optional<int> row)
 {
     select(place, row, groupWasChosenLast && isInGroup(place));
+}
+
+void Workspace::selectRightClickCopy(OrderSlot slot)
+{
+    const auto loop = playing ? loopedPlaces() : std::nullopt;
+    const auto heldLoop = loop ? identityAt(editor.song().order, loop->first) : std::nullopt;
+    select(slot.place, slot.row, groupWasChosenLast, heldLoop);
 }
 
 void Workspace::selectByTap(int place, std::optional<int> row)
@@ -174,14 +192,14 @@ bool Workspace::staysAtEmptySlot() const
 }
 
 /// Everything is set before the first listener hears of it.
-void Workspace::select(int place, std::optional<int> row, bool isGroupChosen)
+void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop)
 {
     if (!identityAt(editor.song().order, place))
         return;
     closeChord();
     const bool isOtherRow = std::exchange(chosenRow, row) != row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
-    showPlace(place);
+    showPlace(place, heldLoop);
     if (row)
         moveCursorTo(*row);
     if (isOtherRow || isOtherChoice)
@@ -243,6 +261,8 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     followSong();
     earlierGroups.clear();
     groupWasChosenLast = places && (groupWasChosenLast || !selectedGroup);
+    if (selectedGroup != places)
+        loopBeforeCopy.reset();
     replaceGroup(places);
 }
 
@@ -914,6 +934,8 @@ void Workspace::setLooping(bool shouldLoop)
         looping = !shouldLoop;
         return sayEngineIsBehind();
     }
+    if (!shouldLoop)
+        loopBeforeCopy.reset();
     tellModeChanged();
 }
 
@@ -923,7 +945,9 @@ std::optional<PlaceRange> Workspace::loopedPlaces() const
         return std::nullopt;
     if (const auto selected = group())
         return selected;
-    return PlaceRange{shownPlace(), shownPlace()};
+    const auto heldPlace = loopBeforeCopy ? findPlace(editor.song().order, *loopBeforeCopy) : std::nullopt;
+    const int place = heldPlace.value_or(shownPlace());
+    return PlaceRange{place, place};
 }
 
 PlayOptions Workspace::playOptions() const
@@ -1034,15 +1058,15 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
         followPlayback();
 }
 
-/// After an edit of the order, the place that plays stays on screen, wherever it is now. So does the empty slot that
-/// was tapped while the song plays. Otherwise the screen stays at its number.
+/// After an edit of the order, the place that plays stays on screen, wherever it is now. So does an empty slot
+/// tapped during playback or a copy shown during Loop. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
     playTriedPitches(); // Because the engine has just got the song without them.
     const auto& order = editor.song().order;
     const int before = shown;
     const bool showsColumnToFill = columnToFill && columnToFill == identityAt(knownOrder, shown);
-    if (watchesPlayback() || showsColumnToFill)
+    if (watchesPlayback() || showsColumnToFill || loopBeforeCopy)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
     const bool showsAnother = shown != before;
@@ -1096,6 +1120,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
+        loopBeforeCopy.reset();
         followedInHistory.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
     }
@@ -1126,7 +1151,7 @@ void Workspace::followTo(const Playhead& now)
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group();
-    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtEmptySlot())
+    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtEmptySlot() && !loopBeforeCopy)
         showPlace(*place);
 }
 
@@ -1237,12 +1262,15 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
+    listeners.call([](Listener& listener) { listener.historyLedHere(); });
     return change;
 }
 
 void Workspace::movePlayheadTo(int step)
 {
     const PlayPosition wanted{shownPlace(), step};
+    if (loopBeforeCopy && canPlay(editor.song(), wanted))
+        showPlace(shownPlace());
     if (playing)
         jump(wanted.place, [&] { return engine.jumpTo(wanted); });
     else
@@ -1325,6 +1353,7 @@ bool Workspace::stopPlaying()
         return false;
     waitAt(playhead());
     playing = false;
+    loopBeforeCopy.reset();
     followedInHistory.reset();
     followPlayback();
     return true;

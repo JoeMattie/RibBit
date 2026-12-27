@@ -36,9 +36,9 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return canUseStrip() && arranger.canCopyPattern(from, to);
     };
     strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected) {
-        const auto taken = canUseStrip() ? arranger.takeOutOrCopyInto(slot, selected) : songs::TakenOut::nothing;
+        const auto done = canUseStrip() ? arranger.takeOutOrCopyInto(slot, selected) : songs::RightClicked::nothing;
         refresh();
-        return taken;
+        return done;
     };
     strip.onScroll = [this] { refreshScrolling(); };
     strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
@@ -159,6 +159,13 @@ SongsArea::Selected SongsArea::selectedNow() const
     return {workspace.shownColumn().identity, workspace.selectedRow()};
 }
 
+// When it led back to what plays, the strip is there already, or the person has scrolled away from it.
+void SongsArea::historyLedHere()
+{
+    if (workspace.playhead().place != workspace.shownPlace())
+        strip.showAtStop(workspace.shownColumn().identity);
+}
+
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     arranger.songChanged();
@@ -257,6 +264,7 @@ songs::StripState SongsArea::stripState() const
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
                             .staysAtEmptySlot = workspace.staysAtEmptySlot(),
+                            .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};

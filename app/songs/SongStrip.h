@@ -23,6 +23,7 @@ struct StripState {
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
     bool staysAtEmptySlot = false;    // The strip does not scroll along with the music then
+    bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
@@ -30,7 +31,8 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.staysAtEmptySlot == other.staysAtEmptySlot && one.dragAction == other.dragAction;
+               one.staysAtEmptySlot == other.staysAtEmptySlot &&
+               one.keepsPlayingSectionInView == other.keepsPlayingSectionInView && one.dragAction == other.dragAction;
     }
 };
 
@@ -44,6 +46,8 @@ public:
     ~SongStrip() override;
 
     void show(const StripState&);
+    // While the strip stays with the loop, this column waits until Stop brings it in. A scroll by hand calls that off.
+    void showAtStop(Identity column) { columnForStop = column; }
 
     // The order that the columns stand for. Check it before you use the places below.
     const std::vector<Column>& order() const { return state.order; }
@@ -57,7 +61,7 @@ public:
     // Whether the song has room for it. Only then does the strip show that the copy would land there.
     std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
-    std::function<TakenOut(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
+    std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
     // To the left with -1 and to the right with 1.
     void turnPage(int direction);
@@ -126,7 +130,7 @@ private:
     };
 
     struct LastTakenOut {
-        TakenOut what;
+        RightClicked what;
         int place;
         juce::Point<float> pointer; // On the strip and not in the song, which can move under it
         PressTime time;
@@ -185,6 +189,7 @@ private:
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;
+    std::optional<Identity> columnForStop; // See showAtStop().
     int lastPosition = 0;
     int scrollingWay = 0; // Below 0 when the person scrolls to the left, above it to the right. 0 for a drag.
     bool hasMovedSincePress = false;
