@@ -125,7 +125,8 @@ public:
     /// For a drag that will give these notes new pitches: sounds the first one, which is under the pointer, until
     /// letGoOfNotes(). Until setDragging(false), the song also plays all of them at these pitches, through any edit,
     /// unless the first one has gone. The open song stays as it is.
-    void tryPitches(const std::vector<NotePitch>&);
+    /// With `insteadOfStop`, the first slot holds a stop, and the drag turns it into this note.
+    void tryPitches(const std::vector<NotePitch>&, const std::optional<Note>& insteadOfStop = std::nullopt);
     /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
@@ -228,6 +229,10 @@ public:
     void setWriting(bool);
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
+    /// What a stop in this slot becomes when a drag turns it into a note: nextNote() at the pitch of the nearest note
+    /// before it on its track, or at middle C. When the current number has no instrument, there is none, and a message
+    /// says why.
+    std::optional<Note> noteInsteadOfStop(SlotPosition);
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
     /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor. If keys are writing
@@ -343,6 +348,7 @@ private:
         Identity pattern;
         SlotPosition slot;
         Pitch pitch;
+        std::optional<Note> insteadOfStop; // Only when the slot holds a stop, which becomes this note.
     };
 
     /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
@@ -382,6 +388,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
     bool forgetHalfDone();
+    static Note* noteToTry(Song&, const TriedPitch&);
     void playTriedPitches();
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
@@ -452,6 +459,7 @@ private:
     Layer layerBesideSong() const;
     bool isHeardInSong(InstrumentNumber) const;
     const Note* noteAt(SlotPosition) const;
+    bool hasSoundFor(const Note&);
     void sayNothingToPlay();
     void sayEngineIsBehind();
     void tellModeChanged();
