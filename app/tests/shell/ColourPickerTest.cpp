@@ -2,9 +2,12 @@
 // JUCE.
 
 #include "../ListsInside.h"
+#include "../TimeGoesBy.h"
 #include "PageWithButtons.h"
+#include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
 #include "shell/Drawer.h"
+#include "synth/ColourPicker.h"
 #include "songfile/format/SongText.h"
 
 using namespace iconsequence;
@@ -87,11 +90,11 @@ struct PickerPage : PageWithButtons {
         return app.editor.song().findInstrument(InstrumentNumber{instrument})->colour;
     }
     juce::Colour colour() const { return look::instrumentColour(app.editor.song(), workspace.instrument()); }
-    // On the border of the note under the cursor, left of its face.
-    juce::Colour borderOfNote()
+    // On the border of a note, left of its face.
+    juce::Colour borderOfNote(SlotPosition slot = start)
     {
         const auto image = grid.createComponentSnapshot(grid.getLocalBounds());
-        const auto corner = grid.slotPlaces().slot(start).getBottomLeft();
+        const auto corner = grid.slotPlaces().slot(slot).getBottomLeft();
         return image.getPixelAt(static_cast<int>(corner.x) + 2, static_cast<int>(corner.y) - 14);
     }
 
@@ -272,6 +275,174 @@ TEST_CASE("a wheel turned over a slider is one step to undo, and so is the next 
     rig.workspace.undo();
     CHECK_FALSE(rig.chosen());
     CHECK(rig.app.editor.undoStepNumber() == undoStep);
+}
+
+TEST_CASE("a swipe over a slider ends when the fingers leave the trackpad")
+{
+    PickerPage rig;
+    rig.openPicker();
+    auto& hue = find<juce::Slider>(rig.page, "Hue");
+    juce::MouseWheelDetails swipe{
+        .deltaX = 0, .deltaY = 0.02f, .isReversed = false, .isSmooth = true, .isInertial = false};
+    const auto move = [&] {
+        rig.window.turnWheelAt(hue, hue.getLocalBounds().toFloat().getCentre(), swipe, rig.time += 20);
+        rig.deliver();
+    };
+    move();
+    const auto atTheEnd = rig.chosen();
+    REQUIRE(atTheEnd);
+    swipe.isInertial = true;
+    move();
+    move();
+    CHECK(rig.chosen() == atTheEnd);
+}
+
+TEST_CASE("Tab goes through the picker, and all that a held arrow key changes is one step to undo")
+{
+    static int heldKey = 0;
+    const juce::ScopedValueSetter keys{ColourPicker::isKeyDown, +[](int keyCode) { return keyCode == heldKey; }};
+    PickerPage rig;
+    rig.openPicker();
+    for (const juce::String slider : {"Hue", "Saturation", "Brightness"}) {
+        CAPTURE(slider);
+        rig.type(juce::KeyPress::tabKey);
+        auto& focused = find<juce::Slider>(rig.page, slider);
+        REQUIRE(focused.hasKeyboardFocus(false));
+        const auto before = rig.app.editor.snapshot();
+        const auto value = focused.getValue();
+        const auto away = value > focused.getMaximum() / 2 ? juce::KeyPress::leftKey : juce::KeyPress::rightKey;
+        heldKey = away;
+        rig.type(away);
+        test::letTimeGoBy(500); // Some systems wait that long before they repeat a key.
+        for (int repeat = 0; repeat < 5; ++repeat)
+            rig.type(away);
+        CHECK(std::abs(focused.getValue() - value) == 6);
+        heldKey = 0;
+        test::letTimeGoBy(700);
+        CHECK_FALSE(rig.workspace.hasOpenUndoGroup());
+        rig.workspace.undo();
+        rig.deliver();
+        CHECK(rig.app.editor.snapshot() == before);
+        CHECK(focused.getValue() == value);
+    }
+    rig.type(juce::KeyPress::tabKey);
+    CHECK(rig.buttonThatSays("Randomize").hasKeyboardFocus(false));
+}
+
+TEST_CASE("a drag while the song plays is one step to undo, and the song plays on")
+{
+    PickerPage rig;
+    rig.openPicker();
+    rig.workspace.togglePlay();
+    rig.run(1);
+    rig.press("Hue");
+    for (const int distance : {-60, 0, 60}) {
+        rig.moveTo(distance);
+        rig.runSteps(3);
+        rig.deliver();
+    }
+    rig.release(60);
+    CHECK(rig.workspace.isPlaying());
+    CHECK(rig.chosen());
+    rig.workspace.undo();
+    CHECK(rig.app.editor.snapshot() == rig.before);
+}
+
+TEST_CASE("a drag during a recording belongs to the recording, and one Undo takes back both")
+{
+    PickerPage rig;
+    rig.openPicker();
+    rig.workspace.setRecordOn(true);
+    rig.workspace.togglePlay();
+    rig.run(1);
+    REQUIRE(rig.workspace.isRecording());
+    const auto key = rig.workspace.pressKey(Pitch{72});
+    rig.press("Hue");
+    rig.moveTo(-60);
+    rig.runSteps(2);
+    rig.moveTo(60);
+    rig.workspace.letGo(key);
+    rig.release(60);
+    CHECK(rig.workspace.isRecording());
+    CHECK(rig.chosen());
+    rig.workspace.undo();
+    rig.deliver();
+    CHECK(rig.app.editor.snapshot() == rig.before);
+}
+
+TEST_CASE("a drag while a chord is held goes on, and the next key still joins the chord")
+{
+    PickerPage rig;
+    rig.workspace.setWriting(true);
+    rig.workspace.tapSlot({4, 0});
+    rig.deliver();
+    rig.openPicker();
+    const auto first = rig.workspace.pressKey(Pitch{48});
+    rig.clock += std::chrono::milliseconds{300};
+    SUBCASE("with a key that still waits")
+    {
+        rig.workspace.setVelocity(Velocity{40});
+        const auto second = rig.workspace.pressKey(Pitch{52});
+        REQUIRE(rig.workspace.hasWaitingKeys());
+        rig.press("Hue");
+        rig.moveTo(-60);
+        CHECK(rig.workspace.hasWaitingKeys());
+        rig.moveTo(60);
+        rig.clock += std::chrono::milliseconds{200};
+        rig.workspace.letGo(second);
+    }
+    SUBCASE("with a key that comes later")
+    {
+        rig.press("Hue");
+        rig.moveTo(-60);
+        rig.moveTo(60);
+        rig.workspace.letGo(rig.workspace.pressKey(Pitch{52}));
+    }
+    const auto last = rig.colour();
+    rig.moveTo(30);
+    CHECK(rig.colour() != last);
+    rig.release(30);
+    rig.workspace.letGo(first);
+    REQUIRE(rig.noteAt(4, 0));
+    REQUIRE(rig.noteAt(5, 0));
+    CHECK(rig.noteAt(4, 0)->pitch == Pitch{48});
+    CHECK(rig.noteAt(5, 0)->pitch == Pitch{52});
+}
+
+TEST_CASE("another song that opens during a drag keeps its own colour")
+{
+    PickerPage rig;
+    rig.openPicker();
+    rig.press("Hue");
+    rig.moveTo(50);
+    auto song = makeNewSong();
+    song.instruments.front().colour = green;
+    REQUIRE(rig.workspace.openSong(song).ok());
+    SUBCASE("before the picker has heard of it") {}
+    SUBCASE("and the picker has heard of it")
+    {
+        rig.deliver();
+        CHECK(find<juce::Slider>(rig.page, "Hue").getValue() == std::round(360 * juce::Colour{55, 201, 113}.getHue()));
+    }
+    rig.moveTo(-50);
+    rig.release(-50);
+    CHECK(rig.chosen() == green);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("with Track Lock, the notes on the track have the colour of its instrument, and no others")
+{
+    PickerPage rig;
+    REQUIRE(rig.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    constexpr SlotPosition onAnotherTrack{4, 9};
+    rig.workspace.tapSlot(PickerPage::start);
+    rig.deliver();
+    const auto number = rig.workspace.instrument();
+    REQUIRE(number == InstrumentNumber{PickerPage::start.track + 1});
+    REQUIRE(rig.workspace.change(setInstrumentColour(number, green)));
+    rig.deliver();
+    CHECK(difference(rig.borderOfNote(), juce::Colour{55, 201, 113}) <= 2);
+    CHECK(difference(rig.borderOfNote(onAnotherTrack), look::instrumentColour(onAnotherTrack.track + 1)) <= 2);
 }
 
 TEST_CASE("Undo during a drag counts, and the hand that still holds the slider changes nothing after it")
