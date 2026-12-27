@@ -34,7 +34,7 @@ else()
     list(APPEND sources PosixDisk.cpp)
 endif()
 if(APPLE)
-    set(libraries "-framework CoreFoundation")
+    set(libraries "-framework CoreServices")
 endif()
 set(tests
     tests/BringOverTest.cpp
@@ -47,6 +47,7 @@ set(tests
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
+    tests/NameOrderTest.cpp
     tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp

@@ -22,7 +22,8 @@ State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
     if (result == DiskResult::notAllowed)
         return State::notAllowed;
     const Found there = disk.look(folder);
-    if (disk.isLink(folder) && leadsToNothing(folder, result)) {
+    // On Windows, a path that cannot be opened counts as a link, too.
+    if (there != Found::unreachable && disk.isLink(folder) && leadsToNothing(folder, result)) {
         std::vector<std::string> missing;
         const bool isOut = disk.listLinksToMissingDrives(folder.parent_path(), missing) == DiskResult::done &&
                            std::ranges::find(missing, textOf(folder.filename())) != missing.end();
@@ -54,8 +55,12 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
     if (result != DiskResult::done)
         return {.state = whyNotRead(disk, folder, result), .folders = {}, .songs = {}};
 
-    std::ranges::sort(found, isNameBefore, &NameToShow::name);
-    for (const NameToShow& each : found) {
+    std::vector<std::pair<NamePlace, NameToShow>> inOrder;
+    inOrder.reserve(found.size());
+    for (NameToShow& each : found)
+        inOrder.emplace_back(NamePlace(each.name), std::move(each));
+    std::ranges::sort(inOrder, &NamePlace::isBefore, &std::pair<NamePlace, NameToShow>::first);
+    for (const auto& [place, each] : inOrder) {
         const fs::path path = folder / pathOf(each.name);
         if (each.isFolder) {
             contents.folders.push_back(path);
@@ -69,6 +74,8 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
             contents.songs.push_back({path, each.changed, std::move(leadsTo)});
         }
     }
+    if (goOn && !goOn()) // A slow drive would hold up the next try of this folder.
+        return {.state = State::stopped, .folders = {}, .songs = {}};
     if (disk.look(folder) != Found::folder) // It went away meanwhile, and with it the rest of its names.
         return {.state = whyNotRead(disk, folder, DiskResult::missing), .folders = {}, .songs = {}};
     std::ranges::stable_sort(contents.songs, std::ranges::greater{}, &FolderContents::SongHere::changed);

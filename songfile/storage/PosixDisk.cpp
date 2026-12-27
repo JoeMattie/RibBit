@@ -8,7 +8,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #ifdef __APPLE__
-#include <CoreFoundation/CoreFoundation.h>
+#include <CoreServices/CoreServices.h>
 #include <sys/attr.h>
 #include <sys/mount.h>
 #endif
@@ -496,47 +496,75 @@ public:
     }
 };
 
+#ifdef __APPLE__
+/// Makes the keys for the order of names. Each thread has its own. Apple does not say whether two may share one, and
+/// a thread can still be reading a folder when the program ends and frees what belongs to all.
+struct NameSorter {
+    NameSorter()
+    {
+        // The options that Apple gives for sorting like Finder.
+        constexpr UCCollateOptions likeFinder = kUCCollateComposeInsensitiveMask | kUCCollateWidthInsensitiveMask |
+                                                kUCCollateCaseInsensitiveMask | kUCCollateDigitsOverrideMask |
+                                                kUCCollateDigitsAsNumberMask | kUCCollatePunctuationSignificantMask;
+        LocaleRef english = nullptr;
+        if (LocaleRefFromLocaleString("en_US", &english) != noErr ||
+            UCCreateCollator(english, 0, likeFinder, &collator) != noErr)
+            collator = nullptr; // Then no name gets a key, and all go by their bytes.
+    }
+    NameSorter(const NameSorter&) = delete;
+    NameSorter& operator=(const NameSorter&) = delete;
+    ~NameSorter()
+    {
+        if (collator)
+            UCDisposeCollator(&collator);
+    }
+
+    CollatorRef collator = nullptr;
+};
+#endif
+
 } // namespace
 
-int compareNamesForOrder(std::string_view one, std::string_view other)
-{
 #ifdef __APPLE__
-    const auto make = [](std::string_view text) {
-        return CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(text.data()),
-                                       static_cast<CFIndex>(text.size()), kCFStringEncodingUTF8, false);
-    };
-    CFStringRef left = make(one);
-    CFStringRef right = make(other);
-    int order = 0;
-    if (left && right) {
-        static const struct FixedLocale {
-            CFLocaleRef locale;
-            FixedLocale() : locale(CFLocaleCreate(kCFAllocatorDefault, CFSTR("en_US"))) {}
-            ~FixedLocale()
-            {
-                if (locale)
-                    CFRelease(locale);
-            }
-        } fixed;
-        const CFRange whole = CFRangeMake(0, CFStringGetLength(left));
-        const CFOptionFlags options =
-            kCFCompareCaseInsensitive | kCFCompareDiacriticInsensitive | kCFCompareNumerically;
-        const CFComparisonResult result = CFStringCompareWithOptionsAndLocale(left, right, whole, options, fixed.locale);
-        order = result == kCFCompareLessThan ? -1 : result == kCFCompareGreaterThan ? 1 : 0;
-    } else {
-        const int result = one.compare(other);
-        order = result < 0 ? -1 : result > 0 ? 1 : 0;
-    }
-    if (left)
-        CFRelease(left);
-    if (right)
-        CFRelease(right);
-    return order;
-#else
-    const int result = one.compare(other);
-    return result < 0 ? -1 : result > 0 ? 1 : 0;
-#endif
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view name)
+{
+    std::vector<UniChar> letters(name.size()); // There are never more of them than bytes.
+    const CFStringRef text =
+        CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(name.data()),
+                                static_cast<CFIndex>(name.size()), kCFStringEncodingUTF8, false);
+    if (!text)
+        return std::nullopt;
+    letters.resize(static_cast<std::size_t>(CFStringGetLength(text)));
+    CFStringGetCharacters(text, CFRangeMake(0, CFStringGetLength(text)), letters.data());
+    CFRelease(text);
+
+    thread_local const NameSorter sorter;
+    std::vector<UCCollationValue> values(letters.size() * 16 + 32); // The largest that was seen is 12 for a letter.
+    ItemCount count = 0;
+    if (UCGetCollationKey(sorter.collator, letters.data(), letters.size(), values.size(), &count, values.data()) != noErr)
+        return std::nullopt;
+    Key key(count + 1); // The last one stays zero, because Apple's comparison reads it when two keys are the same.
+    std::copy_n(values.begin(), count, key.begin());
+    return key;
 }
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    SInt32 order = 0;
+    UCCompareCollationKeys(one.data(), one.size() - 1, other.data(), other.size() - 1, nullptr, &order);
+    return order;
+}
+#else
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view)
+{
+    return std::nullopt;
+}
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    return one.compare(other);
+}
+#endif
 
 Disk& realDisk()
 {

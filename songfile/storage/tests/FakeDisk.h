@@ -62,6 +62,8 @@ public:
     std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
     /// Called after each call has done its work, so that a test can change the disk while another call goes on.
     std::function<void(const std::string& kind, const std::filesystem::path& path)> afterCall;
+    /// Called with the names that listFolders() has found, because each drive lists them in an order of its own.
+    std::function<void(std::vector<std::string>& names)> arrangeFolders;
     /// Called while readPatiently() waits for a file that another program has.
     std::function<void()> whileWaiting;
 

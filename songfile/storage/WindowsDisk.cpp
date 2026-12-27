@@ -429,35 +429,28 @@ private:
 
 } // namespace
 
-int compareNamesForOrder(std::string_view one, std::string_view other)
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view name)
 {
-    const auto toWide = [](std::string_view text) {
-        if (text.empty())
-            return std::wstring();
-        const int size = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
-                                               nullptr, 0);
-        if (size <= 0)
-            return std::wstring();
-        std::wstring wide(static_cast<std::size_t>(size), L'\0');
-        ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), wide.data(),
-                              size);
-        return wide;
+    const auto toWide = [&](wchar_t* letters, int room) {
+        return ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(), static_cast<int>(name.size()), letters, room);
     };
-    std::wstring left = toWide(one);
-    std::wstring right = toWide(other);
-    const auto withoutMarks = [](std::wstring& text) {
-        std::erase_if(text, [](wchar_t letter) { return letter >= 0x0300 && letter <= 0x036f; });
+    std::wstring wide(static_cast<std::size_t>(toWide(nullptr, 0)), L'\0'); // Empty when it is no text.
+    if (wide.empty() || toWide(wide.data(), static_cast<int>(wide.size())) == 0)
+        return std::nullopt;
+
+    const auto toKey = [&](char* bytes, int room) {
+        return ::LCMapStringEx(L"en-US", LCMAP_SORTKEY | LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, wide.data(),
+                               static_cast<int>(wide.size()), reinterpret_cast<wchar_t*>(bytes), room, nullptr, nullptr, 0);
     };
-    withoutMarks(left);
-    withoutMarks(right);
-    const int result = ::CompareStringEx(L"en-US", LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC | SORT_DIGITSASNUMBERS,
-                                         left.data(), static_cast<int>(left.size()), right.data(),
-                                         static_cast<int>(right.size()), nullptr, nullptr, 0);
-    if (result == 0) {
-        const int order = one.compare(other);
-        return order < 0 ? -1 : order > 0 ? 1 : 0;
-    }
-    return result - CSTR_EQUAL;
+    Key key(static_cast<std::size_t>(toKey(nullptr, 0)), '\0');
+    if (key.empty() || toKey(key.data(), static_cast<int>(key.size())) == 0)
+        return std::nullopt;
+    return key;
+}
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    return one.compare(other); // By their bytes, without a sign. That is what Microsoft says to do with these keys.
 }
 
 Disk& realDisk()

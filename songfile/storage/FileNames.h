@@ -3,10 +3,12 @@
 #include "songfile/format/FileKind.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace iconsequence {
 
@@ -37,11 +39,32 @@ inline constexpr std::size_t longestPath = 1'023;
 #endif
 bool isPathTooLong(const std::filesystem::path& path);
 
-/// The order of Explorer and Finder: "bus" is beside "Bus", and "Set 2" comes before "Set 10".
-bool isNameBefore(std::string_view one, std::string_view other);
+/// Where a name stands in a list that goes by name. "bus" is beside "Bus", and "Set 2" comes before "Set 10".
+///
+/// Make it once for each name of a list. The system gives the name a key, in a language that is always the same, and
+/// only keys are compared. So the names always have one order. The comparison of two names that a Mac offers has none:
+/// three names can go in a circle, and sorting them can end the program.
+class NamePlace {
+public:
+    explicit NamePlace(std::string_view itsName) : key(keyOf(itsName)), name(itsName) {}
 
-/// The system's order of two valid UTF-8 names, ignoring capitals and accents and comparing numbers.
-int compareNamesForOrder(std::string_view one, std::string_view other);
+    bool isBefore(const NamePlace& other) const;
+
+private:
+#ifdef __APPLE__
+    using Key = std::vector<std::uint32_t>;
+#else
+    using Key = std::string;
+#endif
+
+    /// Nothing for a name that is no text, or when the system gives no key.
+    static std::optional<Key> keyOf(std::string_view name);
+    /// Below zero when the first one comes first, and above when the second one does.
+    static int compare(const Key& one, const Key& other);
+
+    std::optional<Key> key;
+    std::string name;
+};
 
 /// Whether a file with this name should be one of these.
 bool isNamedLike(const FileKind& kind, std::string_view fileName);

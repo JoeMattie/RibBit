@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -228,6 +229,25 @@ TEST_CASE("a folder: who goes on is asked before each song link is resolved, and
     CHECK(resolved == 1);
 }
 
+TEST_CASE("a folder: one that is stopped during its only song link has nothing, and is not looked at again")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.put(songs / "Link.rib", "");
+    disk.put(stick / "One.rib", "");
+    disk.links = {{songs / "Link.rib", stick / "One.rib"}};
+    bool isStopped = false;
+    bool wentOn = false;
+    disk.beforeResolved = [&](const fs::path&) { isStopped = true; };
+    disk.beforeCall = [&](const std::string&, const fs::path&) { wentOn = wentOn || isStopped; };
+    const FolderContents found = readFolder(disk, songs, [&] { return !isStopped; });
+    CHECK(isStopped);
+    CHECK(!wentOn);
+    CHECK(found.state == State::stopped);
+    CHECK(found.folders.empty());
+    CHECK(found.songs.empty());
+}
+
 TEST_CASE("a folder: whoever cannot see into it learns why")
 {
     FakeDisk disk;
@@ -255,6 +275,8 @@ TEST_CASE("a folder: whoever cannot see into it learns why")
     disk.repair();
     disk.removedDrives = {stick};
     CHECK(stateOf(stick) == State::outOfReach);
+    CHECK(stateOf(stick / "Songs") == State::outOfReach);
+    disk.notJudged = {stick / "Songs"}; // On Windows, what cannot be opened also counts as a link.
     CHECK(stateOf(stick / "Songs") == State::outOfReach);
 }
 
@@ -476,6 +498,21 @@ TEST_CASE("reading folders: a disk that throws while it resolves a link answers 
     CHECK(rig.shown[0].state == State::read);
     CHECK(songsIn(rig.shown[0]) == Names{"Song.rib"});
     CHECK(rig.shown[0].songs[0].leadsTo == stick / "Song.rib");
+}
+
+TEST_CASE("reading folders: the same folders show in the same order, however the drive lists them")
+{
+    Rig rig;
+    Names listed{"Край", "Краина", "Країна", "Ol", "öl", "øl", "Gross A", "Grossball", "Groß 2", "Set 10", "Set 2"};
+    rig.disk.arrangeFolders = [&](Names& found) { found = listed; };
+    const auto reader = rig.makeReader();
+    for (std::size_t turn = 0; turn < listed.size(); ++turn) {
+        std::ranges::rotate(listed, listed.begin() + 1);
+        reader->read(songs, rig.intoShown());
+        REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == turn + 1; }));
+        CHECK(foldersIn(rig.shown[turn]).size() == listed.size());
+        CHECK(foldersIn(rig.shown[turn]) == foldersIn(rig.shown[0]));
+    }
 }
 
 TEST_CASE("reading drives: a drive whose name throws gets an empty name, and can say it on the next look")
