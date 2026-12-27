@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <ostream>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -78,6 +79,8 @@ struct Change {
     std::map<Control, double> with = {}; ///< Other settings, without which it would not be heard.
 };
 
+constexpr double pulse = static_cast<double>(Waveform::pulse);
+
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
@@ -86,6 +89,7 @@ const std::array<Change, controlCount> changes{{
     {Control::subLevel, 10, 90},
     {Control::subOctave, 1, 2, {{Control::subLevel, 80}}},
     {Control::glideTime, 0.25, 4},
+    {Control::width, 25, 37, {{Control::waveform, pulse}}},
     {Control::filterType, 0, 2, {{Control::cutoff, 500}}},
     {Control::cutoff, 200, 4000},
     {Control::resonance, 5, 95, {{Control::cutoff, 400}}},
@@ -132,7 +136,8 @@ double worstErrorOf(const Change& change, double from, double to, int changeAt, 
     settings[change.control] = from;
 
     // The table of a wave that is rich in harmonics changes on the way, so with one the pitch stays.
-    const bool staysOnPitch = change.control == Control::waveform || settings[Control::subLevel] > 0;
+    const bool isRich = settings[Control::waveform] != 0 || settings[Control::subLevel] > 0;
+    const bool staysOnPitch = isRich || change.control == Control::waveform;
     Comparison comparison(settings, noteOf(60));
     settings[change.control] = to;
 
@@ -156,6 +161,44 @@ double worstErrorOf(const Change& change, double from, double to, int changeAt, 
 }
 
 } // namespace
+
+TEST_CASE("one width fades into the next in 10 ms, and what comes in the meantime waits for the end of that")
+{
+    for (const int between : {1, 16, 100, 440, 441, 442, 700}) {
+        CAPTURE(between);
+        Values settings;
+        settings[Control::width] = 50;
+        Comparison comparison(settings, noteOf(60));
+        comparison.play(1003);
+        for (const double width : {25.0, 30.0, 12.5, 12.5, 5.0, 44.0}) {
+            settings[Control::width] = width;
+            comparison.set(settings);
+            comparison.play(between);
+        }
+        comparison.play(2000);
+        CHECK(comparison.worstError() < largestGapOfOneMove);
+    }
+}
+
+TEST_CASE("Width is heard at once when Pulse comes in, and does not change while Pulse goes out")
+{
+    for (const int between : {30, 200, 400, 900}) {
+        CAPTURE(between);
+        Values settings;
+        settings[Control::waveform] = 0;
+        Comparison comparison(settings, noteOf(60));
+        comparison.play(1003);
+        for (const auto& [wave, width] :
+            {std::pair(pulse, 30.0), std::pair(0.0, 7.0), std::pair(pulse, 12.5), std::pair(pulse, 40.0)}) {
+            settings[Control::waveform] = wave;
+            settings[Control::width] = width;
+            comparison.set(settings);
+            comparison.play(between);
+        }
+        comparison.play(2000);
+        CHECK(comparison.worstError() < largestGapOfOneMove);
+    }
+}
 
 TEST_CASE("every setting takes hold on its exact sample, also when the tempo changes")
 {

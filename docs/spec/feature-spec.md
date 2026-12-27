@@ -494,16 +494,17 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 ### The two rows of controls
 
-**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
+**Decided** by Louie: the places of Play, Tempo and Pattern break (2026-12-25), and of Undo and Redo (2026-12-26). The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
 
 | | From left to right |
 |---|---|
-| **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
+| **Upper row** | To start, Play, Loop, Undo, Redo; a free place; Shuffle; Velocity, Glide; a free place |
 | **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
 
 - **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle and the outline of Play are the green of the frog (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has, and its outline is grey like that of every lit button.
-- **The free place** is as wide as a slider with its number. What comes there is not decided.
+- **Undo and Redo always stand directly to the right of Loop.** They work while the synth panel, the mixer, Sound settings or About is open, too.
+- **The two free places** are between Redo and Shuffle, and between Glide and Mixer. What comes there is not decided.
 
 ### The button grid
 
@@ -1259,7 +1260,7 @@ All of this is **Proposal**, for the first version, with one exception that is *
 
 | Topic | Proposal |
 |---|---|
-| Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
+| Buttons | Undo and Redo, always visible, [directly to the right of Loop](#the-two-rows-of-controls). On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. There is one exception: Undo and Redo of a copy that [a right click](#right-click-erase-or-place-a-copy) has placed also change the selection. |

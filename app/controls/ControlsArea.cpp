@@ -254,12 +254,12 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int freePlace = 233; // For one more slider, if it is wanted.
-    placeRow(top, {{{&toStart, button}, {&play, button}, {&loop, button}},
-                   {{nullptr, freePlace}},
+    constexpr int besideRedo = 105, besideMixer = 124; // Nothing stands in these two places yet.
+    placeRow(top, {{{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}},
+                   {{nullptr, besideRedo}},
                    {{&shuffle, 164}},
                    {{&velocity, 240}, {&glide, button}},
-                   {{&undo, button}, {&redo, button}}});
+                   {{nullptr, besideMixer}}});
     placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
                       {{&rotateLeft, button}, {&rotateRight, button}},

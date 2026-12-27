@@ -2,6 +2,7 @@
 
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileWriter.h"
+#include "songfile/format/PulseNames.h"
 #include "songfile/format/SoundText.h"
 
 #include <algorithm>
@@ -61,7 +62,7 @@ private:
                 return false;
             value = std::string(*text);
         }
-        const SettingFit fit = makeFit(rule, value);
+        const SettingFit fit = isOldPulse(rule, value) ? SettingFit::fits : makeFit(rule, value);
         if (fit == SettingFit::changed)
             repaired.add(member.name);
         if (fit == SettingFit::unknownChoice) {

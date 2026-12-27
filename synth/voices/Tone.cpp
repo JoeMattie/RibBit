@@ -5,19 +5,10 @@
 
 namespace iconsequence {
 
-namespace {
-
-Oscillator::Source sourceOf(const Wave& wave)
-{
-    return {wave.table ? &*wave.table : nullptr, wave.loopsPerCycle};
-}
-
-} // namespace
-
 void Tone::prepare(double newSampleRate)
 {
     sampleRate = newSampleRate;
-    subTable = sourceOf(waveOf(Waveform::square)).table;
+    subTable = pulseOf(50).table;
 }
 
 void Tone::start(const Motion& motion, RandomStream noiseToUse)
@@ -27,9 +18,10 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
     for (std::size_t index = 0; index < oscillatorCount; ++index) {
         const MovingPitch& pitch = motion.oscillators()[index];
         const double startCycle = static_cast<double>(index) / mostChordNotes; // So that they make no loud peak.
-        oscillators[index].start(sourceOf(motion.wave()), pitch.pitch(), pitch.loudness(), startCycle);
+        oscillators[index].start(motion.source(), pitch.pitch(), pitch.loudness(), startCycle);
     }
     sub.start(subSource(motion), motion.subOscillator().pitch(), motion.subOscillator().loudness(), 0);
+    shareOfOldSource.jumpTo(0);
     waveGain.jumpTo(motion.waveGain());
     subGain.jumpTo(motion.subGain());
 
@@ -42,9 +34,20 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
 void Tone::beginTick(const Motion& motion, int frames)
 {
     kind = motion.wave().kind;
+    const WaveSource source = motion.source();
+    const WaveSource before = motion.sourceBefore();
+    const bool isFading = source != before;
+    if (!isFading)
+        shareOfOldSource.jumpTo(0);
+    else if (shareOfOldSource.now() < motion.shareOfSourceBefore()) // Another fade begins.
+        shareOfOldSource.jumpTo(1);
+    shareOfOldSource.moveTo(motion.shareOfSourceBefore(), frames);
     for (std::size_t index = 0; index < oscillatorCount; ++index) {
         const MovingPitch& pitch = motion.oscillators()[index];
-        oscillators[index].beginTick(sourceOf(motion.wave()), pitch.pitch(), pitch.loudness(), frames);
+        if (isFading)
+            oscillators[index].beginTick(source, before, pitch.pitch(), pitch.loudness(), frames);
+        else
+            oscillators[index].beginTick(source, pitch.pitch(), pitch.loudness(), frames);
     }
     sub.beginTick(subSource(motion), motion.subOscillator().pitch(), motion.subOscillator().loudness(), frames);
     waveGain.moveTo(motion.waveGain(), frames);
@@ -54,10 +57,11 @@ void Tone::beginTick(const Motion& motion, int frames)
 
 float Tone::next()
 {
+    const auto shareOfOld = static_cast<float>(shareOfOldSource.next());
     float waves = 0;
     for (std::size_t index = 0; index < oscillatorCount; ++index)
-        waves += oscillators[index].next();
-    if (kind != Wave::Kind::table)
+        waves += oscillators[index].next(shareOfOld);
+    if (kind != Wave::Kind::table && kind != Wave::Kind::pulse)
         waves = nextNoise();
     cyclesSoFar += notePitch.next();
     ++samplesSoFar;
@@ -86,6 +90,7 @@ float Tone::nextNoise()
         return static_cast<float>(hissGain * noise.at(samplesSoFar) * (1 - fade * ramp));
     }
     case Wave::Kind::table:
+    case Wave::Kind::pulse:
         break;
     }
     return 0;

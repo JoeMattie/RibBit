@@ -26,9 +26,9 @@ const std::string newerParts = "Instrument 1: drawn_wave, oscillators, waveform,
 /// a setting that it knows.
 std::string writtenByUs(const std::string& laterText, bool isChanged = false)
 {
-    const bool isSong = laterText.find("\"formatVersion\": 3") != std::string::npos;
-    const std::string text = isSong ? with(laterText, "\"formatVersion\": 3", "\"formatVersion\": 2")
-                                    : with(laterText, "\"formatVersion\": 2", "\"formatVersion\": 1");
+    const bool isSong = laterText.find("\"formatVersion\": 4") != std::string::npos;
+    const std::string text = isSong ? with(laterText, "\"formatVersion\": 4", "\"formatVersion\": 2")
+                                    : with(laterText, "\"formatVersion\": 3", "\"formatVersion\": 1");
     return test::withoutAppVersion(isChanged ? with(text, "\"cutoff\": 4321.5", "\"cutoff\": 987.5") : text);
 }
 
@@ -144,11 +144,11 @@ TEST_CASE("four drawn waves of 1,024 points leave room for other settings, howev
     CHECK_FALSE(hasRoomFor(sample, 170'938));
 
     const Instrument tenCharacters = soundWithPoint("-0.1234567");
-    CHECK(hasRoomFor(tenCharacters, 156'616));
-    CHECK_FALSE(hasRoomFor(tenCharacters, 156'617));
+    CHECK(hasRoomFor(tenCharacters, 156'526));
+    CHECK_FALSE(hasRoomFor(tenCharacters, 156'527));
 
     // No number needs more characters than this one.
     const Instrument longest = soundWithPoint("-1.2345678901234567e-100");
-    CHECK(hasRoomFor(longest, 99'272));
-    CHECK_FALSE(hasRoomFor(longest, 99'273));
+    CHECK(hasRoomFor(longest, 99'182));
+    CHECK_FALSE(hasRoomFor(longest, 99'183));
 }

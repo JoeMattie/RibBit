@@ -1,6 +1,7 @@
 // Where the keyboard is while something lies over the page.
 
 #include "QuickPage.h"
+#include "controls/ControlsArea.h"
 #include "shell/Drawer.h"
 
 using namespace iconsequence;
@@ -377,6 +378,29 @@ TEST_CASE("Shift+Tab goes back from the grid when nothing has the keyboard")
     rig.settle();
     rig.type(tabBack);
     CHECK(rig.focused() == juce::KeyboardFocusTraverser{}.getPreviousComponent(partOf<GridArea>(rig.page)));
+}
+
+TEST_CASE("Tab and a screen reader come to Undo and Redo right after Loop")
+{
+    FocusPage rig;
+    for (const int step : {0, 1})
+        rig.put(0, step, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+    rig.app.workspace.undo(); // So that neither of them is grey.
+    rig.settle();
+
+    rig.button("Loop").grabKeyboardFocus();
+    for (const auto* next : {"Undo", "Redo"}) {
+        rig.type(tab);
+        REQUIRE(rig.focused() != nullptr);
+        CHECK(rig.focused()->getTitle() == next);
+    }
+
+    auto& controls = *partOf<ControlsArea>(rig.page);
+    const auto heard = controls.createFocusTraverser()->getAllComponents(&controls);
+    const auto loop = std::ranges::find(heard, &rig.button("Loop"));
+    REQUIRE(std::distance(loop, heard.end()) > 2);
+    CHECK(loop[1]->getTitle() == "Undo");
+    CHECK(loop[2]->getTitle() == "Redo");
 }
 
 TEST_CASE("when a button goes grey while it has the keyboard, Tab goes on from the grid")
