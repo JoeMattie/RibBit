@@ -9,7 +9,7 @@
 
 namespace iconsequence {
 
-/// Which MIDI keyboards there are, for Sound settings. Each is in one of the lists, by its name.
+/// Which MIDI keyboards there are, for the settings. Each is in one of the lists, by its name.
 struct KeyboardNames {
     juce::StringArray open;    ///< RibBit hears them.
     juce::StringArray refused; ///< RibBit could not open them.
@@ -39,7 +39,7 @@ public:
 
     /// Says which keyboards could not be opened. Empty when there are none.
     juce::String problem() const;
-    /// One line about what came last, for Sound settings. Empty while there is no keyboard.
+    /// One line about what came last, for the settings. Empty while there is no keyboard.
     juce::String status() const;
     KeyboardNames names() const;
     /// Whether there is a keyboard that RibBit has opened.
