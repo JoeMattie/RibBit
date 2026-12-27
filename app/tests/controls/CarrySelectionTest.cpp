@@ -2,6 +2,7 @@
 
 #include "core/edit/SongCommands.h"
 
+#include <chrono>
 #include <functional>
 #include <string>
 #include <utility>
@@ -182,6 +183,37 @@ TEST_CASE("while Shift is held, keys only sound, and write again after it")
     rig.workspace.dropCarried();
     rig.touch(1, 48);
     CHECK(rig.app.editor.song() != carried);
+}
+
+TEST_CASE("a key that still waits when the move ends is only heard, however the move ends")
+{
+    const std::vector<std::pair<const char*, std::function<void(CarryRig&)>>> events{
+        {"Shift goes up", [](auto& rig) { rig.workspace.dropCarried(); }},
+        {"Escape", [](auto& rig) { rig.workspace.putCarriedBack(); }},
+        {"Undo", [](auto& rig) { rig.workspace.undo(); }},
+        {"the tempo, and then Shift goes up",
+         [](auto& rig) { rig.workspace.change(setTempo(Tempo{90})), rig.workspace.dropCarried(); }}};
+    for (const auto& [name, happens] : events) {
+        CAPTURE(name);
+        CarryRig rig;
+        rig.carry({down});
+        rig.touch(1, 48);
+        rig.clock += std::chrono::milliseconds{200};
+        rig.touch(2, 52);
+        REQUIRE(rig.workspace.hasWaitingKeys());
+        happens(rig);
+        const auto song = rig.app.editor.song();
+        const auto step = rig.app.editor.undoStepNumber();
+        CHECK_FALSE(rig.workspace.hasWaitingKeys());
+        CHECK(rig.workspace.hasHeldNoteOwners());
+        rig.clock += std::chrono::milliseconds{300};
+        rig.lift(2);
+        rig.lift(1);
+        CHECK(rig.app.editor.song() == song);
+        CHECK(rig.app.editor.undoStepNumber() == step);
+        CHECK_FALSE(rig.workspace.hasHeldNoteOwners());
+        CHECK_FALSE(rig.keys().hasHeldKeys());
+    }
 }
 
 TEST_CASE("another change ends the move, and the next arrow begins a new one from there")
