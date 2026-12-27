@@ -954,15 +954,17 @@ void SongDesk::deleteAsAsked(const juce::File& song)
 {
     struct Deleted {
         IsItStillThere found = IsItStillThere::nobodyKnows;
+        LeadsToOpenSong isOpen = LeadsToOpenSong::no;
         bool isGone = false;
         bool isThere = true;
     };
     deleting.ask(
-        [&disk = chosenDisk, path = pathTo(song), song, open = keeper->file(), then = *goesNow,
+        [&disk = chosenDisk, path = pathTo(song), song, open = keeper->fileAsSeen(), then = *goesNow,
          recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
             const auto found = isItStillThere(disk, path, then);
-            if (leadsToOpenSong(disk, path, open) != LeadsToOpenSong::no) // Then nothing is noted about it either.
-                return Deleted{IsItStillThere::nobodyKnows, false, true};
+            const auto isOpen = leadsToOpenSong(disk, path, open);
+            if (isOpen != LeadsToOpenSong::no) // Then nothing is noted about it either.
+                return Deleted{found, isOpen};
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
             if (notes)
@@ -970,7 +972,7 @@ void SongDesk::deleteAsAsked(const juce::File& song)
             const auto isGone = found == IsItStillThere::gone || (found == IsItStillThere::yes && move(song));
             if (notes && isGone && isFileDeleted(disk, path))
                 noteThatItMayGo(disk, *notes, path, *then.content);
-            return Deleted{found, isGone, disk.look(path) == Found::file};
+            return Deleted{found, isOpen, isGone, disk.look(path) == Found::file};
         },
         [this, song](const Deleted& end) {
             filesMayHaveChanged();
@@ -979,9 +981,12 @@ void SongDesk::deleteAsAsked(const juce::File& song)
                 return keeper->fileWasDeleted(goesNow->place, [this] { finishDeleting(); });
             }
             const auto hasNotChanged = end.found == IsItStillThere::yes || end.found == IsItStillThere::nobodyKnows;
-            ask(hasNotChanged ? questions::couldNotDelete(song.getFileName())
-                              : questions::changedSinceAsked(song.getFileName(), end.isThere),
-                {});
+            if (end.isOpen == LeadsToOpenSong::nobodyKnows)
+                ask(questions::mayBeOpenSong(song), {});
+            else if (hasNotChanged && end.isOpen == LeadsToOpenSong::no)
+                ask(questions::couldNotDelete(song.getFileName()), {});
+            else // Also when it is the open song by now.
+                ask(questions::changedSinceAsked(song.getFileName(), end.isThere), {});
             finishDeleting();
         });
 }

@@ -1,6 +1,9 @@
 #pragma once
 
+#include "DriveQuestions.h"
 #include "LatestAnswer.h"
+#include "LongWait.h"
+#include "OpenSong.h"
 #include "Paths.h"
 #include "SongDesk.h"
 #include "songfile/storage/FolderReader.h"
@@ -52,8 +55,14 @@ public:
 
     void choose(const std::filesystem::path&); // Empty for none.
     const Row* chosen() const;
-    // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then. While
-    // the desk waits for another drive, songs do nothing here.
+    // What this or the desk has been waiting for since longer than a moment, so that a song can open or go. Null when
+    // there is nothing. Until it is over, songs do nothing here.
+    const questions::WaitsForDrive* waitsForDrive() const
+    {
+        const auto* const own = waiting.toSay();
+        return own != nullptr ? own : desk.waitsForDrive();
+    }
+    // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
     void openChosen();
     void deleteChosen(); // Only a song. Like Open, it does nothing for the open one.
 
@@ -64,7 +73,7 @@ private:
     // For a drive that takes long: after a moment it says so, and later it no longer expects an answer.
     class Wait final : private juce::Timer {
     public:
-        std::function<void()> changed, gaveUp;
+        std::function<void()> changed;
 
         void begin(const BrowsedDisk&, bool isQuiet = false); // A quiet one only says when it has given up.
         void end();
@@ -83,16 +92,19 @@ private:
     struct Checked {
         std::filesystem::path file; // With the links on the way to its folder followed.
         std::filesystem::path notThere; // To open it, a link also has to lead to a song.
-        LeadsToOpenSong isOpen = LeadsToOpenSong::no;
+        FirstLook look;
     };
 
     using Path = std::filesystem::path;
+    using ThenWithSong = std::function<void(const juce::File&)>;
 
     void leave();
     void read();
     void show(const FolderContents&);
     void showDrives(const Path& toChoose);
-    void check(std::function<void(const juce::File&)> then, bool isDelete);
+    void check(const ThenWithSong&, bool isDelete);
+    void compare(const Path& row, const Checked&, const ThenWithSong&, bool isDelete);
+    void stopChecking();
     void showAsOpen(const Path& row);
     void findOpenSong();
     void markOpenSong(std::vector<Path> rows);
@@ -115,9 +127,11 @@ private:
     int visited = 0;
     int filesChanged;
 
-    Wait forFolder, forSong;
+    Wait forFolder;
+    LongWait waiting; // For the drive of a song.
     FolderReader reader;
-    LatestAnswer checking, comparing;
+    DriveQuestions checking;
+    LatestAnswer comparing;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongBrowser)
 };

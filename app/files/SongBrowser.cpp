@@ -100,8 +100,6 @@ void SongBrowser::Wait::timerCallback()
     const auto goesOn = millisecondsMore > 0;
     says = goesOn ? Says::reading : Says::noAnswer;
     goesOn ? startTimer(std::exchange(millisecondsMore, 0)) : stopTimer();
-    if (!goesOn && gaveUp)
-        gaveUp();
     changed();
 }
 
@@ -116,11 +114,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
               .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
               .nameOfDrive = disk.nameOfDrive})
 {
-    forFolder.changed = forSong.changed = [this] { changes.sendChangeMessage(); };
-    forSong.gaveUp = [this] {
-        checking.forget(); // Nobody expects the song to open by then.
-        refresh();         // The folder shows again when the drive does answer.
-    };
+    forFolder.changed = waiting.becameLong = [this] { changes.sendChangeMessage(); };
     desk.changes.addChangeListener(this);
 }
 
@@ -193,10 +187,9 @@ void SongBrowser::showDrives(const Path& toChoose)
 void SongBrowser::leave()
 {
     reader.stop();
-    checking.forget();
+    stopChecking();
     comparing.forget();
     forFolder.end();
-    forSong.end();
     showsDrives = isReading = isRead = false;
     trouble.clear();
     all.clear();
@@ -227,8 +220,6 @@ void SongBrowser::show(const FolderContents& found)
     if (found.state == State::isFile)
         return goTo(Path{folder.parent_path()}, Path{folder});
     forFolder.end();
-    if (!checking.isWaiting())
-        forSong.end();
     isReading = false;
     isRead = true;
     // The app makes the Songs folder when it first saves a song.
@@ -244,9 +235,8 @@ void SongBrowser::show(const FolderContents& found)
 
 juce::String SongBrowser::message() const
 {
-    for (const auto& text : {forFolder.text(), forSong.text()})
-        if (text.isNotEmpty())
-            return text;
+    if (const auto text = forFolder.text(); text.isNotEmpty())
+        return text;
     if (!isRead || !all.empty())
         return {};
     if (trouble.isNotEmpty())
@@ -296,7 +286,7 @@ void SongBrowser::findOpenSong()
     if (alike.empty())
         return;
     comparing.ask(
-        [&drive = disk.disk, alike, certain, open = openFile] {
+        [&drive = disk.disk, alike, certain, open = desk.fileAsSeen()] {
             auto found = certain;
             for (const auto& song : alike)
                 if (leadsToOpenSong(drive, song, open) == LeadsToOpenSong::yes)
@@ -328,8 +318,7 @@ void SongBrowser::choose(const Path& path)
     if (std::exchange(chosenPath, path) == path)
         return;
     followsOpenSong = false;
-    checking.forget(); // Somebody who goes on does not expect the last song to open any more.
-    forSong.end();
+    stopChecking(); // Somebody who goes on does not expect the last song to open any more.
     changes.sendChangeMessage();
 }
 
@@ -355,37 +344,69 @@ void SongBrowser::deleteChosen()
 
 // A drive that does not answer at all must not get any further, because the whole desk would wait for it. And another
 // program can have renamed or deleted the song.
-void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDelete)
+void SongBrowser::check(const ThenWithSong& then, bool isDelete)
 {
     const auto* row = chosen();
-    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row) || desk.waitsForDrive() != nullptr)
+    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row) || waitsForDrive() != nullptr)
         return;
-    forSong.begin(disk);
+    stopChecking();
+    const auto song = fileOf(row->path);
+    waiting.begin(isDelete ? questions::waitsToDelete(song) : questions::waitsToOpen(song),
+                  disk.millisecondsUntilReading);
     checking.ask(
-        [&drive = disk.disk, song = row->path, leadsTo = row->leadsTo, open = openFile, isDelete] {
+        {disk.millisecondsUntilNoAnswer},
+        [&drive = disk.disk, song = row->path, leadsTo = row->leadsTo, open = desk.fileAsSeen(),
+         isDelete](const DriveQuestions::HasAnswered&) {
             Checked found{.file = drive.resolved(song.parent_path()) / song.filename()};
             if (drive.look(found.file) != Found::file)
                 found.notThere = found.file;
             else if (!isDelete && !leadsToSong(drive, found.file))
                 found.notThere = leadsTo.empty() ? found.file : leadsTo;
             else
-                found.isOpen = leadsToOpenSong(drive, found.file, open);
+                found.look = lookForOpenSong(drive, found.file, open);
             return found;
         },
-        [this, then = std::move(then), isDelete, song = row->path](const Checked& found) {
-            forSong.end();
-            changes.sendChangeMessage();
-            const auto file = fileOf(found.file);
-            if (!found.notThere.empty()) {
-                refresh();
-                return desk.ask(questions::songIsGone(fileOf(found.notThere).getFileName()), {});
-            }
-            if (found.isOpen == LeadsToOpenSong::yes)
-                return showAsOpen(song);
-            if (isDelete && found.isOpen == LeadsToOpenSong::nobodyKnows)
-                return desk.ask(questions::couldNotDelete(file.getFileName()), {});
-            then(file);
+        [this, then, isDelete, song = row->path](const std::optional<Checked>& found) {
+            if (found && !found->file.empty() && found->notThere.empty())
+                return compare(song, *found, then, isDelete);
+            const auto isGone = found && !found->notThere.empty();
+            stopChecking();
+            refresh(); // The folder shows again when the drive does answer.
+            desk.ask(isGone ? questions::songIsGone(fileOf(found->notThere).getFileName())
+                            : questions::songsDriveDoesNotAnswer(),
+                     {});
         });
+}
+
+// The drive of the song has answered. That of the open one may not. Open does not need to know for certain, so if the
+// two are on different drives, it goes on before anybody notices that it waits.
+void SongBrowser::compare(const Path& row, const Checked& song, const ThenWithSong& then, bool isDelete)
+{
+    const auto decide = [this, row, song, then, isDelete](LeadsToOpenSong leads) {
+        stopChecking();
+        if (leads == LeadsToOpenSong::yes)
+            showAsOpen(row);
+        else if (isDelete && leads == LeadsToOpenSong::nobodyKnows)
+            desk.ask(questions::mayBeOpenSong(fileOf(song.file)), {});
+        else
+            then(fileOf(song.file));
+    };
+    if (song.look.leads != LeadsToOpenSong::nobodyKnows)
+        return decide(song.look.leads);
+    const auto isHurried = song.look.isOnOtherDrive && !isDelete;
+    checking.ask(
+        {isHurried ? disk.millisecondsUntilReading : disk.millisecondsUntilNoAnswer},
+        [&drive = disk.disk, file = song.file, open = desk.fileAsSeen()](const DriveQuestions::HasAnswered&) {
+            return leadsToOpenSong(drive, file, open);
+        },
+        [decide](std::optional<LeadsToOpenSong> leads) { decide(leads.value_or(LeadsToOpenSong::nobodyKnows)); });
+}
+
+void SongBrowser::stopChecking()
+{
+    checking.forget();
+    waiting.end();
+    changes.sendChangeMessage();
 }
 
 // The list did not know it yet, or a link leads to it only since then.

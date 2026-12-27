@@ -5,6 +5,7 @@
 #include "FileThen.h"
 #include "LastFolders.h"
 #include "LongWait.h"
+#include "OpenSong.h"
 #include "OtherFiles.h"
 #include "Question.h"
 #include "SavedPlaces.h"
@@ -41,6 +42,7 @@ public:
     bool hasUnsavedChanges() const { return keeper->hasUnsavedChanges(); }
     bool isSaving() const { return keeper->isSaving(); }
     juce::File file() const; // Of the open song. Empty when it has none.
+    SeenFile fileAsSeen() const { return keeper->fileAsSeen(); } // The same one.
     // One more for each song that was opened from a file, so not for a new song or a recovery copy.
     int filesOpened() const { return openedFiles; }
     // Null while there is nothing to ask. It must be answered before anything else on the page can be used.

@@ -18,6 +18,7 @@ struct SongFromFile {
     ReadReport report;
     std::filesystem::path file;
     Checksum content; ///< When the file has another one later, something else has changed it.
+    std::string drive; ///< Its number. Empty when nobody knows.
 };
 
 /// Never changes the file. An Error says why the song could not be opened. Use another thread than the screen's.

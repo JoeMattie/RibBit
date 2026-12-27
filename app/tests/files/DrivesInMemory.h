@@ -1,7 +1,7 @@
 #pragma once
 
 #include "app.h"
-#include "songfile/storage/Disk.h"
+#include "songfile/storage/SongKeeper.h"
 
 #include <doctest/doctest.h>
 
@@ -48,6 +48,12 @@ public:
         addWithFoldersAround(name.parent_path());
         links[name] = leadsTo;
     }
+    // A second way to the same drive, such as another name of a server. Nobody can tell that from the path.
+    void addOtherWay(const Path& name, const Path& drive)
+    {
+        const std::lock_guard guard(mutex);
+        otherWays[name] = drive;
+    }
     void takeAway(const Path& path) // As another program does. A folder goes with everything in it.
     {
         const std::lock_guard guard(mutex);
@@ -80,6 +86,26 @@ public:
         const std::lock_guard guard(mutex);
         lastThatWaits = questionsAsked;
     }
+    // As the system tells it. Without this, nobody knows it.
+    void setNumber(const Path& drive, const std::string& number)
+    {
+        const std::lock_guard guard(mutex);
+        numbers[drive] = number;
+    }
+    // Two songs that hold the same. Without this, no two do.
+    void copyContent(const Path& from, const Path& to)
+    {
+        const std::lock_guard guard(mutex);
+        things.at(to).content = things.at(from).content;
+    }
+    // What the app knows of a song after it has read or saved it.
+    SeenFile seen(const Path& song)
+    {
+        const std::lock_guard guard(mutex);
+        const auto found = things.find(real(song));
+        const auto file = follow(song, links);
+        return {file, found == things.end() ? std::nullopt : std::optional{found->second.content}, numberOf(file)};
+    }
     // A drive that cannot say whether two names lead to the same file.
     void cannotTellSameFile()
     {
@@ -107,7 +133,7 @@ public:
     }
     Path resolved(const Path& path) override
     {
-        return ask(path, [&] { return real(path); });
+        return ask(path, [&] { return follow(path, links); });
     }
     Found look(const Path& path) override
     {
@@ -156,10 +182,26 @@ public:
             return DiskResult::done;
         });
     }
+    std::string numberOfDrive(const Path& folder) override
+    {
+        return ask(folder, [&] { return numberOf(follow(folder, links)); });
+    }
+    DiskResult checksum(const Path& path, Checksum& content) override
+    {
+        return ask(path, [&] {
+            const auto found = things.find(real(path));
+            if (found == things.end() || found->second.file == 0 || stateOf(real(path)) == State::out)
+                return DiskResult::failed;
+            content = found->second.content;
+            return DiskResult::done;
+        });
+    }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override
     {
+        ask(other, [] { return true; });
         return ask(one, [&]() -> std::optional<bool> {
-            if (cannotCompare)
+            const auto isOut = [&](const Path& path) { return stateOf(real(path)) == State::out; };
+            if (cannotCompare || isOut(one) || isOut(other))
                 return std::nullopt;
             const auto first = things.find(real(one)), second = things.find(real(other));
             if (first == things.end() || second == things.end())
@@ -176,7 +218,6 @@ public:
     // Nobody who only looks around needs these.
     bool canChange(const Path&) override { return unexpected(false); }
     DiskResult read(const Path&, std::size_t, std::string&) override { return unexpected(DiskResult::failed); }
-    DiskResult checksum(const Path&, Checksum&) override { return unexpected(DiskResult::failed); }
     std::optional<std::uint64_t> sizeOf(const Path&) override { return unexpected(std::optional<std::uint64_t>{}); }
     DiskResult list(const Path&, std::vector<FileInFolder>&) override { return unexpected(DiskResult::failed); }
     DiskResult listFolders(const Path&, std::vector<std::string>&) override { return unexpected(DiskResult::failed); }
@@ -202,6 +243,7 @@ private:
     struct Thing {
         int file = 0; // Its number. A folder has none.
         std::optional<std::filesystem::file_time_type> changed = {};
+        Checksum content = {};
     };
 
     static bool isIn(const Path& path, const Path& folder)
@@ -218,7 +260,7 @@ private:
     {
         const std::lock_guard guard(mutex);
         addWithFoldersAround(path.parent_path());
-        things[path] = {number, now - std::chrono::hours(24 * daysAgo)};
+        things[path] = {number, now - std::chrono::hours(24 * daysAgo), checksumOf(std::to_string(number))};
     }
     void set(const Path& folder, State state)
     {
@@ -230,12 +272,23 @@ private:
         const auto found = std::ranges::find_if(states, [&](const auto& each) { return isIn(path, each.first); });
         return found == states.end() ? State::answers : found->second;
     }
+    std::string numberOf(const Path& path) const
+    {
+        const auto found = std::ranges::find_if(numbers, [&](const auto& each) { return isIn(path, each.first); });
+        return found == numbers.end() || stateOf(path) == State::out ? std::string{} : found->second;
+    }
     Path real(const Path& path) const
+    {
+        auto all = links;
+        all.insert(otherWays.begin(), otherWays.end());
+        return follow(path, all);
+    }
+    static Path follow(const Path& path, const std::map<Path, Path>& names)
     {
         Path at = path;
         for (std::set<Path> seen; seen.insert(at).second;) {
             bool stepped = false;
-            for (const auto& [name, leadsTo] : links)
+            for (const auto& [name, leadsTo] : names)
                 if (isIn(at, name)) {
                     at = at == name ? leadsTo : leadsTo / at.lexically_relative(name);
                     stepped = true;
@@ -272,7 +325,9 @@ private:
     std::vector<Path> allDrives;
     std::map<Path, Thing> things;
     std::map<Path, Path> links;
+    std::map<Path, Path> otherWays;
     std::map<Path, State> states;
+    std::map<Path, std::string, std::greater<>> numbers; // Of a drive before the one that it is in.
     std::condition_variable answers;
     int newestFile = 0;
     int questionsAsked = 0;

@@ -163,7 +163,7 @@ void SongWindow::refresh()
 
 void SongWindow::refreshButtons()
 {
-    const auto* waits = desk.waitsForDrive();
+    const auto* waits = browser.waitsForDrive();
     const auto* chosen = browser.chosen();
     const auto isSong = chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song;
     const auto isOtherSong = isSong && !browser.isOpenSong(*chosen) && waits == nullptr;

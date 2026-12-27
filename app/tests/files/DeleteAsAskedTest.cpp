@@ -367,7 +367,8 @@ TEST_CASE("Delete: the question about the open song through another name moves n
     rig.askToDelete(alias);
     REQUIRE(rig.asked().contains("Move"));
     rig.answer("Delete");
-    CHECK(rig.asked() == questions::couldNotDelete(alias.getFileName()).title);
+    CHECK(rig.asked() == questions::changedSinceAsked(alias.getFileName(), true).title);
+    CHECK(rig.askedText() == questions::changedSinceAsked(alias.getFileName(), true).text);
     CHECK(rig.recycled.empty());
     CHECK(rig.bus.existsAsFile());
     CHECK(realDisk().look(pathTo(alias)) == Found::file);

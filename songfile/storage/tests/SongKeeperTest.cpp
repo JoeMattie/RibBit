@@ -951,6 +951,49 @@ TEST_CASE("Save as worked, and its record cannot be written at the next start: t
         }
 }
 
+TEST_CASE("the app keeps in mind on which drive the open song is and what is in its file, for when that drive is silent")
+{
+    Rig rig;
+    rig.disk.driveNumbers = {{stick, "7"}, {song.root_path(), "1"}};
+    const auto isSeen = [&](const fs::path& file, const std::string& drive) {
+        const SeenFile seen = rig.keeper().fileAsSeen();
+        Checksum now;
+        REQUIRE(rig.disk.checksum(file, now) == DiskResult::done);
+        CHECK(seen.file == file);
+        CHECK(seen.content == now);
+        CHECK(seen.drive == drive);
+    };
+    CHECK(rig.keeper().fileAsSeen().file.empty());
+    CHECK(rig.keeper().fileAsSeen().drive.empty());
+
+    rig.app->change("A");
+    CHECK(rig.app->save(onStick).saved);
+    isSeen(onStick, "7");
+    rig.app->change("B");
+    CHECK(rig.app->save(song).saved);
+    isSeen(song, "1");
+    rig.app->openFile(onStick);
+    isSeen(onStick, "7");
+
+    // Another stick is in its place. That is seen when the app saves there, and not before.
+    rig.disk.driveNumbers[stick] = "8";
+    CHECK(rig.keeper().fileAsSeen().drive == "7");
+    rig.app->change("C");
+    CHECK(rig.app->save(onStick).saved);
+    isSeen(onStick, "8");
+
+    // Nobody has looked at the file of a song that was recovered.
+    rig.app->change("D");
+    rig.app->wait(8);
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().fileAsSeen().file == onStick);
+    CHECK(rig.keeper().fileAsSeen().content == std::nullopt);
+    CHECK(rig.keeper().fileAsSeen().drive.empty());
+}
+
 TEST_CASE("stick gone, then Save as")
 {
     Rig rig;

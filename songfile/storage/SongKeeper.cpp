@@ -265,6 +265,7 @@ public:
     bool hasUnsavedChanges() const override { return dot; }
     bool isSaving() const override { return savesRunning > 0; }
     fs::path file() const override { return ownFile; }
+    SeenFile fileAsSeen() const override { return {ownFile, savedContent, drive}; }
     NextSave nextSave() const override { return next; }
 
     void songChanged(SongState song) override;
@@ -362,6 +363,7 @@ private:
     std::optional<Checksum> savedContent; ///< Of that file.
     bool savedNotSeen = false; ///< Nobody could say just now whether the file still holds it.
     fs::path ownFile;
+    std::string drive; ///< Its number, when the app last read or saved that file. Empty when nobody knows.
     fs::path original; ///< The file that must not be replaced. Stays the same after Save as.
     NextSave next = NextSave::asksForName;
     bool keepOriginal = false;
@@ -480,6 +482,7 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
     closing = false;
     savedBy = newestSave + 1;
     ownFile = origin.file;
+    drive = origin.drive;
     keepOriginal = origin.keepOriginal;
     originalUnknown = origin.originalUnknown;
     original = origin.protectedFile;
@@ -536,7 +539,8 @@ void FileSongKeeper::readThen(const KeeperParts::Lane& lane, const fs::path& fil
                                 .keepOriginal = keepsOriginal,
                                 .protectedFile = keepsOriginal ? song.file : fs::path{},
                                 .originalUnknown = false,
-                                .recoveredIn = nullptr};
+                                .recoveredIn = nullptr,
+                                .drive = song.drive};
         SongOrigin chosen = origin.value_or(itself);
         if (keepsOriginal && !chosen.originalUnknown && chosen.protectedFile.empty() && !chosen.file.empty())
             chosen.protectedFile = chosen.file;
@@ -646,6 +650,7 @@ void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& 
     savedContent = end.content;
     savedNotSeen = false;
     ownFile = end.file;
+    drive = end.home.drive;
     keepOriginal = false;
     isRecovered = false;
     next = NextSave::goesAhead;
@@ -774,6 +779,7 @@ void FileSongKeeper::belongsTo(const fs::path& broughtOver)
         if (own.file == from)
             own.file = broughtOver;
     });
+    drive.clear();
     if (ownFile.empty())
         next = NextSave::asksForName;
     forgetCopy(); // The one on the disk names the old file, so there has to be a new one.

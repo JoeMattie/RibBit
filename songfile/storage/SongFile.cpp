@@ -74,7 +74,8 @@ Result<SongFromFile> openSongFile(Disk& disk, const std::filesystem::path& file,
     if (!opened)
         return opened.error();
     OpenedSong song = std::move(opened).value();
-    return SongFromFile{std::move(song.song), std::move(song.report), real, checksumOf(text.value())};
+    return SongFromFile{std::move(song.song), std::move(song.report), real, checksumOf(text.value()),
+                        disk.numberOfDrive(real.parent_path())};
 }
 
 } // namespace iconsequence

@@ -184,6 +184,8 @@ void addLines(juce::StringArray& all, const ReportLines& some)
 }
 
 const juce::String waitingForDrive = "Waiting for the drive.";
+const juce::String noAnswer = "This drive does not answer.";
+const juce::String otherFolder = "Choose another folder.";
 
 Question message(const juce::String& title, const juce::String& text, const juce::StringArray& lines = {})
 {
@@ -480,6 +482,12 @@ Question couldNotDelete(const juce::String& fileName)
                    juce::String("The system did not move it to the ") + recycleBin + ". The file is still there.");
 }
 
+Question mayBeOpenSong(const juce::File& song)
+{
+    return message(song.getFileNameWithoutExtension() + " was not deleted.",
+                   "It could be the open song, and the drive of the open song does not answer.");
+}
+
 Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";
@@ -511,10 +519,15 @@ Question isBeingDeleted(const juce::File& song)
             .escape = 1};
 }
 
+Question songsDriveDoesNotAnswer()
+{
+    return message(noAnswer, otherFolder);
+}
+
 Question driveDoesNotAnswer()
 {
-    return {.title = "This drive does not answer.",
-            .text = "Choose another folder.",
+    return {.title = noAnswer,
+            .text = otherFolder,
             .lines = {},
             .answers = {{"Other place"}, {"Cancel"}},
             .escape = 1};

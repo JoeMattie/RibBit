@@ -30,6 +30,14 @@ struct SongOrigin {
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     std::shared_ptr<SongFolder> recoveredIn; ///< Where its recovery copy is, for a song that was recovered.
+    std::string drive = {}; ///< The number of the drive with the file. Empty when nobody knows.
+};
+
+/// The open song's own file, as it was when the app last read or saved it. Its drive may not answer any more.
+struct SeenFile {
+    std::filesystem::path file;      ///< Empty when the song has none.
+    std::optional<Checksum> content; ///< What was in it. Empty when nobody knows, as with the number of the drive.
+    std::string drive;
 };
 
 struct ReadSong {
@@ -117,6 +125,7 @@ public:
     virtual bool hasUnsavedChanges() const = 0; ///< The dot.
     virtual bool isSaving() const = 0;
     virtual std::filesystem::path file() const = 0; ///< Of the open song, or empty.
+    virtual SeenFile fileAsSeen() const = 0;
     virtual NextSave nextSave() const = 0;
     std::function<void()> onChange; ///< One of these has changed.
     std::function<void(const KeeperTrouble&)> onTrouble;

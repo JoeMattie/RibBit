@@ -88,7 +88,9 @@ struct Browsing {
     }
     void addToKeeper(const Path& path)
     {
-        rig.keeper->files.insert_or_assign(path, ReadSong{test::songCalled(textOf(path.stem())), {}, {}});
+        const auto [file, content, drive] = disk.seen(path);
+        rig.keeper->files.insert_or_assign(
+            path, ReadSong{test::songCalled(textOf(path.stem())), {}, {.content = content, .drive = drive}});
     }
     void saveAs(const Path& path)
     {
@@ -112,6 +114,11 @@ struct Browsing {
         return names.joinIntoString(", ");
     }
     juce::String shownFolder() const { return browser.pathText(); }
+    juce::String waitsFor() const // As the line beside Cancel says it.
+    {
+        const auto* const waits = browser.waitsForDrive();
+        return waits != nullptr ? waits->what + " " + waits->why : juce::String{};
+    }
     static juce::String text(const Path& path) { return toText(textOf(path)); }
 
     test::DrivesInMemory& disk = test::DrivesInMemory::make();
@@ -423,17 +430,44 @@ TEST_CASE("browsing: a song on a drive that has stopped answering never opens la
     rig.choose(song);
     rig.disk.stopAnswering(rig.stick);
     const auto isOpen = [&] { return rig.rig.desk.file() != juce::File{}; };
+    const auto isAsked = [&] { return rig.rig.desk.question() != nullptr; };
 
     SUBCASE("after the app has said that there is no answer")
     {
         rig.browser.openChosen();
-        CHECK(rig.waitUntil([&] { return rig.browser.message() == noAnswer; }));
-        CHECK(rig.browser.chosen() == nullptr);
+        CHECK(rig.browser.waitsForDrive() == nullptr); // Not in the first moment.
+        CHECK(rig.waitUntil([&] { return rig.waitsFor() == "Opening Car. Waiting for the drive."; }));
+        CHECK(rig.shown() == "[Car]"); // The list stays where it is.
+        CHECK(rig.waitUntil(isAsked));
+        CHECK(rig.rig.asked() == "This drive does not answer.");
+        CHECK(rig.rig.askedText() == "Choose another folder.");
+        CHECK(rig.browser.waitsForDrive() == nullptr);
+        rig.rig.answer("OK");
+        CHECK(rig.waitUntil([&] { return rig.browser.message() == noAnswer; })); // As in any folder on such a drive.
         rig.disk.letAnswer(rig.stick);
         CHECK(rig.waitUntil([&] { return rig.shown() == "[Car]"; }));
         CHECK_FALSE(rig.waitUntil(isOpen, 100));
         rig.openChosen();
         CHECK(isOpen());
+    }
+    SUBCASE("after Cancel")
+    {
+        rig.browser.openChosen();
+        CHECK(rig.waitUntil([&] { return rig.browser.waitsForDrive() != nullptr; }));
+        rig.goHome(); // The button does this, too.
+        CHECK(rig.browser.waitsForDrive() == nullptr);
+        rig.disk.letAnswer(rig.stick);
+        CHECK_FALSE(rig.waitUntil([&] { return isOpen() || isAsked(); }, 200));
+    }
+    SUBCASE("and what is pressed while the app says that it waits is forgotten")
+    {
+        rig.browser.openChosen();
+        CHECK(rig.waitUntil([&] { return rig.browser.waitsForDrive() != nullptr; }));
+        rig.browser.deleteChosen();
+        CHECK(rig.waitsFor() == "Opening Car. Waiting for the drive.");
+        rig.disk.letAnswer(rig.stick);
+        CHECK(rig.waitUntil(isOpen));
+        CHECK_FALSE(isAsked());
     }
     SUBCASE("after somebody has gone to another folder")
     {
@@ -454,16 +488,20 @@ TEST_CASE("browsing: a song on a drive that has stopped answering never opens la
     SUBCASE("and it is not deleted either")
     {
         rig.browser.deleteChosen();
-        CHECK(rig.waitUntil([&] { return rig.browser.message() == noAnswer; }));
+        CHECK(rig.waitUntil([&] { return rig.waitsFor() == "Deleting Car. Waiting for the drive."; }));
+        CHECK(rig.waitUntil(isAsked));
+        CHECK(rig.rig.asked() == "This drive does not answer.");
+        rig.rig.answer("OK");
         rig.disk.letAnswer(rig.stick);
-        CHECK_FALSE(rig.waitUntil([&] { return rig.rig.desk.question() != nullptr; }, 100));
+        CHECK_FALSE(rig.waitUntil(isAsked, 100));
     }
     SUBCASE("but it opens when the drive was only slow")
     {
         rig.browser.openChosen();
-        CHECK(rig.waitUntil([&] { return rig.browser.message() == reading; }));
+        CHECK(rig.waitUntil([&] { return rig.browser.waitsForDrive() != nullptr; }));
         rig.disk.letAnswer(rig.stick);
         CHECK(rig.waitUntil(isOpen));
+        CHECK(rig.browser.waitsForDrive() == nullptr);
     }
 }
 
@@ -801,8 +839,67 @@ TEST_CASE("browsing: a drive that cannot say whether a song is the open one does
     rig.browser.deleteChosen();
     rig.settle();
     CHECK(rig.rig.recycled.empty());
-    CHECK(rig.rig.asked() == questions::couldNotDelete("Bus.rib").title);
+    CHECK(rig.rig.asked() == "Bus was not deleted.");
+    CHECK(rig.rig.askedText() == "It could be the open song, and the drive of the open song does not answer.");
     CHECK(rig.disk.hasFile(other));
+}
+
+TEST_CASE("browsing: the drive of the open song does not answer, and there is a song with the same name on another drive")
+{
+    auto isOut = false;
+    SUBCASE("it hangs") {}
+    SUBCASE("it is out")
+    {
+        isOut = true;
+    }
+    enum class Other { holdsSomethingElse, isCopy, hasNoNumber };
+    for (const auto kind : {Other::holdsSomethingElse, Other::isCopy, Other::hasNoNumber}) {
+        CAPTURE(static_cast<int>(kind));
+        for (const auto isDelete : {false, true}) {
+            CAPTURE(isDelete);
+            Browsing rig{50, 400};
+            const auto open = rig.stick / "Band/Bus.rib", other = rig.songs / "Bus.rib";
+            rig.disk.addSong(open);
+            rig.disk.setNumber(rig.stick, "2");
+            if (kind != Other::hasNoNumber)
+                rig.disk.setNumber(rig.computer, "1");
+            if (kind != Other::holdsSomethingElse)
+                rig.disk.copyContent(open, other);
+            rig.openSong(open);
+            rig.addToKeeper(other);
+            isOut ? rig.disk.takeOut(rig.stick) : rig.disk.stopAnswering(rig.stick);
+            rig.browser.goTo(rig.songs);
+            REQUIRE(rig.waitUntil([&] { return rig.shown() == "Demos/, Old/, Tram, Bus"; }));
+            rig.choose(other);
+            const auto start = juce::Time::getMillisecondCounter();
+            isDelete ? rig.browser.deleteChosen() : rig.browser.openChosen();
+            if (!isDelete) {
+                CHECK(rig.waitUntil([&] { return pathTo(rig.rig.desk.file()) == other; }));
+                if (kind == Other::hasNoNumber && !isOut) // Then the app gives the other drive as long as any.
+                    CHECK(juce::Time::getMillisecondCounter() - start >= 350);
+            } else {
+                CHECK(rig.waitUntil([&] { return rig.rig.desk.question() != nullptr; }));
+                CHECK(rig.rig.asked() ==
+                      (kind == Other::holdsSomethingElse ? questions::deleteSong("Bus.rib", false).title
+                                                         : juce::String{"Bus was not deleted."}));
+            }
+            CHECK(rig.rig.recycled.empty());
+            rig.disk.letAnswer(rig.stick);
+        }
+    }
+}
+
+TEST_CASE("browsing: a second way to the drive of the open song marks it there too, even with another number")
+{
+    Browsing rig;
+    const Path otherWay = rig.stick.parent_path() / "Same stick";
+    rig.disk.setNumber(rig.stick, "2");
+    rig.disk.addDrive(otherWay);
+    rig.disk.addOtherWay(otherWay, rig.stick);
+    rig.disk.setNumber(otherWay, "3");
+    rig.openSong(rig.stick / "Band/Car.rib");
+    rig.goTo(otherWay / "Band");
+    CHECK(rig.shown() == "Car*");
 }
 
 TEST_CASE("browsing: while the drive of the open song does not answer, songs on other drives open and can be deleted")

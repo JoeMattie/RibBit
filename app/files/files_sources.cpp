@@ -11,6 +11,7 @@
 #include "HomeNews.cpp"
 #include "LastFolders.cpp"
 #include "LastSeconds.cpp"
+#include "OpenSong.cpp"
 #include "OwnPresetsOnDisk.cpp"
 #include "Question.cpp"
 #include "QuestionBox.cpp"

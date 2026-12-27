@@ -131,8 +131,7 @@ void FakeKeeper::endSave(const SaveEnd& asGiven)
         files.insert_or_assign(save.file, ReadSong{*save.song, {}, {}});
         if (!save.isCopy) {
             saved = save.song;
-            origin = {};
-            origin.file = save.file;
+            origin = {.file = save.file, .content = end.content, .drive = end.home.drive};
             isDirty = *current != *saved;
         }
     }

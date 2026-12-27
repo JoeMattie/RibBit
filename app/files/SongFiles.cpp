@@ -25,6 +25,7 @@ public:
     bool hasUnsavedChanges() const override { return false; }
     bool isSaving() const override { return false; }
     std::filesystem::path file() const override { return {}; }
+    SeenFile fileAsSeen() const override { return {}; }
     NextSave nextSave() const override { return NextSave::asksForName; }
     void songChanged(SongState) override {}
     void songOpened(SongState, SongOrigin) override {}

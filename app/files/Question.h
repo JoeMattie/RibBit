@@ -84,6 +84,7 @@ Question deleteSong(const juce::String& fileName, bool hasSpareCopy);
 // OK
 Question songIsGone(const juce::String& fileName);
 Question couldNotDelete(const juce::String& fileName);
+Question mayBeOpenSong(const juce::File& song);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 
@@ -98,6 +99,7 @@ WaitsForDrive waitsToDelete(const juce::File& song);
 WaitsForDrive waitsToOpen(const juce::File& song);
 // OK
 Question notOpenedNow(const juce::File& song);
+Question songsDriveDoesNotAnswer();
 // Other name, Cancel
 Question isBeingDeleted(const juce::File& song);
 // Other place, Cancel

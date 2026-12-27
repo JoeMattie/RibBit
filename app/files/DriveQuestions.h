@@ -42,6 +42,10 @@ public:
             finish);
     }
 
+    // Nobody expects any of the answers any more.
+    void forget() { open.clear(); }
+    bool isWaiting() const { return !open.empty(); }
+
 private:
     struct Question final : juce::Timer {
         void timerCallback() override
