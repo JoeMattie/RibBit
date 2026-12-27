@@ -7,6 +7,7 @@
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
 #include "shell/LastInput.h"
+#include "shell/OtherPrograms.h"
 #include "synth/ControlTile.h"
 #include "synth/NameEntry.h"
 #include "synth/SynthArea.h"
@@ -58,6 +59,24 @@ TEST_CASE("a double or triple click on Save as presses nothing in the line for t
         CHECK(partOf<NameEntry>(rig.page)->isVisible());
         CHECK(rig.app.editor.song() == song);
     }
+}
+
+TEST_CASE("a double click on Help opens the manual once and presses nothing under the drawer")
+{
+    int opened = 0;
+    const juce::ScopedValueSetter<std::function<bool(const juce::URL&)>> browser{OtherPrograms::openPage,
+                                                                                [&opened](const juce::URL&) {
+                                                                                    ++opened;
+                                                                                    return true;
+                                                                                }};
+    QuickPage rig;
+    rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
+    const auto song = rig.app.editor.song();
+    rig.clickTimes(2, rig.placeOf(rig.button("Help")));
+    CHECK(opened == 1);
+    CHECK(rig.wasLost());
+    CHECK(partOf<Drawer>(rig.page) == nullptr);
+    CHECK(rig.app.editor.song() == song);
 }
 
 // The button stays where it is, so each click is meant for it.
