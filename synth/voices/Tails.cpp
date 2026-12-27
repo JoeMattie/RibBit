@@ -17,6 +17,11 @@ namespace {
 constexpr float tenth = 0.1f;
 constexpr float faded = 0.001f; // 60 dB down.
 
+bool isLoud(float level)
+{
+    return level >= tenth;
+}
+
 std::int64_t ticksIn(int step, Shuffle shuffle)
 {
     return stepStartTick(step + 1, shuffle) - stepStartTick(step, shuffle);
@@ -85,12 +90,40 @@ Tail tailOf(const Sounding& playing, int step, const Limit& limit, Shuffle shuff
     }
 
     const auto placeIn = [&](auto level) { return placeOf(first + (level - tail.loudness.begin()), shuffle); };
-    const auto isLoud = [](float level) { return level >= tenth; };
     const auto loud = std::ranges::find_if(tail.loudness, isLoud);
     tail.end = placeIn(tail.loudness.end());
     tail.loudFrom = placeIn(loud);
     tail.loudTo = placeIn(std::find_if_not(loud, tail.loudness.end(), isLoud));
     return tail;
+}
+
+/// Calls use(step, playing, limit) for each note from left to right. `playing` is null for a note without an instrument.
+template <typename Use>
+void forEachNote(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
+    Tempo tempo, Shuffle shuffle, Use use)
+{
+    const auto start = [&](const Note& note, std::int64_t tick) -> std::optional<Sounding> {
+        const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
+        if (index >= instruments.size())
+            return std::nullopt;
+        return Sounding{NoteLoudness(instruments[index], framesPerStep(tempo, 1000)), tick, tempo};
+    };
+
+    std::optional<Sounding> playing; // What a glide note could take over.
+    for (int step = 0; step < stepCount; ++step) {
+        const Slot& slot = track[static_cast<std::size_t>(step)];
+        if (ends[static_cast<std::size_t>(step)] || std::holds_alternative<Stop>(slot))
+            playing.reset();
+        const auto* note = std::get_if<Note>(&slot);
+        if (!note)
+            continue;
+        const std::int64_t tick = stepStartTick(step, shuffle);
+        if (note->glide && playing && playing->sound.isHeldAt(playing->msAt(tick)))
+            playing->sound.glideAt(playing->msAt(tick));
+        else
+            playing = start(*note, tick);
+        use(step, playing ? &*playing : nullptr, limitAfter(step, track, ends));
+    }
 }
 
 } // namespace
@@ -122,32 +155,28 @@ EndSteps endSteps(std::span<const TrackSlots> tracks)
 std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle)
 {
-    const auto start = [&](const Note& note, std::int64_t tick) -> std::optional<Sounding> {
-        const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
-        if (index >= instruments.size())
-            return std::nullopt;
-        return Sounding{NoteLoudness(instruments[index], framesPerStep(tempo, 1000)), tick, tempo};
-    };
-
     std::vector<Tail> tails;
-    std::optional<Sounding> playing; // What a glide note could take over.
-    for (int step = 0; step < stepCount; ++step) {
-        const Slot& slot = track[static_cast<std::size_t>(step)];
-        if (ends[static_cast<std::size_t>(step)] || std::holds_alternative<Stop>(slot))
-            playing.reset();
-        const auto* note = std::get_if<Note>(&slot);
-        if (!note)
-            continue;
-        const std::int64_t tick = stepStartTick(step, shuffle);
-        if (note->glide && playing && playing->sound.isHeldAt(playing->msAt(tick)))
-            playing->sound.glideAt(playing->msAt(tick));
-        else
-            playing = start(*note, tick);
+    const auto addTail = [&](int step, const Sounding* playing, const Limit& limit) {
         const auto place = static_cast<double>(step);
-        tails.push_back(playing ? tailOf(*playing, step, limitAfter(step, track, ends), shuffle)
+        tails.push_back(playing ? tailOf(*playing, step, limit, shuffle)
                                 : Tail{.step = step, .end = place, .loudFrom = place, .loudTo = place});
-    }
+    };
+    forEachNote(track, ends, instruments, tempo, shuffle, addTail);
     return tails;
+}
+
+FilledSlots filledSlotsOn(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
+    Tempo tempo, Shuffle shuffle)
+{
+    FilledSlots filled;
+    const auto fill = [&](int step, const Sounding* playing, const Limit& limit) {
+        filled[static_cast<std::size_t>(step)] = step;
+        for (int slot = step + 1; playing && slot < limit.step; ++slot)
+            if (isLoud(playing->sound.at(playing->msAt(tickAt(slot + 0.5, shuffle)))))
+                filled[static_cast<std::size_t>(slot)] = step;
+    };
+    forEachNote(track, ends, instruments, tempo, shuffle, fill);
+    return filled;
 }
 
 } // namespace iconsequence
