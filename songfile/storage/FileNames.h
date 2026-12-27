@@ -75,6 +75,10 @@ bool isNamedLike(const FileKind& kind, std::string_view fileName);
 /// The text with small letters for A to Z.
 std::string withSmallLetters(std::string_view text);
 
+/// Whether a drive can take the two names for one: capitals and other ways to write the same letters do not matter, in
+/// every language. Two ASCII names only lose their capitals, as with withSmallLetters().
+bool isSameName(std::string_view one, std::string_view other);
+
 /// For a name that no other file has.
 std::string randomLetters();
 

@@ -19,17 +19,7 @@
     {
       "volume": 80,
       "mute": false,
-      "solo": false,
-      "sends": [
-        100,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        35
-      ]
+      "solo": false
     },
     {
       "volume": 100,
@@ -84,17 +74,7 @@
     {
       "volume": 100,
       "mute": false,
-      "solo": true,
-      "sends": [
-        7,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
+      "solo": true
     },
     {
       "volume": 33,
@@ -115,30 +95,6 @@
       "volume": 5,
       "mute": true,
       "solo": false
-    }
-  ],
-  "effects": [
-    {
-      "place": 1,
-      "kind": "delay",
-      "settings": {
-        "left": 1,
-        "right": 16,
-        "repeats": 90,
-        "highCut": 200,
-        "volume": 100
-      }
-    },
-    {
-      "place": 8,
-      "kind": "delay",
-      "settings": {
-        "left": 6,
-        "right": 4,
-        "repeats": 45,
-        "highCut": 12345,
-        "volume": 61
-      }
     }
   ],
   "master": {
@@ -255,6 +211,44 @@
           "velocity": 1,
           "glide": false
         }
+      ],
+      "automation": [
+        {
+          "track": 1,
+          "step": 1,
+          "glide": false,
+          "changes": {
+            "instrument.1.cutoff": 400.0,
+            "instrument.1.lfo_steps": "2_steps"
+          }
+        },
+        {
+          "track": 3,
+          "step": 1,
+          "glide": false,
+          "changes": {
+            "master.volume": 90
+          }
+        },
+        {
+          "track": 1,
+          "step": 17,
+          "glide": true,
+          "changes": {
+            "instrument.1.cutoff": 8000.5
+          }
+        },
+        {
+          "track": 4,
+          "step": 32,
+          "glide": false,
+          "changes": {
+            "own_instrument.2.pan": -25.0,
+            "own_track.2.volume": 40,
+            "track.16.solo": "off",
+            "track.3.mute": "on"
+          }
+        }
       ]
     },
     {
@@ -264,6 +258,14 @@
           "track": 2,
           "step": 17,
           "type": "break"
+        }
+      ],
+      "automation": [
+        {
+          "track": 2,
+          "step": 9,
+          "glide": false,
+          "changes": {}
         }
       ]
     },

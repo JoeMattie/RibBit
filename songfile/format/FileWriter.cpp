@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/AutomationRules.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
@@ -46,6 +47,8 @@ private:
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
+    void writeAutomation(const Automation& automation);
+    void writeChanges(const ControlChanges& changes);
     void writeColumn(const Column& column);
 
     void text(std::string_view name, std::string_view value);
@@ -57,6 +60,7 @@ private:
 
     const SoundRules& rules;
     JsonWriter json;
+    std::size_t unknownAutomationBytes = 0;
     bool withinLimits = true;
 };
 
@@ -209,7 +213,7 @@ void FileWriter::writeSettings(const Delay& delay)
     whole("left", delay.left.value());
     whole("right", delay.right.value());
     whole("repeats", delay.repeats.value());
-    whole("highCut", delay.highCut.value());
+    whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
     json.endObject();
 }
@@ -301,7 +305,45 @@ void FileWriter::writePattern(const Pattern& pattern)
         for (int step = 0; step < stepCount; ++step)
             writeCell({track, step}, pattern.at({track, step}));
     json.endList();
+    if (!pattern.automation.empty())
+        writeAutomation(pattern.automation);
     json.endObject();
+}
+
+void FileWriter::writeAutomation(const Automation& automation)
+{
+    json.name("automation");
+    json.beginList();
+    for (const auto& [position, note] : automation) {
+        json.beginObject();
+        whole("track", position.track + 1);
+        whole("step", position.step + 1);
+        flag("glide", note.glide);
+        writeChanges(note.changes);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeChanges(const ControlChanges& changes)
+{
+    json.name("changes");
+    json.beginObject();
+    for (const auto& [control, value] : changes) {
+        const SettingRule* rule = ruleForControl(control, rules);
+        const bool counts = isUnknown(rule, value);
+        if (counts && unknownAutomationBytes + leastBytesInSong(control, value) > mostUnknownAutomationBytes)
+            withinLimits = false;
+        if (!withinLimits)
+            break;
+        const std::size_t before = json.size();
+        json.name(control);
+        writeSetting(rule, value, before + mostUnknownAutomationBytes);
+        if (counts)
+            unknownAutomationBytes += json.size() - before;
+    }
+    json.endObject();
+    withinLimits = withinLimits && unknownAutomationBytes <= mostUnknownAutomationBytes;
 }
 
 void FileWriter::writeCell(SlotPosition position, const Slot& slot)
@@ -386,6 +428,8 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {
     int version = song.trackLock ? trackLockVersion : songFile.plainVersion;
+    if (std::ranges::any_of(song.patterns, [](const Pattern& pattern) { return !pattern.automation.empty(); }))
+        version = automationVersion;
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));

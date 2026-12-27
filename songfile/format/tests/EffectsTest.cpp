@@ -69,7 +69,7 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
     SUBCASE("an effect that is taken out") { song.effects[0] = NoEffect{}; }
     SUBCASE("another effect") { song.effects[3] = Delay{}; }
     const std::string text = textOfSong(song);
-    CHECK(has(text, "\"formatVersion\": 6,"));
+    CHECK(has(text, "\"formatVersion\": 7,"));
     CHECK(has(text, "\"oldestReader\": 2,"));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
@@ -78,8 +78,9 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
 
 TEST_CASE("an effect of a later version leaves its place empty, and the person is told")
 {
-    const std::string known = with(test::songWithEffects(), "\"formatVersion\": 6", "\"formatVersion\": 7");
-    const OpenedSong song = opened(with(known, "\"place\": 8,\n      \"kind\": \"delay\"", "\"place\": 8,\n      \"kind\": \"reverb\""));
+    const std::string known = with(test::songWithEffects(), "\"formatVersion\": 7", "\"formatVersion\": 8");
+    const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
+    const OpenedSong song = opened(with(known, kindOfLast + "\"delay\"", kindOfLast + "\"reverb\""));
     CHECK(song.song.effects[7] == Effect{NoEffect{}});
     CHECK(song.song.tracks[0].sends[7] == Volume{35});
     CHECK(song.report.newer);
@@ -97,7 +98,8 @@ TEST_CASE("effects that another program has written wrong are repaired")
     const std::string text = test::songWithEffects();
     const auto repairsOf = [](const OpenedSong& song) { return song.report.repairs.kept(); };
 
-    const OpenedSong amounts = opened(with(text, "        100,\n        0,\n        0,", "        101,\n        \"loud\",\n        2.4,"));
+    const OpenedSong amounts =
+        opened(with(text, "        100,\n        0,\n        0,", "        101,\n        \"loud\",\n        2.4,"));
     CHECK(amounts.song.tracks[0].sends[0] == Volume{100});
     CHECK(amounts.song.tracks[0].sends[1] == Volume{0});
     CHECK(amounts.song.tracks[0].sends[2] == Volume{2});
@@ -118,7 +120,8 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(places.song.effects[7] == Effect{NoEffect{}});
     CHECK(repairsOf(places) == Lines{"Left out: 1 effect without a valid place of its own"});
 
-    const OpenedSong kind = opened(with(text, "\"place\": 8,\n      \"kind\": \"delay\"", "\"place\": 8,\n      \"kind\": 3"));
+    const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
+    const OpenedSong kind = opened(with(text, kindOfLast + "\"delay\"", kindOfLast + "3"));
     CHECK(kind.song.effects[7] == Effect{NoEffect{}});
     CHECK(repairsOf(kind) == Lines{"FX 8: kind"});
 

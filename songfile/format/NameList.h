@@ -20,12 +20,18 @@ public:
             names.push_back(name);
     }
 
+    /// Adds a name that is not in this list yet.
+    void addNew(std::string_view name)
+    {
+        if (std::ranges::find(names, name) == names.end())
+            add(name);
+    }
+
     /// Adds the names that are not in this list yet.
     void addNew(const NameList& others)
     {
         for (const std::string_view name : others.names)
-            if (std::ranges::find(names, name) == names.end())
-                add(name);
+            addNew(name);
         total += others.total - others.names.size();
     }
 

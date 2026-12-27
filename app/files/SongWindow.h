@@ -18,6 +18,9 @@ struct AppContext;
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
 // can be changed, and Save still saves the open song.
 //
+// The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename. The title of
+// a song without a file is a part of the song until it has one.
+//
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
 class SongWindow final : public juce::Component,
                          public PanelWithoutTitle,
@@ -58,6 +61,10 @@ private:
     void connectBrowser();
     void refresh();
     void refreshSaving();
+    juce::String typedTitle() const;
+    bool hasNewTitle() const;
+    juce::String whyNotRename() const; // Empty when it can be renamed.
+    void saveOrRename();
     void refreshSavePicture();
     juce::File fileOfShownSong() const;
     void showPicture();
@@ -73,6 +80,8 @@ private:
     SongBrowser browser;
     SongPreview preview; // Of another song that is selected.
     bool showsOther = false;
+    std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
+    juce::File titledFile;                // The file that this was for.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
@@ -98,6 +107,8 @@ private:
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
+    juce::String note; // Beside Cancel: why Rename is grey.
+    juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongWindow)
