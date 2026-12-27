@@ -9,6 +9,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -150,6 +152,65 @@ TEST_CASE("file names: the order is that of Explorer and Finder")
         }
     CHECK(isNameBefore("Bus", "bus") != isNameBefore("bus", "Bus")); // Always the same order of two that differ.
     CHECK(isNameBefore("Set 02", "Set 2") != isNameBefore("Set 2", "Set 02"));
+}
+
+TEST_CASE("file names: accents count as their letter in the order")
+{
+    CHECK(isNameBefore("Apfel", "Äpfel"));
+    CHECK(isNameBefore("Äpfel", "Banane"));
+    CHECK(isNameBefore("Emil", "Émile"));
+    CHECK(isNameBefore("Émile", "Emma"));
+    CHECK(isNameBefore("Über", "Unter"));
+    CHECK(isNameBefore("Étage 2", "étage 10"));
+    CHECK(isNameBefore("ЖУК 2", "жук 10"));
+    CHECK(isNameBefore("жук 10", "ЖУК 11"));
+    CHECK(isNameBefore("ΩΜΕΓΑ 2", "ωμεγα 10"));
+    CHECK(isNameBefore("ωμεγα 10", "ΩΜΕΓΑ 11"));
+    CHECK(isNameBefore("Ångström", "Apelsin"));
+    CHECK(isNameBefore("Ångström", "ångström") != isNameBefore("ångström", "Ångström"));
+    CHECK(isNameBefore("Straße", "Strassen"));
+    CHECK(isNameBefore("Straße", "Strasse") != isNameBefore("Strasse", "Straße"));
+    CHECK(isNameBefore("æon", "Æon") != isNameBefore("Æon", "æon"));
+    CHECK(isNameBefore("œuf", "Œuf") != isNameBefore("Œuf", "œuf"));
+    CHECK(isNameBefore("øre", "Øre") != isNameBefore("Øre", "øre"));
+    CHECK(isNameBefore("Łódź", "łódź") != isNameBefore("łódź", "Łódź"));
+
+    Names beside{"Apfel", "Banane", "ärger", "Ärger"};
+    std::ranges::sort(beside, isNameBefore);
+    CHECK(beside == Names{"Apfel", "Ärger", "ärger", "Banane"});
+
+    const std::string composed = "Étage 2";
+    const std::string decomposed = "E\u0301tage 2";
+    CHECK(isNameBefore(composed, decomposed) != isNameBefore(decomposed, composed));
+    Names spellings{"F", "E", composed, decomposed};
+    std::ranges::sort(spellings, isNameBefore);
+    const auto first = std::ranges::find(spellings, composed);
+    const auto second = std::ranges::find(spellings, decomposed);
+    CHECK((first > second ? first - second : second - first) == 1);
+}
+
+TEST_CASE("file names: the order is a strict weak order")
+{
+    const Names names{"", "2", "10", "Set 2", "Set 10", "bus", "Bus", "Bus 1", "Bus 02",
+                      "Apfel", "Äpfel", "ärger", "Ärger", "Ångström", "ångström",
+                      "Étage 2", "étage 10", "E\u0301tage 2", "E\u0301mile", "Émile",
+                      "Emil", "Emma", "Über", "Unter", "Öl", "Zug",
+                      "ЖУК 2", "жук 10", "Ёлка", "ёлка", "Я", "я",
+                      "Ωμέγα", "ωμέγα", "Α", "α", "Β", "β",
+                      "æon", "Æon", "œuf", "Œuf", "Straße", "STRASSE", "øre", "Øre", "Łódź", "łódź",
+                      "Đorđe", "đorđe", "Ðorðe", "ðorðe", "\xff", "\xfe", "a\xff", "a\xfe"};
+    REQUIRE(names.size() >= 40);
+    for (const std::string& one : names)
+        CHECK_FALSE(isNameBefore(one, one));
+    for (std::size_t one = 0; one < names.size(); ++one)
+        for (std::size_t other = 0; other < names.size(); ++other)
+            if (one != other)
+                CHECK(isNameBefore(names[one], names[other]) != isNameBefore(names[other], names[one]));
+    for (const std::string& one : names)
+        for (const std::string& other : names)
+            for (const std::string& third : names)
+                if (isNameBefore(one, other) && isNameBefore(other, third))
+                    CHECK(isNameBefore(one, third));
 }
 
 TEST_CASE("a name is another file only when the handles or the mark say so, and stays when neither can say")
