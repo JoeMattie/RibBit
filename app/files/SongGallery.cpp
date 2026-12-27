@@ -409,7 +409,7 @@ void SongGallery::paintIcon(juce::Graphics& g, const Entry& entry, const Row& ro
     if (picture != nullptr && picture->isValid())
         return SharpSquare{entry, g, place}.draw(g, *picture);
     if (row.kind == Kind::song && picture == nullptr) { // It is on its way.
-        g.setColour(juce::Colours::black);
+        g.setColour(look::colour::behindSongPicture);
         return g.fillRect(place);
     }
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);

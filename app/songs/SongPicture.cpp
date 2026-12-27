@@ -10,8 +10,6 @@
 namespace iconsequence::songs {
 
 namespace {
-const juce::Colour emptyPlace{0xff101114};
-
 // Between two large chips, as a share of a slot. It is as wide as in the Pattern Grid, but set here for the picture.
 constexpr float gapShare = 2.0f / look::size::slotWidth;
 constexpr float gapBeforeChip = 0.5f; // This much of the gap also stays free along the edges of the square.
@@ -79,7 +77,7 @@ private:
     void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern)
     {
         const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
-        const auto fill = pattern ? fillOf(*pattern, chip) : juce::FillType{emptyPlace};
+        const auto fill = pattern ? fillOf(*pattern, chip) : juce::FillType{look::colour::emptyPlace};
         if (!layout.hasDetails)
             return smallChips.paint(g, chip, fill);
         paintChip(g, chip, fill, pattern ? chipline::usual : chipline::onEmptyPlace);
@@ -145,7 +143,8 @@ DigitShapes digitShapes()
 
 juce::Image songPicture(const Song& song, const SongPictureLayout& layout, const DigitShapes& digits)
 {
-    juce::Image picture{juce::Image::RGB, layout.side, layout.side, true, juce::SoftwareImageType{}}; // Black
+    juce::Image picture{juce::Image::RGB, layout.side, layout.side, false, juce::SoftwareImageType{}};
+    picture.clear(picture.getBounds(), look::colour::behindSongPicture);
     juce::Graphics g{picture};
     SongPainter{g, song, layout, digits}.paint();
     return picture;

@@ -101,7 +101,7 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     auto key = whole.reduced(1.0f, 0).withTop(-look::size::corner);
     if (state.isDown)
         key.removeFromBottom(3.0f);
-    g.setColour(state.isDown ? look::colour::active : (black ? look::colour::page : look::colour::text));
+    g.setColour(state.isDown ? look::colour::active : (black ? look::colour::blackKey : look::colour::whiteKey));
     g.fillRoundedRectangle(key, look::size::corner);
     if (black) {
         g.setColour(look::colour::outline);
@@ -109,13 +109,14 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     }
 
     const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
-    g.setColour(look::colour::textOnActive);
+    g.setColour(state.isDown ? look::colour::textOnActive : look::colour::textOnWhiteKey);
     g.setFont(look::font::heading());
     if (piano::isC(pitch) || (state.isDown && !black))
         g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
 
     if (state.letter.isNotEmpty()) {
-        g.setColour(black && !state.isDown ? look::colour::textQuiet : look::colour::textOnActive);
+        const auto atRest = black ? look::colour::textOnBlackKey : look::colour::textOnWhiteKey;
+        g.setColour(state.isDown ? look::colour::textOnActive : atRest);
         g.setFont(look::font::label());
         drawComputerKey(g, state.letter, black ? names : names.translated(0, -names.getHeight()));
     }
@@ -163,8 +164,8 @@ void PianoLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<
                 continue;
             const auto key = piano::keyBounds(pitch, 0, piano::whiteKeyCount, keys);
             const bool isInFrame = pitch >= inView.lowest && pitch <= inView.highest;
-            const auto whiteColour = isInFrame ? look::colour::text : look::colour::outline;
-            g.setColour(blackKeys ? look::colour::page : whiteColour);
+            const auto whiteColour = isInFrame ? look::colour::whiteKey : look::colour::outline;
+            g.setColour(blackKeys ? look::colour::blackKey : whiteColour);
             g.fillRect(blackKeys ? key : key.reduced(0.5f, 0));
         }
 }

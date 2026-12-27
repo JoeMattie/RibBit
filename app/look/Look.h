@@ -1,52 +1,66 @@
 #pragma once
 
+#include "Skin.h"
+
 // Every shared colour, size and font. Areas use these and never invent their own.
-//
-// Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on a lit MUTE at least 4.5:1 (tested).
-//     Notes and instrument colours have rules of their own: `textOnNote` and `textOn`.
-//  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
 
+// The colours that the app has now.
+inline const Skin skin{};
+
+// The colours of the skin by their names. What each is for, and the rules for all of them, stand in Skin.h.
 namespace colour {
-inline const juce::Colour page{0xff0c1016};    // Behind everything
-inline const juce::Colour panel{0xff181f29};   // An area's background
-inline const juce::Colour control{0xff2b3543}; // A button or field at rest
-inline const juce::Colour outline{0xff7a8798}; // Edges of controls
-inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
-inline const juce::Colour text{0xfff6f8fb};
-inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
-inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
-inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and edge of Clear, Record, an unfinished box, a clone
-inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
-inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
-inline const juce::Colour mixerWhite{0xffe8edf2};
-// The back of a pattern, where its automation notes are. Nothing on the front has these.
-inline const juce::Colour automation{0xffa78bfa};
-inline const juce::Colour automationEdge{0xff7256d6}; // Below the face of an automation note
-inline const juce::Colour textOnAutomation{0xff14092e};
-inline const juce::Colour backBright{0xff3b3152}, backDark{0xff2a233c}; // Its empty slots
-inline const juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
-inline const juce::Colour active = ribbitGreen; // On, chosen or filled
-inline const juce::Colour textOnActive{0xff06150f};
-inline const juce::Colour muteOn = outline;
-inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
-inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
-// The keyboard with two rows. Its light keys have two shades, so that the narrow row stands out from the wide one.
-inline const juce::Colour topKeyLight{0xffffffff};
-inline const juce::Colour bottomKeyLight{0xffe3e6ea};
-inline const juce::Colour rowKeyDark{0xff12161d};
-inline const juce::Colour rowKeyEdge{0xff4a5361};
-inline const juce::Colour goldOfC{0xffffd91a}; // Only for the circle on every C, which never moves
-inline const juce::Colour goldOfCEdge{0xff5a4a00};
-inline const juce::Colour warning{0xffffc069}; // Always with words beside it
-inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
-inline const juce::Colour textOnDark{0xffffffff};
-inline const juce::Colour textOnBright{0xff0a0d12};
-// The name and every sign on a note.
-inline const juce::Colour textOnNote{0xffffffff};
+inline const juce::Colour& page = skin.page;
+inline const juce::Colour& panel = skin.panel;
+inline const juce::Colour& control = skin.control;
+inline const juce::Colour& outline = skin.outline;
+inline const juce::Colour& divider = skin.divider;
+inline const juce::Colour& text = skin.text;
+inline const juce::Colour& textQuiet = skin.textQuiet;
+inline const juce::Colour& ribbitGreen = skin.ribbitGreen;
+inline const juce::Colour& ribbitRed = skin.ribbitRed;
+inline const juce::Colour& active = skin.active;
+inline const juce::Colour& textOnActive = skin.textOnActive;
+inline const juce::Colour& warning = skin.warning;
+inline const juce::Colour& focus = skin.focus;
+inline const juce::Colour& textOnDark = skin.textOnDark;
+inline const juce::Colour& textOnBright = skin.textOnBright;
+inline const juce::Colour& muteOn = skin.muteOn;
+inline const juce::Colour& textOnMute = skin.textOnMute;
+inline const juce::Colour& soloOn = skin.soloOn;
+inline const juce::Colour& textOnSolo = skin.textOnSolo;
+inline const juce::Colour& mixerGreen = skin.mixerGreen;
+inline const juce::Colour& mixerPink = skin.mixerPink;
+inline const juce::Colour& mixerWhite = skin.mixerWhite;
+inline const juce::Colour& mixerWord = skin.mixerWord;
+inline const juce::Colour& textOnNote = skin.textOnNote;
+inline const juce::Colour& stopFill = skin.stopFill;
+inline const juce::Colour& stopBorder = skin.stopBorder;
+inline const juce::Colour& playhead = skin.playhead;
+inline const juce::Colour& groupLine = skin.groupLine;
+inline const juce::Colour& automation = skin.automation;
+inline const juce::Colour& automationEdge = skin.automationEdge;
+inline const juce::Colour& textOnAutomation = skin.textOnAutomation;
+inline const juce::Colour& backBright = skin.backBright;
+inline const juce::Colour& backDark = skin.backDark;
+inline const juce::Colour& armed = skin.armed;
+inline const juce::Colour& pattern = skin.pattern;
+inline const juce::Colour& emptyPlace = skin.emptyPlace;
+inline const juce::Colour& behindSongPicture = skin.behindSongPicture;
+inline const juce::Colour& behindKeys = skin.behindKeys;
+inline const juce::Colour& whiteKey = skin.whiteKey;
+inline const juce::Colour& blackKey = skin.blackKey;
+inline const juce::Colour& textOnWhiteKey = skin.textOnWhiteKey;
+inline const juce::Colour& textOnBlackKey = skin.textOnBlackKey;
+inline const juce::Colour& topKeyLight = skin.topKeyLight;
+inline const juce::Colour& bottomKeyLight = skin.bottomKeyLight;
+inline const juce::Colour& rowKeyDark = skin.rowKeyDark;
+inline const juce::Colour& rowKeyEdge = skin.rowKeyEdge;
+inline const juce::Colour& goldOfC = skin.goldOfC;
+inline const juce::Colour& goldOfCEdge = skin.goldOfCEdge;
+inline const juce::Colour& hotkey = skin.hotkey;
+inline const juce::Colour& textOnHotkey = skin.textOnHotkey;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled

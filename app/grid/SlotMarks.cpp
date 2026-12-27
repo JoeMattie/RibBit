@@ -56,9 +56,8 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
 // Only notes and their tails have colours.
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Pixels& pixels)
 {
-    const juce::Colour fill{98, 106, 118}, border{162, 170, 182};
     const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
-    drawRaisedKey(g, key, border, fill, pixels);
+    drawRaisedKey(g, key, look::colour::stopBorder, look::colour::stopFill, pixels);
     g.setColour(look::colour::textOnNote);
     g.fillRect(key.face.withSizeKeepingCentre(8.0f, 8.0f));
 }
