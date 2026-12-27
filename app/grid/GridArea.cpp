@@ -624,7 +624,8 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
-                              .isSilent = silentTracks(editor.song().tracks)};
+                              .isSilent = silentTracks(editor.song().tracks),
+                              .instrumentColours = look::instrumentColours(editor.song())};
     if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 

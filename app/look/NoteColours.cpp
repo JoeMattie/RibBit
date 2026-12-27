@@ -108,9 +108,9 @@ std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> workOutNoteFills()
 
 // 99 hues in even steps. Each row of 11 goes the whole way round, and the 9 rows share out the steps, so that no two
 // instruments have the same hue.
-std::array<juce::Colour, InstrumentNumber::highest> workOutInstrumentColours()
+InstrumentColours workOutInstrumentColours()
 {
-    std::array<juce::Colour, InstrumentNumber::highest> colours;
+    InstrumentColours colours;
     for (size_t index = 0; index < colours.size(); ++index) {
         const auto inRow = index % 11, row = index / 11;
         const auto kind = row % 3, round = row / 3; // Light, mid or dark, and how often all three have been there.
@@ -136,6 +136,23 @@ juce::Colour instrumentColour(int instrumentNumber)
 {
     static const auto colours = workOutInstrumentColours();
     return colours[static_cast<size_t>(InstrumentNumber{instrumentNumber}.value() - 1)];
+}
+
+juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
+{
+    const auto* instrument = song.findInstrument(number);
+    if (instrument == nullptr || !instrument->colour)
+        return instrumentColour(number.value());
+    const auto [red, green, blue] = *instrument->colour;
+    return {red, green, blue};
+}
+
+InstrumentColours instrumentColours(const Song& song)
+{
+    InstrumentColours colours;
+    for (int number = InstrumentNumber::lowest; number <= InstrumentNumber::highest; ++number)
+        colours[static_cast<size_t>(number - 1)] = instrumentColour(song, InstrumentNumber{number});
+    return colours;
 }
 
 juce::Colour textOn(juce::Colour background)
