@@ -310,10 +310,11 @@ Question saveChanges(const juce::String& title)
 Question switchTrackLockOn(int changedNotes)
 {
     const auto count = juce::String{changedNotes} + (changedNotes == 1 ? " note." : " notes.");
+    const auto changes = changedNotes == 0
+                             ? juce::String{"No note in the song changes its instrument."}
+                             : "The instruments that your notes have now will be lost. This changes " + count;
     return {.title = "Switch on Instrument Track Lock Mode?",
-            .text = "Track 1 will play instrument 1, track 2 instrument 2, and so on up to 16. " +
-                    (changedNotes == 0 ? juce::String{"No note in the song changes its instrument."}
-                                       : "The instruments that your notes have now will be lost. This changes " + count),
+            .text = "Track 1 will play instrument 1, track 2 instrument 2, and so on up to 16. " + changes,
             .lines = {},
             .answers = {{"Switch on", changedNotes > 0}, {"Cancel"}},
             .escape = 1};
