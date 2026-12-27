@@ -44,6 +44,9 @@ bool isPathTooLong(const std::filesystem::path& path);
 /// Make it once for each name of a list. The system gives the name a key, in a language that is always the same, and
 /// only keys are compared. So the names always have one order. The comparison of two names that a Mac offers has none:
 /// three names can go in a circle, and sorting them can end the program.
+///
+/// Make and compare those of one list on the same thread. On a Mac, each thread has its own maker of keys, and Apple
+/// promises an order only for keys of the same one.
 class NamePlace {
 public:
     explicit NamePlace(std::string_view itsName) : key(keyOf(itsName)), name(itsName) {}

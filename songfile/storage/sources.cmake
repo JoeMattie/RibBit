@@ -63,3 +63,6 @@ set(tests
     tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
     tests/WatchedDisk.cpp)
+if(APPLE)
+    list(APPEND tests tests/FirstNamesTest.cpp)
+endif()
