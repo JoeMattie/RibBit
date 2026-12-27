@@ -335,7 +335,7 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
         bus.letGo();
         rig.settle();
         CHECK(rig.asked() == "Brought over 1 song.");
-        waitUntil([&] { return browser.rows().size() == 1; });
+        waitUntil([&] { return browser.rows().size() == 2; }); // The way up, and the song.
         return;
     }
     SUBCASE("then it cannot be read")

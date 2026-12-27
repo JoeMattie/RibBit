@@ -12,6 +12,7 @@ iconsequence_app_test(controls SOURCES
     HeldNotesTest.cpp
     KeyboardTest.cpp
     LeftShelfTest.cpp
+    LiveRecordingTest.cpp
     MessagesTest.cpp
     OptionsAreaTest.cpp
     OverviewTest.cpp
@@ -19,6 +20,7 @@ iconsequence_app_test(controls SOURCES
     PlacesTest.cpp
     RootAndScaleTest.cpp
     SelectionAfterChordTest.cpp
+    ShelfHotkeysTest.cpp
     TogglesTest.cpp
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
