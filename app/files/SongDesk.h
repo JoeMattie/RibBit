@@ -38,6 +38,7 @@ public:
     juce::File file() const; // Of the open song. Empty when it has none.
     // One more for each song that was opened from a file, so not for a new song or a recovery copy.
     int filesOpened() const { return openedFiles; }
+    int songsOpened() const { return openedSongs; } // One more for each of them, also a new one.
     // Null while there is nothing to ask. It must be answered before anything else on the page can be used.
     const Question* question() const { return questions.empty() ? nullptr : &questions.front().question; }
     int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
@@ -221,6 +222,7 @@ private:
     std::optional<juce::File> waitingToOpen;
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
+    int openedSongs = 0;
     int changedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.

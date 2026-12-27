@@ -71,4 +71,12 @@ public:
     virtual ~PanelWithoutTitle() = default;
 };
 
+// For panel content in which Escape first goes back a step of its own. The next one closes the panel.
+class PanelWithStepBack {
+public:
+    virtual ~PanelWithStepBack() = default;
+
+    virtual bool goBack() = 0; // False when there was nothing to go back from.
+};
+
 } // namespace iconsequence

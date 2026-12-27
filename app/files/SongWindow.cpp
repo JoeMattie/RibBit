@@ -1,5 +1,6 @@
 #include "SongWindow.h"
 #include "../synth/ToText.h"
+#include "UnsavedDot.h"
 
 namespace iconsequence {
 
@@ -13,22 +14,52 @@ constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
 constexpr int textIndent = 9;
+constexpr int messageHeight = 84; // Four lines.
+
+const juce::String saveTooltip = "Saves over the song's own file. The first time, it asks for a name.";
+const juce::String saveOpenTooltip = "Saves your open song. The one that is selected in the list stays as it is.";
 
 void setOneLine(juce::TextEditor& field)
 {
     field.setJustification(juce::Justification::centredLeft);
     field.setIndents(textIndent, 0);
 }
+
+// The list says the rest. The text is not where the keyboard is, and it can come late.
+void tellScreenReader(const juce::Component& window, const juce::String& text)
+{
+    if (window.isShowing() && text.isNotEmpty())
+        juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+class UnsavedNote final : public juce::Component {
+public:
+    UnsavedNote()
+    {
+        setTitle("Your open song has unsaved changes.");
+        setInterceptsMouseClicks(false, false);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto words = drawUnsavedDot(g, getLocalBounds());
+        g.setColour(look::colour::textQuiet);
+        g.setFont(look::font::body());
+        g.drawText(getTitle(), words, juce::Justification::centredLeft);
+    }
+};
 } // namespace
 
 SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     : context(appContext),
       desk(songDesk),
       browser(songDesk),
+      preview(songDesk.diskToBrowse()),
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
               {"Author", author, &Song::author, setAuthor, {}, {}},
               {"Comment", comment, &Song::comment, setComment, {}, {}}}},
-      songs(browser)
+      songs(browser),
+      unsavedNote(std::make_unique<UnsavedNote>())
 {
     setTitle("Song");
     setOneLine(title);
@@ -41,12 +72,14 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     connect(fields[2], longestComment);
 
     newSong.onClick = [this] { desk.newSong(); };
-    save.onClick = [this] { desk.save(); };
+    save.onClick = [this] {
+        if (canSave())
+            desk.save();
+    };
     saveAs.onClick = [this] { desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
     newSong.setTooltip("Starts an empty song");
-    save.setTooltip("Saves over the song's own file. The first time, it asks for a name.");
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
     exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
@@ -61,6 +94,14 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     }
     for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
+    message.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    message.setFont(look::font::body());
+    message.setMinimumHorizontalScale(1.0f);
+    message.setBorderSize({});
+    message.setJustificationType(juce::Justification::topLeft);
+    addChildComponent(message);
+    addChildComponent(*unsavedNote);
+    preview.changed = [this] { refresh(); };
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
@@ -102,7 +143,7 @@ void SongWindow::connect(Field& field, int longest)
     field.editor.onTextChange = [this, &field] {
         field.known = field.editor.getText();
         const auto typed = field.known.toStdString();
-        if (typed != context.editor.song().*field.text)
+        if (!showsOther && typed != context.editor.song().*field.text)
             context.workspace.change(field.change(typed), &field.editor);
     };
     field.editor.onFocusLost = [this, &field] { context.workspace.letGoOfSlider(&field.editor); };
@@ -124,14 +165,69 @@ void SongWindow::changeListenerCallback(juce::ChangeBroadcaster* source)
     source == &browser.changes ? refreshBrowser() : refresh();
 }
 
+bool SongWindow::goBack()
+{
+    const auto isAway = browser.isAway();
+    if (isAway)
+        browser.goHome();
+    return isAway;
+}
+
+juce::String SongWindow::textOf(const Field& field) const
+{
+    if (!preview.isOn())
+        return toText(context.editor.song().*field.text);
+    if (&field.editor == &title)
+        return preview.title();
+    return preview.song() != nullptr ? toText((*preview.song()).*field.text) : juce::String{};
+}
+
 void SongWindow::refresh()
 {
+    if (std::exchange(showsOther, preview.isOn()) != preview.isOn())
+        for (const auto& field : fields) {
+            context.workspace.letGoOfSlider(&field.editor);
+            field.editor.setReadOnly(showsOther);
+            field.editor.setColour(juce::TextEditor::backgroundColourId,
+                                   showsOther ? look::colour::panel : look::colour::page);
+        }
     for (auto& field : fields) {
         // Only what changed elsewhere, such as by undo. News about the last letter must not take the next one away.
-        const auto text = toText(context.editor.song().*field.text);
+        const auto text = textOf(field);
         if (std::exchange(field.known, text) != text && field.editor.getText() != text)
             field.editor.setText(text, false);
     }
+    refreshMessage();
+    refreshSaving();
+}
+
+void SongWindow::refreshMessage()
+{
+    const auto text = preview.message();
+    if (text == message.getText())
+        return;
+    message.setText(text, juce::dontSendNotification);
+    message.setVisible(text.isNotEmpty());
+    comment.setVisible(text.isEmpty() || preview.song() != nullptr);
+    placeComment();
+    repaint();
+    tellScreenReader(*this, text);
+}
+
+// It exports and saves the open song only, whatever is selected.
+void SongWindow::refreshSaving()
+{
+    save.setButtonText(showsOther ? "Save (Current)" : "Save");
+    save.setTooltip(showsOther ? saveOpenTooltip : saveTooltip);
+    if (!canSave() && save.hasKeyboardFocus(true))
+        songs.focusRows(); // A button that goes grey would leave the keyboard nowhere.
+    save.setEnabled(canSave());
+    exportFile.setEnabled(!showsOther);
+    exportSound.setEnabled(!showsOther);
+    const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges();
+    if (isLeftUnsaved && !unsavedNote->isVisible())
+        tellScreenReader(*this, unsavedNote->getTitle());
+    unsavedNote->setVisible(isLeftUnsaved);
 }
 
 void SongWindow::refreshBrowser()
@@ -140,7 +236,10 @@ void SongWindow::refreshBrowser()
     const auto* chosen = browser.chosen();
     const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
     open.setEnabled(isOther);
-    remove.setEnabled(isOther && chosen->kind == SongBrowser::Row::Kind::song);
+    const auto isOtherSong = isOther && chosen->kind == SongBrowser::Row::Kind::song;
+    remove.setEnabled(isOtherSong);
+    isOtherSong ? preview.show(*chosen) : preview.showNothing();
+    refresh();
     up.setEnabled(browser.canGoUp());
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
         path.setText(browser.pathText(), false);
@@ -160,7 +259,8 @@ void SongWindow::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::body());
     for (const auto& field : fields)
-        g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
+        if (field.editor.isVisible())
+            g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
@@ -174,10 +274,6 @@ void SongWindow::resized()
     auto side = area.removeFromLeft(songSideWidth);
     area.removeFromLeft(gapBetweenSides);
 
-    const auto placeField = [](Field& field, juce::Rectangle<int> row) {
-        field.labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(commentLineHeight);
-        field.editor.setBounds(row);
-    };
     const auto placeRow = [&side](std::initializer_list<juce::Component*> buttons) {
         auto row = side.removeFromTop(drawnRowHeight).expanded(0, marginOfRow);
         side.removeFromTop(gap);
@@ -188,12 +284,13 @@ void SongWindow::resized()
         }
     };
     for (auto* field : {&fields[0], &fields[1]}) {
-        placeField(*field, side.removeFromTop(drawnRowHeight));
+        field->place(side.removeFromTop(drawnRowHeight));
         side.removeFromTop(gap);
     }
     placeRow({&newSong, &save, &saveAs});
     placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
-    placeField(fields[2], side);
+    commentArea = side;
+    placeComment();
 
     heading = area.removeFromTop(touchTarget);
     close.setBounds(heading.removeFromRight(closeButtonWidth));
@@ -208,8 +305,24 @@ void SongWindow::resized()
         button->setBounds(buttons.removeFromLeft(listButtonWidth));
         buttons.removeFromLeft(gap);
     }
+    unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
     area.removeFromBottom(gap);
     songs.setBounds(area);
+}
+
+void SongWindow::Field::place(juce::Rectangle<int> row)
+{
+    labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(commentLineHeight);
+    editor.setBounds(row);
+}
+
+void SongWindow::placeComment()
+{
+    auto area = commentArea;
+    if (message.isVisible())
+        message.setBounds(comment.isVisible() ? area.removeFromBottom(messageHeight).withTrimmedTop(look::size::gap)
+                                              : area.withTrimmedTop(textIndent));
+    fields[2].place(area);
 }
 
 } // namespace iconsequence
