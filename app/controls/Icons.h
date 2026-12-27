@@ -10,6 +10,7 @@ enum class Icon {
     toStart,
     loop,
     record,
+    metronome,
     // Editing
     undo,
     redo,

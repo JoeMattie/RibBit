@@ -27,6 +27,8 @@ Drawing drawingOf(Icon icon)
                          "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
     case Icon::record:
         return {.solid = "M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 Z"};
+    case Icon::metronome:
+        return {.lines = "M8.5 3 H14.5 L19 21 H4 Z M5.5 16 H17.5 M11.5 16 L20 5"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::undo:

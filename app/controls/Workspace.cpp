@@ -1492,6 +1492,16 @@ void Workspace::setLooping(bool shouldLoop)
     tellModeChanged();
 }
 
+void Workspace::setMetronomeOn(bool shouldClick)
+{
+    if (metronomeOn == shouldClick)
+        return;
+    if (!engine.setMetronome(shouldClick))
+        return sayEngineIsBehind();
+    metronomeOn = shouldClick;
+    tellModeChanged();
+}
+
 std::optional<PlaceRange> Workspace::loopedPlaces() const
 {
     if (!looping)
