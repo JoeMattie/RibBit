@@ -240,9 +240,12 @@ public:
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
     void setInstrument(InstrumentNumber); ///< Silent.
-    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
+    /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
     /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
-    void hearChosenSound(const Note&);
+    void hearChosenWaveform(const Note&);
+    /// The same for a preset, but this one may sound beside the song while that plays. It is silent then when the
+    /// column that is heard plays notes of its instrument, because those let it be heard. Not when it is chosen again.
+    void hearChosenPreset(const Note&, bool isChosenAgain = false);
 
     // The selected slots
     bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
@@ -434,7 +437,8 @@ private:
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
     Press holdNote(int track, const Note&);
-    Layer layerOfGrid() const;
+    Layer layerBesideSong() const;
+    bool isHeardInSong(InstrumentNumber) const;
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
     void sayEngineIsBehind();

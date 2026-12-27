@@ -1775,7 +1775,8 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Number of instruments | 1 to 99 in a song. | First version |
 | New song | One instrument, with a ready-made starting sound. | First version |
 | ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
-| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once, and plays it for a moment, but **only while playback is stopped** (**Decided** by Louie, 2026-12-23). While the song plays, choosing an instrument or a sound is silent. The list stays open so that you can try others. Undo brings the old sound back. | First version |
+| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once. The arrows beside the name of the sound go to the next one and the one before. [When a chosen sound is heard](#when-a-chosen-sound-is-heard) says whether it plays then. The list stays open so that you can try others. Undo brings the old sound back. | First version |
+| Choosing an instrument | It is silent, with the arrows and with the list of instruments (**Decided** by Louie, 2026-12-27: "i dont want instrument selection like choosing instrument 1, 2, 3, or using the arrows to make sounds"). | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
 | Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
 | A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set notes. If an instrument with its number is added later, the note plays with that one. | First version |
@@ -1784,6 +1785,33 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
 | Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that Louie chose on 2026-12-24. 99 colours are too many to tell all of them apart, and more so for colour-blind players. So nobody has to rely on colour: a tap on a note shows the number of its instrument. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
+
+### When a chosen sound is heard
+
+**Decided** by Louie, 2026-12-27. It replaces the rule that a choice is silent while the song plays.
+
+| What you do | The playing column has notes of the current instrument | It has none |
+|---|---|---|
+| Another sound while the song plays, from the list or with the arrows | Silent | Heard |
+| A tap in the list on the sound that is already chosen, while the song plays | Heard, each time | Heard, each time |
+| Either of them while the song is stopped | Heard | Heard |
+
+Louie's reason: "if the user is playing back their song and they are listening to their own melody, and then they are toggling instruments on that melody, then no, they would not want to hear the instrument playing its note, cause they want to hear it on their own melody. [...] if there is no melody to test it with in there, then might as well hear the sound when selected". And about tapping it again: "its a silent first select, but if they want to hear it by tapping it a few more times they can hear it".
+
+The playing column decides, as the song stands now with every edit: a pattern just taken out of it no longer counts, even while its old notes play to the end of the column, and one just put in counts at once.
+
+| Topic | What ours does |
+|---|---|
+| Which column | The one that plays at the moment of the tap, with all of its patterns. The one that comes next does not count. |
+| Which notes count | Those with the number of the current instrument. Notes on a track that MUTE or another track's SOLO silences do not count. Neither do notes after a pattern break, because they never play. |
+| What is heard | The sound for half a second, on the cursor's track, at the pitch of the note under the cursor, or C-2 if there is none. It is silent when that track is silent, and while a note is held there, so that the held one sounds on. |
+| While the song plays | It sounds [beside the song](#details-that-follow-from-those-decisions), as a tapped note does. The song keeps every note. |
+| What ends it | Every new choice, even a silent one, and Play, Stop, Undo, Redo and another instrument number. Each ends the sound before with its usual short release and touches no note of the song. Opening another song also ends it. |
+| A tap on the sound that is already chosen | It changes nothing in the song and is no Undo step. |
+| A sound that was changed by hand | The list still marks it. A tap on it brings the sound of the list back, with an Undo step, so it counts as another sound. |
+| Two quick taps on another sound | The first one chooses it, and the second one is a tap on the chosen sound. That is one Undo step. |
+
+[Choosing a waveform](synth-proposal.md#what-happens-when) is heard only while the song is stopped.
 
 ### Instrument Track Lock Mode
 
