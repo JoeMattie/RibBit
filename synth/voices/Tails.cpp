@@ -97,7 +97,8 @@ Tail tailOf(const Sounding& playing, int step, const Limit& limit, Shuffle shuff
     return tail;
 }
 
-/// Calls use(step, playing, limit) for each note from left to right. `playing` is null for a note without an instrument.
+/// Calls use(step, playing, limit) for each note from left to right. `playing` is null for a note without an
+/// instrument.
 template <typename Use>
 void forEachNote(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle, Use use)
