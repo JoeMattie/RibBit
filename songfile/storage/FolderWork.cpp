@@ -1,5 +1,6 @@
 #include "songfile/storage/FolderWork.h"
 
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -70,6 +71,27 @@ bool leadsToNothing(const fs::path& path, DiskResult whyUnknown)
 
 fs::path topOfDrive(const fs::path& path)
 {
+#ifdef _WIN32
+    const std::wstring& text = path.native();
+    constexpr std::wstring_view uncPrefix = LR"(\\?\UNC\)";
+    if (text.starts_with(uncPrefix)) {
+        const std::size_t serverEnd = text.find_first_of(L"\\/", uncPrefix.size());
+        if (serverEnd != std::wstring::npos) {
+            const std::size_t shareEnd = text.find_first_of(L"\\/", serverEnd + 1);
+            if (shareEnd != std::wstring::npos)
+                return fs::path(text.substr(0, shareEnd + 1));
+            return fs::path(text + fs::path::preferred_separator);
+        }
+    }
+    constexpr std::wstring_view longPrefix = LR"(\\?\)";
+    if (text.starts_with(longPrefix) && text.size() > longPrefix.size() + 1 &&
+        text[longPrefix.size() + 1] == L':') {
+        std::size_t end = longPrefix.size() + 2;
+        if (end < text.size() && (text[end] == L'\\' || text[end] == L'/'))
+            ++end;
+        return fs::path(text.substr(0, end));
+    }
+#endif
     const fs::path inside = path.relative_path();
     // On Windows, "\\Server\" alone is no folder. Each shared folder on it counts as a drive.
     if (path.root_name().native().size() > 2 && !inside.empty())

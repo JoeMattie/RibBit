@@ -289,6 +289,14 @@ TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked
     CHECK(above("\\\\studio\\music\\") == "the drives");
     CHECK(above("\\\\studio\\music") == "the drives");
     CHECK(above("\\\\studio") == "the drives");
+    CHECK(above("\\\\?\\UNC\\studio\\music\\Songs") == "\\\\?\\UNC\\studio\\music");
+    CHECK(above("\\\\?\\UNC\\studio\\music\\") == "the drives");
+    CHECK(above("\\\\?\\UNC\\studio\\music") == "the drives");
+    CHECK(above("\\\\?\\C:\\Users\\Music") == "\\\\?\\C:\\Users");
+    CHECK(above("\\\\?\\C:\\Songs") == "\\\\?\\C:\\");
+    CHECK(above("\\\\?\\C:\\") == "the drives");
+    CHECK(textOf(topOfDrive(pathOf("\\\\?\\UNC\\studio\\music\\Songs"))) == "\\\\?\\UNC\\studio\\music\\");
+    CHECK(textOf(topOfDrive(pathOf("\\\\?\\C:\\Songs"))) == "\\\\?\\C:\\");
     CHECK(above("Songs\\Band") == "the drives");
 #else
     CHECK(above("/Users/me/Songs") == "/Users/me");
