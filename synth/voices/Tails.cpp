@@ -44,11 +44,11 @@ struct Limit {
     TailEnd kind;
 };
 
-Limit limitAfter(int noteStep, const TrackSlots& track, int playedSteps)
+Limit limitAfter(int noteStep, const TrackSlots& track, const EndSteps& ends)
 {
     for (int step = noteStep + 1; step < stepCount; ++step) {
         const Slot& slot = track[static_cast<std::size_t>(step)];
-        if (step == playedSteps || std::holds_alternative<PatternBreak>(slot))
+        if (ends[static_cast<std::size_t>(step)])
             return {step, TailEnd::endOfPattern};
         if (std::holds_alternative<Note>(slot))
             return {step, TailEnd::nextNote};
@@ -111,13 +111,6 @@ EndSteps endSteps(std::span<const TrackSlots> tracks)
 std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle)
 {
-    int playedSteps = stepCount;
-    for (int step = 0; step < stepCount; ++step)
-        if (ends[static_cast<std::size_t>(step)]) {
-            playedSteps = step;
-            break;
-        }
-
     const double ticksPerSecond = 1 / exactFrame(1, tempo, 1);
     const auto soundOf = [&](const Note& note) -> std::optional<NoteLoudness> {
         const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
@@ -130,7 +123,7 @@ std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::sp
     std::optional<NoteLoudness> sound; // What a glide note could take over.
     for (int step = 0; step < stepCount; ++step) {
         const Slot& slot = track[static_cast<std::size_t>(step)];
-        if (step == playedSteps || std::holds_alternative<Stop>(slot) || std::holds_alternative<PatternBreak>(slot))
+        if (ends[static_cast<std::size_t>(step)] || std::holds_alternative<Stop>(slot))
             sound.reset();
         const auto* note = std::get_if<Note>(&slot);
         if (!note)
@@ -140,7 +133,7 @@ std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::sp
         else
             sound = soundOf(*note);
         const auto start = static_cast<double>(step);
-        tails.push_back(sound ? tailOf(*sound, step, limitAfter(step, track, playedSteps), shuffle)
+        tails.push_back(sound ? tailOf(*sound, step, limitAfter(step, track, ends), shuffle)
                               : Tail{.step = step, .end = start, .loudFrom = start, .loudTo = start});
     }
     return tails;

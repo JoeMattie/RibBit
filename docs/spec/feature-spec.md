@@ -846,6 +846,7 @@ These details of a tail are **Proposal**:
 | Glide notes | A glide note on a held sound goes on with that sound, as loud as it is then, and its Length starts again. Any other glide note is a normal note, and so is the first note of a pattern, because what plays before it is not known. |
 | A note without an instrument | It has no tail, but it ends the one before. |
 | Notes after END | They have tails too. No tail crosses END. |
+| Rounding | Attack and Length are rounded up to a tick, a 200th of a step, so a note is let go up to one tick late. With a long Release, its tail can then end later by more than that. Where a Length ends within one tick of a glide note, the grid may show either. |
 
 These details are **Proposal**, for the first version:
 
