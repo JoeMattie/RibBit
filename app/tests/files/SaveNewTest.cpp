@@ -188,6 +188,13 @@ TEST_CASE("beside another song that is selected, Save keeps the open one and Ove
     CHECK(rig.savedAs("Tram").tempo != Tempo{133});
     CHECK(rig.desk.title() == "Bus");
 
+    rig.press(*rig.songWindow(), "Overwrite");
+    const auto isLost = "The old " + questions::quoted("Tram") + " is lost then.\n";
+    CHECK(rig.askedText().startsWith(isLost)); // And what the window says about a file that is no real song.
+    CHECK(rig.askedText().length() > isLost.length());
+    rig.answer("Cancel");
+    CHECK(rig.savedAs("Tram").tempo != Tempo{133});
+
     rig.press(*rig.songWindow(), "Cancel");
     CHECK(rig.title().getText() == "Bus v2"); // What was typed is still there.
     CHECK(rig.buttons() == "Rename, Save new");

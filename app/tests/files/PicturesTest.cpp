@@ -160,6 +160,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                                       "finished file here in Finder."})},
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
             {"could-not-replace", questions::couldNotReplace(file)},
+            {"overwrite-song", questions::overwriteSong("Rain on the tram", "Night bus", {})},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
             {"saving-loses-parts", questions::savingLosesParts()},
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
@@ -224,7 +225,8 @@ bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
 }
 
 const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
-                                        "Delete",  "Cancel export", "Delete the copies", "Lose changes"};
+                                        "Delete",  "Cancel export", "Delete the copies", "Lose changes",
+                                        "Overwrite"};
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")

@@ -862,8 +862,9 @@ Question soundGotOtherName(const juce::String& name, const juce::String& newName
 
 Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
 {
+    // The title has only one line, which cuts a long name. So the text says again which song is lost.
     return {.title = "Replace " + quoted(other) + " with your song " + quoted(openSong) + "?",
-            .text = remark,
+            .text = ("The old " + quoted(other) + " is lost then.\n" + remark).trim(),
             .lines = {},
             .answers = {{"Overwrite", true}, {"Cancel"}},
             .escape = 1};
