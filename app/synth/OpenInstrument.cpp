@@ -394,12 +394,25 @@ bool OpenInstrument::isShown(const ControlInfo& info) const
 
 bool OpenInstrument::canChange(const ControlInfo& info) const
 {
-    return canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
+    // While Arp is off, nobody hears the pitches of the arpeggiator. They still count as a part of the sound.
+    const auto isPitchOfArpeggiator = info.control >= Control::arpeggio1 && info.control <= Control::arpeggio5;
+    const auto isIdle = isPitchOfArpeggiator && !isArpeggiatorOn();
+    return !isIdle && canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
 }
 
 bool OpenInstrument::canPlay(const ControlInfo& info) const
 {
     return info.ofWholeSound ? !isEmptySlot() : isOscillatorOn(oscillator());
+}
+
+bool OpenInstrument::isArpeggiatorOn() const
+{
+    return value(controlInfo(Control::arpeggio)) != 0;
+}
+
+void OpenInstrument::setArpeggiator(bool shouldBeOn)
+{
+    set(controlInfo(Control::arpeggio), shouldBeOn ? 1 : 0);
 }
 
 bool OpenInstrument::isDrum() const

@@ -75,7 +75,7 @@ TEST_CASE("the display stands beside the waves, and six of the waves are in view
     CHECK(display.getHeight() == list.getHeight());
     CHECK(display.getX() > list.getRight());
     CHECK(display.getRight() < rig.page->getLocalArea(rig.tile("tune"), rig.tile("tune")->getLocalBounds()).getX());
-    CHECK(display.getWidth() > 180);
+    CHECK(display.getWidth() > 100);
 
     int inView = 0;
     for (auto* button : waves.getChildren()) {

@@ -105,8 +105,11 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
-    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
+    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for
+    // Hiss or the pitches of an arpeggiator that is off.
     bool canChange(const ControlInfo&) const;
+    bool isArpeggiatorOn() const;
+    void setArpeggiator(bool); // Goes into an armed note, as with any control.
     bool isDrum() const;
     double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);

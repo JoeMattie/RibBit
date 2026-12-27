@@ -1250,13 +1250,13 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
 
 TEST_CASE("a button that is held while another sound comes does nothing when it is let go")
 {
-    for (const auto* name : {"Wave Sine", "Drum"})
+    for (const auto* name : {"Wave Sine", "Drum", "Arp"})
         for (const auto changesInBetween : {false, true}) {
             CAPTURE(name);
             CAPTURE(changesInBetween);
             ButtonRig rig;
-            const auto isInTitle = juce::String{name} == "Drum";
-            auto& button = isInTitle ? rig.drum() : rig.button(name);
+            const auto isInTitle = juce::String{name} != "Wave Sine";
+            auto& button = isInTitle ? rig.inTitle(name) : rig.button(name);
             test::HiddenWindow window{isInTitle ? rig.page->titleRow() : *rig.page};
             window.press(button, 1'000'000);
             if (changesInBetween)
@@ -1369,7 +1369,7 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
     press("Close");
 }
 
-// Draws the page with a drum, a bass and a sound of three oscillators when this names a folder:
+// Draws the page with a drum, a bass, a sound of three oscillators and an arpeggiator when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures*"
 TEST_CASE("pictures of the page")
 {
@@ -1380,7 +1380,7 @@ TEST_CASE("pictures of the page")
     look::AppLookAndFeel style;
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
-    const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad"};
+    const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad", "Arcade Major"};
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView view{model};

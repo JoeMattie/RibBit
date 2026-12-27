@@ -399,7 +399,8 @@ void ControlTile::drawBar(juce::Graphics& g, juce::Rectangle<float> area) const
     g.setColour(look::colour::page);
     g.fillRoundedRectangle(area, barHeight / 2);
     const auto zero = info.lowest < 0 ? static_cast<float>(positionOf(info, 0)) : 0.0f;
-    const auto [left, right] = std::minmax(zero, position);
+    const auto isOffAtLeft = info.offBelow && isOff(info, instrument.value(info)); // Off is not the lowest pitch.
+    const auto [left, right] = std::minmax(zero, isOffAtLeft ? zero : position);
     g.setColour(look::colour::active);
     g.fillRoundedRectangle(area.withX(area.getX() + left * area.getWidth()).withWidth((right - left) * area.getWidth()),
                            barHeight / 2);
@@ -425,7 +426,7 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
         {
             if (isReadOnly())
                 return;
-            const auto leavingOff = value < getCurrentValue() && isOff(tile.info, value);
+            const auto leavingOff = tile.info.offAbove && value < getCurrentValue() && isOff(tile.info, value);
             const auto wanted = leavingOff ? *tile.info.offAbove : value;
             tile.instrument.set(tile.info, std::clamp(wanted, tile.info.lowest, tile.info.highest));
             tile.refresh();

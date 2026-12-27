@@ -8,7 +8,8 @@ namespace {
 constexpr int mostTilesOnTopOfEachOther = 3;
 constexpr int headingHeight = 15;
 constexpr int gapBetweenBlocks = 10;
-constexpr int columnsOfDisplay = 3;
+constexpr int columnsOfWaves = 2; // In view beside the display. The others are further down in their list.
+constexpr int columnsOfDisplay = 2;
 constexpr int columnsOfOscillators = 2;
 
 int divideUp(int count, int by)
@@ -32,7 +33,17 @@ int buttonCount(const ControlBlock& block)
 
 bool isOfWholeSound(const ControlInfo* control)
 {
-    return control->group == wholeSoundHeading;
+    return control->ofWholeSound;
+}
+
+bool hasOnlyWaves(const Stack& stack)
+{
+    return stack.blocks.size() == 1 && stack.blocks.front().places.front().control->control == Control::waveform;
+}
+
+int rowsForFingers(int height)
+{
+    return std::max(1, height / look::size::touchTarget);
 }
 
 std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
@@ -56,9 +67,12 @@ std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
             stack.blocks.push_back({control->group, {}, {}, {}});
         stack.blocks.back().places.push_back({control, {}});
     }
-    if (!controls.empty())
-        stacks.insert(stacks.begin() + (isOfWholeSound(controls.front()) ? 1 : 0),
-                      Stack{.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
+    if (controls.empty())
+        return stacks;
+    const auto firstOfOscillator = std::ranges::find_if_not(
+        stacks, [](const Stack& stack) { return isOfWholeSound(stack.blocks.front().places.front().control); });
+    stacks.insert(firstOfOscillator,
+                  Stack{.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
     return stacks;
 }
 
@@ -66,7 +80,7 @@ std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
 void shareRowsOfButtons(Stack& stack, int height)
 {
     const auto count = static_cast<int>(stack.blocks.size());
-    const auto rowsThatFit = (height - count * headingHeight) / look::size::touchTarget;
+    const auto rowsThatFit = rowsForFingers(height - count * headingHeight);
     stack.rows.assign(stack.blocks.size(), 1);
     const auto inRow = [&](size_t block) { return divideUp(buttonCount(stack.blocks[block]), stack.rows[block]); };
     const auto longest = [&] {
@@ -83,8 +97,12 @@ void shareRowsOfButtons(Stack& stack, int height)
 
 void chooseRowsAndColumns(Stack& stack, int height)
 {
-    if (stack.hasButtons)
-        return shareRowsOfButtons(stack, height);
+    if (stack.hasButtons) {
+        shareRowsOfButtons(stack, height);
+        if (hasOnlyWaves(stack))
+            stack.columns = std::min(stack.columns, columnsOfWaves + columnsOfDisplay);
+        return;
+    }
     const auto count = static_cast<int>(stack.blocks.front().places.size());
     if (count == 0) {
         stack.columns = columnsOfOscillators;
@@ -123,7 +141,8 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
         block.bounds = blockArea;
         if (stack.hasButtons) {
             block.places.front().bounds = blockArea;
-            block.places.front().choicesInRow = divideUp(buttonCount(block), stack.rows[index]);
+            const auto toShowAll = divideUp(buttonCount(block), stack.rows[index]);
+            block.places.front().choicesInRow = std::min(stack.columns, toShowAll);
         } else {
             placeTiles(block, blockArea, stack.columns, stack.rows[index]);
         }
@@ -162,8 +181,8 @@ std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls
 WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves)
 {
     const auto count = static_cast<int>(waves.control->choices.size());
-    const auto rowsInView = divideUp(count, waves.choicesInRow);
     const auto inRow = std::max(1, waves.choicesInRow - columnsOfDisplay);
+    const auto rowsInView = std::min(divideUp(count, inRow), rowsForFingers(waves.bounds.getHeight() + gapInBlock));
     const auto width = (waves.bounds.getWidth() + gapInBlock) / waves.choicesInRow;
     const auto height = (waves.bounds.getHeight() + gapInBlock) / rowsInView;
 

@@ -1,5 +1,6 @@
 iconsequence_app_test(synth SOURCES
     ArmedNoteTest.cpp
+    ArpeggiatorTest.cpp
     AutomationTextTest.cpp
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
