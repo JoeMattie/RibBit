@@ -29,6 +29,7 @@ struct SongOrigin {
     bool keepOriginal = false;       ///< The file is newer or was damaged, and must stay as it is.
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
     std::shared_ptr<SongFolder> recoveredIn; ///< Where its recovery copy is, for a song that was recovered.
 };
 
@@ -52,6 +53,7 @@ struct LeftCopy {
     bool keepOriginal = false;
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
     bool otherWorkStays = false; ///< Something else in its folder cannot be read just now, and must not be touched.
     std::uint64_t number = 0;
     std::shared_ptr<SongFolder> folder;

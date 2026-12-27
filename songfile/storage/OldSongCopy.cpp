@@ -14,14 +14,15 @@ namespace fs = std::filesystem;
 
 constexpr int mostCopies = 99;
 
-std::optional<OldSongReason> reasonToKeep(const std::string& contents, const Song& replacement, const SoundRules& rules)
+std::optional<OldSongReason> reasonToKeep(const std::string& contents, bool trackLockChanges,
+                                          const SoundRules& rules)
 {
     const auto opened = songFromText(contents, rules);
     if (!opened)
         return std::nullopt;
     if (opened.value().report.convertedShape)
         return OldSongReason::eightTracks;
-    if (replacement.trackLock && notesThatTrackLockChanges(opened.value().song) > 0)
+    if (trackLockChanges && notesThatTrackLockChanges(opened.value().song) > 0)
         return OldSongReason::beforeTrackLock;
     return std::nullopt;
 }
@@ -47,9 +48,9 @@ Error notKept(OldSongReason reason, const std::string& why)
 } // namespace
 
 Result<OldSongCopy> keepOldSong(Disk& disk, SafeSave& saves, const fs::path& file, const std::string& contents,
-                                const Song& replacement, const SoundRules& rules)
+                                bool trackLockChanges, const SoundRules& rules)
 {
-    const auto reason = reasonToKeep(contents, replacement, rules);
+    const auto reason = reasonToKeep(contents, trackLockChanges, rules);
     if (!reason)
         return OldSongCopy{};
     const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };

@@ -30,7 +30,7 @@ struct SaveProblem {
 /// Why a save kept a copy of the file that it replaced.
 enum class OldSongReason {
     eightTracks,    ///< Older apps cannot open what is saved now.
-    beforeTrackLock ///< The instruments of its notes are not in the song any more, since Instrument Track Lock Mode is on.
+    beforeTrackLock ///< The instruments of its notes are not in the song any more, since Track Lock was switched on.
 };
 
 /// How a save ended, now or before the app was started.

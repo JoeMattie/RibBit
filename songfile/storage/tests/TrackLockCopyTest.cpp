@@ -11,8 +11,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 
-// Instrument Track Lock Mode takes the instruments of the notes away. So the first save with it keeps the file as it was.
+// Instrument Track Lock Mode takes the instruments of the notes away, and switching it off does not bring them back. So
+// the first save after that keeps the file as it was, whatever the mode is by then.
 
 using namespace iconsequence;
 using test::FakeDisk;
@@ -28,6 +32,15 @@ const fs::path kept = songs / "Night loop (before lock mode).rib";
 const fs::path second = songs / "Night loop (before lock mode) 2.rib";
 
 const SoundRules& rules = test::synthRules();
+
+/// What the first note on track 1 plays in this file.
+int instrumentIn(const FakeDisk& disk, const fs::path& file)
+{
+    const Song read = songFromText(disk.at(file).value(), rules).value().song;
+    const auto& slot = slotAt(read, read.order.at(0), {0, 0});
+    REQUIRE(std::holds_alternative<Note>(slot));
+    return instrumentOn(read, 0, std::get<Note>(slot)).value();
+}
 
 /// One note on track 1, which plays this instrument. The song has nine of them.
 Song songWithNote(int instrument)
@@ -57,6 +70,40 @@ struct Rig {
         REQUIRE(editor.apply(switchTrackLockOn(finishedSound({.name = "Start", .controls = {}}, rules))).ok());
         app->finishAll();
     }
+
+    void switchOff()
+    {
+        REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        app->finishAll();
+    }
+
+    void undo()
+    {
+        REQUIRE(editor.undo());
+        app->finishAll();
+    }
+
+    /// On track 1, where the instrument is 1 in the mode.
+    void write(int step, int instrument)
+    {
+        REQUIRE(editor.apply(setSlot(0, {step, 0}, Note{.instrument = InstrumentNumber{instrument}})).ok());
+        app->finishAll();
+    }
+
+    /// The app is killed once its recovery copy is there. The next run recovers the song.
+    void killAndRecover()
+    {
+        app->wait(10);
+        app.reset();
+        disk.killApp();
+        app.emplace(disk);
+        const std::vector<LeftCopy> copies = app->leftCopies();
+        REQUIRE(copies.size() == 1);
+        app->recover(copies[0]);
+    }
+
+    /// A recovered song replaces its file only when the person agrees.
+    SaveEnd saveRecovered() { return app->save(song, app->agree(song)); }
 
     bool isLockedInFile() const { return songFromText(disk.at(song).value(), rules).value().song.trackLock; }
 
@@ -142,6 +189,125 @@ TEST_CASE("there is no copy when no note loses its instrument, and none for a ne
     }
 }
 
+TEST_CASE("the mode on and off again before Save keeps a copy, because the instruments do not come back")
+{
+    Rig rig;
+    rig.switchOn();
+    rig.switchOff();
+    const SaveEnd end = rig.app->save(song);
+    CHECK(end.saved);
+    CHECK(end.oldSong == kept);
+    CHECK(end.oldSongReason == OldSongReason::beforeTrackLock);
+    CHECK(rig.disk.at(kept) == rig.old);
+    CHECK_FALSE(rig.isLockedInFile());
+    CHECK(instrumentIn(rig.disk, song) == 1);
+    CHECK(instrumentIn(rig.disk, kept) == 5);
+
+    rig.app->openFile(song);
+    CHECK(rig.app->save(song).oldSong.empty());
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+}
+
+TEST_CASE("after that copy, notes with other instruments need no further one")
+{
+    Rig rig;
+    rig.switchOn();
+    rig.switchOff();
+    REQUIRE(rig.app->save(song).oldSong == kept);
+    rig.write(1, 9);
+    CHECK(rig.app->save(song).oldSong.empty());
+    rig.write(2, 9);
+    CHECK(rig.app->save(song).oldSong.empty());
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+
+    rig.switchOn();
+    rig.switchOff();
+    CHECK(rig.app->save(song).oldSong == second);
+    CHECK(rig.disk.at(kept) == rig.old);
+}
+
+TEST_CASE("on, off and on again before Save makes one copy, not two")
+{
+    Rig rig;
+    rig.switchOn();
+    rig.switchOff();
+    rig.switchOn();
+    CHECK(rig.app->save(song).oldSong == kept);
+    CHECK(rig.disk.at(kept) == rig.old);
+    CHECK(rig.isLockedInFile());
+    rig.switchOff();
+    CHECK(rig.app->save(song).oldSong.empty());
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+}
+
+TEST_CASE("when Undo has brought the instruments back, there is no copy")
+{
+    for (const bool wasOff : {false, true}) {
+        for (const bool isKilled : {false, true}) {
+            CAPTURE(wasOff);
+            CAPTURE(isKilled);
+            Rig rig;
+            rig.switchOn();
+            if (wasOff) {
+                rig.switchOff();
+                rig.undo();
+            }
+            rig.undo();
+            rig.write(1, 9);
+            if (isKilled)
+                rig.killAndRecover();
+            const SaveEnd end = isKilled ? rig.saveRecovered() : rig.app->save(song);
+            CHECK(end.saved);
+            CHECK(end.oldSong.empty());
+            CHECK(instrumentIn(rig.disk, song) == 5);
+            CHECK(rig.disk.filesIn(songs).size() == 1);
+        }
+    }
+}
+
+TEST_CASE("Save as leaves the old file as it was, and replacing that one later keeps a copy of it")
+{
+    const fs::path other = songs / "Other.rib";
+    Rig rig;
+    rig.switchOn();
+    SUBCASE("the mode is still on") {}
+    SUBCASE("the mode is off again") { rig.switchOff(); }
+    CHECK(rig.app->save(other).oldSong.empty());
+    CHECK(rig.disk.at(song) == rig.old);
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+
+    CHECK(rig.app->save(song, rig.app->agree(song)).oldSong == kept);
+    CHECK(rig.disk.at(kept) == rig.old);
+}
+
+TEST_CASE("a song that comes back through Recover keeps the copy, too")
+{
+    enum class Kills { once, twice, twiceWithAChange };
+    for (const int switches : {1, 2, 3}) {
+        for (const Kills kills : {Kills::once, Kills::twice, Kills::twiceWithAChange}) {
+            CAPTURE(switches);
+            CAPTURE(static_cast<int>(kills));
+            Rig rig;
+            for (int count = 0; count < switches; ++count)
+                count % 2 == 0 ? rig.switchOn() : rig.switchOff();
+            rig.killAndRecover();
+            if (kills == Kills::twiceWithAChange) {
+                Song changed = *rig.app->keeper->songToExport().song;
+                changed.name = "Another name";
+                rig.app->keeper->songChanged(std::make_shared<const Song>(std::move(changed)));
+            }
+            if (kills != Kills::once)
+                rig.killAndRecover();
+
+            CHECK(rig.disk.at(song) == rig.old);
+            CHECK(rig.saveRecovered().oldSong == kept);
+            CHECK(rig.disk.at(kept) == rig.old);
+            CHECK(rig.app->save(song).oldSong.empty());
+            CHECK(rig.disk.filesIn(songs).size() == 2);
+        }
+    }
+}
+
 TEST_CASE("without the copy, a song with Track Lock on is not saved")
 {
     Rig rig;
@@ -158,10 +324,18 @@ TEST_CASE("without the copy, a song with Track Lock on is not saved")
 
 TEST_CASE("an app that is killed at any moment of that save leaves the song as it was in one of the two files")
 {
-    const int calls = [] {
-        Rig rig;
+    bool isOff = false;
+    SUBCASE("the mode is on") {}
+    SUBCASE("the mode is off again") { isOff = true; }
+    const auto change = [&](Rig& rig) {
         rig.switchOn();
+        if (isOff)
+            rig.switchOff();
         rig.disk.restart();
+    };
+    const int calls = [&] {
+        Rig rig;
+        change(rig);
         CHECK(rig.app->save(song).saved);
         return rig.disk.calls();
     }();
@@ -170,8 +344,7 @@ TEST_CASE("an app that is killed at any moment of that save leaves the song as i
         CAPTURE(call);
         for (const auto moment : {FakeDisk::Moment::before, FakeDisk::Moment::during, FakeDisk::Moment::after}) {
             Rig rig;
-            rig.switchOn();
-            rig.disk.restart();
+            change(rig);
             rig.disk.stopAt(call, moment);
             try {
                 static_cast<void>(rig.app->save(song));
