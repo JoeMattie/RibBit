@@ -24,6 +24,8 @@ public:
 private:
     /// Says for a few seconds why something did not happen.
     class Message;
+    /// The small field beside Cut that shows all hotkeys.
+    class KeysField;
 
     void connect(ToolButton&, std::function<void()> action);
     void connectEdit(ToolButton&, std::function<void()> action);
@@ -67,6 +69,7 @@ private:
     SongVolume volume;
     MixerButton mixer;
 
+    std::unique_ptr<KeysField> keysField;
     std::unique_ptr<Message> message;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)

@@ -53,7 +53,6 @@ enum class Icon {
     soundSettings,
     about,
     // Songs
-    up,
     folder,
     drive,
     song

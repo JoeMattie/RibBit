@@ -20,6 +20,7 @@ iconsequence_app_test(controls SOURCES
     PlacesTest.cpp
     RootAndScaleTest.cpp
     SelectionAfterChordTest.cpp
+    ShelfHotkeysTest.cpp
     TogglesTest.cpp
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp

@@ -117,7 +117,7 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     if (state.letter.isNotEmpty()) {
         g.setColour(black && !state.isDown ? look::colour::textQuiet : look::colour::textOnActive);
         g.setFont(look::font::label());
-        g.drawText(state.letter, names.translated(0, black ? 0.0f : -18.0f), juce::Justification::centredTop, false);
+        drawComputerKey(g, state.letter, black ? names : names.translated(0, -names.getHeight()));
     }
 }
 

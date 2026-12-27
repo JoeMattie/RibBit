@@ -43,6 +43,7 @@ DiskResult resultOf(int error)
     case ERROR_HANDLE_DISK_FULL:
     case ERROR_DISK_QUOTA_EXCEEDED: return DiskResult::full;
     case ERROR_FILE_TOO_LARGE: return DiskResult::tooBig;
+    case ERROR_NOT_SAME_DEVICE: return DiskResult::otherDrive;
     default: return DiskResult::failed;
     }
 }

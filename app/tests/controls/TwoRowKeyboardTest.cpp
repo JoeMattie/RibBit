@@ -188,7 +188,7 @@ TEST_CASE("swapping the piano and the two rows lets go of every held key")
         auto& keys = find<Piano>(rig.area, startsWithTwoRows ? "Two rows of keys" : "Piano keys");
 
         keys.touch(0, Pitch(60));
-        rig.type('a');
+        rig.type('z');
         rig.runSteps(4);
         REQUIRE(rig.run(1000) > silent);
         rig.app.toggles.set(Toggle::twoRowKeyboard, !startsWithTwoRows);

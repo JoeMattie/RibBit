@@ -119,8 +119,6 @@ Drawing drawingOf(Icon icon)
     case Icon::about:
         return {.lines = "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M12 11 V16.5",
                 .solid = "M10.6 7.5 A1.4 1.4 0 1 0 13.4 7.5 A1.4 1.4 0 1 0 10.6 7.5 Z"};
-    case Icon::up:
-        return {.lines = "M12 16.5 V7.5 M8 11.5 L12 7.5 L16 11.5"};
     case Icon::folder:
         return {.solid = "M2 3 H8.5 L11 6 H22 A2 2 0 0 1 24 8 V19.5 A2 2 0 0 1 22 21.5 H2 A2 2 0 0 1 0 19.5 V5 "
                          "A2 2 0 0 1 2 3 Z"};

@@ -19,9 +19,12 @@ public:
 
     bool isAsBefore() const
     {
+        // Not with loadFileAsData(), which expects as many bytes as the link itself has. On Windows it has none.
         const auto isWhole = [](const juce::File& name) {
+            juce::FileInputStream file{name};
             juce::MemoryBlock now;
-            return name.loadFileAsData(now) && now == juce::MemoryBlock{bytes, sizeof(bytes)};
+            return file.openedOk() && file.readIntoMemoryBlock(now) == sizeof(bytes) &&
+                   now == juce::MemoryBlock{bytes, sizeof(bytes)};
         };
         return link.isSymbolicLink() && isWhole(link) && isWhole(file);
     }
