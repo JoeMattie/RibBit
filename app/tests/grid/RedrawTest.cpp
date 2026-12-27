@@ -189,7 +189,7 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
     const auto middle = places.slot(slot).getCentre().toInt();
     const auto brightness = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y).getBrightness(); };
     const auto asCursorOnly = brightness();
-    picture.selectionBox = places.slot(slot).reduced(5.0f);
+    picture.isBoxBeingDrawn = true;
     CHECK(brightness() > asCursorOnly + 0.1f);
 }
 

@@ -20,8 +20,8 @@ struct GridPicture {
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. A plus sign says so.
 
-    // The box that is being drawn, exactly from where the press began to where it is now.
-    std::optional<juce::Rectangle<float>> selectionBox{};
+    // Whether the selection is a box that is not done yet. It is red then, and every slot in it lights up.
+    bool isBoxBeingDrawn = false;
 
     // The tracks that MUTE or SOLO silences.
     std::array<bool, trackCount> isSilent{};

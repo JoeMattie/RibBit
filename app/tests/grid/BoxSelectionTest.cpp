@@ -88,11 +88,11 @@ struct DrawnGrid : BoxGrid {
     // Among the slots. The number of the track beside them is green too.
     int pixelsOf(juce::Colour colour) const
     {
-        const auto slots = imageOf(grid.slotPlaces().allSlots());
+        const auto drawn = imageOf(grid.slotPlaces().allSlots());
         int count = 0;
-        for (int y = 0; y < slots.getHeight(); ++y)
-            for (int x = 0; x < slots.getWidth(); ++x)
-                count += slots.getPixelAt(x, y) == colour ? 1 : 0;
+        for (int y = 0; y < drawn.getHeight(); ++y)
+            for (int x = 0; x < drawn.getWidth(); ++x)
+                count += drawn.getPixelAt(x, y) == colour ? 1 : 0;
         return count;
     }
 
@@ -179,7 +179,6 @@ TEST_CASE("the rule holds for a box between any two points, also outside the gri
         const auto selected = places.slotsInBox(start, now);
         const auto last = places.nearestSlot(now);
         REQUIRE(isInGrid(selected));
-        REQUIRE(places.allSlots().expanded(0.01f).contains(places.box(start, now)));
 
         const auto coversRow = [&](int track) {
             return isBetween(places.slot({track, 0}).getCentreY(), start.y, now.y);
@@ -246,23 +245,22 @@ TEST_CASE("with Shift, a box that starts on a filled slot always selects that sl
     }
 }
 
-TEST_CASE("the box that is drawn holds the whole filled slot where it starts, until Escape")
+TEST_CASE("the box that is drawn holds the filled slot where it starts, until Escape")
 {
     BoxGrid t;
     t.put({3, 10}, note);
     t.finger.held = withShift;
-    const auto slot = t.grid.slotPlaces().slot({3, 10});
     const auto before = t.context.workspace.selection();
 
     t.finger.press(t.at({{3, 10}, 0.9f, 0.9f}));
-    const auto right = t.at({{3, 14}, 0.9f, 0.9f}), upAndLeft = t.at({{1, 6}, 0.1f, 0.1f});
-    t.finger.dragTo(right);
-    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{slot.getTopLeft(), {right.x, slot.getBottom()}});
-    t.finger.dragTo(upAndLeft);
-    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{upAndLeft, slot.getBottomRight()});
+    t.finger.dragTo(t.at({{3, 14}, 0.9f, 0.9f}));
+    CHECK(t.grid.shownPicture().selection == rect(3, 10, 1, 5));
+    t.finger.dragTo(t.at({{1, 6}, 0.1f, 0.1f}));
+    CHECK(t.grid.shownPicture().selection == rect(1, 6, 3, 5));
+    CHECK(t.grid.shownPicture().isBoxBeingDrawn);
 
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});
-    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
     CHECK(t.grid.shownPicture().selection == before);
     t.finger.release();
     CHECK(t.context.workspace.selection() == before);
@@ -279,7 +277,7 @@ TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Sh
             t.finger.held = Mods{held};
             t.finger.press(t.at({slot, 0.05f, 0.05f}));
             t.finger.dragTo(t.at({slot, 0.95f, 0.95f}));
-            CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+            CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
             CHECK(t.context.workspace.selection() == rect(6, 20, 2, 3));
 
             t.finger.release();
@@ -288,39 +286,33 @@ TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Sh
         }
 }
 
-TEST_CASE("the box follows the pointer inside a slot too, and slots light up as it covers their middle")
+TEST_CASE("slots light up as the box covers their middle, also while the pointer stays inside one slot")
 {
     BoxGrid t;
-    const Spot start{{3, 10}, 0.1f, 0.2f};
-    t.finger.press(t.at(start));
+    t.finger.press(t.at({{3, 10}, 0.1f, 0.2f}));
     struct Stage {
         float across;
         int steps;
     };
     for (const auto& [across, steps] : {Stage{0.4f, 2}, Stage{0.6f, 3}, Stage{0.45f, 2}}) {
-        const Spot now{{3, 12}, across, 0.3f};
-        t.finger.dragTo(t.at(now));
+        t.finger.dragTo(t.at({{3, 12}, across, 0.3f}));
         CHECK(t.grid.shownPicture().selection == rect(3, 10, 1, steps));
-        CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{t.at(start), t.at(now)});
+        CHECK(t.grid.shownPicture().isBoxBeingDrawn);
         CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
     }
     t.finger.releaseAt(t.at({{3, 12}, 0.55f, 0.3f})); // The release alone can say where it ends.
     CHECK(t.context.workspace.selection() == rect(3, 10, 1, 3));
-    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
 }
 
 TEST_CASE("a box that leaves the grid ends at its edge")
 {
     BoxGrid t;
-    const auto edges = t.grid.slotPlaces().allSlots();
-    const auto start = t.at({{3, 10}, 0.9f, 0.9f});
-    t.finger.press(start);
+    t.finger.press(t.at({{3, 10}, 0.9f, 0.9f}));
     t.finger.dragTo({-400, -400});
     CHECK(t.grid.shownPicture().selection == rect(0, 0, 4, 11));
-    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{edges.getTopLeft(), start});
     t.finger.dragTo({9000, 9000});
     CHECK(t.grid.shownPicture().selection == rect(4, 11, trackCount - 4, 21));
-    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{start, edges.getBottomRight()});
     t.finger.release();
     CHECK(t.context.workspace.selection() == rect(4, 11, trackCount - 4, 21));
 }
@@ -331,14 +323,14 @@ TEST_CASE("only a selection box draws a box, and it goes away when the press is 
     t.put({2, 2}, note);
     t.finger.press(t.centreOf({2, 2}));
     t.finger.dragTo(t.centreOf({5, 9}));
-    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
     t.finger.release();
 
     t.finger.press(t.centreOf({3, 3}));
     t.finger.dragTo(t.centreOf({4, 4}));
-    CHECK(t.grid.shownPicture().selectionBox.has_value());
+    CHECK(t.grid.shownPicture().isBoxBeingDrawn);
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});
-    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
 }
 
 TEST_CASE("while a box is drawn, nothing shows where the pointer is between the selected slots and the next ones")
@@ -360,7 +352,7 @@ TEST_CASE("while a box is drawn, nothing shows where the pointer is between the 
 
 TEST_CASE("a selection box is red while it is drawn and green once the button is let go")
 {
-    const auto red = look::colour::clearSign, green = look::colour::ribbitGreen;
+    const auto red = look::colour::ribbitRed, green = look::colour::ribbitGreen;
     for (const auto& way : waysToDraw()) {
         CAPTURE(way.name);
         DrawnGrid t{way};
@@ -390,7 +382,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
         const auto before = t.image();
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({{5, 6}}));
-        CHECK(t.pixelsOf(look::colour::clearSign) > 0);
+        CHECK(t.pixelsOf(look::colour::ribbitRed) > 0);
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         CHECK(test::largestDifference(t.image(), before) == 0);
         t.finger.release();
@@ -414,7 +406,7 @@ TEST_CASE("only a box is red: a block, a stop or a pitch that is dragged is not"
         DrawnGrid t{{name, held, note}};
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({to}));
-        CHECK(t.pixelsOf(look::colour::clearSign) == 0);
+        CHECK(t.pixelsOf(look::colour::ribbitRed) == 0);
         t.finger.release();
     }
 }

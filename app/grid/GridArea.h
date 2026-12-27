@@ -109,11 +109,6 @@ private:
         grid::PitchWheel wheel{};
     };
 
-    // Two opposite corners of a selection box.
-    struct BoxCorners {
-        juce::Point<float> start, now;
-    };
-
     bool isFollowing(const juce::MouseEvent&) const;
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
@@ -125,7 +120,7 @@ private:
     Command changeOfPitch(const GridPress&) const;
     std::optional<SlotPosition> landingOfStop(const GridPress&) const;
     void eraseOrCopyInto(SlotPosition);
-    BoxCorners boxCorners(const GridPress&) const;
+    SlotRect slotsInBox(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void turnPitches(const std::vector<NotePitch>&);

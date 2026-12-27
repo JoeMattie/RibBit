@@ -9,10 +9,15 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// Green is only for the cursor and the selection. The text on notes is as white as the playhead. The line and END where
-// the pattern ends are quieter.
+// Green is only for the cursor and the selection, and red only for a selection box until it is done. The text on notes
+// is as white as the playhead. The line and END where the pattern ends are quieter.
 const auto playheadColour = look::colour::focus;
 const auto selectionColour = look::colour::active;
+
+juce::Colour selectionColourIn(const GridPicture& picture)
+{
+    return picture.isBoxBeingDrawn ? look::colour::ribbitRed : selectionColour;
+}
 
 bool isOddBeat(int step)
 {
@@ -208,40 +213,24 @@ void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& fr
 // while a box is being drawn, because then every slot that it selects lights up.
 void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    if (picture.selection == SlotRect::single(picture.cursor) && !picture.selectionBox)
+    if (picture.selection == SlotRect::single(picture.cursor) && !picture.isBoxBeingDrawn)
         return;
-    g.setColour(selectionColour.withAlpha(0.3f));
+    g.setColour(selectionColourIn(picture).withAlpha(0.3f));
     g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
 }
 
 // Around the selected slots, around the cursor on top of them, and around the place that a dragged block leaves.
 std::vector<Frame> framesIn(const GridPicture& picture)
 {
+    const auto colour = selectionColourIn(picture);
     std::vector<Frame> frames;
     if (picture.liftedFrom)
         frames.push_back(
             {*picture.liftedFrom, look::colour::outline, picture.landsAsCopy ? FrameEdge::solid : FrameEdge::dashed});
     if (picture.liftedFrom || picture.selection != SlotRect::single(picture.cursor))
-        frames.push_back(
-            {picture.selection, selectionColour, picture.liftedFrom ? FrameEdge::dashed : FrameEdge::solid});
-    frames.push_back({SlotRect::single(picture.cursor), selectionColour, FrameEdge::solid});
+        frames.push_back({picture.selection, colour, picture.liftedFrom ? FrameEdge::dashed : FrameEdge::solid});
+    frames.push_back({SlotRect::single(picture.cursor), colour, FrameEdge::solid});
     return frames;
-}
-
-// Thin, so that it does not look like the edge of the selected slots. Bright dashes on a dark line show on any
-// colour of note.
-void paintSelectionBox(juce::Graphics& g, juce::Rectangle<float> box)
-{
-    constexpr float thickness = 1.5f;
-    g.setColour(look::colour::page);
-    g.drawRect(box.expanded(thickness / 2), thickness);
-
-    const std::array dashes{6.0f, 4.0f};
-    g.setColour(selectionColour);
-    for (const auto& edge :
-         {juce::Line{box.getTopLeft(), box.getTopRight()}, juce::Line{box.getBottomLeft(), box.getBottomRight()},
-          juce::Line{box.getTopLeft(), box.getBottomLeft()}, juce::Line{box.getTopRight(), box.getBottomRight()}})
-        g.drawDashedLine(edge, dashes.data(), static_cast<int>(dashes.size()), thickness);
 }
 
 // The sign that computers show for a copy. It does not depend on colour.
@@ -296,8 +285,6 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintTrackNumbers(g, layout, picture); // Over the frames, which reach into this column at the first step.
     if (picture.landsAsCopy)
         paintCopySign(g, layout, picture.selection);
-    if (picture.selectionBox)
-        paintSelectionBox(g, *picture.selectionBox);
 }
 
 void paintFramesOverLine(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture,

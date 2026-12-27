@@ -77,9 +77,9 @@ juce::Point<float> oneUnitInsideLeftEdge(const test::TestGrid& t, SlotPosition s
 
 void checkRelease(RightDragGrid& t, Does expected, const SlotGrid& before, SlotPosition target)
 {
-    CHECK(t.grid.shownPicture().selectionBox.has_value() == (expected == Does::drawBox));
+    CHECK(t.grid.shownPicture().isBoxBeingDrawn == (expected == Does::drawBox));
     t.finger.release();
-    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
     switch (expected) {
     case Does::drawBox:
         CHECK(t.slots() == before);
@@ -209,16 +209,16 @@ TEST_CASE("a right drag to the left draws the same box as a drag with Shift, whe
                         t.finger.press(at(origin, start));
                         t.finger.dragTo(at(origin, start) - juce::Point{5.0f, 0.0f});
                         t.finger.dragTo(at(target, spot));
-                        const auto box = t.grid.shownPicture().selectionBox;
+                        const auto isBox = t.grid.shownPicture().isBoxBeingDrawn;
                         const auto lit = t.grid.shownPicture().selection;
                         t.finger.release();
                         CHECK(t.context.workspace.selection() == lit);
                         CHECK(lit.contains(origin));
                         CHECK(t.slots().at(origin) == filling);
-                        return std::pair{box, lit};
+                        return std::pair{isBox, lit};
                     };
                     const auto expected = drawnWith(Mods::leftButtonModifier | Mods::shiftModifier);
-                    CHECK(expected.first.has_value());
+                    CHECK(expected.first);
                     CHECK(drawnWith(right) == expected);
                     CHECK(drawnWith(withShift) == expected);
                 }
@@ -235,9 +235,9 @@ TEST_CASE("Escape ends a box that the right button draws, and the rest of the pr
         const auto selection = t.context.workspace.selection();
         t.pressAndMove({-5, 0});
         t.finger.dragTo(t.centreOf({4, 5}));
-        REQUIRE(t.grid.shownPicture().selectionBox.has_value());
+        REQUIRE(t.grid.shownPicture().isBoxBeingDrawn);
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
-        CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+        CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
         t.finger.dragTo(t.centreOf({4, 4}));
         t.finger.release();
         CHECK(t.context.editor.snapshot() == song);
