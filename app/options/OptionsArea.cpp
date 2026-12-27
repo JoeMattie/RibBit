@@ -13,7 +13,7 @@ constexpr int columns = 5;
 constexpr int gap = 4;
 constexpr int buttonWidth = 79;
 constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
-constexpr int widthOfPanelButton = 2 * buttonWidth + gap;
+constexpr int widthOfTwo = 2 * buttonWidth + gap;
 
 int rowsOfSwitches(int count)
 {
@@ -66,7 +66,8 @@ std::size_t indexOf(PlayheadStyle style)
 
 } // namespace
 
-OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhead(Icon::playheadLine, "", "")
+OptionsArea::OptionsArea(AppContext& context)
+    : toggles(context.toggles), playhead(Icon::playheadLine, "", ""), trackLock(context)
 {
     setTitle("Options");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -86,6 +87,7 @@ OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhe
         host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound, midi));
     };
     about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
+    addAndMakeVisible(trackLock);
     addAndMakeVisible(soundSettings);
     addAndMakeVisible(about);
 
@@ -126,8 +128,9 @@ void OptionsArea::resized()
                               look::size::gap + index / columns * (buttonHeight + gap), buttonWidth, buttonHeight);
 
     const int top = look::size::gap + rowsOfSwitches(all.size()) * (buttonHeight + gap);
-    soundSettings.setBounds(look::size::gap, top, widthOfPanelButton, buttonHeight);
-    about.setBounds(soundSettings.getBounds().translated(widthOfPanelButton + gap, 0));
+    trackLock.setBounds(look::size::gap, top, widthOfTwo, buttonHeight);
+    soundSettings.setBounds(trackLock.getBounds().translated(widthOfTwo + gap, 0));
+    about.setBounds(soundSettings.getRight() + gap, top, buttonWidth, buttonHeight);
 }
 
 } // namespace iconsequence
