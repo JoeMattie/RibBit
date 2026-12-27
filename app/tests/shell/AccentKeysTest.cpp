@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
+#include <vector>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -44,6 +46,7 @@ struct KeyLog final : juce::Component {
     bool keyPressed(const juce::KeyPress& key) override
     {
         codes.push_back(key.getKeyCode());
+        repeats.push_back(isRepeatOfHeldKey());
         text += juce::String::charToString(key.getTextCharacter());
         return true;
     }
@@ -68,6 +71,7 @@ struct KeyLog final : juce::Component {
     }
 
     std::vector<int> codes;
+    std::vector<bool> repeats;
     juce::String text;
 };
 
@@ -133,5 +137,25 @@ TEST_CASE("on Windows, the keys for the octave come once on a US keyboard too")
     window.send(WM_KEYDOWN, 0x1a);
     window.send(WM_KEYDOWN, 0x1b);
     CHECK(window.text == "[]");
+}
+
+TEST_CASE("on Windows, the main window listens for accent keys")
+{
+    const ChosenKeyboard keyboard{"0000040C"}; // French
+    const MainWindow mainWindow{std::make_unique<juce::Component>()};
+    KeyLog window;
+    window.press(0x1a);
+    CHECK(window.codes == std::vector{static_cast<int>(U'^')});
+}
+
+TEST_CASE("on Windows, a key press is a repeat only while its key is held")
+{
+    constexpr UINT keyOfZ = 0x2c, keyOfX = 0x2d;
+    const ChosenKeyboard keyboard{"00000409"}; // US
+    const AccentKeys accentKeys;
+    KeyLog window;
+    window.press(keyOfZ);
+    window.press(keyOfX);
+    CHECK(window.repeats == std::vector{false, true, false, true});
 }
 #endif

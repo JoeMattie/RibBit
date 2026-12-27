@@ -100,6 +100,10 @@ bool isFromNumberPad(int)
 {
     return false;
 }
+bool isRepeatOfHeldKey()
+{
+    return false;
+}
 AccentKeys::AccentKeys() = default;
 AccentKeys::~AccentKeys() = default;
 #endif
