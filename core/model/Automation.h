@@ -16,7 +16,7 @@ namespace iconsequence {
 
 /// The new values, by the names of the controls. A name is never used for something else, because song files hold it:
 ///
-///   instrument.6.cutoff       a setting of instrument 6, by its id in synth/instruments/ControlTable.h
+///   instrument.6.cutoff       a setting of instrument 6, by its name in the file: the id in ControlTable.h
 ///   track.3.volume            the fader of track 3, from 0 to 100, and track.3.mute and track.3.solo, "on" or "off"
 ///   master.volume             from 0 to 100
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
@@ -44,7 +44,8 @@ struct ControlName {
     std::string setting;
 
     /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
-    /// the same thing. The setting may still be one that this app does not have.
+    /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no
+    /// name, such as Chord and Roll, because automation notes cannot change them.
     static std::optional<ControlName> from(std::string_view text);
     std::string text() const;
 

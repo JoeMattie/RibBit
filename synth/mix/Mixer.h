@@ -33,8 +33,8 @@ public:
     /// What each track is multiplied by now, with the master volume.
     std::array<float, trackCount> faders() const;
 
-    /// Another song is opened. The next mix starts with its settings instead of moving there.
-    void leaveSong() { isFirstMix = true; }
+    /// The next mix starts with its settings instead of moving there, as when another song is opened.
+    void startAfresh() { isFirstMix = true; }
 
     /// How many samples late everything comes out, because the limiter looks ahead.
     int delayFrames() const { return limiter.delayFrames(); }

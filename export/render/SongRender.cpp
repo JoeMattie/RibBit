@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -26,38 +27,19 @@ Song onlyPositions(Song song, const PositionRange& range)
     return song;
 }
 
-} // namespace
-
-std::int64_t songFrames(const Song& song, double sampleRate, std::optional<PositionRange> positions)
+/// `playedBefore` is what the whole song has played before the part that is rendered.
+Status renderWhole(const Song& song,
+    std::span<const Column> playedBefore,
+    const RenderOptions& options,
+    const SoundReceiver& receive,
+    const JobControl& job)
 {
-    if (positions)
-        return isInSong(*positions, song) ? songFrames(onlyPositions(song, *positions), sampleRate) : 0;
-
-    std::int64_t ticks = 0;
-    for (const Column& column : song.order)
-        ticks += stepStartTick(playedStepCount(song, column), song.shuffle);
-    return std::llround(exactFrame(static_cast<double>(ticks), song.tempo, sampleRate));
-}
-
-Status renderSong(
-    const Song& song, const RenderOptions& options, const SoundReceiver& receive, const JobControl& job)
-{
-    if (const auto problem = findProblem(song))
-        return Error{ErrorKind::refused, *problem};
-    if (options.positions) {
-        if (!isInSong(*options.positions, song))
-            return Error{ErrorKind::refused, "There is no such position in the song."};
-        RenderOptions wholeSong = options;
-        wholeSong.positions.reset();
-        return renderSong(onlyPositions(song, *options.positions), wholeSong, receive, job);
-    }
-
     const std::int64_t lastStepEnd = songFrames(song, options.sampleRate);
     const std::int64_t mostFrames = lastStepEnd + std::llround(options.longestTailSeconds * options.sampleRate);
     if (lastStepEnd == 0)
         return Error{ErrorKind::refused, "There are no notes to export."};
 
-    const PlayableSong playable(std::make_shared<const Song>(song));
+    const PlayableSong playable(std::make_shared<const Song>(song), playedBefore);
     SongPlayer player(options.sampleRate, {.loopPattern = false, .repeatSong = false});
     player.play(startOfSong(song));
 
@@ -97,6 +79,32 @@ Status renderSong(
         job.report(std::min(1.0, static_cast<double>(done) / static_cast<double>(lastStepEnd)));
     }
     return Done{};
+}
+
+} // namespace
+
+std::int64_t songFrames(const Song& song, double sampleRate, std::optional<PositionRange> positions)
+{
+    if (positions)
+        return isInSong(*positions, song) ? songFrames(onlyPositions(song, *positions), sampleRate) : 0;
+
+    std::int64_t ticks = 0;
+    for (const Column& column : song.order)
+        ticks += stepStartTick(playedStepCount(song, column), song.shuffle);
+    return std::llround(exactFrame(static_cast<double>(ticks), song.tempo, sampleRate));
+}
+
+Status renderSong(
+    const Song& song, const RenderOptions& options, const SoundReceiver& receive, const JobControl& job)
+{
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    if (!options.positions)
+        return renderWhole(song, {}, options, receive, job);
+    if (!isInSong(*options.positions, song))
+        return Error{ErrorKind::refused, "There is no such position in the song."};
+    const auto before = std::span(song.order).first(static_cast<std::size_t>(options.positions->first));
+    return renderWhole(onlyPositions(song, *options.positions), before, options, receive, job);
 }
 
 } // namespace iconsequence

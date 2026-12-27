@@ -42,11 +42,6 @@ Layer layerOf(const Touch& touch)
 
 } // namespace
 
-PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
-    : source(std::move(songToPlay)), sounds(source->instruments.begin(), source->instruments.end())
-{
-}
-
 SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
@@ -68,6 +63,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
+    heard = old.heard;
+    stepSeen = old.stepSeen;
     waiting = old.waiting;
 }
 
@@ -80,19 +77,30 @@ bool SongPlayer::takeRefusal()
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += sliceFrames) {
-        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
+    for (int start = 0; start < out.frames();) {
+        events.clear();
+        noticeOtherSong(song.song());
+        carryOutWaiting(song.song());
+        const StereoBlock slice = out.part(start, framesOfSlice(song, out.frames() - start));
         keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+        start += slice.frames();
     }
     return loudest;
+}
+
+/// With automation, every step begins with a slice, so that all of its changes come exactly on time.
+int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
+{
+    const int most = std::min(sliceFrames, framesLeft);
+    if (song.automation().isEmpty() || sequencer.state() != PlayState::playing)
+        return most;
+    const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
+    return untilNextStep == 0 ? most : static_cast<int>(std::min<std::int64_t>(most, untilNextStep));
 }
 
 Levels SongPlayer::renderSlice(
     const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
-    events.clear();
-    noticeOtherSong(song.song());
-    carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
     if (times)
         times->beforePart(sequencer, song.song(), lastCommand);
@@ -100,10 +108,28 @@ Levels SongPlayer::renderSlice(
     if (times)
         times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
+    const bool isAutomated = followAutomation(song);
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
+    synth.render(events, isAutomated ? heard.instruments() : song.instruments(),
+                 framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    return mixer.mix(isAutomated ? heard.tracks() : song.song().tracks,
+                     isAutomated ? heard.masterVolume() : song.song().masterVolume, tracks, earlier, out);
+}
+
+/// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
+bool SongPlayer::followAutomation(const PlayableSong& song)
+{
+    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    if (song.automation().isEmpty() && !heard.hasChanges())
+        return false;
+    heard.follow(song);
+    if (stepHasBegun) {
+        heard.beginStep(song, sequencer);
+        if (sequencer.startedAnew() && synth.isSilent())
+            mixer.startAfresh(); // The first note must not begin while the faders are still on their way.
+    }
+    return true;
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
@@ -111,7 +137,8 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         synth.leaveSong(mixer.faders());
-        mixer.leaveSong();
+        mixer.startAfresh();
+        heard.forgetChanges();
     }
     playedSong = song.identity.value;
 }
@@ -202,6 +229,8 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
+    if (sequencer.state() != PlayState::playing)
+        heard.forgetChanges(); // Whoever plays a sound now hears it as it is saved.
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
     if (note.state == Sounding::shortTap)

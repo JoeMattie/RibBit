@@ -1,0 +1,261 @@
+// A file of a song with automation notes sounds like playback, and tracks that they open are in it.
+
+#include "export/render/HeardSong.h"
+
+#include "core/edit/Editor.h"
+#include "core/edit/TrackLockCommands.h"
+#include "export/render/RenderForExport.h"
+#include "export/render/tests/TestSound.h"
+#include "tests/support/Songs.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+constexpr std::size_t framesInStep = 5512; // At 120 beats per minute and 44,100 samples a second, rounded down.
+
+/// Two columns of 8 steps, with notes on tracks 1, 2 and 5. The sounds stop soon after their notes.
+Song twoColumns()
+{
+    Song song = makeNewSong();
+    song.name = "Automation";
+    song.instruments[0].controls = {{"waveform", "saw"}, {"cutoff", 4000.0}, {"release", 20.0}};
+    for (const int step : {0, 2, 4, 6}) {
+        song.patterns[0].at({0, step}) = Note{.pitch = Pitch{48 + step}};
+        song.patterns[0].at({1, step}) = Note{.pitch = Pitch{60 + step}};
+        song.patterns[1].at({0, step}) = Note{.pitch = Pitch{67 + step}};
+    }
+    song.patterns[0].at({3, 8}) = PatternBreak{};
+    Column again = song.order[0];
+    again.identity = Identity();
+    song.order.push_back(again);
+    return song;
+}
+
+void change(Song& song, SlotPosition position, ControlChanges changes, std::size_t pattern = 0)
+{
+    song.patterns[pattern].automation[position] = {.changes = std::move(changes)};
+    REQUIRE(findProblem(song) == std::nullopt);
+}
+
+Sound playback(const Song& song, std::optional<PositionRange> positions = {})
+{
+    Sound sound;
+    const RenderOptions options{.sampleRate = 44100, .longestTailSeconds = 0, .positions = positions};
+    REQUIRE(renderSong(song, options, [&](StereoBlock block) -> Status {
+        sound.add(block);
+        return Done{};
+    }).ok());
+    return sound;
+}
+
+Sound exported(const Song& song, std::optional<PositionRange> positions = {})
+{
+    const TemporaryFolder folder;
+    auto rendered = renderForExport(song, {.scratchFolder = folder.path, .positions = positions});
+    REQUIRE(rendered.ok());
+    RenderedSong sound = std::move(rendered).value();
+    return playAll(sound);
+}
+
+/// The file may be longer, because the last sounds ring on.
+bool startsWith(const Sound& file, const Sound& played)
+{
+    REQUIRE(file.left.size() >= played.left.size());
+    const auto parts = std::ranges::mismatch(played.left, file.left).in1;
+    if (parts != played.left.end())
+        MESSAGE("they part at frame " << parts - played.left.begin() << " of " << played.left.size());
+    return parts == played.left.end() && std::equal(played.right.begin(), played.right.end(), file.right.begin());
+}
+
+float loudest(const Sound& sound, std::size_t firstStep, std::size_t lastStep)
+{
+    const std::size_t from = firstStep * framesInStep;
+    const std::size_t to = std::min(sound.left.size(), (lastStep + 1) * framesInStep);
+    REQUIRE(from < to);
+    float most = 0;
+    for (const float sample : std::span(sound.left).subspan(from, to - from))
+        most = std::max(most, std::abs(sample));
+    return most;
+}
+
+std::string reason(const Song& song, std::optional<PositionRange> positions = {})
+{
+    const auto why = whyNothingToExport(song, positions);
+    return why ? why->message : "";
+}
+
+/// Only track 1 has notes. They play in both columns.
+Song onlyTrackOne()
+{
+    Song song = twoColumns();
+    song.patterns[0].slots[1].fill(Empty{});
+    song.patterns[1].slots[0].fill(Empty{});
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("a file has the same samples as playback when automation notes change the sound")
+{
+    Song song = twoColumns();
+    const Sound without = playback(song);
+    change(song, {0, 3}, {{"instrument.1.cutoff", 300.0}, {"instrument.1.waveform", "pulse"}});
+    change(song, {1, 5}, {{"track.2.volume", 20.0}, {"master.volume", 50.0}});
+    SUBCASE("all tracks") {}
+    SUBCASE("one is muted from start to end") { song.tracks[1].mute = true; }
+    const Sound played = playback(song);
+    const bool isAnotherSound = played.left != without.left;
+    CHECK(isAnotherSound);
+    CHECK(startsWith(exported(song), played));
+}
+
+TEST_CASE("a part of a song sounds as it does in the whole song")
+{
+    Song song = twoColumns();
+    // Only the first column has the change. The second one plays with it.
+    song.patterns.push_back(song.patterns[0]);
+    song.patterns.back().id = patternWithNumber(4);
+    song.patterns.back().identity = Identity();
+    song.order[1].at(0) = song.patterns.back().id;
+    change(song, {0, 2}, {{"instrument.1.waveform", "pulse"}, {"track.5.mute", "on"}});
+
+    Song setByHand = song;
+    setByHand.patterns[0].automation.clear();
+    setByHand.instruments[0].controls["waveform"] = "pulse";
+    setByHand.tracks[4].mute = true;
+
+    const Sound second = playback(song, PositionRange{1, 1});
+    CHECK(startsWith(second, playback(setByHand, PositionRange{1, 1})));
+    CHECK(startsWith(exported(song, PositionRange{1, 1}), second));
+
+    // The first column begins with the settings of the song.
+    const Sound first = playback(song, PositionRange{0, 0});
+    const Sound whole = playback(song);
+    REQUIRE(first.left.size() < whole.left.size());
+    CHECK(startsWith(whole, first));
+}
+
+TEST_CASE("a track that an automation note opens is in the file and is not named as left out")
+{
+    Song song = onlyTrackOne();
+    std::string control;
+    ControlValue open = "off";
+    SUBCASE("it is muted")
+    {
+        song.tracks[0].mute = true;
+        control = "track.1.mute";
+    }
+    SUBCASE("its volume is 0")
+    {
+        song.tracks[0].volume = Volume{0};
+        control = "track.1.volume";
+        open = 70.0;
+    }
+    SUBCASE("another track is on solo")
+    {
+        song.tracks[8].solo = true;
+        control = "track.9.solo";
+    }
+    SUBCASE("it is not on solo and gets it")
+    {
+        song.tracks[8].solo = true;
+        control = "track.1.solo";
+        open = "on";
+    }
+    SUBCASE("it is the own track of the pattern")
+    {
+        song.tracks[0].mute = true;
+        control = "own_track.1.mute";
+    }
+    SUBCASE("the master volume is 0")
+    {
+        song.masterVolume = Volume{0};
+        control = "master.volume";
+        open = 70.0;
+    }
+    REQUIRE_FALSE(reason(song).empty());
+
+    change(song, {2, 4}, {{control, open}});
+    CHECK(reason(song).empty());
+    CHECK(leftOutTracks(song).muted.empty());
+    CHECK(leftOutTracks(song).throughSolo.empty());
+    const Sound file = exported(song);
+    CHECK(loudest(file, 0, 3) == 0.0f);
+    CHECK(loudest(file, 4, 5) > 0.02f);
+    CHECK(startsWith(file, playback(song)));
+}
+
+TEST_CASE("an automation note that opens one track does not bring back the others")
+{
+    Song song = twoColumns();
+    for (const std::size_t track : {0, 1, 4})
+        song.tracks[track].mute = true;
+    change(song, {0, 4}, {{"track.5.mute", "off"}});
+    CHECK(leftOutTracks(song).muted == std::vector{0, 1});
+
+    // An own name counts for the row in which the pattern stands, and that is the first one.
+    change(song, {0, 4}, {{"own_track.2.mute", "off"}});
+    CHECK(leftOutTracks(song).muted == std::vector{0, 4});
+
+    change(song, {0, 4}, {{"instrument.1.cutoff", 500.0}, {"a.newer.name", 1.0}});
+    CHECK(leftOutTracks(song).muted == std::vector{0, 1, 4});
+    CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
+}
+
+TEST_CASE("with one pattern in two rows, a file sounds the same with Track Lock on and after switching it off")
+{
+    Song song = twoColumns();
+    song.order.back().at(1) = song.order.back().at(0);
+    change(song, {1, 3}, {{"own_instrument.2.cutoff", 200.0}, {"own_track.1.volume", 25.0}});
+    Editor editor{song};
+    REQUIRE(editor.apply(switchTrackLockOn({.controls = {{"waveform", "saw"}}})).ok());
+    const Sound locked = playback(editor.song());
+    const Sound file = exported(editor.song());
+    CHECK(startsWith(file, locked));
+
+    REQUIRE(editor.apply(switchTrackLockOff()).ok());
+    REQUIRE(editor.song().patterns.size() > song.patterns.size());
+    const Sound after = exported(editor.song());
+    CHECK(after.left.size() == file.left.size());
+    CHECK(startsWith(after, file));
+}
+
+TEST_CASE("a song with as many automation notes as it may have is not refused because of its muted tracks")
+{
+    // Each pattern stands in two rows, and the muted track is in only one of them.
+    Song song = onlyTrackOne();
+    song.tempo = Tempo{240};
+    song.tracks[0].mute = true;
+    song.patterns.resize(1);
+    song.order.clear();
+    Pattern full = song.patterns[0];
+    full.at({3, 1}) = PatternBreak{};
+    for (int track = 0; track < tracksInPattern; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            full.automation[{track, step}] = {.changes = {{"instrument.1.cutoff", 500.0}}};
+    song.patterns.clear();
+    const auto count = mostAutomationNotes / full.automation.size();
+    for (std::size_t number = 0; number < count; ++number) {
+        full.id = patternWithNumber(static_cast<int>(number));
+        full.identity = Identity();
+        song.patterns.push_back(full);
+        Column column = Column::with(full.id);
+        column.at(1) = full.id;
+        song.order.push_back(column);
+    }
+    REQUIRE(findProblem(song) == std::nullopt);
+    REQUIRE(2 * count * full.automation.size() > mostAutomationNotes);
+    CHECK(reason(song).empty());
+    CHECK(startsWith(exported(song), playback(song)));
+}
