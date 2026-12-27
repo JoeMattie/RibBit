@@ -28,6 +28,7 @@ These behaviours are on `main` and not in test 48.
 
 These changes affect test 48 and earlier builds and are kept here for readers using an older build.
 
+- **Test 22 and earlier**: each release folder had the version in its name, so it stays beside newer release folders.
 - **Test 47 and earlier**: the **SONG** window had an old list with the songs of all folders and **Open other**, and **Delete** could delete the open song. Only **Pulse** had **Width**. The title bar showed only RibBit and no version. Choosing a sound while the song played was silent in test 46 and earlier.
 - **Test 46 and earlier**: **MUTE**, **SOLO**, and **Velocity** did nothing while **Clone** or **Select** waited, although they were not grey. Changing **Volume**, **Tempo**, **Shuffle %**, a fader, **MUTE**, or **SOLO** ended a held chord, and so did Undo or Redo of such a change. The **Pattern Grid** could jump to the chosen column when you removed or moved another column or wrote a note into an empty row. Choosing a sound while the song played was always silent.
 - **Test 45 and earlier**: the **Pattern Grid** slid on by itself until the columns fit. There was no **Volume** in the upper control row, only **Master** in the **Mixer**. Undo or Redo of a synth turn while a chord was held ended the chord.

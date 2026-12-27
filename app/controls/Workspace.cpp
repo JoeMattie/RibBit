@@ -387,6 +387,13 @@ void Workspace::turnTo(int place)
     if (!playing)
         return;
     sendPlayOptions();
+    keepTurning();
+}
+
+void Workspace::keepTurning()
+{
+    if (!turnedTo)
+        return;
     lastTurn = juce::Time::getMillisecondCounter();
     wheelRests.startTimer(millisecondsUntilTurnEnds);
 }
@@ -1524,6 +1531,17 @@ void Workspace::letGoOfSlider(HeldSlider slider)
 {
     if (heldSlider == slider)
         hold(nullptr);
+}
+
+void Workspace::takeBackVelocity(Velocity beforeDrag, HeldSlider slider)
+{
+    if (isHeld(slider) && openStep == StepOf::slider)
+        editor.takeBackGroup();
+    letGoOfSlider(slider);
+    nextVelocity = beforeDrag;
+    followSong();
+    showVelocityOfNoteAtCursor();
+    tellModeChanged();
 }
 
 /// Where a chord and a slider alternate, each part is an undo step of its own.

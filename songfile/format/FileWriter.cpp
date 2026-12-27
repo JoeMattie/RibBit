@@ -128,6 +128,8 @@ void FileWriter::writeSongFields(const Song& song)
     text("comment", song.comment);
     whole("tempo", song.tempo.value());
     whole("shuffle", song.shuffle.value());
+    if (song.trackLock)
+        flag("instrumentTrackLock", true);
     json.endObject();
 }
 
@@ -334,7 +336,7 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
 
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {
-    int version = songFile.plainVersion;
+    int version = song.trackLock ? trackLockVersion : songFile.plainVersion;
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));

@@ -146,6 +146,30 @@ TEST_CASE("a drop that gives the same song changes nothing")
     }
 }
 
+TEST_CASE("the music goes along when a column moves past others with the same patterns")
+{
+    for (const bool isBox : {true, false}) {
+        CAPTURE(isBox);
+        const test::ColumnNumbers column = isBox ? test::ColumnNumbers{0, 1} : test::ColumnNumbers{0};
+        BoxRig rig({column, column, column, {2}});
+        const auto before = rig.order();
+        rig.app.workspace.togglePlay();
+        rig.runSteps(3);
+        if (isBox)
+            rig.draw({0, 1}, {0, 0});
+        rig.press(juce::ModifierKeys::leftButtonModifier, rig.middleOf(OrderSlot{0, 0}));
+        rig.mouse.dragTo(borderBefore(rig, {3, 0}));
+        rig.letGo();
+        rig.runSteps(1);
+        CHECK(rig.order() == before);
+        CHECK(rig.app.workspace.playhead().place == 2);
+        CHECK(rig.selected().substr(0, 1) == "3");
+        rig.undo();
+        rig.runSteps(1);
+        CHECK(rig.app.workspace.playhead().place == 0);
+    }
+}
+
 TEST_CASE("a pattern alone in its box still changes places with another one")
 {
     BoxRig rig;

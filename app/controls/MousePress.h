@@ -9,8 +9,8 @@ enum class DragAction { move, copy };
 enum class PressButton { left, middle, right };
 PressButton buttonOf(const juce::MouseEvent& press);
 
-/// Whether the key that makes a clone is held: Ctrl, or also Option on a Mac.
-bool isCloneKeyDown(const juce::ModifierKeys&);
+/// How many of the keys that make a clone are held: Ctrl, and also Option on a Mac.
+int countCloneKeysDown(const juce::ModifierKeys&);
 
 /// The middle and the right button copy, and so does the key for a clone, whatever the Move/Copy button says.
 DragAction dragActionWith(PressButton, const juce::ModifierKeys& held, DragAction chosen);

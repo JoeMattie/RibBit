@@ -266,6 +266,22 @@ TEST_CASE("the frame goes at once with the wheel, and the music follows when it 
     }
 }
 
+TEST_CASE("the music waits as long as the wheel moves, also while that does not reach the next column")
+{
+    WheelRig rig;
+    rig.play(3);
+    rig.turn(1);
+    for (int movement = 0; movement < 15; ++movement) { // Together twice as long as the wheel has to rest
+        rig.turn(0.05f);
+        rig.waitForTimers(20);
+    }
+    rig.runSteps(2);
+    CHECK(rig.shown() == 1);
+    CHECK(rig.heard() == 0);
+    rig.letWheelRest();
+    CHECK(rig.heard() == 1);
+}
+
 TEST_CASE("when the column that plays ends while the wheel turns, the one with the frame comes next")
 {
     for (const bool loops : {false, true}) {
@@ -423,6 +439,14 @@ TEST_CASE("the wheel over the numbers waits for Clone and Select, and during a d
         rig.turn(3);
         CHECK(rig.shown() == 0);
         CHECK(rig.position() == 0);
+        rig.pointer = rig.onPatterns;
+        rig.turn(20, 1000);
+        const int position = rig.position();
+        REQUIRE_FALSE(rig.strip.isInView(0));
+        rig.pointer = rig.onNumbers;
+        rig.turn(1, 1000);
+        CHECK(rig.position() == position); // The frame is out of view, and stays there.
+        CHECK(rig.shown() == 0);
         CHECK(rig.app.workspace.isHalfDone());
     }
     SUBCASE("a drag of a column")

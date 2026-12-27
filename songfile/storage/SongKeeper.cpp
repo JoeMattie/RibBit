@@ -102,6 +102,7 @@ struct SaveRequest {
     fs::path original = {}; ///< The file that must stay, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
+    bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
     std::uint64_t renamesKnown = 0; ///< As in OwnFile::nameNow().
 };
@@ -197,13 +198,13 @@ std::optional<bool> holdsNow(Disk& disk, const fs::path& file, const std::option
 
 struct OldSongLook {
     fs::path file; ///< The file that the look found, resolved.
-    fs::path copy; ///< The copy of the old song, if there is one.
+    OldSongCopy copy = {};
 };
 
-/// The file that is about to be replaced can still have 8 tracks. Then it gets a copy first. Narrows `mayReplace` to
-/// what this look found, so that the save replaces only that.
+/// The file that is about to be replaced can hold something that is in no other file afterwards. Then it gets a copy
+/// first. Narrows `mayReplace` to what this look found, so that the save replaces only that.
 Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayReplace& mayReplace,
-                                  const SoundRules& rules)
+                                  const SoundRules& rules, bool trackLockChanges)
 {
     const fs::path file = disk.resolved(request.file);
     std::string contents;
@@ -219,7 +220,7 @@ Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayRep
     if (content != mayReplace.known && content != mayReplace.agreed)
         return OldSongLook{.file = file}; // The save is going to refuse this file.
     mayReplace.lookedContent = content;
-    auto kept = keepOldSong(disk, request.folder->saves, file, contents, rules);
+    auto kept = keepOldSong(disk, request.folder->saves, file, contents, trackLockChanges, rules);
     if (!kept)
         return kept.error();
     return OldSongLook{.file = file, .copy = std::move(kept).value()};
@@ -256,12 +257,16 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool mustNotReplace = request.originalUnknown && !isOwnFile;
     MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt,
                           .agreed = mustNotReplace ? Agreed{} : request.agreed};
-    fs::path oldSong;
+    const bool trackLockChanges =
+        request.song->trackLock ||
+        (isOwnFile ? request.trackLockWasSwitched : request.song->trackLockSwitch.value.has_value());
+    OldSongCopy oldSong;
     fs::path target = request.file;
-    if (mayReplace.agreed || (isOwnFile && !own.isFromHere)) {
+    // A file that this run of the app has made has 16 tracks, but can be from before Track Lock was switched.
+    if (mayReplace.agreed || (isOwnFile && (!own.isFromHere || trackLockChanges))) {
         if (auto problem = whyNotSave(disk, request.file, 0))
             return {.file = request.file, .trouble = problem->trouble, .error = std::move(problem->error)};
-        auto kept = keepOldSongIn(disk, request, mayReplace, rules);
+        auto kept = keepOldSongIn(disk, request, mayReplace, rules, trackLockChanges);
         if (!kept)
             return notSaved(request.file, kept.error());
         OldSongLook looked = std::move(kept).value();
@@ -279,8 +284,10 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
         end.trouble = SaveTrouble::other;
         end.error = cannotTellOriginal();
     }
-    if (end.saved)
-        end.oldSong = std::move(oldSong);
+    if (end.saved) {
+        end.oldSong = std::move(oldSong.file);
+        end.oldSongReason = oldSong.reason;
+    }
     return end;
 }
 
@@ -415,6 +422,7 @@ private:
 
     void belongsTo(const fs::path& broughtOver);
     bool ownSaveIsOpen() const;
+    bool trackLockWasSwitched() const;
     bool songNeedsDot() const;
     void updateDot();
     void showDot(bool shows);
@@ -618,12 +626,16 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
                                     .keepOriginal = keepsOriginal,
                                     .protectedFile = keepsOriginal ? song.file : fs::path{},
                                     .originalUnknown = false,
+                                    .trackLockWasSwitched = false,
                                     .recoveredIn = nullptr};
             SongOrigin chosen = origin.value_or(itself);
             if (keepsOriginal && !chosen.originalUnknown && chosen.protectedFile.empty() && !chosen.file.empty())
                 chosen.protectedFile = chosen.file;
             chosen.keepOriginal = chosen.keepOriginal || keepsOriginal;
-            then(ReadSong{song.song, song.report, std::move(chosen)});
+            Song readSong = song.song;
+            if (chosen.trackLockWasSwitched) // Undo cannot go back to before the switch any more.
+                readSong.trackLockSwitch = Identity();
+            then(ReadSong{std::move(readSong), song.report, std::move(chosen)});
         });
     });
 }
@@ -646,6 +658,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
                .original = original,
                .originalUnknown = originalUnknown,
                .ownFileMustStay = keepOriginal,
+               .trackLockWasSwitched = trackLockWasSwitched(),
                .newestCopy = ++newestCopy,
                .renamesKnown = renames},
               std::move(then));
@@ -971,6 +984,13 @@ bool FileSongKeeper::ownSaveIsOpen() const
            std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
 }
 
+/// Since the song's own file was written. After Undo, the song has the switch again that it had then.
+bool FileSongKeeper::trackLockWasSwitched() const
+{
+    const auto& switched = current->trackLockSwitch.value;
+    return switched && (!saved || saved->trackLockSwitch.value != switched);
+}
+
 bool FileSongKeeper::songNeedsDot() const
 {
     return ownSaveIsOpen() || !isSameSong(current, saved);
@@ -1072,6 +1092,7 @@ void FileSongKeeper::startCopy()
                           .keepOriginal = keepOriginal,
                           .protectedFile = original,
                           .originalUnknown = originalUnknown,
+                          .trackLockWasSwitched = trackLockWasSwitched(),
                           .songBegan = songBegan,
                           .secondsSince1970 = parts.secondsSince1970()};
     parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
@@ -1170,6 +1191,7 @@ void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<Rea
                             .keepOriginal = copy.keepOriginal,
                             .protectedFile = copy.protectedFile,
                             .originalUnknown = copy.originalUnknown,
+                            .trackLockWasSwitched = copy.trackLockWasSwitched,
                             .recoveredIn = copy.folder},
                  std::move(then));
         return;

@@ -102,6 +102,8 @@ public:
     /// the song plays, playback follows once the wheel has rested. If the column that plays ends before that, the one
     /// on screen comes next.
     void turnTo(int place);
+    /// For a movement of the wheel that does not reach another column. The wheel has not rested, so playback waits on.
+    void keepTurning();
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
@@ -253,6 +255,10 @@ public:
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
     /// its new velocities, and a key that waits keeps its own. See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
+    /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
+    /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
+    /// note meanwhile, this takes back only what the slider has changed since.
+    void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
