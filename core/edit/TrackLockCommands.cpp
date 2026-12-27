@@ -40,12 +40,15 @@ Command switchTrackLockOn(Instrument startingSound)
 {
     return {"Instrument Track Lock Mode", std::nullopt,
         [startingSound = std::move(startingSound)](Song& song) -> Status {
+            if (song.trackLock)
+                return Done{};
             while (song.instruments.size() < trackCount) {
                 Instrument& added = song.instruments.emplace_back(startingSound);
                 added.name = "Instrument " + std::to_string(song.instruments.size());
                 added.sound = Identity();
             }
             song.trackLock = true;
+            song.trackLockSwitch = Identity();
             return Done{};
         }};
 }
@@ -59,6 +62,7 @@ Command switchTrackLockOff()
                     return status;
                 storeTrackInstruments(song);
                 song.trackLock = false;
+                song.trackLockSwitch = Identity();
                 return Done{};
             }};
 }
