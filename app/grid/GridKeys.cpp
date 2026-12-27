@@ -39,6 +39,11 @@ const std::vector<Shortcut>& shortcuts()
 }
 } // namespace
 
+bool isShortcut(const juce::KeyPress& key)
+{
+    return std::ranges::find(shortcuts(), key, &Shortcut::key) != shortcuts().end();
+}
+
 bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())

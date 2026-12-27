@@ -86,6 +86,11 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
+    if (workspace.isHalfDone()) {
+        if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
+            workspace.cancelHalfDone();
+        return;
+    }
 
     if (const auto track = places.trackLabelAt(event.position)) {
         if (button != PressButton::middle)
@@ -122,6 +127,7 @@ void GridArea::mouseDrag(const juce::MouseEvent& event)
 
 void GridArea::mouseUp(const juce::MouseEvent& event)
 {
+    pointAt(event.source.isTouch() ? std::nullopt : places.slotAt(event.position));
     if (!isFollowing(event))
         return;
     dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
@@ -169,12 +175,14 @@ void GridArea::mouseMove(const juce::MouseEvent& event)
 {
     if (isFollowing(event))
         cancelPress(); // It moves with nothing pressed, so the release was lost.
+    pointAt(places.slotAt(event.position));
     if (wheelRun && places.slotAt(event.position) != wheelRun->slot)
         endWheelRun();
 }
 
 void GridArea::mouseExit(const juce::MouseEvent&)
 {
+    pointAt(std::nullopt);
     endWheelRun();
 }
 
@@ -184,7 +192,7 @@ void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWh
     const auto slot = places.slotAt(event.position);
     if (!slot || !std::holds_alternative<Note>(workspace.shownSlot(*slot)))
         return Component::mouseWheelMove(event, details);
-    if (press || event.mods.isAnyMouseButtonDown() || details.isInertial)
+    if (workspace.isDragging() || event.mods.isAnyMouseButtonDown() || details.isInertial)
         return;
 
     if (!isWheelIgnored && !isWheelRunOn(*slot)) {
@@ -221,6 +229,13 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::NormalCursor;
     return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
                                                : juce::MouseCursor::DraggingHandCursor;
+}
+
+// Clone and Select show something there.
+void GridArea::pointAt(std::optional<SlotPosition> slot)
+{
+    if (std::exchange(pointed, slot) != slot && workspace.isHalfDone())
+        refresh();
 }
 
 bool GridArea::isFollowing(const juce::MouseEvent& event) const
@@ -590,8 +605,9 @@ bool GridArea::keyPressed(const juce::KeyPress& key)
 bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
     // Only the key code counts, because Shift or Ctrl may still be held from the drag.
-    if (press && key.isKeyCode(juce::KeyPress::escapeKey)) {
+    if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isDragging()) {
         cancelPress();
+        workspace.cancelHalfDone();
         return true;
     }
     // A drag shows what the release will do, but keys would act on what was there before. So all of them wait,
@@ -601,7 +617,7 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     // The focus stays here until the release, or a text field could get the Escape that is meant for the press.
     if (press && key.isKeyCode(juce::KeyPress::tabKey))
         return true;
-    return grid::handleKey(key, workspace);
+    return workspace.isHalfDone() ? grid::isShortcut(key) : grid::handleKey(key, workspace);
 }
 
 void GridArea::globalFocusChanged(juce::Component* focused)

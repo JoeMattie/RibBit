@@ -4,6 +4,7 @@ iconsequence_app_test(grid SOURCES
     Drawing.cpp
     ExamplePatterns.cpp
     GridLayoutTest.cpp
+    HalfDoneTest.cpp
     HeardPlayheadTest.cpp
     HoldingTest.cpp
     KeysTest.cpp

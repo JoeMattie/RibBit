@@ -114,6 +114,7 @@ private:
 
     bool isFollowing(const juce::MouseEvent&) const;
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
+    void pointAt(std::optional<SlotPosition>);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
     void beginRightDrag(bool hasLeftSlot);
@@ -152,6 +153,7 @@ private:
 
     grid::GridLayout places;
     std::optional<GridPress> press;
+    std::optional<SlotPosition> pointed; // The slot under the mouse. A finger only points while it is down.
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     std::optional<WheelRun> wheelRun;
     bool isWheelIgnored = false; // Until it rests, because another pattern came under the pointer.

@@ -3,6 +3,7 @@ iconsequence_app_test(controls SOURCES
     ChosenSoundTest.cpp
     ComputerKeysTest.cpp
     ControlsAreaTest.cpp
+    HalfDoneTest.cpp
     HeldLettersTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
