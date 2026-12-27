@@ -78,10 +78,11 @@ The app is not damaged, and downloading it again does not help. Before we can ha
 
 If the release run is not available, hand out a single run instead:
 
-1. Choose and test the commit as above, and push it to a branch of its own. Its message must not contain `[skip ci]`, because GitHub then builds nothing.
+1. Choose and test the commit as above, push it to a branch of its own, and start the run for that branch.
 
    ```sh
    git push origin <commit>:refs/heads/windows-build/<name>
+   gh workflow run build.yml --ref windows-build/<name>
    ```
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
