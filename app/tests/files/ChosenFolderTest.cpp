@@ -1,6 +1,7 @@
 // Exports go to a folder that somebody has chosen in Settings.
 
 #include "DeskRig.h"
+#include "ExportRig.h"
 #include "files/Paths.h"
 #include "songfile/storage/FolderNote.h"
 
@@ -93,6 +94,27 @@ TEST_CASE("chosen folder: exports begin there at once and after a restart, and t
     next.desk.exportFolder().useUsual();
     CHECK(next.begins() == rig.folders.exports); // Although the last export went to the other one.
     CHECK_FALSE(next.app.settings.containsKey(setting));
+}
+
+TEST_CASE("chosen folder: WAV, MP3 and MIDI begin there as well")
+{
+    ExportsRig rig;
+    const auto mixes = rig.make("Mixes");
+    rig.choose(mixes);
+    REQUIRE(rig.app.workspace.openSong(test::tune()));
+    rig.settle();
+    for (const auto format : {ExportFormat::wav, ExportFormat::mp3, ExportFormat::midi}) {
+        CAPTURE(static_cast<int>(format));
+        rig.desk.exportSound();
+        rig.settle();
+        REQUIRE(rig.desk.question() != nullptr);
+        rig.desk.question()->exportOffer->choices.format = format;
+        rig.answer("Export");
+        REQUIRE(rig.windows->isOpen());
+        CHECK(rig.windows->startedAt.getParentDirectory() == mixes);
+        rig.windows->cancel();
+        rig.settle();
+    }
 }
 
 TEST_CASE("chosen folder: the last folder counts only inside it")
