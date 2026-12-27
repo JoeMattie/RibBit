@@ -52,6 +52,22 @@ TEST_CASE("a sine wave is read exactly")
         }
 }
 
+TEST_CASE("Bump goes up and down once in the first half of its cycle, and rests in the second")
+{
+    for (const double percent : {50.0, 20.0}) {
+        CAPTURE(percent);
+        const double width = percent / 100;
+        const HeldSource bump = sourceOf(Waveform::bump, percent);
+        const auto at = [&](double phase) { return static_cast<double>(bump.source.table->layerFor(0).at(phase)); };
+        const double rest = at((1 + width) / 2), top = at(width / 2) - rest;
+        CHECK(top > 0.5);
+        for (double place = 0.01; place < 1; place += 0.0123) {
+            CHECK(std::abs(at(place * width) - rest - top * std::sin(std::numbers::pi * place)) < 0.001);
+            CHECK(std::abs(at(width + place * (1 - width)) - rest) < 0.001);
+        }
+    }
+}
+
 TEST_CASE("a wave loses its high harmonics on high notes")
 {
     const WaveTable& square = *waveOf(Waveform::pulse).table;

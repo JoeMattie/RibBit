@@ -276,10 +276,14 @@ Harmonics bentSines(const Recipe& recipe, double width)
 
 WaveTable bentTable(Waveform waveform, double width)
 {
+    // A narrow wave can be loud up to its last harmonic. With this room that one still fades out when Tune jumps by
+    // three octaves. With the usual room it would stop at once, which clicks.
+    constexpr double roomToRise = 1.2;
     const Recipe recipe = recipeOf(waveform);
-    if (recipe.lines.empty())
-        return WaveTable(bentSines(recipe, width));
-    return WaveTable(harmonicsOfCorners(bentLines(recipe.lines, recipe.cyclesInLoop, width)));
+    const Harmonics harmonics = recipe.lines.empty()
+        ? bentSines(recipe, width)
+        : harmonicsOfCorners(bentLines(recipe.lines, recipe.cyclesInLoop, width));
+    return WaveTable(harmonics, roomToRise);
 }
 
 /// The tables for widths other than 50%. Any thread may ask.

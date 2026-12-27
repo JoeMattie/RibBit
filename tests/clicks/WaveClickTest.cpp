@@ -407,25 +407,45 @@ TEST_CASE("Tune from +36 to 0 does not click on Stair Saw at C-5")
     checkTune("stair_saw", 96, LoudnessByTune("stair_saw", 96, 0, 36), 36, 0, 11);
 }
 
+TEST_CASE("Tune does not click on narrow waves that are loud up to their last harmonic, when it goes up by an octave")
+{
+    // With the usual room to rise, these were 0.0286, 0.0136 and 0.0052 above the loudest held note.
+    checkTune("metal 12.5", 96, LoudnessByTune("metal 12.5", 96, -12, 1), -12, 0, 24);
+    checkTune("chime 25", 108, LoudnessByTune("chime 25", 108, 0, 12), 0, 12, 24);
+    checkTune("tear 25", 108, LoudnessByTune("tear 25", 108, 0, 12), 0, 12, 24);
+}
+
 namespace {
+
+void checkTuneOn(const std::string& wave)
+{
+    for (const int pitch : {60, 72, 84, 96, 108}) { // C-2 to C-6.
+        const LoudnessByTune held(wave, pitch, -36, 36);
+        for (const int semitones : {1, 3, 7, 12, 24, 36})
+            for (const int there : {semitones, -semitones})
+                for (const auto& [from, to] : {std::pair(0, there), std::pair(there, 0)})
+                    checkTune(wave, pitch, held, from, to, 24);
+    }
+}
 
 void checkTuneOn(std::size_t firstWave, std::size_t lastWave)
 {
     for (std::size_t wave = firstWave; wave <= lastWave; ++wave)
-        for (const int pitch : {60, 72, 84, 96, 108}) { // C-2 to C-6.
-            const LoudnessByTune held(waves[wave], pitch, -36, 36);
-            for (const int semitones : {1, 3, 7, 12, 24, 36})
-                for (const int there : {semitones, -semitones})
-                    for (const auto& [from, to] : {std::pair(0, there), std::pair(there, 0)})
-                        checkTune(waves[wave], pitch, held, from, to, 24);
-        }
+        checkTuneOn(waves[wave]);
+}
+
+void checkTuneOnBentWaves(const std::string& width)
+{
+    for (const std::string& wave : bentWaves)
+        if (hasGap(wave))
+            checkTuneOn(wave + " " + width);
 }
 
 } // namespace
 
 // Run them by hand after a change to the waves or to how the pitch moves, in a release build:
 // clicks_tests --no-skip -tc="Tune does not click on any*"
-// That takes some minutes. They are five so that they can run side by side.
+// That takes some minutes. They are seven so that they can run side by side.
 TEST_CASE("Tune does not click on any wave: Sine to Stair Saw" * doctest::skip())
 {
     checkTuneOn(0, 4);
@@ -441,12 +461,22 @@ TEST_CASE("Tune does not click on any wave: Organ to Metal" * doctest::skip())
     checkTuneOn(10, 14);
 }
 
-TEST_CASE("Tune does not click on any wave: narrow, Sine to Stair Saw" * doctest::skip())
+TEST_CASE("Tune does not click on any wave: at 5%" * doctest::skip())
 {
-    checkTuneOn(15, 19);
+    checkTuneOnBentWaves("5");
 }
 
-TEST_CASE("Tune does not click on any wave: narrow, Bump to Metal" * doctest::skip())
+TEST_CASE("Tune does not click on any wave: at 12.5%" * doctest::skip())
 {
-    checkTuneOn(20, 25);
+    checkTuneOnBentWaves("12.5");
+}
+
+TEST_CASE("Tune does not click on any wave: at 25%" * doctest::skip())
+{
+    checkTuneOnBentWaves("25");
+}
+
+TEST_CASE("Tune does not click on any wave: at 41.7%" * doctest::skip())
+{
+    checkTuneOnBentWaves("41.7");
 }

@@ -18,8 +18,6 @@ constexpr std::array<std::size_t, 29> harmonicsInLayer{1,  2,  3,   4,   5,   6,
 constexpr std::size_t samplesPerHarmonic = 16;
 constexpr std::size_t fewestSamples = 1024;
 
-constexpr double roomToRise = 1.03;
-
 constexpr double usualPower = 0.5; // Root mean square.
 constexpr float highestPeak = 1.25f;
 
@@ -95,7 +93,7 @@ float WaveLayer::peak() const
     return highest;
 }
 
-WaveTable::WaveTable(std::span<const Harmonic> harmonics)
+WaveTable::WaveTable(std::span<const Harmonic> harmonics, double room) : roomToRise(room)
 {
     const auto lowest = [&](std::size_t count) { return harmonics.first(std::min(count, harmonics.size())); };
     for (const std::size_t count : harmonicsInLayer)
