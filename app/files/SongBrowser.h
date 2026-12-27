@@ -72,6 +72,7 @@ public:
     void moveSong(const std::filesystem::path& song, const Row& onto);
     // The last one, until somebody goes on to something else.
     const std::optional<Moved>& moved() const { return lastMoved; }
+    void forgetMoved() { lastMoved.reset(); }
 
     // For tests, which have to wait for it.
     bool isWorking() const { return isReading || checking.isWaiting() || comparing.isWaiting() || isMoving; }

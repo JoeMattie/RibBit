@@ -193,6 +193,7 @@ void SongWindow::connect(Field& field, int longest)
         field.known = field.editor.getText();
         if (&field.editor == &title && !showsOther && desk.file() != juce::File{}) {
             newTitle = field.known; // Only Rename makes it the title.
+            browser.forgetMoved(); // Now it counts why Rename is grey.
             return refreshSaving();
         }
         const auto typed = field.known.toStdString();
@@ -239,8 +240,10 @@ juce::String SongWindow::textOf(const Field& field) const
 
 void SongWindow::refresh()
 {
-    if (std::exchange(titledFile, desk.file()) != desk.file())
-        newTitle.reset(); // It was for another file.
+    const auto before = std::exchange(titledFile, desk.file());
+    const auto isOtherSong = std::exchange(titledSong, desk.songsOpened()) != desk.songsOpened();
+    if (isOtherSong || before.getFileName() != titledFile.getFileName())
+        newTitle.reset(); // It was for another one. A song that has only moved keeps it.
     if (std::exchange(showsOther, preview.isOn()) != preview.isOn()) {
         picture.showNothing();
         for (const auto& field : fields) {
@@ -324,7 +327,7 @@ void SongWindow::refreshSaving()
         repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
-    movedNote.show(note.isEmpty() ? browser.moved() : std::nullopt); // All of these have the same place.
+    movedNote.show(browser.moved()); // All of these have the same place.
     const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges() && !movedNote.isVisible();
     if (isLeftUnsaved && !unsavedNote->isVisible())
         announce(*this, unsavedNote->getTitle());
@@ -388,7 +391,8 @@ void SongWindow::paint(juce::Graphics& g)
     g.drawText("Song", heading, juce::Justification::centredLeft);
     g.setFont(look::font::body());
     g.setColour(look::colour::textQuiet);
-    g.drawText(note, noteBounds, juce::Justification::centredLeft);
+    if (!movedNote.isVisible())
+        g.drawText(note, noteBounds, juce::Justification::centredLeft);
 }
 
 void SongWindow::resized()

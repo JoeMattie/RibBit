@@ -4,7 +4,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int firstPixels = 4; // Less than this is a click.
+constexpr int firstPixels = 10; // Less than this is a click, also at the border of a folder.
 constexpr int edgeThatScrolls = 40;
 constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
@@ -49,6 +49,15 @@ private:
     static constexpr int margin = 10;
 
     const juce::String words;
+};
+
+bool (*SongDrag::isMouseLost)() = [] {
+#if JUCE_WINDOWS
+    return juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown() ||
+           !juce::Process::isForegroundProcess();
+#else
+    return false;
+#endif
 };
 
 SongDrag::SongDrag(juce::Viewport& viewport, Entries what)
@@ -127,6 +136,8 @@ void SongDrag::mouseUp(const juce::MouseEvent& event)
 {
     if (!hasCarried)
         return song.reset();
+    if (title != nullptr && isMouseLost())
+        stop();
     if (title != nullptr) {
         // A JUCE list hears of the release first. It can choose a row then, and scroll to it.
         view.setViewPosition(scrolledTo);

@@ -34,6 +34,9 @@ public:
     bool takesRelease() const { return hasCarried; }
     void stop();
 
+    // JUCE sends a release, too, when Windows takes the mouse away. Tests have no real mouse to ask.
+    static bool (*isMouseLost)();
+
 private:
     class Title;
 

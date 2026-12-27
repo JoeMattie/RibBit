@@ -88,6 +88,7 @@ private:
     bool showsOther = false;
     std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
     juce::File titledFile;                // The file that this was for.
+    int titledSong = 0; // Counted as in the desk.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};

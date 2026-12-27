@@ -1113,7 +1113,7 @@ void SongDesk::moveSong(const juce::File& song, const juce::File& folder, std::f
     const auto staysBecause = [from, then](const Error& error, std::optional<DiskResult> reason) {
         then({.before = from, .file = from, .trouble = SaveTrouble::other, .error = error, .reason = reason});
     };
-    const Error isBusyNow{ErrorKind::refused, "The app is busy with another file. Try again in a moment."};
+    const Error isBusyNow{ErrorKind::refused, "RibBit is busy with another file."};
     if (!isFree())
         return staysBecause(isBusyNow, {});
     isChangingFile = isMovingSong = true;
