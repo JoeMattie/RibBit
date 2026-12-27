@@ -15,6 +15,44 @@ juce::StringArray namesAndContentsIn(const juce::File& folder)
     files.sort(false);
     return files;
 }
+
+// For the log of a wait that ran out. The app keeps both to itself, but a template that is instantiated explicitly may
+// name private members.
+juce::String diskWorkOf(const SongDesk&);
+std::size_t putOffBy(const SongDesk&);
+
+template <auto background, auto noting, auto songFolders, auto sound, auto spare, auto looksForFile, auto leftCopies,
+          auto notDone>
+struct InsideDesk {
+    friend juce::String diskWorkOf(const SongDesk& desk)
+    {
+        juce::StringArray work;
+        const auto addIf = [&work](bool isRunning, const char* name) {
+            if (isRunning)
+                work.add(name);
+        };
+        addIf((desk.*background).isRunning(), "background");
+        addIf((desk.*noting).isRunning(), "noting");
+        addIf((desk.*songFolders).isWorking(), "songFolders");
+        addIf((desk.*sound)->isWorking(), "sound");
+        addIf((desk.*spare).isWorking(), "spare");
+        addIf(desk.*looksForFile > 0, "looksForFile");
+        addIf(desk.*leftCopies, "lookingForLeftCopies");
+        if (work.isEmpty())
+            return desk.isLookingAtDisk() ? "one that is not listed here" : "none";
+        return work.joinIntoString(", ");
+    }
+    friend std::size_t putOffBy(const SongDesk& desk) { return ((desk.*spare).*notDone).size(); }
+};
+template struct InsideDesk<&SongDesk::background, &SongDesk::noting, &SongDesk::songFolders, &SongDesk::sound,
+                           &SongDesk::spare, &SongDesk::looksForFile, &SongDesk::lookingForLeftCopies,
+                           &SpareSongs::notDone>;
+
+juce::uint32 millisecondsToNextTry(juce::uint32 start)
+{
+    constexpr juce::uint32 betweenTries = 30'000; // As in SpareSongs::start().
+    return betweenTries - (juce::Time::getMillisecondCounter() - start) % betweenTries;
+}
 } // namespace
 
 TEST_CASE("spare songs: a song whose folder is gone comes back")
@@ -39,7 +77,7 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     rig.answer("Bring back");
     CHECK(rig.asked().isEmpty());
     CHECK(copies.songInNewer("Bus") == "bus");
-    REQUIRE(rig.desk.songs().size() == 1); // The list shows it at once.
+    REQUIRE(rig.app.songFinder.songs().size() == 1); // The list shows it at once.
     CHECK(copies.kept() == juce::StringArray{"bus"});
 }
 
@@ -201,13 +239,13 @@ TEST_CASE("spare songs: another open copy of the app has answered already")
     {
         REQUIRE(other.bringBack(*lost).isComplete);
         rig.answer("Bring back");
-        CHECK(rig.desk.songs().size() == 1);
+        CHECK(rig.app.songFinder.songs().size() == 1);
     }
     SUBCASE("with Delete the copy")
     {
         REQUIRE(other.drop(*lost) == DiskResult::done);
         rig.answer("Bring back");
-        CHECK(rig.desk.songs().empty());
+        CHECK(rig.app.songFinder.songs().empty());
     }
     CHECK(rig.asked().isEmpty());
 }
@@ -365,7 +403,7 @@ TEST_CASE("spare songs: when the app cannot read one of its own lists, it says s
         start(rig);
         rig.answer("Later");
         CHECK(rig.asked().isEmpty());
-        CHECK(rig.desk.songs().empty()); // The app goes on, and nothing came over.
+        CHECK(rig.app.songFinder.songs().empty()); // The app goes on, and nothing came over.
         rig.edit();
     }
     DeskRig rig{std::make_unique<juce::PropertySet>(), folders}; // The next start looks again.
@@ -610,6 +648,7 @@ TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the 
     std::atomic<int> tries = 0;
     {
         RealRig rig{folders};
+        const auto start = juce::Time::getMillisecondCounter();
         rig.saveIn(song);
         REQUIRE(rig.waitUntil([&] { return isDone(rig); }));
         states.add(song.loadFileAsString());
@@ -630,7 +669,11 @@ TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the 
         }
         rig.edit(99);
         rig.desk.save();
-        REQUIRE(rig.waitUntil([&] { return isDone(rig) && tries > 0; }));
+        REQUIRE_MESSAGE(rig.waitUntil([&] { return isDone(rig) && tries > 0; }),
+                        "unsaved changes: ", rig.desk.hasUnsavedChanges(), "; save running: ", rig.desk.isSaving(),
+                        "; disk work: ", diskWorkOf(rig.desk), "; tries to write the copy: ", tries.load(),
+                        "; spare copies put off: ", putOffBy(rig.desk), "; next round of tries in ",
+                        millisecondsToNextTry(start), " ms");
         CHECK(rig.desk.question() == nullptr);
         CHECK(copies.kept() == states); // The last copy is still there.
         states.add(song.loadFileAsString());

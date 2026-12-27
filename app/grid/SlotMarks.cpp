@@ -24,7 +24,7 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 
 void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool glide)
 {
-    constexpr float roomForGlide = 9.0f, line = 11.4f; // From the top of the face to where the name stands.
+    constexpr float roomForGlide = 9.0f, line = 10.7f; // From the top of the face to where the name stands.
     const auto font = look::font::readout().withPointHeight(11.5f);
     const auto place = face.withTrimmedRight(glide ? roomForGlide : 0)
                            .withY(face.getY() + line - font.getAscent())
@@ -32,7 +32,7 @@ void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool 
     g.setFont(font);
     g.drawText(noteName(pitch), place, juce::Justification::centredTop, false);
     if (glide)
-        drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(4.5f).withHeight(5.5f));
+        drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(3.8f).withHeight(5.5f));
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)

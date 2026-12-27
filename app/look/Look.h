@@ -49,6 +49,9 @@ namespace size {
 inline constexpr int gap = 8;
 inline constexpr int touchTarget = 44; // Smallest height and width for anything tapped
 inline constexpr int warningSign = 16; // On a button, a gap before its words
+// One step of a track in the grid, and one pattern in the song. Both are equally large, and easy to grab.
+inline constexpr int slotWidth = 39;
+inline constexpr int slotHeight = 23;
 inline constexpr float corner = 6.0f;
 inline constexpr float outline = 1.5f;
 inline constexpr float focusRing = 2.5f;

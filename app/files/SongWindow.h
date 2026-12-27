@@ -35,6 +35,7 @@ private:
 
     AppContext& context;
     SongDesk& desk;
+    SongFinder& finder;
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};

@@ -59,9 +59,9 @@ juce::String tracksOfRow(int row);
 // them.
 class SlotBox final : public juce::Component {
 public:
-    static constexpr int width = 35;
-    static constexpr int height = 17;
-    static juce::Rectangle<float> chip() { return juce::Rectangle{width, height}.toFloat().reduced(1.0f, 0.5f); }
+    static constexpr int width = look::size::slotWidth;
+    static constexpr int height = look::size::slotHeight;
+    static juce::Rectangle<float> chip() { return juce::Rectangle{width, height}.toFloat().reduced(1.0f); }
 
     SlotBox();
 
@@ -81,7 +81,7 @@ private:
 
 class NumberBox final : public juce::Component {
 public:
-    static constexpr int height = 13;
+    static constexpr int height = 12;
 
     NumberBox();
 

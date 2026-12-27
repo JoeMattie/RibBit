@@ -5,13 +5,13 @@
 namespace iconsequence {
 
 namespace {
-constexpr int spaceAbove = 5;
-constexpr int logoHeight = 33; // Four pixels for each of its 8 rows, and three in the smallest window.
-constexpr int titleTop = logoHeight;
-// The letters are 15 high and need whole pixels at any size. One more than this, and the line about the sound, which
-// has the same place, would paint over the upper edge of the buttons where that lies inside a pixel.
+constexpr int spaceBeside = 2; // The logo needs the width.
+constexpr int logoTop = 4;
+constexpr int logoHeight = 38;
+constexpr int titleTop = 49;
 constexpr int titleHeight = 18;
 constexpr int buttonHeight = 26;
+constexpr int spaceBelow = 5;
 constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;
 constexpr int dotWidth = 18;
@@ -107,12 +107,12 @@ FilesArea::~FilesArea()
 
 juce::Rectangle<int> FilesArea::logoPlace(juce::Rectangle<int> area)
 {
-    return area.reduced(look::size::gap, 0).withHeight(logoHeight);
+    return area.reduced(spaceBeside, 0).withTrimmedTop(logoTop).withHeight(logoHeight);
 }
 
 juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
 {
-    return area.reduced(look::size::gap, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
+    return area.reduced(spaceBeside, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
 }
 
 bool FilesArea::isShortcut(const juce::KeyPress& key)
@@ -157,7 +157,7 @@ void FilesArea::paint(juce::Graphics& g)
 void FilesArea::resized()
 {
     title->setBounds(titlePlace(getLocalBounds()));
-    auto buttons = getLocalBounds().reduced(look::size::gap, spaceAbove).removeFromBottom(buttonHeight);
+    auto buttons = getLocalBounds().reduced(spaceBeside, spaceBelow).removeFromBottom(buttonHeight);
     song.setBounds(buttons.removeFromLeft((buttons.getWidth() - gapBetweenButtons) / 2));
     buttons.removeFromLeft(gapBetweenButtons);
     save.setBounds(buttons);

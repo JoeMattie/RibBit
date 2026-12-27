@@ -26,6 +26,7 @@ Result<SongFromFile> openSongFile(Disk& disk, const std::filesystem::path& file,
 struct SongInFolder {
     std::filesystem::path file;
     std::filesystem::file_time_type changed;
+    std::filesystem::path leadsTo = {}; ///< The file in another place, if this one is only a link to it.
 };
 
 /// The newest first. A folder that is not there has no songs, but one on a drive that is out cannot be read. Use

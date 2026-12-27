@@ -193,6 +193,19 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
            addAtEnd(disk, file, {.home = home, .mark = mark});
 }
 
+bool UsedFolders::savedInOther(const HomeOfSongs& home, const fs::path& saved)
+{
+    const auto name = nameInHome(disk, home.folder, saved);
+    if (!name)
+        return true;
+    const std::string mark = isHere(home, true) ? giveMark(disk, home.folder) : std::string();
+    const auto entries = readAll(disk, file);
+    if (mark.empty() || !entries || !noteSavedIn(disk, home.folder, folderOfName(*name)))
+        return false;
+    return std::ranges::any_of(*entries, [&](const Entry& each) { return each.mark == mark; }) ||
+           add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
+}
+
 bool UsedFolders::isInUse(const HomeOfSongs& home)
 {
     return addAtEndWithMark(home, false);
@@ -223,7 +236,7 @@ bool UsedFolders::hasNo()
     return !entries || std::ranges::any_of(*entries, &Entry::hasNo);
 }
 
-bool UsedFolders::isHere(const HomeOfSongs& home)
+bool UsedFolders::isHere(const HomeOfSongs& home, bool isOfAnotherCopy)
 {
     FolderNote note; // Without it, a copied folder would keep the mark of the first one.
     const auto entries = readAll(disk, file);
@@ -247,7 +260,11 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
         (isMissingOrEmpty(disk, home.at(songsInHome)) && isMissingOrEmpty(disk, home.at(soundsInHome))))
         return true;
     mark = giveMark(disk, home.folder);
-    return !mark.empty() && add(disk, file, {.home = home, .mark = mark, .wasOnlyStarted = true});
+    return !mark.empty() && add(disk, file,
+                                {.home = home,
+                                 .mark = mark,
+                                 .wasOnlyMoved = isOfAnotherCopy, // Without any other line, that is the lowest turn.
+                                 .wasOnlyStarted = !isOfAnotherCopy});
 }
 
 bool UsedFolders::isOnlyHere(const fs::path& home)

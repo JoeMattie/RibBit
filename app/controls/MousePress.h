@@ -12,6 +12,13 @@ PressButton buttonOf(const juce::MouseEvent& press);
 /// The middle and the right button copy, and so does Ctrl, or Option on a Mac, whatever the Move/Copy button says.
 DragAction dragActionWith(PressButton, const juce::ModifierKeys& held, DragAction chosen);
 
+/// Where a press goes first.
+enum class FirstDirection { left, right, upOrDown };
+
+/// Which one that is, for the way from the press to the pointer. Sideways wins when both are the same.
+/// None as long as it is no longer than a hand shakes during a click.
+std::optional<FirstDirection> firstDirectionOf(juce::Point<float> way);
+
 /// When a finger or a mouse button came down or was let go.
 struct PressTime {
     juce::Time time;

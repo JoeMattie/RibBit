@@ -5,6 +5,7 @@ namespace iconsequence {
 class OwnPresets;
 class PanelHost;
 class SongDesk;
+class SongFinder;
 
 // Everything an area may use from the rest of the app. The shell owns it all, and it
 // outlives every area.
@@ -44,6 +45,9 @@ struct AppContext {
 
     // New, Open, Save and everything else about whole songs.
     SongDesk& desk;
+
+    // The songs for the list in the SONG window, from every folder.
+    SongFinder& songFinder;
 
     // The sounds that the person has saved.
     OwnPresets& ownPresets;

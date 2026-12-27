@@ -12,6 +12,9 @@ struct CopyTarget {
     friend bool operator==(const CopyTarget&, const CopyTarget&) = default;
 };
 
+// What a right click has taken out of the song. A column goes with its last pattern, and the later ones move up.
+enum class TakenOut { nothing, pattern, column };
+
 // Where a position of the song is after another one, or itself, was dragged. Swap `from` and `to` to ask the
 // opposite: which position now stands at this place.
 int placeAfterMove(int place, int from, int to);

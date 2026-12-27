@@ -1,5 +1,6 @@
 // The middle and the right button, Ctrl and the second press in the song, for one pattern at a time.
 
+#include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
@@ -128,7 +129,7 @@ struct MouseRig : SongRig {
         deliverChanges();
     }
 
-    // So many units from the left edge of a slot, at half its height. A slot is 35 wide.
+    // So many units from the left edge of a slot, at half its height. A slot is 39 wide.
     juce::Point<float> inSlot(OrderSlot slot, float units)
     {
         const auto middleOfWidth = static_cast<float>(songs::SlotBox::width / 2);
@@ -353,32 +354,124 @@ TEST_CASE("a column goes away with its last pattern, and the frame stays on its 
     }
 }
 
-TEST_CASE("a second right click right after one that took out a column does nothing, and one after a rest counts")
+TEST_CASE("a double right click on a pattern only takes it out, and one after a rest puts a copy into the empty slot")
 {
-    const int atOnce = 100, limit = juce::MouseEvent::getDoubleClickTimeout();
+    constexpr int atOnce = 100;
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}});
+        const auto before = rig.app.editor.snapshot();
+        const auto pattern = rig.middleOf(OrderSlot{2, row});
+        rig.click(right, pattern);
+        const auto without = rig.order();
+        CHECK(rig.boxesInView() == without);
+        for (const auto shaken : {pattern, pattern.translated(7, 0), pattern.translated(-5, 5)})
+            rig.click(right, shaken, atOnce);
+        CHECK(rig.order() == without);
+        CHECK(rig.ear.last.isEmpty());
+        rig.undo(); // One step
+        CHECK(*rig.app.editor.snapshot() == *before);
+
+        rig.click(right, pattern, atOnce); // Undo has brought it back, so this is no second one.
+        CHECK(rig.order() == without);
+        rig.tap(framed);
+        rig.click(right, pattern);
+        CHECK(rig.patternAt({2, row}).slots == rig.patternAt(framed).slots);
+    }
+}
+
+TEST_CASE("right after a right click that took out a pattern, one on another pattern of the column counts")
+{
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}, {12}});
+    for (int row = rowCount; --row > 0;)
+        rig.rightClick({2, row}, 100);
+    CHECK(rig.order() == "00/01 04/05 08 12");
+    rig.rightClick({3, 1}, 100); // Or on an empty slot.
+    CHECK(rig.order() == "00/01 04/05 08 12/02");
+}
+
+#if JUCE_MAC
+TEST_CASE("a Ctrl-drag beside a pattern that was just removed still copies")
+{
+    const test::DoubleClickTime time{500};
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    rig.click(right, rig.inSlot({1, 0}, songs::SlotBox::width - 2));
+    REQUIRE(rig.order() == "00/01 --/05 08");
+
+    rig.mouse.held = Mods{withCtrl};
+    rig.mouse.press(rig.inSlot({2, 0}, 2), 100);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 2}));
+    rig.mouse.release();
+    rig.deliverChanges();
+
+    REQUIRE(rig.order() == "00/01/02 --/05 08");
+    CHECK(rig.patternAt({0, 2}).slots == rig.patternAt({2, 0}).slots);
+}
+#endif
+
+TEST_CASE("after a right click that took out a column, one on what has moved up counts after half a second at most")
+{
+    // How long a double click may take, and how long a right click on another column does nothing
+    for (const auto& [doubleClick, elsewhere] : {std::pair{400, 400}, {900, 500}}) {
+        CAPTURE(doubleClick);
+        const test::DoubleClickTime time{doubleClick};
+        const auto takenOut = [] {
+            auto rig = std::make_unique<MouseRig>(Columns{{0}, {4, 5}, {8}, {9}, {10}});
+            rig->rightClick({2, 0});
+            REQUIRE(rig->order() == "00 04/05 09 10");
+            return rig;
+        };
+        const auto other = takenOut();
+        other->rightClick({3, 0}, elsewhere);
+        CHECK(other->order() == "00 04/05 09 10");
+        other->rightClick({3, 0}, 1);
+        CHECK(other->order() == "00 04/05 09");
+
+        const auto same = takenOut();
+        same->rightClick({2, 0}, doubleClick);
+        CHECK(same->order() == "00 04/05 09 10");
+        same->rightClick({2, 0}, 1);
+        CHECK(same->order() == "00 04/05 10");
+        same->undo();
+        same->undo();
+        CHECK(same->order() == "00 04/05 08 09 10");
+        CHECK_FALSE(same->app.editor.canUndo());
+    }
+}
+
+TEST_CASE("after a right click that took out a column, one to the left of it counts at once")
+{
     MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
     rig.rightClick({2, 0});
-    REQUIRE(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, atOnce);
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.rightClick({3, 0}, limit - atOnce); // At another place too, because everything there has moved.
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, atOnce);
-    CHECK(rig.order() == "00 04/05 10");
-    rig.undo();
-    CHECK(rig.order() == "00 04/05 09 10");
-    rig.undo();
-    CHECK(rig.order() == "00 04/05 08 09 10");
-    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.rightClick({1, 0}, 100); // Nothing has moved there.
+    CHECK(rig.order() == "00 --/05 09 10");
+}
 
-    SUBCASE("a pattern that others stand below moves nothing, so there the second one counts")
-    {
-        rig.tap(framed); // Undo has shown what came back.
-        rig.rightClick({1, 0});
-        CHECK(rig.order() == "00 --/05 08 09 10");
-        rig.rightClick({1, 0}, atOnce);
-        CHECK(rig.order() == "00 01/05 08 09 10"); // An empty slot by now, as in the grid of notes.
-    }
+TEST_CASE("after the last column goes, a right click in the blank space behind it puts a copy there at once")
+{
+    const test::DoubleClickTime time{500};
+    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    REQUIRE(rig.selected() == "2:2");
+    rig.rightClick({2, 0});
+    REQUIRE(rig.order() == "00/01 04/05");
+    rig.rightClick({6, 2}, 100);
+    REQUIRE(rig.order() == "00/01 04/05 --/--/02");
+    CHECK(rig.patternAt({2, 2}).slots == rig.patternAt(framed).slots);
+}
+
+TEST_CASE("when a right click finds the song shorter and takes nothing out, the next one counts at once")
+{
+    MouseRig rig(Columns{{0}, {4, 5}, {8}});
+    rig.rightClick({3, 0});
+    REQUIRE(rig.order() == "00 04/05 08 01");
+    rig.pressHolding(right, {0, 0});
+    rig.app.workspace.undo();
+    REQUIRE(rig.boxesInView() == "00 04/05 08 01"); // The strip has not heard of it when the button goes up.
+    rig.mouse.release();
+    rig.deliverChanges();
+    REQUIRE(rig.order() == "00 04/05 08");
+    rig.rightClick({2, 0}, 100);
+    CHECK(rig.order() == "00 04/05");
 }
 
 TEST_CASE("the time for a second right click begins when the column goes, however long the button was held")
@@ -652,11 +745,11 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
     CHECK_FALSE(rig.marked());
     for (int row = 0; row < rowCount; ++row)
         for (const int place : {0, 2, 3})
-            for (const int units : {0, 6, 7, 17, 28, 29, 34}) {
+            for (const int units : {0, 7, 8, 19, 31, 32, 38}) {
                 CAPTURE(row);
                 CAPTURE(place);
                 CAPTURE(units);
-                const bool isLeft = units < 7, isRight = units > 28 && place < 3; // The song ends there.
+                const bool isLeft = units < 8, isRight = units > 31 && place < 3; // The song ends there.
                 const OrderSlot under{place + (isRight ? 1 : 0), row};
                 rig.mouse.dragTo(rig.inSlot({place, row}, static_cast<float>(units)));
                 CHECK(rig.marked() == CopyTarget{under, isLeft || isRight});
@@ -672,7 +765,7 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
 
     rig.pressHolding(left, {1, 1}); // A plain drag knows only slots.
     for (const int place : {0, 1, 2, 3})
-        for (const int units : {0, 17, 34}) {
+        for (const int units : {0, 19, 38}) {
             CAPTURE(place);
             CAPTURE(units);
             rig.mouse.dragTo(rig.inSlot({place, 2}, static_cast<float>(units)));
@@ -694,8 +787,8 @@ TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it
          {Case{30, 5, asBefore, asBefore}, Case{30, 8, asBefore, asBefore}, Case{30, 9, newAfter, "00/01 04/09 08/05"},
           Case{5, -5, asBefore, asBefore}, Case{5, -8, asBefore, asBefore}, Case{5, -9, newBefore, "00/05 04/01 08/09"},
           // From the middle, the border is further away than that.
-          Case{17, 11, asBefore, asBefore}, Case{17, 12, newAfter, asBefore}, Case{17, -10, asBefore, asBefore},
-          Case{17, -11, newBefore, asBefore}})
+          Case{19, 12, asBefore, asBefore}, Case{19, 13, newAfter, asBefore}, Case{19, -11, asBefore, asBefore},
+          Case{19, -12, newBefore, asBefore}})
         for (const int button : {middle, left}) {
             CAPTURE(from);
             CAPTURE(by);
@@ -714,7 +807,7 @@ TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it
 TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a straight drag in its column")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
-    for (const float units : {1.0f, 17.0f, 33.0f}) {
+    for (const float units : {1.0f, 19.0f, 37.0f}) {
         CAPTURE(units);
         const auto start = rig.inSlot(framed, units).translated(0, 7); // Near the lower edge
         rig.mouse.held = Mods{middle};
@@ -723,7 +816,7 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         CHECK_FALSE(rig.marked());
         rig.mouse.dragTo(start.translated(0, 9));
         CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
-        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
+        rig.mouse.dragTo(start.translated(8 * (units < 19 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
         CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
         rig.mouse.dragTo(start);
         CHECK_FALSE(rig.marked());
@@ -732,7 +825,7 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         CHECK(rig.order() == "00/01 04/05 08");
         rig.mouse.held = Mods{left}; // A plain drag the same
         rig.mouse.press(start);
-        rig.mouse.dragTo(start.translated(8 * (units < 17 ? -1.0f : 1.0f), 9));
+        rig.mouse.dragTo(start.translated(8 * (units < 19 ? -1.0f : 1.0f), 9));
         CHECK(rig.slotInView({1, 2}).isGap);
         rig.type(KeyPress{KeyPress::escapeKey});
         rig.mouse.release();
@@ -839,7 +932,8 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
         rig.mouse.held = Mods{copies ? middle : left};
         rig.mouse.press(corner.translated(within(songs::SlotBox::width), within(songs::SlotBox::height)));
         for (int movement = 0; movement < 4; ++movement)
-            rig.mouse.dragTo(firstCorner.translated(within(12 * songs::SlotBox::width) - 20, within(100) - 20));
+            rig.mouse.dragTo(firstCorner.translated(within(12 * songs::SlotBox::width) - 20,
+                                                    within(songs::ColumnBox::height + 20) - 20));
 
         auto expected = columns;
         const auto mark = rig.marked();
@@ -857,6 +951,72 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
         rig.deliverChanges();
         CHECK(rig.order() == textOf(expected));
     }
+}
+
+TEST_CASE("while the song scrolls under what is dragged, the drop does what the screen shows at that moment")
+{
+    Columns columns;
+    for (int number = 0; number < 180; number += 3)
+        columns.push_back({number, number + 1, none, number + 2});
+    enum class Way { clone, move, moveColumn };
+    const auto check = [&](Way way, bool isToTheRight, float beyondTheEdge, int scrollings) {
+        MouseRig rig(columns);
+        if (!isToTheRight)
+            rig.strip.turnPage(1);
+        std::vector<int> inView;
+        for (int place = 0; place < std::ssize(columns); ++place)
+            if (rig.strip.isInView(place))
+                inView.push_back(place);
+        const OrderSlot from{isToTheRight ? inView.back() - 3 : inView.front() + 3, 0};
+        const auto& viewport = test::find<juce::Viewport>(rig.strip, "");
+        const auto y = rig.between(inView.front(), 1).y;
+        const juce::Point<float> leftEdge{static_cast<float>(viewport.getX()), y};
+        const juce::Point<float> rightEdge{static_cast<float>(viewport.getRight()), y};
+
+        rig.mouse.held = Mods{way == Way::clone ? middle : left};
+        rig.mouse.press(way == Way::moveColumn ? rig.middleOf(from.place) : rig.middleOf(from));
+        for (int scrolled = 0; scrolled < scrollings; ++scrolled)
+            rig.mouse.dragTo(isToTheRight ? rightEdge.translated(beyondTheEdge, 0)
+                                          : leftEdge.translated(-beyondTheEdge, 0));
+        REQUIRE_FALSE(rig.strip.isInView(isToTheRight ? inView.front() : inView.back()));
+
+        auto expected = columns;
+        if (way == Way::clone) {
+            const auto mark = rig.marked();
+            REQUIRE(mark);
+            if (mark->isNewColumn)
+                expected = withColumnAt(columns, mark->slot, lowestFree(columns));
+            else
+                at(expected, mark->slot) = lowestFree(columns);
+        } else {
+            std::optional<OrderSlot> gap; // The highest one, because a column that is dragged leaves four.
+            for (int place = 0; place < std::ssize(columns); ++place)
+                for (int row = 0; row < rowCount && !gap; ++row)
+                    if (rig.columnInView(place) && rig.slotInView({place, row}).isGap)
+                        gap = {place, row};
+            REQUIRE(gap);
+            if (way == Way::move) {
+                std::swap(at(expected, *gap), at(expected, from));
+            } else {
+                const auto dragged = columns.at(static_cast<std::size_t>(from.place));
+                expected.erase(expected.begin() + from.place);
+                expected.insert(expected.begin() + gap->place, dragged);
+            }
+        }
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == textOf(expected));
+    };
+    for (const Way way : {Way::clone, Way::move, Way::moveColumn})
+        for (const bool isToTheRight : {true, false})
+            for (const float beyondTheEdge : {-10.0f, 15.0f}) // The further out, the faster it scrolls.
+                for (int scrollings = 1; scrollings <= 8; ++scrollings) {
+                    CAPTURE(static_cast<int>(way));
+                    CAPTURE(isToTheRight);
+                    CAPTURE(beyondTheEdge);
+                    CAPTURE(scrollings);
+                    check(way, isToTheRight, beyondTheEdge, scrollings);
+                }
 }
 
 TEST_CASE("a new column right behind the one that plays is heard next, and then the song goes on")
@@ -1224,6 +1384,7 @@ TEST_CASE("the button that began the press counts, and one that comes down after
 TEST_CASE("the song scrolls with the wheel, but not while the wheel is pressed")
 {
     PageRig rig(Columns(60, {0}));
+    REQUIRE(rig.stripOnPage.isInView(0));
     const juce::MouseWheelDetails notch{
         .deltaX = 0, .deltaY = -60.0f / 256.0f, .isReversed = false, .isSmooth = false, .isInertial = false};
     const auto pointer = test::pointInStrip({6, 0});
@@ -1430,6 +1591,24 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
     }
 }
 
+TEST_CASE("a click somewhere else on the page between the two presses ends the pair, so the drag moves the pattern")
+{
+    for (const bool clicksElsewhere : {false, true}) {
+        CAPTURE(clicksElsewhere);
+        PageRig rig(Columns{{0, 1}, {4, 5}, {8}});
+        const auto pattern = test::pointInStrip({1, 1}), to = test::pointInStrip({2, 3});
+        const juce::Point beside{5.0f, pattern.y}; // On the names of the rows
+        rig.window.clickAt(rig.stripOnPage, pattern, rig.time += 2000);
+        if (clicksElsewhere)
+            rig.window.clickAt(rig.stripOnPage, beside, rig.time += 100);
+        rig.window.pressAt(rig.stripOnPage, pattern, rig.time += 100);
+        rig.window.dragTo(rig.stripOnPage, to, rig.time += 50);
+        rig.window.releaseAt(rig.stripOnPage, to, rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.order() == (clicksElsewhere ? "00/01 04 08/--/--/05" : "00/01 04/05 08/--/--/02"));
+    }
+}
+
 TEST_CASE("a right click copies the pattern that had the frame when the button went down")
 {
     MouseRig rig(Columns{{4, 5}, {6, 7}, {8}});
@@ -1444,6 +1623,7 @@ TEST_CASE("a right click copies the pattern that had the frame when the button w
     REQUIRE(rig.order() == "04/05 06/07 08/--/00");
     CHECK(rig.patternAt({2, 2}).slots == rig.patternAt({0, 1}).slots);
     rig.rightClick({2, 3}); // The next one copies what has the frame now.
+    REQUIRE(rig.order() == "04/05 06/07 08/--/00/01");
     CHECK(rig.patternAt({2, 3}).slots == rig.patternAt({1, 1}).slots);
 }
 

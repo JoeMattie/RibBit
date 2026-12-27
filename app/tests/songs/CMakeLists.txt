@@ -3,6 +3,8 @@ iconsequence_app_test(songs SOURCES
     MouseTest.cpp
     PictureTest.cpp
     PlacesTest.cpp
+    ScrollingTest.cpp
+    SongOnPageTest.cpp
     SongRig.cpp
     StripTest.cpp
     SLOW PlayingTest.cpp)

@@ -20,7 +20,7 @@ constexpr SlotPosition place{7, 9}; // Its lower edge is on a whole pixel at eac
 const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
 
 // The sizes from the spec.
-constexpr float width = 37.0f, height = 22.375f, sideBorder = 2.0f, topBorder = 1.5f, faceHeight = 14.625f;
+constexpr float width = 37.0f, height = 21.0f, sideBorder = 2.0f, topBorder = 1.5f, faceHeight = 13.25f;
 constexpr float loudLip = 6.25f, softLip = 0.75f, stopLip = 2.675f;
 constexpr int loud = 127, half = 64, soft = 1;
 
@@ -346,17 +346,17 @@ TEST_CASE("a note shows only its name, and beside it a curve when it glides, and
         const Tile gliding{pictureOf(place, note), 4.0f};
         const auto faceTop = plain.heightOfKey() - topBorder;
         // Round letters reach a little below the line they stand on.
-        const auto name = plain.whiteRows(4.0f, 33.0f, faceTop - 12.8f, faceTop - 0.5f);
-        CHECK(std::abs(name.getStart() - (faceTop - 11.4f)) <= 0.5f);
+        const auto name = plain.whiteRows(4.0f, 33.0f, faceTop - 11.4f, faceTop - 0.5f);
+        CHECK(std::abs(name.getStart() - (faceTop - 10.7f)) <= 0.5f);
         CHECK(name.getLength() == doctest::Approx(8.3).epsilon(0.08));
-        const auto curve = gliding.whiteRows(26.5f, 34.5f, faceTop - 12.8f, faceTop - 0.5f);
-        CHECK(std::abs(curve.getStart() - (faceTop - 10.8f)) <= 0.5f);
-        CHECK(std::abs(curve.getEnd() - (faceTop - 3.7f)) <= 0.5f);
+        const auto curve = gliding.whiteRows(26.5f, 34.5f, faceTop - 11.4f, faceTop - 0.5f);
+        CHECK(std::abs(curve.getStart() - (faceTop - 10.1f)) <= 0.5f);
+        CHECK(std::abs(curve.getEnd() - (faceTop - 3.0f)) <= 0.5f);
 
         const auto face = look::noteFill(note.pitch);
         for (const auto* tile : {&plain, &gliding})
             for (auto x = 5.5f; x < width - 5.5f; x += 0.5f) // Under the name, where the loudness once was.
-                CHECK(difference(tile->at(x, faceTop - 12.9f), face) <= 2);
+                CHECK(difference(tile->at(x, faceTop - 11.5f), face) <= 2);
     }
 }
 
@@ -476,7 +476,7 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
                         return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                     };
                     CHECK(difference(at(18.5f, faceTop - 2.0f), fill) <= 2);
-                    CHECK(difference(at(18.5f, faceTop - 12.9f), fill) <= 2);
+                    CHECK(difference(at(18.5f, faceTop - 11.5f), fill) <= 2);
                     if (velocity == loud) {
                         // Windows is up to 6 away from the spec in such a place, and a Mac, with coarser shading, 14.
                         const auto row = std::floor((tile.getBottom() - 4.5f) * scale) + 0.5f;

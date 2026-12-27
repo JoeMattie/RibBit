@@ -50,14 +50,15 @@ private:
     //   tap, secondPress, middleClick, rightClick: becomes a drag, selectionBox or block, at another slot.
     //   secondPress: on a note that was just clicked. It always copies.
     //   middleClick: does nothing unless it becomes a drag, which always copies.
-    //   rightClickOnNote: the first movement decides between pitch and carriedStop.
+    //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox. In any other direction
+    //   it becomes a pitch or a carriedStop on a note, and a block that copies on a stop or a break.
     // A drag then stays what it is, also when it comes back.
     enum class PressKind {
         tap,
         secondPress,
         middleClick,
         rightClick,
-        rightClickOnNote,
+        rightClickOnFilled,
         selectionBox,
         block,
         pitch,
@@ -77,6 +78,7 @@ private:
         PressButton button;
         PressKind kind;
         bool isPlain = true; // No key was held.
+        std::optional<FirstDirection> firstDirection{}; // Once it is more than the shaking of a hand.
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
         bool startsOnFilledSlot = false;
@@ -87,6 +89,7 @@ private:
 
         bool isDrag() const;
         bool onlyShakes(juce::Point<float> point) const;
+        bool drawsBoxToTheLeft() const;
         SlotDistance distance() const;
     };
 
@@ -115,7 +118,7 @@ private:
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
-    void beginRightDrag(juce::Point<float>);
+    void beginRightDrag(const juce::ModifierKeys& held, bool hasLeftSlot);
     SlotRect slotsMovingWith(SlotPosition) const;
     std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);

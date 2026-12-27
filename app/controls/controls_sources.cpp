@@ -11,5 +11,7 @@
 #include "PlaceGroup.cpp"
 #include "PlayButton.cpp"
 #include "ToolButton.cpp"
+#include "WaitingKeys.cpp"
 #include "WindowKeys.cpp"
 #include "Workspace.cpp"
+#include "WrittenChord.cpp"
