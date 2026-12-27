@@ -8,6 +8,7 @@ namespace iconsequence {
 namespace {
 
 constexpr double cutMs = 5;
+constexpr double silence = 0.00001; // 100 dB down.
 
 /// Multiplying by this once a sample goes 60 dB down in the given number of samples.
 double factorFor(double frames)

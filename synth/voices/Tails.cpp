@@ -15,6 +15,7 @@ namespace iconsequence {
 namespace {
 
 constexpr float tenth = 0.1f;
+constexpr float faded = 0.001f; // 60 dB down.
 
 std::int64_t ticksIn(int step, Shuffle shuffle)
 {
@@ -58,19 +59,29 @@ Limit limitAfter(int noteStep, const TrackSlots& track, const EndSteps& ends)
     return {stepCount, TailEnd::endOfPattern};
 }
 
-/// Runs the sound on to the limit, because a glide note there can take it over long after the tail has ended.
-Tail tailOf(NoteLoudness& sound, int step, const Limit& limit, Shuffle shuffle)
+/// A sound that plays, and the note where it began. Glide notes after that go on with it.
+struct Sounding {
+    NoteLoudness sound;
+    std::int64_t firstTick;
+    Tempo tempo;
+
+    double msAt(std::int64_t tick) const { return exactFrame(static_cast<double>(tick - firstTick), tempo, 1000); }
+};
+
+Tail tailOf(const Sounding& playing, int step, const Limit& limit, Shuffle shuffle)
 {
     const std::int64_t first = stepStartTick(step, shuffle);
     const std::int64_t last = stepStartTick(limit.step, shuffle);
     Tail tail{.step = step, .endedBy = limit.kind, .shuffle = shuffle};
     tail.loudness.reserve(static_cast<std::size_t>(last - first));
     for (std::int64_t tick = first; tick < last; ++tick) {
-        const float level = sound.next();
-        if (sound.hasFaded())
+        const double ms = playing.msAt(tick);
+        const float level = playing.sound.at(ms);
+        if (level < faded && playing.sound.isDyingAwayAt(ms)) {
             tail.endedBy = TailEnd::faded;
-        else
-            tail.loudness.push_back(level);
+            break;
+        }
+        tail.loudness.push_back(level);
     }
 
     const auto placeIn = [&](auto level) { return placeOf(first + (level - tail.loudness.begin()), shuffle); };
@@ -111,30 +122,30 @@ EndSteps endSteps(std::span<const TrackSlots> tracks)
 std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle)
 {
-    const double ticksPerSecond = 1 / exactFrame(1, tempo, 1);
-    const auto soundOf = [&](const Note& note) -> std::optional<NoteLoudness> {
+    const auto start = [&](const Note& note, std::int64_t tick) -> std::optional<Sounding> {
         const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
         if (index >= instruments.size())
             return std::nullopt;
-        return NoteLoudness(instruments[index], ticksPerSecond, ticksPerStep);
+        return Sounding{NoteLoudness(instruments[index], framesPerStep(tempo, 1000)), tick, tempo};
     };
 
     std::vector<Tail> tails;
-    std::optional<NoteLoudness> sound; // What a glide note could take over.
+    std::optional<Sounding> playing; // What a glide note could take over.
     for (int step = 0; step < stepCount; ++step) {
         const Slot& slot = track[static_cast<std::size_t>(step)];
         if (ends[static_cast<std::size_t>(step)] || std::holds_alternative<Stop>(slot))
-            sound.reset();
+            playing.reset();
         const auto* note = std::get_if<Note>(&slot);
         if (!note)
             continue;
-        if (note->glide && sound && sound->isHeld())
-            sound->glide();
+        const std::int64_t tick = stepStartTick(step, shuffle);
+        if (note->glide && playing && playing->sound.isHeldAt(playing->msAt(tick)))
+            playing->sound.glideAt(playing->msAt(tick));
         else
-            sound = soundOf(*note);
-        const auto start = static_cast<double>(step);
-        tails.push_back(sound ? tailOf(*sound, step, limitAfter(step, track, ends), shuffle)
-                              : Tail{.step = step, .end = start, .loudFrom = start, .loudTo = start});
+            playing = start(*note, tick);
+        const auto place = static_cast<double>(step);
+        tails.push_back(playing ? tailOf(*playing, step, limitAfter(step, track, ends), shuffle)
+                                : Tail{.step = step, .end = place, .loudFrom = place, .loudTo = place});
     }
     return tails;
 }

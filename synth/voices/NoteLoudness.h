@@ -1,47 +1,39 @@
 #pragma once
 
-#include "synth/voices/Envelope.h"
-
-#include <cstdint>
+#include "synth/instruments/ControlTable.h"
 
 namespace iconsequence {
 
-/// How loud a note is from one sample to the next, without making its sound. What the screen shows of a sound comes
-/// from here. It runs the envelope and the Length of a Voice, and a test holds the two against each other.
+/// How loud a note is at any moment, worked out from its settings. What the screen shows of a sound comes from here.
+/// An Envelope and a HeldTime do the same for a Voice, sample by sample, and tests hold the two against each other.
 ///
-/// Loudness goes from 0 to 1, the top of the Attack. Velocity, Volume, the LFO and the faders do not count.
+/// Times are in milliseconds since the note began. Loudness goes from 0 to 1, the top of the Attack. Velocity, Volume,
+/// the LFO and the faders do not count.
 class NoteLoudness {
 public:
-    /// Nobody hears these samples, so they can be of any length. A step is this many of them.
-    NoteLoudness(const InstrumentSound& sound, double sampleRate, double framesPerStep);
+    NoteLoudness(const InstrumentSound& sound, double msPerStep);
 
     /// A glide note takes the sound over. It goes on, and the time of its Length starts again.
-    void glide() { framesLeft = length; }
+    void glideAt(double ms) { letGo = ms + length; }
 
-    /// Lets go of the note, as a stop does.
-    void release() { envelope.release(); }
+    /// Lets go of the note before its Length is over, as a stop does.
+    void letGoAt(double ms) { letGo = ms; }
 
-    /// The loudness of the next sample.
-    float next();
+    float at(double ms) const;
 
-    /// Whether a glide note that comes with the next sample can take it over.
-    bool isHeld() const
-    {
-        const bool timeIsOver = framesLeft == 0 && isRoundedUp;
-        return !timeIsOver && !envelope.isReleased() && !envelope.isFinished();
-    }
+    /// Whether a glide note that comes now can take it over. At the very end of the Length it still can.
+    bool isHeldAt(double ms) const;
 
-    /// Whether it has died away to 60 dB down. A note that is held at a Sustain as low as that has not.
-    bool hasFaded() const { return envelope.isDyingAway() && envelope.level() < faded; }
+    /// Whether it only falls from here on, down to nothing. A held note does that when Sustain is as good as 0.
+    bool isDyingAwayAt(double ms) const;
 
 private:
-    static constexpr float faded = 0.001f;
-
-    Envelope envelope;
-    std::int64_t length;     ///< The sample on which it lets itself go.
-    std::int64_t framesLeft; ///< Until then.
-    /// Whether the time was over before that sample. A Voice does not ask, because its samples are so short.
-    bool isRoundedUp;
+    double attack;
+    double decay;
+    double sustain;
+    double release;
+    double length; ///< Infinite when it is off.
+    double letGo;  ///< When the Length is over.
 };
 
 } // namespace iconsequence

@@ -33,12 +33,7 @@ public:
     bool isFinished() const { return finished; }
     bool isCut() const { return cut; }
 
-    /// Whether it only falls from here on, down to nothing. A held note does that when Sustain is as good as 0.
-    bool isDyingAway() const { return isReleased() || (rise >= 1 && sustain.now() < silence); }
-
 private:
-    static constexpr double silence = 0.00001; ///< 100 dB down.
-
     double framesPerMs = 44.1;
     bool released = false;
     bool cut = false;

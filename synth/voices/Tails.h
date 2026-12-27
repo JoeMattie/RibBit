@@ -25,7 +25,7 @@ struct Tail {
     double loudFrom = 0;
     double loudTo = 0;
 
-    /// One for each tick from the note to the end, as NoteLoudness counts it.
+    /// How loud it is at the start of each tick, from the note to the end. A new note begins at 0.
     std::vector<float> loudness;
     Shuffle shuffle{0}; ///< Says where these ticks are.
 

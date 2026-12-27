@@ -73,11 +73,24 @@ Settings anySettings(std::mt19937& random)
 constexpr double wholeRate = 56000;
 constexpr std::array tempos{40, 60, 100, 120, 150, 200, 280};
 
+/// Whether the small steps of an Envelope add up to a whole Attack of this many samples. Where they stay a hair below,
+/// its Decay begins a sample late.
+bool isReachedInTime(double attackFrames)
+{
+    double rise = 0;
+    for (int frame = 0; frame < static_cast<int>(attackFrames); ++frame)
+        rise += 1 / attackFrames;
+    return rise >= 1;
+}
+
 Settings anySettingsInWholeTicks(std::mt19937& random)
 {
     const auto anyTime = [&](unsigned most) { return 15.0 * static_cast<double>(1 + random() % most); };
     Settings settings = anySettings(random);
-    settings["attack"] = anyTime(40) - 0.001; // Less by a hair, because its small steps can add up to a little less.
+    double attack = anyTime(40);
+    while (!isReachedInTime(attack * wholeRate / 1000))
+        attack = anyTime(40);
+    settings["attack"] = attack;
     settings["length_ms"] = "off";
     if (random() % 3 != 0)
         settings["length_ms"] = anyTime(200);
@@ -97,6 +110,7 @@ public:
     void glide(double stepsLate) { voice.glideTo(Note{}, stepsLate); }
     void release() { voice.release(); }
     bool isHeld() const { return voice.isHeld(); }
+    double loudness() const { return voice.loudness(); }
 
     double next()
     {
@@ -325,13 +339,13 @@ double placeAfter(int step, double ms, const Speed& speed)
     return step + ms / lengthOf(step);
 }
 
-/// Two ticks in the shortest step of these speeds.
+/// One tick in the shortest step of these speeds.
 bool isNear(double place, double wanted)
 {
-    return std::abs(place - wanted) <= 0.015;
+    return std::abs(place - wanted) <= 0.0075;
 }
 
-/// The loudness of the first track at the end of each tick, as the sequencer and a voice play it.
+/// The loudness of the first track at the start of each tick, as the sequencer and a voice play it.
 std::vector<double> play(const Song& song, const std::vector<InstrumentSound>& sounds)
 {
     const double oneStep = framesPerStep(song.tempo, wholeRate);
@@ -361,13 +375,15 @@ std::vector<double> play(const Song& song, const std::vector<InstrumentSound>& s
 
     int frame = 0;
     auto event = events.begin();
-    for (double& loudness : heard)
-        for (std::size_t each = 0; each < framesPerTick; ++each, ++frame) {
-            for (; event != events.end() && event->frame == frame; ++event)
-                if (event->track == 0)
-                    take(*event);
-            loudness = voice ? voice->next() : 0;
-        }
+    for (double& loudness : heard) {
+        for (; event != events.end() && event->frame == frame; ++event)
+            if (event->track == 0)
+                take(*event);
+        loudness = voice ? voice->loudness() : 0;
+        for (std::size_t each = 0; voice && each < framesPerTick; ++each)
+            voice->next();
+        frame += static_cast<int>(framesPerTick);
+    }
     return heard;
 }
 
@@ -408,7 +424,7 @@ TrackSlots anyTrack(std::mt19937& random, int instruments)
 
 } // namespace
 
-TEST_CASE("a note is as loud as the real voice on every sample")
+TEST_CASE("what these tests take for the voice is as loud as the real one on every sample")
 {
     std::mt19937 random(1);
     std::vector<InstrumentSound> sounds;
@@ -419,30 +435,41 @@ TEST_CASE("a note is as loud as the real voice on every sample")
     for (const InstrumentSound& sound : sounds) {
         const double rate = random() % 2 == 0 ? 44100 : 48000;
         const double oneStep = framesPerStep(Tempo{40 + static_cast<int>(random() % 241)}, rate);
-        const int frames = static_cast<int>(rate);
-        const int letGoAt = static_cast<int>(random() % static_cast<unsigned>(2 * frames)); // Half of them never.
         RealVoice voice(rate, oneStep);
         voice.start(sound);
-        NoteLoudness shown(sound, rate, oneStep);
         PlayedLoudness played(sound, rate, oneStep);
         int different = 0;
-        int differentFromPlayed = 0;
-        for (int frame = 0; frame < frames; ++frame) {
-            if (frame == letGoAt) {
-                voice.release();
-                shown.release();
-                played.release();
-            }
-            const double heard = voice.next();
-            different += static_cast<double>(shown.next()) != heard;
-            differentFromPlayed += static_cast<double>(played.next()) != heard;
-        }
+        for (int frame = 0; frame < static_cast<int>(rate); ++frame)
+            different += static_cast<double>(played.next()) != voice.next();
         CHECK(different == 0);
-        CHECK(differentFromPlayed == 0);
     }
 }
 
-TEST_CASE("the tail of every built-in sound ends where the real voice has faded, or a tick later")
+TEST_CASE("a note is as loud at any moment as the voice is, also when it is let go early")
+{
+    std::mt19937 random(4);
+    for (int count = 0; count < 40; ++count) {
+        CAPTURE(count);
+        const InstrumentSound sound = soundWith(anySettingsInWholeTicks(random));
+        const Tempo tempo{tempos[random() % tempos.size()]};
+        PlayedLoudness played(sound, wholeRate, framesPerStep(tempo, wholeRate));
+        NoteLoudness shown(sound, framesPerStep(tempo, 1000));
+        const int frames = static_cast<int>(wholeRate);
+        const int letGoAt = static_cast<int>(random() % static_cast<unsigned>(2 * frames)); // Half of them never.
+        int different = 0;
+        for (int frame = 0; frame < frames; ++frame) {
+            const auto msAfter = [](int samples) { return 1000 * samples / wholeRate; };
+            if (frame == letGoAt && !played.isReleased()) {
+                played.release();
+                shown.letGoAt(msAfter(frame));
+            }
+            different += std::abs(played.next() - shown.at(msAfter(frame + 1))) > 0.00001f;
+        }
+        CHECK(different == 0);
+    }
+}
+
+TEST_CASE("the tail of every built-in sound ends on the tick where the real voice has faded")
 {
     for (const Preset& each : builtInPresets())
         for (const int tempo : {40, 120, 280}) {
@@ -456,8 +483,7 @@ TEST_CASE("the tail of every built-in sound ends where the real voice has faded,
             const Times times = timesOf(play(song, sounds));
             const Tail tail = tailsAt({tempo, 0}, {{0, note()}, {8, PatternBreak{}}}, sounds).at(0);
             const auto isRight = [](double place, std::size_t tick) {
-                const double late = place * ticksPerStep - static_cast<double>(tick);
-                return late > -0.01 && late < 1.01;
+                return std::abs(place * ticksPerStep - static_cast<double>(tick)) < 0.01;
             };
             CHECK(isRight(tail.loudFrom, times.loudFrom));
             CHECK(isRight(tail.loudTo, times.loudTo));
@@ -613,7 +639,7 @@ TEST_CASE("the end of the pattern can also come from another track")
     CHECK(tails[0].end == 6);
     CHECK(tails[0].endedBy == TailEnd::endOfPattern);
     // Nothing rings on after it, so the glide note there starts a sound of its own.
-    CHECK(isNear(tails[1].end, 10));
+    CHECK(isNear(tails[1].end, 10.008)); // 1 ms of Attack and 250 ms of Decay.
     CHECK(tails[1].endedBy == TailEnd::faded);
 }
 
@@ -700,38 +726,21 @@ TEST_CASE("a glide note right after the second END is a normal note")
     CHECK(tails[0].endedBy == TailEnd::endOfPattern);
     CHECK(tails[1].step == 13);
     CHECK(tails[1].endedBy == TailEnd::faded);
-    CHECK(isNear(tails[1].end, 13.8));
+    CHECK(isNear(tails[1].end, 13.808)); // 1 ms of Attack and 100 ms of Decay.
 }
 
-TEST_CASE("a Length between two ticks is let go at the next tick")
+TEST_CASE("a Length that ends between two ticks is over at that moment")
 {
-    // Decided by iConsequence PM, 2026-12-27: a slot counts by the loudness that the model works out at the middle of
-    // the slot, rounded to its tick; the model may miss the exact 10 percent point by one slot of a note at most.
-    // The Reviewer's example: 40 BPM, 10 ms Length, 74 ms Attack and 10 s Release at 48 kHz. 10 ms is 5.33 ticks,
-    // so the tail lets go at 6 ticks, 11.25 ms, which is 540 samples at 48 kHz.
-    const Settings settings{{"attack", 74.0}, {"sustain", 100.0}, {"release", 10000.0}, {"length_ms", 10.0}};
-    Settings held = settings;
-    held["length_ms"] = "off";
-    const InstrumentSound sound = soundWith(settings);
-    const InstrumentSound withoutLength = soundWith(held);
-    const double oneStep = framesPerStep(Tempo{40}, 48000);
-    const int middle = static_cast<int>(std::lround(1.5 * oneStep));
-    const auto loudAtMiddle = [&](const InstrumentSound& each, int letGoAt) {
-        RealVoice voice(48000, oneStep);
-        voice.start(each);
-        double level = 0;
-        for (int frame = 0; frame <= middle; ++frame) {
-            if (frame == letGoAt)
-                voice.release();
-            level = voice.next();
-        }
-        return level;
-    };
-    CHECK(loudAtMiddle(sound, 2 * middle) < 0.1); // The real voice lets go at 10 ms, and slot 1 falls just short.
-    CHECK(loudAtMiddle(withoutLength, 540) > 0.1); // Let go by hand at 11.25 ms, as the tail does.
+    // 10 ms are 5.33 ticks. With this Attack, letting go only at the next tick would fill slot 1 too.
+    const InstrumentSound sound =
+        soundWith({{"attack", 74.0}, {"sustain", 100.0}, {"release", 10000.0}, {"length_ms", 10.0}});
+    PlayedLoudness played(sound, 48000, framesPerStep(Tempo{40}, 48000));
+    float middleOfSlot1 = 0;
+    for (int frame = 0; frame < 27000; ++frame)
+        middleOfSlot1 = played.next();
     const Tail tail = tailsAt({40, 0}, {{0, note()}}, {sound}).at(0);
-    CHECK(tail.fills(1));
-    CHECK(tail.loudnessAt(1.5) == doctest::Approx(loudAtMiddle(withoutLength, 540)).epsilon(0.02));
+    CHECK(tail.loudnessAt(1.5) == doctest::Approx(middleOfSlot1).epsilon(0.0001));
+    CHECK_FALSE(tail.fills(1));
 }
 
 TEST_CASE("a glide note at the moment a Length is over may take either sound")
@@ -895,7 +904,7 @@ TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
         0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
         0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
         0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
-        0x0000000f, 0x0000000f, 0x0000007f, 0x0000007f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
+        0x0000001f, 0x0000001f, 0x0000007f, 0x0000007f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
         0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
         0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
         0x00000001, 0x00000001, 0x0000003f, 0x0000003f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
@@ -1069,9 +1078,7 @@ TEST_CASE("a tail is as loud as the track sounds, with each kind of glide note")
         const std::vector sounds{soundWith(soundOf(first)), soundWith(soundOf(other))};
         const std::vector<Tail> tails = tailsAt({120, 0}, {{0, note()}, {glideStep, glideNote(2)}}, sounds);
         REQUIRE(tails.size() == 2);
-        for (double place = 0.25; place < glideStep + 4; place += 0.25) {
-            if (place == glideStep) // Where one sound can lie over another.
-                continue;
+        for (double place = 0.125; place < glideStep + 4; place += 0.25) { // Not where a sound begins or is let go.
             CAPTURE(place);
             constexpr double stepSeconds = 0.125, window = 0.004;
             const double heard = powerOf(recorder.sound(place * stepSeconds - window / 2, window)) / fullPower;
