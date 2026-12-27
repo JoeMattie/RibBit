@@ -1,6 +1,7 @@
 set(sources
     Inbox.cpp
     LiveEngine.cpp
+    Metronome.cpp
     SongPlayer.cpp
     StepTimes.cpp
     Synth.cpp)
@@ -8,8 +9,10 @@ set(tests
     tests/CommandOrderTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
+    tests/MetronomeTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp
+    tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
     tests/StepTimesTest.cpp
     tests/TrackLockEditsTest.cpp

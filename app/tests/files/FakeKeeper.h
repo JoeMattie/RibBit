@@ -38,6 +38,8 @@ public:
     void saveCopy(const SongToExport&, const std::filesystem::path&, Agreed,
                   std::function<void(const SaveEnd&)>) override;
     void renameFile(const std::filesystem::path&, std::function<void(const RenameEnd&)>) override;
+    void moveFile(const std::filesystem::path&, const std::filesystem::path&,
+                  std::function<void(const RenameEnd&)>) override;
     void whenNoSaveRuns(std::function<void()>) override;
     void dropCopies(std::function<void(bool)>) override;
     void giveUp(std::uint64_t save) override;
@@ -85,6 +87,7 @@ public:
 private:
     void later(std::function<void()> work) { waiting.push_back(std::move(work)); }
     void changed();
+    RenameEnd rename(const std::filesystem::path& file, const std::filesystem::path& path);
     void add(PendingSave);
     void hasItsFile(const PendingSave&);
 

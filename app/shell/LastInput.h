@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
+
 namespace iconsequence {
 
 // Whether this moment, in JUCE's milliseconds, is so recent that a double click could still be going on.
@@ -19,13 +21,18 @@ public:
 
     // Whether this program is in front of all others. A test program never is, so the tests answer for it.
     static inline bool (*isAppInFront)() = [] { return juce::Process::isForegroundProcess(); };
+    // The system also knows of a key that went down in a list or in a window of its own. Tests answer for this as well.
+    static inline bool (*isRepeatForSystem)() = isRepeatOfHeldKey;
 
-    // Hears every click in the app, and every key before the part that has the focus can use it.
+    // Hears every click in the app, and every key before the part that has the focus can use it. An Escape that is held
+    // counts once, so that it never closes one thing and then the next.
     LastInput(juce::Component& page, FindQuestion);
     ~LastInput() override;
 
     bool wasClick() const { return clicksBeforeKey != clicks(); }
-    void keyCame(); // For those that come while nothing has the focus.
+    // For keys that come while nothing has the focus. Returns whether this one is an Escape that is still held.
+    bool keyCameToNobody(const juce::KeyPress&);
+    void keyWentUp(); // Some key of the window, wherever the focus is.
 
     // Call when a question has just come and has asked for the focus.
     void questionCame();
@@ -37,6 +44,7 @@ private:
     static int clicks() { return juce::Desktop::getInstance().getMouseButtonClickCounter(); }
     bool isSameClick(juce::Point<float> place) const;
     bool isClickedPart(const juce::Component*) const;
+    void keyCame();
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
     bool isForPartBehind(const juce::KeyPress&, const juce::Component&) const;
@@ -52,7 +60,6 @@ private:
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
-    bool keyStateChanged(bool isKeyDown, juce::Component*) override;
     void globalFocusChanged(juce::Component*) override;
     void timerCallback() override { lookForWindow(); }
 

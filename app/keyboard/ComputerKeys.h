@@ -19,9 +19,11 @@ struct ComputerKey {
     friend bool operator==(const ComputerKey&, const ComputerKey&) = default;
 };
 
+/// The key at a place of the keyboard. `letterAt` says what stands there, such as systemLetterAt.
+ComputerKey keyAtPlace(char place, const std::function<char32_t(char place)>& letterAt);
+
 // Both go by the place of a key and not by its letter, so that the rows run without gaps on every keyboard. They play
-// from the C on, and the places of [ and ] change the octave. `letterAt` says what stands at a place, such as
-// systemLetterAt.
+// from the C on, and the places of [ and ] change the octave.
 
 /// The lowest row of letters plays the white keys of a piano, and the row above it the black ones between them.
 std::vector<ComputerKey> computerKeysLikeAPiano(Pitch firstC, const std::function<char32_t(char place)>& letterAt);

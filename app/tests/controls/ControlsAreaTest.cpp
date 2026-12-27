@@ -78,7 +78,7 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
             end = place.getRight();
         }
     };
-    checkRow({"Velocity", "Glide", "Tempo", "Volume", "Mixer"});
+    checkRow({"Velocity", "Glide", "Tempo", "Volume", "Record", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
               "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
@@ -95,10 +95,11 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
     const auto areas = layout::areaBounds();
     CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
-    for (const juce::String part : {"", " number"}) // As large as Velocity, and in its box in the same place.
-        CHECK(find<juce::Component>(rig.area, "Volume" + part).getBounds() ==
-              find<juce::Component>(rig.area, "Velocity" + part).getBounds());
+    CHECK(find<juce::Component>(rig.area, "Volume number").getBounds() ==
+          find<juce::Component>(rig.area, "Velocity number").getBounds());
     CHECK(placeOf("Volume").getX() + areas.controls.getX() == 900);
+    CHECK(placeOf("Record").getRight() == placeOf("Options").getRight());
+    CHECK(placeOf("Record").getWidth() == placeOf("Options").getWidth());
     CHECK(between("Tempo", "Volume").getWidth() >= look::size::gap);
     CHECK(between("Volume", "Mixer").getWidth() >= look::size::gap);
 }
@@ -234,6 +235,28 @@ TEST_CASE("a message from before the page has its size, as at the start of the a
         CHECK(message.getX() == find<juce::Slider>(area, "Velocity").getParentComponent()->getX());
         CHECK(message.getRight() == lastPart->getRight());
     }
+}
+
+TEST_CASE("Record has a red dot, and lights up in red while it is on")
+{
+    ControlsRig rig;
+    auto& record = find(rig.area, "Record");
+    CHECK(pointsIn(record, look::colour::ribbitRed) > 100);
+    CHECK(edgeOf(record) == look::colour::outline);
+
+    rig.press("Record");
+    CHECK(rig.app.workspace.isRecordOn());
+    CHECK(rig.isLit("Record"));
+    CHECK(pointsIn(record, look::colour::ribbitRed) > record.getWidth() * record.getHeight() / 2);
+    CHECK(pointsIn(record, look::colour::text) > 100); // The dot, the word and the bar that says "on".
+
+    rig.app.workspace.togglePlay();
+    CHECK(rig.app.workspace.isRecording());
+    rig.app.workspace.togglePlay();
+    CHECK(rig.isLit("Record")); // For the next try.
+    rig.press("Record");
+    CHECK_FALSE(rig.app.workspace.isRecordOn());
+    CHECK_FALSE(rig.isLit("Record"));
 }
 
 TEST_CASE("tempo stays between 40 and 280, however it is changed")

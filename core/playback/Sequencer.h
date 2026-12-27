@@ -77,6 +77,16 @@ public:
 
     void setOptions(const PlayOptions& newOptions);
 
+    // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
+    // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
+
+    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays. A jump ends it.
+    void leaveOut(int track, std::uint32_t visit);
+    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that.
+    void letGoAt(int track, std::uint32_t visit);
+    /// Takes back the last letGoAt() of this track.
+    void keepHolding(int track);
+
     /// Carries out play() and stop() now, at the beginning of the next block. render() does it too, so
     /// call this only when something else has to come after them.
     void carryOutRequests(const Song& song, std::vector<NoteEvent>& events);
@@ -129,6 +139,12 @@ private:
         std::optional<int> step;
     };
 
+    /// Visits that are still to come.
+    struct PlayedByHand {
+        std::optional<std::uint32_t> leftOut;
+        std::optional<std::uint32_t> letsGo;
+    };
+
     struct PlayingPattern {
         PatternId id;
         Identity identity;
@@ -149,6 +165,7 @@ private:
     void startClock(const Song& song);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
+    void leaveNothingOut();
     static bool canHappen(const Jump& jump, const Song& song);
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
@@ -181,6 +198,7 @@ private:
     std::optional<StartRequest> startRequest;
     std::optional<JumpRequest> jumpRequest;
     std::optional<Jump> waitingJump;
+    std::array<PlayedByHand, trackCount> playedByHand;
     bool restartRequested = false;
     bool releaseRequested = false;
     bool jumpWasRefused = false;

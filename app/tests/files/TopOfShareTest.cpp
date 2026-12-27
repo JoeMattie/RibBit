@@ -157,9 +157,9 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
         RealRig rig{folders};
         SongBrowser browser{rig.desk};
         browser.goToTyped(toText(textOf(way)));
-        CHECK(rig.waitUntil([&] { return browser.rows().size() == 2; }));
+        CHECK(rig.waitUntil([&] { return browser.rows().size() == 3; }));
         CAPTURE(browser.message());
-        REQUIRE(browser.rows().size() == 2);
+        REQUIRE(browser.rows().size() == 3); // The way up, a folder and the song.
         browser.choose(browser.rows().back().path);
         browser.openChosen();
         CHECK(rig.waitUntil([&] { return rig.desk.file().getFileName() == "Bus.rib"; }));
@@ -176,10 +176,10 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
         rig.saveIn(rig.desk.file().getSiblingFile("Tram.rib"));
         CHECK(shared.folder.getChildFile("Tram.rib").existsAsFile());
         browser.goHome();
-        CHECK(rig.waitUntil([&] { return browser.rows().size() == 3; }));
+        CHECK(rig.waitUntil([&] { return browser.rows().size() == 4; }));
         CHECK(rig.waitUntil([&] { return browser.chosen() != nullptr && browser.isOpenSong(*browser.chosen()); }));
         browser.goUp();
-        CHECK_FALSE(browser.canGoUp()); // The list of drives.
+        CHECK(browser.pathText().isEmpty()); // The list of drives.
         REQUIRE(shared.folder.getChildFile("Tram.rib").deleteFile());
     }
     std::cout << "Found out: a song at the top of a real share shows, opens and is saved, with " << ways.size()

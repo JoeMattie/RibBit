@@ -147,6 +147,16 @@ RenameEnd TestApp::renameFile(const fs::path& newFile)
     return *answer;
 }
 
+RenameEnd TestApp::moveFile(const fs::path& file, const fs::path& newFile)
+{
+    std::optional<RenameEnd> answer;
+    keeper->moveFile(file, newFile, [&](const RenameEnd& end) { answer = end; });
+    CHECK(!answer);
+    finishAll();
+    REQUIRE(answer);
+    return *answer;
+}
+
 bool TestApp::dropCopies()
 {
     std::optional<bool> answer;

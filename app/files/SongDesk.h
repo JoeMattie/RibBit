@@ -71,6 +71,10 @@ public:
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
+    // Puts the file of any song into another folder on the same drive. No other file is ever replaced, and a song that
+    // cannot go stays as it is. The open song stays open, with what is not saved. `then` hears where the file is now,
+    // or why it has stayed. It comes once, and it can be at once.
+    void moveSong(const juce::File& song, const juce::File& folder, std::function<void(const RenameEnd&)> then);
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
@@ -120,6 +124,7 @@ private:
         std::function<void(const Place&)> again;
         Then elsewhere;
         Then cancel;
+        bool isOwnFile = false; // Of the open song. It can have another place by the time of the answer.
     };
     // A Save as of which nobody knows yet how it ended, because its drive does not say. The keeper goes on trying.
     struct OpenSaveAs {
@@ -181,6 +186,7 @@ private:
     void tellCouldNotReplace(const ThenIfSaved&);
     void tellWhereItIs(bool wasRecovered);
     void saveAsThen(const ThenIfSaved&, const juce::String& suggestedTitle = {});
+    Place placeNow(const Place& asked, bool isOwnFile) const;
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
@@ -206,7 +212,7 @@ private:
     void finishLook();
 
     void deleteAsAsked(const juce::File& song, const FileThen&);
-    void finishDeleting();
+    void finishChangingFile();
 
     void askAboutNextCopy();
     void deleteCopy(const LeftCopy&);
@@ -236,15 +242,16 @@ private:
     Then afterLookInto;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
-    bool isDeleting = false;     // Until the keeper knows that the file is gone.
+    bool isChangingFile = false; // Until the keeper knows that a file is gone, or that it has another place.
+    bool isMovingSong = false;   // Only for the second of these, and always together with it.
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int savesAsRunning = 0;
     std::optional<OpenSaveAs> openSaveAs;
-    bool saveWaits = false; // For a Save as, because it belongs into the new file.
+    bool saveWaits = false; // For a Save as or a move, because it belongs into the new file.
     int failedSavesBeingAnswered = 0;
-    std::vector<Then> afterDeleting;
+    std::vector<Then> afterChangingFile;
     std::optional<juce::File> waitingToOpen;
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
