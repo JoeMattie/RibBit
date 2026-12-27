@@ -75,7 +75,7 @@ It shows the songs in the Songs folder, and those in every other folder in which
 
 | Topic | What ours does |
 |---|---|
-| Where songs go | `RibBit\Songs` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows). Exports start in `RibBit\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
+| Where songs go | On Windows, `RibBit\Songs` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports` in the same place. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
 | Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
 | Unsaved changes | A dot next to the title. Undoing back to the saved song removes it, if that is still in its file. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
@@ -678,7 +678,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | Part | Value |
 |---|---|
 | File ending | `.bit` (**Decided**) |
-| Where | `RibBit\Sounds` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows) |
+| Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder |
 | `format` | `pattern-sound` |
 | `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
