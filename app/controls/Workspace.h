@@ -299,8 +299,8 @@ public:
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
     /// What is being done with a copy by right click, while the listeners hear of it.
     CopyStep copyStep() const { return stepNow; }
-    /// What Undo or Redo has just done, until historyLedHere(). Null at any other time.
-    const HistoryStep* stepInHistory() const { return historyStep; }
+    /// Undo or Redo has changed the song, and historyLedHere() has not come yet.
+    bool isInHistory() const { return isHistoryShown; }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -316,7 +316,9 @@ public:
     public:
         virtual ~Listener() = default;
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
-        virtual void historyLedHere() {}    ///< Undo or Redo led to the column on screen, maybe the same as before.
+        /// Undo or Redo led to the column on screen, maybe the same as before. True when it is the same and this step
+        /// has given it other patterns, but not because of a note.
+        virtual void historyLedHere(bool /*hasArranged*/) {}
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
@@ -464,7 +466,7 @@ private:
     std::deque<PlacedCopy> placedCopies;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
-    const HistoryStep* historyStep = nullptr; // See stepInHistory().
+    bool isHistoryShown = false; // See isInHistory().
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};

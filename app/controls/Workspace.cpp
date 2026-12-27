@@ -1495,7 +1495,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     if (chord && !(change && isTurn(*songBefore, editor.song())))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
-    const juce::ScopedValueSetter<const HistoryStep*> untilItIsShown{historyStep, change ? &*change : nullptr};
+    const juce::ScopedValueSetter<bool> untilItIsShown{isHistoryShown, change.has_value()};
     followSong(groupInHistory());
     if (!change)
         return std::nullopt;
@@ -1553,7 +1553,9 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
             showPlaceKeepingFollow(*place);
     }
     selectSourceOrCopy(change->number);
-    listeners.call([](Listener& listener) { listener.historyLedHere(); });
+    const Column& now = shownColumn();
+    const bool hasArranged = !change->place && now.identity == columnBefore.identity && now != columnBefore;
+    listeners.call([hasArranged](Listener& listener) { listener.historyLedHere(hasArranged); });
     return change;
 }
 

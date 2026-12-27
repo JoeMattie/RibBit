@@ -26,7 +26,7 @@ struct StripState {
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     CopyStep copyStep = CopyStep::none;     // Only while it is being done
-    bool isArranged = false; // Only when the columns have just been changed as such, and not by a note in an empty row
+    bool isArranged = false; // Only when the column on screen has just got other patterns, and not because of a note
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
@@ -61,10 +61,11 @@ public:
 
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
-    std::function<void(int from, int to)> onMoveColumn;
+    // These three say whether they have changed the song.
+    std::function<bool(int from, int to)> onMoveColumn;
     // The place after the last column is possible, too, also for a right click.
-    std::function<void(OrderSlot from, OrderSlot to)> onMovePattern;
-    std::function<void(OrderSlot from, CopyTarget to)> onCopyPattern;
+    std::function<bool(OrderSlot from, OrderSlot to)> onMovePattern;
+    std::function<bool(OrderSlot from, CopyTarget to)> onCopyPattern;
     // Whether the song has room for it. Only then does the strip show that the copy would land there.
     std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
@@ -167,6 +168,7 @@ private:
     bool isMeantForWhatIsGone(const juce::MouseEvent& rightClick, const Part&) const;
     juce::Point<float> placeOnStrip(const juce::MouseEvent&) const;
     void drop(const Press&);
+    bool sendDrop(const Press&); // Whether it has changed the song
     DropSign signForDrop() const;
     juce::MouseCursor cursorNow() const;
     void listenForKeys(juce::Component* focused);
@@ -197,7 +199,6 @@ private:
     std::optional<bool> followedBeforeCopy; // While the screen stays at a copy, unless the person has scrolled since
     bool scrollsByItself = false;
     std::optional<Identity> columnForStop; // See showAtStop().
-    std::optional<Identity> droppedColumn; // While the song hears of it
     int lastPosition = 0;
     bool hasMovedSincePress = false;
 

@@ -88,28 +88,29 @@ void Arranger::rememberGroup()
     copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
 }
 
-void Arranger::moveColumn(int from, int to)
+bool Arranger::moveColumn(int from, int to)
 {
     const auto group = workspace.group();
     const int shown = workspace.shownPlace();
     if (!carryOut({.command = moveInOrder(from, to), .shownPlace = placeAfterMove(shown, from, to)}))
-        return;
+        return false;
 
     // Dropped right beside its group, a position has left it. The Workspace cannot tell that from its neighbour
     // being dragged in.
     if (group && sizeOf(*group) > 1 && contains(*group, from) && !contains(*group, to))
         workspace.correctGroup(to < from ? PlaceRange{group->first + 1, group->last}
                                          : PlaceRange{group->first, group->last - 1});
+    return true;
 }
 
-void Arranger::movePattern(OrderSlot from, OrderSlot to)
+bool Arranger::movePattern(OrderSlot from, OrderSlot to)
 {
-    dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
+    return dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
 }
 
-void Arranger::copyPattern(OrderSlot from, const CopyTarget& to)
+bool Arranger::copyPattern(OrderSlot from, const CopyTarget& to)
 {
-    dropInto(to.slot, copyTo(from, to), true);
+    return dropInto(to.slot, copyTo(from, to), true);
 }
 
 bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to) const
@@ -117,11 +118,11 @@ bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to) const
     return editor.check(copyTo(from, to)).ok();
 }
 
-void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
+bool Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
 {
     const auto shownBefore = workspace.shownColumn().identity;
     if (!workspace.change(command))
-        return;
+        return false;
     const bool musicFollowsScreen = workspace.isPlaying() && workspace.isLooping() && !workspace.group();
     const auto shownNow = findPlace(editor.song().order, shownBefore);
     if (musicFollowsScreen && shownNow && *shownNow != landing.place)
@@ -130,6 +131,7 @@ void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
         workspace.selectNew(landing.place, landing.row);
     else
         workspace.selectDropped(landing);
+    return true;
 }
 
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)

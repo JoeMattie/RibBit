@@ -29,17 +29,17 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     const auto whenUsable = [this](auto action) {
         return [this, action](auto... places) {
-            arrange([&] {
-                if (canUseStrip())
-                    action(places...);
-            });
+            bool isChanged = false;
+            arrange([&] { isChanged = canUseStrip() && action(places...); });
+            return isChanged;
         };
     };
     strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
     strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
-    strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
-    strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
-    strip.onCopyPattern = whenUsable([this](OrderSlot from, songs::CopyTarget to) { arranger.copyPattern(from, to); });
+    strip.onMoveColumn = whenUsable([this](int from, int to) { return arranger.moveColumn(from, to); });
+    strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { return arranger.movePattern(from, to); });
+    strip.onCopyPattern =
+        whenUsable([this](OrderSlot from, songs::CopyTarget to) { return arranger.copyPattern(from, to); });
     strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to) {
         return canUseStrip() && arranger.canCopyPattern(from, to);
     };
@@ -186,10 +186,9 @@ SongsArea::Selected SongsArea::selectedNow() const
 }
 
 // When it led back to what plays, the strip is there already, or the person has scrolled away from it.
-void SongsArea::historyLedHere()
+void SongsArea::historyLedHere(bool hasArranged)
 {
-    if (const auto* step = workspace.stepInHistory(); step && !step->place) // It has a place only if it changed notes.
-        hasHistoryArranged = true;
+    hasHistoryArranged = hasHistoryArranged || hasArranged;
     const bool isTakenBack = workspace.copyStep() == CopyStep::takeBack;
     if (std::exchange(isStripWaiting, false) || isTakenBack)
         showInStrip(); // It has to hear of a copy that is taken back now, also when nothing else is selected.
@@ -211,7 +210,7 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 // number, where another column can stand by then.
 void SongsArea::arrange(const std::function<void()>& change)
 {
-    const juce::ScopedValueSetter<bool> untilTheEnd{isArranging, true};
+    const juce::ScopedValueSetter<std::optional<Column>> untilTheEnd{columnBefore, workspace.shownColumn()};
     change();
     refreshButtons();
     showInStrip();
@@ -296,9 +295,9 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
-    if (workspace.stepInHistory())
+    if (workspace.isInHistory())
         isStripWaiting = true; // Until historyLedHere()
-    else if (!isArranging || workspace.copyStep() != CopyStep::none)
+    else if (!columnBefore || workspace.copyStep() != CopyStep::none)
         showInStrip();
 }
 
@@ -307,6 +306,13 @@ void SongsArea::showInStrip()
     pictures.show(context.editor.snapshot());
     strip.show(stripState());
     hasHistoryArranged = false;
+}
+
+// Whether this column is still on screen, but no longer with these patterns.
+bool SongsArea::hasOtherPatterns(const Column& before) const
+{
+    const auto& now = workspace.shownColumn();
+    return now.identity == before.identity && now != before;
 }
 
 songs::StripState SongsArea::stripState() const
@@ -321,7 +327,7 @@ songs::StripState SongsArea::stripState() const
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .copyStep = workspace.copyStep(),
-                            .isArranged = isArranging || hasHistoryArranged,
+                            .isArranged = hasHistoryArranged || (columnBefore && hasOtherPatterns(*columnBefore)),
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};
