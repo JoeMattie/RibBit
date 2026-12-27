@@ -1,6 +1,7 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
 #include "ToText.h"
+#include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 
@@ -219,6 +220,11 @@ bool OpenInstrument::canChange(const ControlInfo& info) const
 bool OpenInstrument::isDrum() const
 {
     return sound() != nullptr && sound()->isDrum;
+}
+
+double OpenInstrument::msPerStep() const
+{
+    return framesPerStep(editor.song().tempo, 1000);
 }
 
 void OpenInstrument::setDrum(bool shouldBeDrum)
