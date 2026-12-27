@@ -23,7 +23,8 @@ const juce::String high = "High, 320 kbps";
 const juce::String medium = "Medium, 192 kbps";
 const juce::String smallFile = "Small file, 128 kbps";
 
-const KeyPress returnKey{KeyPress::returnKey}, tabKey{KeyPress::tabKey}, rightKey{KeyPress::rightKey};
+const KeyPress returnKey{KeyPress::returnKey}, tabKey{KeyPress::tabKey}, rightKey{KeyPress::rightKey},
+    leftKey{KeyPress::leftKey};
 
 constexpr ExportChoices asMp3{.format = ExportFormat::mp3};
 
@@ -73,8 +74,11 @@ struct HelpRig {
     }
 
     std::vector<juce::String> opened;
-    const juce::ScopedValueSetter<std::function<void(const juce::URL&)>> browser{
-        OtherPrograms::openPage, [this](const juce::URL& page) { opened.push_back(page.toString(true)); }};
+    const juce::ScopedValueSetter<std::function<bool(const juce::URL&)>> browser{
+        OtherPrograms::openPage, [this](const juce::URL& page) {
+            opened.push_back(page.toString(true));
+            return true;
+        }};
     QuestionBox box{questions::exportSong(offerWithHelp())};
     const juce::Button& help = test::PageRig::button(box, "Open Microsoft's page");
     const juce::Button& exporting = test::PageRig::button(box, "Export");
@@ -361,9 +365,12 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
             rig.click(rig.button(mp3File));
             rig.type(tabKey);
             rig.type(tabKey);
-            rig.type(rightKey);
             CHECK(rig.isOn(wavFile));
-            CHECK_FALSE(rig.isOn(mp3File));
+            for (const auto& key : {rightKey, leftKey}) { // Past MP3 to MIDI and back.
+                rig.type(key);
+                CHECK(rig.isOn(wavFile) == (key == leftKey));
+                CHECK_FALSE(rig.isOn(mp3File));
+            }
             rig.click(rig.button("Stop exactly at the last step"));
             rig.rest();
             rig.type(returnKey);

@@ -925,4 +925,11 @@ Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
             .escape = 1};
 }
 
+Question manualNotOpened(const juce::String& address, bool isInNetwork)
+{
+    return message(isInNetwork ? "The manual could not be opened in a browser."
+                               : "The manual needs a connection to the internet.",
+                   "You can copy its address:", {address});
+}
+
 } // namespace iconsequence::questions

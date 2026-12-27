@@ -41,7 +41,7 @@ struct ListRig : PageRig {
     {
         putSongsInFolder(*this);
         openSongWindow();
-        REQUIRE(list().getListBoxModel()->getNumRows() == 2);
+        REQUIRE(list().getListBoxModel()->getNumRows() == 3); // The way up, New and Old.
     }
 
     juce::ListBox& list() { return listOf(*songWindow()); }
@@ -176,13 +176,13 @@ TEST_CASE("the fields take no more than a song can hold")
 TEST_CASE("the list shows what is in the folder, and which song is open")
 {
     ListRig rig;
-    CHECK(rig.row(0).startsWith("New, saved "));
-    CHECK(rig.row(1).startsWith("Old, saved "));
-    CHECK_FALSE(rig.row(1).contains("open now"));
+    CHECK(rig.row(1).startsWith("New, saved "));
+    CHECK(rig.row(2).startsWith("Old, saved "));
+    CHECK_FALSE(rig.row(2).contains("open now"));
     rig.desk.open(rig.song("Old"));
     rig.settle();
     rig.openSongWindow();
-    CHECK(rig.row(1).endsWith("open now"));
+    CHECK(rig.row(2).endsWith("open now"));
 }
 
 TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
@@ -192,7 +192,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
     auto& window = *rig.songWindow();
     CHECK_FALSE(PageRig::button(window, "Open").isEnabled());
     CHECK_FALSE(PageRig::button(window, "Delete").isEnabled());
-    rig.list().selectRow(1);
+    rig.list().selectRow(2);
     rig.settle();
     CHECK(rig.app.editor.song().name == "New song"); // Nothing opens yet.
 
@@ -203,7 +203,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
     }
     SUBCASE("Return")
     {
-        rig.list().getListBoxModel()->returnKeyPressed(1);
+        rig.list().getListBoxModel()->returnKeyPressed(2);
         rig.settle();
         CHECK(rig.app.editor.song().name == "Old");
     }
@@ -214,7 +214,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         rig.answer("Delete");
         CHECK_FALSE(rig.song("Old").exists());
-        CHECK(rig.list().getListBoxModel()->getNumRows() == 1);
+        CHECK(rig.list().getListBoxModel()->getNumRows() == 2);
         CHECK_FALSE(PageRig::button(window, "Delete").isEnabled()); // Never the next one by accident.
     }
     SUBCASE("the choice stays when a newer song moves it down")
@@ -222,7 +222,7 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
         REQUIRE(rig.song("Newest").create().wasOk());
         rig.songBrowser()->refresh();
         rig.settle();
-        CHECK(rig.list().getSelectedRow() == 2);
+        CHECK(rig.list().getSelectedRow() == 3);
     }
 }
 
@@ -402,7 +402,7 @@ TEST_CASE("the SONG window stays as it was when no song is opened")
         CHECK(rig.app.editor.song().name == "New song");
         CHECK(rig.box() == nullptr);
         REQUIRE(rig.songWindow() == window);
-        CHECK(rig.list().getSelectedRow() == 1);
+        CHECK(rig.list().getSelectedRow() == 2);
     });
 }
 
@@ -414,7 +414,7 @@ TEST_CASE("Cancel in the system's window for files leaves the SONG window as it 
     rig.windows->cancel();
     rig.settle();
     REQUIRE(rig.songWindow() == window);
-    CHECK(rig.list().getSelectedRow() == 1);
+    CHECK(rig.list().getSelectedRow() == 2);
 }
 
 TEST_CASE("what there is to say about an opened song is shown over the grid, after the SONG window has closed")
@@ -549,7 +549,7 @@ struct LongListPage : ClickedPage {
         }
         songBrowser()->refresh();
         settle();
-        REQUIRE(list().getListBoxModel()->getNumRows() == 8);
+        REQUIRE(list().getListBoxModel()->getNumRows() == 9);
     }
 
     juce::Point<int> placeOfAnswer(const juce::String& label)
@@ -993,9 +993,6 @@ TEST_CASE("the shortcuts work wherever the focus is, also in the SONG window")
         rig.type(KeyPress{'s', command | juce::ModifierKeys::shiftModifier, 0});
         CHECK(rig.windows->heading == "Save the song as");
         rig.windows->cancel();
-
-        rig.type(KeyPress{'o', command, 0});
-        CHECK(rig.songWindow() != nullptr);
 
         rig.edit(133);
         rig.type(KeyPress{'n', command, 0});

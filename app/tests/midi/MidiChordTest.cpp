@@ -1,6 +1,7 @@
 #include "MidiRig.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 using namespace iconsequence;
@@ -29,24 +30,27 @@ void sendAtOnce(MidiRig& rig, std::vector<Played> played)
 
 TEST_CASE("held MIDI keys write the same song as fingers on the screen, in every order")
 {
+    // On the Keytar, each white key is one semitone, so B-1 is the 11th after the one with number 48.
+    const std::map<int, int> numbersOnKeytar{{48, 48}, {52, 55}, {55, 60}, {59, 67}};
     for (const bool withTwoRows : {false, true})
         for (const bool withAutoStep : {false, true}) {
             CAPTURE(withTwoRows);
             CAPTURE(withAutoStep);
             MidiRig byMidi(withAutoStep, withTwoRows);
             MidiRig byFingers(withAutoStep, withTwoRows);
+            const auto numberOf = [&](int pitch) { return withTwoRows ? numbersOnKeytar.at(pitch) : pitch; };
             std::vector<int> down{48, 52, 55, 59};
             do {
                 std::vector<int> up = down;
                 std::ranges::rotate(up, up.begin() + 1);
                 for (const int pitch : down) {
-                    byMidi.hit(pitch, Velocity::highest);
+                    byMidi.hit(numberOf(pitch), Velocity::highest);
                     byFingers.touch(pitch, pitch);
                     CHECK(byMidi.app.editor.song() == byFingers.app.editor.song());
                 }
                 CHECK(byMidi.slotsOn(byMidi.app.workspace.cursor().step + 1) == "C-1 E-1 G-1 B-1");
                 for (const int pitch : up) {
-                    byMidi.letGoOfKey(pitch);
+                    byMidi.letGoOfKey(numberOf(pitch));
                     byFingers.lift(pitch);
                     CHECK(byMidi.cursor() == byFingers.cursor());
                 }

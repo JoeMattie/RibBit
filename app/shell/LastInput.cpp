@@ -162,6 +162,14 @@ void LastInput::keyCame()
     clickedPlace.reset();
 }
 
+bool LastInput::keyCameToNobody(const juce::KeyPress& key)
+{
+    const auto isHeldEscape = isRepeat(key) && key.isKeyCode(juce::KeyPress::escapeKey);
+    if (!isHeldEscape)
+        keyCame();
+    return isHeldEscape;
+}
+
 bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
 {
     const auto isForBehind = isForPartBehind(key, *part); // First, because the part can go when the focus moves.
@@ -173,7 +181,7 @@ bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
     const auto isLost = isAnswer && findQuestion() != nullptr && (isHeld || isForOther || isForBehind);
     if (isLost)
         pressWasLost();
-    return isLost;
+    return isLost || (isHeld && key.isKeyCode(juce::KeyPress::escapeKey));
 }
 
 // Whether the key has not been released since the last time. JUCE does not say so, and another window can get the
@@ -183,7 +191,8 @@ bool LastInput::isRepeat(const juce::KeyPress& key)
     constexpr juce::uint32 longest = 2000;
     const auto now = juce::Time::getMillisecondCounter();
     const auto isSoon = now - std::exchange(heldKeyCameAt, now) < longest;
-    return std::exchange(heldKey, key.getKeyCode()) == key.getKeyCode() && isSoon;
+    const auto isSame = std::exchange(heldKey, key.getKeyCode()) == key.getKeyCode();
+    return (isSame && isSoon) || isRepeatForSystem();
 }
 
 // Whether this is a second Return, and the first one has brought the question.
@@ -210,11 +219,10 @@ bool LastInput::isForPartBehind(const juce::KeyPress& key, const juce::Component
            !question->isParentOf(&part);
 }
 
-bool LastInput::keyStateChanged(bool, juce::Component*)
+void LastInput::keyWentUp()
 {
     if (!juce::KeyPress::isKeyCurrentlyDown(heldKey))
         heldKey = 0;
-    return false;
 }
 
 void LastInput::globalFocusChanged(juce::Component* part)

@@ -1,13 +1,9 @@
 #include "LineMotion.h"
 
-#include <cmath>
-
 namespace iconsequence {
 
 namespace {
 // All in seconds.
-constexpr double averagedOver = 1.0;
-constexpr double clearlyMoved = 0.2; // The sound was interrupted, so averaging would only take longer.
 constexpr double longestWithoutBlock = 0.1;
 constexpr double crossingsKeptFor = 1.0;
 
@@ -54,20 +50,15 @@ void LineMotion::add(StepCrossing crossing, Clock::time_point onGrid)
 
 void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, double delaySeconds)
 {
-    const auto isFirst = juce::exactlyEqual(secondsMade, 0.0);
-    if (const auto newSound = sound.secondsMade - secondsMade; newSound > 0) {
-        const auto late = secondsBetween(soundBegan, sound.began);
-        const auto weight = isFirst || std::abs(late) > clearlyMoved ? 1.0 : 1.0 - std::exp(-newSound / averagedOver);
-        soundBegan += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(late * weight));
-        secondsMade = sound.secondsMade;
-    }
+    const auto isFirst = !clock.isKnown();
+    clock.follow(sound);
 
     // What comes after the newest step is not known yet, so the line waits at its end.
-    auto end = secondsMade + longestWithoutBlock;
-    if (!crossings.empty() && crossings.back().end >= secondsMade)
+    auto end = clock.secondsMade() + longestWithoutBlock;
+    if (!crossings.empty() && crossings.back().end >= clock.secondsMade())
         end = std::min(end, crossings.back().end);
 
-    const auto wanted = std::min(secondsBetween(soundBegan, now) - delaySeconds, end);
+    const auto wanted = std::min(clock.secondsAt(now) - delaySeconds, end);
     const auto furthest = heardUntil + fastestCatchingUp * secondsBetween(lastUpdate, now);
     heardUntil = isFirst ? wanted : juce::jlimit(heardUntil, std::max(heardUntil, furthest), wanted);
     lastUpdate = now;

@@ -87,6 +87,10 @@ std::string textOfFacts(const CopyFacts& facts, Places& places)
     }
     json.name("songBegan");
     json.whole(static_cast<std::int64_t>(facts.songBegan));
+    if (facts.isRecovered) {
+        json.name("isRecovered");
+        json.flag(true);
+    }
     json.name("written");
     json.whole(facts.secondsSince1970);
     if (facts.content) {
@@ -127,6 +131,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
             facts.trackLockWasSwitched = member.value.flag().value_or(false);
         if (member.name == "songBegan")
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
+        if (member.name == "isRecovered")
+            facts.isRecovered = member.value.flag().value_or(false);
         if (member.name == "written")
             facts.secondsSince1970 = wholeNumber(member.value);
         if (member.name == "content")
@@ -253,15 +259,19 @@ bool RecoveryFolder::noteFile(std::uint64_t number, const CopyFacts& itsFile)
 }
 
 bool RecoveryFolder::willBeRenamed(std::uint64_t rename, const fs::path& from, const fs::path& to,
-                                   std::uint64_t songBegan)
+                                   const FileOfSong& which)
 {
-    return noteFile(rename, {.original = to, .renamedFrom = from, .songBegan = songBegan});
+    return noteFile(rename, {.original = which.isOriginal ? to : fs::path{},
+                             .protectedFile = which.isProtected ? to : fs::path{},
+                             .renamedFrom = from,
+                             .songBegan = which.songBegan,
+                             .isRecovered = which.isRecovered});
 }
 
 /// The later record counts. If it cannot be written, the first one is still right as long as nothing gets the old name.
-void RecoveryFolder::renamed(std::uint64_t rename, const fs::path& to, std::uint64_t songBegan)
+void RecoveryFolder::renamed(std::uint64_t rename, const fs::path& to, const FileOfSong& which)
 {
-    if (noteFile(rename + 1, {.original = to, .renamedFrom = to, .songBegan = songBegan}))
+    if (willBeRenamed(rename + 1, to, to, which))
         notRenamed(rename);
 }
 
@@ -404,18 +414,28 @@ CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedS
             continue;
         const CopyFacts record = whole.value_or(CopyFacts{});
         const bool isRename = !record.renamedFrom.empty();
-        if (isRename && record.songBegan != facts->songBegan)
+        const bool isFromBefore = record.isRecovered && number <= record.songBegan;
+        if (isRename && record.songBegan != facts->songBegan && !isFromBefore)
             continue;
         const bool hasOldName = isRename && disk.look(record.renamedFrom) != Found::nothing;
+        const auto nameNow = [&](const fs::path& file) {
+            return hasOldName && !file.empty() ? record.renamedFrom : file;
+        };
         saves[save] = {.copyNumber = save,
-                       .file = hasOldName ? record.renamedFrom : record.original,
+                       .file = nameNow(record.original),
                        .saved = true,
-                       .isRename = isRename};
+                       .isRename = isRename,
+                       .protectedFile = nameNow(record.protectedFile)};
     }
     for (const auto& [save, said] : saves) {
         if (save <= facts->songBegan || (save >= number && !said.isRename))
             continue;
-        if (said.saved) {
+        if (said.isRename) {
+            if (!said.file.empty())
+                facts->original = said.file;
+            if (!said.protectedFile.empty())
+                facts->protectedFile = said.protectedFile;
+        } else if (said.saved) {
             facts->original = said.file;
             facts->keepOriginal = false;
         } else if (!said.finished && said.file != facts->original && !facts->keepOriginal) {

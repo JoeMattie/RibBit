@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Messages.h"
+#include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "synth/SynthPage.h"
 
@@ -13,10 +14,7 @@ const ControlInfo& smallTableControl(std::string_view id);
 // Presets for those: "Plain" (nothing set), "Low" (a number and a choice set) and "Thud" (a drum).
 const std::vector<Preset>& smallPresets();
 
-// Lets real time pass and delivers what comes up in it, such as the end of a short note.
-void wait(int milliseconds);
-// For a control that somebody has tapped. It opens its field after 280 ms, and this waits only until then. A busy
-// computer gets more time.
+// For a control that somebody has tapped. It opens its field after 280 ms, and time goes by only until then.
 bool fieldOpens(const ControlTile&);
 
 // The mouse or one finger on a component. It never moves the real mouse.

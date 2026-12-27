@@ -152,6 +152,9 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
 // Try again, Cancel, Close anyway
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
 
+// OK. The address is there to copy.
+Question manualNotOpened(const juce::String& address, bool isInNetwork);
+
 } // namespace questions
 
 } // namespace iconsequence

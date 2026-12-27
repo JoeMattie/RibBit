@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../controls/ToolButton.h"
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
+#include "MovedNote.h"
 #include "SongGallery.h"
 #include "SongList.h"
 #include "SongPictureBox.h"
@@ -88,6 +88,7 @@ private:
     bool showsOther = false;
     std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
     juce::File titledFile;                // The file that this was for.
+    int titledSong = 0; // Counted as in the desk.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
@@ -110,12 +111,12 @@ private:
     juce::TextButton close{"Close"};
     TextField path{"Path"};
     int visit = 0; // Whose path the field shows.
-    ToolButton up{Icon::up, {}, "Folder above"};
     SongList songs;
     SongGallery gallery; // In the same place. One of the two shows.
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
+    MovedNote movedNote;
     juce::String note; // Beside Cancel: why Rename is grey.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};

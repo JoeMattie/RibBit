@@ -228,7 +228,7 @@ TEST_CASE("a Return that is held down since the button before does not export")
         rig.settle();
         REQUIRE(rig.box() != nullptr);
         CHECK_FALSE(rig.windows->isOpen());
-        juce::Thread::sleep(250);
+        test::letTimeGoBy(250);
     }
     rig.window->getPeer()->handleKeyUpOrDown(false);
     rig.rest();
