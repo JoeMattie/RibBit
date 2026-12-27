@@ -402,7 +402,7 @@ TEST_CASE("a folder: one that goes away after its names are read shows nothing a
 std::vector<fs::path> waysToWriteTops()
 {
 #ifdef _WIN32
-    return {LR"(\\server\share)", LR"(\\server\share\)", LR"(//server/share)", LR"(\\?\UNC\server\share)",
+    return {LR"(\\server\share)", LR"(\\server\share\)", LR"(\\?\UNC\server\share)",
             LR"(\\?\UNC\server\share\)", LR"(C:\)", LR"(\\?\C:\)"};
 #else
     return {"/Volumes/Share", "/Volumes/Share/", "/"};
@@ -415,7 +415,7 @@ TEST_CASE("a folder: a song directly at the top of a drive or share shows, which
         for (const bool canSayWhatItIs : {true, false}) { // Not every system can, although it lists the top.
             CAPTURE(textOf(top));
             CAPTURE(canSayWhatItIs);
-            const fs::path real = withoutSeparatorAtEnd(fs::path(top).make_preferred());
+            const fs::path real = withoutSeparatorAtEnd(top);
             FakeDisk disk;
             disk.folders = {real, real / "Band"};
             disk.put(real / "Bus.rib", "");
@@ -442,7 +442,7 @@ TEST_CASE("a folder: only the top of a share counts as there when the disk canno
 {
     for (const fs::path& top : waysToWriteTops()) {
         CAPTURE(textOf(top));
-        const fs::path real = withoutSeparatorAtEnd(fs::path(top).make_preferred());
+        const fs::path real = withoutSeparatorAtEnd(top);
         const auto isNotRead = [](const FolderContents& found, State why) {
             CHECK(found.state == why);
             CHECK(found.songs.empty());

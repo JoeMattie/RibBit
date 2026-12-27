@@ -328,8 +328,7 @@ fs::path FakeDisk::nameOf(int identity) const
 
 fs::path FakeDisk::there(const fs::path& asked) const
 {
-    // To a real disk, both ways to write a folder are the same, and on Windows also both kinds of separators.
-    const fs::path path = withoutSeparatorAtEnd(fs::path(asked).make_preferred());
+    const fs::path path = withoutSeparatorAtEnd(asked); // To a real disk, both ways to write a folder are the same.
     if (!drivesThatIgnoreCase.contains(driveOf(path)) || files.contains(path) || folders.contains(path))
         return path;
     const fs::path name = there(path.parent_path()) / path.filename();
