@@ -968,8 +968,7 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced =
-        isSingle ? change(setSlot(shownPlace(), topLeft, block.slots.front())) : pasteAt(topLeft, block);
+    const bool isPlaced = pasteAt(topLeft, block);
     if (!isPlaced || !landing)
         return;
     select(*landing);
