@@ -1775,7 +1775,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 
 **Decided** by Louie, 2026-12-27. It replaces the rule that a choice is silent while the song plays.
 
-| What you do | The column that is heard has notes of the current instrument | It has none |
+| What you do | The playing column has notes of the current instrument | It has none |
 |---|---|---|
 | Another sound while the song plays, from the list or with the arrows | Silent | Heard |
 | A tap in the list on the sound that is already chosen, while the song plays | Heard, each time | Heard, each time |
@@ -1783,11 +1783,11 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 
 Louie's reason: "if the user is playing back their song and they are listening to their own melody, and then they are toggling instruments on that melody, then no, they would not want to hear the instrument playing its note, cause they want to hear it on their own melody. [...] if there is no melody to test it with in there, then might as well hear the sound when selected". And about tapping it again: "its a silent first select, but if they want to hear it by tapping it a few more times they can hear it".
 
-The playing column decides, as the song stands now with every edit: a pattern just taken out of it no longer counts, even while its old notes play to the end of the column, and one just put in counts at once. Which column is on screen does not matter.
+The playing column decides, as the song stands now with every edit: a pattern just taken out of it no longer counts, even while its old notes play to the end of the column, and one just put in counts at once.
 
 | Topic | What ours does |
 |---|---|
-| Which column | The one that is heard at the moment of the tap, with all of its patterns. The one on screen does not matter, nor does the one that comes next. |
+| Which column | The one that plays at the moment of the tap, with all of its patterns. The one that comes next does not count. |
 | Which notes count | Those with the number of the current instrument. Notes on a track that MUTE or another track's SOLO silences do not count. Neither do notes after a pattern break, because they never play. |
 | What is heard | The sound for half a second, on the cursor's track, at the pitch of the note under the cursor, or C-2 if there is none. It is silent when that track is silent, and while a note is held there, so that the held one sounds on. |
 | While the song plays | It sounds [beside the song](#details-that-follow-from-those-decisions), as a tapped note does. The song keeps every note. |
