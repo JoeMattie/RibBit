@@ -128,7 +128,7 @@ TEST_CASE("the colour of a number can be chosen and taken away again, each as on
     CHECK(editor.song() == expected);
 
     REQUIRE(editor.apply(setInstrumentColour(second, std::nullopt)).ok());
-    CHECK(editor.snapshot() == before);
+    CHECK(editor.song() == *before);
     editor.undo();
     CHECK(editor.song() == expected);
     editor.undo();

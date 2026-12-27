@@ -63,8 +63,7 @@ TEST_CASE("an empty pattern that never plays stays in the song when it has a col
 TEST_CASE("the colour of an instrument comes back, and a song without one opens as before")
 {
     Song song = makeNewSong();
-    song.instruments.push_back(song.instruments.front());
-    song.instruments[1].colour = green;
+    song.instruments.push_back({.name = "Bass", .controls = {}, .colour = green});
     const auto text = songToText(song, test::synthRules());
     REQUIRE(text.ok());
     const auto back = songFromText(text.value(), test::synthRules());
