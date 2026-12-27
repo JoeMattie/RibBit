@@ -515,6 +515,25 @@ TEST_CASE("reading folders: the same folders show in the same order, however the
     }
 }
 
+TEST_CASE("reading folders: a name that is no text does not end the app, and the next folder shows")
+{
+    Rig rig;
+    rig.disk.folders.insert(songs / "Band");
+    rig.disk.arrangeFolders = [](Names& found) { found.insert(found.begin(), "Half \xed\xa0\x80"); };
+    const auto reader = rig.makeReader();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == 1; }));
+    // Windows cannot make a path of it. Its real disk leaves such a name out, so that the other names show.
+    constexpr bool isWindows = fs::path::preferred_separator != '/';
+    CHECK(rig.shown[0].state == (isWindows ? State::failed : State::read));
+
+    rig.disk.arrangeFolders = {};
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == 2; }));
+    CHECK(rig.shown[1].state == State::read);
+    CHECK(std::ranges::count(foldersIn(rig.shown[1]), "Band") == 1);
+}
+
 TEST_CASE("reading drives: a drive whose name throws gets an empty name, and can say it on the next look")
 {
     Rig rig;

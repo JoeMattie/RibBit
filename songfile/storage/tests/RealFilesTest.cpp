@@ -1465,6 +1465,24 @@ TEST_CASE("real files: a person looks into a folder")
     CHECK(names <= 5); // It did not go through all of them first.
 }
 
+#ifdef _WIN32
+TEST_CASE("real files: a name that is no text is left out, and the rest of the folder shows")
+{
+    const TemporaryFolder folder;
+    const fs::path halfSong = folder.path / fs::path(L"Half \xd800.rib");
+    const fs::path halfFolder = folder.path / fs::path(L"Half \xd800");
+    std::ofstream(halfSong).put('\n');
+    fs::create_directory(halfFolder);
+    REQUIRE(fs::exists(halfSong));
+    REQUIRE(fs::exists(halfFolder));
+    put(folder.path / "Bus.rib", "bus");
+    fs::create_directory(folder.path / "Band");
+    const FolderContents found = readFolder(realDisk(), folder.path);
+    CHECK(found.state == FolderContents::State::read);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {"Bus.rib"}});
+}
+#endif
+
 TEST_CASE("real files: a person looks into a folder with links")
 {
     const TemporaryFolder folder;

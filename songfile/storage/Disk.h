@@ -183,7 +183,8 @@ bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);
 
-/// The disk of this computer.
+/// The disk of this computer. A program that puts names in order has to ask for it before its first thread starts. On a
+/// Mac, this also sets up the language for that order, which the system does not let two threads do at the same moment.
 Disk& realDisk();
 
 /// A path as UTF-8 text, and back, the same on every system. Empty when it cannot be written as text.
