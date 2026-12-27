@@ -45,71 +45,6 @@ std::string_view deviceIn(std::string_view name)
     return withoutEnd(name.substr(0, name.find('.')));
 }
 
-/// How many bytes the UTF-8 character at start takes, and its value. Zero when the bytes are not UTF-8.
-std::size_t characterAt(std::string_view text, std::size_t start, char32_t& character)
-{
-    const auto byte = [&](std::size_t index) {
-        return index < text.size() ? static_cast<unsigned char>(text[index]) : 0U;
-    };
-    const auto continues = [&](std::size_t index) { return (byte(index) & 0xc0U) == 0x80U; };
-    const unsigned first = byte(start);
-    if (first < 0x80) {
-        character = static_cast<char32_t>(first);
-        return 1;
-    }
-    if (first >= 0xc2 && first <= 0xdf) {
-        if (!continues(start + 1))
-            return 0;
-        character = static_cast<char32_t>(((first & 0x1fU) << 6) | (byte(start + 1) & 0x3fU));
-        return 2;
-    }
-    if ((first & 0xf0U) == 0xe0) {
-        const bool tooLong = first == 0xe0 && byte(start + 1) < 0xa0;
-        const bool surrogate = first == 0xed && byte(start + 1) > 0x9f;
-        if (!continues(start + 1) || !continues(start + 2) || tooLong || surrogate)
-            return 0;
-        character = static_cast<char32_t>(((first & 0x0fU) << 12) | ((byte(start + 1) & 0x3fU) << 6) |
-                                          (byte(start + 2) & 0x3fU));
-        return 3;
-    }
-    if (first >= 0xf0 && first <= 0xf4) {
-        const bool tooLong = first == 0xf0 && byte(start + 1) < 0x90;
-        const bool tooHigh = first == 0xf4 && byte(start + 1) > 0x8f;
-        if (!continues(start + 1) || !continues(start + 2) || !continues(start + 3) || tooLong || tooHigh)
-            return 0;
-        character = static_cast<char32_t>(((first & 0x07U) << 18) | ((byte(start + 1) & 0x3fU) << 12) |
-                                          ((byte(start + 2) & 0x3fU) << 6) | (byte(start + 3) & 0x3fU));
-        return 4;
-    }
-    return 0;
-}
-
-bool isValidText(std::string_view text)
-{
-    for (std::size_t at = 0; at < text.size();) {
-        char32_t character = 0;
-        const std::size_t length = characterAt(text, at, character);
-        if (length == 0)
-            return false;
-        at += length;
-    }
-    return true;
-}
-
-int compareBytes(std::string_view one, std::string_view other)
-{
-    const std::size_t common = std::min(one.size(), other.size());
-    for (std::size_t at = 0; at < common; ++at) {
-        const auto left = static_cast<unsigned char>(one[at]);
-        const auto right = static_cast<unsigned char>(other[at]);
-        if (left != right)
-            return left < right ? -1 : 1;
-    }
-    if (one.size() == other.size())
-        return 0;
-    return one.size() < other.size() ? -1 : 1;
-}
-
 } // namespace
 
 std::string withSmallLetters(std::string_view text)
@@ -157,17 +92,12 @@ bool isPathTooLong(const std::filesystem::path& path)
     return path.native().size() > longestPath;
 }
 
-bool isNameBefore(std::string_view one, std::string_view other)
+bool NamePlace::isBefore(const NamePlace& other) const
 {
-    const bool oneIsText = isValidText(one);
-    const bool otherIsText = isValidText(other);
-    if (oneIsText != otherIsText)
-        return oneIsText;
-    if (oneIsText) {
-        if (const int order = compareNamesForOrder(one, other); order != 0)
-            return order < 0;
-    }
-    return compareBytes(one, other) < 0;
+    if (key.has_value() != other.key.has_value())
+        return key.has_value();
+    const int order = key ? compare(*key, *other.key) : 0;
+    return order != 0 ? order < 0 : name < other.name;
 }
 
 std::string randomLetters()

@@ -32,6 +32,8 @@ const Names troublemakers{
     "fi", "fſ", "ﬀ", "fS", "fK", "fI", "ﬃ", "𝒜", "a\U000e0041", "\U000e0041a",
     "👍", "👍🏽", "👍1", "👍2", "👍a", "👍🏽1", "👍🏽 2", "👩ball", "👩🏽‍🎤 2", "👩‍🎤2", "1 ", "1🇩", "1🏽", "10B", "10🏽a", "10a2",
     "か2", "ｶﾞa", "ｶ1", "カーa", "ｶﾞｰn", "ｶ 2", "カ 1", "カ 3", "1２", "2", "２", "２1", "2２", "10１", "11",
+    // On a Mac, the comparison of keys read too far for these two, and the name came before itself.
+    "ガばａＡか\u3099曲", "Ａガｶ曲ｶﾞか",
     "Set 2", "Set 3", "Set 18446744073709551615", "Set 18446744073709551616", "Set 99999999999999999999999",
     "0 .", "0.", "0 7", "0a", "0.6", "18446744073709551616 ", "18446744073709551616.", "1 5", "1-", "1a",
     "18446744073709551617 ", "1١", "٢", "١1", "2٢", "1२", "२", "२1", "2२", "𝟐", "1𝟐", "إ", "ا", "أ", "أ ",
@@ -42,6 +44,7 @@ const Names troublemakers{
     "ЖУК 2", "жук 10", "Я", "я", "Ա 2", "ա 10", "ΩΜΕΓΑ 2", "ωμεγα 10", "Ωμέγα", "ωμέγα", "Ά", "Ά 2", "α 2", "Α", "α", "β",
     "Apfel", "Äpfel", "ärger", "Ärger", "Ångström", "ångström", "Über", "Unter", "Öl", "Zug", "æon", "Æon", "œuf", "Œuf",
     "Straße", "STRASSE", "øre", "Øre", "Łódź", "łódź", "Đorđe", "đorđe", "Ðorðe", "ðorðe", "bus", "Bus", "Bus 1", "Bus 02",
+    "Bus 2", "bus 02 b", "10", "010 b", "10 c",
     "", "\xff", "\xfe", "\x80", "a\xff", "a\xfe", "\xc3", "\xed\xa0\x80"};
 
 /// These folders ended the program, in the order in which a real drive listed them.
@@ -56,6 +59,11 @@ const Names foldersThatEndedIt{
     "Maßff", "ї STRAẞE2", "ffé", "Maßїﬁn", "MasSTRAẞEfš", "ßﬁnß", "Maßf", "StrasStrasMas", "ßїﬁnﬁn", "STRAẞEfї",
     "ßßß", "Strasß", "fš", "йßMaßMas", "STRAẞEß", "й2 Maß", "ßfﬁn", "fßsß", "fß", "їStras", "2fšStras",
     "ßfMaßs", "StrasSTRAẞEй", "fšїf", "éйSTRAẞE", "ffй", "ésßStras", "fšfšs", "2", "s 2fš", "Stras2ї"};
+
+bool isNameBefore(const std::string& one, const std::string& other)
+{
+    return NamePlace(one).isBefore(NamePlace(other));
+}
 
 /// Different names of up to this many parts. They are the same on each run and on each system.
 Names mixOf(const Names& parts, std::size_t count, unsigned most)
@@ -76,15 +84,19 @@ Names mixOf(const Names& parts, std::size_t count, unsigned most)
 /// The first names that do not fit into one order, or nothing.
 std::string whatBreaksTheOrder(const Names& names)
 {
+    const std::vector<NamePlace> places(names.begin(), names.end());
+    const std::vector<NamePlace> again(names.begin(), names.end());
     const std::size_t count = names.size();
     std::vector<std::vector<bool>> isBefore(count, std::vector<bool>(count));
     std::vector<std::size_t> later(count); // How many names come after this one.
     for (std::size_t one = 0; one < count; ++one)
         for (std::size_t other = 0; other < count; ++other) {
-            isBefore[one][other] = isNameBefore(names[one], names[other]);
+            isBefore[one][other] = places[one].isBefore(places[other]);
             later[one] += isBefore[one][other] ? 1 : 0;
         }
-    for (std::size_t one = 0; one < count; ++one)
+    for (std::size_t one = 0; one < count; ++one) {
+        if (places[one].isBefore(again[one]) || again[one].isBefore(places[one]))
+            return "before itself: " + names[one];
         for (std::size_t other = 0; other < count; ++other) {
             if (isBefore[one][other] == isBefore[other][one] && names[one] != names[other])
                 return "both or neither first: " + names[one] + " | " + names[other];
@@ -95,6 +107,7 @@ std::string whatBreaksTheOrder(const Names& names)
                     if (isBefore[other][third] && isBefore[third][one])
                         return "a circle: " + names[one] + " | " + names[other] + " | " + names[third];
         }
+    }
     return {};
 }
 
@@ -138,7 +151,7 @@ void checkShownInOneOrder(Names names)
 
 TEST_CASE("names in order: as in Explorer and Finder")
 {
-    checkInOrder({"2", "10", "010 b", "10 c", "bus", "Bus 1", "bus 1a", "Bus 2", "bus 02 b", "Bus 10", "Bus 10a",
+    checkInOrder({"2", "10", "10 c", "bus", "Bus 1", "bus 1a", "Bus 2", "bus 2 b", "Bus 10", "Bus 10a",
                   "bus 99999999999999999999", "Tram", "tram 1", "Über"});
 }
 
@@ -146,6 +159,7 @@ TEST_CASE("names in order: numbers go by their value, also very large ones")
 {
     checkInOrder({"Set 1", "set 2", "SET 3", "Set 10", "set 99", "Set 100", "Set 18446744073709551616"});
     checkInOrder({"7 up", "10 cc", "50 cent", "1000 names"});
+    checkInOrder({"Set 1", "Set 02", "Set 3", "Set 010 b", "Set 11"});
 }
 
 TEST_CASE("names in order: capitals do not matter")
@@ -185,7 +199,9 @@ TEST_CASE("names in order: a letter with its accent apart is the same letter")
 
 TEST_CASE("names in order: those that are no text come last, by their bytes")
 {
-    checkInOrder({"2", "Z", "Ω", "夜", "a\xff", "\x80", "\xc3", "\xfe", "\xff"});
+    checkInOrder({"2", "Z", "Ω", "a\xff", "\x80", "\xc3", "\xfe", "\xff"});
+    checkInOrder({"夜", "a\xff"});
+    checkInOrder({"🎹", "a\xff"});
 }
 
 TEST_CASE("names in order: the longest ones still go by their end")
@@ -209,7 +225,7 @@ TEST_CASE("names in order: the same for any mix of what made trouble")
 {
     const Names parts{"Ma", "Fu", "Stra", "ß",  "ẞ",  "ss", "S",  "s",  "š",  "й",   "и",      "Й", "і",      "ї",
                       "а",  "ﬁ",  "ﬀ",    "f",  "i",  "o",  "ø",  "Ö",  "ö",  "👍",  "🏽",     "👩", "\u200d", "カ",
-                      "ｶ",  "か", "ﾞ",    "ー", "1",  "2",  "02", "10", "２", "٢",   "२",      "𝟐", " ",      "-",
+                      "ｶ",  "か", "ﾞ",    "曲", "1",  "2",  "02", "10", "２", "٢",   "२",      "𝟐", " ",      "-",
                       ".",  "a",  "A",    "e",  "é",  "É",  "Е",  "Ё",  "ё",  "ấ",   "\u0301", "\u0306", "\u00ad",
                       "18446744073709551616",       "99999999999999999999999",      "\xff",   "\xc3"};
     CHECK(whatBreaksTheOrder(mixOf(parts, 500, 3)) == "");

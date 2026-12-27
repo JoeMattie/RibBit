@@ -77,7 +77,7 @@ Not in the app yet. Louie wants to go through folders in the SONG window itself,
 
 | Topic | What ours does |
 |---|---|
-| What shows | The folders in it by name, and the songs in it with the newest first. Names are in the order of Explorer and Finder: capitals do not matter, letters with an accent count as their plain letter, and "Set 2" comes before "Set 10". Other files are left out. |
+| What shows | The folders in it by name, and the songs in it with the newest first. Capitals do not matter, "Set 2" comes before "Set 10", and an accent decides only between names that are otherwise the same. The order is that of the system for English, whatever language the computer has. Windows and a Mac differ in details, such as where й stands. On the same system, the same names always come in the same order, whatever drive they are on. Names that are no valid text come last. Other files are left out. |
 | Hidden folders | Left out, such as `$Recycle.Bin` on Windows and Library on a Mac. |
 | Links | A link to a folder or a song counts as one. A link to nothing is left out, also while its drive is out. |
 | A song whose date cannot be read | Comes last. It is not left out. |

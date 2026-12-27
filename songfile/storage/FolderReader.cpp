@@ -55,8 +55,12 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
     if (result != DiskResult::done)
         return {.state = whyNotRead(disk, folder, result), .folders = {}, .songs = {}};
 
-    std::ranges::sort(found, isNameBefore, &NameToShow::name);
-    for (const NameToShow& each : found) {
+    std::vector<std::pair<NamePlace, NameToShow>> inOrder;
+    inOrder.reserve(found.size());
+    for (NameToShow& each : found)
+        inOrder.emplace_back(NamePlace(each.name), std::move(each));
+    std::ranges::sort(inOrder, &NamePlace::isBefore, &std::pair<NamePlace, NameToShow>::first);
+    for (const auto& [place, each] : inOrder) {
         const fs::path path = folder / pathOf(each.name);
         if (each.isFolder) {
             contents.folders.push_back(path);
