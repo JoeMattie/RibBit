@@ -3,7 +3,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int editWidth = 120;
+constexpr int switchWidth = 58, editWidth = 120;
 } // namespace
 
 SynthArea::SynthArea(AppContext& appContext)
@@ -14,12 +14,16 @@ SynthArea::SynthArea(AppContext& appContext)
 {
     setTitle("Synth");
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
+    metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
+    halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
     edit.onClick = [this] { openPage(SynthPage::Shows::controls); };
     sound.setTooltip("Shows all sounds to choose from");
     edit.setTooltip("Opens every control of this instrument");
 
     addAndMakeVisible(picker);
     addAndMakeVisible(sound);
+    addAndMakeVisible(metronome);
+    addAndMakeVisible(halfSpeed);
     addAndMakeVisible(edit);
     context.songChanges.addChangeListener(this);
     context.ownPresets.changes.addChangeListener(this);
@@ -46,6 +50,10 @@ void SynthArea::resized()
     area.removeFromLeft(2 * look::size::gap);
     edit.setBounds(area.removeFromRight(editWidth));
     area.removeFromRight(look::size::gap);
+    for (auto* button : {&halfSpeed, &metronome}) {
+        button->setBounds(area.removeFromRight(switchWidth));
+        area.removeFromRight(look::size::gap);
+    }
     sound.setBounds(area);
 }
 
@@ -55,6 +63,8 @@ void SynthArea::refresh()
     picker.refresh();
     const auto isOpen = instrument.sound() != nullptr;
     sound.showName(isOpen ? instrument.shownName() : "Choose a sound");
+    metronome.setOn(context.workspace.isMetronomeOn());
+    halfSpeed.setOn(context.workspace.isAtHalfSpeed());
     edit.setEnabled(isOpen);
 }
 

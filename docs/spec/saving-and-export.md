@@ -50,28 +50,32 @@ Like iSequence, one SONG window holds title, author, comment and all the buttons
 |---|---|
 | New (Ctrl+N) | Starts a song with one empty pattern, one instrument with the synth's starting sound, 120 BPM and no shuffle. |
 | Open (Ctrl+O) | Opens the song that is chosen in the SONG window. The shortcut opens that window, with the keyboard in the list. A song also opens when its file is dropped on the app. **Decided** by Louie, 2026-12-24: when the song is open, the SONG window closes and the grid shows the song. If the app has something to say about it, such as what was repaired, it says so then. |
-| Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
-| Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
+| Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. With another title typed, this button is **Rename**: it saves the song and gives its file that name. It never replaces another song. Return in the title field does not press it. |
+| Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. It suggests the title that was typed. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
 | Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
+| Save picture | Saves the picture of the song as a PNG file of 936 x 936 pixels, beside the file of the song and with the same name. It asks before it replaces a file. Grey while the song has no file. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. The answer is only about the file that was there when the app asked. If it has changed since then, or another drive has its letter by now, the app deletes nothing and says so. The same if nobody can tell, because neither the song nor its size and date can be read. If the file is gone already, the song counts as deleted. The question says that there is a [spare copy](#spare-copies) only if it is certain that there is one from this folder. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
 
+While another song is selected, its title, author and picture are shown and can only be read. **Save** is called **Save (Current)**, saves the open song to its own file, and is grey without unsaved changes. The **Save** button of the page and the shortcut do nothing then either. Both exports are grey. A song that is only in the cloud is not downloaded by a click. **Save picture** saves the picture that is shown, beside the file of that song, and is grey for a song without a file and for one that cannot be shown.
+
 ### Folders and songs
 
-**Decided** by Louie, 2026-12-26: "lets turn it into a folder browser where we dont use window's file open, but we browse songs in whatever folder we are in and we can change the path by typing it or using a .. or up arrow to go up a folder and double click to go into folders". On 2026-12-27 he chose the layout: "B on the layout, very good, can see the full image". The song's info before opening and the picture of the song are still to come. Until then the comment has the place of the picture, and a click on another song only chooses it.
+**Decided** by Louie, 2026-12-26: "lets turn it into a folder browser where we dont use window's file open, but we browse songs in whatever folder we are in and we can change the path by typing it or using a .. or up arrow to go up a folder and double click to go into folders". On 2026-12-27 he chose the layout: "B on the layout, very good, can see the full image". They are a gallery of pictures, four in a row, or a list. Gallery and List beside Close switch, and RibBit remembers which one. A picture shows the song as it was last saved. A song that cannot be read, or that is only in the cloud, shows the sign of a note.
 
 On the left is the open song. On the right is one folder with its path, its folders and its songs, and below them Open, Cancel and Delete.
 
 | Topic | What ours does |
 |---|---|
 | Where it begins | In the folder of the open song, with that song chosen: the real file if it is in the list, otherwise a link to it. For a song that was never saved, in the Songs folder. |
+| Gallery or list | By default songs show as a gallery of pictures of their chips, four in a row; **List** switches to the list and **Gallery** goes back. RibBit remembers the choice. A picture shows the song as it was last saved. A song that cannot be read, or that is only in the cloud, shows the sign of a note. The arrow keys walk through the pictures in the gallery. |
 | What shows | The folders in it by name, and the songs in it with the newest first. Capitals do not matter, "Set 2" comes before "Set 10", and an accent decides only between names that are otherwise the same. The order is that of the system for English, whatever language the computer has. Windows and a Mac differ in details, such as where й stands. On the same system, the same names always come in the same order, whatever drive they are on. Names that are no valid text come last. Other files are left out. |
 | Hidden folders | Left out, such as `$Recycle.Bin` on Windows and Library on a Mac. |
 | Links | A link to a folder or a song counts as one. A link to nothing is left out, also while its drive is out. Shortcuts of Windows and aliases of Finder are other files, so they do not show. |
 | A song whose date cannot be read | Comes last. It is not left out. |
-| A click | Chooses a row, and nothing else. The open song stays as it is, and nothing is written. |
+| A click | Chooses a row or picture, and nothing else. The open song stays as it is, and nothing is written. When another song is chosen, its title, author and picture show on the left and can only be read; see [The SONG window](#the-song-window). |
 | Going into a folder | With a double click, Open or Return. The clicks that follow a double click do nothing in the next folder until the system's double-click time is over. |
 | The way up | The arrow beside the path leads to the folder around it, with the one it came from chosen, and from the top of a drive to the list of drives. That also works while the drive does not answer. |
 | The path | Can be typed or pasted, then Return. The path of a song leads to its folder with that song chosen, and does not open it. The path of another file leads to its folder. A path that does not begin at a drive counts from the folder that is shown. `~` at the beginning is the person's own folder, and quotation marks around the path do not count. |
@@ -94,15 +98,19 @@ On the left is the open song. On the right is one folder with its path, its fold
 | Topic | What ours does |
 |---|---|
 | Where songs go | On Windows, `RibBit\Songs` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports` in the same place. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
-| Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
+| Title and file name | One thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title counts only after **Rename**, and undo does not change it. |
+| Rename is grey | The title is empty, too long, ends with a dot, has one of `\ / : * ? " < > \|`, or is a name that Windows keeps for itself. Another song in the folder has the name; capitals do not count. The song's file may not simply be replaced, or nobody knows yet how a Save as ended. A short reason shows beside Cancel. |
 | Unsaved changes | A dot next to the title. Undoing back to the saved song removes it, if that is still in its file. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
-| New, Open or closing the app with unsaved changes | "Save changes to *title*?" with **Save**, **Don't save** and **Cancel**. If saving fails, the song stays open. |
+| New or closing the app with unsaved changes | "Save changes to *title*?" with **Save**, **Don't save** and **Cancel**. If saving fails, the song stays open. |
+| Open with unsaved changes | "You are about to lose changes in [open song]. Save them before opening [other song]?" with **Save and open**, **Lose changes** and **Cancel**. Escape is Cancel. When saving fails, nothing is opened. |
 | Choosing a name that exists | The system's save window asks before replacing it. |
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
 | The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
 | A save replaces a song file that still has 8 tracks | It opens without a message. Older versions of RibBit cannot open what is saved now. So the first Save puts a copy of the file beside it, "Night loop (8 tracks).rib", with exactly the same content. If the name is taken, a number follows, because nothing is ever replaced. Only then does it save, and it says once where the copy is. **No copy, no save:** if the copy cannot be made, the file stays as it was, and Save says why. The same goes for every other way to replace such a file: Save in "Save changes to *title*?", Save after recovery, Save as and Export project file over an old song, and a file that changed on disk. Under a new name, nothing is replaced, so it needs no copy. |
+| A save after Instrument Track Lock Mode lost instruments | The first Save after the mode was switched keeps the old song beside it as "Night loop (before lock mode).rib" when at least one note loses its instrument, also when the mode is off again by then. If Undo brought the instruments back, there is no copy. A recovery copy remembers whether the mode was switched since the last Save. The rules are those for a song with 8 tracks. |
+| An export to a link | An export as sound or picture never replaces the file behind a link. RibBit says that the name is a link and offers another place. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
@@ -225,10 +233,10 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 
 ### Renaming a song
 
-**Decided** by Louie, 2026-12-27: Rename in the SONG window saves the song and gives its file the new name. The part that does it is ready, and no window uses it yet. How it works is a Proposal.
+**Decided** by Louie, 2026-12-27: Rename in the SONG window saves the song and gives its file the new name. How it works is a Proposal.
 
 1. **Save** the song into its own file, as under [Saving a file](#saving-a-file). If that fails, nothing is renamed.
-2. **Rename** that file, in one step of the drive that never replaces another file. If that fails, the song is saved under its old name, and the app can say so and why.
+2. **Rename** that file, in one step of the drive that never replaces another file. If that fails, the song is saved under its old name, and the app can say so and why. Once the record of the rename is written, compare the file again, and compare it under its new name after. If it is not our file after the rename, it gets its old name back, which never replaces anything, and the next Save asks. If the old name is taken by then, that file stays complete under the new name, and the message says so. If the new name cannot be read, it counts as renamed, and the next Save asks. If the app is stopped between the rename and that look, the first Save after Recover asks.
 
 The second step also works on its own, for a song that only moves into another folder. It writes nothing into the file, and the dot stays as it was.
 
@@ -241,7 +249,7 @@ The second step also works on its own, for a song that only moves into another f
 | A save of this file is not finished | It is not renamed, because settling that save could put an older state back under the old name. |
 | Another program has the file open | On a Mac that stops nothing. On Windows the app tries for 2 seconds. |
 | Recovery copies | They belong to the file under its new name, also those from before. Before the second step, the app notes both names in the folder of the copies. After a crash, the one that is there counts, and the old one if both are. |
-| Save, pressed before the answer to Rename is there | Goes into the file with its new name. |
+| Save, pressed before the answer to Rename is there | Goes into the file with its new name. Save as to the name that the window still shows is then the same as Save. |
 | A link to the song | Leads to nothing afterwards, as after renaming in Explorer or Finder. |
 | The title in the song | Rename writes the one that it is given, and decides nothing about it. |
 
@@ -386,7 +394,7 @@ A file that is damaged does not replace a good copy. If it is damaged right afte
 | Save the song again | The copy of the new state takes the place of the one that this save has replaced. If another program has changed the file right after the save, that copy stays too. |
 | Delete a song or an own sound | The copy from this home folder goes into `missing`. If other home folders had the same song, their copies stay. The app does not offer those from folders that were used before this one. If the song is in the folder of another copy of the app, the copy from that folder goes into `missing`. This does not count as going back to that folder, and the app can still offer the same song from any other one, because it can be a song that somebody works with here. |
 | Rename an own sound | The sound gets a new copy. The one with the old name goes into `missing`. |
-| Rename a song | Its copy gets the new name as well, and then the new state as after a save. If the song has left the home folder, its copy goes into `missing`. No window does that yet. |
+| Rename a song | Its copy gets the new name as well, also when several renames wait, and then the new state as after a save. If the song has left the home folder, its copy goes into `missing`. |
 | Answer **Delete the copies** | Those that the question has shown go. |
 
 In every other case, too, a copy is only put aside into `missing`, such as when another folder or another drive is in the same place. So a song can be there twice, but none is missing. Only when two copies are equal, and the app has read both a moment before, does one of them go.
@@ -436,7 +444,7 @@ The app asks about one folder after the other. An answer is only about the songs
 
 - If somebody deletes a song in Explorer and then the whole folder, without a start of the app in between, the app cannot tell the two apart and offers that song, too.
 - If somebody deletes a song in Explorer and gives its name to another file, the app only notices it at the next start in this folder. Until then the copy of the deleted song stays, but it is not in `missing` yet.
-- If the app is stopped right after Rename, before the copy has followed, it can offer the state from before that save as a lost song.
+- If another song is saved after the rename on the drive and before the spare copies hear of it, the next start can offer the old state. Nothing is lost.
 - While a copy cannot be read, such as one that another program has locked, the app does not ask about it and does not say so. It asks about the other folders. All copies stay.
 - If somebody deletes a song in the app while another song of the same size cannot be read, the app cannot tell whether the two are equal. Then it does not note the song as deleted yet, and tries again until it closes. If the home folder goes before that has worked, the app offers the deleted song, too.
 - If the app is stopped in the middle of Delete, it can offer the song once more.
@@ -498,7 +506,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 4. It is 3 only with a pulse of its own width, and 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 5. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), and 5 only with Instrument Track Lock Mode on. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
@@ -531,12 +539,13 @@ The numbers stand in the file so that a later version can have others. This vers
 | `song.comment` | text | up to 1,000 characters, line breaks allowed | empty |
 | `song.tempo` | whole number | 40 to 280 BPM | 120 |
 | `song.shuffle` | whole number | 0 to 100 percent | 0 |
+| `song.instrumentTrackLock` | true or false | – | false |
 | `tracks[].volume` | whole number | 0 to 100 percent | 60 |
 | `tracks[].mute` | true or false | – | false |
 | `tracks[].solo` | true or false | – | false |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
 
-- **Shuffle** 100 makes even steps half a step late, as measured in [How shuffle moves notes](feature-spec.md#how-shuffle-moves-notes). `S` in that formula is `shuffle` ÷ 100.
+- **Shuffle** 100 makes even steps half a step late, as measured in [How shuffle moves notes](feature-spec.md#how-shuffle-moves-notes). **Instrument Track Lock Mode** is written only when true. `S` in that formula is `shuffle` ÷ 100.
 - **Volume** is how much of the signal gets through: 100 is all of it and 50 is half. It is not a fader position, so a fader can be drawn differently later without changing any song.
 
 The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. It also says which tracks are heard: mute wins over solo.
@@ -830,13 +839,14 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 | | 2 | 16 tracks, in rows of 4 | 2 |
 | | 3 | A [pulse of its own width](#the-width-of-a-wave-in-a-file) | 2 |
 | | 4 | Any other wave of its own width | 2 |
+| | 5 | Instrument Track Lock Mode | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
 | | 3 | Any other wave of its own width | 1 |
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with Instrument Track Lock Mode on is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
@@ -1014,7 +1024,7 @@ Used for the first save of a song and for every export:
 
 Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file). Letters with accents, other alphabets and emoji stay. JUCE's own name cleaner does not cover rules 3 and 4.
 
-**A name that somebody types** in a window of our own is not changed. The app says what is wrong with it. This check is ready, and no window uses it yet. The same rules count on every system, because songs go from one to the other:
+**A name that somebody types** in a window of our own is not changed. The app says what is wrong with it, as **Rename** does. The same rules count on every system, because songs go from one to the other:
 
 | Not allowed | Why |
 |---|---|

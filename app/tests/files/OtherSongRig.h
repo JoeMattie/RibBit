@@ -71,18 +71,18 @@ struct SongWindowRig : RealRig {
     juce::Button& button(const juce::String& text) { return PageRig::button(*songWindow(), text); }
     juce::ListBox& list() { return *partOf<juce::ListBox>(*songWindow()); }
 
-    // The rows as the list has them. The chosen one is in brackets, and the open one has a star.
+    // The rows below the way up as the list has them. The chosen one is in brackets, and the open one has a star.
     juce::String names()
     {
         juce::StringArray all;
-        for (int row = 0; row < list().getListBoxModel()->getNumRows(); ++row) {
+        for (int row = 1; row < list().getListBoxModel()->getNumRows(); ++row) {
             const auto text = list().getListBoxModel()->getNameForRow(row);
             const auto name = text.upToFirstOccurrenceOf(",", false, false);
             all.add((list().isRowSelected(row) ? "[" + name + "]" : name) + (text.endsWith("open now") ? "*" : ""));
         }
         return all.joinIntoString(", ");
     }
-    void choose(int row) { click(page.getLocalPoint(&list(), list().getRowPosition(row, true).getCentre())); }
+    void choose(int row) { click(page.getLocalPoint(&list(), list().getRowPosition(row + 1, true).getCentre())); }
     void click(const juce::Component& part) { click(page.getLocalPoint(&part, part.getLocalBounds().getCentre())); }
     void click(juce::Point<int> place)
     {

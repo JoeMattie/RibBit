@@ -24,7 +24,7 @@ Every new choice ends the previous preview, also when the new choice is silent. 
 
 The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number, sound name, the arrows, **Save as**, **Drum**, and **Hold to hear**. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
-The controls are grouped under **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **Chord**, **LFO**, and **Output**. Drag a knob or slider, click a choice button, turn the mouse wheel over a control, use the arrow keys, or click a value to type a number. A double click returns a control to its default. Changes are heard at once, including while the song plays, and belong to this song only. Undo takes back a change. The sound keeps playing while you change its controls.
+The controls are grouped under **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **Chord**, **LFO**, and **Output**. Beside the wave buttons, a display shows one cycle of the chosen wave with its **Width**. It follows every change and lights up for a moment. The waves are a list of five columns that scrolls: ten are in view, and the other five are further down: **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. Drag a knob or slider, click a choice button, turn the mouse wheel over a control, use the arrow keys, or click a value to type a number. A double click returns a control to its default. Changes are heard at once, including while the song plays, and belong to this song only. Undo takes back a change. The sound keeps playing while you change its controls.
 
 The full list of controls and their ranges is in [Screen and controls](controls.md#synth-panel). The most useful controls at first are:
 
@@ -49,7 +49,7 @@ Drag the slider, turn the mouse wheel, use the arrow keys, or click the number t
 
 For **Crunch**, the first half of its random steps gets shorter and the rest longer. For **Hiss** and **Clap**, **Width** is grey and changes nothing. A note or chord held on the keys goes on while Width moves.
 
-The wave buttons show the shape of each wave. Only the **Pulse** button picture follows **Width**; the others show the wave at 50%.
+The wave buttons show the shape of each wave at the current **Width**, also during a drag. **Hiss** and **Clap** have no Width.
 
 ### Old waves and files
 
@@ -81,6 +81,6 @@ A sound made with a newer version that this version can read says so when loaded
 
 ## Manage instruments
 
-Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. **Set notes** gives selected notes the current instrument. See [Write and edit notes](write-notes.md#change-a-notes-instrument).
+Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. **Set notes** gives selected notes the current instrument. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set notes** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
 
 [Back to the RibBit manual](../manual.md)

@@ -36,8 +36,16 @@ bool EntryClicks::isDoubleClickOn(const std::filesystem::path& entry) const
     return !entry.empty() && firstClick == Click{entry, clicksInApp() - 1};
 }
 
+const Row* entryOf(const std::vector<Row>& entries, const std::filesystem::path& path)
+{
+    const auto found = std::ranges::find(entries, path, &Row::path);
+    return found != entries.end() ? &*found : nullptr;
+}
+
 juce::String textForScreenReader(const SongBrowser& browser, const Row& row)
 {
+    if (row.kind == Row::Kind::above)
+        return "Folder above";
     if (row.kind != Row::Kind::song)
         return row.name + (row.kind == Row::Kind::folder ? ", folder" : ", drive");
     return row.name + ", saved " + timeSaved(row) + (browser.isOpenSong(row) ? ", open now" : "");

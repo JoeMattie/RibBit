@@ -8,8 +8,8 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | --- | --- |
 | Space | Start or stop playback. Works while the **Mixer**, Synth panel, **Sound settings**, or **About** is open. |
 | Ctrl+N | Start a new song. |
-| Ctrl+O | Open the **SONG** window with the keyboard in the song list. |
-| Ctrl+S | Save the open song into its own file, whatever song is chosen in the list. |
+| Ctrl+O | Open the **SONG** window with the keyboard in the song list or gallery. |
+| Ctrl+S | Save the open song into its own file, whatever song is chosen in the list or gallery. If you have typed a new title, it still saves under the old name until you press **Rename**. |
 | Ctrl+Shift+S | Save the open song under a new name. |
 | Cmd+Q or Cmd+W on a Mac, Alt+F4 on Windows, or Ctrl+Q | Close RibBit. |
 
@@ -19,6 +19,8 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | --- | --- |
 | Left arrow, Right arrow | Move the cursor one step left or right on the same track. It wraps at steps 1 and 32. |
 | Up arrow, Down arrow | Move the cursor one track up or down. It stops at track 1 and track 16. |
+| Shift and an arrow key | Move the selected notes one step or one track. Hold the arrow to go on. Only the place where Shift goes up is replaced; see [Move notes with Shift and the arrow keys](copy-notes.md#move-notes-with-shift-and-the-arrow-keys). |
+| Backspace | Erase to the left: empty the step before the selection on its tracks, and select that step. Hold it down to go on to step 1. |
 | Delete | Clear the selected slots. |
 | Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, and paste the selection. |
 | Ctrl+A | Select all 16 tracks of the pattern. |
@@ -27,24 +29,28 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | Escape | Cancel a drag or selection box, put away **Clone**, end **Select**, or end typing in a number field. |
 | Tab, Shift+Tab | Move keyboard focus. See [Keys in open windows](#keys-in-open-windows). |
 
-While **Select** waits, the arrow keys and **Step** move the second corner and stop at the edges of the **Note Grid**. While **Clone** waits, they place the copy beside the original. See [Clone a selection with Clone](copy-notes.md#clone-a-selection-with-clone).
+While **Select** waits, the arrow keys and **Step** move the second corner and stop at the edges of the **Note Grid**. While **Clone** waits, they place the copy beside the original. See [Clone a selection with Clone](copy-notes.md#clone-a-selection-with-clone). While Shift is held to move notes, the piano and computer keys only sound and write nothing, also when Shift goes up right after them.
 
 ## Pattern Grid keys and drags
 
 | Action | Result |
 | --- | --- |
-| Drag a pattern with the left button | Move it to an empty slot, swap it with another pattern, or give it a new column. |
-| Ctrl or Option with a left drag of a pattern | Copy the pattern instead of moving it. Ctrl can switch a drag at any time. |
+| Drag a pattern with the left button | Move it to an empty slot, swap it with the pattern in the middle of another slot, or give it a new column behind the last or between two columns where a white line shows. |
+| Ctrl or Option with a left drag of a pattern | Copy the pattern instead of moving it. Ctrl can switch a drag at any time; if Option is pressed last on a Mac, it clones. |
 | Shift with a left drag of a pattern | Repeat the pattern instead of cloning it. The key held when you release decides. |
+| Drag a pattern to the right with the right button | Repeat the pattern in the slot where you let go, or in a new column between two columns or behind the last one. |
+| Drag a pattern up or down with the right button | Change its number. Hold Shift to go in tens. |
+| Drag from an empty slot, or drag left from a pattern with the right button | Draw a box around several patterns. Drag a pattern in the box to move them all; Ctrl or Option, or the middle button, clones them; Shift or a right drag to the right repeats them. **DELETE BOX** takes them out. A click in the Pattern Grid ends the box. |
 | Drag with the middle button | Copy the pattern to the drop place. |
 | Drag a column number with the left button | Move the whole column. |
 | Drag a column number with the middle button | Clone the column with new pattern numbers. |
 | Drag a column number right with the right button | Repeat the column with the same pattern numbers. |
 | Drag a column number left with the right button | Select a group from that column to the column under the pointer. |
+| Double-click an empty slot | Put a new empty pattern there, with the next free number, and select it. Behind the last column it gets a new column. |
 | Right-click an empty slot | Place a copy of the chosen pattern there and select it. |
 | Right-click a filled pattern | Take that pattern out of its slot. |
 | Wheel over the column numbers | Choose the previous or next column. The music follows when the wheel rests. |
-| Escape | End a drag without a change. |
+| Escape | End a drag without a change, or stop drawing a new box while keeping the old one. |
 
 ## Mouse gestures in the Note Grid
 
@@ -53,14 +59,17 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Left click a slot | Move the cursor there and select that slot. A click does not create a note. |
 | Left drag on an empty slot | Draw a selection box. |
 | Left drag a filled slot | Move or copy it, depending on **Drag: Move** or **Drag: Copy**. Hold Ctrl (Option on a Mac) to copy. Hold Shift to draw a selection box instead. |
-| Drag with the middle button | Copy the slot or selection. |
+| Press a note again right away and drag | Clone the note to the drop place. |
+| Drag with the middle button on a note or a stop | Carry a stop to the slot where you let go, on any track. It does not clone notes. |
+| Drag with the middle button on an **END** mark | Copy the mark, or the whole selection it is in, to the slot where you let go. |
+| Drag with the middle button on an empty slot, or on any slot with Shift | Draw a selection box. |
 | Right-click a filled slot | Erase the note, stop, or pattern break. |
 | Right-click an empty slot | Place a copy of the selection there and select it. |
 | Right-drag up or down on a note | Change its pitch. Hold Shift for octaves. |
-| Right-drag right on a note | Carry a stop to the slot where you release. |
-| Right-drag left on a note, stop, or **END** | Draw a selection box that includes the starting slot. |
+| Right-drag right on a note, stop, or **END** mark | Erase each slot the pointer passes, on that track only. It no longer copies a stop. |
+| Right-drag left on a note, stop, or **END** mark | Draw a selection box that includes the starting slot. |
 | Right-drag up or down on a stop | Turn the stop into a note. |
-| Right-drag an **END** mark in another direction, or a stop to the right | Copy the **END** mark or stop. |
+| Right-drag up or down on an **END** mark | Copy the mark, or the whole selection it is in, to the slot where you let go. |
 | Wheel over a note | Change its pitch by a semitone per notch, or by an octave with Shift. |
 | Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
@@ -70,7 +79,8 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 
 | Gesture | Result |
 | --- | --- |
-| Drag a slider or knob | Change its value. On many controls, one drag is one undo step. |
+| Drag a slider, fader, or knob | Change its value. On many controls, one drag is one undo step. |
+| Escape while dragging a slider, fader, or knob | Bring back the value from before the press for every note the drag changed. There is no Undo step, and whatever is open stays open. |
 | Click a slider | Jump to that value. |
 | Double-click a slider or knob | Return to its default. On a track fader in the **Mixer**, the default is 60%. On **Master** and **Volume**, it is 100%. On **Velocity**, it is 127%. On **Tempo**, it is 120. On **Shuffle %**, it is 0. |
 | Wheel over a slider or knob | Change its value in small steps. |
@@ -92,7 +102,11 @@ Only the place of a key counts, so the layout works on other keyboard languages.
 
 While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields.
 
+While you are dragging a slider, fader, or knob, Escape brings back the value from before the press instead and does nothing else, also when the key stays down after the mouse button is up: no panel closes, and **Clone** and **Select** go on. Whatever is open stays open.
+
 While you type a number or a sound's name, the first Escape only ends the typing and leaves the panel open.
+
+In the gallery of the **SONG** window, the arrow keys walk through the pictures; see [Song window and files](song-window.md#song-window-layout).
 
 When nothing has the keyboard, Tab and Shift+Tab go into what is open over the page, or on from the **Note Grid** when nothing is open. This happens right after the start and when the button that had the keyboard has gone grey, such as **Undo** after the last step back.
 

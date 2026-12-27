@@ -378,7 +378,7 @@ TEST_CASE("each click on the sound that is chosen already plays it, and changes 
             REQUIRE(loudest(rig.record(4800)) < 0.0001f);
             test::press(*rig.page, "Buzz Bass");
             CHECK(loudest(rig.record(4800)) > 0.01f);
-            test::wait(600);
+            test::letTimeGoBy(600);
             rig.record(4 * stepFrames);
         }
         CHECK(rig.app.editor.song() == song);
@@ -480,7 +480,7 @@ TEST_CASE("going quickly through the list lets each sound be heard, and none of 
             rig.record(3360); // The one before fades out for 60 ms.
             CHECK(loudest(rig.record(1440)) > 0.001f);
         }
-        test::wait(700);
+        test::letTimeGoBy(700);
         rig.record(longestFadeOut);
         CHECK_FALSE(rig.isStillSounding());
         CHECK(rig.app.workspace.isPlaying() == songPlays);
@@ -520,7 +520,7 @@ TEST_CASE("choosing any sound or waveform while the song is stopped plays it for
         choice.make(rig);
         rig.settle();
         CHECK(loudest(rig.record(4800)) > 0.01f);
-        test::wait(700);
+        test::letTimeGoBy(700);
         CHECK_FALSE(rig.isStillSounding());
     }
 }
@@ -555,7 +555,7 @@ TEST_CASE("hold to hear and the piano keys sound while the song plays, also afte
     test::press(*rig.page, "Major Pad");
     rig.settle();
     CHECK(loudest(rig.record(4800)) > 0.01f);
-    test::wait(700);
+    test::letTimeGoBy(700);
     rig.record(longestFadeOut);
     REQUIRE_FALSE(rig.isStillSounding());
 
@@ -571,7 +571,7 @@ TEST_CASE("hold to hear and the piano keys sound while the song plays, also afte
         auto& button = dynamic_cast<HoldToHearButton&>(rig.inTitle("Hold to hear"));
         REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
         CHECK(loudest(rig.record(4800)) > 0.01f);
-        test::wait(700);
+        test::letTimeGoBy(700);
     }
     SUBCASE("a piano key")
     {
@@ -672,7 +672,7 @@ TEST_CASE("of two quick clicks on waveforms, the second ends the sound of the fi
         window.click(test::buttonNamed(waveforms, "Wave Stair Saw"), 1'000'120);
         rig.record(frames); // The first one fades out for 60 ms.
         const auto heard = rig.record(frames);
-        test::wait(700);
+        test::letTimeGoBy(700);
         CHECK_FALSE(rig.isStillSounding());
         return heard;
     };
@@ -705,7 +705,7 @@ TEST_CASE("each choice of a waveform is one undo step, and undo and redo make no
         const auto after = rig.sound();
         REQUIRE((after != before));
         CHECK(test::undoStepsIn(rig.app.editor) == 1);
-        test::wait(700);
+        test::letTimeGoBy(700);
         REQUIRE_FALSE(rig.isStillSounding());
 
         rig.app.workspace.undo();

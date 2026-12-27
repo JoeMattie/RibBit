@@ -19,7 +19,7 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and edge of Clear, an unfinished selection box, a clone
+inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and edge of Clear, Record, an unfinished box, a clone
 inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
