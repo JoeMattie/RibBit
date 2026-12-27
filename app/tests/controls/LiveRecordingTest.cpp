@@ -1,0 +1,994 @@
+#include "../midi/MidiRig.h"
+
+#include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
+#include "grid/GridArea.h"
+
+#include <array>
+#include <chrono>
+#include <string>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+using Clock = LiveEngine::Clock;
+
+constexpr int stepMilliseconds = 125; // At 120 BPM.
+constexpr int framesPerMillisecond = 48;
+
+/// Lets sound go by in blocks of 10 ms, as a sound device would ask for it.
+void makeSound(LiveEngine& engine, Clock::time_point& now, int milliseconds, const std::function<void()>& afterBlock)
+{
+    constexpr int longestBlock = 10;
+    std::array<float, longestBlock * framesPerMillisecond> left{}, right{};
+    for (int done = 0; done < milliseconds;) {
+        const int block = std::min(longestBlock, milliseconds - done);
+        engine.process(left.data(), right.data(), block * framesPerMillisecond, now);
+        now += std::chrono::milliseconds{block};
+        done += block;
+        afterBlock();
+    }
+}
+
+/// The first steps of a track: a note of the take is n and one from before is o, and then come - for a stop, ~ for a
+/// glide and . for nothing.
+std::string stepsOf(const Song& song, int steps, int track = 1, int place = 0)
+{
+    std::string text;
+    for (int step = 0; step < steps; ++step) {
+        const Slot& slot = slotAt(song, song.order.at(static_cast<std::size_t>(place)), {track - 1, step});
+        const auto* note = std::get_if<Note>(&slot);
+        const bool isOld = note && note->pitch == Pitch{40};
+        text += note ? (note->glide ? '~' : isOld ? 'o' : 'n') : std::holds_alternative<Stop>(slot) ? '-' : '.';
+    }
+    return text;
+}
+
+const Note oldNote{.pitch = Pitch{40}};
+
+enum class Keys { screen, letters, midi };
+
+/// Write is on, and the cursor stands on step 1 of track 1. Time goes by only in goTo(), so each key comes at an exact
+/// moment. It counts in milliseconds from Play, and there is no sound delay.
+struct RecordingRig : MidiRig {
+    /// So long is the pattern, which comes round again and again.
+    explicit RecordingRig(int steps = stepCount, bool withRecord = true) : length(steps)
+    {
+        clock = Clock::time_point{std::chrono::seconds{1000}};
+        app.midi.clock = [this] { return secondsNow(); };
+        if (steps < stepCount)
+            put(trackCount - 1, steps, PatternBreak{});
+        cursorOn(1, 1);
+        app.workspace.setRecordOn(withRecord);
+    }
+
+    void play()
+    {
+        app.workspace.togglePlay();
+        begin = clock;
+        before = app.editor.song();
+    }
+
+    void goTo(int milliseconds)
+    {
+        const auto passed = std::chrono::duration_cast<std::chrono::milliseconds>(clock - begin);
+        wait(milliseconds - static_cast<int>(passed.count()));
+    }
+    void wait(int milliseconds)
+    {
+        makeSound(app.engine, clock, milliseconds, [this] {
+            model.refreshHeardPlayhead();
+            app.workspace.hearSteps();
+        });
+    }
+
+    /// The loudest sound of a track in the next 10 ms.
+    float levelOf(int track)
+    {
+        app.engine.takeLevels();
+        wait(10);
+        return app.engine.takeLevels().tracks.at(static_cast<std::size_t>(track - 1));
+    }
+
+    /// C-1 or E-1.
+    void press(Keys keys, bool isSecond = false)
+    {
+        switch (keys) {
+        case Keys::screen: return touch(isSecond ? 2 : 1, isSecond ? 52 : 48);
+        case Keys::letters: return HeldLetters::press(isSecond ? 'C' : 'Z');
+        case Keys::midi: return midi.send("Keyboard A", keyDown(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
+        }
+    }
+    void letGo(Keys keys, bool isSecond = false)
+    {
+        switch (keys) {
+        case Keys::screen: return lift(isSecond ? 2 : 1);
+        case Keys::letters: return letGoOf(isSecond ? 'C' : 'Z');
+        case Keys::midi: return midi.send("Keyboard A", keyUp(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
+        }
+    }
+
+    std::string steps(int track = 1, int place = 0) const { return stepsOf(app.editor.song(), length, track, place); }
+    double secondsNow() const { return std::chrono::duration<double>(clock.time_since_epoch()).count(); }
+
+    int length;
+    Clock::time_point begin;
+    Song before; ///< The song right after Play.
+};
+
+/// The same without keys and pages, but with a sound that takes a while to the ears.
+struct DelayedRig {
+    explicit DelayedRig(double seconds) : delay(seconds)
+    {
+        engine.prepare(1000.0 * framesPerMillisecond, 480);
+        editor.onChange = [this] { engine.setSong(editor.snapshot()); };
+        editor.onChange();
+        workspace.keyClock = [this] { return now; };
+        workspace.setRecordOn(true);
+        workspace.togglePlay();
+    }
+
+    void goTo(int milliseconds)
+    {
+        makeSound(engine, now, milliseconds - passed, [this] {
+            if (heard.update(engine.playhead(), now, delay))
+                heardChanges.sendSynchronousChangeMessage();
+            workspace.hearSteps();
+        });
+        passed = milliseconds;
+    }
+
+    std::string steps() const { return stepsOf(editor.song(), 16); }
+
+    double delay;
+    Clock::time_point now{std::chrono::seconds{1000}};
+    int passed = 0;
+    Editor editor;
+    LiveEngine engine;
+    HeardPlayhead heard;
+    juce::ChangeBroadcaster heardChanges, songChanges;
+    juce::PropertySet settings;
+    Toggles toggles{settings};
+    Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
+};
+
+} // namespace
+
+TEST_CASE("each kind of keys writes a note where it is heard, and a stop where it is let go")
+{
+    struct Example {
+        int steps, pressed, letGo, later;
+        const char* expected;
+    };
+    const std::array examples{Example{1, 30, 90, 600, "n"}, // These three are from the spec.
+                              Example{2, 80, 110, 1000, "-n"},
+                              Example{8, 760, 1150, 3000, ".-....n."},
+                              Example{8, 62, 312, 900, "n.-....."},   // Just before the middle of a step.
+                              Example{8, 63, 313, 900, ".n.-...."}};  // Just after it.
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi})
+        for (const Example& example : examples) {
+            CAPTURE(static_cast<int>(keys));
+            CAPTURE(example.pressed);
+            RecordingRig rig(example.steps);
+            rig.play();
+            rig.goTo(example.pressed);
+            rig.press(keys);
+            rig.goTo(example.letGo);
+            rig.letGo(keys);
+            rig.goTo(example.later);
+            CHECK(rig.steps() == example.expected);
+            const int step = static_cast<int>(std::string(example.expected).find('n'));
+            CHECK(rig.noteAt(0, step)->pitch == Pitch{48});
+        }
+}
+
+TEST_CASE("a recording has the same notes with the metronome on and off")
+{
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        const auto recordedWith = [keys](bool isMetronomeOn) {
+            RecordingRig rig(8);
+            rig.app.workspace.setMetronomeOn(isMetronomeOn);
+            rig.play();
+            for (const auto& [pressed, letGo] : {std::pair{5, 180}, {490, 700}, {1610, 1700}}) {
+                rig.goTo(pressed);
+                rig.press(keys);
+                rig.goTo(letGo);
+                rig.letGo(keys);
+            }
+            rig.goTo(3000);
+            CHECK(rig.steps() == "n-..nn-.");
+            return rig.app.workspace.shownSlots().slots;
+        };
+        CHECK(recordedWith(true) == recordedWith(false));
+    }
+}
+
+TEST_CASE("a MIDI key counts from when it was hit, and with how hard")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(260);
+    const double hit = rig.secondsNow();
+    rig.goTo(700); // The screen was busy.
+    rig.midi.sendOnly("Keyboard A", keyDown(48, 33).withTimeStamp(hit));
+    rig.midi.send("Keyboard A", keyUp(48).withTimeStamp(hit + 0.250));
+    CHECK(rig.steps() == "..n.-...");
+    CHECK(rig.noteAt(0, 2)->velocity == Velocity{33});
+}
+
+TEST_CASE("a key counts for the step that comes out of the speakers, however late that is")
+{
+    for (const int delay : {0, 12, 200, 700}) {
+        CAPTURE(delay);
+        DelayedRig rig(delay / 1000.0);
+        rig.goTo(delay + 3 * stepMilliseconds + 20);
+        const Press press = rig.workspace.pressKey(Pitch{48});
+        rig.goTo(delay + 5 * stepMilliseconds + 20);
+        rig.workspace.letGo(press);
+        rig.goTo(delay + 9 * stepMilliseconds);
+        CHECK(rig.steps() == "...n.-..........");
+    }
+}
+
+TEST_CASE("before the first step is heard, a key counts for that one")
+{
+    DelayedRig rig(0.4);
+    rig.goTo(50);
+    const Press press = rig.workspace.pressKey(Pitch{48});
+    rig.goTo(400 + 2 * stepMilliseconds);
+    rig.workspace.letGo(press);
+    CHECK(rig.steps() == "n.-.............");
+}
+
+TEST_CASE("with Shuffle, a key counts for the step that is nearest to where it is heard")
+{
+    struct Example {
+        int pressed, letGo;
+        const char* expected;
+    };
+    // Step 2 begins at 175 instead of 125 and step 4 at 425, so the middles are at 87.5, 212.5 and 337.5.
+    for (const Example& example : {Example{80, 205, "n-......"}, Example{95, 220, ".n-....."},
+                                   Example{330, 345, "..n-...."}}) {
+        CAPTURE(example.pressed);
+        RecordingRig rig(8);
+        REQUIRE(rig.app.workspace.change(setShuffle(Shuffle{80})));
+        rig.play();
+        rig.goTo(example.pressed);
+        rig.touch(1, 48);
+        rig.goTo(example.letGo);
+        rig.lift(1);
+        rig.goTo(700);
+        CHECK(rig.steps() == example.expected);
+    }
+}
+
+TEST_CASE("a new tempo and a jump of the sound clock move the steps, and the keys follow")
+{
+    DelayedRig rig(0);
+    rig.goTo(2 * stepMilliseconds + 60);
+    REQUIRE(rig.workspace.change(setTempo(Tempo{60}))); // Step 3 has 65 ms left, which now take 130.
+    rig.goTo(2 * stepMilliseconds + 60 + 130 + 250 + 20); // Step 5 has just begun.
+    Press press = rig.workspace.pressKey(Pitch{48});
+    rig.goTo(rig.passed + 250);
+    rig.workspace.letGo(press);
+    CHECK(rig.steps() == "....n-..........");
+
+    rig.now += std::chrono::seconds{2}; // The sound was interrupted.
+    rig.goTo(rig.passed + 500);
+    press = rig.workspace.pressKey(Pitch{50});
+    rig.goTo(rig.passed + 250);
+    rig.workspace.letGo(press);
+    CHECK(rig.steps() == "....n-.n-.......");
+}
+
+TEST_CASE("at half speed a key counts for the step that is heard, also when the speed changes on the way")
+{
+    for (const int delay : {0, 200}) {
+        CAPTURE(delay);
+        DelayedRig rig(delay / 1000.0);
+        const auto playKey = [&rig, delay](int from, int to) {
+            rig.goTo(delay + from);
+            const Press press = rig.workspace.pressKey(Pitch{48});
+            rig.goTo(delay + to);
+            rig.workspace.letGo(press);
+        };
+        rig.workspace.setHalfSpeed(true); // Each step takes 250 ms.
+        playKey(620, 880);                // Just before the middle of step 3, and just after that of step 4.
+        rig.goTo(1100);
+        CHECK(rig.steps() == "..n.-...........");
+
+        rig.workspace.setHalfSpeed(false); // Step 5 has 150 ms left, which now take 75.
+        playKey(1175 + 125 + 20, 1175 + 3 * 125 + 20);
+        rig.goTo(delay + 2000);
+        CHECK(rig.steps() == "..n.-.n.-.......");
+    }
+}
+
+TEST_CASE("old notes stay, except where a new one lands on one")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, oldNote);
+    rig.put(0, 5, oldNote);
+    rig.put(0, 7, Stop{});
+    rig.put(1, 3, oldNote);
+    rig.play();
+    rig.goTo(130);
+    rig.touch(1, 48);
+    rig.goTo(500);
+    rig.lift(1); // The old note on step 3 has ended the new one.
+    CHECK(rig.steps() == ".no..o.-");
+    rig.goTo(630);
+    rig.touch(1, 50);
+    rig.goTo(980);
+    rig.lift(1); // The stop on step 8 is there already.
+    rig.goTo(2000);
+    CHECK(rig.steps() == ".no..n.-");
+    CHECK(rig.steps(2) == "...o....");
+}
+
+TEST_CASE("one Undo takes back all that was recorded and changed meanwhile, and Redo brings it back")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, oldNote);
+    rig.play();
+    for (const int at : {10, 260, 510}) {
+        rig.goTo(at);
+        rig.touch(1, 48 + at / 250);
+        rig.goTo(at + 125);
+        rig.lift(1);
+    }
+    REQUIRE(rig.app.workspace.change(setTempo(Tempo{121})));
+    CHECK(rig.steps() == "n-n-n-..");
+    const Song recorded = rig.app.editor.song();
+
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK_FALSE(rig.app.workspace.isRecordOn());
+    CHECK(rig.app.workspace.isPlaying());
+    rig.app.workspace.redo();
+    CHECK(rig.app.editor.song() == recorded);
+    CHECK_FALSE(rig.app.workspace.isRecordOn());
+    rig.app.workspace.undo();
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "........"); // The step before is the old note.
+}
+
+TEST_CASE("Undo while nothing is recorded yet turns recording off, and leaves what was there before")
+{
+    for (const bool withWaitingNote : {false, true}) {
+        CAPTURE(withWaitingNote);
+        RecordingRig rig(8);
+        rig.put(0, 2, oldNote);
+        rig.play();
+        rig.goTo(120);
+        if (withWaitingNote)
+            rig.touch(1, 48);
+        rig.app.workspace.undo();
+        rig.goTo(300);
+        CHECK_FALSE(rig.app.workspace.isRecordOn());
+        CHECK(rig.app.editor.song() == rig.before);
+        rig.app.workspace.undo();
+        CHECK(rig.steps() == "........");
+    }
+}
+
+TEST_CASE("notes that are played without a gap are all written")
+{
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        RecordingRig rig(8);
+        rig.play();
+        rig.goTo(10);
+        rig.press(keys);
+        rig.goTo(260);
+        rig.press(keys, true); // The first key goes up a little later.
+        rig.goTo(300);
+        rig.letGo(keys);
+        rig.goTo(480);
+        rig.letGo(keys, true);
+        rig.goTo(510);
+        CHECK(rig.steps() == "n.n.-...");
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch{48});
+        CHECK(rig.noteAt(0, 2)->pitch == Pitch{52});
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("a key belongs to the row of the cursor, and one on another row lets go of the first")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.cursorOn(3, 1);
+    rig.goTo(135);
+    rig.touch(2, 52);
+    CHECK(rig.steps(1) == "n-......");
+    CHECK(rig.levelOf(3) > silent);
+    rig.goTo(260);
+    rig.lift(1); // It has ended already.
+    CHECK(rig.levelOf(3) > silent);
+    rig.goTo(385);
+    rig.lift(2);
+    CHECK(rig.steps(1) == "n-......");
+    CHECK(rig.steps(3) == ".n.-....");
+}
+
+TEST_CASE("while recording, the cursor goes along its row with the playhead")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    workspace.select(SlotRect::wholeTrack(0));
+    rig.play();
+    rig.goTo(10);
+    CHECK(rig.cursor() == "1:1");
+    CHECK(workspace.selection() == SlotRect::single({0, 0}));
+    rig.goTo(260);
+    CHECK(rig.cursor() == "1:3");
+    rig.cursorOn(3, 8);
+    rig.goTo(385);
+    CHECK(rig.cursor() == "3:4");
+    CHECK(workspace.selection() == SlotRect::single({2, 3}));
+    rig.goTo(1010); // The pattern begins again.
+    CHECK(rig.cursor() == "3:1");
+
+    SUBCASE("until the music stops")
+    {
+        workspace.togglePlay();
+    }
+    SUBCASE("until Record is off")
+    {
+        workspace.setRecordOn(false);
+    }
+    SUBCASE("until Write is off")
+    {
+        workspace.setWriting(false);
+    }
+    rig.goTo(1300);
+    CHECK(rig.cursor() == "3:1");
+}
+
+TEST_CASE("the cursor follows with the sound that comes out of the speakers")
+{
+    DelayedRig rig(0.2);
+    rig.goTo(310); // Step 3 is made, and step 1 is heard.
+    CHECK(rig.workspace.cursor() == SlotPosition{0, 0});
+    rig.goTo(340);
+    CHECK(rig.workspace.cursor() == SlotPosition{0, 1});
+}
+
+TEST_CASE("the cursor waits while something is dragged, and while the screen shows a pattern that does not play")
+{
+    RecordingRig rig(8);
+    rig.openTwoColumns();
+    auto& workspace = rig.app.workspace;
+    rig.cursorOn(1, 1);
+    workspace.setRecordOn(true);
+    rig.play();
+    rig.goTo(10);
+
+    SUBCASE("a drag")
+    {
+        workspace.setDragging(true);
+        rig.goTo(260);
+        CHECK(rig.cursor() == "1:1");
+        workspace.setDragging(false);
+        CHECK(rig.cursor() == "1:3");
+    }
+    SUBCASE("another pattern")
+    {
+        workspace.turnTo(1);
+        rig.goTo(260);
+        CHECK_FALSE(workspace.cursorFollows());
+        CHECK(rig.cursor() == "1:1");
+        rig.cursorOn(3, 5);
+        rig.goTo(385);
+        CHECK(rig.cursor() == "3:5");
+    }
+}
+
+TEST_CASE("while recording, Velocity is for the next key and not for the notes that the cursor passes")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 2, oldNote);
+    rig.put(1, 2, oldNote);
+    rig.play();
+    rig.goTo(260);
+    REQUIRE(workspace.noteAtCursor() == oldNote);
+    workspace.setVelocity(Velocity{40});
+    workspace.setVelocity(Velocity{50});
+    CHECK(rig.app.editor.song() == rig.before);
+
+    workspace.select(SlotRect::single({1, 2})); // As the arrow keys do.
+    CHECK(workspace.velocity() == Velocity{50});
+    rig.goTo(510);
+    rig.touch(1, 48);
+    rig.goTo(640);
+    rig.lift(1);
+    CHECK(rig.steps(2) == "..o.n-..");
+    CHECK(rig.noteAt(1, 4)->velocity == Velocity{50});
+
+    rig.cursorOn(1, 3); // A tap still shows the velocity of its note.
+    CHECK(workspace.velocity() == oldNote.velocity);
+}
+
+TEST_CASE("tools for selected slots are grey while recording, so that they do not flicker with the notes on the way")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 0, oldNote);
+    LeftShelf shelf{rig.app};
+    ControlsArea controls{rig.app};
+    const auto enabled = [&] {
+        juce::StringArray titles;
+        for (const char* title : {"Clear", "Clone notes", "Clone notes to the right", "Select between two slots",
+                                  "Transpose up a semitone", "Step forward", "Pattern break", "Stop note"})
+            if (find(shelf, title).isEnabled())
+                titles.add(title);
+        for (const char* title : {"Glide", "Cut", "Copy", "Select track", "Select all"})
+            if (find(controls, title).isEnabled())
+                titles.add(title);
+        return titles;
+    };
+    const auto all = enabled();
+    CHECK(all.size() == 13);
+    CHECK(workspace.isNoteSelected());
+
+    rig.play();
+    for (const int at : {10, 130, 1010}) {
+        CAPTURE(at);
+        rig.goTo(at);
+        CHECK(enabled() == juce::StringArray{"Pattern break", "Stop note"});
+        CHECK_FALSE(workspace.isNoteSelected()); // For Set notes.
+    }
+    workspace.setRecordOn(false);
+    CHECK(enabled() == all);
+    CHECK(workspace.isNoteSelected());
+}
+
+TEST_CASE("while the cursor follows, no key changes the notes on its way, and Paste, Break and Stop note still work")
+{
+    using juce::KeyPress;
+    constexpr int command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.app.toggles.setComputerKeysPlayNotes(false); // Or the lower rows of letters belong to the piano.
+    for (int step = 0; step < rig.length; ++step)
+        rig.put(0, step, oldNote);
+    rig.put(1, 0, Stop{});
+    rig.cursorOn(2, 1);
+    workspace.copy();
+
+    GridArea grid{rig.app};
+    LeftShelf shelf{rig.app, letterOnUsKeyboard};
+    const auto place = layout::areaBounds().shelf;
+    shelf.setSize(place.getWidth(), place.getHeight());
+    const auto pressOnShelf = [&shelf](int letter) {
+        CHECK(shelf.windowKeys().keyPressed(KeyPress{letter}, nullptr));
+        shelf.windowKeys().keyStateChanged(false, nullptr);
+    };
+    shelf.windowKeys().isKeyDown = [](int) { return false; };
+
+    rig.play();
+    rig.cursorOn(1, 6);
+    rig.goTo(260);
+    const auto nothingHappened = [&] {
+        return rig.app.editor.song() == rig.before && workspace.selection() == SlotRect::single({0, 2}) &&
+               !workspace.isHalfDone() && !workspace.isCarrying();
+    };
+    REQUIRE(nothingHappened());
+
+    SUBCASE("keys of the grid")
+    {
+        for (const KeyPress& key :
+             {KeyPress{KeyPress::deleteKey}, KeyPress{KeyPress::backspaceKey}, KeyPress{'x', command, 0},
+              KeyPress{'c', command, 0}, KeyPress{'a', command, 0}, KeyPress{KeyPress::leftKey},
+              KeyPress{KeyPress::rightKey}, KeyPress{KeyPress::rightKey, shift, 0},
+              KeyPress{KeyPress::downKey, shift, 0}}) {
+            CAPTURE(key.getTextDescription());
+            CHECK(grid.keyPressed(key, nullptr));
+            CHECK(nothingHappened());
+        }
+        CHECK(grid.keyPressed(KeyPress{'v', command, 0}, nullptr));
+        CHECK(rig.steps() == "oo-ooooo"); // Neither Cut nor Copy has replaced what was copied before.
+    }
+    SUBCASE("keys of the shelf")
+    {
+        for (const char letter : std::string("12345qweasdfgzxcvb")) {
+            CAPTURE(letter);
+            pressOnShelf(letter);
+            CHECK(nothingHappened());
+        }
+        pressOnShelf('t');
+        CHECK(rig.steps() == "oo-ooooo");
+        rig.goTo(385);
+        pressOnShelf('r');
+        CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 3)));
+    }
+    SUBCASE("and all work again when the recording ends")
+    {
+        workspace.setRecordOn(false);
+        CHECK(grid.keyPressed(KeyPress{KeyPress::deleteKey}, nullptr));
+        CHECK(rig.steps() == "oo.ooooo");
+    }
+}
+
+TEST_CASE("a key is heard while it is held as if nothing were written, and later passes play what was recorded")
+{
+    const auto play = [](bool isRecording) {
+        RecordingRig rig(8, isRecording);
+        rig.app.workspace.setWriting(isRecording);
+        rig.play();
+        rig.goTo(100);
+        rig.touch(1, 48); // For step 2, which begins at 125.
+        std::vector<float> levels;
+        for (int block = 0; block < 50; ++block)
+            levels.push_back(rig.levelOf(1));
+        CHECK(levels.back() > silent);
+        rig.goTo(620);
+        rig.lift(1); // For step 6, which begins at 625.
+        rig.goTo(1110);
+        CHECK(rig.levelOf(1) <= silent);
+        rig.goTo(1150);
+        CHECK((rig.levelOf(1) > silent) == isRecording);
+        rig.goTo(1950);
+        CHECK(rig.levelOf(1) <= silent);
+        return levels;
+    };
+    CHECK(play(true) == play(false));
+}
+
+TEST_CASE("without Record, Write or playback, keys do what they always did")
+{
+    SUBCASE("Record is off")
+    {
+        RecordingRig rig(8, false);
+        rig.play();
+        rig.goTo(300);
+        rig.touch(1, 48);
+        rig.lift(1);
+        rig.goTo(600);
+        CHECK(rig.steps() == "n.......");
+        CHECK(rig.cursor() == "1:2");
+    }
+    SUBCASE("Write is off")
+    {
+        RecordingRig rig(8);
+        rig.app.workspace.setWriting(false);
+        rig.play();
+        rig.goTo(300);
+        rig.touch(1, 48);
+        rig.goTo(600);
+        rig.lift(1);
+        CHECK(rig.steps() == "........");
+        CHECK_FALSE(rig.app.editor.groupChangedSong());
+    }
+    SUBCASE("nothing plays")
+    {
+        RecordingRig rig(8);
+        rig.touch(1, 48);
+        rig.lift(1);
+        CHECK(rig.steps() == "n.......");
+        CHECK(rig.cursor() == "1:2");
+    }
+}
+
+TEST_CASE("Stop, Record and Write each end the recording and its key, and what comes then is another undo step")
+{
+    enum class End { stop, record, write };
+    for (const End end : {End::stop, End::record, End::write}) {
+        CAPTURE(static_cast<int>(end));
+        RecordingRig rig(8);
+        auto& workspace = rig.app.workspace;
+        rig.play();
+        rig.goTo(10);
+        rig.touch(1, 48);
+        rig.goTo(300);
+        switch (end) {
+        case End::stop: workspace.togglePlay(); break;
+        case End::record: workspace.setRecordOn(false); break;
+        case End::write: workspace.setWriting(false); break;
+        }
+        CHECK_FALSE(workspace.isRecording());
+        CHECK(rig.steps() == "n.-.....");
+        rig.goTo(600);
+        CHECK(rig.levelOf(1) <= silent);
+        rig.lift(1);
+
+        const Song recorded = rig.app.editor.song();
+        REQUIRE(workspace.change(setTempo(Tempo{90})));
+        workspace.undo();
+        CHECK(rig.app.editor.song() == recorded);
+        workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("a short last note is written with its stop, also when the recording ends right after it")
+{
+    enum class End { stop, record, write };
+    struct Example {
+        int pressed;
+        const char* expected;
+    };
+    for (const End end : {End::stop, End::record, End::write})
+        for (const Example& example : {Example{10, "n-......"}, Example{80, ".n-....."}, Example{955, "n-......"}}) {
+            CAPTURE(static_cast<int>(end));
+            CAPTURE(example.pressed);
+            RecordingRig rig(8);
+            auto& workspace = rig.app.workspace;
+            rig.play();
+            rig.goTo(example.pressed);
+            rig.touch(1, 48);
+            rig.goTo(example.pressed + 10);
+            rig.lift(1);
+            rig.goTo(example.pressed + 20);
+            switch (end) {
+            case End::stop: workspace.togglePlay(); break;
+            case End::record: workspace.setRecordOn(false); break;
+            case End::write: workspace.setWriting(false); break;
+            }
+            rig.goTo(1300);
+            CHECK(rig.steps() == example.expected);
+            workspace.undo();
+            CHECK(rig.app.editor.song() == rig.before);
+        }
+}
+
+TEST_CASE("a note that still waits when the recording ends belongs to it")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.play();
+    rig.goTo(330);
+    rig.touch(1, 48); // For step 4, which begins at 375.
+    std::string expected = "...n-...";
+
+    SUBCASE("and is written on its step")
+    {
+        workspace.setRecordOn(false);
+        CHECK(rig.steps() == "........");
+        REQUIRE(workspace.change(setSlot(0, {4, 0}, Stop{})));
+        rig.goTo(700);
+    }
+    SUBCASE("or at once, where the song would have gone, when that stops")
+    {
+        workspace.togglePlay();
+    }
+    SUBCASE("which goes on when it is started again before that")
+    {
+        workspace.setRecordOn(false);
+        workspace.setRecordOn(true);
+        rig.lift(1);
+        rig.goTo(510);
+        rig.touch(1, 50);
+        rig.goTo(620);
+        rig.lift(1);
+        rig.goTo(700);
+        expected = "...nn-..";
+    }
+    CHECK(rig.steps() == expected);
+    workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("Undo drops a note that still waits when the recording has ended")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, oldNote);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(130);
+    rig.lift(1);
+    rig.goTo(330);
+    rig.touch(1, 48);
+    rig.app.workspace.setRecordOn(false);
+    rig.app.workspace.undo();
+    rig.goTo(700);
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
+TEST_CASE("each time that the song plays is a recording of its own")
+{
+    RecordingRig rig(8);
+    for (const int pitch : {48, 50}) {
+        rig.app.toggles.set(Toggle::playFromPatternStart, true);
+        rig.play();
+        rig.goTo(pitch == 48 ? 10 : 510);
+        rig.touch(1, pitch);
+        rig.goTo(pitch == 48 ? 130 : 630);
+        rig.lift(1);
+        rig.app.workspace.togglePlay();
+        rig.goTo(1000);
+    }
+    CHECK(rig.steps() == "n-..n-..");
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "n-......");
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
+TEST_CASE("notes that Shift and an arrow key carry during a recording erase nothing on their way, and keys only sound")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, oldNote);
+    rig.put(0, 3, Stop{});
+    rig.play();
+    rig.cursorOn(1, 3);
+    rig.app.workspace.carrySelection({.steps = 1});
+    CHECK(rig.steps() == "...o....");
+    rig.app.workspace.carrySelection({.steps = 1});
+    CHECK(rig.steps() == "...-o...");
+
+    rig.goTo(10);
+    rig.touch(1, 48);
+    CHECK(rig.levelOf(1) > silent);
+    rig.goTo(300);
+    rig.lift(1);
+    CHECK(rig.steps() == "...-o...");
+
+    SUBCASE("Escape puts them back")
+    {
+        rig.app.workspace.putCarriedBack();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+    SUBCASE("they stay, and one Undo takes back all")
+    {
+        rig.app.workspace.dropCarried();
+        rig.goTo(630);
+        rig.touch(1, 48);
+        rig.goTo(700);
+        rig.lift(1);
+        rig.goTo(760);
+        CHECK(rig.steps() == "...-on-.");
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("a key that is held through a jump gets its stop where the song goes on")
+{
+    RecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+    rig.app.workspace.tapSlot({0, 16});
+    rig.goTo(300);
+    rig.lift(1);
+    rig.goTo(600);
+    CHECK(rig.steps() == "n" + std::string(16, '.') + "-" + std::string(14, '.')); // From step 17 on.
+    rig.touch(1, 48);
+    rig.goTo(850);
+    rig.lift(1);
+    rig.goTo(900);
+    CHECK(rig.steps() == "n" + std::string(16, '.') + "-..n.-" + std::string(9, '.'));
+}
+
+TEST_CASE("a short note right before a jump gets its stop where the song goes on, and one that waits is written there")
+{
+    struct Example {
+        int pressed;
+        std::string expected;
+    };
+    const std::string upToStep17(16, '.');
+    for (const Example& example : {Example{10, "n" + upToStep17.substr(1) + "-."}, Example{80, upToStep17 + "n-"}}) {
+        CAPTURE(example.pressed);
+        RecordingRig rig;
+        rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+        rig.play();
+        rig.goTo(example.pressed);
+        rig.touch(1, 48);
+        rig.goTo(example.pressed + 10);
+        rig.lift(1);
+        rig.goTo(example.pressed + 20);
+        rig.app.workspace.tapSlot({0, 16});
+        rig.goTo(600);
+        CHECK(rig.steps().substr(0, 18) == example.expected);
+    }
+}
+
+TEST_CASE("a key that is held while its pattern is taken out of the song makes no new one")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(200);
+    REQUIRE(rig.app.workspace.change(removeFromColumn({0, 0})));
+    rig.goTo(300);
+    rig.lift(1);
+    rig.goTo(600);
+    CHECK_FALSE(rig.app.editor.song().order.at(0).at(0));
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a stop comes after an old glide note, which carries the key on")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, Note{.pitch = Pitch{52}, .glide = true});
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(260);
+    rig.lift(1);
+    CHECK(rig.steps() == "n.~.....");
+    CHECK(rig.levelOf(1) > silent);
+    rig.goTo(380);
+    CHECK(rig.steps() == "n.~-....");
+    rig.goTo(700);
+    CHECK(rig.levelOf(1) <= silent);
+}
+
+TEST_CASE("a longer note on one of the same recording also takes away the stop of that one")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(130);
+    rig.lift(1);
+    CHECK(rig.steps() == "n-......");
+    rig.goTo(1010);
+    rig.touch(1, 50);
+    rig.goTo(1510);
+    rig.lift(1);
+    CHECK(rig.steps() == "n...-...");
+}
+
+TEST_CASE("a note goes to the pattern that is heard, and makes one where there is none")
+{
+    RecordingRig rig(8);
+    rig.openTwoColumns();
+    rig.app.workspace.change(setSlot(0, {0, 8}, PatternBreak{}));
+    rig.app.workspace.change(setSlot(1, {0, 8}, PatternBreak{}));
+    rig.cursorOn(tracksInPattern + 1, 1);
+    rig.app.workspace.setRecordOn(true);
+    rig.play();
+    rig.goTo(950); // Nearer to the first step of the second column.
+    rig.touch(1, 48);
+    rig.goTo(1130);
+    rig.lift(1);
+    CHECK(rig.steps(tracksInPattern + 1, 0) == "........");
+    CHECK(rig.steps(tracksInPattern + 1, 1) == "n-......");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("while something is dragged on the grid, a key is only heard")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.app.workspace.setDragging(true);
+    rig.touch(1, 48);
+    CHECK(rig.levelOf(1) > silent);
+    rig.app.workspace.setDragging(false);
+    rig.lift(1);
+    rig.goTo(500);
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a copy of a pattern can be placed and taken out again in one recording")
+{
+    RecordingRig rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE_FALSE(rig.app.editor.canUndo());
+    rig.play();
+    rig.goTo(10);
+    const OrderSlot source{0, 0}, copy{1, 0};
+    workspace.selectInOrder(0, 0);
+    REQUIRE(workspace.change(copyPatternTo(source, copy, CopyOfPattern::withNewNumber)));
+    workspace.selectRightClickCopy(copy, source);
+    CHECK(workspace.takeOutCopy(removeFromColumn(copy)));
+    CHECK(rig.app.editor.song().order == rig.before.order);
+}

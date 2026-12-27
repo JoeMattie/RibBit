@@ -140,7 +140,7 @@ TEST_CASE("an own sound that arrives while its name is suggested makes the butto
     CHECK(rig.own.all().size() == 1);
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
 
-    test::wait(600);
+    test::waitInRealTime(600);
     test::press(title, "Replace");
     rig.settle();
     CHECK(rig.own.all().size() == 1);
@@ -165,7 +165,7 @@ TEST_CASE("a click on Save writes nothing when the name has been taken a moment 
     CHECK(rig.own.all().size() == 1);
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
 
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(title, "Replace");
     rig.settle();
     CHECK(rig.own.all().size() == 1);
@@ -225,7 +225,7 @@ TEST_CASE("a press that began before the warning writes nothing, however long it
             window.press(button, 1100, {0, button.getHeight()}, source);
             REQUIRE_FALSE(button.isDown());
         }
-        test::wait(600);
+        test::letTimeGoBy(600);
         if (leavesButton) {
             window.press(button, 1700, {}, source);
             REQUIRE(button.isDown());
@@ -287,7 +287,7 @@ TEST_CASE("a click on Replace right after the warning shows writes nothing, and 
     REQUIRE(rig.own.all()[0].sound.controls.contains("tune"));
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
 
-    test::wait(600);
+    test::letTimeGoBy(600);
     window.click(replace, 2000);
     rig.settle();
     CHECK(rig.own.all().size() == 1);
@@ -308,7 +308,7 @@ TEST_CASE("a click on Replace writes nothing right after the warning is about an
     };
     test::press(title, "Save as");
     type("C");
-    test::wait(600);
+    test::letTimeGoBy(600);
 
     SUBCASE("another name that is taken as well")
     {
@@ -382,7 +382,7 @@ TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
     rig.settle();
     test::press(*rig.page, "Delete");
     CHECK(rig.own.all().size() == 1);
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(*rig.page, test::reallyDelete("Mine"));
     CHECK(rig.own.all().empty());
     CHECK(rig.sound().name == "Mine");
@@ -425,7 +425,7 @@ TEST_CASE("a Replace click with no press seen waits for the warning")
     CHECK(rig.isNaming());
     CHECK_FALSE(rig.own.all()[0].sound.controls.contains("tune"));
 
-    test::wait(600);
+    test::letTimeGoBy(600);
     replace.onClick();
     rig.settle();
     CHECK_FALSE(rig.isNaming());
@@ -464,7 +464,7 @@ TEST_CASE("agreeing to delete one own sound never deletes another")
 {
     TwoOwnSounds rig;
     test::press(*rig.page, "Delete");
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(*rig.page, "B");
 
     SUBCASE("chosen a while before")
@@ -480,7 +480,7 @@ TEST_CASE("agreeing to delete one own sound never deletes another")
 
     rig.settle();
     test::press(*rig.page, "Delete");
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(*rig.page, test::reallyDelete("B"));
     CHECK(rig.ownNames() == "A");
 }
@@ -537,7 +537,7 @@ TEST_CASE("the list loads an own sound as it was saved last")
     rig.settle();
     test::press(rig.page->titleRow(), "Save as");
     CHECK(rig.nameField().getText() == "A");
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
     test::press(*rig.page, "B");
@@ -573,7 +573,7 @@ TEST_CASE("Return and Escape never replace an own sound, and a click on Replace 
     }
     SUBCASE("a click")
     {
-        test::wait(600);
+        test::letTimeGoBy(600);
         test::press(rig.page->titleRow(), "Replace");
         replaces = true;
     }
@@ -618,7 +618,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     SUBCASE("two clicks")
     {
         click(start);
-        test::wait(600);
+        test::letTimeGoBy(600);
         window.click(remove, start + 1000);
         deletes = true;
     }
@@ -627,7 +627,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
         remove.grabKeyboardFocus();
         type(juce::KeyPress::returnKey);
         REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
-        test::wait(600);
+        test::letTimeGoBy(600);
         type(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier);
         REQUIRE(remove.hasKeyboardFocus(false));
         type(juce::KeyPress::returnKey);
@@ -707,7 +707,7 @@ TEST_CASE("a click on the place of Rename while Really delete? is there deletes 
     REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     CHECK_FALSE(placeOf(remove).intersects(placeOfRename));
 
-    test::wait(600);
+    test::letTimeGoBy(600);
     window.click(window, 2000, placeOfRename.getCentre() - window.getLocalBounds().getCentre());
     test::deliverMessages();
     CHECK(rig.ownNames() == "A B");
@@ -727,7 +727,7 @@ TEST_CASE("a press on Really delete? that began too early deletes nothing, howev
     window.click(remove, 1000);
     REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     window.press(remove, 1100);
-    test::wait(600);
+    test::letTimeGoBy(600);
     window.release(remove, 1200);
     test::deliverMessages();
     rig.settle();
@@ -742,7 +742,7 @@ TEST_CASE("a click on Really delete? more than half a second after asking delete
     auto& remove = test::buttonNamed(*rig.page, "Delete");
     window.click(remove, 1000);
     REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
-    test::wait(600);
+    test::letTimeGoBy(600);
     window.click(remove, 2000);
     rig.settle();
     CHECK(rig.ownNames() == "B");
@@ -764,7 +764,7 @@ TEST_CASE("two quick presses by a screen reader on Delete keep the sound, and a 
     CHECK(rig.ownNames() == "A B");
     CHECK(test::nameOf(remove) == test::reallyDelete("A"));
 
-    test::wait(600);
+    test::letTimeGoBy(600);
     pressByScreenReader();
     rig.settle();
     CHECK(rig.ownNames() == "B");
@@ -787,7 +787,7 @@ TEST_CASE("Return while the mouse is held on Delete keeps the sound")
     window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey, {}, 0});
     test::deliverMessages();
     REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
-    test::wait(heldAfterwards);
+    test::letTimeGoBy(heldAfterwards);
     window.press(remove, 1100 + heldAfterwards, {1, 0}); // A hand is never quite still.
     window.release(remove, 1200 + heldAfterwards, {1, 0});
     test::deliverMessages();
@@ -1031,7 +1031,7 @@ TEST_CASE("a sound that replaces the open one ends the input that began on the o
     {
         Pointer{*tile}.tap();
         rig.instrument.load(low);
-        test::wait(400);
+        test::letTimeGoBy(400);
         rig.settle();
         CHECK_FALSE(tile->isTyping());
         CHECK(rig.sound() == low);

@@ -1,6 +1,6 @@
 # Play notes with the keyboard
 
-The keyboard at the bottom right plays the current instrument and, with **Write** on, writes notes into the **Note Grid**. This page covers the piano, the **Keytar** rows, computer keys, MIDI keys, **Write**, and chords. For connecting a MIDI keyboard and choosing the audio device, see [Set up sound and MIDI keyboards](sound-and-midi.md).
+The keyboard at the bottom right plays the current instrument and, with **Write** on, writes notes into the **Note Grid**. This page covers the piano, the **Keytar** rows, computer keys, MIDI keys, **Write**, and chords. To record notes while the song plays, see [Record notes while the song plays](recording.md). For connecting a MIDI keyboard and choosing the audio device, see [Set up sound and MIDI keyboards](sound-and-midi.md).
 
 ## Play and write with Write
 
@@ -10,6 +10,7 @@ The keyboard at the bottom right plays the current instrument and, with **Write*
 - With **Write** off, pressing a key plays it and changes no note.
 - Switching **Write** lets go of nothing. A key held before you switch it on is not written, and a held key keeps its track. New keys follow the new setting.
 - Pressing a key whose instrument number has no sound does nothing, with **Write** on or off, and RibBit says "Choose a sound first."
+- To write notes on the steps where you hear them while the song plays, see [Record notes while the song plays](recording.md).
 
 A key on the screen takes over the track of the cursor until the song's next note or stop on that track. It can cut short a note of the song that is already sounding on that track. While you hold a key, its note plays for as long as you hold it, or until its sound's **Length** ends.
 
@@ -17,12 +18,14 @@ A key on the screen takes over the track of the cursor until the song's next not
 
 The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
 
-With **Computer** on above the keys, the computer keyboard plays the on-screen piano. Letters appear on the keys that the computer keys play. The piano uses these places:
+With **Computer** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The piano uses these places:
 
-- A, W, S, E, D, F, T, G, Y, H, U, J, K, O, L, and P play from a C upward.
-- Z moves down an octave. X moves up an octave.
-- Only the place of a key counts, so the layout works on a different keyboard language. The number pad plays nothing.
-- With Shift, Ctrl, Alt, or Cmd held, the computer keys play nothing, so shortcuts keep working.
+- Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the first C in view.
+- S, D, G, H, J, L, and semicolon play the black keys between them.
+- A, F, and K play nothing.
+- The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave. They still do this while **Computer** is off.
+- Only the place of a key counts, so the layout works on a different keyboard language. The letters on the piano show what stands there. On a German keyboard, Ü and + change the octave. The number pad plays nothing.
+- With Shift, Ctrl, Alt, or Cmd held, the computer keys play nothing, so shortcuts keep working. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until you let go and press it again.
 
 **Computer** is off at first. The app remembers it.
 
@@ -38,12 +41,12 @@ With **Computer** on and the Keytar shown:
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on.
 - A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on.
-- Q moves down an octave. W moves up an octave.
+- The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, as on the piano.
 - Z, A, and F play C, E, and G on a US keyboard layout.
 
 With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. The colouring changes only the colours. Every key still plays and writes its own note. The piano is unchanged.
 
-![The RibBit main window from 0.1.0-test.48 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. Pattern chips, note tails, stops, controls, the four-row button grid, and the selected pattern are shown for the test song Pond at midnight.](../images/two-rows.png)
+![The RibBit main window from 0.1.0-test.51 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. The five-row left shelf is at the bottom left, the controls are to its right, Record is beside Volume, and the instrument row shows Lead with Metro left of Edit. Pattern chips, note tails, stops, and the selected pattern 03 in the bottom row of column 5 are shown for the test song Pond at midnight, with the E-5 note at track 13, step 1 selected.](../images/two-rows.png)
 
 ## Hold several keys and write chords
 

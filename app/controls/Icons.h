@@ -9,6 +9,8 @@ enum class Icon {
     stop,
     toStart,
     loop,
+    record,
+    metronome,
     // Editing
     undo,
     redo,
@@ -49,10 +51,10 @@ enum class Icon {
     playheadBox,
     playheadDash,
     // Panels
-    soundSettings,
+    settings,
+    help,
     about,
     // Songs
-    up,
     folder,
     drive,
     song

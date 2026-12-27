@@ -206,6 +206,26 @@ bool OpenInstrument::isOpen(const Turn& turn) const
     return workspace.isHeld(&turn.slider) && isStillOn(turn.sound);
 }
 
+juce::Colour OpenInstrument::colour() const
+{
+    return look::instrumentColour(editor.song(), number());
+}
+
+std::optional<juce::Colour> OpenInstrument::chosenColour() const
+{
+    return isEmptySlot() || !sound()->colour ? std::nullopt : std::optional{colour()};
+}
+
+void OpenInstrument::setColour(std::optional<juce::Colour> wanted, const Turn* turn)
+{
+    if (isEmptySlot() || wanted == chosenColour())
+        return;
+    std::optional<OwnColour> chosen;
+    if (wanted)
+        chosen = OwnColour{wanted->getRed(), wanted->getGreen(), wanted->getBlue()};
+    workspace.change(setInstrumentColour(number(), chosen), turn != nullptr ? &turn->slider : nullptr);
+}
+
 bool OpenInstrument::isShown(const ControlInfo& info) const
 {
     if (!info.shownWhen)
@@ -260,6 +280,7 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
     for (const auto& entry : sameName) {
         auto same = *entry.sound;
         same.name = instrument.name; // Its letters may be in another case.
+        same.colour = instrument.colour;
         if (same == instrument)
             return entry;
     }
@@ -405,6 +426,7 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::string& folde
         return Error{ErrorKind::refused, "Choose a sound first."};
 
     auto own = *sound();
+    own.colour.reset(); // It belongs to the number.
     own.name = name.trim().toStdString();
     const auto newName = own.name;
     const OwnPresetId id{newName, folder};

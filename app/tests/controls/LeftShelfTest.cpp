@@ -186,7 +186,7 @@ TEST_CASE("the space bar plays and stops, once for each press")
     keys.keyStateChanged(false, nullptr);
     CHECK(keys.keyPressed(space, nullptr));
     CHECK_FALSE(rig.app.workspace.isPlaying());
-    CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
+    CHECK_FALSE(keys.keyPressed(juce::KeyPress(juce::KeyPress::F12Key), nullptr)); // It has no button.
 }
 
 TEST_CASE("step, stop and clear do their jobs at the cursor")

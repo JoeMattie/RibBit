@@ -95,7 +95,7 @@ struct AlfaRig : SynthRig {
     void deleteSound(const char* name)
     {
         test::press(*page, "Delete");
-        test::wait(600);
+        test::letTimeGoBy(600);
         test::press(*page, test::reallyDelete(name));
         settle();
     }
@@ -155,7 +155,7 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
             rig.turnTuneTo(5);
             test::press(rig.page->titleRow(), "Save as");
             CHECK(rig.nameField().getText() == "Beta");
-            test::wait(600);
+            test::letTimeGoBy(600);
             test::press(rig.page->titleRow(), "Replace");
             CHECK(rig.kept() == "Alfa: 2, Beta: 5");
         }
@@ -209,7 +209,7 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
     press(view, "Sound: Gamma");
     auto& list = test::find<SynthPage>(view, "Edit instrument");
     press(list, "Delete");
-    test::wait(600);
+    test::letTimeGoBy(600);
     press(list, test::reallyDelete("Gamma"));
     test::buttonNamed(list.titleRow(), "Sound: Alfa"); // What the song calls it, once the list has none for it.
     press(view, "Close");

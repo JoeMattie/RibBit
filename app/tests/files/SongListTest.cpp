@@ -8,6 +8,7 @@ using juce::KeyPress;
 namespace {
 const KeyPress returnKey{KeyPress::returnKey};
 const KeyPress deleteKey{KeyPress::deleteKey};
+const KeyPress escapeKey{KeyPress::escapeKey};
 
 juce::Component* focused()
 {
@@ -29,7 +30,6 @@ struct SongPage : test::QuickPage {
         return *songWindow();
     }
     juce::Button& windowButton(const juce::String& text) { return test::PageRig::button(shownWindow(), text); }
-    juce::Button& up() { return test::find<juce::Button>(shownWindow(), "Folder above"); }
     juce::TextEditor& path() { return test::find<juce::TextEditor>(shownWindow(), "Path"); }
     juce::ListBox& list() { return *test::partOf<juce::ListBox>(shownWindow()); }
     juce::ListBoxModel& rows() { return *list().getListBoxModel(); }
@@ -43,8 +43,8 @@ struct SongPage : test::QuickPage {
     juce::String openSong() const { return toText(app.editor.song().name); }
 };
 
-// The rows are "Demos", which is a folder, then "Bus", "Tram" and "Ferry". In Demos are the folder "Old" with the song
-// "First" and the songs "Bus" and "Car".
+// The rows are the way up, "Demos", which is a folder, then "Bus", "Tram" and "Ferry". In Demos are the folder "Old"
+// with the song "First" and the songs "Bus" and "Car".
 struct SongsPage : SongPage {
     SongsPage()
     {
@@ -55,7 +55,7 @@ struct SongsPage : SongPage {
         add("Demos/Car", 4);
         add("Demos/Old/First", 5);
         openSongWindow();
-        REQUIRE(rows().getNumRows() == 4);
+        REQUIRE(rows().getNumRows() == 5);
     }
 
     juce::File file(const juce::String& name) const { return folders.songs.getChildFile(name + ".rib"); }
@@ -132,10 +132,10 @@ TEST_CASE("each way to open a row of the list opens the one that is chosen")
 {
     const auto open = eachWayToOpen();
     const std::array songs{"Bus", "Tram", "Ferry"};
-    for (int row = 1; row < 4; ++row) {
+    for (int row = 2; row < 5; ++row) {
         CAPTURE(row);
         SongsPage rig;
-        const juce::String song = songs[static_cast<size_t>(row - 1)];
+        const juce::String song = songs[static_cast<size_t>(row - 2)];
         open(rig, rig.placeOfRow(row));
         CHECK(rig.openSong() == song);
         CHECK(rig.desk.file() == rig.file(song));
@@ -144,12 +144,12 @@ TEST_CASE("each way to open a row of the list opens the one that is chosen")
 
     SongsPage rig;
     const auto before = rig.app.editor.song();
-    open(rig, rig.placeOfRow(0));
+    open(rig, rig.placeOfRow(1));
     REQUIRE(rig.songWindow() != nullptr);
     CHECK(rig.path().getText() == rig.folder("Demos"));
-    CHECK(rig.rows().getNameForRow(0) == "Old, folder");
+    CHECK(rig.rows().getNameForRow(1) == "Old, folder");
     CHECK(rig.app.editor.song() == before);
-    open(rig, rig.placeOfRow(1));
+    open(rig, rig.placeOfRow(2));
     CHECK(rig.desk.file() == rig.file("Demos/Bus")); // Not the one with the same name in the folder before.
 }
 
@@ -157,10 +157,10 @@ TEST_CASE("only the chosen song is deleted, and never a folder")
 {
     const auto askToDelete = eachWayToDelete();
     const std::array songs{"Bus", "Tram", "Ferry"};
-    for (int row = 1; row < 4; ++row) {
+    for (int row = 2; row < 5; ++row) {
         CAPTURE(row);
         SongsPage rig;
-        const auto song = rig.file(songs[static_cast<size_t>(row - 1)]);
+        const auto song = rig.file(songs[static_cast<size_t>(row - 2)]);
         rig.realRecycleBin = [&rig](const juce::File& file) {
             rig.recycled.push_back(file);
             return file.deleteFile();
@@ -170,7 +170,7 @@ TEST_CASE("only the chosen song is deleted, and never a folder")
         CHECK(song.exists());
         rig.answer("Delete");
         CHECK(rig.recycled == std::vector{song});
-        CHECK(rig.rows().getNumRows() == 3);
+        CHECK(rig.rows().getNumRows() == 4);
         CHECK(rig.list().getSelectedRow() == -1); // Never the next one by accident.
         CHECK_FALSE(rig.windowButton("Delete").isEnabled());
     }
@@ -180,7 +180,7 @@ TEST_CASE("only the chosen song is deleted, and never a folder")
         rig.recycled.push_back(file);
         return true;
     };
-    askToDelete(rig, rig.placeOfRow(0));
+    askToDelete(rig, rig.placeOfRow(1));
     CHECK(rig.chosen() == "Demos");
     CHECK_FALSE(rig.windowButton("Delete").isEnabled());
     CHECK(rig.asked().isEmpty());
@@ -212,7 +212,7 @@ TEST_CASE("Delete takes away a link to a song, and never the song that it leads 
 TEST_CASE("the open song can be neither opened nor deleted from the list, and every other one can")
 {
     SongsPage rig;
-    rig.click(rig.placeOfRow(2));
+    rig.click(rig.placeOfRow(3));
     rig.type(returnKey);
     REQUIRE(rig.openSong() == "Tram");
     rig.openSongWindow();
@@ -223,16 +223,16 @@ TEST_CASE("the open song can be neither opened nor deleted from the list, and ev
     };
     CHECK(areButtonsOn(false));
     rig.edit(97); // To open a song would ask about this.
-    rig.clickTimes(2, rig.placeOfRow(2));
+    rig.clickTimes(2, rig.placeOfRow(3));
     rig.type(returnKey);
     rig.type(deleteKey);
     CHECK(rig.asked().isEmpty());
     CHECK(rig.songWindow() != nullptr);
     CHECK(areButtonsOn(false));
 
-    rig.click(rig.placeOfRow(3));
+    rig.click(rig.placeOfRow(4));
     CHECK(areButtonsOn(true));
-    rig.click(rig.placeOfRow(2));
+    rig.click(rig.placeOfRow(3));
     CHECK(areButtonsOn(false));
 }
 
@@ -248,7 +248,7 @@ TEST_CASE("the clicks that follow a double click on a folder do nothing in the n
         rig.settle();
         next = "Demos/Old";
     }
-    const auto place = rig.placeOfRow(0);
+    const auto place = rig.placeOfRow(1);
     rig.clickTimes(2, place);
     for (int click = 3; click <= 6; ++click) {
         CAPTURE(click);
@@ -260,19 +260,19 @@ TEST_CASE("the clicks that follow a double click on a folder do nothing in the n
     }
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
     rig.click(place);
-    CHECK(rig.list().getSelectedRow() == 0);
+    CHECK(rig.list().getSelectedRow() == 1);
 }
 
 TEST_CASE("a click soon after a key has opened a folder does nothing in it, as its first click was in another one")
 {
     SongsPage rig;
-    rig.click(rig.placeOfRow(0));
+    rig.click(rig.placeOfRow(1));
     rig.type(returnKey);
     REQUIRE(rig.path().getText() == rig.folder("Demos"));
-    rig.click(rig.placeOfRow(0), 150);
+    rig.click(rig.placeOfRow(1), 150);
     CHECK(rig.path().getText() == rig.folder("Demos"));
     CHECK(rig.list().getSelectedRow() == -1);
-    rig.clickTimes(2, rig.placeOfRow(0)); // Two new ones count.
+    rig.clickTimes(2, rig.placeOfRow(1)); // Two new ones count.
     CHECK(rig.path().getText() == rig.folder("Demos/Old"));
 }
 
@@ -280,7 +280,7 @@ TEST_CASE("Return that is held goes into one folder only")
 {
     SongsPage rig;
     const auto before = rig.app.editor.song();
-    rig.click(rig.placeOfRow(0));
+    rig.click(rig.placeOfRow(1));
     for (int repeat = 0; repeat < 5; ++repeat) {
         rig.window.getPeer()->handleKeyPress(returnKey);
         rig.settle();
@@ -293,9 +293,9 @@ TEST_CASE("Return that is held goes into one folder only")
 TEST_CASE("a double click opens only a song that was under the pointer in both clicks")
 {
     SongsPage rig;
-    const auto first = rig.areaOfRow(0);
-    const auto last = rig.areaOfRow(3);
-    rig.click(rig.placeOfRow(1)); // Long before, and on another song than most of what follows.
+    const auto first = rig.areaOfRow(1);
+    const auto last = rig.areaOfRow(4);
+    rig.click(rig.placeOfRow(2)); // Long before, and on another song than most of what follows.
 
     juce::Point<int> firstClick;
     juce::Point<int> secondClick;
@@ -332,14 +332,14 @@ TEST_CASE("a double click opens nothing when another song comes under the pointe
 {
     SongsPage rig;
     const auto before = rig.openSong();
-    rig.click(rig.placeOfRow(2));
+    rig.click(rig.placeOfRow(3));
     rig.add("New", -1);
     rig.refresh();
-    REQUIRE(rig.rows().getNumRows() == 5);
-    CHECK(rig.list().getSelectedRow() == 3);
-    rig.click(rig.placeOfRow(2), 150);
+    REQUIRE(rig.rows().getNumRows() == 6);
+    CHECK(rig.list().getSelectedRow() == 4);
+    rig.click(rig.placeOfRow(3), 150);
     REQUIRE(rig.openSong() == before);
-    CHECK(rig.list().getSelectedRow() == 2); // The second click chooses, like any other.
+    CHECK(rig.list().getSelectedRow() == 3); // The second click chooses, like any other.
 }
 
 TEST_CASE("a folder that is read again does not move the list of somebody who has scrolled away")
@@ -348,12 +348,12 @@ TEST_CASE("a folder that is read again does not move the list of somebody who ha
     for (int song = 0; song < 40; ++song)
         rig.add("Song " + juce::String(song), 10 + song);
     rig.refresh();
-    rig.click(rig.placeOfRow(2));
+    rig.click(rig.placeOfRow(3));
     rig.list().setVerticalPosition(1.0);
     REQUIRE(rig.list().getVerticalPosition() > 0.5);
     rig.add("New", -1);
     rig.refresh();
-    CHECK(rig.list().getSelectedRow() == 3);
+    CHECK(rig.list().getSelectedRow() == 4);
     CHECK(rig.list().getVerticalPosition() > 0.5);
 
     // Somebody who comes back to the folder of the open song sees that song.
@@ -375,25 +375,25 @@ TEST_CASE("the path field leads to the folder that is typed, and always says whe
     CHECK(path.getHighlightedText() == rig.folder()); // The first letter takes its place.
     rig.type("Demos");
     CHECK(path.getText() == "Demos");
-    CHECK(rig.rows().getNumRows() == 4); // Nothing happens before Return.
+    CHECK(rig.rows().getNumRows() == 5); // Nothing happens before Return.
     SUBCASE("Return")
     {
         rig.type(returnKey);
         CHECK(path.getText() == rig.folder("Demos"));
-        CHECK(rig.rows().getNumRows() == 3);
+        CHECK(rig.rows().getNumRows() == 4);
     }
     SUBCASE("a path that is not there")
     {
         rig.type("X");
         rig.type(returnKey);
         CHECK(path.getText() == rig.folder("DemosX"));
-        CHECK(rig.rows().getNumRows() == 0);
+        CHECK(rig.rows().getNumRows() == 1);
         CHECK(rig.list().getDescription() == rig.songBrowser()->message());
         CHECK(rig.list().getDescription().startsWith("This folder is not there."));
     }
     SUBCASE("a click elsewhere, which gives it up")
     {
-        rig.click(rig.placeOfRow(1));
+        rig.click(rig.placeOfRow(2));
         CHECK(path.getText() == rig.folder());
         CHECK(rig.chosen() == "Bus");
     }
@@ -404,12 +404,12 @@ TEST_CASE("the path field leads to the folder that is typed, and always says whe
     }
     SUBCASE("Escape, which closes the window")
     {
-        rig.type(KeyPress{KeyPress::escapeKey});
+        rig.type(escapeKey);
         CHECK(rig.songWindow() == nullptr);
     }
 }
 
-TEST_CASE("the arrow leads to the folder above, and Cancel back to the open song")
+TEST_CASE("the first row leads to the folder above, and Cancel back to the open song")
 {
     SongsPage rig;
     rig.saveOpenSongAs("Demos/Car");
@@ -418,10 +418,16 @@ TEST_CASE("the arrow leads to the folder above, and Cancel back to the open song
     CHECK(rig.chosen() == "Car");
     const auto before = rig.app.editor.song();
 
-    rig.click(rig.placeOf(rig.up()));
+    CHECK(rig.rows().getNameForRow(0) == "Folder above");
+    rig.click(rig.placeOfRow(0));
+    CHECK(rig.path().getText() == rig.folder("Demos")); // One click only selects it.
+    CHECK(rig.chosen() == "..");
+    CHECK(rig.windowButton("Open").isEnabled());
+    CHECK_FALSE(rig.windowButton("Delete").isEnabled());
+    rig.type(returnKey);
     CHECK(rig.path().getText() == rig.folder());
     CHECK(rig.chosen() == "Demos"); // Where it came from.
-    rig.click(rig.placeOf(rig.up()));
+    rig.clickTimes(2, rig.placeOfRow(0));
     CHECK(rig.path().getText() == rig.disk.folder.getFullPathName());
     CHECK(rig.chosen() == "Songs");
 
@@ -433,6 +439,41 @@ TEST_CASE("the arrow leads to the folder above, and Cancel back to the open song
     CHECK(rig.desk.hasUnsavedChanges());
     CHECK(rig.keeper->allSaves.empty());
     CHECK(rig.songWindow() != nullptr);
+}
+
+TEST_CASE("after the row that leads up, the keyboard goes on in the list")
+{
+    for (const bool isByMouse : {true, false}) {
+        CAPTURE(isByMouse);
+        SongsPage rig;
+        rig.saveOpenSongAs("Demos/Car");
+        if (isByMouse) {
+            rig.clickTimes(2, rig.placeOfRow(0));
+        } else {
+            rig.type(KeyPress{KeyPress::homeKey});
+            REQUIRE(rig.chosen() == "..");
+            rig.type(returnKey);
+        }
+        REQUIRE(rig.path().getText() == rig.folder());
+        REQUIRE(rig.chosen() == "Demos");
+        CHECK(rig.list().hasKeyboardFocus(true));
+        rig.type(KeyPress{KeyPress::downKey});
+        CHECK(rig.chosen() == "Bus");
+    }
+}
+
+TEST_CASE("with the row that leads up selected, Escape goes back to the open song first and closes the window next")
+{
+    SongsPage rig;
+    rig.saveOpenSongAs("Demos/Car");
+    rig.click(rig.placeOfRow(0));
+    REQUIRE(rig.chosen() == "..");
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() != nullptr);
+    CHECK(rig.path().getText() == rig.folder("Demos"));
+    CHECK(rig.chosen() == "Car");
+    rig.type(escapeKey);
+    CHECK(rig.songWindow() == nullptr);
 }
 
 TEST_CASE("in the list of drives, there is no way up and nothing to delete")
@@ -452,13 +493,11 @@ TEST_CASE("in the list of drives, there is no way up and nothing to delete")
     rig.openSongWindow();
     rig.songBrowser()->goTo(stick);
     rig.settle();
-    CHECK(rig.up().isEnabled());
     CHECK_FALSE(rig.windowButton("Open").isEnabled());
 
-    rig.click(rig.placeOf(rig.up()));
+    rig.clickTimes(2, rig.placeOfRow(0));
     CHECK(rig.path().isEmpty());
     CHECK(rig.path().getTextToShowWhenEmpty() == "Drives");
-    CHECK_FALSE(rig.up().isEnabled());
     REQUIRE(rig.rows().getNumRows() == 2);
     for (int tries = 0; tries < 1000 && rig.chosen() != "Blue stick"; ++tries) // Each drive says its name later.
         rig.wait(1);
@@ -470,30 +509,29 @@ TEST_CASE("in the list of drives, there is no way up and nothing to delete")
 
     juce::MouseEvent::setDoubleClickTimeout(0); // The next click is a new one.
     rig.click(rig.placeOf(rig.windowButton("Open")));
-    CHECK(rig.rows().getNumRows() == 1);
-    CHECK(rig.rows().getNameForRow(0) == "Band, folder");
+    CHECK(rig.rows().getNumRows() == 2);
+    CHECK(rig.rows().getNameForRow(1) == "Band, folder");
     CHECK(disk.timesAskedByScreen() == 0);
 }
 
-TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on from there")
+TEST_CASE("Escape and a click on Song lead to the list, and the keyboard goes on from there")
 {
     SongsPage rig;
-    const KeyPress openKey{'o', test::command, 0};
-    SUBCASE("from the page")
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() == nullptr);
+    SUBCASE("Escape")
     {
-        rig.type(KeyPress{KeyPress::escapeKey});
-        REQUIRE(rig.songWindow() == nullptr);
+        rig.type(escapeKey);
     }
-    SUBCASE("from a field in the window")
+    SUBCASE("a click on Song")
     {
-        rig.click(rig.placeOf(test::find<juce::TextEditor>(*rig.songWindow(), "Author")));
+        rig.openSongWindow();
     }
-    rig.type(openKey);
     REQUIRE(rig.songWindow() != nullptr);
     REQUIRE(focused() != nullptr);
     CHECK((focused() == &rig.list() || rig.list().isParentOf(focused())));
     CHECK(rig.windows->heading.isEmpty()); // No window of the system.
-    for (const auto* name : {"Demos", "Bus", "Tram"}) {
+    for (const auto* name : {"..", "Demos", "Bus", "Tram"}) {
         rig.type(KeyPress{KeyPress::downKey});
         CHECK(rig.chosen() == name);
     }
@@ -511,11 +549,37 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, "
-                     "Gallery, List, Close, Path, Folder above, Folders and songs, Cancel");
-    rig.click(rig.placeOfRow(1)); // Not a real song. Open and Delete have something to do, and the exports have not.
-    CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folder above, Folders and songs, Open, "
+    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV, MP3 or MIDI, Save picture, "
+                     "Gallery, List, Close, Path, Folders and songs, Cancel");
+    rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
+    CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folders and songs, Open, "
                      "Cancel, Delete");
+}
+
+TEST_CASE("in a window that has just opened, Tab goes on from the songs, and round to the title")
+{
+    for (const bool isList : {true, false}) {
+        CAPTURE(isList);
+        SongsPage rig;
+        rig.saveOpenSongAs("Tram");
+        rig.type(escapeKey);
+        REQUIRE(rig.songWindow() == nullptr);
+        rig.app.settings.setValue(SongWindow::asListSetting, isList);
+        const auto afterOpening = [&rig](const KeyPress& key) {
+            rig.type(escapeKey);
+            juce::StringArray names;
+            for (int press = 0; press < 2; ++press) {
+                rig.type(key);
+                REQUIRE(focused() != nullptr);
+                names.add(focused()->getTitle().isNotEmpty() ? focused()->getTitle() : focused()->getName());
+            }
+            rig.type(escapeKey);
+            REQUIRE(rig.songWindow() == nullptr);
+            return names.joinIntoString(", ");
+        };
+        CHECK(afterOpening(KeyPress{KeyPress::tabKey}) == "Cancel, Title");
+        CHECK(afterOpening(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0}) == "Path, Close");
+    }
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")
@@ -525,16 +589,16 @@ TEST_CASE("a screen reader hears what each row is, and the pointer shows a name 
     rig.add(longName, 9);
     rig.saveOpenSongAs("Tram");
     rig.refresh();
-    REQUIRE(rig.rows().getNumRows() == 5);
+    REQUIRE(rig.rows().getNumRows() == 6);
     CHECK(rig.list().getTitle() == "Folders and songs");
-    CHECK(rig.rows().getNameForRow(0) == "Demos, folder");
-    CHECK(rig.rows().getNameForRow(1).startsWith("Bus, saved "));
-    CHECK_FALSE(rig.rows().getNameForRow(1).contains("open now"));
-    CHECK(rig.rows().getNameForRow(2).startsWith("Tram, saved "));
-    CHECK(rig.rows().getNameForRow(2).endsWith(", open now"));
-    for (int row = 0; row < 4; ++row)
+    CHECK(rig.rows().getNameForRow(1) == "Demos, folder");
+    CHECK(rig.rows().getNameForRow(2).startsWith("Bus, saved "));
+    CHECK_FALSE(rig.rows().getNameForRow(2).contains("open now"));
+    CHECK(rig.rows().getNameForRow(3).startsWith("Tram, saved "));
+    CHECK(rig.rows().getNameForRow(3).endsWith(", open now"));
+    for (int row = 0; row < 5; ++row)
         CHECK(rig.rows().getTooltipForRow(row).isEmpty());
-    CHECK(rig.rows().getTooltipForRow(4) == longName);
+    CHECK(rig.rows().getTooltipForRow(5) == longName);
     CHECK(rig.list().getDescription().isEmpty());
 }
 
@@ -554,7 +618,7 @@ TEST_CASE("a list with 1,000 songs does not hold up the screen")
     for (int song = 0; song < 1000; ++song)
         rig.add("Song " + juce::String(song), 3 + song % 100);
     rig.refresh();
-    REQUIRE(rig.rows().getNumRows() == 1004);
+    REQUIRE(rig.rows().getNumRows() == 1005);
     const auto withMany = millisecondsToShow();
     MESSAGE("to fill and draw the list took ", withMany, " ms, and with 4 rows ", withFew, " ms");
     CHECK(withMany < 500);

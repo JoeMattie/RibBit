@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AveragedSoundClock.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <deque>
@@ -9,8 +10,7 @@ namespace iconsequence {
 // How far across its step the playhead is, for a line that glides exactly with the sound.
 //
 // The engine says when each step starts and ends in its sound, and this works out from the clock which moment of
-// the sound is heard now. The device asks for its blocks a little early or late. So this follows them on average,
-// and never goes back or more than twice as fast as the sound.
+// the sound is heard now. It never goes back or more than twice as fast as the sound.
 class LineMotion {
 public:
     using Clock = LiveEngine::Clock;
@@ -35,8 +35,7 @@ private:
 
     Crossings crossings;   // From a little before the one that is heard now to the newest.
     double heardUntil = 0; // In seconds of sound, like everything about crossings.
-    double secondsMade = 0;
-    Clock::time_point soundBegan; // As in SoundClock, on average.
+    AveragedSoundClock clock;
     Clock::time_point lastUpdate;
 };
 

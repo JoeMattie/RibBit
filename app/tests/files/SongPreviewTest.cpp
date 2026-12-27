@@ -270,7 +270,7 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
     const TwoSongs songs;
     PreviewRig rig{songs.folders, songs.bus};
     const auto areExportsOn = [&rig] {
-        return rig.button("Export project file").isEnabled() && rig.button("Export WAV or MP3").isEnabled();
+        return rig.button("Export project file").isEnabled() && rig.button("Export WAV, MP3 or MIDI").isEnabled();
     };
     CHECK(rig.button("Save").isEnabled()); // Beside the open song, it is as it always was.
     CHECK(areExportsOn());
@@ -278,7 +278,7 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
     rig.choose(0);
     CHECK_FALSE(rig.button("Save (Current)").isEnabled());
     CHECK_FALSE(rig.button("Export project file").isEnabled());
-    CHECK_FALSE(rig.button("Export WAV or MP3").isEnabled());
+    CHECK_FALSE(rig.button("Export WAV, MP3 or MIDI").isEnabled());
     CHECK_FALSE(rig.saysUnsaved());
     for (const auto* name : {"New", "Save as", "Save picture", "Open", "Delete", "Cancel"})
         CHECK(rig.button(name).isEnabled());
@@ -357,7 +357,8 @@ TEST_CASE("Escape goes back to the open song first, and closes the window the ne
     }
     SUBCASE("from another folder")
     {
-        rig.click(test::find<juce::Button>(*rig.songWindow(), "Folder above"));
+        rig.songWindow()->songBrowser().goUp();
+        rig.settle();
         REQUIRE(rig.names() != "Demos, Tram, [Bus]*");
         rig.type(escape);
     }

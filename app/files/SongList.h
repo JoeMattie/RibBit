@@ -1,10 +1,12 @@
 #pragma once
 
+#include "SongDrag.h"
 #include "SongEntries.h"
 
 namespace iconsequence {
 
-// The rows of the browser. A click chooses one, and a double click opens a song or goes into a folder.
+// The rows of the browser. A click chooses one, and a double click opens a song or goes into a folder. A song can be
+// dragged into a folder.
 class SongList final : public juce::Component, private juce::ListBoxModel {
 public:
     explicit SongList(SongBrowser&);
@@ -15,7 +17,7 @@ public:
     void showChosen(); // Scrolls to it.
     void focusRows();
 
-    void paintOverChildren(juce::Graphics& g) override { drawMessage(g, getLocalBounds(), message); }
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override { list.setBounds(getLocalBounds()); }
 
 private:
@@ -33,7 +35,10 @@ private:
     void deleteKeyPressed(int) override { browser.deleteChosen(); }
 
     const Row* rowAt(int row) const;
+    std::optional<SongDrag::Song> songOn(juce::Component&) const;
+    std::filesystem::path folderAt(juce::Point<int>) const;
     int chosenRow() const; // -1 when none is.
+    void chooseAgain();
 
     SongBrowser& browser;
     std::vector<Row> rows;
@@ -42,6 +47,7 @@ private:
     bool isRefreshing = false;
     juce::String message; // In place of the rows.
     juce::ListBox list;
+    SongDrag drag;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongList)
 };

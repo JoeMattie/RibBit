@@ -42,6 +42,8 @@ Playhead unpack(std::uint64_t packed)
     return playhead;
 }
 
+constexpr std::size_t mostCrossingsKept = 512;
+
 void keepLoudest(std::atomic<float>& loudest, float level) noexcept
 {
     float before = loudest.load(std::memory_order_relaxed);
@@ -155,6 +157,16 @@ bool LiveEngine::setOptions(const PlayOptions& options)
     return inbox.send(command);
 }
 
+bool LiveEngine::setMetronome(bool isOn)
+{
+    return inbox.send(SetMetronome{isOn});
+}
+
+bool LiveEngine::setHalfSpeed(bool isOn)
+{
+    return inbox.send(SetHalfSpeed{isOn});
+}
+
 bool LiveEngine::slotDown(int place, SlotPosition position)
 {
     return sound(place, position, {Touch::Kind::slot, position.step});
@@ -201,14 +213,14 @@ bool LiveEngine::sound(int place, SlotPosition position, Touch by, std::optional
     return inbox.send(SoundNote{position.track, tapped, steps, by});
 }
 
-bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
+bool LiveEngine::keyDown(int track, const Note& note, std::optional<std::uint32_t> visit)
 {
-    return inbox.send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt});
+    return inbox.send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt, {}, visit});
 }
 
-bool LiveEngine::keyUp(int track, Clock::time_point)
+bool LiveEngine::keyUp(int track, std::optional<std::uint32_t> visit)
 {
-    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
+    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {}, visit});
 }
 
 bool LiveEngine::previewDown(int track, const Note& note)
@@ -222,14 +234,21 @@ bool LiveEngine::previewUp(int track)
     return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = Touch::Kind::preview}});
 }
 
-bool LiveEngine::setRecording(bool)
+std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
 {
-    return true;
-}
-
-std::vector<RecordedSlot> LiveEngine::takeRecorded()
-{
-    return {};
+    while (const auto crossing = stepTimes.next()) {
+        for (auto& waiting : crossings) {
+            if (waiting.size() == mostCrossingsKept)
+                waiting.pop_front();
+            waiting.push_back(*crossing);
+        }
+    }
+    auto& waiting = crossings.at(static_cast<std::size_t>(reader));
+    if (waiting.empty())
+        return std::nullopt;
+    const StepCrossing next = waiting.front();
+    waiting.pop_front();
+    return next;
 }
 
 Playhead LiveEngine::playhead() const

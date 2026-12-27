@@ -2,10 +2,11 @@ set(sources
     Editor.cpp
     InstrumentCommands.cpp
     NewPattern.cpp
-    RecordCommands.cpp
+    OwnStop.cpp
     Selection.cpp
     SlotCommands.cpp
     SongCommands.cpp
+    Take.cpp
     TrackLockCommands.cpp)
 set(tests
     tests/EditorTest.cpp
@@ -16,6 +17,7 @@ set(tests
     tests/SelectionTest.cpp
     tests/SlotCommandsTest.cpp
     tests/SongCommandsTest.cpp
+    tests/TakeTest.cpp
     tests/TrackLockCommandsTest.cpp
     tests/TrackLockEditsTest.cpp
     tests/TrackLockWhilePlayingTest.cpp)

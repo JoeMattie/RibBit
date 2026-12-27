@@ -2,13 +2,13 @@
 
 Use the **Mixer** to set the volume of each track and of the whole song, and to mute or solo tracks. For how tracks, instruments, and volumes relate, see [Tracks, sounds, and mixing](tracks-and-sounds.md).
 
-![With RibBit 0.1.0-test.48 in the title bar, the Mixer panel is open over a test song. It has a volume fader and percentage for each of the 16 tracks and for Master, with a MUTE and a SOLO button beside each track's fader under its number. The Pattern Grid is above with four rows and 18 whole numbered columns, 16 with patterns, and the Note Grid below with solid black lines after tracks 4, 8, and 12, coloured tails, and grey stops. The two control rows remain visible above. The first row of the button grid, Clear, Clone, Clone →, and two Step buttons, stays visible beside the Mixer. In the test song, each track is at 80%, Volume and Master are at 100%, MUTE is on for tracks 2 and 7, and SOLO is on for tracks 5 and 7. Every track except track 5 shows the crossed-out loudspeaker sign for a silent track.](../images/mixer.png)
+![With RibBit 0.1.0-test.51 in the title bar, the Mixer panel is open over a test song. It has a volume fader and percentage for each of the 16 tracks and for Master, with a MUTE and a SOLO button beside each track's fader under its number. The Pattern Grid is above with four rows and 18 whole numbered columns, 16 with patterns, and the Note Grid below with solid black lines after tracks 4, 8, and 12, coloured tails, and grey stops. The two control rows remain visible above, with Record beside Volume. The first two rows of the left shelf stay visible beside the Mixer: To start, Play, Loop, Undo, and Redo above Clear, Clone, Clone →, and the two Step buttons. In the test song, each track is at 80%, Volume and Master are at 100%, MUTE is on for tracks 2 and 7, and SOLO is on for tracks 5 and 7. Every track except track 5 shows the crossed-out loudspeaker sign for a silent track.](../images/mixer.png)
 
 ## Open the Mixer
 
 Click **Mixer**, the large button at the right end of the control rows. The **Mixer** opens over the lower part of the page. The song and all 16 tracks stay in view above it.
 
-The button is lit while the **Mixer** is open. Click it again or press Escape to close it. The first row of the button grid remains in reach while the **Mixer** is open. Escape first ends **Clone** or **Select** if either is waiting, then closes the **Mixer**.
+The button is lit while the **Mixer** is open. Click it again or press Escape to close it. The first two rows of the left shelf remain in reach while the **Mixer** is open. Escape first ends **Clone** or **Select** if either is waiting, then closes the **Mixer**.
 
 ## Set track volume
 
@@ -19,7 +19,7 @@ Each track has a fader from 0 to 100%, shown as a percentage under the track num
 
 To set a value without dragging, click the track's percentage number and type a value. A double click returns a track fader to 60%. With the fader selected, the up and down arrow keys move it, and the mouse wheel turns it. Each press or step is undoable.
 
-Track volume belongs to the track. It affects every instrument played on that track. A track fades out and in without a click, and its notes keep playing underneath, so the track returns in time.
+Track volume belongs to the track. It affects every instrument played on that track. A track fades out and in without a click, and its notes keep playing underneath, so the track returns in time. Press Escape while you are dragging a fader to get the value from before the press back; whatever is open stays open.
 
 ## Set the master volume
 

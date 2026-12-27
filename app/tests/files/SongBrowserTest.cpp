@@ -101,16 +101,20 @@ struct Browsing {
         REQUIRE(pathTo(rig.desk.file()) == path);
     }
 
-    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open.
+    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open. The way up is
+    // left out.
     juce::String shown() const
     {
         juce::StringArray names;
         for (const auto& row : browser.rows()) {
+            if (row.kind == Kind::above)
+                continue;
             const auto name = row.name + (row.kind == Kind::folder ? "/" : row.kind == Kind::drive ? ":" : "");
             names.add((&row == browser.chosen() ? "[" + name + "]" : name) + (browser.isOpenSong(row) ? "*" : ""));
         }
         return names.joinIntoString(", ");
     }
+    bool showsWayUp() const { return !browser.rows().empty() && browser.rows().front().kind == Kind::above; }
     juce::String shownFolder() const { return browser.pathText(); }
     static juce::String text(const Path& path) { return toText(textOf(path)); }
 
@@ -190,11 +194,11 @@ TEST_CASE("browsing: above the top of a drive are the drives, with the names tha
     rig.browser.goUp();
     rig.settle();
     CHECK(rig.shown() == "[Band/]");
-    CHECK(rig.browser.canGoUp());
+    CHECK(rig.showsWayUp());
     rig.browser.goUp();
     CHECK(rig.waitUntil([&] { return rig.shown() == "Computer:, [Blue stick:]"; }));
     CHECK(rig.shownFolder().isEmpty());
-    CHECK_FALSE(rig.browser.canGoUp());
+    CHECK_FALSE(rig.showsWayUp());
     rig.browser.goUp(); // There is nothing above.
     CHECK(rig.shown() == "Computer:, [Blue stick:]");
 
@@ -236,6 +240,7 @@ TEST_CASE("browsing: a slow drive says that it is still reading, but not at once
     rig.disk.stopAnswering(rig.stick);
     rig.browser.goTo(rig.stick / "Band");
     CHECK(rig.shown().isEmpty()); // Nobody can click a song of the last folder now.
+    CHECK(rig.showsWayUp());
     CHECK(rig.browser.message().isEmpty());
     CHECK(rig.shownFolder() == rig.text(rig.stick / "Band"));
     CHECK(rig.waitUntil([&] { return rig.browser.message() == reading; }));
@@ -251,6 +256,7 @@ TEST_CASE("browsing: after a drive that does not answer, everything else goes on
     rig.browser.goTo(rig.stick / "Band");
     CHECK(rig.waitUntil([&] { return rig.browser.message() == noAnswer; }));
     CHECK(rig.shown().isEmpty());
+    CHECK(rig.showsWayUp());
     SUBCASE("the way up, as far as the drives")
     {
         rig.browser.goUp();
@@ -327,7 +333,7 @@ TEST_CASE("browsing: the list says why a folder does not show")
         CHECK(rig.browser.message() == nothingHere);
     }
     CHECK(rig.shown().isEmpty());
-    CHECK(rig.browser.canGoUp());
+    CHECK(rig.showsWayUp());
     rig.goHome();
     CHECK(rig.browser.message().isEmpty());
 }
@@ -611,7 +617,7 @@ TEST_CASE("browsing: 1,000 songs and 1,000 folders do not hold up the screen")
         const auto start = juce::Time::getMillisecondCounterHiRes();
         test::deliverMessages();
         longest = std::max(longest, juce::Time::getMillisecondCounterHiRes() - start);
-        return rig.browser.rows().size() == 2004;
+        return rig.browser.rows().size() == 2005;
     }));
     MESSAGE("the longest wait of the screen was ", longest, " ms");
     CHECK(longest < 200);
@@ -746,4 +752,58 @@ TEST_CASE("browsing: while the drive of the open song does not answer, songs on 
         CHECK(rig.waitUntil([&] { return rig.rig.asked().contains("Move"); }, 2000));
     }
     rig.disk.letAnswer(rig.stick);
+}
+
+TEST_CASE("browsing: a song can go into each folder in sight, and into the one above unless that is the list of drives")
+{
+    Browsing rig;
+    const auto targets = [&] {
+        juce::StringArray all;
+        for (const auto& row : rig.browser.rows())
+            if (const auto folder = rig.browser.folderBehind(row); !folder.empty())
+                all.add(row.name + " " + rig.text(folder));
+        return all;
+    };
+    rig.goHome();
+    CHECK(targets() == juce::StringArray{".. " + rig.text(rig.songs.parent_path()),
+                                         "Demos " + rig.text(rig.songs / "Demos"),
+                                         "Old " + rig.text(rig.songs / "Old")});
+    rig.goTo(rig.stick);
+    CHECK(rig.showsWayUp());
+    CHECK(targets() == juce::StringArray{"Band " + rig.text(rig.stick / "Band")});
+    rig.goTo(rig.stick / "Band");
+    CHECK(targets() == juce::StringArray{".. " + rig.text(rig.stick)});
+    rig.browser.goUp();
+    rig.browser.goUp();
+    rig.settle();
+    CHECK(targets().isEmpty());
+}
+
+TEST_CASE("browsing: a move is given up when its drive does not answer, and nothing moves later on")
+{
+    Browsing rig;
+    const auto song = rig.stick / "Band/Car.rib";
+    rig.addToKeeper(song);
+    rig.disk.addFolder(rig.stick / "Band/Old");
+    rig.goTo(rig.stick / "Band");
+    const auto old = rig.browser.rows()[1];
+    REQUIRE(old.name == "Old");
+    rig.disk.stopAnswering(rig.stick);
+    rig.browser.moveSong(song, old);
+    CHECK(rig.browser.folderBehind(old).empty()); // One after the other.
+    CHECK_FALSE(rig.browser.moved());
+    REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
+    CHECK(rig.browser.moved()->song == "Car");
+    CHECK(rig.browser.moved()->folder == "Old");
+    CHECK_FALSE(rig.browser.moved()->end.renamed);
+    CHECK(rig.browser.moved()->end.reason == DiskResult::unreachable);
+    CHECK_FALSE(rig.browser.folderBehind(old).empty());
+
+    rig.disk.letAnswer(rig.stick);
+    rig.settle();
+    rig.waitUntil([] { return false; }, 50);
+    CHECK(rig.rig.keeper->files.contains(song));
+    CHECK(rig.browser.moved().has_value());
+    rig.goHome();
+    CHECK_FALSE(rig.browser.moved()); // It was about the folder before.
 }

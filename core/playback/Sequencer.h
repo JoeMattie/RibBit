@@ -77,6 +77,24 @@ public:
 
     void setOptions(const PlayOptions& newOptions);
 
+    /// At half speed every step lasts twice as long, from the next block on, also what is left of the step that plays.
+    /// The song keeps its tempo. Off at first.
+    void setHalfSpeed(bool isOn) { clock.setHalfSpeed(isOn); }
+
+    /// How long a step of this song is now, in frames with their fraction. The shuffle does not count.
+    double stepLength(const Song& song) const;
+
+    // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
+    // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
+
+    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays.
+    void leaveOut(int track, std::uint32_t visit);
+    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that. When
+    /// that is a glide note there, the sound goes on in it, and is let go one step later.
+    void letGoAt(int track, std::uint32_t visit);
+    /// Takes back the last letGoAt() of this track.
+    void keepHolding(int track);
+
     /// Carries out play() and stop() now, at the beginning of the next block. render() does it too, so
     /// call this only when something else has to come after them.
     void carryOutRequests(const Song& song, std::vector<NoteEvent>& events);
@@ -127,6 +145,12 @@ private:
     struct Jump {
         FollowedPlace place;
         std::optional<int> step;
+    };
+
+    /// Visits that are still to come.
+    struct PlayedByHand {
+        std::optional<std::uint32_t> leftOut;
+        std::optional<std::uint32_t> letsGo;
     };
 
     struct PlayingPattern {
@@ -181,6 +205,7 @@ private:
     std::optional<StartRequest> startRequest;
     std::optional<JumpRequest> jumpRequest;
     std::optional<Jump> waitingJump;
+    std::array<PlayedByHand, trackCount> playedByHand;
     bool restartRequested = false;
     bool releaseRequested = false;
     bool jumpWasRefused = false;

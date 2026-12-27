@@ -66,6 +66,19 @@ PositionRange allOf(const Song& song)
     return {0, static_cast<int>(song.order.size()) - 1};
 }
 
+/// Whether the note is on a track that is not silent and has an instrument.
+auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
+{
+    return [&song, silent](std::size_t track, const Note& note) {
+        return !silent[track] && static_cast<std::size_t>(note.instrument.value()) <= song.instruments.size();
+    };
+}
+
+Error because(std::string why)
+{
+    return {ErrorKind::refused, std::move(why)};
+}
+
 } // namespace
 
 LeftOutTracks leftOutTracks(const Song& song)
@@ -108,9 +121,8 @@ Song withoutSilentTracks(Song song)
     return song;
 }
 
-std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions)
+std::optional<Error> whyNoNotesToExport(const Song& song, std::optional<PositionRange> positions)
 {
-    const auto because = [](std::string why) { return Error{ErrorKind::refused, std::move(why)}; };
     if (auto problem = findProblem(song))
         return because(*std::move(problem));
     const PositionRange all = allOf(song);
@@ -120,20 +132,25 @@ std::optional<Error> whyNothingToExport(const Song& song, std::optional<Position
 
     // Each test asks for more than the one before.
     const auto silent = silentTracks(song.tracks);
-    const auto isLeftIn = [&](std::size_t track, const Note&) { return !silent[track]; };
-    const auto hasInstrument = [&](std::size_t track, const Note& note) {
-        return isLeftIn(track, note) && static_cast<std::size_t>(note.instrument.value()) <= song.instruments.size();
-    };
-    const auto hasVolume = [&](std::size_t track, const Note& note) {
-        return hasInstrument(track, note) && song.tracks[track].volume.value() > 0 && song.masterVolume.value() > 0;
-    };
     if (!hasNote(song, range, [](std::size_t, const Note&) { return true; }))
         return because("There are no notes to export.");
-    if (!hasNote(song, range, isLeftIn))
+    if (!hasNote(song, range, [&](std::size_t track, const Note&) { return !silent[track]; }))
         return because("All tracks with notes are muted, or silent because of SOLO.");
-    if (!hasNote(song, range, hasInstrument))
+    if (!hasNote(song, range, playsSound(song, silent)))
         return because("The notes have no instrument, so nothing can be heard.");
-    if (!hasNote(song, range, hasVolume))
+    return std::nullopt;
+}
+
+std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions)
+{
+    if (auto why = whyNoNotesToExport(song, positions))
+        return why;
+    const auto silent = silentTracks(song.tracks);
+    const auto isPlayed = playsSound(song, silent);
+    const auto hasVolume = [&](std::size_t track, const Note& note) {
+        return isPlayed(track, note) && song.tracks[track].volume.value() > 0 && song.masterVolume.value() > 0;
+    };
+    if (!hasNote(song, positions.value_or(allOf(song)), hasVolume))
         return because("The volume is at 0, so nothing can be heard.");
     return std::nullopt;
 }

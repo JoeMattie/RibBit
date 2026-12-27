@@ -25,6 +25,10 @@ Drawing drawingOf(Icon icon)
     case Icon::loop:
         return {.lines = "M4 12 V10 A4 4 0 0 1 8 6 H19 M16 3 L19 6 L16 9 "
                          "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
+    case Icon::record:
+        return {.solid = "M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 Z"};
+    case Icon::metronome:
+        return {.lines = "M8.5 3 H14.5 L19 21 H4 Z M5.5 16 H17.5 M11.5 16 L20 5"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::undo:
@@ -111,14 +115,18 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M6 2 H18 V22 H6 Z", .solid = "M9 5 H15 V11 H9 Z M9 13 H15 V19 H9 Z"};
     case Icon::playheadDash:
         return {.lines = "M6 3 H18", .solid = "M7 7 H17 V13 H7 Z M7 15 H17 V21 H7 Z"};
-    case Icon::soundSettings:
-        return {.lines = "M15 9 A5 5 0 0 1 15 15 M18.5 6 A9.5 9.5 0 0 1 18.5 18",
-                .solid = "M2 9 H6 L12 4 V20 L6 15 H2 Z"};
+    case Icon::settings: // A ring with eight teeth.
+        return {.lines = "M6.6 12 A5.4 5.4 0 1 0 17.4 12 A5.4 5.4 0 1 0 6.6 12",
+                .solid = "M9.9 6.2 L10.5 1.6 L13.5 1.6 L14.1 6.2 Z M14.6 6.4 L18.3 3.6 L20.4 5.7 L17.6 9.4 Z "
+                         "M17.8 9.9 L22.4 10.5 L22.4 13.5 L17.8 14.1 Z M17.6 14.6 L20.4 18.3 L18.3 20.4 L14.6 17.6 Z "
+                         "M14.1 17.8 L13.5 22.4 L10.5 22.4 L9.9 17.8 Z M9.4 17.6 L5.7 20.4 L3.6 18.3 L6.4 14.6 Z "
+                         "M6.2 14.1 L1.6 13.5 L1.6 10.5 L6.2 9.9 Z M6.4 9.4 L3.6 5.7 L5.7 3.6 L9.4 6.4 Z"};
+    case Icon::help:
+        return {.lines = "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M9.2 9.8 A2.8 2.8 0 1 1 12 12.6 V14",
+                .solid = "M10.6 17 A1.4 1.4 0 1 0 13.4 17 A1.4 1.4 0 1 0 10.6 17 Z"};
     case Icon::about:
         return {.lines = "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M12 11 V16.5",
                 .solid = "M10.6 7.5 A1.4 1.4 0 1 0 13.4 7.5 A1.4 1.4 0 1 0 10.6 7.5 Z"};
-    case Icon::up:
-        return {.lines = "M12 16.5 V7.5 M8 11.5 L12 7.5 L16 11.5"};
     case Icon::folder:
         return {.solid = "M2 3 H8.5 L11 6 H22 A2 2 0 0 1 24 8 V19.5 A2 2 0 0 1 22 21.5 H2 A2 2 0 0 1 0 19.5 V5 "
                          "A2 2 0 0 1 2 3 Z"};

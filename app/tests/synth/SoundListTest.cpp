@@ -293,7 +293,7 @@ TEST_CASE("New folder is always in view, except while the question before Delete
     checkRoom();
     test::press(*rig.page, "Delete");
     CHECK_FALSE(newFolder.isVisible());
-    test::wait(4500); // Until nobody has answered.
+    test::letTimeGoBy(4500); // Until nobody has answered.
     checkRoom();
     test::press(rig.page->titleRow(), "Save as");
     rig.settle();

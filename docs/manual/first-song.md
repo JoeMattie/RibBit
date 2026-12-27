@@ -4,7 +4,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.49. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, the two rows of controls are under it, and the button grid, instrument row, and piano keyboard are at the bottom. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.51. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, and the two rows of controls are under it, with Record beside Volume and the small keys field left of Cut. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
@@ -12,7 +12,7 @@ The **Pattern Grid** is the upper grid. It has four rows, one for each group of 
 
 The **Note Grid** is below it. It shows the 32 steps and four tracks of the chosen pattern. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The green frame marks the cursor and the selected slot. When a new song opens, the cursor is on track 1, step 1.
 
-Under the **Note Grid** are the control rows. The **Play** button is in the upper row. The button grid is at the bottom left. The instrument row and the piano keyboard are at the bottom right. **Write** is on at first, so a piano key that you click puts a note at the cursor. The picture shows the piano; **Keytar** replaces it with two rows of keys.
+Under the **Note Grid** are the control rows. The left shelf is at the bottom left, with **To start**, **Play**, **Loop**, **Undo**, and **Redo** in its first row, the editing buttons in the next two rows, and the pitch buttons below. The instrument row and the piano keyboard are at the bottom right. **Write** is on at first, so a piano key that you click puts a note at the cursor. The picture shows the piano; **Keytar** replaces it with two rows of keys.
 
 **Checkpoint.** You see one column in the **Pattern Grid** with pattern 00 chosen and framed in green, an empty **Note Grid**, and the cursor on track 1, step 1. The **Save** button is at the top left.
 
@@ -26,7 +26,7 @@ Under the **Note Grid** are the control rows. The **Play** button is in the uppe
 
 If a key writes nothing, check that **Write** is lit beside the piano. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the **New Sound** preset.
 
-**Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** in the upper control row. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
+**Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** in the first row of the left shelf. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
 If a note is wrong, select its slot in the **Note Grid** and click another piano key to replace it. You can also press **Undo** directly to the right of **Loop**.
 

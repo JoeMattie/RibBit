@@ -71,6 +71,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
+    octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
+    octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {
@@ -103,6 +105,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     midiKeyboardsChanged();
     modeChanged();
     togglesChanged();
+    constexpr int everySecond = 1000;
+    startTimer(everySecond);
 }
 
 KeyboardArea::~KeyboardArea()
@@ -205,13 +209,8 @@ void KeyboardArea::togglesChanged()
     computerKeys.setOn(hasLetters);
     showView();
     noticeKeyboard();
-    constexpr int everySecond = 1000;
-    if (hasLetters) {
-        startTimer(everySecond);
-    } else {
-        stopTimer();
+    if (!hasLetters)
         letGoOfLetters();
-    }
 }
 
 /// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each
@@ -250,12 +249,9 @@ void KeyboardArea::letGoOfMidi(int keyboard)
 /// The only place that decides what a key of a MIDI keyboard plays. Empty when it plays nothing.
 std::optional<Key> KeyboardArea::keyOfMidi(int number) const
 {
-    const auto pitch = Pitch::from(number); // 60 is middle C in both.
-    if (!pitch)
-        return std::nullopt;
-    const bool isOnlyInTopRow =
-        toggles.isOn(Toggle::twoRowKeyboard) && number > twoRowLayout.wideKeysInView(piano.firstKey()).highest.value();
-    return Key(*pitch, isOnlyInTopRow ? KeyRow::top : KeyRow::bottom);
+    if (toggles.isOn(Toggle::twoRowKeyboard))
+        return TwoRowLayout::keyOfMidi(number, piano.firstKey());
+    return Pitch::from(number); // 60 is middle C in both.
 }
 
 bool KeyboardArea::isAway() const

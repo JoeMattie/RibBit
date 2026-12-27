@@ -3,7 +3,9 @@ iconsequence_app_test(midi
         ../files/DeskRig.cpp
         ../files/FakeKeeper.cpp
         ../files/PageRig.cpp
+        HeldKeysOnPageTest.cpp
         KeyboardFieldTest.cpp
+        KeytarByMidiTest.cpp
         MidiChordTest.cpp
         MidiKeyboardsTest.cpp
         MidiKeysTest.cpp
