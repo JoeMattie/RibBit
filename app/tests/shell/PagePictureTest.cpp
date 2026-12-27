@@ -211,3 +211,43 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     CHECK(rig.app.workspace.isCloning());
     rig.keepInEverySize("clone-waits");
 }
+
+TEST_CASE("pictures of the picker for the colour of an instrument")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(rig.app.editor.song().instruments.front())));
+    for (int step = 3; step < stepCount; step += 8) {
+        auto note = noteWith(48);
+        note.instrument = InstrumentNumber{2};
+        rig.put(2, step, note);
+    }
+    HiddenWindow window{*rig.page};
+    auto time = juce::Time::currentTimeMillis();
+    const auto sound = juce::String{rig.app.editor.song().instruments.front().name};
+    // The strip and the Synth panel have a number each.
+    const auto rightClickNumberIn = [&](const juce::String& place) {
+        window.button = juce::ModifierKeys::rightButtonModifier;
+        window.click(find(find<juce::Component>(*rig.page, place), "Instrument 1, " + sound), time += 1000);
+        window.button = juce::ModifierKeys::leftButtonModifier;
+        deliverMessages();
+    };
+
+    rightClickNumberIn("Synth");
+    rig.keepInEverySize("colour-default");
+    auto& hue = find<juce::Slider>(*rig.page, "Hue");
+    window.press(hue, time += 1000);
+    window.dragTo(hue, {150.0f, 24.0f}, time += 20);
+    deliverMessages();
+    rig.keepInEverySize("colour-during-a-drag");
+    window.releaseAt(hue, {150.0f, 24.0f}, time += 20);
+    find<juce::Slider>(*rig.page, "Brightness").setValue(100);
+    find<juce::Slider>(*rig.page, "Saturation").setValue(30);
+    deliverMessages();
+    rig.keepInEverySize("colour-bright");
+    rightClickNumberIn("Synth"); // Closes it.
+
+    pressText(*rig.page, "Edit");
+    deliverMessages();
+    rightClickNumberIn("Edit instrument");
+    rig.keepInEverySize("colour-synth-open");
+}
