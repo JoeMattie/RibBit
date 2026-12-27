@@ -41,6 +41,18 @@ struct Waiting {
     const SlotRect selection;
 };
 
+// JUCE hides this function in its buttons.
+std::unique_ptr<juce::AccessibilityHandler> screenReaderViewOf(juce::Component& part)
+{
+    return part.createAccessibilityHandler();
+}
+
+void pressByScreenReader(PageWithButtons& rig, const juce::String& title)
+{
+    REQUIRE(screenReaderViewOf(find(rig.page, title))->getActions().invoke(juce::AccessibilityActionType::toggle));
+    deliverMessages();
+}
+
 // Buttons of the mixer.
 
 enum class Way { mouse, key, screenReader };
@@ -61,9 +73,7 @@ void pressBy(Way way, PageWithButtons& rig, const juce::String& title)
     } else if (way == Way::key) {
         rig.pressWithReturn(title);
     } else {
-        juce::Component& button = find(rig.page, title); // JUCE hides the next function in its buttons.
-        REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::toggle));
-        deliverMessages();
+        pressByScreenReader(rig, title);
     }
 }
 
@@ -119,6 +129,11 @@ struct VelocityPage : PageWithButtons {
                 static_cast<float>(slider().getHeight()) / 2};
     }
 
+    void openNumberByScreenReader()
+    {
+        screenReaderViewOf(number())->getActions().invoke(juce::AccessibilityActionType::press);
+        deliverMessages();
+    }
     void typeDigits(const std::string& digits)
     {
         for (const char digit : digits)
@@ -176,8 +191,13 @@ const std::vector<VelocityChange> velocityChanges{
          rig.typeDigits("41");
          rig.type(juce::KeyPress::returnKey);
      }},
-    {"a screen reader on the slider", [](auto& rig) { rig.slider().setValue(42, juce::sendNotificationSync); }},
-    {"a screen reader on the number", [](auto& rig) { rig.number().setText("43", juce::sendNotificationSync); }}};
+    {"a screen reader on the slider",
+     [](auto& rig) { screenReaderViewOf(rig.slider())->getValueInterface()->setValue(42); }},
+    {"a number typed after a screen reader opened the field", [](auto& rig) {
+         rig.openNumberByScreenReader();
+         rig.typeDigits("41");
+         rig.type(juce::KeyPress::returnKey);
+     }}};
 
 struct Button {
     std::string name;
@@ -264,16 +284,19 @@ TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it 
             CAPTURE(isPlaying);
             VelocityPage rig{isPlaying};
             rig.checkCanUse(true);
-            const auto undoStep = rig.app.editor.undoStepNumber();
+            const auto stepNow = [&rig] { return rig.app.editor.undoStepNumber(); };
+            const auto undoStep = stepNow();
             rig.clickButton(button.title);
             const Waiting waiting{rig};
             rig.checkCanUse(false);
+            rig.openNumberByScreenReader();
+            CHECK_FALSE(rig.number().isBeingEdited());
             for (const auto& change : velocityChanges) {
                 CAPTURE(change.name);
                 change.happens(rig);
                 CHECK_FALSE(rig.number().isBeingEdited());
                 CHECK(rig.app.editor.song() == rig.song);
-                CHECK(rig.app.editor.undoStepNumber() == undoStep);
+                CHECK(stepNow() == undoStep);
                 rig.checkThatItSays(rig.usual);
                 rig.checkCanUse(false);
                 waiting.check();
@@ -287,12 +310,44 @@ TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it 
                 CAPTURE(change.name);
                 change.happens(rig);
                 CHECK(rig.app.editor.song() != rig.song);
-                while (rig.app.editor.undoStepNumber() != undoStep)
+                for (auto step = stepNow(); step != undoStep; step = stepNow()) {
                     rig.workspace.undo();
+                    REQUIRE(stepNow() != step);
+                }
                 CHECK(rig.app.editor.song() == rig.song);
                 rig.checkThatItSays(rig.usual);
             }
         }
+}
+
+TEST_CASE("Velocity shows the note at the cursor when the end of Select moves the cursor to another one")
+{
+    VelocityPage rig;
+    constexpr SlotPosition other{0, 1};
+    rig.put(other.track, other.step, noteWith(64, 40));
+    rig.clickButton(selectTitle);
+    rig.clickSlot(other);
+    CHECK(rig.number().getText() == "90");
+    rig.clickButton(selectTitle);
+    CHECK(rig.workspace.cursor() == other);
+    CHECK(rig.number().getText() == "40");
+    CHECK(rig.number().isEnabled());
+}
+
+TEST_CASE("MUTE also works while a number is typed in the mixer and Clone waits, and the number counts")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    rig.clickButton(cloneTitle);
+    auto& number = find<juce::Label>(rig.page, "Track 3 volume number");
+    rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
+    REQUIRE(number.isBeingEdited());
+    rig.type(juce::KeyPress{'4', {}, '4'});
+    rig.clickButton("Track 5 mute");
+    CHECK_FALSE(number.isBeingEdited());
+    CHECK(rig.app.editor.song().tracks[2].volume == Volume{4});
+    CHECK(rig.app.editor.song().tracks[4].mute);
+    CHECK(rig.workspace.isCloning());
 }
 
 TEST_CASE("Tab passes Velocity while Clone or Select waits")
@@ -334,11 +389,10 @@ TEST_CASE("a number that somebody is typing for Velocity is dropped when a scree
     for (const auto& button : buttons) {
         CAPTURE(button.name);
         VelocityPage rig;
-        rig.clickAt(rig.number(), rig.number().getLocalBounds().toFloat().getCentre());
+        rig.openNumberByScreenReader();
         rig.typeDigits("41");
         REQUIRE(rig.number().isBeingEdited());
-        find(rig.page, button.title).onClick();
-        deliverMessages();
+        pressByScreenReader(rig, button.title);
         const Waiting waiting{rig};
         CHECK_FALSE(rig.number().isBeingEdited());
         rig.type(juce::KeyPress::returnKey);
