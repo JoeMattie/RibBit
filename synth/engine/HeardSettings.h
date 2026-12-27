@@ -32,6 +32,10 @@ public:
     /// Makes the changes of the step that has just begun. Call follow() first.
     void beginStep(const PlayableSong& song, const Sequencer& sequencer);
 
+    /// Moves the controls that are on their way to an automation note with Glide. `tick` counts from the start of the
+    /// column that plays. Call it after beginStep(), and then every now and then.
+    void slide(const PlayableSong& song, const Sequencer& sequencer, double tick);
+
     /// Ends all changes. Call follow() before anything is played.
     void forgetChanges();
 
@@ -44,9 +48,11 @@ private:
         bool holds = false;
         float value = 0;
         float inSong = 0; ///< To notice when a person changes it.
+        bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
     void takeOver(const PlayableSong& song);
+    void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
     void change(std::size_t control, float value, const PlayableSong& song);
     void write(std::size_t control, float value);
@@ -55,7 +61,18 @@ private:
 
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;
+    bool isAnyByHand = false;
     std::optional<Identity> followed;
+
+    /// In a loop, changes stay. So a slide that is under way when a loop goes back, or that begins with a column, begins
+    /// from what is heard there, whatever the song had when it came there first.
+    struct ColumnStart {
+        int column = 0; ///< As columnsBegun counts. 0 is none.
+        float value = 0;
+    };
+    std::vector<ColumnStart> slideStarts; ///< By control.
+    int columnsBegun = 0;                 ///< Since the song started anew.
+    std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
     std::array<TrackSettings, trackCount> trackSettings{};

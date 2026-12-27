@@ -131,6 +131,21 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("mixer-and-options-open");
 }
 
+TEST_CASE("pictures of the page with the metronome on")
+{
+    PageWithNotes rig;
+    click(*rig.page, "Metronome");
+    rig.keepInEverySize("metronome-on");
+}
+
+TEST_CASE("pictures of the page at half speed")
+{
+    PageWithNotes rig;
+    rig.keepInEverySize("full-speed");
+    click(*rig.page, "Half speed");
+    rig.keepInEverySize("half-speed");
+}
+
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
 {
     PageWithNotes rig;
@@ -180,6 +195,25 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     deliverMessages();
     REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
     rig.keepInEverySize("clear-greyed-out");
+}
+
+TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut")
+{
+    for (const bool playsNotes : {false, true}) {
+        PageWithNotes rig;
+        rig.app.toggles.setComputerKeysPlayNotes(playsNotes);
+        const auto keep = [&rig](const juce::String& name) {
+            HiddenWindow window{*rig.page};
+            for (const float x : {600.0f, -14.0f}) // It comes from somewhere else, or JUCE does not say that it enters.
+                window.releaseAt(find(*rig.page, "Cut"), {x, 22.0f}, juce::Time::currentTimeMillis());
+            deliverMessages();
+            rig.keepInEverySize(name);
+        };
+        const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
+        keep(name);
+        pressText(*rig.page, "Mixer");
+        keep(name + "-mixer-open");
+    }
 }
 
 TEST_CASE("pictures of the page while several steps are selected, so that Rotate can be pressed")

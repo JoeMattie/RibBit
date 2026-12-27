@@ -146,6 +146,35 @@ TEST_CASE("a part of a song sounds as it does in the whole song")
     CHECK(startsWith(whole, first));
 }
 
+TEST_CASE("a part of a song slides as in the whole song, also when Glide begins before it and ends after it")
+{
+    Song song = twoColumns();
+    song.instruments[0].controls["release"] = 10.0;
+    for (const int number : {4, 5}) {
+        Pattern next = song.patterns[0];
+        next.id = patternWithNumber(number);
+        next.identity = Identity();
+        song.patterns.push_back(next);
+    }
+    song.order.resize(1);
+    song.order[0].at(1) = std::nullopt;
+    for (const int number : {4, 5})
+        song.order.push_back(Column::with(patternWithNumber(number)));
+    change(song, {0, 2}, {{"track.1.volume", 100.0}, {"track.2.volume", 0.0}});
+    change(song, {0, 6}, {{"track.1.volume", 0.0}, {"track.2.volume", 100.0}}, 5);
+    song.patterns[5].automation.at({0, 6}).glide = true;
+
+    // In the middle of the way, the first two tracks are half as loud. A person has set them to that.
+    const Sound middle = playback(song, PositionRange{1, 1});
+    Song setByHand = song;
+    for (Pattern& pattern : setByHand.patterns)
+        pattern.automation.clear();
+    setByHand.tracks[0].volume = setByHand.tracks[1].volume = Volume{50};
+    const float half = loudest(playback(setByHand, PositionRange{1, 1}), 3, 4);
+    CHECK(loudest(middle, 3, 4) == doctest::Approx(half).epsilon(0.1));
+    CHECK(startsWith(exported(song, PositionRange{1, 1}), middle));
+}
+
 TEST_CASE("a track that an automation note opens is in the file and is not named as left out")
 {
     Song song = onlyTrackOne();

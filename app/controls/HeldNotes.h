@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -31,8 +32,12 @@ public:
     /// of its pitch in its place, unless `replacesHeldKey` says that it sounds for its beat as a copy or a step.
     void sound(Press, int track, const Note&, Layer, std::optional<std::chrono::milliseconds> atMost = std::nullopt,
                bool joins = false, bool replacesHeldKey = false);
-    /// Does nothing where a newer press has taken over, and where the note has ended by itself.
-    void letGo(Press);
+    /// Sounds a key of live recording, which takes the place over from all its owners. See LiveEngine::keyDown() about
+    /// the visit.
+    void record(Press, int track, const Note&, std::optional<std::uint32_t> visit);
+    /// Does nothing where a newer press has taken over, and where the note has ended by itself. A recorded key can go
+    /// on until a visit begins.
+    void letGo(Press, std::optional<std::uint32_t> visit = std::nullopt);
     /// Ends every note that sounds from a press, whoever began it.
     void letGoOfAll();
     /// How many commands letGo() sends for this press.
@@ -52,7 +57,7 @@ private:
 
     const Place& at(int place) const { return places.at(static_cast<std::size_t>(place)); }
     Place& at(int place) { return places.at(static_cast<std::size_t>(place)); }
-    void sendKeyUp(int place);
+    void sendKeyUp(int place, std::optional<std::uint32_t> visit = std::nullopt);
     void timerCallback() override;
 
     LiveEngine& engine;

@@ -345,6 +345,32 @@ TEST_CASE("a note that crosses the top frequency does not click, whatever moves 
 
 // The same with the numbers of the spec. Run it by hand after a change to the synth, in a release build:
 // clicks_tests --no-skip -tc="nothing clicks*"
+TEST_CASE("when the song starts over, what automation has changed goes back without a click, while a note still rings")
+{
+    const std::vector<std::pair<std::string, ControlValue>> changes{
+        {"master.volume", 0.0}, {"track.1.volume", 5.0}, {"track.1.mute", "on"}, {"instrument.1.volume", 0.0},
+        {"instrument.1.cutoff", 300.0}, {"instrument.1.tune", 7.0}, {"instrument.1.pan", -100.0}};
+    for (const auto& [control, value] : changes)
+        for (const int pitch : {60, 67, 108}) {
+            CAPTURE(control);
+            CAPTURE(pitch);
+            Song song = songWith({sine({{"release", 2000.0}})});
+            song.order = {Column::with(song.patterns[0].id), Column::with(song.patterns[1].id)};
+            song.patterns[0].at({3, 4}) = PatternBreak{};
+            song.patterns[1].at({3, 4}) = PatternBreak{};
+            song.patterns[1].at({0, 0}) = Note{.pitch = Pitch{pitch}}; // It rings on into the first column.
+            song.patterns[1].automation[{0, 2}].changes[control] = value;
+            Tape tape(song);
+            tape.player.play({1, 0});
+            const int oneColumn = tape.framesIn(4 * 0.125);
+            tape.record(3 * oneColumn);
+            CHECK(decibels(loudestAbove8kHz(tape, oneColumn - tape.framesIn(0.005), oneColumn + tape.framesIn(0.06)))
+                < limit);
+            CHECK(std::ranges::any_of(tape.part(oneColumn + tape.framesIn(0.06), 1000),
+                [](float sample) { return std::abs(sample) > 0.01f; })); // It is heard again.
+        }
+}
+
 TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest::skip())
 {
     for (const double sampleRate : {44100.0, 48000.0}) {

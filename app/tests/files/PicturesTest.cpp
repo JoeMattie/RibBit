@@ -74,6 +74,8 @@ struct PictureRig : PageRig {
 // Only one track is heard, and every other one plays notes too.
 const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSolo = {1, 3, 5, 7, 9, 11, 13}};
 
+constexpr auto manual = "https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md";
+
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
 std::vector<std::pair<std::string, ExportOffer>> exportOffers()
@@ -213,7 +215,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
              questions::soundNotDeleted(
                  "Deep bass",
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
-            {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
+            {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")},
+            {"manual-without-browser", questions::manualNotOpened(manual, true)},
+            {"manual-without-internet", questions::manualNotOpened(manual, false)}};
 }
 
 // No text goes on to the right of the box. A few letters there would be enough to see it.

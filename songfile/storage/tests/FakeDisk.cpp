@@ -536,6 +536,8 @@ DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
             return DiskResult::unreachable;
         if (!files.contains(from))
             return DiskResult::missing;
+        if (numberOfDrive(from.parent_path()) != numberOfDrive(to.parent_path()))
+            return DiskResult::otherDrive;
         const bool isItself = from == to; // Only its capitals change.
         if (!isItself && (files.contains(to) || folders.contains(to)))
             return DiskResult::taken;

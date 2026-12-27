@@ -4,9 +4,9 @@
 
 namespace iconsequence {
 
-PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay, std::span<const Column> playedBefore)
+PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay, const Surroundings& surroundings)
     : source(std::move(songToPlay)), sounds(source->instruments.begin(), source->instruments.end()),
-      automationOfSong(*source, sounds, playedBefore)
+      automationOfSong(*source, sounds, surroundings)
 {
 }
 

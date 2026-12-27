@@ -67,6 +67,7 @@ struct PageRig : Rig {
     void type(const juce::KeyPress& key)
     {
         window.getPeer()->handleKeyPress(key);
+        window.getPeer()->handleKeyUpOrDown(false);
         deliverMessages();
     }
 
@@ -118,7 +119,8 @@ std::vector<juce::String> buttonTitlesOnScreen()
     std::vector<juce::String> titles;
     for (const ToggleInfo& info : toggleTable())
         titles.push_back(info.label);
-    for (const char* title : {"Playhead: line", "Instrument Track Lock Mode", "Sound settings", "About"})
+    for (const char* title :
+         {"Playhead: line", "Instrument Track Lock Mode", "Sound settings", "About", "Help"})
         titles.push_back(title);
     return titles;
 }
@@ -402,11 +404,11 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the thirteen buttons of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the fourteen buttons of the open drawer and stays inside it")
 {
     PageRig rig;
     const auto titles = buttonTitlesOnScreen();
-    constexpr int count = 13;
+    constexpr int count = 14;
     REQUIRE(titles.size() == static_cast<size_t>(count));
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")

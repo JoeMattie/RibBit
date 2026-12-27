@@ -27,7 +27,7 @@ void StepTimes::beforePart(const Sequencer& sequencer, const Song& song, std::ui
         return;
     }
     const std::int64_t end = framesMade + sequencer.framesLeftInStep(song);
-    if (!isInStep || sequencer.stepsStarted() != stepSeen) {
+    if (!isInStep || sequencer.stepsStarted() != current.visit) {
         current.run = lastCommand;
         noteStep(sequencer, framesMade, end);
     } else if (end != stepEnd || sequencer.position() != current.position || !wasSent) {
@@ -40,16 +40,18 @@ void StepTimes::afterPart(const Sequencer& sequencer, const Song& song, int fram
     framesMade += frameCount;
     if (sequencer.state() != PlayState::playing)
         isInStep = false;
-    else if (sequencer.stepsStarted() != stepSeen)
+    else if (sequencer.stepsStarted() != current.visit)
         noteStep(sequencer, stepEnd, framesMade + sequencer.framesLeftInStep(song));
 }
 
 void StepTimes::noteStep(const Sequencer& sequencer, std::int64_t startFrame, std::int64_t endFrame) noexcept
 {
     isInStep = true;
-    stepSeen = sequencer.stepsStarted();
+    current.visit = sequencer.stepsStarted();
     stepEnd = endFrame;
     current.position = sequencer.position();
+    const auto column = sequencer.playingColumn();
+    current.column = column ? column->tag() : 0;
     current.from = 0;
     current.start = secondsAt(startFrame);
     send();

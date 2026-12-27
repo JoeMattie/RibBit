@@ -31,7 +31,8 @@ using ControlChanges = std::map<std::string, ControlValue>;
 struct AutomationNote {
     ControlChanges changes;
     /// The controls slide to the new values and get there on this step. The slide begins at the last automation note
-    /// before it that changes the same control. STUB: nothing plays or shows it yet.
+    /// before it that changes the same control, also in an earlier column. When there is none, it begins at the start of
+    /// this column, with the setting of the song. A choice, MUTE and SOLO do not slide. They change on this step.
     bool glide = false;
 
     friend bool operator==(const AutomationNote&, const AutomationNote&) = default;
