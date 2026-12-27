@@ -13,10 +13,15 @@ namespace {
 const juce::String songFolderSetting = "files.songFolder";
 const juce::String exportFolderSetting = "files.exportFolder";
 
-// Checks the folders and makes the usual one, which can take a moment on a slow drive.
-juce::File folderToStartIn(const juce::File& last, const juce::File& usual)
+bool takesNewFiles(Disk& disk, const juce::File& folder)
 {
-    if (last != juce::File{} && last.isDirectory())
+    return folder != juce::File{} && folder.isDirectory() && disk.canRenameSafely(pathTo(folder));
+}
+
+// Checks the folders and makes the usual one, which can take a moment on a slow drive.
+juce::File folderToStartIn(Disk& disk, const juce::File& last, const juce::File& usual)
+{
+    if (takesNewFiles(disk, last))
         return last;
     if (usual != juce::File{})
         juce::ignoreUnused(usual.createDirectory()); // Without it, the system's window starts somewhere else.
@@ -58,6 +63,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       showInFolder(std::move(files.showInFolder)),
       tidyUp(std::move(files.tidyUp)),
       browsed(std::move(files.browsed)),
+      disk(files.disk),
       savedPlaces(realDisk(), folders),
       spare(folders, files.disk),
       pictures(folders.saves, files.disk,
@@ -290,6 +296,8 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     }
     if (questions::hasSomethingToSay(read.report))
         ask(questions::openedWithReport(source.name, read.report), {});
+    else if (!read.canBeSavedThere)
+        ask(questions::openedFromUnsafeDrive(source.name), {});
     finish();
 }
 
@@ -962,10 +970,12 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
     background.run(
         [this, name, fromTitle, last = lastFolders.find(name.folderSetting)] {
             const auto besides = name.besides == juce::File{} ? juce::File{} : lastFolders.besides(name.besides);
-            if (besides != juce::File{} && besides.getParentDirectory().isDirectory())
+            if (takesNewFiles(disk, besides.getParentDirectory()))
                 return freeNameLike(besides);
             const auto usual = lastFolders.forNewFiles(name.usualFolder);
-            return freeNameLike(folderToStartIn(lastFolders.forNewFiles(last()), usual).getChildFile(fromTitle));
+            const auto fileName = besides != juce::File{} ? besides.getFileName() : fromTitle;
+            const auto folder = folderToStartIn(disk, lastFolders.forNewFiles(last()), usual);
+            return freeNameLike(folder.getChildFile(fileName));
         },
         [this, name, then = std::move(then)](const juce::File& suggestion) {
             windows->chooseWhereToSave(

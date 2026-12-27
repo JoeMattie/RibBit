@@ -36,6 +36,7 @@ public:
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
+    std::function<bool(const Path& folder)> cannotRename;       // Safely, in this folder only.
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
@@ -83,7 +84,10 @@ public:
         return real.browse(folder, isWanted, goOn, found);
     }
     std::vector<Path> drives() override { return real.drives(); }
-    bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
+    bool canRenameSafely(const Path& folder) override
+    {
+        return isSafe && !(cannotRename && cannotRename(folder)) && real.canRenameSafely(folder);
+    }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
     {
         return bytesFree ? std::optional{bytesFree(folder)} : real.freeSpace(folder);

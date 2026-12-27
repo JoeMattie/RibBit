@@ -233,6 +233,7 @@ private:
     const std::function<void(const juce::File&)> showInFolder;
     const std::function<void()> tidyUp;
     const BrowsedDisk browsed;
+    Disk& disk;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;

@@ -614,7 +614,9 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
 {
     parts.saves([this, file, origin = std::move(origin), then = std::move(then)] {
         const auto opened = openSongFile(parts.disk, file, *rules);
-        post([origin, then, opened] {
+        const bool canBeSavedThere =
+            !opened || origin || parts.disk.canRenameSafely(opened.value().file.parent_path());
+        post([origin, then, opened, canBeSavedThere] {
             if (!opened) {
                 then(opened.error());
                 return;
@@ -635,7 +637,7 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
             Song readSong = song.song;
             if (chosen.trackLockWasSwitched) // Undo cannot go back to before the switch any more.
                 readSong.trackLockSwitch = Identity();
-            then(ReadSong{std::move(readSong), song.report, std::move(chosen)});
+            then(ReadSong{std::move(readSong), song.report, std::move(chosen), canBeSavedThere});
         });
     });
 }

@@ -1,0 +1,171 @@
+#include "RealRig.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+using test::RealRig;
+
+// Some drives cannot rename safely, such as a USB stick in ExFAT format on a Mac. Nothing can be saved there.
+
+namespace {
+// The song "There" lies on such a drive. The other folders are on a drive like any other.
+struct Stick : test::TemporaryFolder {
+    explicit Stick(const juce::File& realDrive = {})
+        : drive(realDrive == juce::File{} ? folder.getChildFile("Stick") : realDrive),
+          song(drive.getChildFile("There.rib"))
+    {
+        REQUIRE(drive.createDirectory().wasOk());
+        const auto written = folder.getChildFile("There.rib");
+        {
+            RealRig rig{appFolders()};
+            rig.edit(120);
+            rig.saveIn(written);
+        }
+        REQUIRE(written.copyFileTo(song));
+        content = checksumIn(song);
+    }
+    ~Stick() { song.deleteFile(); }
+
+    std::function<void(test::DiskWithOthers&)> refuses() const
+    {
+        return [stick = realDisk().resolved(pathTo(drive))](test::DiskWithOthers& disk) {
+            disk.cannotRename = [stick](const std::filesystem::path& other) {
+                return realDisk().resolved(other) == stick;
+            };
+        };
+    }
+
+    static std::optional<Checksum> checksumIn(const juce::File& file) { return contentNow(realDisk(), pathTo(file)); }
+    bool isAsBefore() const
+    {
+        return content && checksumIn(song) == content && drive.getNumberOfChildFiles(juce::File::findFiles, "There*") == 1;
+    }
+
+    juce::File drive;
+    juce::File song;
+    std::optional<Checksum> content;
+};
+
+struct StickRig : RealRig {
+    StickRig(const AppFolders& usedFolders, const std::function<void(test::DiskWithOthers&)>& prepare)
+        : RealRig(usedFolders, prepare, prepare)
+    {
+    }
+
+    void openAndRead(const juce::File& song)
+    {
+        open(song);
+        waitForQuestion();
+        CHECK(desk.question()->title ==
+              questions::quoted("There.rib") + " is open, but it cannot be saved on this drive.");
+        CHECK(desk.question()->text.contains("another drive"));
+        CHECK(desk.question()->answers.size() == 1);
+        answer("OK");
+        CHECK(desk.question() == nullptr);
+        CHECK_FALSE(desk.hasUnsavedChanges());
+    }
+
+    juce::File whereTheWindowStarts()
+    {
+        REQUIRE(waitUntil([this] { return windows->isOpen(); }));
+        return windows->startedAt;
+    }
+
+    void choose(const juce::File& file)
+    {
+        windows->choose(file);
+        CHECK(waitUntil([&] { return desk.file() == file && !desk.hasUnsavedChanges(); }));
+    }
+};
+
+void openChangeAndSave(StickRig& rig, const Stick& stick)
+{
+    const auto songs = rig.folders.songs;
+    rig.openAndRead(stick.song);
+    rig.edit(133);
+    rig.desk.save();
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == "Nothing was saved.");
+    rig.answer("Other place");
+    CHECK(rig.whereTheWindowStarts() == songs.getChildFile("There.rib"));
+    rig.choose(songs.getChildFile("There.rib"));
+    CHECK(rig.tempo() == Tempo{133});
+
+    rig.edit(134); // From here on, it is a song like any other.
+    rig.desk.save();
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(stick.isAsBefore());
+}
+} // namespace
+
+TEST_CASE("a song on a drive that cannot take it says so when it opens, and is saved somewhere else")
+{
+    const Stick stick;
+    StickRig rig{stick.appFolders(), stick.refuses()};
+    openChangeAndSave(rig, stick);
+}
+
+TEST_CASE("no window for a new file starts on a drive that cannot take it")
+{
+    const Stick stick;
+    StickRig rig{stick.appFolders(), stick.refuses()};
+    const auto songs = rig.folders.songs;
+    rig.openAndRead(stick.song);
+    SUBCASE("Save as")
+    {
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("There.rib"));
+    }
+    SUBCASE("Save as, when the folder Songs has a song with this name")
+    {
+        REQUIRE(songs.createDirectory().wasOk());
+        REQUIRE(stick.song.copyFileTo(songs.getChildFile("There.rib")));
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("There 2.rib"));
+    }
+    SUBCASE("a new song, after one from that drive")
+    {
+        rig.desk.newSong();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == juce::File{}; }));
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts().getParentDirectory() == songs);
+    }
+    SUBCASE("Rename keeps the new title")
+    {
+        rig.desk.rename("Here");
+        rig.answer("Other place");
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("Here.rib"));
+    }
+    SUBCASE("Save picture")
+    {
+        rig.desk.savePicture(stick.song, [] { return juce::Image{juce::Image::RGB, 8, 8, true}; });
+        rig.answer("Other place");
+        CHECK(rig.whereTheWindowStarts() == rig.folders.exports.getChildFile("There.png"));
+    }
+    CHECK(stick.isAsBefore());
+}
+
+TEST_CASE("a song that has to get another name anyway says nothing about its drive")
+{
+    DeskRig rig;
+    ReadReport report;
+    report.repairs.add("One note was left out.");
+    const auto song = rig.addSong("Broken", report);
+    rig.keeper->files.at(pathTo(song)).canBeSavedThere = false;
+    rig.desk.open(song);
+    rig.settle();
+    CHECK(rig.asked().contains("not everything is as it was"));
+    rig.answer("OK");
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("real files: a song from a drive that cannot rename safely")
+{
+    // A folder on a small disk image in ExFAT format, as in songfile/README.md. It has to be empty.
+    const auto where = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_EXFAT_FOLDER", {});
+    if (where.isEmpty())
+        return;
+    const Stick stick{juce::File{where}};
+    StickRig rig{stick.appFolders(), {}};
+    openChangeAndSave(rig, stick);
+}
