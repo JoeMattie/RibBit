@@ -219,6 +219,15 @@ public:
         return next;
     }
 
+    std::string nextFreeVersion(std::string_view name) const
+    {
+        for (std::uint64_t number = 2;; ++number) {
+            std::string next = std::string(name) + " v" + std::to_string(number);
+            if (!has(next))
+                return next;
+        }
+    }
+
     std::string nextNewSong(std::string_view name, std::uint64_t number) const
     {
         for (const std::string& each : names)
@@ -264,9 +273,9 @@ VersionName versionOf(std::string_view name, const std::vector<std::string>& nam
         return version;
     }
     version.next = folder.nextOf(own);
-    // The next number can be a year, for example. Then nobody could tell any more that it is a version.
-    if (own.hasVersion() && !isSameName(partsOf(version.next).song, own.song))
-        version.next = folder.nextOf({.song = name});
+    // The next number can be a year or a date, for example. Then nobody could tell any more that it is a version.
+    if (!isSameName(partsOf(version.next).song, own.song))
+        version.next = folder.nextFreeVersion(name);
     return version;
 }
 

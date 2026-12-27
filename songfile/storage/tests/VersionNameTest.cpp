@@ -279,3 +279,18 @@ TEST_CASE("versions: capitals and the two ways to write an accent do not matter 
     CHECK(nextOf("Etude v2", {"Etude v2", "Étude v3"}) == "Etude v3"); // Another letter, so another song.
     CHECK(nextOf("Song v02", {"Song v02", "Song v2"}) == "Song v03");  // Two files, one number.
 }
+
+TEST_CASE("versions: the next name of a name without a version is one of the same song, too")
+{
+    const auto check = [](const std::string& name, const Names& names, const std::string& next) {
+        CAPTURE(name);
+        CHECK(nextOf(name, names) == next);
+        Names after = names;
+        after.push_back(next);
+        CHECK(versionOf(next, after).song == name);
+        CHECK(std::ranges::count(names, next) == 0);
+    };
+    check("Take 5", {"Take 5", "Take 5-0"}, "Take 5 v2");
+    check("Mix", {"Mix", "Mix_1899"}, "Mix v2");
+    check("Mix", {"Mix", "Mix_999999999"}, "Mix v2");
+}
