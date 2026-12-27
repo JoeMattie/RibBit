@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <iostream>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -243,8 +244,9 @@ TEST_CASE("a table for another width is made in a moment")
             CHECK(made.table);
         }
         std::ranges::sort(times);
-        MESSAGE("Wave ", controlInfo(Control::waveform).choices[static_cast<std::size_t>(waveform)].id, ": ",
-            times[times.size() / 2], " ms, at most ", times.back(), " ms");
+        std::cout << "Found out: a table for another width of "
+                  << controlInfo(Control::waveform).choices[static_cast<std::size_t>(waveform)].id << " takes "
+                  << times[times.size() / 2] << " ms, at most " << times.back() << " ms" << std::endl;
         slowest = std::max(slowest, times[times.size() / 2]);
     }
     CHECK(slowest < 1000); // Only to notice a mistake. A busy computer may take its time.
