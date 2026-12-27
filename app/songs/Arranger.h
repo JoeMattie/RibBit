@@ -62,6 +62,7 @@ private:
     struct Plan {
         Command command;
         int shownPlace; // What is on screen afterwards
+        bool emptiesSelected = false;
     };
 
     Result<Plan> plan(Action) const;

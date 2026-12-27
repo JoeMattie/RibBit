@@ -185,9 +185,36 @@ void Workspace::selectRightClickCopy(OrderSlot slot, OrderSlot source)
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, CopyStep::place};
     const int choiceBefore = choice;
     selectCopy(slot);
+    const Column& from = editor.song().order[static_cast<std::size_t>(source.place)];
     if (const auto step = editor.undoStepNumber())
-        placedPatterns.push_back({*step, source, slot, choiceBefore, choice});
+        placedPatterns.push_back({*step, source, slot, from.identity, from.at(source.row).value(),
+                                  shownColumn().at(slot.row).value(), choiceBefore, choice});
     std::erase_if(placedPatterns, [this](const PlacedPattern& copy) { return !editor.holdsStep(copy.step); });
+}
+
+bool Workspace::takeOutCopy(const Command& command, HeldSlider slider)
+{
+    const auto isSelected = [this](const PlacedPattern& copy) {
+        return chosenRow && choice == copy.choiceAfter && shownColumn().at(*chosenRow) == copy.copiedPattern;
+    };
+    const auto copied = std::ranges::find_if(placedPatterns, isSelected);
+    if (copied == placedPatterns.end())
+        return false;
+    PlacedPattern taken = *copied;
+    const auto& order = editor.song().order;
+    const auto place = findPlace(order, taken.sourceColumn);
+    if (!place || order[static_cast<std::size_t>(*place)].at(taken.source.row) != taken.sourcePattern)
+        return false;
+    taken.copy = *selectedSlot();
+    const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, CopyStep::takeBack};
+    if (!change(command, slider))
+        return false;
+    taken.step = editor.undoStepNumber().value();
+    taken.source.place = findPlace(editor.song().order, taken.sourceColumn).value(); // One column less, perhaps
+    taken.isTakenOut = true;
+    placedPatterns.push_back(taken);
+    selectSourceOrCopy(taken.step);
+    return true;
 }
 
 void Workspace::selectCopy(OrderSlot slot)
@@ -898,25 +925,28 @@ void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
 void Workspace::selectSourceOrCopy(std::size_t step)
 {
     const auto copied = std::ranges::find(placedPatterns, step, &PlacedPattern::step);
-    if (copied == placedPatterns.end() || (choice != copied->choiceAfter && choice != copied->choiceBefore))
+    const bool takesBack = stepNow == CopyStep::takeBack;
+    if (copied == placedPatterns.end() || choice != (takesBack ? copied->choiceAfter : copied->choiceBefore))
         return;
-    const bool isUndo = choice == copied->choiceAfter;
-    if (isUndo) {
+    if (takesBack) {
         select(copied->source.place, copied->source.row, groupWasChosenLast, loopBeforeCopy);
         heldColumn.reset();
     } else {
         selectCopy(copied->copy);
     }
-    choice = isUndo ? copied->choiceBefore : copied->choiceAfter;
+    choice = takesBack ? copied->choiceBefore : copied->choiceAfter;
 }
 
 /// After a step through the history.
 CopyStep Workspace::copyStepOf(const std::optional<HistoryStep>& done) const
 {
-    const auto isIt = [&](const PlacedPattern& copy) { return copy.step == done->number; };
-    if (!done || std::ranges::none_of(placedPatterns, isIt))
+    if (!done)
         return CopyStep::none;
-    return editor.undoStepNumber() == done->number ? CopyStep::place : CopyStep::takeBack;
+    const auto copied = std::ranges::find(placedPatterns, done->number, &PlacedPattern::step);
+    if (copied == placedPatterns.end())
+        return CopyStep::none;
+    const bool isUndo = editor.undoStepNumber() != done->number;
+    return isUndo == copied->isTakenOut ? CopyStep::place : CopyStep::takeBack;
 }
 
 bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
