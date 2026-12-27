@@ -338,9 +338,11 @@ bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to, std::op
 DropTarget Arranger::rightOf(const PatternBlock& box) const
 {
     const int width = sizeOf(box.places);
-    const auto patterns = patternsIn(editor.song().order, box);
-    const bool isTaken = std::ranges::any_of(
-        patterns, [&](OrderSlot slot) { return patternIn({slot.place + width, slot.row}).has_value(); });
+    const int first = box.places.first + width;
+    bool isTaken = false;
+    for (int place = first; place < first + width && !isTaken; ++place)
+        for (int row = box.firstRow; row <= box.lastRow && !isTaken; ++row)
+            isTaken = patternIn({place, row}).has_value();
     return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
 }
 

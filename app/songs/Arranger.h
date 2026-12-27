@@ -38,7 +38,8 @@ public:
     std::optional<PlaceRange> deleteGroup() const;
 
     // Does it, or says why not. What a button does while it is held down is one step to undo. CLONE and REPEAT put
-    // copies of a box to its right, into empty slots or into new columns, and never replace a pattern.
+    // copies of a box to its right, into the empty rectangle there or into new columns, so the box never holds a
+    // pattern that was not in it before.
     void perform(Action, HeldSlider heldButton = nullptr);
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }

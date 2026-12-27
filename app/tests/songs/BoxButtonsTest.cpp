@@ -12,7 +12,7 @@ namespace {
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 }
 
-TEST_CASE("CLONE and REPEAT put the box to its right, into new columns if one of its patterns had no empty slot there")
+TEST_CASE("CLONE and REPEAT put the box to its right, into new columns unless all slots there are empty")
 {
     struct Case {
         const char* button;
@@ -23,7 +23,6 @@ TEST_CASE("CLONE and REPEAT put the box to its right, into new columns if one of
     for (const auto& [button, from, to, order, box] :
          {Case{"Repeat", {1, 1}, {0, 1}, "00/01/02 03/04 05/01/06/07 08/04", {{2, 3}, 1, 1}},
           Case{"Clone", {1, 1}, {0, 1}, "00/01/02 03/04 05/09/06/07 08/10", {{2, 3}, 1, 1}},
-          Case{"Repeat", {1, 1}, {1, 2}, "00/01/02 03/04 05/04/06/07 08", {{2, 2}, 1, 2}}, // Its gap needs no room.
           Case{"Repeat", {1, 1}, {0, 0}, "00/01/02 03/04 00/01 03/04 05/--/06/07 08", {{2, 3}, 0, 1}},
           Case{"Clone", {1, 1}, {0, 0}, "00/01/02 03/04 09/10 11/12 05/--/06/07 08", {{2, 3}, 0, 1}},
           Case{"Repeat", {3, 0}, {2, 0}, "00/01/02 03/04 05/--/06/07 08 05 08", {{4, 5}, 0, 0}}}) {
@@ -40,6 +39,25 @@ TEST_CASE("CLONE and REPEAT put the box to its right, into new columns if one of
         CHECK(rig.order() == asBefore);
         CHECK(rig.box() == before);
         CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
+TEST_CASE("CLONE and REPEAT take no pattern into the box that was not in it, also where one stands in the way of a gap")
+{
+    for (const auto& [button, copy, again] :
+         {std::tuple{"Repeat", "--/04", "--/04"}, std::tuple{"Clone", "--/09", "--/10"}}) {
+        CAPTURE(button);
+        BoxRig rig;
+        rig.draw({1, 1}, {1, 2}); // 04 and an empty slot. Beside that one stands 06.
+        rig.press(button);
+        const auto once = std::string{"00/01/02 03/04 "} + copy;
+        CHECK(rig.order() == once + " 05/--/06/07 08");
+        CHECK(rig.box() == SeenBox{{{2, 2}, 1, 2}, Look::done});
+        rig.press(button);
+        CHECK(rig.order() == once + " " + again + " 05/--/06/07 08");
+        CHECK(rig.box() == SeenBox{{{3, 3}, 1, 2}, Look::done});
+        rig.press("Delete");
+        CHECK(rig.order() == once + " 05/--/06/07 08");
     }
 }
 
