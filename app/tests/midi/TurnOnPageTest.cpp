@@ -97,6 +97,21 @@ struct TurningPage : QuickPage {
                 pitches.push_back(note->pitch.value());
         return pitches;
     }
+    /// On a Mac, Cmd lets go of every letter, so there it is the button.
+    void undo()
+    {
+        if (played == Keys::ofComputer)
+            click(placeOf(button("Undo")));
+        else
+            type(juce::KeyPress{'z', command, 0});
+    }
+    void redo()
+    {
+        if (played == Keys::ofComputer)
+            click(placeOf(button("Redo")));
+        else
+            type(juce::KeyPress{'y', command, 0});
+    }
     int undoAll()
     {
         int steps = 0;
@@ -152,6 +167,35 @@ TEST_CASE("a key joins a held chord after a turn of Width, on the screen, on the
         CHECK(rig.notesOn(0) == std::vector{c, e, g});
         CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
         CHECK(rig.undoAll() == 4);
+    });
+}
+
+TEST_CASE("a key joins a held chord after Undo and Redo of a turn of Width, on all three kinds of keys")
+{
+    forAllKeys([](TurningPage& rig) {
+        rig.down(c);
+        rig.after(10);
+        rig.down(e);
+        rig.after(300);
+        rig.turnWidth();
+        rig.turnWidth();
+        rig.after(300);
+        rig.undo();
+        rig.undo();
+        REQUIRE(rig.widthInSong() == 50);
+        rig.redo();
+        REQUIRE(rig.widthInSong() == 48);
+        CHECK(rig.notesOn(0) == std::vector{c, e});
+        rig.after(300);
+        rig.down(g);
+        rig.after(200);
+        for (const auto pitch : {c, e, g}) {
+            CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+            rig.up(pitch);
+            CHECK(rig.notesOn(0) == std::vector{c, e, g});
+        }
+        CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
+        CHECK(rig.undoAll() == 3);
     });
 }
 
