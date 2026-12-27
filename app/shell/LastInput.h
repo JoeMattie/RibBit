@@ -34,6 +34,9 @@ public:
     bool isHeldEscape(const juce::KeyPress&);
     void keyWentUp(); // Some key of the window, wherever the focus is.
 
+    // Call right after the page has moved the focus. JUCE tells about it a moment later, and a held Escape that is
+    // faster would close what it has just opened.
+    void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
     // Call when a question has just come and has asked for the focus.
     void questionCame();
 
@@ -48,7 +51,6 @@ private:
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
     bool isForPartBehind(const juce::KeyPress&, const juce::Component&) const;
-    void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
     void listenTo(juce::Component*);
     void pressWasLost();
 
