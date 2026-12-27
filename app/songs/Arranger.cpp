@@ -50,6 +50,13 @@ Command copyTo(OrderSlot from, const CopyTarget& to)
 {
     return to.isNewColumn ? copyPatternBetween(from, to.slot, copyByMouse) : copyPatternTo(from, to.slot, copyByMouse);
 }
+
+Command copiesOf(const Song& song, PlaceRange from, int place, CopyOfPattern kind)
+{
+    auto group = copyPlaces(song, from.first, sizeOf(from));
+    return kind == CopyOfPattern::withNewNumber ? pasteAsCopies(std::move(group), place)
+                                                : insertGroupInOrder(place, std::move(group.columns));
+}
 } // namespace
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
@@ -103,6 +110,23 @@ bool Arranger::moveColumn(int from, int to)
     return true;
 }
 
+bool Arranger::copyColumns(PlaceRange from, int place, CopyOfPattern kind)
+{
+    const auto shownBefore = workspace.shownColumn().identity;
+    if (!workspace.change(copiesOf(editor.song(), from, place, kind)))
+        return false;
+    if (const auto kept = placeKeptByLoop(shownBefore))
+        workspace.selectInOrder(*kept, workspace.selectedRow());
+    else
+        workspace.selectNew(place + sizeOf(from) - 1, workspace.selectedRow());
+    return true;
+}
+
+bool Arranger::canCopyColumns(PlaceRange from, int place, CopyOfPattern kind) const
+{
+    return editor.check(copiesOf(editor.song(), from, place, kind)).ok();
+}
+
 bool Arranger::movePattern(OrderSlot from, OrderSlot to)
 {
     return dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
@@ -123,15 +147,21 @@ bool Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
     const auto shownBefore = workspace.shownColumn().identity;
     if (!workspace.change(command))
         return false;
-    const bool musicFollowsScreen = workspace.isPlaying() && workspace.isLooping() && !workspace.group();
-    const auto shownNow = findPlace(editor.song().order, shownBefore);
-    if (musicFollowsScreen && shownNow && *shownNow != landing.place)
-        workspace.selectInOrder(*shownNow, workspace.selectedRow());
-    else if (isNew && !(musicFollowsScreen && shownNow))
+    const auto kept = placeKeptByLoop(shownBefore);
+    if (kept && *kept != landing.place)
+        workspace.selectInOrder(*kept, workspace.selectedRow());
+    else if (isNew && !kept)
         workspace.selectNew(landing.place, landing.row);
     else
         workspace.selectDropped(landing);
     return true;
+}
+
+// Where the column on screen is now, if the music would follow the screen to another one. Then the screen stays there.
+std::optional<int> Arranger::placeKeptByLoop(Identity shownBefore) const
+{
+    const bool musicFollowsScreen = workspace.isPlaying() && workspace.isLooping() && !workspace.group();
+    return musicFollowsScreen ? findPlace(editor.song().order, shownBefore) : std::nullopt;
 }
 
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)

@@ -21,6 +21,9 @@ struct Command {
     /// Changes the song it is given, or returns an Error. After an Error the song is thrown away,
     /// so a half-made change does no harm.
     std::function<Status(Song&)> change;
+
+    /// True only for a change that writes nothing but velocities. A held chord goes on through Undo and Redo of it.
+    bool changesOnlyVelocity = false;
 };
 
 } // namespace iconsequence

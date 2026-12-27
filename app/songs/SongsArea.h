@@ -38,6 +38,7 @@ private:
     void perform(Action, HeldSlider heldButton = nullptr);
     void pressGroup();
     void tap(int place, std::optional<int> row);
+    void selectGroup(PlaceRange places);
     std::optional<int> firstOfNewGroup() const;
     bool canTapStrip() const;
     bool canUseStrip() const;
