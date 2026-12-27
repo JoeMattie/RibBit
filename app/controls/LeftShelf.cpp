@@ -8,17 +8,18 @@ namespace iconsequence {
 namespace {
 
 constexpr int buttonsInRow = 5;
+constexpr int rowCount = 5;
 
-// The first row stands beside the upper row of the controls and looks like it.
-constexpr int aboveFirstRow = 6, firstRowHeight = 44, buttonWidth = 60, gapInFirstRow = 4;
+// What is drawn: every button equally large, and the same gaps everywhere. The gaps belong to the buttons, so that a
+// finger always hits one.
+constexpr int buttonWidth = 60, buttonHeight = 49;
+constexpr int columnStep = 67, rowStep = 57;
+constexpr int aboveFirstRow = 1;
+static_assert(buttonWidth >= look::size::touchTarget && buttonHeight >= look::size::touchTarget);
 
-constexpr int aboveOtherRows = 51;
-constexpr int rowHeight = 58;
-static_assert(rowHeight >= look::size::touchTarget);
-
-// They can be seen between the buttons, and belong to them, so that a finger always hits one.
-constexpr int gapInRow = 7;
-constexpr int gapBetweenRows = 6;
+// Where a finger goes from one row to the next. A large panel opens right under the first row, and the mixer right
+// under the second, so neither of them cuts a button in two.
+constexpr std::array<int, rowCount + 1> rowEdges{0, 51, 109, 166, 223, 280};
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};
@@ -170,24 +171,19 @@ void LeftShelf::paint(juce::Graphics& g)
 
 void LeftShelf::resized()
 {
-    int nextX = look::size::gap;
-    for (ToolButton* button : std::initializer_list<ToolButton*>{&toStart, &play, &loop, &undo, &redo}) {
-        button->setBounds(nextX, aboveFirstRow, buttonWidth, firstRowHeight);
-        nextX += buttonWidth + gapInFirstRow;
-    }
+    juce::Array<ToolButton*> all{&toStart,    &play,        &loop,            &undo,         &redo,
+                                 &clear,      &clone,       &cloneToTheRight, &stepBack,     &stepForward,
+                                 &rotateLeft, &rotateRight, &select,          &patternBreak, &stopNote};
+    all.addArray(pitchButtons);
 
-    juce::Array<ToolButton*> others{&clear,      &clone,       &cloneToTheRight, &stepBack,     &stepForward,
-                                    &rotateLeft, &rotateRight, &select,          &patternBreak, &stopNote};
-    others.addArray(pitchButtons);
-
-    constexpr int leftOfButton = gapInRow / 2, aboveButton = gapBetweenRows / 2;
-    const juce::BorderSize<int> margins{aboveButton, leftOfButton, gapBetweenRows - aboveButton,
-                                        gapInRow - leftOfButton};
-    const int width = buttonWidth + gapInRow;
-    for (int index = 0; index < others.size(); ++index) {
-        others[index]->setMargins(margins);
-        others[index]->setBounds(look::size::gap - leftOfButton + index % buttonsInRow * width,
-                                 aboveOtherRows + index / buttonsInRow * rowHeight, width, rowHeight);
+    constexpr int leftOfButton = (columnStep - buttonWidth) / 2;
+    for (int index = 0; index < all.size(); ++index) {
+        const int column = index % buttonsInRow, row = index / buttonsInRow;
+        const auto edge = rowEdges.begin() + row;
+        const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
+        all[index]->setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,
+                                columnStep - buttonWidth - leftOfButton});
+        all[index]->setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
 }
 

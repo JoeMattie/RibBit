@@ -4,6 +4,8 @@
 
 #include "controls/LeftShelf.h"
 
+#include <set>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -54,7 +56,7 @@ TEST_CASE("the buttons of the left shelf are named, explained, large enough to t
     checkButtons(rig.area);
 }
 
-TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, and no gap that a finger could hit under the first")
+TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, and no gap that a finger could hit")
 {
     ShelfRig rig;
     const std::array<std::array<const char*, 5>, 5> rows{{
@@ -74,33 +76,37 @@ TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, 
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
             INFO(rows[row][column]);
             CHECK(placeOf(row, column).getY() == placeOf(row, 0).getY());
-            if (row == 0)
-                continue;
-            CHECK(placeOf(row, column).getX() == placeOf(1, column).getX());
-            if (row > 1)
+            CHECK(placeOf(row, column).getX() == placeOf(0, column).getX());
+            if (row > 0)
                 CHECK(placeOf(row, column).getY() == placeOf(row - 1, column).getBottom());
             if (column > 0)
                 CHECK(placeOf(row, column).getX() == placeOf(row, column - 1).getRight());
         }
 }
 
-TEST_CASE("every button under the first row is 58 units high to hit and is drawn 60 by 52, with room between it and the next")
+TEST_CASE("all 25 buttons are drawn equally large, in straight columns and rows with the same gaps between them")
 {
     ShelfRig rig;
+    std::set<int> columns, rows;
     for (auto* child : rig.area.getChildren()) {
         auto& button = dynamic_cast<ToolButton&>(*child);
         INFO(button.getTitle());
-        if (button.getY() == find(rig.area, "Play").getY())
-            continue;
-        CHECK(button.getHeight() == 58);
-        CHECK(button.drawnBounds().getWidth() == 60);
-        CHECK(button.drawnBounds().getHeight() == 52);
-        CHECK(edgeOf(button) ==
-              (button.getTitle() == "Clear" && button.isEnabled() ? look::colour::ribbitRed : look::colour::outline));
+        const auto drawn = button.drawnBounds() + button.getPosition() + layout::areaBounds().shelf.getPosition();
+        CHECK(drawn.getWidth() == 60);
+        CHECK(drawn.getHeight() == 49);
+        columns.insert(drawn.getX());
+        rows.insert(drawn.getY());
+
+        const auto isPlay = button.getTitle() == "Play", isRed = button.getTitle() == "Clear" && button.isEnabled();
+        CHECK(edgeOf(button) == (isPlay  ? look::colour::ribbitGreen
+                                 : isRed ? look::colour::ribbitRed
+                                         : look::colour::outline));
         const auto whole = button.createComponentSnapshot(button.getLocalBounds());
         CHECK(whole.getPixelAt(whole.getWidth() / 2, 0).isTransparent()); // The gap, which belongs to the button.
         CHECK(whole.getPixelAt(0, whole.getHeight() / 2).isTransparent());
     }
+    CHECK(columns == std::set{16, 83, 150, 217, 284});
+    CHECK(rows == std::set{511, 568, 625, 682, 739});
 }
 
 TEST_CASE("Play lights up and turns into Stop")

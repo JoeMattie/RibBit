@@ -7,9 +7,9 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The left side of the page below the grid: five rows of five buttons. The first row plays, loops, undoes and redoes.
-/// The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note, step around, and
-/// move notes up and down. A finger hits one of them everywhere in these four rows.
+/// The left side of the page below the grid: five rows of five buttons, all equally large. The first row plays, loops,
+/// undoes and redoes. The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note,
+/// step around, and move notes up and down. A finger hits one of them everywhere between the first row and the last.
 ///
 /// No large panel covers the first row, so Play is always in reach.
 class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
