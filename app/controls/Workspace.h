@@ -80,6 +80,9 @@ public:
     /// Selects a copy that a right click has just placed, leaving the current loop and what DELETE takes out as they
     /// were. Undo selects its source again.
     void selectRightClickCopy(OrderSlot, OrderSlot source);
+    /// Takes out the selected pattern and selects its source, like Undo, if it is a copy that a right click has just
+    /// made. Returns false if it is not, if something else has been selected since, or if the source has gone.
+    bool takeOutCopy(const Command&, HeldSlider = nullptr);
     /// Like selectInOrder(), but for a pattern that was dropped there. The screen does not stay at it.
     void selectDropped(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
@@ -136,7 +139,8 @@ public:
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< All tracks. The cursor stays.
-    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped.
+    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped. While isSelecting(),
+    /// this and pressStep() move its second corner instead of the cursor.
     void stepBack() { step(-1); }
     void stepForward() { step(1); }
     /// The same for a button that can be held down: the notes sound until letGo().
@@ -195,6 +199,10 @@ public:
     /// Opens a selection at the cursor. The next press selects its box.
     void pressSelect();
     bool isSelecting() const { return openSelection() != nullptr; }
+    /// Puts the second corner of the open selection there. Does nothing unless isSelecting().
+    void setSecondCorner(SlotPosition);
+    /// Moves it this far, or up to the edge of the grid.
+    void moveSecondCorner(SlotDistance);
     /// Null unless isSelecting().
     const OpenSelection* openSelection() const
     {
@@ -331,11 +339,14 @@ private:
         Side before, after;
     };
 
-    /// The same for a copy of a pattern by right click.
+    /// The same for a copy of a pattern by right click, and for the step that takes out this copy again.
     struct PlacedPattern {
         std::size_t step;
         OrderSlot source, copy;
-        int choiceBefore, choiceAfter; // See choice.
+        Identity sourceColumn;
+        PatternId sourcePattern, copiedPattern;
+        int choiceBefore, choiceAfter; // Before and after the copy was placed. See choice.
+        bool isTakenOut = false;
     };
 
     struct HalfDoneHere {
@@ -384,6 +395,7 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void step(int steps);
+    SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);

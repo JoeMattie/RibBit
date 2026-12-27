@@ -245,11 +245,15 @@ Arranger::Plan Arranger::planToEmpty(OrderSlot slot) const
     const auto& column = editor.song().order[static_cast<std::size_t>(slot.place)];
     const bool isAlone = column == Column::with(*patternIn(slot), slot.row);
     return {.command = removeFromColumn(slot),
-            .shownPlace = isAlone ? planToRemove({slot.place, slot.place}).shownPlace : workspace.shownPlace()};
+            .shownPlace = isAlone ? planToRemove({slot.place, slot.place}).shownPlace : workspace.shownPlace(),
+            .emptiesSelected = slot == workspace.selectedSlot()};
 }
 
 bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton, bool isNew)
 {
+    tookOutCopy = planned.emptiesSelected && workspace.takeOutCopy(planned.command, heldButton);
+    if (tookOutCopy)
+        return true;
     if (!workspace.change(planned.command, heldButton))
         return false; // The Workspace has said why.
     const auto row = workspace.selectedRow();

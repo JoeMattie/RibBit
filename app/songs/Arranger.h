@@ -39,6 +39,8 @@ public:
 
     // Does it, or says why not. What a button does while it is held down is one step to undo.
     void perform(Action, HeldSlider heldButton = nullptr);
+    // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
+    bool hasTakenOutCopy() const { return tookOutCopy; }
 
     // A column was dragged by its number to another place.
     void moveColumn(int from, int to);
@@ -62,6 +64,7 @@ private:
     struct Plan {
         Command command;
         int shownPlace; // What is on screen afterwards
+        bool emptiesSelected = false;
     };
 
     Result<Plan> plan(Action) const;
@@ -77,6 +80,7 @@ private:
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     CopiedColumns copied; // As they were when Copy was pressed
+    bool tookOutCopy = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };

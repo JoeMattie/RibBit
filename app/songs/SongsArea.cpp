@@ -50,6 +50,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     connect(clone, Action::clone);
     connect(repeat, Action::repeat);
     connect(remove, Action::remove);
+    remove.onClick = [this] {
+        if (!remove.isPressedAgain() || !arranger.hasTakenOutCopy()) // Else its source would go by accident.
+            perform(Action::remove);
+    };
     connectArrow(numberDown, Action::numberDown, heldForNumberDown);
     connectArrow(numberUp, Action::numberUp, heldForNumberUp);
 
@@ -174,6 +178,8 @@ void SongsArea::historyLedHere()
         refreshStrip(); // It has to hear of this now, also when nothing else is selected.
     else if (workspace.playhead().place != workspace.shownPlace())
         strip.showAtStop(workspace.shownColumn().identity);
+    else if (workspace.copyStep() == CopyStep::place)
+        strip.showCopy(workspace.shownPlace());
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)

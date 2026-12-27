@@ -20,6 +20,13 @@ SlotPosition topLeft(const SlotRect& rect)
     return {rect.track, rect.step};
 }
 
+void showOpenBox(grid::GridPicture& picture, const SlotRect& box)
+{
+    picture.selection = box;
+    picture.cursor = topLeft(box);
+    picture.isBoxBeingDrawn = true;
+}
+
 SlotRect shifted(SlotRect rect, SlotDistance distance)
 {
     rect.track += distance.tracks;
@@ -86,11 +93,14 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
+    cornerFinger.reset();
     if (workspace.isHalfDone()) {
         if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
             workspace.cancelHalfDone();
         else if (workspace.isCloning() && button == PressButton::left)
             pressWithCopy(event);
+        else if (workspace.isSelecting() && button != PressButton::middle)
+            beginSecondCorner(event);
         return;
     }
 
@@ -145,6 +155,8 @@ void GridArea::pressWithCopy(const juce::MouseEvent& event)
 
 void GridArea::mouseDrag(const juce::MouseEvent& event)
 {
+    if (cornerFinger == event.source)
+        workspace.setSecondCorner(places.nearestSlot(event.position));
     if (isFollowing(event))
         dragTo(event.position, event.mods);
 }
@@ -152,6 +164,8 @@ void GridArea::mouseDrag(const juce::MouseEvent& event)
 void GridArea::mouseUp(const juce::MouseEvent& event)
 {
     pointAt(event.source.isTouch() ? std::nullopt : places.slotAt(event.position));
+    if (cornerFinger == event.source)
+        workspace.setSecondCorner(places.nearestSlot(event.position));
     if (!isFollowing(event))
         return;
     dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
@@ -256,6 +270,15 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::NormalCursor;
     return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
                                                : juce::MouseCursor::DraggingHandCursor;
+}
+
+void GridArea::beginSecondCorner(const juce::MouseEvent& event)
+{
+    const auto slot = places.slotAt(event.position);
+    if (!slot)
+        return;
+    cornerFinger = event.source;
+    workspace.setSecondCorner(*slot);
 }
 
 // Clone and Select show something there.
@@ -525,6 +548,9 @@ grid::GridPicture GridArea::pictureNow() const
         const auto& block = workspace.selection();
         const SlotDistance toPointer{.tracks = pointed->track - block.track, .steps = pointed->step - block.step};
         showBlockLanding(picture, block, limitToGrid(block, toPointer), DragAction::copy);
+    } else if (const auto* corners = workspace.openSelection()) {
+        const auto showsPointer = pointed && !corners->isSecondCornerSet;
+        showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
     }
     return picture;
 }
@@ -544,11 +570,8 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
         return;
     }
     if (press->kind == PressKind::selectionBox) {
-        if (press->to == press->from)
-            return;
-        picture.selection = slotsInBox(*press);
-        picture.cursor = topLeft(picture.selection);
-        picture.isBoxBeingDrawn = true;
+        if (press->to != press->from)
+            showOpenBox(picture, slotsInBox(*press));
         return;
     }
     // A copy that is on the pointer anyway shows also where the original is.
@@ -564,8 +587,7 @@ void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& bloc
     picture.selection = shifted(block, distance);
     picture.cursor = topLeft(picture.selection);
     const int place = workspace.shownPlace();
-    const auto dropped =
-        picture.landsAsCopy ? copySlots(place, block, distance) : moveSlots(place, block, distance);
+    const auto dropped = picture.landsAsCopy ? copySlots(place, block, distance) : moveSlots(place, block, distance);
     picture.slots = afterChange(editor.song(), place, dropped);
 }
 
@@ -665,7 +687,9 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     // The focus stays here until the release, or a text field could get the Escape that is meant for the press.
     if (press && key.isKeyCode(juce::KeyPress::tabKey))
         return true;
-    return workspace.isHalfDone() ? grid::isShortcut(key) : grid::handleKey(key, workspace);
+    if (workspace.isHalfDone() && !(workspace.isSelecting() && grid::isArrow(key)))
+        return grid::isShortcut(key);
+    return grid::handleKey(key, workspace);
 }
 
 void GridArea::globalFocusChanged(juce::Component* focused)

@@ -13,6 +13,7 @@ struct CopyOnPointer {};
 /// stays as it was.
 struct OpenSelection {
     SlotPosition from, to;
+    bool isSecondCornerSet = false; // By a click or a step. Before that, the grid shows the box up to the pointer.
 
     SlotRect box() const { return SlotRect::spanning(from, to); }
 };
