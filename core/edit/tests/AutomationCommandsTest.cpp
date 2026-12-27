@@ -259,6 +259,35 @@ TEST_CASE("one control is put into an automation note and taken out again, and t
     }
 }
 
+TEST_CASE("an automation note has a whole volume, as the sound and the file do")
+{
+    Editor editor(songWithNotes());
+    const SlotPosition there{0, 0};
+    REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
+    for (const char* text : {"master.volume", "track.3.volume"}) {
+        const ControlName volume = ControlName::from(text).value();
+        REQUIRE(editor.apply(setInAutomationNote(0, there, volume, 50.4)).ok());
+        CHECK(backOf(editor).at(there).changes.at(text) == ControlValue(50.0));
+    }
+}
+
+TEST_CASE("a control of a note can also be called by its own name in the pattern")
+{
+    for (const bool isTrackLocked : {false, true}) {
+        CAPTURE(isTrackLocked);
+        Editor editor(songWithNotes(isTrackLocked));
+        const SlotPosition there{5, 9};
+        const ControlName mute = ControlName::from("own_track.2.mute").value(); // In the second row, that is track 6.
+        REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
+        const std::string on = "on", off = "off";
+        REQUIRE(editor.apply(setInAutomationNote(0, there, ControlName::from("track.6.mute").value(), on)).ok());
+        REQUIRE(editor.apply(setInAutomationNote(0, there, mute, off)).ok());
+        CHECK(backOf(editor).at(there).changes == ControlChanges{{"track.6.mute", off}});
+        REQUIRE(editor.apply(takeOutOfAutomationNote(0, there, mute)).ok());
+        CHECK(backOf(editor).at(there).changes.empty());
+    }
+}
+
 TEST_CASE("no control gets a value that it cannot have, neither in an automation note nor in the song")
 {
     Editor editor(songWithNotes());

@@ -5,6 +5,8 @@
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
 #include "core/edit/TrackLockCommands.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -131,6 +133,48 @@ TEST_CASE("Play plays the song itself, without the change of the armed note befo
     rig.deliverChanges();
     rig.workspace.togglePlay();
     CHECK(rig.run(2 * Rig::framesPerStep) > 0.001f); // It is muted only on step 5, where the note stands.
+}
+
+TEST_CASE("a setting of an instrument gets only what a file keeps, in a note as well as in the song")
+{
+    ArmedRig rig;
+    Ear ear{rig.workspace};
+    const std::vector<std::pair<const char*, ControlValue>> wrong{{"cutoff", std::string{"low"}}, {"cutoff", 1.0},
+        {"cutoff", 1e9}, {"waveform", 2.0}, {"waveform", std::string{"triangular"}}, {"length_ms", -5.0},
+        {"no_such_setting", 1.0}};
+    for (const bool isArmed : {true, false}) {
+        rig.workspace.setArmed(isArmed);
+        const Song before = rig.app.editor.song();
+        for (const auto& [setting, value] : wrong) {
+            CAPTURE(setting);
+            ear.message.clear();
+            CHECK_FALSE(rig.workspace.moveControl(
+                {.owner = ControlName::Owner::instrument, .number = 1, .setting = setting}, value));
+            CHECK(ear.message.isNotEmpty());
+        }
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("an armed note is the same after saving and opening, whichever controls it has")
+{
+    ArmedRig rig;
+    const SoundRules rules = soundRulesOf(controlTable());
+    for (const ControlInfo& info : controlTable()) {
+        const ControlName name{.owner = ControlName::Owner::instrument, .number = 1, .setting = std::string{info.id}};
+        if (!ControlName::from(name.text()))
+            continue; // An automation note cannot change it.
+        CAPTURE(name.setting);
+        for (const double value : {valueAt(info, 0), valueAt(info, 0.37), valueAt(info, 1)}) {
+            REQUIRE(rig.workspace.moveControl(name, toStore(info, value)));
+            const auto text = songToText(rig.app.editor.song(), rules);
+            REQUIRE(text.ok());
+            const auto opened = songFromText(text.value(), rules);
+            REQUIRE(opened.ok());
+            CHECK(opened.value().song.patterns == rig.app.editor.song().patterns);
+        }
+    }
+    CHECK(rig.changes().size() > 20);
 }
 
 TEST_CASE("Record writes no notes while the back is in view")

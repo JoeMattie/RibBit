@@ -30,9 +30,9 @@ Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
 
 /// Gives a value to one control in the note that is there, and leaves everything else in it. Refused without a note, and
 /// for a value that the control cannot have, because no file keeps that. What a setting of an instrument can have is not
-/// known here, except that it is a number or a word.
+/// known here, except that it is a number or a word. An own name counts for the row in which the note stands.
 Command setInAutomationNote(int place, SlotPosition position, const ControlName& control, ControlValue value);
-/// The note does not change this control any more.
+/// The note does not change this control any more. An own name counts as above.
 Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control);
 
 /// What a person does who sets this control by hand: it changes the settings of the song. Refused like the above, and

@@ -5,6 +5,7 @@
 #include "core/playback/SilentTracks.h"
 #include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
+#include "synth/instruments/ControlTable.h"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,20 @@
 namespace iconsequence {
 
 namespace {
+
+/// Whether a file keeps this value as it is. The commands in core know that only for the tracks and Master, and this says
+/// yes for them.
+bool isInControlTable(const ControlName& name, const ControlValue& value)
+{
+    if (name.owner != ControlName::Owner::instrument && name.owner != ControlName::Owner::ownInstrument)
+        return true;
+    const auto control = findControl(name.setting);
+    if (!control)
+        return false;
+    const ControlInfo& info = controlInfo(*control);
+    const auto usable = valueFrom(info, value);
+    return usable && toStore(info, *usable) == value;
+}
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
@@ -617,6 +632,10 @@ bool Workspace::moveControl(const ControlName& control, const ControlValue& valu
 {
     if (armedNote() && !ControlName::from(control.text()))
         return !refusesWhileArmed();
+    if (!isInControlTable(control, value)) {
+        say("This control cannot be set to that.");
+        return false;
+    }
     if (armedNote())
         return change(setInAutomationNote(shownPlace(), armed->slot, control, value), slider);
     const auto before = editor.snapshot();
