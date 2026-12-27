@@ -160,11 +160,38 @@ struct SongPage : SongRig {
                                             .isInertial = false};
         window.turnWheelAt(onPage, onPage.getLocalBounds().toFloat().getCentre(), wheel, time += 2000);
     }
-    void waitUntilStill()
+    // JUCE knows no fingers on a Mac, so from here on the mouse scrolls as a finger does.
+    void useMouseAsFinger()
     {
-        for (int waited = 0; waited < 200 && !isAtRest(); ++waited)
-            waitForTimers(20);
-        CHECK(isAtRest());
+        onPage.isFinger = [](const auto&) { return true; };
+        onlyOneIn<juce::Viewport>(onPage).setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
+    }
+    void swipe(juce::Point<float> from, int distance)
+    {
+        const auto to = from.translated(static_cast<float>(distance), 0);
+        window.pressAt(onPage, from, time += 2000);
+        window.dragTo(onPage, (from + to) / 2.0f, time += 16);
+        window.dragTo(onPage, to, time += 16);
+        // It rests before it is lifted, or the song would run on. JUCE hears only of a finger that moves a little.
+        waitForTimers(40);
+        const auto rested = to.translated(0, 0.1f);
+        window.dragTo(onPage, rested, time += 40);
+        window.releaseAt(onPage, rested, time += 16);
+        deliverAll();
+    }
+
+    int position() { return onlyOneIn<juce::Viewport>(onPage).getViewPositionX(); }
+    // In short steps, because one long wait can miss a timer when several run.
+    static void waitAMoment()
+    {
+        for (int step = 0; step < 10; ++step)
+            waitForTimers(25);
+    }
+    void checkStaysAt(int wanted)
+    {
+        CHECK(position() == wanted);
+        waitAMoment();
+        CHECK(position() == wanted);
     }
 
     // The song has become this one, the column on screen is whole, and one Undo takes it back.
@@ -375,46 +402,135 @@ TEST_CASE("a column can be dragged by its number out of any place in view and in
     });
 }
 
-TEST_CASE("after the wheel, the song glides on in its way until both sides are cut alike or an end is reached")
+TEST_CASE("the wheel leaves the song exactly where it stops, also when someone scrolls, stops and scrolls on")
 {
-    for (const auto size : {smallest, usual, wideWindow})
-        for (const auto where : {Where::start, Where::middle, Where::end})
-            for (const float notches : {1.0f, -1.0f, 0.004f, -0.004f}) { // The last two are one unit, or a slow turn.
-                const bool canGoOn = where == Where::middle || (where == Where::start) == (notches > 0);
-                if (!canGoOn || (size != usual && std::abs(notches) < 1))
-                    continue;
-                CAPTURE(size.x);
-                CAPTURE(static_cast<int>(where));
-                CAPTURE(notches);
-                SongPage rig{size};
-                rig.scrollTo(where);
-                const auto before = rig.seen().whole.front();
-                rig.turnWheel(notches);
-                CHECK_FALSE(rig.isAtRest());
-                rig.waitUntilStill();
-                const int way = rig.seen().whole.front() - before;
-                CHECK((way > 0) == (notches > 0));
-                CHECK(way != 0);
-                CHECK(std::abs(way) <= 3);
-            }
+    struct Case {
+        Where where;
+        float notches;
+    };
+    for (const auto& [where, notches] : {Case{Where::start, 1}, {Where::middle, 1}, {Where::end, -1},
+                                         {Where::middle, 0.004f}}) { // One unit, or a slow turn.
+        CAPTURE(static_cast<int>(where));
+        CAPTURE(notches);
+        SongPage rig{usual};
+        rig.scrollTo(where);
+        const int from = rig.position();
+        rig.turnWheel(notches);
+        const int distance = rig.position() - from; // The same for each turn
+        REQUIRE(distance != 0);
+        REQUIRE((distance > 0) == (notches > 0));
+        rig.checkStaysAt(from + distance);
+        for (const int turns : {2, 3}) {
+            CAPTURE(turns);
+            rig.turnWheel(notches);
+            rig.checkStaysAt(from + turns * distance);
+        }
+        rig.turnWheel(-notches);
+        rig.checkStaysAt(from + 2 * distance);
+    }
 }
 
-TEST_CASE("the song waits for the mouse before it glides on, and then hides nothing that was whole")
+TEST_CASE("a finger leaves the song exactly where it stops, also after several swipes")
 {
-    SongPage rig{usual};
+    for (const auto where : {Where::start, Where::middle, Where::end}) {
+        CAPTURE(static_cast<int>(where));
+        SongPage rig{usual};
+        rig.useMouseAsFinger();
+        rig.scrollTo(where);
+        const int from = rig.position(), distance = where == Where::end ? -100 : 100;
+        const auto start = rig.pointOn(OrderSlot{rig.seen().whole.at(9), 1});
+        for (const int swipes : {1, 2, 3}) {
+            CAPTURE(swipes);
+            rig.swipe(start, -distance); // The song goes with the finger.
+            rig.checkStaysAt(from + swipes * distance);
+        }
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
+namespace {
+// Holds a pattern at an edge until the song has scrolled a little. Returns where the pointer is then.
+float dragToEdge(SongPage& rig, bool isToTheRight)
+{
     rig.scrollTo(Where::middle);
     const auto from = rig.pointOn(OrderSlot{rig.seen().whole.at(6), 0});
+    const auto& columns = onlyOneIn<juce::Viewport>(rig.onPage);
+    const int before = rig.position();
     rig.window.pressAt(rig.onPage, from, rig.time += 2000);
-    const auto edge = from.withX(static_cast<float>(rig.onPage.getWidth()) - 22.0f); // It scrolls slowly there.
-    rig.window.dragTo(rig.onPage, edge, rig.time += 50);
+    const int edge = isToTheRight ? columns.getRight() - 14 : columns.getX() + 14; // It scrolls slowly there.
+    rig.window.dragTo(rig.onPage, from.withX(static_cast<float>(edge)), rig.time += 50);
+    REQUIRE(rig.position() != before);
+    REQUIRE((rig.position() > before) == isToTheRight);
     REQUIRE_FALSE(rig.isAtRest());
-    const auto whileHeld = rig.seen();
-    SongRig::waitForTimers(200);
-    CHECK_FALSE(rig.isAtRest());
-    rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
-    rig.deliverAll();
-    rig.waitUntilStill();
-    CHECK(rig.onPage.isInView(rig.shown()));
-    CHECK(rig.seen().whole.front() <= whileHeld.whole.front());
-    CHECK(rig.seen().whole.back() >= whileHeld.whole.back());
+    return static_cast<float>(edge);
+}
+} // namespace
+
+TEST_CASE("after a drag at the edge, the song stays where it is when the drop chooses a column that is whole")
+{
+    for (const bool isToTheRight : {true, false}) {
+        CAPTURE(isToTheRight);
+        SongPage rig{usual};
+        dragToEdge(rig, isToTheRight);
+        const int place = rig.seen().whole.at(12);
+        const auto target = rig.pointOn(OrderSlot{place, 3});
+        rig.window.dragTo(rig.onPage, target, rig.time += 50);
+        const int position = rig.position();
+        SongPage::waitAMoment();
+        CHECK(rig.position() == position); // While it is held, too
+        rig.window.releaseAt(rig.onPage, target, rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.selected() == std::to_string(place + 1) + ":4");
+        rig.checkStaysAt(position);
+    }
+}
+
+TEST_CASE("after a drag at the edge that Escape ends, the song stays where it is")
+{
+    for (const bool isToTheRight : {true, false}) {
+        CAPTURE(isToTheRight);
+        SongPage rig{usual};
+        dragToEdge(rig, isToTheRight);
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+        const int position = rig.position();
+        const auto elsewhere = rig.pointOn(rig.seen().whole.at(9));
+        rig.window.dragTo(rig.onPage, elsewhere, rig.time += 50);
+        rig.window.releaseAt(rig.onPage, elsewhere, rig.time += 50);
+        rig.deliverAll();
+        CHECK_FALSE(rig.app.editor.canUndo());
+        rig.checkStaysAt(position);
+    }
+}
+
+TEST_CASE("after a drag at the edge, a drop on a column that is cut off brings that one in, and there the song stays")
+{
+    for (const bool isToTheRight : {true, false}) {
+        CAPTURE(isToTheRight);
+        SongPage rig{usual};
+        const float edge = dragToEdge(rig, isToTheRight);
+        const auto cutOff = rig.seen().cutOff;
+        const int place = isToTheRight ? cutOff.back() : cutOff.front();
+        rig.window.releaseAt(rig.onPage, rig.pointOn(OrderSlot{place, 3}).withX(edge), rig.time += 50);
+        rig.deliverAll();
+        CHECK(rig.selected() == std::to_string(place + 1) + ":4");
+        CHECK(rig.onPage.isInView(place));
+        rig.checkStaysAt(rig.position());
+    }
+}
+
+TEST_CASE("a click on a column that the wheel has left cut off brings it in as a whole, and there the song stays")
+{
+    for (const bool isAtTheLeft : {true, false}) {
+        CAPTURE(isAtTheLeft);
+        SongPage rig{usual};
+        rig.scrollTo(Where::middle);
+        rig.turnWheel(1);
+        const auto cutOff = rig.seen().cutOff;
+        REQUIRE(cutOff.size() == 2);
+        const int place = isAtTheLeft ? cutOff.front() : cutOff.back();
+        rig.click(left, rig.pointOn(OrderSlot{place, 0}));
+        CHECK(rig.selected() == std::to_string(place + 1) + ":1");
+        CHECK(rig.onPage.isInView(place));
+        rig.checkStaysAt(rig.position());
+    }
 }

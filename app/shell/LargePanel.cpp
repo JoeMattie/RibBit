@@ -93,7 +93,8 @@ bool LargePanel::keyPressed(const juce::KeyPress& key)
     if (key != juce::KeyPress::escapeKey)
         return false;
 
-    triggerAsyncUpdate();
+    if (!onEscape())
+        triggerAsyncUpdate();
     return true;
 }
 

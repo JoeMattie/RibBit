@@ -182,7 +182,7 @@ void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlVal
             song.instruments.at(index).controls.erase(id);
             return Done{};
         };
-    workspace.change(command, turn != nullptr ? &turn->slider : nullptr);
+    workspace.changeSound(command, turn != nullptr ? &turn->slider : nullptr);
 }
 
 std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFinger)
@@ -221,7 +221,7 @@ void OpenInstrument::setDrum(bool shouldBeDrum)
     if (isEmptySlot())
         return;
     rememberPresetOf(*sound());
-    workspace.change(setInstrumentDrum(number(), shouldBeDrum));
+    workspace.changeSound(setInstrumentDrum(number(), shouldBeDrum));
 }
 
 std::optional<PresetList::Entry> OpenInstrument::preset() const
@@ -268,7 +268,6 @@ bool OpenInstrument::differsFromPreset() const
     return !haveSameSettings(*sound(), *from->sound);
 }
 
-// Unchanged, and from this folder.
 bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& folder) const
 {
     const auto from = preset();

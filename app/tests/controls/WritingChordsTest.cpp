@@ -545,7 +545,12 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                "2:5"},
               {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
               {"the velocity of the lowest note", on([](Workspace& w) { w.setVelocity(Velocity(30)); }), "2:5", 2},
+              {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
               {"another tempo", on([](Workspace& w) { w.change(setTempo(Tempo(90))); }), "2:5", 2},
+              {"another shuffle", on([](Workspace& w) { w.change(setShuffle(Shuffle(60))); }), "2:5", 2},
+              {"a fader", on([](Workspace& w) { w.change(setTrackVolume(1, Volume(50))); }), "2:5", 2},
+              {"MUTE", on([](Workspace& w) { w.change(setMuted(1, true)); }), "2:5", 2},
+              {"SOLO", on([](Workspace& w) { w.change(setSolo(1, true)); }), "2:5", 2},
               {"Paste",
                on([](Workspace& w) {
                    w.copy();
@@ -1520,8 +1525,8 @@ TEST_CASE("a preview on C that a key takes over does not outlive the deadline or
         CHECK(rig.tracksHeard() == "2");
         const auto note = rig.app.workspace.noteAtCursor();
         REQUIRE(note.has_value());
-        rig.app.workspace.hearChosenSound(*note); // Previews C on the cursor's track for 500 ms.
-        rig.touch(1, 48);                         // C again, within that time.
+        rig.app.workspace.hearChosenPreset(*note); // Previews C on the cursor's track for 500 ms.
+        rig.touch(1, 48);                          // C again, within that time.
         if (keysGoUpLater) {
             Rig::waitForTimers(600);
             CHECK(rig.tracksHeard() == "1 2");

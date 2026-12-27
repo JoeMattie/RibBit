@@ -51,6 +51,16 @@ struct MenuOfRibBit {
         REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
     }
 
+    /// As a click on it does. JUCE tells of the choice only with the next messages.
+    void chooseFirstLine()
+    {
+        auto* menu = place.getChildComponent(0);
+        REQUIRE(menu != nullptr);
+        menu->keyPressed(juce::KeyPress{juce::KeyPress::downKey});
+        menu->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
+    }
+
     juce::Component place;
 };
 
@@ -119,37 +129,47 @@ struct MidiPage : Exporting<QuickPage> {
     PretendKeyboards midi;
 };
 
-/// A page whose time and writing are ready for a chord right after something has closed.
+/// A page with Write on, on which something closes at a time that the test knows.
 struct ClosingMidiPage : MidiPage {
+    static constexpr int closing = 20'000;
+
     ClosingMidiPage()
     {
         app.workspace.keyClock = [this] { return keyTime; };
         app.workspace.setWriting(true);
+        goTo(10'000);
     }
 
     void goTo(int milliseconds) { keyTime = at(milliseconds); }
 
-    void checkAfterClosing()
+    /// RibBit gets half a second late to a hit that is too old and to a chord with 10 ms between its keys. Meanwhile
+    /// the focus moves. Both times are milliseconds before the closing.
+    void checkAfterClosing(int tooOld, int firstOfChord)
     {
+        constexpr int late = 500;
+        goTo(closing + late);
         const Song before = app.editor.song();
-        goTo(20'500);
-        sendOnly(aged(keyDown(48, 100), 900));
-        sendOnly(aged(keyUp(48), 850));
-        deliverMessages();
+        send(aged(keyDown(60), late + tooOld));
+        send(aged(keyUp(60), late));
         CHECK(app.editor.song() == before);
-        CHECK(undoAll() == 0);
+        CHECK_FALSE(app.editor.canUndo());
 
-        sendOnly(aged(keyDown(48, 90), 300));
-        sendOnly(aged(keyDown(52, 80), 300));
-        deliverMessages();
-        REQUIRE(sounds());
-        sendOnly(aged(keyUp(48), 200));
-        sendOnly(aged(keyUp(52), 200));
-        deliverMessages();
-        REQUIRE(noteAt(0, 0) != nullptr);
-        CHECK(noteAt(0, 0)->pitch == Pitch(48));
-        REQUIRE(noteAt(1, 0) != nullptr);
-        CHECK(noteAt(1, 0)->pitch == Pitch(52));
+        const std::vector chord{48, 52, 55};
+        int age = late + firstOfChord;
+        for (const int number : chord) {
+            send(aged(keyDown(number), age));
+            partOf<GridArea>(page)->grabKeyboardFocus();
+            deliverMessages();
+            CHECK(sounds());
+            age -= 10;
+        }
+        for (const int number : chord)
+            send(aged(keyUp(number), 100));
+        for (int track = 0; track < 3; ++track) {
+            CAPTURE(track);
+            REQUIRE(noteAt(track, 0) != nullptr);
+            CHECK(noteAt(track, 0)->pitch == Pitch(chord.at(static_cast<std::size_t>(track))));
+        }
         CHECK(undoAll() == 1);
     }
 
@@ -181,7 +201,7 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
     CHECK(rig.pitchAt(3, 1) == Pitch(64));
 }
 
-TEST_CASE("one hand holds a MIDI chord while the other turns Width: the chord goes on until Width really changes")
+TEST_CASE("one hand holds a MIDI chord while the other turns Width, and the next key still joins the chord")
 {
     MidiPage rig;
     rig.app.workspace.keyClock = [] { return at(20'000); };
@@ -202,8 +222,8 @@ TEST_CASE("one hand holds a MIDI chord while the other turns Width: the chord go
     rig.hit(52);
     CHECK(pitches() == std::vector{48, 52});
     turn(juce::KeyPress::downKey);
-    rig.hit(55); // At the cursor, as after any change of the song.
-    CHECK(pitches() == std::vector{55, 52});
+    rig.hit(55);
+    CHECK(pitches() == std::vector{48, 52, 55});
     CHECK(rig.undoAll() == 3);
 }
 
@@ -283,205 +303,153 @@ TEST_CASE("a MIDI hit while the SONG window is open writes nothing when it comes
     CHECK(rig.undoAll() == 0);
 }
 
-TEST_CASE("a MIDI hit just before a menu closes does nothing, and the first chord just after it writes once")
+TEST_CASE("the first chord after a return without a focus callback sounds and writes once when it comes late")
 {
     AppInFront front;
-    {
-        LiveEngine::Clock::time_point keyTime{};
-        MidiPage rig;
-        rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-        rig.app.workspace.setWriting(true);
-        keyTime = at(10'000);
-        MenuOfRibBit menu;
-        menu.open();
-        Rig::waitForTimers();
-        keyTime = at(20'000);
-        menu.close();
-        Rig::waitForTimers();
-
-        const Song before = rig.app.editor.song();
-        keyTime = at(20'500);
-        rig.sendOnly(rig.aged(keyDown(48, 100), 900));
-        rig.sendOnly(rig.aged(keyUp(48), 850));
-        deliverMessages();
-        CHECK(rig.app.editor.song() == before);
-        CHECK(rig.undoAll() == 0);
-    }
-    {
-        LiveEngine::Clock::time_point keyTime{};
-        MidiPage rig;
-        rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-        rig.app.workspace.setWriting(true);
-        keyTime = at(10'000);
-        MenuOfRibBit menu;
-        menu.open();
-        Rig::waitForTimers();
-        keyTime = at(20'000);
-        menu.close();
-        Rig::waitForTimers();
-
-        keyTime = at(20'500);
-        rig.sendOnly(rig.aged(keyDown(48, 90), 300));
-        rig.sendOnly(rig.aged(keyDown(52, 80), 300));
-        deliverMessages();
-        REQUIRE(rig.sounds());
-        rig.sendOnly(rig.aged(keyUp(48), 200));
-        rig.sendOnly(rig.aged(keyUp(52), 200));
-        deliverMessages();
-        REQUIRE(rig.noteAt(0, 0) != nullptr);
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
-        REQUIRE(rig.noteAt(1, 0) != nullptr);
-        CHECK(rig.noteAt(1, 0)->pitch == Pitch(52));
-        CHECK(rig.undoAll() == 1);
-    }
-}
-
-TEST_CASE("the first chord after a return, a menu or a dialog sounds and writes once when it comes late")
-{
-    AppInFront front;
-    SUBCASE("after leaving without a focus callback")
-    {
-        LiveEngine::Clock::time_point keyTime{};
-        MidiPage rig;
-        rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-        rig.app.workspace.setWriting(true);
-        keyTime = at(10'000);
-        rig.window.grabKeyboardFocus();
-        AppInFront::set(false);
-        rig.window.loseFocus();
-        deliverMessages();
-        AppInFront::set(true);
-        rig.window.comeInFront();
-
-        keyTime = at(20'000);
-        rig.sendOnly(rig.aged(keyDown(48, 90), 200));
-        rig.sendOnly(rig.aged(keyDown(52, 80), 200));
-        deliverMessages();
-        REQUIRE(rig.sounds());
-        rig.sendOnly(rig.aged(keyUp(48), 100));
-        rig.sendOnly(rig.aged(keyUp(52), 100));
-        deliverMessages();
-        REQUIRE(rig.noteAt(0, 0) != nullptr);
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
-        REQUIRE(rig.noteAt(1, 0) != nullptr);
-        CHECK(rig.noteAt(1, 0)->pitch == Pitch(52));
-        CHECK(rig.undoAll() == 1);
-    }
-    SUBCASE("after a menu")
-    {
-        LiveEngine::Clock::time_point keyTime{};
-        MidiPage rig;
-        rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-        rig.app.workspace.setWriting(true);
-        keyTime = at(10'000);
-        MenuOfRibBit menu;
-        menu.open();
-        Rig::waitForTimers();
-        keyTime = at(20'000);
-        menu.close();
-        Rig::waitForTimers();
-
-        keyTime = at(20'500);
-        rig.sendOnly(rig.aged(keyDown(48, 90), 200));
-        rig.sendOnly(rig.aged(keyDown(52, 80), 200));
-        deliverMessages();
-        REQUIRE(rig.sounds());
-        rig.sendOnly(rig.aged(keyUp(48), 100));
-        rig.sendOnly(rig.aged(keyUp(52), 100));
-        deliverMessages();
-        REQUIRE(rig.noteAt(0, 0) != nullptr);
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
-        REQUIRE(rig.noteAt(1, 0) != nullptr);
-        CHECK(rig.noteAt(1, 0)->pitch == Pitch(52));
-        CHECK(rig.undoAll() == 1);
-    }
-    SUBCASE("after a dialog")
-    {
-        LiveEngine::Clock::time_point keyTime{};
-        MidiPage rig;
-        rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-        rig.app.workspace.setWriting(true);
-        keyTime = at(10'000);
-        rig.window.grabKeyboardFocus();
-        rig.window.loseFocus();
-        deliverMessages();
-        Rig::waitForTimers();
-        keyTime = at(20'000);
-        rig.window.regainFocus();
-        deliverMessages();
-
-        keyTime = at(20'500);
-        rig.sendOnly(rig.aged(keyDown(48, 90), 200));
-        rig.sendOnly(rig.aged(keyDown(52, 80), 200));
-        deliverMessages();
-        REQUIRE(rig.sounds());
-        rig.sendOnly(rig.aged(keyUp(48), 100));
-        rig.sendOnly(rig.aged(keyUp(52), 100));
-        deliverMessages();
-        REQUIRE(rig.noteAt(0, 0) != nullptr);
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
-        REQUIRE(rig.noteAt(1, 0) != nullptr);
-        CHECK(rig.noteAt(1, 0)->pitch == Pitch(52));
-        CHECK(rig.undoAll() == 1);
-    }
-}
-
-TEST_CASE("a chord just after a menu closes counts without another look, and a hit from before the closing does not")
-{
-    AppInFront front;
-    ClosingMidiPage rig;
-    rig.goTo(10'000);
-    MenuOfRibBit menu;
-    menu.open();
-    Rig::waitForTimers();
-    rig.goTo(20'000);
-    REQUIRE(juce::PopupMenu::dismissAllActiveMenus());
-    rig.checkAfterClosing();
-}
-
-TEST_CASE("a chord just after the SONG window closes counts without another look, and a hit before does not")
-{
-    AppInFront front;
-    ClosingMidiPage rig;
-    rig.goTo(10'000);
-    rig.button("Song").onClick();
-    rig.settle();
-    Rig::waitForTimers();
-    juce::Component::unfocusAllComponents();
-    deliverMessages();
-    rig.goTo(20'000);
-    rig.type(escape);
-    rig.checkAfterClosing();
-}
-
-TEST_CASE("a chord just after a question closes counts without another look, and a hit before does not")
-{
-    AppInFront front;
-    ClosingMidiPage rig;
-    rig.goTo(10'000);
-    rig.desk.ask(questions::saveChanges("Bus"), {[] {}, [] {}, [] {}});
-    rig.settle();
-    Rig::waitForTimers();
-    juce::Component::unfocusAllComponents();
-    deliverMessages();
-    rig.goTo(20'000);
-    rig.answer("Cancel");
-    rig.checkAfterClosing();
-}
-
-TEST_CASE("a chord just after a dialog closes counts without another look, and a hit before does not")
-{
-    AppInFront front;
-    ClosingMidiPage rig;
-    rig.goTo(10'000);
+    LiveEngine::Clock::time_point keyTime{};
+    MidiPage rig;
+    rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
+    rig.app.workspace.setWriting(true);
+    keyTime = at(10'000);
     rig.window.grabKeyboardFocus();
+    AppInFront::set(false);
     rig.window.loseFocus();
     deliverMessages();
-    Rig::waitForTimers();
-    rig.goTo(20'000);
-    rig.window.regainFocus();
+    AppInFront::set(true);
+    rig.window.comeInFront();
+
+    keyTime = at(20'000);
+    rig.sendOnly(rig.aged(keyDown(48, 90), 200));
+    rig.sendOnly(rig.aged(keyDown(52, 80), 200));
     deliverMessages();
-    rig.checkAfterClosing();
+    REQUIRE(rig.sounds());
+    rig.sendOnly(rig.aged(keyUp(48), 100));
+    rig.sendOnly(rig.aged(keyUp(52), 100));
+    deliverMessages();
+    REQUIRE(rig.noteAt(0, 0) != nullptr);
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
+    REQUIRE(rig.noteAt(1, 0) != nullptr);
+    CHECK(rig.noteAt(1, 0)->pitch == Pitch(52));
+    CHECK(rig.undoAll() == 1);
+}
+
+TEST_CASE("a chord from after the last look at a menu or a system window counts whole, and an older hit does nothing")
+{
+    AppInFront front;
+    ClosingMidiPage rig;
+    MenuOfRibBit menu;
+    std::function<void()> close;
+    const Song before = rig.app.editor.song();
+    rig.goTo(ClosingMidiPage::closing - 33); // RibBit looks for the last time before the closing.
+    SUBCASE("a click on a line of a menu")
+    {
+        menu.open();
+        rig.hit(64); // RibBit looks with each message. JUCE's timers would close the menu, as a test is not in front.
+        close = [&menu] { menu.chooseFirstLine(); };
+    }
+    SUBCASE("a click beside a menu")
+    {
+        menu.open();
+        rig.hit(64);
+        close = [] { REQUIRE(juce::PopupMenu::dismissAllActiveMenus()); };
+    }
+    SUBCASE("a window of the system")
+    {
+        rig.window.grabKeyboardFocus();
+        rig.window.loseFocus();
+        deliverMessages();
+        Rig::waitForTimers();
+        rig.hit(64);
+        close = [&rig] { rig.window.regainFocus(); };
+    }
+    SUBCASE("a window of the system, and nothing has the focus")
+    {
+        juce::Component::unfocusAllComponents();
+        deliverMessages();
+        rig.window.loseFocus();
+        Rig::waitForTimers();
+        close = [&rig] { rig.window.comeInFront(); }; // Nobody hears of it.
+    }
+    CHECK(rig.app.editor.song() == before);
+    rig.goTo(ClosingMidiPage::closing);
+    close();
+    rig.checkAfterClosing(34, 10);
+}
+
+TEST_CASE("after the SONG window or a question has closed, a chord counts whole, and any older hit does nothing")
+{
+    AppInFront front;
+    ClosingMidiPage rig;
+    std::function<void()> close;
+    SUBCASE("the SONG window")
+    {
+        rig.button("Song").onClick();
+        close = [&rig] { rig.type(escape); };
+    }
+    SUBCASE("a question")
+    {
+        rig.desk.ask(questions::saveChanges("Bus"), {[] {}, [] {}, [] {}});
+        close = [&rig] { rig.answer("Cancel"); };
+    }
+    rig.settle();
+    juce::Component::unfocusAllComponents();
+    deliverMessages();
+    rig.goTo(ClosingMidiPage::closing);
+    close();
+    rig.checkAfterClosing(1, 0);
+}
+
+TEST_CASE("a key that is hit again in front of the SONG window ends its note, and the song keeps that one note")
+{
+    MidiPage rig;
+    rig.app.workspace.setWriting(true);
+    rig.hit(60);
+    const Song before = rig.app.editor.song();
+    rig.button("Song").onClick();
+    rig.settle();
+    REQUIRE(rig.sounds());
+
+    rig.hit(60); // Nobody said that it went up.
+    CHECK_FALSE(rig.sounds());
+    rig.letGo(60);
+    rig.type(escape);
+    CHECK_FALSE(rig.sounds());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.pitchAt(0, 0) == Pitch(60));
+    CHECK(rig.undoAll() == 1);
+}
+
+TEST_CASE("a held MIDI chord goes on after a choice from the menu of a sound control")
+{
+    AppInFront front;
+    ClosingMidiPage rig;
+    rig.button("Edit").onClick();
+    rig.settle();
+    rig.goTo(ClosingMidiPage::closing - 500);
+    rig.hit(48);
+    rig.hit(52);
+    MenuOfRibBit menu;
+    menu.open();
+    rig.hit(64); // In front of the menu it does nothing.
+    rig.goTo(ClosingMidiPage::closing);
+    menu.chooseFirstLine();
+    const Song before = rig.app.editor.song();
+    CHECK(find<ControlTile>(rig.page, "Filter Type").keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    REQUIRE(rig.app.editor.song() != before);
+
+    rig.goTo(ClosingMidiPage::closing + 200);
+    rig.hit(55);
+    rig.goTo(ClosingMidiPage::closing + 400);
+    const std::vector chord{48, 52, 55};
+    for (const int number : chord)
+        rig.letGo(number);
+    for (int track = 0; track < 3; ++track) {
+        CAPTURE(track);
+        REQUIRE(rig.noteAt(track, 0) != nullptr);
+        CHECK(rig.noteAt(track, 0)->pitch == Pitch(chord.at(static_cast<std::size_t>(track))));
+    }
+    CHECK(rig.noteAt(3, 0) == nullptr);
+    CHECK(rig.undoAll() == 3);
 }
 
 TEST_CASE("a held MIDI key survives a menu or dialog, and ends when another program comes in front")
@@ -589,4 +557,173 @@ TEST_CASE("pictures of the line about MIDI keyboards")
         CHECK(savePicture(rig.page, juce::File{folder}.getChildFile("midi-last.png")).wasOk());
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+namespace {
+
+struct NumberField {
+    const char* panel;
+    const char* title;
+};
+constexpr std::array numberFields{NumberField{"", "Tempo number"}, NumberField{"", "Shuffle % number"},
+                                  NumberField{"", "Velocity number"}, NumberField{"Mixer", "Track 1 volume number"},
+                                  NumberField{"Mixer", "Master volume number"}, NumberField{"", "Volume number"},
+                                  NumberField{"Mixer", "Volume number"}};
+
+/// A page on which somebody has clicked a number and typed 78. The 8 is selected.
+struct TypingMidiPage : MidiPage {
+    explicit TypingMidiPage(const NumberField& field) : title(field.title)
+    {
+        if (juce::String(field.panel).isNotEmpty()) {
+            button(field.panel).onClick();
+            settle();
+        }
+        app.workspace.tapSlot({3, 1});
+        numberBefore = number().getText();
+        REQUIRE_FALSE(numberBefore.contains("78"));
+    }
+
+    void startTyping()
+    {
+        click(placeOf(number()));
+        type("78");
+        REQUIRE(number().getCurrentTextEditor() != nullptr);
+        number().getCurrentTextEditor()->setHighlightedRegion({1, 2});
+        checkField();
+    }
+    void checkField()
+    {
+        auto* editor = number().getCurrentTextEditor();
+        REQUIRE(editor != nullptr);
+        CHECK(editor->hasKeyboardFocus(false));
+        CHECK(editor->getText() == "78");
+        CHECK(editor->getHighlightedRegion() == juce::Range<int>{1, 2});
+    }
+    juce::Label& number() { return find<juce::Label>(page, title); }
+    bool isWritten() const { return noteAt(3, 1) != nullptr; }
+
+    const juce::String title;
+    juce::String numberBefore;
+};
+
+const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+
+} // namespace
+
+TEST_CASE("MIDI keys play and write while a number is typed, and the field stays as it is")
+{
+    for (const auto& field : numberFields)
+        for (const bool writes : {false, true}) {
+            TypingMidiPage rig{field};
+            CAPTURE(rig.title);
+            CAPTURE(writes);
+            rig.app.workspace.setWriting(writes);
+            rig.startTyping();
+            CHECK(rig.playsKey(60));
+            rig.checkField();
+            CHECK(rig.isWritten() == writes);
+
+            rig.type(returnKey);
+            CHECK(rig.number().getText().startsWith("78"));
+            if (writes && rig.isWritten()) {
+                CHECK(rig.pitchAt(3, 1) == Pitch(60));
+                rig.app.workspace.undo();
+                rig.settle();
+                CHECK_FALSE(rig.number().getText().startsWith("78"));
+                CHECK(rig.isWritten());
+                CHECK(rig.undoAll() == 1);
+                CHECK_FALSE(rig.isWritten());
+            }
+        }
+}
+
+TEST_CASE("after a MIDI key, Escape in a number leaves the note and the number that counts by then")
+{
+    for (const auto& field : numberFields)
+        for (const bool writes : {false, true}) {
+            TypingMidiPage rig{field};
+            CAPTURE(rig.title);
+            CAPTURE(writes);
+            rig.app.workspace.setWriting(writes);
+            rig.startTyping();
+            rig.send(keyDown(60, 90));
+            rig.letGo(60);
+            rig.checkField();
+
+            rig.type(escape);
+            REQUIRE_FALSE(rig.number().isBeingEdited());
+            CHECK(rig.isWritten() == writes);
+            const bool showsTheNote = writes && rig.title == "Velocity number"; // The cursor stands on it.
+            CHECK(rig.number().getText() == (showsTheNote ? "90" : rig.numberBefore));
+            CHECK(rig.undoAll() == (writes ? 1 : 0));
+        }
+}
+
+TEST_CASE("a MIDI key that is held before a click into a number sounds until it goes up")
+{
+    for (const auto& field : numberFields) {
+        TypingMidiPage rig{field};
+        CAPTURE(rig.title);
+        rig.hit(60);
+        rig.startTyping();
+        CHECK(rig.sounds());
+        rig.letGo(60);
+        CHECK_FALSE(rig.sounds());
+        rig.checkField();
+    }
+}
+
+TEST_CASE("a menu or a question over a number that is typed keeps MIDI keys silent")
+{
+    for (const auto& field : numberFields) {
+        TypingMidiPage rig{field};
+        CAPTURE(rig.title);
+        rig.app.workspace.setWriting(true);
+        rig.startTyping();
+        MenuOfRibBit menu;
+        SUBCASE("a menu") { menu.open(); }
+        SUBCASE("a question")
+        {
+            rig.desk.ask(questions::saveChanges("Bus"), {[] {}, [] {}, [] {}});
+            rig.settle();
+        }
+        CHECK_FALSE(rig.playsKey(60));
+        CHECK_FALSE(rig.isWritten());
+    }
+}
+
+TEST_CASE("Return in a number while a MIDI key is held keeps the note and the number apart in Undo")
+{
+    TypingMidiPage rig{numberFields.front()};
+    rig.app.workspace.setWriting(true);
+    rig.startTyping();
+    rig.hit(60);
+    rig.type(returnKey);
+    CHECK(rig.app.editor.song().tempo == Tempo{78});
+    CHECK(rig.sounds());
+    rig.letGo(60);
+    CHECK_FALSE(rig.sounds());
+
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song().tempo != Tempo{78});
+    CHECK(rig.isWritten());
+    CHECK(rig.undoAll() == 1);
+}
+
+TEST_CASE("a velocity that was opened and not typed over changes nothing, and then shows the note from a MIDI key")
+{
+    TypingMidiPage rig{{"", "Velocity number"}};
+    rig.app.workspace.setWriting(true);
+    rig.click(rig.placeOf(rig.number()));
+    REQUIRE(rig.number().isBeingEdited());
+    rig.send(keyDown(60, 90));
+    rig.letGo(60);
+    SUBCASE("Return") { rig.type(returnKey); }
+    SUBCASE("Escape") { rig.type(escape); }
+    SUBCASE("a click beside it") { rig.click(rig.placeOf(rig.button("Cut")).translated(0, -400)); }
+    REQUIRE_FALSE(rig.number().isBeingEdited());
+    REQUIRE(rig.isWritten());
+    CHECK(rig.noteAt(3, 1)->velocity == Velocity(90));
+    CHECK(rig.number().getText() == "90");
+    CHECK(rig.undoAll() == 1);
 }

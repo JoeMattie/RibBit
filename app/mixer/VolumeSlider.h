@@ -1,0 +1,42 @@
+#pragma once
+
+namespace iconsequence::mixer {
+
+// A slider for a volume from 0 to 100%. The amount is the position squared, so 25% is in the middle. A double-click
+// returns it to its usual amount.
+class VolumeSlider : public juce::Slider {
+public:
+    VolumeSlider(SliderStyle, Volume usual);
+
+    Volume volume() const { return Volume::clamped(juce::roundToInt(getValue())); }
+
+    // Shows an amount without calling onValueChange. Another amount than before ends a drag: undo, or a song that
+    // opens, would otherwise be written over by the hand that still holds the slider.
+    void show(Volume);
+
+    // Ends a drag until the next press. For another song, also when it has the same amount.
+    void endDrag() { isDragOver = true; }
+
+    // Called before a hand or a key changes anything, for a last call of show().
+    std::function<void()> beforeMove = [] {};
+
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+
+protected:
+    // From 0 at the lowest amount to 1 at the highest.
+    static double positionOf(double amount);
+
+private:
+    static juce::NormalisableRange<double> squareLaw();
+
+    bool isDragOver = false;   // Until the next press.
+    double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole percent.
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeSlider)
+};
+
+} // namespace iconsequence::mixer

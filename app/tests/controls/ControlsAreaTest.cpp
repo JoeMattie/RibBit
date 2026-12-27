@@ -56,8 +56,7 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE(
-    "the controls stand in two rows, with Play beside To start, Undo and Redo after Loop, and Options beside the Mixer")
+TEST_CASE("the controls stand in two rows, in the order and beside the free place that Louie drew")
 {
     ControlsRig rig;
     const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
@@ -78,9 +77,10 @@ TEST_CASE(
             end = place.getRight();
         }
     };
-    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Shuffle %", "Velocity", "Glide", "Mixer"});
-    checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
-              "Select all", "Dragging moves notes and patterns", "Options", "Mixer"});
+    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Volume",
+              "Mixer"});
+    checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
+              "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
     const auto between = [&](const char* left, const char* right) {
@@ -89,12 +89,32 @@ TEST_CASE(
     CHECK(between("Loop", "Undo").getWidth() == between("Play", "Loop").getWidth());
     CHECK(between("Undo", "Redo").getWidth() == between("Play", "Loop").getWidth());
 
-    const auto widthOfBoth = placeOf("Redo").getRight() - placeOf("Undo").getX();
-    for (const auto& freePlace : {between("Redo", "Shuffle %"), between("Glide", "Mixer")}) {
-        CHECK(freePlace.getWidth() >= widthOfBoth);
-        for (const auto* child : rig.area.getChildren())
-            CHECK_FALSE(child->getBounds().intersects(freePlace));
-    }
+    const auto& slider = find<juce::Slider>(rig.area, "Tempo");
+    const auto underTempo = rig.area.getLocalArea(&slider, slider.getLocalBounds());
+    CHECK(placeOf("Slower").getX() >= underTempo.getX());
+    CHECK(placeOf("Faster").getRight() <= underTempo.getRight());
+
+    const auto areas = layout::areaBounds();
+    const auto rightOfButtonGrid = areas.buttons.getRight() + look::size::gap - areas.controls.getX();
+    CHECK(placeOf("Cut").getX() >= rightOfButtonGrid);
+
+    for (const juce::String part : {"", " number"}) // As large as Velocity, and in its box in the same place.
+        CHECK(find<juce::Component>(rig.area, "Volume" + part).getBounds() ==
+              find<juce::Component>(rig.area, "Velocity" + part).getBounds());
+    CHECK(placeOf("Volume").getX() + areas.controls.getX() == 900);
+    CHECK(between("Tempo", "Volume").getWidth() >= look::size::gap);
+    CHECK(between("Volume", "Mixer").getWidth() >= look::size::gap);
+}
+
+TEST_CASE("a message leaves Volume in reach")
+{
+    ControlsRig rig;
+    rig.app.workspace.say("Saved Night bus.rib.");
+    const auto& message = find<juce::Component>(rig.area, "Message");
+    REQUIRE(message.isVisible());
+    const auto& volume = find<juce::Component>(rig.area, "Volume number");
+    CHECK_FALSE(message.getBounds().intersects(rig.area.getLocalArea(&volume, volume.getLocalBounds())));
+    CHECK(message.getRight() < volume.getParentComponent()->getX());
 }
 
 TEST_CASE("Play lights up and turns into Stop")
@@ -315,8 +335,7 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Rotate left", "Rotate right",
-                              "Select track", "Select all"}) {
+    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -340,6 +359,46 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
+TEST_CASE("while Clone or Select waits, the buttons that edit or select are grey, and Loop and Play still work")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        ControlsRig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(0, 0, noteWith(60, 90));
+        rig.put(0, 1, noteWith(62));
+        workspace.undo(); // So that Undo and Redo both have something to do.
+        workspace.select(SlotRect::single({0, 0}));
+        workspace.copy();
+        rig.deliverChanges();
+        const Song before = rig.song();
+        const std::vector<const char*> edits{"Undo", "Redo",  "Glide",        "Cut",
+                                             "Copy", "Paste", "Select track", "Select all"};
+        const auto checkCanPress = [&](bool canPress) {
+            for (const auto* title : edits) {
+                CAPTURE(title);
+                CHECK(rig.canPress(title) == canPress);
+            }
+        };
+
+        checkCanPress(true);
+        (workspace.*press)();
+        CAPTURE(workspace.isCloning());
+        checkCanPress(false);
+        for (const auto* title : edits)
+            find(rig.area, title).onClick();
+        rig.press("Loop");
+        rig.press("Play");
+        rig.deliverChanges();
+        checkCanPress(false);
+        CHECK(workspace.isLooping());
+        CHECK(workspace.isPlaying());
+        CHECK(workspace.isHalfDone());
+        CHECK(rig.song() == before);
+        workspace.cancelHalfDone();
+        checkCanPress(true);
+    }
+}
+
 TEST_CASE("the space bar plays and stops, once for each press")
 {
     ControlsRig rig;
@@ -357,20 +416,13 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
-TEST_CASE("rotate and glide change the notes")
+TEST_CASE("Glide changes the note at the cursor")
 {
     ControlsRig rig;
-    for (const auto* title : {"Rotate left", "Rotate right", "Glide"})
-        CHECK_FALSE(rig.canPress(title));
+    CHECK_FALSE(rig.canPress("Glide"));
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
-        rig.press("Rotate left");
-        CHECK(rig.noteAt(0, 3));
-        rig.press("Rotate right");
-        CHECK(rig.noteAt(0, 0));
-    }
     if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);

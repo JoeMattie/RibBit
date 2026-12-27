@@ -50,12 +50,13 @@ public:
     // What the song holds for it. Nothing when it is at its default because nobody has changed it.
     std::optional<ControlValue> setting(const ControlInfo&) const;
 
-    // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go. Two fingers
-    // may turn two controls at the same time, and share one. Null in the empty slot.
+    // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go, up to a note
+    // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
+    // empty slot.
     class Turn;
     std::shared_ptr<const Turn> beginTurn(bool byFinger);
-    // False for good after any other change of the song, such as Undo, and while another sound is open. Before the first
-    // change, notes may still join the open chord.
+    // False for good after any other change of the song, such as Undo, and while another sound is open. Notes that keys
+    // write do not end it.
     bool isOpen(const Turn&) const;
     // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
@@ -72,6 +73,8 @@ public:
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
     bool differsFromPreset() const;
+    // Whether the instrument is this preset from this folder, and nobody has changed it since.
+    bool hasAlready(const Instrument& preset, const std::string& folder) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
     void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
@@ -90,7 +93,6 @@ public:
 private:
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
-    bool hasAlready(const Instrument&, const std::string& folder) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
     bool isDeleted(OwnPresetNumber) const;
     void remember(OwnPresetNumber);

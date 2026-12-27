@@ -585,7 +585,8 @@ inline std::vector<TrackLockCase> splitCases(const Command& on, const Command& o
             .haveEnded = {8}},
         {.name = "a pattern put into two rows before Play, then off, and all of it undone",
             .song = thenNothing({{{0, 0}, note(60)}}),
-            .before = {on, addPatternIn({0, 1}), setInOrder({0, 3}, patternWithNumber(2)), setSlot(0, {4, 8}, note(64))},
+            .before =
+                {on, addPatternIn({0, 1}), setInOrder({0, 3}, patternWithNumber(2)), setSlot(0, {4, 8}, note(64))},
             .during = {{1, {off}}, {2, times(4, UndoOne{})}},
             .goOn = {0},
             .haveEnded = {4, 12}},

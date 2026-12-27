@@ -11,10 +11,10 @@ iconsequence_app_test(synth SOURCES
     SoundListTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
-    TurnAndKeysTest.cpp
     ValueTextTest.cpp
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp
     DoubleClickTest.cpp
+    TurnAndKeysTest.cpp
     TurnTest.cpp)

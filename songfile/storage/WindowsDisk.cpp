@@ -1,4 +1,5 @@
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderWork.h"
 #include "songfile/storage/Patience.h"
 
@@ -208,12 +209,32 @@ private:
     DiskResult opened;
 };
 
+/// The hidden folders of Windows, such as $Recycle.Bin, and those that it only keeps for old programs.
+bool isHidden(const fs::directory_entry& folder)
+{
+    const DWORD facts = ::GetFileAttributesW(longPath(folder.path()).c_str());
+    return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_HIDDEN) != 0;
+}
+
+/// While this exists, Windows shows no window of its own that asks for a disk when a drive is empty.
+class NoWindowOfSystem {
+public:
+    NoWindowOfSystem() { ::SetThreadErrorMode(::GetThreadErrorMode() | SEM_FAILCRITICALERRORS, &before); }
+    NoWindowOfSystem(const NoWindowOfSystem&) = delete;
+    NoWindowOfSystem& operator=(const NoWindowOfSystem&) = delete;
+    ~NoWindowOfSystem() { ::SetThreadErrorMode(before, nullptr); }
+
+private:
+    DWORD before = 0;
+};
+
 class WindowsDisk final : public Disk {
 public:
     fs::path resolved(const fs::path& path) override { return withLinksFollowed(path); }
 
     Found look(const fs::path& path) override
     {
+        const NoWindowOfSystem quiet;
         const DWORD facts = ::GetFileAttributesW(longPath(path).c_str());
         if (facts != INVALID_FILE_ATTRIBUTES)
             return facts & FILE_ATTRIBUTE_DIRECTORY ? Found::folder : Found::file;
@@ -279,6 +300,23 @@ public:
     DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
     {
         return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
+    DiskResult browse(const fs::path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn& goOn,
+                      std::vector<NameToShow>& found) override
+    {
+        const NoWindowOfSystem quiet;
+        return browseFolder(longPath(folder), isWanted, goOn, found, resultOf, isHidden);
+    }
+
+    std::vector<fs::path> drives() override
+    {
+        std::vector<fs::path> all;
+        const DWORD letters = ::GetLogicalDrives();
+        for (int number = 0; number < 26; ++number)
+            if (((letters >> number) & 1U) != 0)
+                all.emplace_back(std::wstring{static_cast<wchar_t>(L'A' + number)} + LR"(:\)");
+        return all;
     }
 
     std::string numberOfDrive(const fs::path& folder) override
@@ -390,6 +428,30 @@ private:
 };
 
 } // namespace
+
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view name)
+{
+    const auto toWide = [&](wchar_t* letters, int room) {
+        return ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(), static_cast<int>(name.size()), letters, room);
+    };
+    std::wstring wide(static_cast<std::size_t>(toWide(nullptr, 0)), L'\0'); // Empty when it is no text.
+    if (wide.empty() || toWide(wide.data(), static_cast<int>(wide.size())) == 0)
+        return std::nullopt;
+
+    const auto toKey = [&](char* bytes, int room) {
+        return ::LCMapStringEx(L"en-US", LCMAP_SORTKEY | LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, wide.data(),
+                               static_cast<int>(wide.size()), reinterpret_cast<wchar_t*>(bytes), room, nullptr, nullptr, 0);
+    };
+    Key key(static_cast<std::size_t>(toKey(nullptr, 0)), '\0');
+    if (key.empty() || toKey(key.data(), static_cast<int>(key.size())) == 0)
+        return std::nullopt;
+    return key;
+}
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    return one.compare(other); // By their bytes, without a sign. That is what Microsoft says to do with these keys.
+}
 
 Disk& realDisk()
 {

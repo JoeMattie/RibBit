@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../mixer/MixerButton.h"
+#include "../mixer/SongVolume.h"
 #include "NumberControl.h"
 #include "PlayButton.h"
 #include "WindowKeys.h"
@@ -10,8 +11,9 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// Play, the loop, tempo, shuffle, velocity, undo, the note tools for whole selections and the way to the mixer. No
-/// large panel covers it, so Play is always in reach. What edits step by step is in the ButtonGrid.
+/// Play, the loop, tempo, shuffle, velocity, undo, the note tools for whole selections, the volume of the song and the
+/// way to the mixer. No large panel covers it, so Play is always in reach. What edits step by step is in the
+/// ButtonGrid.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -64,15 +66,12 @@ private:
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
-    ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
-                          "Moves the selected steps one left. The first comes back at the end"};
-    ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
-                           "Moves the selected steps one right. The last comes back at the start"};
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options",
                        "Shows the switches for editing and for the playhead, Sound settings and About"};
+    SongVolume volume;
     MixerButton mixer;
 
     std::unique_ptr<Message> message;
