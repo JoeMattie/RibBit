@@ -471,10 +471,12 @@ TEST_CASE("how long one picture of the fullest pattern takes while the song play
                 if (redrawn.areas.isEmpty())
                     continue; // The box and the dash only move with a new step.
                 const auto start = milliseconds();
-                juce::Graphics g{image};
-                g.addTransform(juce::AffineTransform::scale(scale));
-                g.reduceClipRegion(redrawn.areas);
-                t.grid.paintEntireComponent(g, true);
+                {
+                    juce::Graphics g{image}; // On Windows the drawing is only done when this ends.
+                    g.addTransform(juce::AffineTransform::scale(scale));
+                    g.reduceClipRegion(redrawn.areas);
+                    t.grid.paintEntireComponent(g, true);
+                }
                 times.push_back(milliseconds() - start);
             }
             REQUIRE(times.size() > 20);
