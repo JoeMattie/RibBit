@@ -527,15 +527,16 @@ TEST_CASE("a held Return closes a plain message at once when the app comes back 
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")
 {
     QuickPage rig;
-    rig.click(rig.placeOf(rig.button("Mixer")));
-    const auto selection = rig.app.workspace.selection();
     SUBCASE("in the grid")
     {
+        rig.click(rig.placeOf(rig.button("Edit")));
+        const auto selection = rig.app.workspace.selection();
         rig.click({900, 300}, 100);
         CHECK(rig.app.workspace.selection() != selection);
     }
     SUBCASE("in the panel, beside the place of the click")
     {
+        rig.click(rig.placeOf(rig.button("Mixer")));
         rig.click(rig.placeOf(test::PageRig::button(*partOf<mixer::TrackStrip>(rig.page), "MUTE")), 100);
         CHECK(rig.app.editor.song().tracks.front().mute);
     }
