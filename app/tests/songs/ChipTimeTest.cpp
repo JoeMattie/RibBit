@@ -1,5 +1,5 @@
-// Says how long the chips hold up the screen, and the playhead on it, also in the runs at GitHub. That has no limit here,
-// because other programs can slow it down.
+// Says how long the chips hold up the screen, and the playhead on it, also in the runs at GitHub. That has no limit
+// here, because other programs can slow it down.
 
 #include "SongRig.h"
 
@@ -10,6 +10,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -18,11 +19,18 @@ using test::SongRig;
 
 namespace {
 constexpr int middle = 20; // From here, 18 columns are whole in view and two are cut.
+constexpr int playedFirst = 5; // Far enough from the right edge that the strip does not scroll.
 constexpr int chipsInView = 20 * rowCount;
+using Clock = std::chrono::steady_clock;
 
-// Each pattern is another one, and has a note on every second slot. Its sound fades by itself, so its Decay says
-// whether the chips are half full or full.
-Song fullSong()
+double millisecondsSince(Clock::time_point start)
+{
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
+
+// Each pattern is another one, and has a note on every second slot. Their sound fades by itself, so its Decay says
+// whether the chips are half full or full. A control turns for this many of those in view.
+Song fullSong(int changing)
 {
     std::vector<test::ColumnNumbers> columns;
     for (int number = 0; number < 2 * middle * rowCount; number += rowCount)
@@ -30,9 +38,11 @@ Song fullSong()
     Song song = test::songWithColumns(columns);
     int number = 0;
     for (auto& pattern : song.patterns) {
+        const InstrumentNumber instrument{number % chipsInView < changing ? 1 : 2};
         for (int track = 0; track < tracksInPattern; ++track)
             for (int step = 0; step < stepCount; step += 2)
-                pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85}};
+                pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85},
+                                                 .instrument = instrument};
         ++number;
     }
     song.instruments.front().controls = {{"sustain", 0.0}, {"decay", 10.0}};
@@ -50,7 +60,7 @@ juce::String middleAndMost(std::vector<double> milliseconds)
 
 // The strip in the middle of the song, while the song plays.
 struct PlayingRig : SongRig {
-    PlayingRig() : SongRig(fullSong())
+    explicit PlayingRig(int changing) : SongRig(fullSong(changing))
     {
         strip.gradientOf = [this, pictureOf = strip.gradientOf](PatternId pattern) {
             const auto picture = pictureOf(pattern);
@@ -61,6 +71,7 @@ struct PlayingRig : SongRig {
         };
         graphics.addTransform(juce::AffineTransform::scale(2.0f));
         app.workspace.showPlace(middle);
+        app.workspace.showPlace(playedFirst);
         deliverChanges();
         app.workspace.togglePlay();
         refresh([] {});
@@ -71,11 +82,11 @@ struct PlayingRig : SongRig {
     double refresh(const std::function<void()>& work)
     {
         process(framesPerStep / 4); // On the sound thread in the app.
-        const auto start = std::chrono::steady_clock::now();
+        const auto start = Clock::now();
         work();
         model.refreshHeardPlayhead();
         area.paintEntireComponent(graphics, true);
-        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        return millisecondsSince(start);
     }
 
     double turnDecayTo(double milliseconds)
@@ -86,16 +97,24 @@ struct PlayingRig : SongRig {
         });
     }
 
-    // Refreshes while the chips follow in portions, some time after the last movement. Returns the last refresh.
-    double untilTheyFollow()
+    struct Following {
+        double longest = 0; // Refresh
+        double untilRight = 0;
+    };
+
+    // 60 refreshes a second from the last movement until all these chips have followed.
+    Following untilTheyFollow(int chips)
     {
         changed = 0;
-        double last = 0;
-        for (int wait = 0; wait < 100 && changed < chipsInView; ++wait) {
-            juce::Thread::sleep(30);
-            last = refresh([] { juce::Timer::callPendingTimersSynchronously(); });
+        Following times;
+        const auto start = Clock::now();
+        for (auto next = start; changed < chips && times.untilRight < 20000;) {
+            next = std::max(next + std::chrono::microseconds{16667}, Clock::now());
+            std::this_thread::sleep_until(next);
+            times.longest = std::max(times.longest, refresh([] { juce::Timer::callPendingTimersSynchronously(); }));
+            times.untilRight = millisecondsSince(start);
         }
-        return last;
+        return times;
     }
 
     std::map<PatternId, juce::Image> shownPictures;
@@ -105,28 +124,34 @@ struct PlayingRig : SongRig {
 };
 } // namespace
 
-TEST_CASE("80 full chips change at once while the song plays, and stand still while a control of their sound turns")
+TEST_CASE("chips follow in portions while the song plays, and stand still while a control of their sound turns")
 {
-    PlayingRig rig;
-    CHECK(static_cast<int>(rig.shownPictures.size()) == chipsInView);
+    for (const int chips : {chipsInView, 18, 9}) {
+        CAPTURE(chips);
+        PlayingRig rig(chips);
+        CHECK(static_cast<int>(rig.shownPictures.size()) == chipsInView);
 
-    std::vector<double> nothing, movement, change;
-    for (int round = 0; round < 5; ++round) {
-        for (int i = 0; i < 10; ++i)
-            nothing.push_back(rig.refresh([] {}));
+        std::vector<double> nothing, movement, longest, untilRight;
+        for (int round = 0; round < 5; ++round) {
+            for (int i = 0; i < 10; ++i)
+                nothing.push_back(rig.refresh([] {}));
 
-        rig.changed = 0;
-        for (int i = 1; i <= 10; ++i)
-            movement.push_back(rig.turnDecayTo(1000.0 * i));
-        CHECK(rig.changed == 0);
+            rig.changed = 0;
+            for (int i = 1; i <= 10; ++i)
+                movement.push_back(rig.turnDecayTo(1000.0 * i));
+            CHECK(rig.changed == 0);
 
-        change.push_back(rig.untilTheyFollow());
-        CHECK(rig.changed == chipsInView);
+            const auto times = rig.untilTheyFollow(chips);
+            CHECK(rig.changed == chips);
+            longest.push_back(times.longest);
+            untilRight.push_back(times.untilRight);
 
-        rig.turnDecayTo(10.0);
-        rig.untilTheyFollow();
+            rig.turnDecayTo(10.0);
+            rig.untilTheyFollow(chips);
+        }
+        std::cout << "Found out: while the song plays and " << chips << " of 80 full chips follow a control, the "
+                  << "longest refresh takes " << middleAndMost(longest) << ", and all are right "
+                  << middleAndMost(untilRight) << " after its last movement. While it turns, a refresh takes "
+                  << middleAndMost(movement) << ". Without either it is " << middleAndMost(nothing) << std::endl;
     }
-    std::cout << "Found out: 80 full chips that change at once while the song plays hold up the screen for "
-              << middleAndMost(change) << ". While a control turns, each movement holds it up for "
-              << middleAndMost(movement) << ". Without either it is " << middleAndMost(nothing) << std::endl;
 }

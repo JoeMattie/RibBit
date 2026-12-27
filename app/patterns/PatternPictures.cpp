@@ -53,8 +53,7 @@ bool PatternPictures::drawWaiting(std::span<const PatternId> inView, const std::
     order.reserve(inView.size() + kept.size());
     for (const PatternId id : inView) {
         const auto found = kept.find(id);
-        if (found != kept.end() && found->second.isWaiting &&
-            std::ranges::find(order, id) == order.end())
+        if (found != kept.end() && found->second.isWaiting && std::ranges::find(order, id) == order.end())
             order.push_back(id);
     }
     for (const auto& [id, entry] : kept)

@@ -8,7 +8,7 @@ namespace {
 constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
 constexpr int millisecondsUntilTheSoundsRest = 150;
-constexpr double chipPortionMilliseconds = 10.0;
+constexpr double chipPortionMilliseconds = 7.0; // To work them out. With showing them it is about 10.
 constexpr int chipPortionsPerSecond = 60;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)
@@ -274,46 +274,55 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
-    const bool moved = pictures.show(context.editor.snapshot());
-    if (moved) {
-        chipsTimer.stopTimer();
-        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
-    }
+    const bool moved = haveSoundsMoved();
     strip.show(stripState());
     if (!moved && !pictures.hasWaiting())
         chipsTimer.stopTimer();
 }
 
+// Then the chips wait until the controls rest.
+bool SongsArea::haveSoundsMoved()
+{
+    if (!pictures.show(context.editor.snapshot()))
+        return false;
+    chipsTimer.stopTimer();
+    lastSoundChange = juce::Time::getMillisecondCounter();
+    soundsRest.startTimer(millisecondsUntilTheSoundsRest);
+    return true;
+}
+
 void SongsArea::soundsRestTimer()
 {
-    soundsRest.stopTimer();
-    if (pictures.show(context.editor.snapshot())) {
-        chipsTimer.stopTimer();
-        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
-        strip.show(stripState());
+    // A JUCE timer can come up to 100 ms early, because it also counts what passed before it began.
+    const auto rested = static_cast<int>(juce::Time::getMillisecondCounter() - lastSoundChange);
+    if (rested < millisecondsUntilTheSoundsRest) {
+        soundsRest.startTimer(millisecondsUntilTheSoundsRest - rested);
         return;
     }
-    pictures.soundsRest();
+    soundsRest.stopTimer();
+    if (!haveSoundsMoved()) {
+        pictures.soundsRest();
+        if (pictures.hasWaiting())
+            chipsTimer.startTimerHz(chipPortionsPerSecond);
+    }
     strip.show(stripState());
-    if (pictures.hasWaiting())
-        chipsTimer.startTimerHz(chipPortionsPerSecond);
 }
 
 void SongsArea::chipsTimerCallback()
 {
-    if (pictures.show(context.editor.snapshot())) {
-        chipsTimer.stopTimer();
-        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
-        strip.show(stripState());
-        return;
+    if (!haveSoundsMoved()) {
+        double last = millisecondsNow(), longest = 0;
+        const double end = last + chipPortionMilliseconds;
+        const auto nextWillNotFit = [&] {
+            const double now = millisecondsNow();
+            longest = std::max(longest, now - last);
+            last = now;
+            return now + longest > end;
+        };
+        if (!pictures.drawWaiting(strip.patternsInView(), nextWillNotFit))
+            chipsTimer.stopTimer();
     }
-    const double started = millisecondsNow();
-    const bool waiting = pictures.drawWaiting(strip.patternsInView(), [started] {
-        return SongsArea::millisecondsNow() - started >= chipPortionMilliseconds;
-    });
     strip.show(stripState());
-    if (!waiting)
-        chipsTimer.stopTimer();
 }
 
 songs::StripState SongsArea::stripState() const

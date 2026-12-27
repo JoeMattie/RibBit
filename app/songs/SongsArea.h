@@ -15,7 +15,7 @@ public:
     explicit SongsArea(AppContext&);
     ~SongsArea() override;
 
-    // The clock for the 10 ms that a portion of the chips takes. Tests replace it, as DeliberatePress::millisecondsNow.
+    // The clock for a portion of the chips. Tests replace it, as DeliberatePress::millisecondsNow.
     static inline double (*millisecondsNow)() = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     void paint(juce::Graphics&) override;
@@ -49,6 +49,7 @@ private:
     void refreshGroupButtons();
     void refreshScrolling();
     void refreshStrip();
+    bool haveSoundsMoved();
     void soundsRestTimer();
     void chipsTimerCallback();
     songs::StripState stripState() const;
@@ -73,6 +74,7 @@ private:
     std::optional<Selected> heldForNumberUp;
 
     patterns::PatternPictures pictures;
+    juce::uint32 lastSoundChange = 0;
     juce::TimedCallback soundsRest{[this] { soundsRestTimer(); }};
     juce::TimedCallback chipsTimer{[this] { chipsTimerCallback(); }};
     songs::SongStrip strip;

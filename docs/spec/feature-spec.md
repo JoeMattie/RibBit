@@ -1654,7 +1654,7 @@ The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading 
 
 The gradient changes at once with a note, its pitch or a stop, also with Undo, and at every place where the pattern stands. Another instrument on a note changes it only when the note then rings longer or shorter. While a pitch is dragged up or down in the grid, it waits until one lets go.
 
-The tempo, the shuffle, and the Attack, Decay, Sustain, Release and Length of a sound change it once none of them has moved for 0.15 seconds (**decided** by Louie, 2026-12-26). So the chips stand still while a control turns. After that rest the chips change one after the other in portions of about 10 ms, those in view first and from left to right and from the top row down, so that the playhead goes on. If a control moves again before they are all done, the rest waits, and they start over with the newest settings after the next rest.
+The tempo, the shuffle, and the Attack, Decay, Sustain, Release and Length of a sound change it once none of them has moved for 0.15 seconds (**decided** by Louie, 2026-12-26). So the chips stand still while a control turns. After that rest the chips change one after the other in portions of about 10 ms, those in view first and from left to right and from the top row down, so that the playhead goes on. If a control moves again before they are all done, the others wait too, and all start over with the newest settings after the next rest.
 
 Nothing moves in the gradient while the song plays. It follows from the notes, their sounds, the tempo and the shuffle, so it is not saved and not an undo step.
 

@@ -50,11 +50,16 @@ private:
     double (*const before)() = SongsArea::millisecondsNow;
 };
 
-// Lets timers that are due go once, without a timer that comes due before the sleep going first.
-void timerTurn(int milliseconds)
+// Lets timers go until one portion of the chips has been drawn, and says whether one came.
+bool nextPortion(int milliseconds = 5000)
 {
-    juce::Thread::sleep(milliseconds);
-    juce::Timer::callPendingTimersSynchronously();
+    const int before = chipClockCalls;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds{milliseconds};
+    while (chipClockCalls == before && std::chrono::steady_clock::now() < end) {
+        juce::Thread::sleep(1);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+    return chipClockCalls != before;
 }
 
 // A song whose patterns all change with Decay. Every column holds four patterns.
@@ -288,6 +293,30 @@ TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and 
     rig.app.workspace.change(setSlot(1, {0, 1}, Note{.pitch = Pitch{100}})); // A note does not wait.
     rig.deliverChanges();
     CHECK_FALSE(looksLike(shown(rig), after));
+}
+
+TEST_CASE("the chips wait for the whole 0.15 seconds, also when the screen was busy before the control moved")
+{
+    using Clock = std::chrono::steady_clock;
+    auto song = test::songPlaying({0, 1});
+    song.instruments.front().controls = {{"sustain", 0.0}, {"decay", 300.0}};
+    SongRig rig(song);
+    const auto shown = [&rig] { return rig.slotInView({1, 0}).fill; };
+
+    for (int round = 0; round < 8; ++round) {
+        CAPTURE(round);
+        juce::Thread::sleep(60 + 25 * round); // What JUCE's timers count too.
+        const auto before = shown();
+        const auto start = Clock::now();
+        const auto waited = [start] { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
+        const double decay = round % 2 == 0 ? 9000.0 : 300.0;
+        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
+        rig.deliverChanges();
+        while (shown() == before && waited() < 5000)
+            rig.waitForTimers(3);
+        CHECK(shown() != before);
+        CHECK(waited() > 148); // JUCE counts in whole milliseconds.
+    }
 }
 
 TEST_CASE("a pattern without notes is grey, and so is one that was just made")
@@ -863,7 +892,6 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
     CHECK(tooltipAt(0, 1).contains("Drag to copy it. Right-click"));
 }
 
-
 TEST_CASE("a control put back just before its rest is not shown from the turn before")
 {
     Song song = test::songPlaying({0, 1});
@@ -875,7 +903,8 @@ TEST_CASE("a control put back just before its rest is not shown from the turn be
     rig.deliverChanges();
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 300.0)));
     // Do not deliver that last change yet: the rest timer sees the editor's current snapshot.
-    timerTurn(170);
+    for (int wait = 0; wait < 20; ++wait)
+        rig.waitForTimers(20);
     CHECK(looksLike(chip(), first));
     rig.deliverChanges();
 
@@ -890,16 +919,15 @@ TEST_CASE("chips wait in portions while the playhead moves and a click counts, a
     ChipClock clock{10.0}; // One chip in each portion.
     SongRig rig(chipSong(6));
     const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
-    const auto old = fill({5, 3});
+    const auto old = fill({5, 3}), first = fill({0, 0}), second = fill({0, 1});
     rig.app.workspace.togglePlay();
     rig.runSteps(1);
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
 
-    timerTurn(170); // The controls rest. No chip has been drawn yet.
-    CHECK(fill({5, 3}) == old);
-    timerTurn(20); // One portion: one chip, the first in view.
-    CHECK(fill({0, 0}) != old);
+    REQUIRE(nextPortion()); // One chip, the first in view
+    CHECK(fill({0, 0}) != first);
+    CHECK(fill({0, 1}) == second);
     CHECK(fill({5, 3}) == old);
 
     const auto before = rig.app.workspace.playhead();
@@ -909,20 +937,42 @@ TEST_CASE("chips wait in portions while the playhead moves and a click counts, a
     CHECK(rig.selected() == "3:2");
     CHECK(fill({5, 3}) == old); // Still waiting while the click counted.
 
-    for (int wait = 0; wait < 60 && fill({5, 3}) == old; ++wait)
-        timerTurn(20);
-    CHECK(fill({5, 3}) != old);
-    for (int wait = 0; wait < 4; ++wait)
-        timerTurn(20);
-    const int callsAfter = chipClockCalls;
-    for (int wait = 0; wait < 5; ++wait)
-        timerTurn(20);
-    CHECK(chipClockCalls == callsAfter);
+    while (fill({5, 3}) == old) // The last one
+        REQUIRE(nextPortion());
+    CHECK_FALSE(nextPortion(200));
 
     SongRig fresh(rig.app.editor.song());
     for (int place = 0; place < 6; ++place)
         for (int row = 0; row < rowCount; ++row)
             CHECK(looksLike(fill({place, row}), fresh.slotInView({place, row}).fill));
+}
+
+TEST_CASE("a portion of the chips ends before one that does not fit any more, but has at least one")
+{
+    struct Portion {
+        double millisecondsEach;
+        int chips;
+    };
+    for (const auto& [each, chips] : {Portion{1.0, 7}, {2.0, 3}, {3.0, 2}, {4.0, 1}, {50.0, 1}}) {
+        CAPTURE(each);
+        ChipClock clock{each};
+        SongRig rig(chipSong(6));
+        const auto fills = [&rig] {
+            std::vector<juce::FillType> all;
+            for (int place = 0; place < 6; ++place)
+                for (int row = 0; row < rowCount; ++row)
+                    all.push_back(rig.slotInView({place, row}).fill);
+            return all;
+        };
+        const auto old = fills();
+        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+        rig.deliverChanges();
+        REQUIRE(nextPortion());
+        CHECK(chipClockCalls == 1 + chips);
+        const auto now = fills();
+        for (size_t i = 0; i < old.size(); ++i)
+            CHECK((now[i] != old[i]) == (i < static_cast<size_t>(chips)));
+    }
 }
 
 TEST_CASE("the strip names the patterns in view from left to right and from the top row down")
@@ -950,25 +1000,20 @@ TEST_CASE("the strip names the patterns in view from left to right and from the 
 
 TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and nothing waiting")
 {
-    ChipClock clock{5.0}; // Two chips in each portion.
+    ChipClock clock{3.0}; // Two chips in each portion.
     SongRig rig(chipSong(24));
     const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
     const auto old = fill({12, 2});
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
-    timerTurn(170);
-    CHECK(fill({12, 2}) == old);
     for (int portion = 0; portion < 5; ++portion)
-        timerTurn(20);
+        CHECK(nextPortion());
     CHECK(fill({12, 2}) == old);
     rig.strip.turnPage(1);
-    int stable = 0;
-    for (int turn = 0; turn < 100 && stable < 2; ++turn) {
-        const int before = chipClockCalls;
-        timerTurn(20);
-        stable = chipClockCalls == before ? stable + 1 : 0;
-    }
-    CHECK(stable >= 2);
+    int portions = 0;
+    while (portions < 100 && nextPortion(200))
+        ++portions;
+    CHECK(portions < 100);
     SongRig fresh(rig.app.editor.song());
     fresh.strip.turnPage(1);
     for (int place = 0; place < 24; ++place) {
@@ -989,13 +1034,7 @@ TEST_CASE("nothing happens after the page is closed while its chips wait")
     rig.deliverChanges();
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
-    timerTurn(170); // The controls rest and the chips start to wait.
-    for (int turn = 0; turn < 20 && chipClockCalls == 0; ++turn)
-        timerTurn(30);
-    const int beforeClose = chipClockCalls;
-    REQUIRE(beforeClose > 0);
+    REQUIRE(nextPortion());
     page.reset();
-    for (int turn = 0; turn < 5; ++turn)
-        timerTurn(30);
-    CHECK(chipClockCalls == beforeClose);
+    CHECK_FALSE(nextPortion(200));
 }

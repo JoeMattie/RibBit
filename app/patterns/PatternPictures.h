@@ -33,9 +33,8 @@ public:
     // Whether a kept picture still waits for the sounds that last rested.
     bool hasWaiting() const;
 
-    // Draws waiting pictures until isTimeUp() says that the time is used up. Those whose patterns are in inView come
-    // first, in that order; then the other kept ones. At least one picture is drawn when one waits. Returns whether
-    // any picture still waits.
+    // Draws waiting pictures until isTimeUp(), which it asks before each one but the first. Those whose patterns are in
+    // inView come first, in that order; then the other kept ones. Returns whether any picture still waits.
     bool drawWaiting(std::span<const PatternId> inView, const std::function<bool()>& isTimeUp);
 
     // The very same image until the pattern looks different. None for a pattern without a note, and for one that is not

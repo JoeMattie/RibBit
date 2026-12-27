@@ -402,10 +402,9 @@ std::vector<juce::Image> allOf(Pictures& pictures)
     return all;
 }
 
-struct PortionTimes {
-    double longest = 0;
-    int portions = 0;
-    double total = 0;
+struct ChipTimes {
+    double all = std::numeric_limits<double>::max();
+    double slowest = 0;
 };
 
 std::vector<PatternId> idsOf(const Song& song)
@@ -416,40 +415,35 @@ std::vector<PatternId> idsOf(const Song& song)
     return ids;
 }
 
-// From the moment when a control rests until all chips in view are there again, in portions. Checks how many change.
-PortionTimes millisecondsAfterTurn(Pictures& pictures, const std::vector<PatternId>& inView, int instrument,
-                                   int changing)
+// How long it takes to work out the chips when a control rests, in the best of five rounds. Checks how many change.
+ChipTimes millisecondsAfterTurn(Pictures& pictures, int instrument, int changing)
 {
     using Clock = std::chrono::steady_clock;
     const auto turnTo = [&](double decay) {
         pictures.change(setInstrumentControl(InstrumentNumber{instrument}, "decay", decay));
     };
     std::vector<juce::Image> before, after;
-    PortionTimes best{0, 0, std::numeric_limits<double>::max()};
+    ChipTimes best;
     for (int round = 0; round < 5; ++round) {
         turnTo(10.0);
         pictures.rest();
         before = allOf(pictures);
         turnTo(10000.0);
         pictures.settle();
-        PortionTimes times;
-        const auto start = Clock::now();
-        bool waiting = true;
-        while (waiting) {
-            const auto portionStarted = Clock::now();
-            waiting = pictures.drawWaiting(inView, [portionStarted] {
-                return std::chrono::duration<double, std::milli>(Clock::now() - portionStarted).count() >= 10.0;
-            });
-            const auto portionEnded = Clock::now();
-            ++times.portions;
-            times.longest = std::max(times.longest,
-                                     std::chrono::duration<double, std::milli>(portionEnded - portionStarted).count());
-            if (times.portions > 1000)
-                break;
-        }
-        times.total = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+
+        ChipTimes times{0, 0};
+        auto last = Clock::now();
+        const auto countChip = [&] {
+            const auto now = Clock::now();
+            const auto took = std::chrono::duration<double, std::milli>(now - std::exchange(last, now)).count();
+            times.all += took;
+            times.slowest = std::max(times.slowest, took);
+            return false;
+        };
+        pictures.drawWaiting({}, countChip);
+        countChip();
         after = allOf(pictures);
-        if (times.total < best.total)
+        if (times.all < best.all)
             best = times;
     }
     REQUIRE(before.size() == after.size());
@@ -469,7 +463,7 @@ TEST_CASE("the time for 80 full chips that change at once")
             return Empty{};
         return Note{.pitch = Pitch{Pitch::lowest + (step * 7 + track * 19 + number) % 85}};
     })};
-    const auto times = millisecondsAfterTurn(pictures, idsOf(pictures.editor.song()), 1, chips);
+    const auto times = millisecondsAfterTurn(pictures, 1, chips);
 
     const patterns::SongSounds sounds{pictures.editor.song()};
     std::vector<patterns::ColouredPattern> coloured;
@@ -488,10 +482,9 @@ TEST_CASE("the time for 80 full chips that change at once")
             allOf(pictures);
         },
         [&] { decay += 1.0; });
-    std::cout << "Found out: 80 full chips that change at once: longest portion " << times.longest << " ms, "
-              << times.portions << " portions, " << times.total << " ms until all in view are there, of which "
-              << tails << " ms to find out how long their notes ring. A movement of a control before that takes "
-              << movement << " ms" << std::endl;
+    std::cout << "Found out: to work out 80 full chips takes " << times.all << " ms, the slowest " << times.slowest
+              << " ms, and all their tails " << tails << " ms. A movement of a control before that takes " << movement
+              << " ms" << std::endl;
 }
 
 TEST_CASE("the time for the chips of an ordinary song after a control rests")
@@ -505,21 +498,18 @@ TEST_CASE("the time for the chips of an ordinary song after a control rests")
         return Note{.pitch = Pitch{40 + (step * 5 + track * 7 + number) % 36},
                     .instrument = InstrumentNumber{instrument}};
     })};
-    const auto largeTimes = millisecondsAfterTurn(large, idsOf(large.editor.song()), 4, 18);
-    std::cout << "Found out: 72 chips in view, of which the 18 of one instrument change: longest portion "
-              << largeTimes.longest << " ms, " << largeTimes.portions << " portions, " << largeTimes.total
-              << " ms until all in view are there" << std::endl;
+    const auto largeTimes = millisecondsAfterTurn(large, 4, 18);
+    std::cout << "Found out: to work out 72 chips, of which the 18 of one instrument change, takes " << largeTimes.all
+              << " ms, the slowest " << largeTimes.slowest << " ms" << std::endl;
 
     // As many patterns as the demo song has.
     Pictures small{patternsInView(9, 1, [](int number, int track, int step) -> Slot {
         return step % 4 == track ? Slot{Note{.pitch = Pitch{40 + (step + number) % 36}}} : Slot{Empty{}};
     })};
-    const auto smallTimes = millisecondsAfterTurn(small, idsOf(small.editor.song()), 1, 9);
-    std::cout << "Found out: 9 chips that change at once: longest portion " << smallTimes.longest << " ms, "
-              << smallTimes.portions << " portions, " << smallTimes.total << " ms until all in view are there"
-              << std::endl;
+    const auto smallTimes = millisecondsAfterTurn(small, 1, 9);
+    std::cout << "Found out: to work out 9 chips takes " << smallTimes.all << " ms, the slowest " << smallTimes.slowest
+              << " ms" << std::endl;
 }
-
 
 namespace {
 Slot busySlot(int number, int track, int step)
