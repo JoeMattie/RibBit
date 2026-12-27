@@ -1,74 +1,16 @@
 // Width turns with the mouse in the open synth panel while a hand plays with Write and Auto step on: on the keys of the
 // screen, on the computer's keyboard and on a MIDI keyboard.
 
-#include "../files/QuickPage.h"
-#include "PretendKeyboards.h"
-#include "keyboard/KeyboardArea.h"
-#include "keyboard/Piano.h"
-#include "shell/LastInput.h"
+#include "PlayedPage.h"
 #include "synth/ControlTile.h"
-
-#include <set>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
 
-constexpr int c = 48;
-constexpr int d = 50;
-constexpr int e = 52;
-constexpr int g = 55;
-
-enum class Keys { onScreen, ofComputer, midi };
-
-struct TurningPage : QuickPage {
-    explicit TurningPage(Keys keysToPlay) : played(keysToPlay)
-    {
-        LastInput::isAppInFront = [] { return true; };
-        midi.plugIn("Keyboard A");
-        model.openMidi(midi.inputs());
-        app.workspace.keyClock = [this] { return now; };
-        app.workspace.setWriting(true);
-        app.toggles.set(Toggle::moveCursorAfterNote, true);
-        app.toggles.setComputerKeysPlayNotes(true);
-        keyboard().windowKeys().isKeyDown = [this](int letter) { return lettersDown.contains(letter); };
-        hear(0.01);
-        button("Edit").onClick();
-        settle();
-    }
-
-    void down(int pitch)
-    {
-        if (played == Keys::onScreen)
-            partOf<Piano>(page)->touch(pitch, Pitch{pitch});
-        else if (played == Keys::midi)
-            midi.send("Keyboard A", keyDown(pitch));
-        else {
-            const auto letter = letterOf(pitch);
-            lettersDown.insert(letter);
-            window.getPeer()->handleKeyUpOrDown(true);
-            window.getPeer()->handleKeyPress(juce::KeyPress{letter, {}, static_cast<juce::juce_wchar>(letter + 32)});
-        }
-    }
-    void up(int pitch)
-    {
-        if (played == Keys::onScreen)
-            partOf<Piano>(page)->lift(pitch);
-        else if (played == Keys::midi)
-            midi.send("Keyboard A", keyUp(pitch));
-        else {
-            lettersDown.erase(letterOf(pitch));
-            window.getPeer()->handleKeyUpOrDown(false);
-        }
-    }
-    void after(int milliseconds)
-    {
-        now += std::chrono::milliseconds{milliseconds};
-        if (app.workspace.isPlaying())
-            hear(milliseconds * 0.001);
-        settle();
-    }
+struct TurningPage : PlayedPage {
+    explicit TurningPage(Keys keysToPlay) : PlayedPage(keysToPlay) { open("Edit"); }
 
     /// Two steps down, by the mouse.
     void turnWidth()
@@ -88,46 +30,6 @@ struct TurningPage : QuickPage {
         const auto found = controls.find("width");
         return found == controls.end() ? 50 : std::get<double>(found->second);
     }
-
-    std::vector<int> notesOn(int step) const
-    {
-        std::vector<int> pitches;
-        for (int track = 0; track < tracksInPattern; ++track)
-            if (const auto* note = std::get_if<Note>(&app.workspace.shownSlot({track, step})))
-                pitches.push_back(note->pitch.value());
-        return pitches;
-    }
-    /// On a Mac, Cmd lets go of every letter, so there it is the button.
-    void undo()
-    {
-        if (played == Keys::ofComputer)
-            click(placeOf(button("Undo")));
-        else
-            type(juce::KeyPress{'z', command, 0});
-    }
-    void redo()
-    {
-        if (played == Keys::ofComputer)
-            click(placeOf(button("Redo")));
-        else
-            type(juce::KeyPress{'y', command, 0});
-    }
-    int undoAll()
-    {
-        int steps = 0;
-        for (; app.editor.canUndo(); ++steps)
-            app.workspace.undo();
-        return steps;
-    }
-
-private:
-    KeyboardArea& keyboard() { return *partOf<KeyboardArea>(page); }
-    static int letterOf(int pitch) { return pitch == c ? 'A' : pitch == d ? 'S' : pitch == e ? 'D' : 'G'; }
-
-    const Keys played;
-    std::set<int> lettersDown;
-    WaitingKeys::Time now{std::chrono::seconds{20}};
-    PretendKeyboards midi;
 };
 
 void forAllKeys(const std::function<void(TurningPage&)>& check)

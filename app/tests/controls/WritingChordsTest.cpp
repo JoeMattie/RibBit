@@ -515,15 +515,28 @@ void checkAll(const std::vector<Meanwhile>& events, bool joinsAfterwards)
 
 } // namespace
 
-TEST_CASE("while a chord is held, what does not touch the song or the cursor lets it go on")
+TEST_CASE("while a chord is held, what touches neither a note nor the cursor lets it go on")
 {
+    const auto edit = [](Command command) {
+        return [command](WritingRig& rig) { REQUIRE(rig.app.workspace.change(command)); };
+    };
     checkAll({{"nothing", [](auto&) {}, "2:6"},
               {"another instrument", [](auto& rig) { rig.app.workspace.setInstrument(InstrumentNumber(1)); }, "2:6"},
               {"Loop", [](auto& rig) { rig.app.workspace.setLooping(true); }, "2:6"},
               {"Copy", [](auto& rig) { rig.app.workspace.copy(); }, "2:6"},
               {"an octave up", [](auto& rig) { click(rig.area, "Octave up"); }, "2:6"},
               {"a scale", [](auto& rig) { rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor}); }, "2:6"},
-              {"Play", [](auto& rig) { rig.app.workspace.togglePlay(); }, "2:6"}},
+              {"Play", [](auto& rig) { rig.app.workspace.togglePlay(); }, "2:6"},
+              {"another tempo", edit(setTempo(Tempo(90))), "2:6", 2},
+              {"the same tempo again", edit(setTempo(Song{}.tempo)), "2:6"},
+              {"another shuffle", edit(setShuffle(Shuffle(60))), "2:6", 2},
+              {"a fader", edit(setTrackVolume(1, Volume(50))), "2:6", 2},
+              {"the master volume", edit(setMasterVolume(Volume(50))), "2:6", 2},
+              {"MUTE", edit(setMuted(1, true)), "2:6", 2},
+              {"SOLO of another track", edit(setSolo(5, true)), "2:6", 2},
+              {"the title", edit(renameSong("Night bus")), "2:6", 2},
+              {"the author", edit(setAuthor("Somebody")), "2:6", 2},
+              {"the comment", edit(setComment("Too fast?")), "2:6", 2}},
              true);
 }
 
@@ -545,12 +558,40 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                "2:5"},
               {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
               {"the velocity of the lowest note", on([](Workspace& w) { w.setVelocity(Velocity(30)); }), "2:5", 2},
+              {"the velocity that it has already", on([](Workspace& w) { w.setVelocity(w.velocity()); }), "2:5"},
               {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
-              {"another tempo", on([](Workspace& w) { w.change(setTempo(Tempo(90))); }), "2:5", 2},
-              {"another shuffle", on([](Workspace& w) { w.change(setShuffle(Shuffle(60))); }), "2:5", 2},
-              {"a fader", on([](Workspace& w) { w.change(setTrackVolume(1, Volume(50))); }), "2:5", 2},
-              {"MUTE", on([](Workspace& w) { w.change(setMuted(1, true)); }), "2:5", 2},
-              {"SOLO", on([](Workspace& w) { w.change(setSolo(1, true)); }), "2:5", 2},
+              {"Set notes, and they have this instrument", on([](Workspace& w) { w.setInstrumentOfNotes(); }), "2:5"},
+              {"Set notes with another instrument",
+               on([](Workspace& w) {
+                   w.change(addInstrument(Instrument{.name = "Other"}));
+                   w.setInstrument(InstrumentNumber(2));
+                   w.setInstrumentOfNotes();
+               }),
+               "2:5", 3},
+              {"another sound for the instrument",
+               on([](Workspace& w) { w.change(replaceInstrument(InstrumentNumber(1), Instrument{.name = "Other"})); }),
+               "2:5", 2},
+              {"another name for the instrument",
+               on([](Workspace& w) { w.change(renameInstrument(InstrumentNumber(1), "Other")); }), "2:5", 2},
+              {"an octave up for the lowest note", on([](Workspace& w) { w.transpose(12); }), "2:5", 2, "- C-2 E-1 -"},
+              {"Clear", on([](Workspace& w) { w.clear(); }), "2:5", 2, "- - E-1 -"},
+              {"a drag of the lowest note",
+               on([](Workspace& w) {
+                   w.setDragging(true);
+                   w.dropSelection({.tracks = 0, .steps = 3}, DragAction::copy);
+                   w.setDragging(false);
+               }),
+               "2:8", 2},
+              {"another column", on([](Workspace& w) { w.goToPlace(0); }), "2:5", 1, "- - - -"},
+              {"a new column", on([](Workspace& w) { w.change(addColumn(2)); }), "2:5", 2},
+              {"a kind of change that no part of the app makes yet",
+               on([](Workspace& w) {
+                   w.change({"Keep sound", std::nullopt, [](Song& song) -> Status {
+                                 song.savedSounds.push_back(song.instruments.front());
+                                 return Done{};
+                             }});
+               }),
+               "2:5", 2},
               {"Paste",
                on([](Workspace& w) {
                    w.copy();
