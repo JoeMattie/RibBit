@@ -259,6 +259,29 @@ TEST_CASE("a new tempo and a jump of the sound clock move the steps, and the key
     CHECK(rig.steps() == "....n-.n-.......");
 }
 
+TEST_CASE("at half speed a key counts for the step that is heard, also when the speed changes on the way")
+{
+    for (const int delay : {0, 200}) {
+        CAPTURE(delay);
+        DelayedRig rig(delay / 1000.0);
+        const auto playKey = [&rig, delay](int from, int to) {
+            rig.goTo(delay + from);
+            const Press press = rig.workspace.pressKey(Pitch{48});
+            rig.goTo(delay + to);
+            rig.workspace.letGo(press);
+        };
+        rig.workspace.setHalfSpeed(true); // Each step takes 250 ms.
+        playKey(620, 880);                // Just before the middle of step 3, and just after that of step 4.
+        rig.goTo(1100);
+        CHECK(rig.steps() == "..n.-...........");
+
+        rig.workspace.setHalfSpeed(false); // Step 5 has 150 ms left, which now take 75.
+        playKey(1175 + 125 + 20, 1175 + 3 * 125 + 20);
+        rig.goTo(delay + 2000);
+        CHECK(rig.steps() == "..n.-.n.-.......");
+    }
+}
+
 TEST_CASE("old notes stay, except where a new one lands on one")
 {
     RecordingRig rig(8);

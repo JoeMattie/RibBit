@@ -268,6 +268,19 @@ TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("at half speed a step sounds for a beat that is twice as long")
+{
+    HeldRig rig;
+    rig.playAt200();
+    rig.put(0, 1, noteWith(60));
+    rig.workspace.setHalfSpeed(true);
+    rig.workspace.stepForward();
+    rig.waitForABeat();
+    CHECK(rig.soundsAfter(1));
+    rig.waitForABeat();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
 TEST_CASE("a slot without a note, sounded for a beat, does not take its track from a key that is held")
 {
     HeldRig rig;

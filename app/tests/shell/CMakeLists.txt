@@ -4,6 +4,7 @@ iconsequence_app_test(shell SOURCES
     DrawerTest.cpp
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
+    HalfSpeedOnPageTest.cpp
     LargePanelTest.cpp
     LaunchOptionsTest.cpp
     LeftShelfOnPageTest.cpp
