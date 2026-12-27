@@ -182,6 +182,33 @@ TEST_CASE("only the chosen song is deleted, and never a folder")
     CHECK(rig.recycled.empty());
 }
 
+TEST_CASE("the open song can be neither opened nor deleted from the list, and every other one can")
+{
+    SongsPage rig;
+    rig.click(rig.placeOfRow(2));
+    rig.type(returnKey);
+    REQUIRE(rig.openSong() == "Tram");
+    rig.openSongWindow();
+    rig.settle();
+    REQUIRE(rig.chosen() == "Tram");
+    const auto areButtonsOn = [&rig](bool isOn) {
+        return rig.windowButton("Open").isEnabled() == isOn && rig.windowButton("Delete").isEnabled() == isOn;
+    };
+    CHECK(areButtonsOn(false));
+    rig.edit(97); // To open a song would ask about this.
+    rig.clickTimes(2, rig.placeOfRow(2));
+    rig.type(returnKey);
+    rig.type(deleteKey);
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.songWindow() != nullptr);
+    CHECK(areButtonsOn(false));
+
+    rig.click(rig.placeOfRow(3));
+    CHECK(areButtonsOn(true));
+    rig.click(rig.placeOfRow(2));
+    CHECK(areButtonsOn(false));
+}
+
 TEST_CASE("the clicks that follow a double click on a folder do nothing in the next one")
 {
     SongsPage rig;

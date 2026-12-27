@@ -138,8 +138,9 @@ void SongWindow::refreshBrowser()
 {
     songs.refresh();
     const auto* chosen = browser.chosen();
-    open.setEnabled(chosen != nullptr);
-    remove.setEnabled(chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song);
+    const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
+    open.setEnabled(isOther);
+    remove.setEnabled(isOther && chosen->kind == SongBrowser::Row::Kind::song);
     up.setEnabled(browser.canGoUp());
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
         path.setText(browser.pathText(), false);

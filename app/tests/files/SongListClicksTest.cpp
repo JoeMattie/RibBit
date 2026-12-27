@@ -138,6 +138,8 @@ TEST_CASE("a triple click in the song list never answers whether to save the ope
     const auto cancel = test::placeInListUnder("Cancel", rig.page, rig.desk).x;
     const auto besideQuestion = rig.page.getLocalArea(rig.list(), rig.list()->getLocalBounds()).getRight() - 40;
     for (int row = 0; row < rowsInView; ++row) {
+        if (rig.list()->getListBoxModel()->getNameForRow(row).endsWith("open now")) // It does not open again.
+            continue;
         CAPTURE(row);
         for (const auto place : {rig.placeInRow(row, dontSave), rig.placeInRow(row, cancel),
                                  rig.placeInRow(row, dontSave, 2), rig.placeInRow(row, besideQuestion)}) {

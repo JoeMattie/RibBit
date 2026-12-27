@@ -352,7 +352,7 @@ void SongBrowser::deleteChosen()
 void SongBrowser::check(std::function<void(const juce::File&)> then)
 {
     const auto* row = chosen();
-    if (row == nullptr || row->kind != Row::Kind::song)
+    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row))
         return;
     forSong.begin(disk);
     checking.ask(

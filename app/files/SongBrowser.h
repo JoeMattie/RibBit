@@ -50,7 +50,7 @@ public:
     const Row* chosen() const;
     // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
     void openChosen();
-    void deleteChosen(); // Only a song.
+    void deleteChosen(); // Only a song. Like Open, it does nothing for the open one.
 
     // For tests, which have to wait for it.
     bool isWorking() const { return isReading || checking.isWaiting() || comparing.isWaiting(); }
