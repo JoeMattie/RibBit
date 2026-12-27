@@ -13,4 +13,5 @@ set(tests
     tests/PreviewTest.cpp
     tests/StepTimesTest.cpp
     tests/TrackLockTest.cpp
+    tests/TrackLockUndoTest.cpp
     tests/UndoInstrumentTest.cpp)

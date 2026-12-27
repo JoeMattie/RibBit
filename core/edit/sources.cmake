@@ -17,4 +17,5 @@ set(tests
     tests/SlotCommandsTest.cpp
     tests/SongCommandsTest.cpp
     tests/TrackLockCommandsTest.cpp
+    tests/TrackLockUndoTest.cpp
     tests/TrackLockWhilePlayingTest.cpp)
