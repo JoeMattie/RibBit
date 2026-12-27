@@ -21,7 +21,7 @@ Three solid black lines fill the gaps after tracks 4, 8, and 12 in the **Note Gr
 
 The smallest window is 960 by 600. It can be smaller on a screen without room for that size, or if it opened on one. The song name is not cut off at the bottom there. On Windows, the title bar stays on screen when you pull an upper corner to make the window larger.
 
-The RibBit logo at the top left is a little larger and has thin gaps between its squares. The title bar shows the version, such as "RibBit 0.1.0-test.48". **Sound settings** and **About** are behind **Options**.
+The RibBit logo at the top left is a little larger and has thin gaps between its squares. The title bar shows the version, such as "RibBit 0.1.0-test.49". **Sound settings** and **About** are behind **Options**.
 
 ## Two rows of controls
 
@@ -91,7 +91,7 @@ The Synth panel opens over the lower part of the page, under the 16 tracks. The 
 
 Each instrument holds a sound. The built-in presets are **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. Your own presets appear in a separate shelf.
 
-The wave choices are **Sine**, **Triangle**, **Stair Triangle**, **Saw**, **Stair Saw**, **Pulse**, **Bump**, **Organ**, **Chime**, **Voice**, **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. On `main`, a display beside the waves shows one cycle of the chosen wave at its **Width**, and the wave list scrolls with ten waves in view. In test 48 there is no display, and only the **Pulse** button picture follows **Width**.
+The wave choices are **Sine**, **Triangle**, **Stair Triangle**, **Saw**, **Stair Saw**, **Pulse**, **Bump**, **Organ**, **Chime**, **Voice**, **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. Only the **Pulse** button picture follows **Width**; the others show the wave at 50%.
 
 ### Synth controls
 
@@ -139,7 +139,7 @@ The **Drum** mark changes no sound. It makes the transpose buttons leave notes o
 
 - If the sound keeps dropping out under a heavy load, **Sound settings** suggests a larger buffer or fewer notes at once. RibBit stops nothing and changes no setting.
 - Its last line shows what a MIDI keyboard sent last, if one is connected, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". It leaves out the clock.
-- On `main`, a field beside **Buffer** names every MIDI keyboard RibBit hears, including one it cannot use and one that was unplugged. This field is not in test 48.
+- A field beside **Buffer** names every MIDI keyboard RibBit hears, including one it cannot use and one that was unplugged.
 - Changing the sound device or buffer while the song plays does not click, and closing the app does not click. A sound device with a delay of more than 0.2 seconds, such as some wireless headphones, can still cut sound when you change the device or buffer or close the app.
 
 When there is no sound, or the computer is close to its limit or cannot keep up, the top left shows a status in place of the song name.
@@ -158,10 +158,10 @@ When there is no sound, or the computer is close to its limit or cannot keep up,
 
 What is on or chosen is RibBit green, the green of the frog. This includes lit switches and buttons, sliders, the frame of the chosen pattern, the selection, and the frame of the chosen slot. In the song, only what is selected has a green frame. The triangle and outline of **Play** are RibBit green. The X and outline of **Clear** are red. While the song plays, **Play** is lit and shows the square of **Stop** with a grey outline like every lit button. A button that cannot be pressed has a grey sign and grey outline.
 
-Exceptions are lit **MUTE** (grey), **SOLO** (yellow), the grey bar over columns chosen with **GROUP**, and the number of the chosen instrument, which uses that instrument's colour. A selection box is red while you draw it and green when you release it. On `main`, the frame around a slot flashes red for a moment after **Backspace**, **Delete**, or **Clear** erases something. Test 48 has no Backspace erase-left command and no red flash.
+Exceptions are lit **MUTE** (grey), **SOLO** (yellow), the grey bar over columns chosen with **GROUP**, and the number of the chosen instrument, which uses that instrument's colour. A selection box is red while you draw it and green when you release it.
 
 A note's fill shows its pitch, its border shows its instrument, and its height shows its velocity. Each of the 99 instruments has a colour of its own. The fill is the same with every instrument. Low notes are dark and high notes are light in steps of two octaves, and neighbouring notes have different hues. Each note name has two hues of its own: C is green or purple. Notes and stops look like small raised keys, with a flat face, shading on the border, and a thick lower edge. Stops are always grey. The selected slot has a plain outline around the slots it selects. See [Notes, stops, and tails](notes-and-sound.md) for tails, chips, and ringing behaviour.
 
-The **SONG** window and file rules are in [Song window and files](song-window.md). The test 48 differences and older changes are in [Version notes](version-notes.md).
+The **SONG** window and file rules are in [Song window and files](song-window.md). The test 49 changes and older changes are in [Version notes](version-notes.md).
 
 [Back to the RibBit manual](../manual.md)
