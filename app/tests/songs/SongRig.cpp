@@ -28,7 +28,7 @@ songs::SongStrip& findStrip(juce::Component& area)
     return *strip;
 }
 
-juce::MouseEvent mouseOn(juce::Component& button)
+juce::MouseEvent mouseOn(juce::Component& button, int clicks = 1)
 {
     using Source = juce::MouseInputSource;
     const auto middle = button.getLocalBounds().getCentre().toFloat();
@@ -45,7 +45,7 @@ juce::MouseEvent mouseOn(juce::Component& button)
             juce::Time{},
             middle,
             juce::Time{},
-            1,
+            clicks,
             false};
 }
 } // namespace
@@ -236,17 +236,17 @@ std::string SongRig::selectedInView()
     return joined(found);
 }
 
-void SongRig::press(const juce::String& title)
+void SongRig::press(const juce::String& title, int clicks)
 {
-    holdDown(title);
+    holdDown(title, clicks);
     letGo(title);
 }
 
-void SongRig::holdDown(const juce::String& title)
+void SongRig::holdDown(const juce::String& title, int clicks)
 {
     juce::Component& button = find(area, title);
     REQUIRE_MESSAGE(button.isEnabled(), "Disabled: ", title);
-    button.mouseDown(mouseOn(button));
+    button.mouseDown(mouseOn(button, clicks));
     deliverChanges();
 }
 
