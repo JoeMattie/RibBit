@@ -1,5 +1,4 @@
 iconsequence_app_test(controls SOURCES
-    ButtonGridTest.cpp
     ChosenSoundTest.cpp
     CloneBesideTest.cpp
     CloneToTheRightTest.cpp
@@ -10,6 +9,7 @@ iconsequence_app_test(controls SOURCES
     HeldLettersTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
+    LeftShelfTest.cpp
     MessagesTest.cpp
     OptionsAreaTest.cpp
     OverviewTest.cpp
