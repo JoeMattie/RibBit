@@ -1743,6 +1743,23 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that Louie chose on 2026-12-24. 99 colours are too many to tell all of them apart, and more so for colour-blind players. So nobody has to rely on colour: a tap on a note shows the number of its instrument. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
+### Instrument Track Lock Mode
+
+**Decided** by Louie, 2026-12-25. **It is not in the app yet.** Playing, exporting and Undo know the mode. Its button, its place in the song file and the colours in the song are still to come.
+
+| Topic | What ours does |
+|---|---|
+| What it does | While it is on, the track alone decides which instrument its notes play: instrument 1 on track 1, and so on up to 16. Notes do not set an instrument. |
+| Where it belongs | To the song. It is off in a new song. |
+| Notes and patterns that are moved, copied or pasted | They play the instruments of the tracks where they land. |
+| A pattern that stands in several rows | It stays one pattern, and each row plays it with its own instruments. |
+| Switching it on | A song with fewer than 16 instruments gets the missing ones. Each has the starting sound and a name such as "Instrument 5". They stay when the mode is switched off. |
+| Switching it off | **The song sounds the same.** Each note gets the instrument of its track. A pattern that stands in several rows stays in the topmost one, and each other row gets a copy with a new number. Repeats in a row stay repeats. If the song would then have more than 1,000 patterns, the mode stays on, nothing changes and a message says why. |
+| Switching it off while the song plays | Nothing changes in the sound, also in the middle of a column. |
+| A pattern that stands nowhere in the song | No track decides about it. It keeps the instruments that it has, also when the mode is switched off. |
+| Undo | Switching on is one step, and so is switching off. Undo of switching on brings back the instrument of every note. |
+| Drums | Transpose leaves the notes on a track alone when the instrument of that track is a drum. |
+
 ### Mixer
 
 | Topic | What ours does | When |

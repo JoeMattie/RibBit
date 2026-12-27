@@ -1,5 +1,7 @@
 #include "export/render/HeardSong.h"
 
+#include "core/edit/Editor.h"
+#include "core/edit/TrackLockCommands.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "tests/support/Songs.h"
@@ -61,6 +63,19 @@ std::string reason(const Song& song)
 {
     const auto why = whyNothingToExport(song);
     return why ? why->message : "";
+}
+
+/// With Track Lock on, and with one pattern in two rows. Each track has a pitch of its own.
+Song lockedSong()
+{
+    Song song = twoTracks();
+    song.order.at(1).at(2) = song.patterns[0].id;
+    song.instruments.clear();
+    for (int number = 1; number <= trackCount; ++number)
+        song.instruments.push_back({.name = "Sound", .controls = {{"tune", static_cast<double>(number)}}});
+    Editor editor{song};
+    REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+    return editor.song();
 }
 
 } // namespace
@@ -164,4 +179,32 @@ TEST_CASE("a song that turns out to be silent makes no file")
     CHECK(rendered.error().kind == ErrorKind::refused);
     CHECK(rendered.error().message == "Nothing in this song can be heard.");
     CHECK(folder.fileCount() == 0);
+}
+
+TEST_CASE("a file sounds the same with Track Lock on, after switching it off, and with any numbers in the notes")
+{
+    Song locked = lockedSong();
+    SUBCASE("all tracks") {}
+    SUBCASE("a muted track") { locked.tracks[8].mute = true; }
+    const Sound expected = exported(locked);
+    REQUIRE(*std::ranges::max_element(expected.left) > 0.05f);
+
+    Editor editor{locked};
+    REQUIRE(editor.apply(switchTrackLockOff()).ok());
+    Song otherNumbers = locked;
+    for (auto& track : otherNumbers.patterns[0].slots)
+        for (Slot& slot : track)
+            if (auto* note = std::get_if<Note>(&slot))
+                note->instrument = InstrumentNumber{99};
+    CHECK(reason(otherNumbers).empty());
+    for (const Song& song : {editor.song(), otherNumbers}) {
+        const Sound sound = exported(song);
+        const bool isSame = sound.left == expected.left && sound.right == expected.right;
+        CHECK(isSame);
+    }
+
+    Song withoutCopies = locked;
+    withoutCopies.trackLock = false;
+    const bool isSameWithoutCopies = exported(withoutCopies).left == expected.left;
+    CHECK_FALSE(isSameWithoutCopies);
 }
