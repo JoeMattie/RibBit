@@ -4,6 +4,8 @@
 #include "core/playback/Sequencer.h"
 #include "core/playback/Timing.h"
 #include "synth/instruments/Presets.h"
+#include "synth/voices/Envelope.h"
+#include "synth/voices/HeldTime.h"
 #include "synth/voices/NoteLoudness.h"
 #include "synth/voices/Tails.h"
 #include "synth/voices/Voice.h"
@@ -18,6 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -109,6 +112,40 @@ private:
     double framesPerStep;
 };
 
+/// The envelope and the Length of a voice without its sound, which makes it quick enough for long searches. The first
+/// test here holds it against the real voice.
+class PlayedLoudness {
+public:
+    PlayedLoudness(const InstrumentSound& sound, double rate, double framesPerStep)
+    {
+        HeldTime held;
+        held.prepare(rate);
+        held.start(0);
+        held.setStepLength(framesPerStep);
+        framesLeft = held.framesLeft(sound);
+
+        PlayedControls controls;
+        controls.jumpTo(sound);
+        envelope.prepare(rate);
+        envelope.start(controls);
+        envelope.beginTick(controls, 1);
+    }
+
+    void release() { envelope.release(); }
+    bool isReleased() const { return envelope.isReleased(); }
+
+    float next()
+    {
+        if (framesLeft-- == 0)
+            release();
+        return envelope.next();
+    }
+
+private:
+    Envelope envelope;
+    std::int64_t framesLeft;
+};
+
 using Slots = std::map<int, Slot>;
 
 TrackSlots trackWith(const Slots& slots)
@@ -196,39 +233,85 @@ std::uint32_t modelFilledSlots(const InstrumentSound& sound, int tempo, int shuf
     return filledSlots(tails.at(0));
 }
 
-/// At the actual sample rate, NoteLoudness is the real Voice's envelope and Length; the test above holds the two
-/// equal on every sample. The slot middle is rounded to the nearest sample.
-std::uint32_t realFilledSlots(const InstrumentSound& sound, int tempo, int shuffle, double rate)
+/// The first and the last sample of a note on step 1 that is at least a tenth of full loudness, counted from 1. Both
+/// are 0 when there is none.
+struct LoudFrames {
+    int first = 0;
+    int last = 0;
+};
+LoudFrames playedLoudFrames(const InstrumentSound& sound, int tempo, double rate)
 {
     const double oneStep = framesPerStep(Tempo{tempo}, rate);
-    const double attackMs = sound[Control::attack];
-    NoteLoudness real(sound, rate, oneStep);
-    std::uint32_t slots = 0;
-    int frame = 0;
-    double level = 0;
-    for (int slot = 0; slot < stepCount; ++slot) {
-        const auto first = stepStartTick(slot, Shuffle{shuffle});
-        const auto length = stepStartTick(slot + 1, Shuffle{shuffle}) - first;
-        const double tick = static_cast<double>(first) + 0.5 * static_cast<double>(length);
-        const int target = static_cast<int>(std::lround(exactFrame(tick, Tempo{tempo}, rate)));
-        bool quiet = false;
-        while (frame < target) {
-            level = real.next();
-            ++frame;
-            if (real.hasFaded()) {
-                quiet = true;
-                break;
-            }
+    PlayedLoudness played(sound, rate, oneStep);
+    LoudFrames loud;
+    for (int frame = 1; frame <= static_cast<int>(stepCount * oneStep); ++frame) {
+        if (static_cast<double>(played.next()) >= 0.1) {
+            loud.first = loud.first == 0 ? frame : loud.first;
+            loud.last = frame;
+        } else if (loud.last > 0 || played.isReleased()) { // It only falls from here on.
+            break;
         }
-        if (quiet)
-            break;
-        if (level >= 0.1)
+    }
+    return loud;
+}
+
+/// What a chip would show if it listened to the voice at the sample nearest to the middle of each slot.
+std::uint32_t playedSlots(const LoudFrames& loud, int tempo, int shuffle, double rate)
+{
+    std::uint32_t slots = 1; // That of the note itself always counts.
+    for (int slot = 1; slot < stepCount; ++slot) {
+        const auto twiceTheMiddle = stepStartTick(slot, Shuffle{shuffle}) + stepStartTick(slot + 1, Shuffle{shuffle});
+        const auto frame = std::lround(exactFrame(static_cast<double>(twiceTheMiddle) / 2, Tempo{tempo}, rate));
+        if (frame >= loud.first && frame <= loud.last)
             slots |= std::uint32_t{1} << slot;
-        const double elapsedMs = static_cast<double>(frame) * 1000.0 / rate;
-        if (level < 0.1 && (elapsedMs >= attackMs || !real.isHeld()))
-            break;
     }
     return slots;
+}
+
+/// Short notes that fade slowly, so that a small mistake at the start moves the end a long way. Their Attack is not a
+/// whole number of ticks, and their Length ends in the Attack, right after it or in the Decay.
+std::vector<Settings> shortNotes()
+{
+    std::vector<Settings> all;
+    for (const double attack : {3.0, 8.0, 10.0, 11.0, 25.3})
+        for (const double afterAttack : {-0.5, 0.0, 0.2, 1.0, 3.0, 7.0})
+            for (const double decay : {10.0, 17.0})
+                for (const double sustain : {0.0, 5.0})
+                    all.push_back({{"attack", attack}, {"length_ms", std::max(10.0, attack + afterAttack)},
+                        {"decay", decay}, {"sustain", sustain}, {"release", 10000.0}});
+    return all;
+}
+
+struct AnyNote {
+    Settings settings;
+    int tempo;
+    int shuffle;
+    double rate;
+};
+
+/// Anything that the knobs allow, but mostly short times and a long Release.
+AnyNote anyNote(std::mt19937& random)
+{
+    const auto below = [&](unsigned count) { return static_cast<int>(random() % count); };
+    const auto between = [&](double lowest, double highest) {
+        const double value = lowest * std::pow(highest / lowest, below(1000001) / 1e6);
+        return below(2) == 0 ? value : std::round(value); // People type whole numbers.
+    };
+    const double attack = below(4) == 0 ? between(1, 5000) : between(1, 40);
+    const double decay = below(3) == 0 ? between(10, 10000) : between(10, 40);
+    const std::array sustains{0.0, static_cast<double>(below(20)), below(1001) / 10.0};
+    Settings settings{{"attack", attack}, {"decay", decay}, {"sustain", sustains[random() % 3]},
+        {"release", below(3) == 0 ? between(10, 10000) : between(5000, 10000)}};
+    if (below(4) == 0) {
+        const ControlInfo& steps = controlInfo(Control::lengthSteps);
+        settings["length_sync"] = "on";
+        settings["length_steps"].value = toStore(steps, below(static_cast<unsigned>(steps.highest) + 1));
+    } else if (below(3) == 0) {
+        settings["length_ms"] = between(10, 10000);
+    } else {
+        settings["length_ms"] = std::clamp(attack + between(0.1, 2 * decay) - 1, 10.0, 10000.0);
+    }
+    return {std::move(settings), 40 + below(241), below(101), below(2) == 0 ? 44100.0 : 48000.0};
 }
 
 /// Where the playhead is this many milliseconds after the start of a step.
@@ -341,15 +424,21 @@ TEST_CASE("a note is as loud as the real voice on every sample")
         RealVoice voice(rate, oneStep);
         voice.start(sound);
         NoteLoudness shown(sound, rate, oneStep);
+        PlayedLoudness played(sound, rate, oneStep);
         int different = 0;
+        int differentFromPlayed = 0;
         for (int frame = 0; frame < frames; ++frame) {
             if (frame == letGoAt) {
                 voice.release();
                 shown.release();
+                played.release();
             }
-            different += static_cast<double>(shown.next()) != voice.next();
+            const double heard = voice.next();
+            different += static_cast<double>(shown.next()) != heard;
+            differentFromPlayed += static_cast<double>(played.next()) != heard;
         }
         CHECK(different == 0);
+        CHECK(differentFromPlayed == 0);
     }
 }
 
@@ -710,29 +799,59 @@ TEST_CASE("a glide note at the moment a Length is over may take either sound")
     }
 }
 
-TEST_CASE("the model and the real voice differ in at most one filled slot")
+TEST_CASE("a short note with a long Release fills the slots that the real voice does")
 {
-    int largest = 0;
-    int notes = 0;
-    for (const int tempo : {40, 120, 280})
-        for (const Settings& settings : cornerSounds(tempo)) {
-            const InstrumentSound sound = soundWith(settings);
-            for (const int shuffle : {0, 75}) {
-                const std::uint32_t model = modelFilledSlots(sound, tempo, shuffle);
+    struct Example {
+        double attack;
+        double length;
+        std::uint32_t slots;
+    };
+    for (const auto& [attack, length, slots] : {Example{8, 11, 0x1}, Example{11, 12, 0x3f}}) {
+        CAPTURE(attack);
+        const InstrumentSound sound = soundWith({{"attack", attack}, {"length_ms", length}, {"decay", 10.0},
+            {"sustain", 0.0}, {"release", 10000.0}});
+        CHECK(playedSlots(playedLoudFrames(sound, 40, 48000), 40, 0, 48000) == slots);
+        CHECK(modelFilledSlots(sound, 40, 0) == slots);
+    }
+}
+
+TEST_CASE("the chip and the real voice differ in at most one slot of a note")
+{
+    const auto differentSlots = [](const InstrumentSound& sound, const LoudFrames& loud, int tempo, int shuffle,
+                                    double rate) {
+        return std::popcount(modelFilledSlots(sound, tempo, shuffle) ^ playedSlots(loud, tempo, shuffle, rate));
+    };
+
+    SUBCASE("at the corners of the controls")
+    {
+        for (const int tempo : {40, 120, 280}) {
+            std::vector<Settings> all = cornerSounds(tempo);
+            std::ranges::copy(shortNotes(), std::back_inserter(all));
+            for (std::size_t index = 0; index < all.size(); ++index)
                 for (const double rate : {44100.0, 48000.0}) {
-                    CAPTURE(tempo);
-                    CAPTURE(shuffle);
-                    CAPTURE(rate);
-                    const std::uint32_t real = realFilledSlots(sound, tempo, shuffle, rate);
-                    const int different = std::popcount(model ^ real);
-                    CHECK(different <= 1);
-                    largest = std::max(largest, different);
-                    ++notes;
+                    const InstrumentSound sound = soundWith(all[index]);
+                    const LoudFrames loud = playedLoudFrames(sound, tempo, rate);
+                    for (const int shuffle : {0, 75}) {
+                        CAPTURE(tempo);
+                        CAPTURE(index);
+                        CAPTURE(rate);
+                        CAPTURE(shuffle);
+                        CHECK(differentSlots(sound, loud, tempo, shuffle, rate) <= 1);
+                    }
                 }
-            }
         }
-    CHECK(largest <= 1);
-    CHECK(notes == 720);
+    }
+
+    SUBCASE("with any settings")
+    {
+        std::mt19937 random(3);
+        for (int count = 0; count < 300; ++count) {
+            CAPTURE(count);
+            const auto [settings, tempo, shuffle, rate] = anyNote(random);
+            const InstrumentSound sound = soundWith(settings);
+            CHECK(differentSlots(sound, playedLoudFrames(sound, tempo, rate), tempo, shuffle, rate) <= 1);
+        }
+    }
 }
 
 TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
@@ -740,22 +859,22 @@ TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
     // Built-in sounds in builtInPresets() order, then 40, 120, 280 BPM, then shuffle 0 and 75.
     // Bit n is set when slot n counts.
     constexpr std::array<std::uint32_t, 126> builtInSlots{{
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
-        0x00000001, 0x00000001, 0x0000000f, 0x0000000f, 0x000001ff, 0x000001ff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000007, 0x00000007, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f, 
-        0x00000003, 0x00000003, 0x0000007f, 0x0000003f, 0x0000ffff, 0x00007fff, 
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f,
+        0x00000001, 0x00000001, 0x0000000f, 0x0000000f, 0x000001ff, 0x000001ff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000007, 0x00000007, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000003, 0x00000001, 0x0000000f, 0x0000000f,
+        0x00000003, 0x00000003, 0x0000007f, 0x0000003f, 0x0000ffff, 0x00007fff,
     }};
     std::size_t index = 0;
     for (const Preset& each : builtInPresets()) {
@@ -773,51 +892,51 @@ TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
 
     // cornerSounds(tempo) order for 40, 120, 280 BPM, then shuffle 0 and 75.
     constexpr std::array<std::uint32_t, 360> cornerSlots{{
-        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
-        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x0000000f, 0x0000000f, 0x0000007f, 0x0000007f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
-        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x0000003f, 0x0000003f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
-        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x0000001f, 0x0000001f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 
-        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x0000007f, 0x0000007f, 0x000007ff, 0x000007ff, 0x000001ff, 0x000001ff, 
-        0x000003ff, 0x000003ff, 0x000007ff, 0x000007ff, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 
-        0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 
-        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x0003ffff, 0x0003ffff, 0x1fffffff, 0x0fffffff, 0x07ffffff, 0x07ffffff, 
-        0x0fffffff, 0x07ffffff, 0x1fffffff, 0x0fffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 
-        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
-        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x0000000f, 0x0000000f, 0x0000007f, 0x0000007f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x0000003f, 0x0000003f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x0000001f, 0x0000001f, 0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff,
+        0x000001ff, 0x000001ff, 0x000001ff, 0x000001ff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x0000007f, 0x0000007f, 0x000007ff, 0x000007ff, 0x000001ff, 0x000001ff,
+        0x000003ff, 0x000003ff, 0x000007ff, 0x000007ff, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007,
+        0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007, 0x0000000f, 0x00000007,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff,
+        0x07ffffff, 0x07ffffff, 0x07ffffff, 0x07ffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x0003ffff, 0x0003ffff, 0x1fffffff, 0x0fffffff, 0x07ffffff, 0x07ffffff,
+        0x0fffffff, 0x07ffffff, 0x1fffffff, 0x0fffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
+        0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00000001,
     }};
     index = 0;
     for (const int tempo : {40, 120, 280})
