@@ -7,7 +7,7 @@ namespace iconsequence {
 // What the SONG window knows when it decides about its two buttons that save.
 struct SaveState {
     bool hasFile = false;       // The open song has one.
-    bool needsSaving = false;   // It has changes that are not saved, or its file is not there any more.
+    bool needsSaving = false;   // Save has something to do for it.
     bool canRename = false;     // Nothing forbids to change the file that it has.
     bool isOtherChosen = false; // Another song is selected in the list.
     bool hasNewTitle = false;   // Somebody has typed another title than the name of its file.

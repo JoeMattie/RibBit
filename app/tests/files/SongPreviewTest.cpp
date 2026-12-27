@@ -342,7 +342,7 @@ TEST_CASE("Overwrite of the song that is selected makes that one the open song")
     CHECK(contentOf(songs.tram) == tramBefore);
     rig.answer("Overwrite");
     CHECK(rig.waitUntil([&] { return rig.names() == "[Tram]*, Bus"; }));
-    CHECK_FALSE(rig.button("Save").isEnabled());
+    CHECK(rig.waitUntil([&] { return !rig.button("Save").isEnabled(); })); // The save has ended.
     CHECK(rig.tempo() == Tempo{150});
     CHECK(contentOf(songs.bus) == busBefore);
 }

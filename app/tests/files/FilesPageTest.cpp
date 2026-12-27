@@ -101,6 +101,7 @@ TEST_CASE("each button in the SONG window does what it says")
         auto& title = test::find<juce::TextEditor>(window, "Title");
         title.selectAll();
         title.insertTextAtCaret("Last bus");
+        rig.settle();
         rig.press(window, "Save new");
         CHECK(rig.desk.file() == rig.song("Last bus"));
     }

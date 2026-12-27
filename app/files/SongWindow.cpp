@@ -256,7 +256,7 @@ SaveButtons SongWindow::saveButtons() const
     const auto isOther = hasFile && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
     using Folder = SaveState::Folder;
     return saveButtonsFor({.hasFile = hasFile,
-                           .needsSaving = desk.hasUnsavedChanges() || desk.needsOtherFile(),
+                           .needsSaving = desk.hasUnsavedChanges() || (!showsOther && desk.needsOtherFile()),
                            .canRename = desk.canRename(),
                            .isOtherChosen = showsOther,
                            .hasNewTitle = isOther,

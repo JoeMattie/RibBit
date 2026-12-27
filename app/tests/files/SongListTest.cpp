@@ -508,7 +508,10 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     const auto parts = [&rig] {
         juce::StringArray names;
         for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
-            names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
+            if (const auto* button = dynamic_cast<const juce::Button*>(part); button && part->getTitle().isEmpty())
+                names.add(button->getButtonText()); // Which a screen reader says, too.
+            else
+                names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
     auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");

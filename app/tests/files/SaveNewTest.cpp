@@ -145,6 +145,7 @@ TEST_CASE("Save new keeps the old file and goes on with the new one")
 TEST_CASE("a title that another song has turns Save new into Overwrite, which asks with both names")
 {
     TwoInFolder rig;
+    const auto savesBefore = rig.keeper->allSaves.size();
     rig.edit(133);
     rig.typeTitle("tram");
     CHECK(rig.buttons() == "(Rename), Overwrite");
@@ -152,7 +153,7 @@ TEST_CASE("a title that another song has turns Save new into Overwrite, which as
     rig.press(*rig.songWindow(), "Overwrite");
     CHECK(rig.asked() ==
           "Replace " + questions::quoted("Tram") + " with your song " + questions::quoted("Bus") + "?");
-    CHECK(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.keeper->allSaves.size() == savesBefore);
     SUBCASE("Overwrite")
     {
         rig.answer("Overwrite");
@@ -168,7 +169,7 @@ TEST_CASE("a title that another song has turns Save new into Overwrite, which as
     {
         rig.answer("Cancel");
         CHECK(rig.desk.title() == "Bus");
-        CHECK(rig.keeper->allSaves.size() == 1);
+        CHECK(rig.keeper->allSaves.size() == savesBefore);
         CHECK(rig.desk.hasUnsavedChanges());
         CHECK(rig.title().getText() == "tram");
     }
@@ -253,6 +254,7 @@ TEST_CASE("Save new puts the song into the folder that is shown, also with the s
 TEST_CASE("Return in the title never renames or overwrites a song")
 {
     TwoInFolder rig;
+    const auto savesBefore = rig.keeper->allSaves.size();
     for (const auto* title : {"Bus v2", "Tram"}) {
         rig.typeTitle(title);
         rig.title().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
@@ -261,7 +263,7 @@ TEST_CASE("Return in the title never renames or overwrites a song")
         CHECK(rig.desk.title() == "Bus");
         CHECK(rig.title().getText() == title);
     }
-    CHECK(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.keeper->allSaves.size() == savesBefore);
 }
 
 TEST_CASE("a title is taken as the drive sees it, whatever its capitals are and however its accents are written")
@@ -320,6 +322,7 @@ TEST_CASE("real files: Save new and Overwrite change one file each, and Cancel n
     type("Tram");
     rig.click(rig.button("Overwrite"));
     rig.answer("Cancel");
+    rig.settle(); // The question is gone.
     CHECK(test::contentOf(songs.tram) == tramBefore);
     rig.click(rig.button("Overwrite"));
     rig.answer("Overwrite");
