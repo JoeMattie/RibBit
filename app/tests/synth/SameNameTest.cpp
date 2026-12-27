@@ -212,9 +212,10 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
     test::press(rig.page->titleRow(), "Save as");
-    CHECK(rig.nameField().getText() == "Bass"); // Free in Custom 1.
+    CHECK(rig.nameField().getText() == "Bass 2"); // In Hard, which was opened last.
+    test::press(*rig.page, "Custom 1");
+    CHECK(rig.nameField().getText() == "Bass");
     test::press(*rig.page, "Hard");
-    CHECK(rig.nameField().getText() == "Bass 2");
     test::press(rig.page->titleRow(), "Save");
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2, Bass 2 in Hard 5");
     CHECK(rig.sound().name == "Bass 2");

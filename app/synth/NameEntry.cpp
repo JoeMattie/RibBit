@@ -38,6 +38,7 @@ NameEntry::NameEntry(const PresetList& allPresets, const juce::String& whatItAsk
     addAndMakeVisible(acceptButton);
     addAndMakeVisible(cancelButton);
     addAndMakeVisible(message);
+    showWhatNameMeans();
 }
 
 void NameEntry::openForSaving(const std::string& folder, const juce::String& suggestion, Accept whatToDo)

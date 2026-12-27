@@ -1,5 +1,8 @@
+#include "PageRig.h"
 #include "SoundsRig.h"
+#include "shell/Picture.h"
 #include "songfile/format/SoundText.h"
+#include "synth/SynthPage.h"
 
 using namespace iconsequence;
 using test::soundCalled;
@@ -169,4 +172,63 @@ TEST_CASE("200 sounds in five folders are where they were after a restart")
         CHECK(valueOf(same->sound) == valueOf(preset.sound));
     }
     CHECK(rig.asked.empty());
+}
+
+// Draws the page with the list of sounds when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of sounds in folders"
+TEST_CASE("pictures of sounds in folders")
+{
+    const auto pictures = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (pictures.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+
+    test::TemporaryFolder disk;
+    test::PageRig rig{disk.appFolders()};
+    rig.press(rig.window, "Edit");
+    auto& page = *test::partOf<SynthPage>(rig.window);
+    page.show(SynthPage::Shows::sounds);
+    const auto save = [&](const juce::String& what) {
+        for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            rig.page().setSize(size.x, size.y);
+            rig.settle();
+            const auto name = "sounds-" + what + "-" + juce::String(size.x) + ".png";
+            CHECK(savePicture(rig.page(), juce::File{pictures}.getChildFile(name)).wasOk());
+        }
+    };
+    const auto type = [&](const char* field, const char* text) {
+        test::find<juce::TextEditor>(page.titleRow(), field).setText(text);
+        rig.settle();
+    };
+    save("1-at-first");
+    for (const auto* name : {"Leads", "Pads", "Bass"}) {
+        rig.press(page, "+ New folder");
+        type("Name of the folder", name);
+        rig.press(page.titleRow(), "Create");
+    }
+    rig.press(page, "+ New folder");
+    type("Name of the folder", "Drums");
+    save("2-new-folder");
+    rig.press(page.titleRow(), "Create");
+    save("3-empty-folder");
+
+    const std::vector<std::string> kinds{"Kick", "Snare", "Hat", "Clap", "Cymbal", "Tom", "Rim", "Shaker"};
+    for (int index = 0; index < 40; ++index) {
+        const auto name = kinds[static_cast<size_t>(index) % kinds.size()] + " " + std::to_string(index / 8 + 1);
+        REQUIRE(rig.app.ownPresets.save({soundCalled(name.c_str()), "Drums"}));
+    }
+    rig.app.ownPresets.changes.sendChangeMessage();
+    rig.settle();
+    save("4-forty-sounds");
+    rig.press(page, "Defaults");
+    rig.press(page, "Kick");
+    save("5-defaults");
+    rig.press(page.titleRow(), "Save as");
+    save("6-save-as");
+    rig.press(page, "Bass");
+    rig.press(page.titleRow(), "Save");
+    rig.press(page.titleRow(), "Save as");
+    save("7-save-as-replaces");
 }

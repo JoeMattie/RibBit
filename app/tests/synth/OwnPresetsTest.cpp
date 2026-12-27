@@ -73,7 +73,7 @@ TEST_CASE("a suggested name is always free and short enough")
     CHECK(presets.suggestName(mine, "") == "Plain 1"); // To save it again.
     CHECK(presets.suggestName(mine, "Drums") == "Plain 1");
     REQUIRE(own.save({named("PLAIN 1"), "Drums"}).ok());
-    CHECK(presets.suggestName(mine, "Drums") == "Plain 2");
+    CHECK(presets.suggestName(presets.allNamed("Plain 1").front(), "Drums") == "Plain 2");
 }
 
 TEST_CASE("a suggested name counts on from any number at the end")

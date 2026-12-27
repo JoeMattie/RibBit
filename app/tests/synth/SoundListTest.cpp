@@ -1,5 +1,4 @@
 #include "SynthRig.h"
-#include "shell/Picture.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -268,58 +267,4 @@ TEST_CASE("the list shows the sound that is in use")
         CHECK(rig.instrument.preset()->isOwn);
     }
     CHECK(rig.isInView(rig.sound().name));
-}
-
-// Draws the page with the list when this names a folder:
-//   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures of the list*"
-TEST_CASE("pictures of the list with own folders")
-{
-    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
-    if (folder.isEmpty())
-        return;
-
-    look::AppLookAndFeel style;
-    juce::LookAndFeel::setDefaultLookAndFeel(&style);
-    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
-    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
-        AppModel model{std::make_unique<juce::PropertySet>()};
-        PageView view{model};
-        view.setSize(size.x, size.y);
-        const auto save = [&](const juce::String& what) {
-            test::deliverMessages();
-            const auto name = "sounds-" + what + "-" + juce::String(size.x) + ".png";
-            CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
-        };
-        const auto press = [&](const juce::String& name) {
-            test::press(view, name);
-            test::deliverMessages();
-        };
-        const auto type = [&](const char* field, const juce::String& text) {
-            test::find<juce::TextEditor>(view, field).setText(text);
-            test::deliverMessages();
-        };
-        press("Edit");
-        test::find<SynthPage>(view, "Edit instrument").show(SynthPage::Shows::sounds);
-        save("first");
-        for (const auto* name : {"Leads", "Pads", "Bass", "Drums"}) {
-            press("New folder");
-            type("Name of the folder", name);
-            if (juce::String{"Drums"} == name)
-                save("new-folder");
-            press("Create");
-        }
-        save("empty-folder");
-        for (int index = 0; index < 40; ++index) {
-            press("Save as");
-            type("Name of the sound", toText(ownName(index)));
-            press("Save");
-        }
-        press("Defaults");
-        save("defaults");
-        press("Drums");
-        save("own-folder");
-        press("Save as");
-        press("Bass");
-        save("saving");
-    }
 }

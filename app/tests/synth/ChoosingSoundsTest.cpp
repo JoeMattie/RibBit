@@ -652,7 +652,7 @@ TEST_CASE("a chosen waveform plays the note under the cursor, or C-2, exactly li
         });
         REQUIRE(loudest(expected) > 0.01f);
         REQUIRE((heardAfter([&](ChoosingRig& rig) { rig.app.workspace.pressNote(note); }) != expected)); // With Saw.
-        CHECK((heardAfter([](ChoosingRig& rig) { test::press(*rig.page, "Buzz with Stair Saw"); }) == expected));
+        CHECK((heardAfter([](ChoosingRig& rig) { rig.pressInList("Buzz with Stair Saw"); }) == expected));
         for (const auto& choice : everyWaveformChoice()) {
             CAPTURE(choice.name);
             CHECK((heardAfter(choice.make) == expected));
