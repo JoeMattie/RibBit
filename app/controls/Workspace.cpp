@@ -1172,23 +1172,25 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
-    held.letGo(chosenPresetPress);
-    const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
-        crossPlacedCopy(*left, step->number, true);
-        // An open chord means this step was a turn of a sound control, which changes no note.
-        if (!chord)
-            showVelocityOfNoteAtCursor();
-    }
+    undoOrRedo(true);
 }
 
 void Workspace::redo()
 {
+    undoOrRedo(false);
+}
+
+void Workspace::undoOrRedo(bool isUndo)
+{
     held.letGo(chosenPresetPress);
     const auto left = editor.snapshot();
-    if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
-        crossPlacedCopy(*left, step->number, false);
-        if (!chord)
+    if (chord)
+        holdTogether(); // What waits is written first, because it came last.
+    const auto noteBefore = noteAtCursor();
+    if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
+        crossPlacedCopy(*left, step->number, isUndo);
+        // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
+        if (!chord || noteAtCursor() != noteBefore)
             showVelocityOfNoteAtCursor();
     }
 }
@@ -1517,8 +1519,6 @@ void Workspace::showVelocityOfNoteAtCursor()
 /// Undoes or redoes something, and shows it.
 std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
-    if (chord)
-        holdTogether(); // What waits is written first, because it came last.
     hold(nullptr);
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();

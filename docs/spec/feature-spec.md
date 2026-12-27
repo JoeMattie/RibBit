@@ -673,6 +673,8 @@ These details are **Proposal**:
 
 **Decided** on 2026-12-27: a change of velocity does not end the chord either. It changes the same notes as without keys: the one under the cursor, or every selected one [if that is switched on](#toggles-and-edit-buttons). The others keep their velocity. Each key that goes down later gets the velocity of that moment, and a MIDI key that of its hit. So a slow drag during a melody makes its notes louder or softer one after the other. What this section says about a turn goes for velocity too.
 
+**Proposal:** while a held chord goes on, the Velocity slider follows Undo and Redo only when they change the note at the cursor. So Undo of a turn or of the tempo leaves the slider where it is, and the next key gets that velocity. When no chord goes on, the slider shows the note at the cursor, as after every Undo and Redo.
+
 | Topic | What ours does |
 |---|---|
 | Which controls | All [controls of the synth panel](synth-proposal.md#the-controls), and **Drum**. It does not matter how they change: by dragging, the wheel, the arrow keys, typing, a double tap or a button. |
@@ -685,7 +687,7 @@ These details are **Proposal**:
 
 **Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way. A key whose note is in the song already changes nothing, so it does not divide a turn. In the same way, a change to what is there already does not divide a chord.
 
-**Decided** on 2026-12-27: Undo and Redo of a turn let a held chord go on. A turn does not end the chord, so taking the turn back does not end it either. You hold C and E, turn Width and press Undo. Then you press G, and G joins C and E on the same step. The same goes for Redo of a turn, and for any number of them in a row. When all keys are up, the cursor moves on as after any chord. Undo or Redo of a turn leaves Velocity as it is while a held chord goes on, and shows the velocity of the note at the cursor in every other case.
+**Decided** on 2026-12-27: Undo and Redo of a turn let a held chord go on. A turn does not end the chord, so taking the turn back does not end it either. You hold C and E, turn Width and press Undo. Then you press G, and G joins C and E on the same step. The same goes for Redo of a turn, and for any number of them in a row. When all keys are up, the cursor moves on as after any chord.
 
 Undo or Redo of anything else ends the chord, such as Undo of a note of this chord, and so does one that finds nothing to undo or redo. Undo or Redo of a turn does not bring back a chord that is over. So the order decides what the next key does while C and E are still held:
 
