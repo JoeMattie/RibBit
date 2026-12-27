@@ -534,7 +534,8 @@ struct NumberField {
 };
 constexpr std::array numberFields{NumberField{"", "Tempo number"}, NumberField{"", "Shuffle % number"},
                                   NumberField{"", "Velocity number"}, NumberField{"Mixer", "Track 1 volume number"},
-                                  NumberField{"Mixer", "Master volume number"}};
+                                  NumberField{"Mixer", "Master volume number"}, NumberField{"", "Volume number"},
+                                  NumberField{"Mixer", "Volume number"}};
 
 /// A page on which somebody has clicked a number and typed 78. The 8 is selected.
 struct TypingMidiPage : MidiPage {
