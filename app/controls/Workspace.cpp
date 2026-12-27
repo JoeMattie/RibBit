@@ -347,7 +347,7 @@ Status Workspace::openSong(Song song)
     if (!stopPlaying())
         return Error{ErrorKind::refused,
                      "The sound is not responding right now, so the song was not opened. Try again."};
-    groupEditsOf(nullptr);
+    endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     held.letGoOfAll();
@@ -588,11 +588,8 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
     const bool beginsChord = !chord;
-    if (beginsChord) {
-        groupEditsOf(nullptr);
-        editor.beginGroup();
+    if (beginsChord)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
-    }
     WrittenChord next = *chord;
     std::optional<int> track;
     if (key.isDown)
@@ -602,6 +599,7 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
             endChord();
         return Press::none;
     }
+    collectStepOf(StepOf::chord);
     if (!edit(next.command())) {
         if (chord->isEmpty())
             endChord();
@@ -694,20 +692,20 @@ void Workspace::settleWaitingKeys()
         settleSoon.stopTimer();
 }
 
-/// Ends the undo group of the chord. That of a slider which is held already begins.
 void Workspace::endChord()
 {
-    editor.endGroup();
     chord.reset();
-    if (groupedSlider)
-        editor.beginGroup();
+    if (openStep == StepOf::chord)
+        collectStepOf(StepOf::nobody);
 }
 
 /// No other key can join the chord, and what comes next is another undo step.
 void Workspace::closeChord()
 {
-    if (chord)
-        groupEditsOf(groupedSlider);
+    if (!chord)
+        return;
+    holdTogether();
+    endChord();
 }
 
 /// The same, and the cursor moves on, as after any note.
@@ -1201,7 +1199,14 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
-    groupEditsOf(slider);
+    closeChord();
+    return changeSound(command, slider);
+}
+
+bool Workspace::changeSound(const Command& command, HeldSlider slider)
+{
+    hold(slider);
+    collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
 }
 
@@ -1227,32 +1232,35 @@ void Workspace::takeBack(const juce::String& message)
 
 void Workspace::hold(HeldSlider slider)
 {
-    if (chord)
-        groupedSlider = slider;
-    else
-        groupEditsOf(slider);
+    if (heldSlider == slider)
+        return;
+    if (openStep == StepOf::slider)
+        collectStepOf(StepOf::nobody);
+    heldSlider = slider;
 }
 
 void Workspace::letGoOfSlider(HeldSlider slider)
 {
-    if (groupedSlider == slider)
+    if (heldSlider == slider)
         hold(nullptr);
 }
 
-/// Ends the undo group of a chord, too, and with it the chord.
-void Workspace::groupEditsOf(HeldSlider slider)
+/// Where a chord and a slider alternate, each part is an undo step of its own.
+void Workspace::collectStepOf(StepOf next)
 {
-    if (chord) {
-        holdTogether();
-        endChord();
-    }
-    if (groupedSlider == slider)
+    if (openStep == next)
         return;
-    if (groupedSlider)
-        editor.endGroup();
-    if (slider)
+    editor.endGroup();
+    if (next != StepOf::nobody)
         editor.beginGroup();
-    groupedSlider = slider;
+    openStep = next;
+}
+
+/// What comes next belongs to no chord and to no slider that is held now.
+void Workspace::endSteps()
+{
+    closeChord();
+    hold(nullptr);
 }
 
 void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
@@ -1407,7 +1415,7 @@ void Workspace::showVelocityOfNoteAtCursor()
 /// Undoes or redoes something, and shows it.
 std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
-    groupEditsOf(nullptr);
+    endSteps();
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();
     const Column columnBefore = shownColumn();

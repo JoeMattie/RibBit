@@ -150,8 +150,8 @@ public:
     /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
     /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
     /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
-    /// the cursor moves on if that toggle is on. After any other edit, a move of the cursor or a new selection, the
-    /// next key begins a new chord.
+    /// the cursor moves on if that toggle is on. After any other edit but changeSound(), a move of the cursor or a new
+    /// selection, the next key begins a new chord.
     /// A key that comes while others are held may be the next note of a melody instead, which WaitingKeys decides. So it
     /// is heard at once, but only written when that is known, a moment later at most. Then it begins the next chord, or
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
@@ -172,7 +172,7 @@ public:
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
     bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
     bool hasOpenChord() const { return chord.has_value(); }
-    bool hasOpenUndoGroup() const { return chord.has_value() || groupedSlider != nullptr; }
+    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr; }
     bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
@@ -269,10 +269,13 @@ public:
     /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
     /// it is held is one step, up to an edit from anywhere else.
     bool change(const Command&, HeldSlider = nullptr);
-    /// Begins the step of a slider already before its first change. Until then, an open chord goes on.
+    /// The same for a control of an instrument. It touches no slot, so an open chord goes on, and a key that waits still
+    /// waits. The notes before it, the change and the notes after it are undo steps of their own.
+    bool changeSound(const Command&, HeldSlider = nullptr);
+    /// Call it when a slider is held, already before its first change.
     void hold(HeldSlider);
-    /// Whether what this slider changes next still goes into the step that it began.
-    bool isHeld(HeldSlider slider) const { return groupedSlider == slider; }
+    /// False once anything but a key has changed the song, or another slider is held.
+    bool isHeld(HeldSlider slider) const { return heldSlider == slider; }
     void letGoOfSlider(HeldSlider);
     /// These show the column that changed.
     void undo();
@@ -358,6 +361,9 @@ private:
         ShownPatterns patterns;
     };
 
+    /// Whose edits the open undo group collects. There is none while it is nobody.
+    enum class StepOf { nobody, chord, slider };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
     bool forgetHalfDone();
@@ -383,7 +389,8 @@ private:
     bool sendPlayOptions();
     PlayPosition shownPosition() const { return {shownPlace(), 0}; }
     bool edit(const Command&);
-    void groupEditsOf(HeldSlider);
+    void collectStepOf(StepOf);
+    void endSteps();
     bool isWritingKeys() const { return writing && !isDragging(); }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
@@ -487,15 +494,16 @@ private:
 
     HeldNotes held;
     ChordTracks heldKeys;
-    std::optional<WrittenChord> chord; // While there is one, its undo group is open.
-    WaitingKeys waitingKeys;           // What they are is not known yet, so nothing of them is written.
+    std::optional<WrittenChord> chord;
+    WaitingKeys waitingKeys; // What they are is not known yet, so nothing of them is written.
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
-    HeldSlider groupedSlider = nullptr;         // Whose undo group is open, or begins when the chord ends.
+    HeldSlider heldSlider = nullptr;
+    StepOf openStep = StepOf::nobody;
 
     // What the listeners were told last.
     bool toldPlaying = false;

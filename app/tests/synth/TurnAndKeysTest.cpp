@@ -2,10 +2,15 @@
 
 #include "SynthRig.h"
 
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
+
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <random>
+#include <set>
 
 using namespace iconsequence;
 using test::Pointer;
@@ -25,10 +30,46 @@ struct KeysRig : test::SynthRig {
 
     Press down(int pitch) { return app.workspace.pressKey(Pitch{pitch}); }
     void up(Press key) { app.workspace.letGo(key); }
-    void after(int milliseconds) { clock += std::chrono::milliseconds{milliseconds}; }
+    /// While the song plays, it goes on for as long.
+    void after(int milliseconds)
+    {
+        clock += std::chrono::milliseconds{milliseconds};
+        if (app.workspace.isPlaying())
+            run(milliseconds * static_cast<int>(sampleRate) / 1000);
+    }
+    void play()
+    {
+        app.workspace.togglePlay();
+        run(1);
+        REQUIRE(app.workspace.isPlaying());
+    }
 
     void wheel(std::string_view id, float notches) { Pointer{*tile(id)}.turnWheel(notches); }
+    void drag(std::string_view id, float right)
+    {
+        Pointer finger{*tile(id)};
+        finger.press();
+        finger.moveBy(right, 0);
+        finger.release();
+    }
+    void type(std::string_view id, const juce::String& number)
+    {
+        tile(id)->startTyping();
+        auto& field = test::find<juce::TextEditor>(*tile(id), tile(id)->getTitle());
+        field.setText(number);
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        settle();
+    }
     double width() const { return valueOf("width"); }
+    int cursorStep() const { return app.workspace.cursor().step; }
+
+    /// What Save would write.
+    std::string file() const
+    {
+        const auto text = songToText(app.editor.song(), soundRulesOf(controlTable()));
+        REQUIRE(text.ok());
+        return text.value();
+    }
 
     /// The pitches on the four tracks of the first row, or 0 where there is no note.
     std::array<int, tracksInPattern> notesOn(int step) const
@@ -64,8 +105,11 @@ struct KeysRig : test::SynthRig {
 using Notes = std::array<int, tracksInPattern>;
 constexpr int c = 48;
 constexpr int d = 50;
+constexpr int dSharp = 51;
 constexpr int e = 52;
+constexpr int fSharp = 54;
 constexpr int g = 55;
+constexpr int a = 57;
 constexpr int b = 59;
 
 /// Width stands at its highest, so none of these changes anything.
@@ -96,6 +140,20 @@ const std::vector<Movement> withoutChange{
          rig.wheel("width", 1);
          test::wait(untilTurnEnds);
      }}};
+
+/// Width stands at 30 before, so each of these changes the song once.
+const std::vector<Movement> withChange{
+    {"a notch of the wheel", [](KeysRig& rig) { rig.wheel("width", -1); }},
+    {"a notch of the wheel on a control without steps", [](KeysRig& rig) { rig.wheel("cutoff", -1); }},
+    {"an arrow key",
+     [](KeysRig& rig) { CHECK(rig.tile("width")->keyPressed(juce::KeyPress{juce::KeyPress::downKey})); }},
+    {"a drag", [](KeysRig& rig) { rig.drag("width", -10); }},
+    {"a drag of Tune", [](KeysRig& rig) { rig.drag("tune", 40); }},
+    {"a number that somebody types", [](KeysRig& rig) { rig.type("width", "12.5"); }},
+    {"a double tap", [](KeysRig& rig) { Pointer{*rig.tile("width")}.doubleTap(); }},
+    {"a tap on a control with two choices", [](KeysRig& rig) { Pointer{*rig.tile("lfo_sync")}.tap(); }},
+    {"another wave", [](KeysRig& rig) { test::press(*rig.page, "Wave Saw"); }},
+    {"Drum", [](KeysRig& rig) { rig.instrument.setDrum(true); }}};
 
 } // namespace
 
@@ -158,75 +216,257 @@ TEST_CASE("a turn goes on where it was when a key joins the chord or goes up")
     CHECK(test::undoStepsIn(rig.app.editor) == 2);
 }
 
-TEST_CASE("the first change of a control ends the chord, and each of the two is one Undo step")
+TEST_CASE("a chord goes on when a control changes: the next key joins it, and the cursor moves on when all keys are up")
 {
-    for (const auto movesFirst : {false, true}) {
-        CAPTURE(movesFirst);
-        KeysRig rig;
-        const auto before = rig.app.editor.snapshot();
-        const auto first = rig.down(c);
-        const auto second = rig.down(e);
-        const auto withChord = rig.app.editor.snapshot();
-        if (movesFirst)
-            rig.wheel("width", 1);
-        REQUIRE(rig.app.workspace.hasOpenChord());
-        for (const auto expected : {49, 48, 47}) {
-            rig.wheel("width", -1);
-            CHECK(rig.width() == expected);
-        }
-        CHECK_FALSE(rig.app.workspace.hasOpenChord());
-        CHECK(rig.notesOn(0) == Notes{c, e});
-        const auto withWidth = rig.app.editor.snapshot();
-
-        SUBCASE("the keys go up, and the cursor stays as after any other edit")
-        {
+    for (const auto isPlaying : {false, true})
+        for (const auto& [name, happens] : withChange) {
+            CAPTURE(isPlaying);
+            CAPTURE(name);
+            KeysRig rig;
+            rig.instrument.set(controlInfo(Control::width), 30);
+            rig.settle();
+            const auto before = rig.file();
+            const auto stepsBefore = test::undoStepsIn(rig.app.editor);
+            if (isPlaying)
+                rig.play();
+            const auto first = rig.down(c);
+            const auto second = rig.down(e);
+            const auto withoutTurn = rig.file();
+            rig.after(400);
+            happens(rig);
+            REQUIRE(rig.file() != withoutTurn);
+            CHECK(rig.notesOn(0) == Notes{c, e});
+            rig.after(400);
+            const auto third = rig.down(g);
+            rig.after(200);
+            for (const auto key : {second, third}) {
+                rig.up(key);
+                CHECK(rig.notesOn(0) == Notes{c, e, g});
+                CHECK(rig.cursorStep() == 0);
+            }
             rig.up(first);
-            rig.up(second);
-            CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+            CHECK(rig.notesOn(0) == Notes{c, e, g});
+            CHECK(rig.cursorStep() == 1);
+            CHECK(test::undoStepsIn(rig.app.editor) == stepsBefore + 3);
+            for (int step = 0; step < 3; ++step)
+                rig.app.workspace.undo();
+            CHECK(rig.file() == before);
         }
-        SUBCASE("another key begins a new chord")
-        {
-            rig.down(g);
-            CHECK(rig.notesOn(0) == Notes{g, e});
-            rig.app.workspace.undo();
-        }
-        SUBCASE("the turn has ended by itself")
-        {
-            test::wait(untilTurnEnds);
-        }
-        CHECK(*rig.app.editor.snapshot() == *withWidth);
-        rig.app.workspace.undo();
-        CHECK(*rig.app.editor.snapshot() == *withChord);
-        rig.app.workspace.undo();
-        CHECK(*rig.app.editor.snapshot() == *before);
-        CHECK_FALSE(rig.app.editor.canUndo());
-        rig.app.workspace.redo();
-        CHECK(*rig.app.editor.snapshot() == *withChord);
-        rig.app.workspace.redo();
-        CHECK(*rig.app.editor.snapshot() == *withWidth);
+}
+
+TEST_CASE("every control of the synth panel lets a chord go on")
+{
+    for (const auto& info : controlTable()) {
+        CAPTURE(info.id);
+        KeysRig rig;
+        const auto first = rig.down(c);
+        const auto song = rig.app.editor.snapshot();
+        rig.instrument.set(info, rig.instrument.value(info) == info.lowest ? info.highest : info.lowest);
+        REQUIRE(rig.app.editor.snapshot() != song);
+        const auto second = rig.down(e);
+        CHECK(rig.notesOn(0) == Notes{c, e});
+        rig.up(first);
+        rig.up(second);
+        CHECK(rig.cursorStep() == 1);
+        CHECK(test::undoStepsIn(rig.app.editor) == 3);
     }
 }
 
-TEST_CASE("a key that still waits is in the chord before the control changes")
+TEST_CASE("another sound from the list and a copy of the instrument still end the chord")
+{
+    const std::vector<Movement> others{
+        {"another sound", [](KeysRig& rig) { rig.instrument.load(builtInPresets().back().sound); }},
+        {"the arrow for the next sound", [](KeysRig& rig) { test::press(rig.page->titleRow(), "Next sound"); }},
+        {"a copy", [](KeysRig& rig) { rig.instrument.addCopy(); }}};
+    for (const auto& [name, happens] : others) {
+        CAPTURE(name);
+        KeysRig rig;
+        const auto first = rig.down(c);
+        const auto second = rig.down(e);
+        happens(rig);
+        CHECK_FALSE(rig.app.workspace.hasOpenChord());
+        const auto third = rig.down(g);
+        CHECK(rig.notesOn(0) == Notes{g, e});
+        for (const auto key : {first, second, third})
+            rig.up(key);
+        CHECK(test::undoStepsIn(rig.app.editor) == 3);
+    }
+}
+
+TEST_CASE("a melody without gaps keeps every note when a control turns during each of them")
+{
+    for (const auto isPlaying : {false, true}) {
+        CAPTURE(isPlaying);
+        KeysRig rig;
+        const auto before = rig.file();
+        if (isPlaying)
+            rig.play();
+        constexpr std::array melody{c, d, e, g, b};
+        auto last = Press::none;
+        for (const auto pitch : melody) {
+            const auto key = rig.down(pitch);
+            rig.wheel("width", -1); // While the key before is still down.
+            rig.after(50);
+            if (last != Press::none)
+                rig.up(last);
+            rig.after(200);
+            rig.wheel("width", -1);
+            rig.after(200);
+            last = key;
+        }
+        rig.up(last);
+        for (std::size_t step = 0; step < melody.size(); ++step)
+            CHECK(rig.notesOn(static_cast<int>(step)) == Notes{melody[step]});
+        CHECK(rig.cursorStep() == 5);
+        CHECK(rig.width() == 40);
+        const auto steps = test::undoStepsIn(rig.app.editor);
+        CHECK(steps == 10); // A note and a turn, five times.
+        for (int step = 0; step < steps; ++step)
+            rig.app.workspace.undo();
+        CHECK(rig.file() == before);
+    }
+}
+
+TEST_CASE("a turn decides nothing about a key that still waits")
+{
+    for (const auto isMelody : {false, true}) {
+        CAPTURE(isMelody);
+        KeysRig rig;
+        const auto first = rig.down(c);
+        rig.after(300);
+        const auto second = rig.down(e);
+        REQUIRE(rig.app.workspace.hasWaitingKeys());
+        rig.wheel("width", -1);
+        CHECK(rig.width() == 49);
+        CHECK(rig.app.workspace.hasWaitingKeys());
+        CHECK(rig.notesOn(0) == Notes{c});
+        rig.after(isMelody ? 60 : 160);
+        rig.up(first);
+        CHECK(rig.notesOn(0) == (isMelody ? Notes{c} : Notes{c, e}));
+        CHECK(rig.notesOn(1) == (isMelody ? Notes{e} : Notes{}));
+        rig.up(second);
+        CHECK(rig.cursorStep() == (isMelody ? 2 : 1));
+        CHECK(test::undoStepsIn(rig.app.editor) == 3);
+    }
+}
+
+TEST_CASE("a turn goes on over the notes of a melody and of a chord as if there were no keys")
 {
     KeysRig rig;
-    rig.down(c);
-    rig.after(60);
-    rig.down(e);
-    REQUIRE(rig.app.workspace.hasWaitingKeys());
-    rig.wheel("width", 1);
-    CHECK(rig.app.workspace.hasWaitingKeys()); // It can still turn out to be the next note.
-    CHECK(rig.notesOn(0) == Notes{c});
-    rig.wheel("width", -1);
-    CHECK_FALSE(rig.app.workspace.hasWaitingKeys());
-    CHECK(rig.notesOn(0) == Notes{c, e});
-    CHECK(rig.width() == 49);
-    rig.app.workspace.undo();
-    CHECK(rig.notesOn(0) == Notes{c, e});
+    Pointer wheel{*rig.tile("width")};
+    const auto first = rig.down(c);
+    wheel.turnWheelBy(-0.1f); // Less than half of a step.
     CHECK(rig.width() == 50);
-    rig.app.workspace.undo();
-    CHECK(rig.notesOn(0) == Notes{});
-    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.up(first);
+    const auto second = rig.down(d);
+    wheel.turnWheelBy(-0.1f);
+    CHECK(rig.width() == 49);
+    const auto third = rig.down(g);
+    wheel.turnWheelBy(-0.1f);
+    CHECK(rig.width() == 49);
+    rig.up(second);
+    rig.up(third);
+    wheel.turnWheelBy(-0.1f);
+    CHECK(rig.width() == 48);
+    CHECK(rig.notesOn(0) == Notes{c});
+    CHECK(rig.notesOn(1) == Notes{d, g});
+}
+
+TEST_CASE("Undo goes back over notes and turns in the order in which they came, with the keys down and up")
+{
+    for (const auto areHeld : {true, false}) {
+        CAPTURE(areHeld);
+        KeysRig rig;
+        rig.put(1, 0, Note{.pitch = Pitch{a}}); // The chord takes its slot, and Undo gives it back.
+        std::vector<Press> keys;
+        std::vector<std::string> files{rig.file()};
+        const auto remember = [&] { files.push_back(rig.file()); };
+        keys.push_back(rig.down(e));
+        keys.push_back(rig.down(g));
+        remember();
+        rig.wheel("width", -1);
+        rig.wheel("width", -1);
+        remember();
+        keys.push_back(rig.down(c)); // The lowest, so the others make room.
+        CHECK(rig.notesOn(0) == Notes{c, e, g});
+        remember();
+        rig.wheel("cutoff", -1);
+        remember();
+        rig.wheel("width", -1);
+        remember();
+        if (!areHeld)
+            for (const auto key : keys)
+                rig.up(key);
+        const auto last = files.size() - 1;
+        for (auto step = last; step > 0; --step) {
+            CAPTURE(step);
+            CHECK(rig.file() == files[step]);
+            rig.app.workspace.undo();
+        }
+        CHECK(rig.file() == files.front());
+        CHECK(test::undoStepsIn(rig.app.editor) == 1); // The note that stood there before.
+        for (std::size_t step = 1; step <= last; ++step) {
+            CAPTURE(step);
+            rig.app.workspace.redo();
+            CHECK(rig.file() == files[step]);
+        }
+        CHECK_FALSE(rig.app.editor.canRedo());
+        if (areHeld)
+            for (const auto key : keys)
+                rig.up(key);
+        CHECK(rig.file() == files.back());
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+    }
+}
+
+TEST_CASE("Undo and Redo while keys are held end the chord, also when they take back or repeat only a turn")
+{
+    for (const auto withRedo : {false, true}) {
+        CAPTURE(withRedo);
+        KeysRig rig;
+        const auto first = rig.down(c);
+        const auto second = rig.down(e);
+        rig.wheel("width", -1);
+        rig.app.workspace.undo();
+        if (withRedo)
+            rig.app.workspace.redo();
+        CHECK(rig.width() == (withRedo ? 49 : 50));
+        CHECK(rig.notesOn(0) == Notes{c, e});
+        CHECK_FALSE(rig.app.workspace.hasOpenChord());
+        const auto third = rig.down(g); // A new chord at the cursor, as after any other end of a chord.
+        CHECK(rig.notesOn(0) == Notes{g, e});
+        rig.app.workspace.undo();
+        CHECK(rig.notesOn(0) == Notes{c, e});
+        for (const auto key : {first, second, third})
+            rig.up(key);
+        CHECK(rig.cursorStep() == 0);
+    }
+}
+
+TEST_CASE("a fifth key after turns begins the next chord when one of the four is up already")
+{
+    for (const auto apart : {0, 200}) { // In milliseconds.
+        CAPTURE(apart);
+        KeysRig rig;
+        std::vector<Press> keys{rig.down(a)};
+        rig.wheel("width", -1);
+        rig.after(apart);
+        keys.push_back(rig.down(dSharp));
+        rig.wheel("width", -1);
+        rig.after(apart);
+        keys.push_back(rig.down(fSharp));
+        const auto tapped = rig.down(e);
+        rig.after(apart);
+        rig.up(tapped);
+        CHECK(rig.notesOn(0) == Notes{dSharp, e, fSharp, a});
+        keys.push_back(rig.down(g));
+        CHECK(rig.notesOn(0) == Notes{dSharp, e, fSharp, a});
+        CHECK(rig.notesOn(1) == Notes{g});
+        for (const auto key : keys)
+            rig.up(key);
+        CHECK(rig.cursorStep() == 2);
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+    }
 }
 
 TEST_CASE("Undo while keys are held and a finger still turns takes back the turn, then the chord")
@@ -395,5 +635,315 @@ TEST_CASE("random keys, turns and Undo: a step of Undo has notes or a control, n
         while (rig.app.editor.canRedo())
             rig.app.workspace.redo();
         CHECK(*rig.app.editor.snapshot() == *end);
+    }
+}
+
+namespace {
+
+struct KeyAction {
+    enum class Kind { down, up, slide } kind;
+    int pause; // Before it, in milliseconds.
+    std::size_t key;
+    int pitch;
+};
+
+/// Up to six fingers at random times. A finger that is down goes up or slides, and one that is up goes down.
+std::vector<KeyAction> randomKeys(std::mt19937& dice, int count)
+{
+    const auto pick = [&dice](int among) { return static_cast<int>(dice() % static_cast<unsigned>(among)); };
+    constexpr std::array pauses{0, 10, 40, 60, 90, 110, 200, 400};
+    std::array<bool, 6> isDown{};
+    std::vector<KeyAction> actions;
+    for (int action = 0; action < count; ++action) {
+        const auto key = static_cast<std::size_t>(pick(static_cast<int>(isDown.size())));
+        const auto kind = !isDown[key]        ? KeyAction::Kind::down
+                          : pick(6) == 0 ? KeyAction::Kind::slide
+                                         : KeyAction::Kind::up;
+        isDown[key] = kind != KeyAction::Kind::up;
+        actions.push_back({kind, pauses[static_cast<std::size_t>(pick(static_cast<int>(pauses.size())))], key,
+                           c + pick(12)});
+    }
+    return actions;
+}
+
+} // namespace
+
+TEST_CASE("random keys write the same notes with turns in between as without them")
+{
+    struct Outcome {
+        std::vector<Pattern> patterns;
+        SlotPosition cursor;
+        std::vector<bool> isSilent; // Of each key that went down.
+
+        bool operator==(const Outcome&) const = default;
+    };
+    const auto play = [](const std::vector<KeyAction>& actions, bool isPlaying, std::optional<unsigned> turnSeed) {
+        KeysRig rig;
+        rig.instrument.set(controlInfo(Control::width), 30);
+        rig.settle();
+        if (isPlaying)
+            rig.play();
+        std::mt19937 dice(turnSeed.value_or(0));
+        std::array<Press, 6> held{};
+        Outcome outcome;
+        const auto turn = [&] {
+            for (auto times = turnSeed ? dice() % 3 : 0; times > 0; --times) {
+                withChange[dice() % withChange.size()].happens(rig);
+                rig.settle();
+                if (rig.tile("width") == nullptr) { // Only a pulse has a width.
+                    test::press(*rig.page, "Wave Pulse");
+                    rig.settle();
+                }
+            }
+        };
+        for (const auto& action : actions) {
+            turn();
+            rig.after(action.pause);
+            turn();
+            auto& press = held[action.key];
+            const auto before = press;
+            if (action.kind == KeyAction::Kind::up) {
+                press = Press::none;
+            } else {
+                press = rig.app.workspace.pressKey(Pitch{action.pitch}, before);
+                outcome.isSilent.push_back(press == Press::none);
+            }
+            if (before != Press::none && before != press)
+                rig.up(before);
+        }
+        turn();
+        for (const auto press : held)
+            if (press != Press::none)
+                rig.up(press);
+        outcome.patterns = rig.app.editor.song().patterns;
+        outcome.cursor = rig.app.workspace.cursor();
+        return outcome;
+    };
+    for (unsigned seed = 0; seed < 24; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 dice(seed);
+        const auto actions = randomKeys(dice, 40);
+        const auto isPlaying = seed % 8 == 0; // Those take the longest.
+        CHECK((play(actions, isPlaying, seed) == play(actions, isPlaying, std::nullopt)));
+    }
+}
+
+namespace {
+
+/// What the spec says about keys that all come at one time, turns and Undo.
+class Model {
+public:
+    struct State {
+        std::array<Notes, stepCount> notes{};
+        double width = 50;
+        bool isDrum = false;
+
+        bool operator==(const State&) const = default;
+    };
+
+    const State& state() const { return now; }
+    int cursor() const { return step; }
+    bool canUndo() const { return at > 0 || now != history[at]; }
+    bool canRedo() const { return at + 1 < history.size() && now == history[at]; }
+
+    /// Whether four tracks are taken, so that a key can find none. Its pitch can be down already, on an older key that
+    /// has lost its track to a newer one.
+    bool isFull(const std::map<Press, int>& down) const
+    {
+        std::set<int> taken;
+        for (const auto& [press, held] : down)
+            taken.insert(held);
+        if (chord)
+            taken.insert(chord->pitches.begin(), chord->pitches.end());
+        return taken.size() >= tracksInPattern;
+    }
+
+    void keyDown(Press key, int pitch)
+    {
+        if (chord && chord->pitches.size() == tracksInPattern && !chord->pitches.contains(pitch))
+            endChord(true);
+        if (!chord)
+            chord = Chord{now.notes[place()], {}, {}};
+        chord->pitches.insert(pitch);
+        chord->keys.insert(key);
+        write(Writer::keys);
+        auto& slots = now.notes[place()];
+        slots = chord->before;
+        std::ranges::copy(chord->pitches, slots.begin());
+    }
+
+    void keyUp(Press key)
+    {
+        if (chord && chord->keys.erase(key) > 0 && chord->keys.empty())
+            endChord(true);
+    }
+
+    void turnTo(double width)
+    {
+        if (width == now.width)
+            return;
+        write(Writer::finger);
+        now.width = width;
+    }
+    void fingerUp()
+    {
+        if (writer == Writer::finger)
+            write(Writer::nobody);
+    }
+    void switchDrum()
+    {
+        write(Writer::nobody);
+        now.isDrum = !now.isDrum;
+        finishStep();
+    }
+
+    void goThroughHistory(bool isBackwards)
+    {
+        endChord(false);
+        write(Writer::nobody);
+        if (isBackwards && at > 0)
+            --at;
+        else if (!isBackwards && at + 1 < history.size())
+            ++at;
+        now = history[at];
+    }
+
+private:
+    enum class Writer { nobody, keys, finger };
+    struct Chord {
+        Notes before;
+        std::set<int> pitches;
+        std::set<Press> keys;
+    };
+
+    std::size_t place() const { return static_cast<std::size_t>(step); }
+
+    /// Notes and a turn that alternate are steps of their own.
+    void write(Writer next)
+    {
+        if (writer != next)
+            finishStep();
+        writer = next;
+    }
+    void finishStep()
+    {
+        if (now == history[at])
+            return;
+        history.resize(at + 1);
+        history.push_back(now);
+        ++at;
+    }
+    void endChord(bool movesOn)
+    {
+        if (!chord)
+            return;
+        chord.reset();
+        if (writer == Writer::keys)
+            write(Writer::nobody);
+        if (movesOn)
+            step = (step + 1) % stepCount;
+    }
+
+    State now;
+    std::vector<State> history{State{}};
+    std::size_t at = 0;
+    int step = 0;
+    std::optional<Chord> chord;
+    Writer writer = Writer::nobody;
+};
+
+} // namespace
+
+TEST_CASE("random chords, turns, Undo and Redo do what a simple model does")
+{
+    for (unsigned seed = 0; seed < 60; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 dice(seed);
+        const auto pick = [&dice](int count) { return static_cast<int>(dice() % static_cast<unsigned>(count)); };
+        KeysRig rig;
+        if (seed % 4 == 0)
+            rig.play();
+        Model model;
+        const auto start = rig.file();
+        std::map<Press, int> held;
+        Pointer finger{*rig.tile("width")};
+        bool isFingerDown = false;
+        std::string log;
+        const auto check = [&] {
+            CAPTURE(log);
+            for (int step = 0; step < stepCount; ++step) {
+                CAPTURE(step);
+                REQUIRE(rig.notesOn(step) == model.state().notes[static_cast<std::size_t>(step)]);
+            }
+            REQUIRE(rig.width() == model.state().width);
+            REQUIRE(rig.instrument.isDrum() == model.state().isDrum);
+            REQUIRE(rig.cursorStep() == model.cursor());
+            REQUIRE(rig.app.editor.canUndo() == model.canUndo());
+            REQUIRE(rig.app.editor.canRedo() == model.canRedo());
+        };
+        const auto letGoOf = [&](std::map<Press, int>::iterator key) {
+            rig.up(key->first);
+            model.keyUp(key->first);
+            held.erase(key);
+        };
+        for (int action = 0; action < 90; ++action) {
+            if (rig.app.workspace.isPlaying())
+                rig.run(1000);
+            const auto what = pick(12);
+            log += " " + std::to_string(what);
+            if (what < 4) {
+                const auto pitch = c + pick(12);
+                const auto key = rig.down(pitch);
+                CAPTURE(log);
+                if (key == Press::none) {
+                    REQUIRE(model.isFull(held));
+                    continue;
+                }
+                model.keyDown(key, pitch);
+                held.emplace(key, pitch);
+            } else if (what < 6) {
+                if (!held.empty())
+                    letGoOf(std::next(held.begin(), pick(static_cast<int>(held.size()))));
+            } else if (what < 9) {
+                if (!std::exchange(isFingerDown, true))
+                    finger.press();
+                finger.moveBy(static_cast<float>(5 * (pick(9) - 5)), 0);
+                model.turnTo(rig.width()); // How far a drag goes is for other tests.
+                if (pick(3) == 0) {
+                    finger.release();
+                    isFingerDown = false;
+                    model.fingerUp();
+                }
+            } else if (what == 9) {
+                rig.instrument.setDrum(!rig.instrument.isDrum());
+                model.switchDrum();
+            } else {
+                const auto isBackwards = pick(3) > 0;
+                isBackwards ? rig.app.workspace.undo() : rig.app.workspace.redo();
+                model.goThroughHistory(isBackwards);
+            }
+            check();
+        }
+        while (!held.empty())
+            letGoOf(held.begin());
+        finger.release();
+        model.fingerUp();
+        check();
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+        while (model.canRedo()) {
+            rig.app.workspace.redo();
+            model.goThroughHistory(false);
+            check();
+        }
+        const auto end = rig.file();
+        while (model.canUndo()) {
+            rig.app.workspace.undo();
+            model.goThroughHistory(true);
+            check();
+        }
+        CHECK(rig.file() == start);
+        while (rig.app.editor.canRedo())
+            rig.app.workspace.redo();
+        CHECK(rig.file() == end);
     }
 }
