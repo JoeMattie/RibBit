@@ -9,11 +9,18 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
 
 namespace {
+
+bool usesEffects(const Song& song)
+{
+    return song.effects != usualEffects()
+        || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
+}
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
@@ -30,6 +37,8 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
+    void writeEffects(const EffectPlaces& effects);
+    void writeSettings(const Delay& delay);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
@@ -90,6 +99,9 @@ void FileWriter::writeSong(const Song& song)
     for (const TrackSettings& track : song.tracks)
         writeTrack(track);
     json.endList();
+
+    if (usesEffects(song))
+        writeEffects(song.effects);
 
     json.name("master");
     json.beginObject();
@@ -162,6 +174,43 @@ void FileWriter::writeTrack(const TrackSettings& track)
     whole("volume", track.volume.value());
     flag("mute", track.mute);
     flag("solo", track.solo);
+    if (track.sends != noSends) {
+        json.name("sends");
+        json.beginList();
+        for (const Volume amount : track.sends)
+            json.whole(amount.value());
+        json.endList();
+    }
+    json.endObject();
+}
+
+/// Only the places that hold something.
+void FileWriter::writeEffects(const EffectPlaces& effects)
+{
+    json.name("effects");
+    json.beginList();
+    for (std::size_t place = 0; place < effects.size(); ++place) {
+        const auto* delay = std::get_if<Delay>(&effects[place]);
+        if (!delay)
+            continue;
+        json.beginObject();
+        whole("place", static_cast<int>(place) + 1);
+        text("kind", "delay");
+        writeSettings(*delay);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeSettings(const Delay& delay)
+{
+    json.name("settings");
+    json.beginObject();
+    whole("left", delay.left.value());
+    whole("right", delay.right.value());
+    whole("repeats", delay.repeats.value());
+    whole("highCut", delay.highCut.value());
+    whole("volume", delay.volume.value());
     json.endObject();
 }
 
@@ -340,6 +389,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));
+    if (usesEffects(song))
+        version = std::max(version, effectsVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

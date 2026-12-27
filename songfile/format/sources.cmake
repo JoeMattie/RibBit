@@ -15,6 +15,7 @@ set(sources
 set(tests
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
+    tests/EffectsTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp

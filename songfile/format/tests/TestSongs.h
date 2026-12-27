@@ -36,6 +36,10 @@ std::string fileWithWaveWidth(std::string_view name);
 /// sampleSong() with Instrument Track Lock Mode on: 16 instruments, and each note holds the one of its track.
 std::string songWithTrackLock();
 
+/// The song in songfile/format/tests/version6, made by hand and not by our own code. It is sampleSong() with sends on
+/// two tracks and delays in FX 1 and FX 8.
+std::string songWithEffects();
+
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);
 
