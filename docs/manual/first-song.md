@@ -4,7 +4,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.48. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, the two rows of controls are under it, and the button grid, instrument row, and piano keyboard are at the bottom. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen, and the main window shows the **Keytar** rows instead of the piano.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.49. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, the two rows of controls are under it, and the button grid, instrument row, and piano keyboard are at the bottom. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
@@ -12,7 +12,7 @@ The **Pattern Grid** is the upper grid. It has four rows, one for each group of 
 
 The **Note Grid** is below it. It shows the 32 steps and four tracks of the chosen pattern. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The green frame marks the cursor and the selected slot. When a new song opens, the cursor is on track 1, step 1.
 
-Under the **Note Grid** are the control rows. The **Play** button is in the upper row. The button grid is at the bottom left. The instrument row and the piano keyboard are at the bottom right. **Write** is on at first, so a piano key that you click puts a note at the cursor. The picture shows **Keytar** on; a new install shows the piano.
+Under the **Note Grid** are the control rows. The **Play** button is in the upper row. The button grid is at the bottom left. The instrument row and the piano keyboard are at the bottom right. **Write** is on at first, so a piano key that you click puts a note at the cursor. The picture shows the piano; **Keytar** replaces it with two rows of keys.
 
 **Checkpoint.** You see one column in the **Pattern Grid** with pattern 00 chosen and framed in green, an empty **Note Grid**, and the cursor on track 1, step 1. The **Save** button is at the top left.
 
@@ -48,8 +48,6 @@ Step 2 creates pattern 04 with its own number and puts it in the top row of the 
 3. Click **Save** in the save window.
 
 The dot beside the song title disappears when the save finishes. RibBit shows a message that starts with "Saved" and the file name.
-
-On test 48, if you use **Save as** on a slow drive, wait for that message before you save again. On `main`, a Save during a Save as waits for it and goes into the new file.
 
 **Checkpoint.** The title bar and the message show that the song is saved. Choose **Song** and **Open** the file `First loop.rib` from its folder. RibBit opens the song with both columns and pattern 04 chosen. Press **Play** to hear the saved song.
 

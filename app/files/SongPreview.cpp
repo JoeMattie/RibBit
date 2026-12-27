@@ -69,9 +69,7 @@ void SongPreview::read()
 
 juce::String SongPreview::title() const
 {
-    if (seen.song == nullptr)
-        return {};
-    return seen.song->name.empty() ? shown->name : toText(seen.song->name);
+    return seen.song != nullptr ? shown->name : juce::String{};
 }
 
 juce::String SongPreview::message() const

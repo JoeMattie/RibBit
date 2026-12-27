@@ -31,7 +31,7 @@ public:
 
     bool isOn() const { return shown.has_value(); }
     const SongState& song() const { return seen.song; } // Null until it was read, and when it cannot be shown.
-    juce::String title() const; // Of a song without one, the name of its file.
+    juce::String title() const; // The name of its file.
     juce::String message() const;
 
     // For tests, which have to wait for it.

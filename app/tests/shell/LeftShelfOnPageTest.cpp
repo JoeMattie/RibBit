@@ -141,6 +141,7 @@ TEST_CASE("while the mixer covers the notes, no button and no key changes or sel
          {juce::KeyPress{juce::KeyPress::deleteKey}, juce::KeyPress{juce::KeyPress::backspaceKey},
           juce::KeyPress{juce::KeyPress::leftKey}, juce::KeyPress{juce::KeyPress::rightKey},
           juce::KeyPress{juce::KeyPress::upKey}, juce::KeyPress{juce::KeyPress::downKey},
+          juce::KeyPress{juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0},
           juce::KeyPress{'x', command, 0}, juce::KeyPress{'v', command, 0}, juce::KeyPress{'a', command, 0}}) {
         CAPTURE(key.getTextDescription());
         rig.type(key);

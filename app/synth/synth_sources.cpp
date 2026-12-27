@@ -5,6 +5,7 @@
 #include "ControlTile.cpp"
 #include "ControlTurn.cpp"
 #include "ControlsView.cpp"
+#include "EnvelopeShape.cpp"
 #include "HoldToHearButton.cpp"
 #include "InstrumentPicker.cpp"
 #include "NameEntry.cpp"
