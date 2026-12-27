@@ -191,11 +191,11 @@ std::optional<bool> holdsNow(Disk& disk, const fs::path& file, const std::option
 
 struct OldSongLook {
     fs::path file; ///< The file that the look found, resolved.
-    fs::path copy; ///< The copy of the old song, if there is one.
+    OldSongCopy copy = {};
 };
 
-/// The file that is about to be replaced can still have 8 tracks. Then it gets a copy first. Narrows `mayReplace` to
-/// what this look found, so that the save replaces only that.
+/// The file that is about to be replaced can hold something that is in no other file afterwards. Then it gets a copy
+/// first. Narrows `mayReplace` to what this look found, so that the save replaces only that.
 Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayReplace& mayReplace,
                                   const SoundRules& rules)
 {
@@ -213,7 +213,7 @@ Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayRep
     if (content != mayReplace.known && content != mayReplace.agreed)
         return OldSongLook{.file = file}; // The save is going to refuse this file.
     mayReplace.lookedContent = content;
-    auto kept = keepOldSong(disk, request.folder->saves, file, contents, rules);
+    auto kept = keepOldSong(disk, request.folder->saves, file, contents, *request.song, rules);
     if (!kept)
         return kept.error();
     return OldSongLook{.file = file, .copy = std::move(kept).value()};
@@ -250,9 +250,10 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool mustNotReplace = request.originalUnknown && !isOwnFile;
     MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt,
                           .agreed = mustNotReplace ? Agreed{} : request.agreed};
-    fs::path oldSong;
+    OldSongCopy oldSong;
     fs::path target = request.file;
-    if (mayReplace.agreed || (isOwnFile && !own.isFromHere)) {
+    // A file that this run of the app has made has 16 tracks, but can be from before Track Lock went on.
+    if (mayReplace.agreed || (isOwnFile && (!own.isFromHere || request.song->trackLock))) {
         if (auto problem = whyNotSave(disk, request.file, 0))
             return {.file = request.file, .trouble = problem->trouble, .error = std::move(problem->error)};
         auto kept = keepOldSongIn(disk, request, mayReplace, rules);
@@ -273,8 +274,10 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
         end.trouble = SaveTrouble::other;
         end.error = cannotTellOriginal();
     }
-    if (end.saved)
-        end.oldSong = std::move(oldSong);
+    if (end.saved) {
+        end.oldSong = std::move(oldSong.file);
+        end.oldSongReason = oldSong.reason;
+    }
     return end;
 }
 

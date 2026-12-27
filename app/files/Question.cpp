@@ -793,6 +793,10 @@ Question trouble(const KeeperTrouble& trouble)
 
 Question keptOldSong(const SaveEnd& end)
 {
+    if (end.oldSongReason == OldSongReason::beforeTrackLock)
+        return message(quoted(nameOf(end.file)) + " is saved with Instrument Track Lock Mode on.",
+                       "The song as it was before, with the instruments that its notes had, is beside it as " +
+                           quoted(nameOf(end.oldSong)) + ".");
     return message(quoted(nameOf(end.file)) + " has " + juce::String{trackCount} + " tracks now.",
                    "Older versions of RibBit cannot open it any more. The song as it was, with 8 tracks, is beside it "
                    "as " +
