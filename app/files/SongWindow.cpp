@@ -11,6 +11,8 @@ constexpr int fieldLabelWidth = 64;
 constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
+constexpr int viewButtonWidth = 84;
+constexpr int gapBeforeClose = 12;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
 constexpr int textIndent = 9;
 constexpr int messageHeight = 84; // Four lines.
@@ -25,7 +27,7 @@ void setOneLine(juce::TextEditor& field)
 }
 
 // The list says the rest. The text is not where the keyboard is, and it can come late.
-void tellScreenReader(const juce::Component& window, const juce::String& text)
+void announce(const juce::Component& window, const juce::String& text)
 {
     if (window.isShowing() && text.isNotEmpty())
         juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -57,6 +59,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
               {"Author", author, &Song::author, setAuthor, {}, {}}}},
       songs(browser),
+      gallery(browser, songDesk.diskToBrowse().disk),
       unsavedNote(std::make_unique<UnsavedNote>())
 {
     setTitle("Song");
@@ -79,11 +82,12 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
     exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
     connectBrowser();
+    connectViews();
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
-             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close,
-             &path, &up, &songs, &open, &cancel, &remove}) {
+             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
+             &asList, &close, &path, &up, &songs, &gallery, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -100,6 +104,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     browser.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
     browser.goHome();
+    showAsList(context.settings.getBoolValue(asListSetting));
     refresh();
 }
 
@@ -127,6 +132,37 @@ void SongWindow::connectBrowser()
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };
     cancel.setTooltip("Goes back to the open song and its folder");
+}
+
+void SongWindow::connectViews()
+{
+    constexpr int radioGroup = 1; // Only tells screen readers that one of them is on at a time.
+    const auto show = [this](bool isList) {
+        context.settings.setValue(asListSetting, isList);
+        showAsList(isList);
+    };
+    asGallery.onClick = [show] { show(false); };
+    asList.onClick = [show] { show(true); };
+    asGallery.setTooltip("Shows each song as a picture of its chips");
+    asList.setTooltip("Shows the songs as a list, with the time when they were saved");
+    asGallery.setConnectedEdges(juce::Button::ConnectedOnRight);
+    asList.setConnectedEdges(juce::Button::ConnectedOnLeft);
+    for (auto* button : {&asGallery, &asList})
+        button->setRadioGroupId(radioGroup, juce::dontSendNotification);
+}
+
+void SongWindow::showAsList(bool isList)
+{
+    asGallery.setToggleState(!isList, juce::dontSendNotification);
+    asList.setToggleState(isList, juce::dontSendNotification);
+    songs.setVisible(isList);
+    gallery.setVisible(!isList);
+    isList ? songs.showChosen() : gallery.showChosen();
+}
+
+void SongWindow::focusSongs()
+{
+    songs.isVisible() ? songs.focusRows() : gallery.grabKeyboardFocus();
 }
 
 void SongWindow::connect(Field& field, int longest)
@@ -216,7 +252,7 @@ void SongWindow::refreshMessage()
     message.setText(text, juce::dontSendNotification);
     message.setVisible(text.isNotEmpty());
     placePicture();
-    tellScreenReader(*this, text);
+    announce(*this, text);
 }
 
 // It exports and saves the open song only, whatever is selected.
@@ -225,13 +261,13 @@ void SongWindow::refreshSaving()
     save.setButtonText(showsOther ? "Save (Current)" : "Save");
     save.setTooltip(showsOther ? saveOpenTooltip : saveTooltip);
     if (!canSave() && save.hasKeyboardFocus(true))
-        songs.focusRows(); // A button that goes grey would leave the keyboard nowhere.
+        focusSongs(); // A button that goes grey would leave the keyboard nowhere.
     save.setEnabled(canSave());
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
     const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges();
     if (isLeftUnsaved && !unsavedNote->isVisible())
-        tellScreenReader(*this, unsavedNote->getTitle());
+        announce(*this, unsavedNote->getTitle());
     unsavedNote->setVisible(isLeftUnsaved);
     refreshSavePicture();
 }
@@ -260,6 +296,7 @@ void SongWindow::refreshSavePicture()
 void SongWindow::refreshBrowser()
 {
     songs.refresh();
+    gallery.refresh();
     const auto* chosen = browser.chosen();
     const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
     open.setEnabled(isOther);
@@ -320,6 +357,9 @@ void SongWindow::resized()
 
     heading = area.removeFromTop(touchTarget);
     close.setBounds(heading.removeFromRight(closeButtonWidth));
+    heading.removeFromRight(gapBeforeClose);
+    asList.setBounds(heading.removeFromRight(viewButtonWidth));
+    asGallery.setBounds(heading.removeFromRight(viewButtonWidth));
     area.removeFromTop(gap);
     auto pathRow = area.removeFromTop(touchTarget);
     up.setBounds(pathRow.removeFromRight(touchTarget));
@@ -334,6 +374,7 @@ void SongWindow::resized()
     unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
     area.removeFromBottom(gap);
     songs.setBounds(area);
+    gallery.setBounds(area);
 }
 
 void SongWindow::Field::place(juce::Rectangle<int> row)

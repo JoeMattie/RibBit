@@ -3,6 +3,7 @@
 #include "../controls/ToolButton.h"
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
+#include "SongGallery.h"
 #include "SongList.h"
 #include "SongPictureBox.h"
 #include "SongPreview.h"
@@ -24,10 +25,12 @@ class SongWindow final : public juce::Component,
                          public PanelWithStepBack,
                          private juce::ChangeListener {
 public:
+    static inline const juce::String asListSetting = "files.songsAsList"; // Without it, they are a gallery.
+
     SongWindow(AppContext&, SongDesk&);
     ~SongWindow() override;
 
-    void focusSongs() { songs.focusRows(); }
+    void focusSongs();
     // Beside another song only while the open one has unsaved changes.
     bool canSave() const { return !preview.isOn() || desk.hasUnsavedChanges(); }
     bool goBack() override;
@@ -35,6 +38,7 @@ public:
     // For tests, which have to wait for it.
     SongBrowser& songBrowser() { return browser; }
     const SongPictureBox& songPicture() const { return picture; }
+    const SongGallery& songGallery() const { return gallery; }
     bool isWorking() const { return browser.isWorking() || preview.isWorking(); }
 
     void paint(juce::Graphics&) override;
@@ -56,6 +60,8 @@ private:
 
     void connect(Field&, int longest);
     void connectBrowser();
+    void connectViews();
+    void showAsList(bool);
     void refresh();
     void refreshSaving();
     void refreshSavePicture();
@@ -90,11 +96,14 @@ private:
     juce::Label message; // About the song that is selected, below its picture or in place of it.
 
     juce::Rectangle<int> heading;
+    juce::TextButton asGallery{"Gallery"};
+    juce::TextButton asList{"List"};
     juce::TextButton close{"Close"};
     TextField path{"Path"};
     int visit = 0; // Whose path the field shows.
     ToolButton up{Icon::up, {}, "Folder above"};
     SongList songs;
+    SongGallery gallery; // In the same place. One of the two shows.
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
