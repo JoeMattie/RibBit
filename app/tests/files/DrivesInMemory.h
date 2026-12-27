@@ -74,7 +74,11 @@ public:
         answers.notify_all();
     }
     // A drive that cannot say whether two names lead to the same file.
-    void cannotTellSameFile() { cannotCompare = true; }
+    void cannotTellSameFile()
+    {
+        const std::lock_guard guard(mutex);
+        cannotCompare = true;
+    }
     bool hasFile(const Path& path)
     {
         const std::lock_guard guard(mutex);

@@ -3,6 +3,8 @@
 #include "songfile/format/SongText.h"
 
 #include <cstdlib>
+#include <filesystem>
+#include <iostream>
 
 using namespace iconsequence;
 using test::RealRig;
@@ -521,16 +523,23 @@ TEST_CASE("a link to the song with the name of the copy does not count as the co
 }
 
 #if JUCE_WINDOWS
-TEST_CASE("the root of a network share can be listed")
+TEST_CASE("the top of a network share shows its folders")
 {
-    const auto share = pathOf("\\\\localhost\\C$");
-    const FolderContents found = readFolder(realDisk(), share);
-    if (found.state != FolderContents::State::read) {
-        MESSAGE("Not tested, because this computer does not let us list ", textOf(share));
+    const std::filesystem::path share = LR"(\\localhost\C$)";
+    std::error_code error;
+    const std::filesystem::directory_iterator itself{share, error};
+    std::cout << "Found out: this computer can " << (error ? "not " : "") << "list the top of a network share"
+              << std::endl;
+    if (error)
         return;
+    for (const auto& written : {share, share / ""}) {
+        CAPTURE(textOf(written));
+        const auto found = readFolder(realDisk(), written);
+        CHECK(found.state == FolderContents::State::read);
+        CHECK_FALSE(found.folders.empty());
+        CHECK(realDisk().look(written) == Found::folder);
+        CHECK_FALSE(realDisk().isLink(written));
+        CHECK_FALSE(folderAbove(written).has_value());
     }
-    CHECK(realDisk().look(share) == Found::folder);
-    CHECK_FALSE(folderAbove(share).has_value());
-    CHECK(realDisk().look(pathOf("C:\\")) == Found::folder); // A drive letter works as before.
 }
 #endif

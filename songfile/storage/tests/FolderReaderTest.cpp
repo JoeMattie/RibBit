@@ -444,6 +444,24 @@ TEST_CASE("a folder: the top of a share still shows when the disk cannot say wha
     }
 }
 
+TEST_CASE("a folder: which ones are the top of a drive or of a shared folder")
+{
+    const auto isTop = [](const char* folder) { return isTopOfDrive(pathOf(folder)); };
+#ifdef _WIN32
+    for (const char* top : {"C:\\", "\\\\studio\\music", "\\\\studio\\music\\", "//studio/music",
+                            "\\\\?\\UNC\\studio\\music", "\\\\?\\UNC\\studio\\music\\", "\\\\?\\C:\\"})
+        CHECK_MESSAGE(isTop(top), top);
+    for (const char* below : {"C:\\Songs", "\\\\studio\\music\\Songs",
+                              "\\\\?\\UNC\\studio\\music\\Songs", "\\\\?\\C:\\Songs"})
+        CHECK_MESSAGE(!isTop(below), below);
+#else
+    for (const char* top : {"/", "/Volumes/Stick", "/Volumes/Stick/"})
+        CHECK_MESSAGE(isTop(top), top);
+    for (const char* below : {"/Volumes", "/Volumes/Stick/Songs", "/Users"})
+        CHECK_MESSAGE(!isTop(below), below);
+#endif
+}
+
 TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked")
 {
     const auto above = [](const char* folder) {

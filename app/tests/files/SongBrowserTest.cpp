@@ -723,3 +723,27 @@ TEST_CASE("browsing: a drive that cannot say whether a song is the open one does
     CHECK(rig.rig.asked() == questions::couldNotDelete("Bus.rib").title);
     CHECK(rig.disk.hasFile(other));
 }
+
+TEST_CASE("browsing: while the drive of the open song does not answer, songs on other drives open and can be deleted")
+{
+    Browsing rig;
+    rig.openSong(rig.stick / "Band/Car.rib");
+    rig.addToKeeper(rig.songs / "Tram.rib");
+    rig.disk.addLink(rig.songs / "A link.rib", rig.songs / "Tram.rib");
+    rig.disk.stopAnswering(rig.stick);
+    rig.goTo(rig.songs);
+    CHECK(rig.shown() == "Demos/, Old/, A link, Tram, Bus");
+    SUBCASE("Open")
+    {
+        rig.choose(rig.songs / "Tram.rib");
+        rig.browser.openChosen();
+        CHECK(rig.waitUntil([&] { return pathTo(rig.rig.desk.file()) == rig.songs / "Tram.rib"; }, 2000));
+    }
+    SUBCASE("Delete")
+    {
+        rig.choose(rig.songs / "A link.rib");
+        rig.browser.deleteChosen();
+        CHECK(rig.waitUntil([&] { return rig.rig.asked().contains("Move"); }, 2000));
+    }
+    rig.disk.letAnswer(rig.stick);
+}

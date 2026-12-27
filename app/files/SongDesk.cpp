@@ -826,28 +826,27 @@ void SongDesk::deleteSong(const juce::File& song)
             --filesToLookInto;
             const auto begin = [this, song, then = found.song] {
                 isDeleting = true;
-                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then, pathTo(file())); });
+                keeper->whenNoSaveRuns([this, song, then] { deleteAsAsked(song, then); });
             };
             ask(questions::deleteSong(song.getFileName(), found.hasCopy), {begin, {}});
             finishLook();
         });
 }
 
-void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then, std::filesystem::path open)
+void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
 {
     struct Deleted {
         IsItStillThere found;
         bool isGone;
         bool isThere;
-        bool isOpenSong = false;
     };
     background.run(
-        [path = pathTo(song), song, then, recovery = pathTo(folders.recovery), move = moveToRecycleBin,
-         open = std::move(open)] {
+        [path = pathTo(song), song, open = keeper->file(), then, recovery = pathTo(folders.recovery),
+         move = moveToRecycleBin] {
             auto& disk = realDisk();
-            if (!open.empty() && samePlace(disk, path, open) != SamePlace::no)
-                return Deleted{.found = IsItStillThere::yes, .isOpenSong = true};
             const auto found = isItStillThere(disk, path, then);
+            if (leadsToOpenSong(disk, path, open) != LeadsToOpenSong::no) // Then nothing is noted about it either.
+                return Deleted{IsItStillThere::nobodyKnows, false, true};
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
             if (notes)
@@ -858,11 +857,6 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then, std::
             return Deleted{found, isGone, realDisk().look(path) == Found::file};
         },
         [this, song, then](const Deleted& end) {
-            if (end.isOpenSong) {
-                ask(questions::couldNotDelete(song.getFileName()), {});
-                finishDeleting();
-                return;
-            }
             filesMayHaveChanged();
             if (end.isGone) {
                 spare.deleted({pathTo(song), then.content, then.home});

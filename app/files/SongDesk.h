@@ -181,7 +181,7 @@ private:
 
     void finishLook();
 
-    void deleteAsAsked(const juce::File& song, const FileThen&, std::filesystem::path open);
+    void deleteAsAsked(const juce::File& song, const FileThen&);
     void finishDeleting();
 
     void askAboutNextCopy();

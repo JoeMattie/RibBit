@@ -30,11 +30,8 @@ inline juce::Time timeOf(std::filesystem::file_time_type time)
            juce::RelativeTime::milliseconds(std::chrono::duration_cast<milliseconds>(age).count());
 }
 
-// Whether two paths name the same place, after links are followed. Unknown when the drive cannot say.
-enum class SamePlace { no, yes, unknown };
-
 // Many drives do not care about capitals, and some keep an accent as a letter of its own.
-inline bool haveSameFileName(const std::filesystem::path& one, const std::filesystem::path& other)
+inline bool haveSameName(const std::filesystem::path& one, const std::filesystem::path& other)
 {
     const auto nameOf = [](const std::filesystem::path& path) {
 #if JUCE_MAC
@@ -46,28 +43,30 @@ inline bool haveSameFileName(const std::filesystem::path& one, const std::filesy
     return nameOf(one).equalsIgnoreCase(nameOf(other));
 }
 
-// Both paths have already had their links followed by the disk.
-inline SamePlace samePlaceOfResolved(Disk& disk, const std::filesystem::path& one,
-                                     const std::filesystem::path& other)
-{
-    if (one == other)
-        return SamePlace::yes;
-    if (!haveSameFileName(one, other))
-        return SamePlace::no;
-    const auto sameFolder = disk.isSameFile(one.parent_path(), other.parent_path());
-    if (!sameFolder)
-        return SamePlace::unknown;
-    if (!*sameFolder)
-        return SamePlace::no;
-    const auto sameFile = disk.isSameFile(one, other);
-    if (!sameFile)
-        return SamePlace::unknown;
-    return *sameFile ? SamePlace::yes : SamePlace::no;
-}
+enum class LeadsToOpenSong { no, yes, nobodyKnows };
 
-inline SamePlace samePlace(Disk& disk, const std::filesystem::path& one, const std::filesystem::path& other)
+// Whichever way or link it is. A second hard link is another song, because Save replaces only the open one. This looks
+// at the disk.
+//
+// The links in the path of the open song were followed when it was opened or saved. So its own drive, which may not
+// answer any more, is asked only about a file with the same name.
+inline LeadsToOpenSong leadsToOpenSong(Disk& disk, const std::filesystem::path& file,
+                                       const std::filesystem::path& open)
 {
-    return samePlaceOfResolved(disk, disk.resolved(one), disk.resolved(other));
+    if (open.empty())
+        return LeadsToOpenSong::no;
+    const auto real = file == open ? open : disk.resolved(file);
+    if (real == open)
+        return LeadsToOpenSong::yes;
+    if (!haveSameName(real, open))
+        return LeadsToOpenSong::no;
+    const auto isSameFolder = disk.isSameFile(real.parent_path(), open.parent_path());
+    if (isSameFolder == false)
+        return LeadsToOpenSong::no;
+    const auto isSame = isSameFolder ? disk.isSameFile(real, open) : std::nullopt;
+    if (!isSame)
+        return LeadsToOpenSong::nobodyKnows;
+    return *isSame ? LeadsToOpenSong::yes : LeadsToOpenSong::no;
 }
 
 } // namespace iconsequence
