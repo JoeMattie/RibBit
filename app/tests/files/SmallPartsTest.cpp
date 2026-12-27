@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
 #include "synth/OwnPresets.h"
 
 using namespace iconsequence;
@@ -80,6 +81,34 @@ TEST_CASE("a length above the highest is repaired to the highest and does not be
         CHECK(makeFit(*length, value) == fit);
         CHECK(value == repaired);
     }
+}
+
+TEST_CASE("an old song with Roll opens with the arpeggiator, and a message comes only when a Sub moves too")
+{
+    const auto rules = soundRulesOf(controlTable());
+    const auto openedWithSub = [&](double level) {
+        Song song = makeNewSong();
+        song.instruments = {{.name = "Old game", .controls = {{"chord", "major"}, {"roll", "4_per_step"}}}};
+        song.instruments[0].controls["sub_level"] = level;
+        const auto text = songToText(song, rules);
+        REQUIRE(text.ok());
+        auto opened = songFromText(text.value(), rules);
+        REQUIRE(opened.ok());
+        return std::move(opened).value();
+    };
+    for (const double level : {0.0, 40.0}) {
+        CAPTURE(level);
+        const auto opened = openedWithSub(level);
+        const auto& controls = opened.song.instruments.at(0).controls;
+        CHECK(controls.at("roll") == ControlValue("off"));
+        CHECK(controls.at("arpeggio_2") == ControlValue(4.0));
+        CHECK(controls.at("arpeggio_speed") == ControlValue("4_per_step"));
+        CHECK_FALSE(opened.report.keepOriginal()); // Save goes to the same file.
+        CHECK(questions::hasSomethingToSay(opened.report) == (level > 0));
+    }
+    const auto question = questions::openedWithReport("Bus.rib", openedWithSub(40).report);
+    CHECK(question.text.contains("arpeggiator"));
+    CHECK_FALSE(question.text.contains("Save will ask"));
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")

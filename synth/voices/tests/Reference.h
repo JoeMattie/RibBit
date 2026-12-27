@@ -56,7 +56,7 @@ private:
         double pitch = 0;
         double loudness = 0;
         double tune = 0;
-        double rollNote = 0;
+        double arpeggio = 0;
         bool isAway = false;
         bool isPlaying = false;
     };
@@ -69,7 +69,7 @@ private:
     double shape(double cycle, double middle) const;
     void moveWave();
     void moveWidth();
-    void moveOscillator(Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn);
+    void moveOscillator(Oscillator& oscillator, double pitch, double arpeggio, double highest, bool comesIn);
     double nextTone(double framesPerStep);
     std::vector<double> arpeggioPitches() const; ///< In semitones from the note, without those that are off.
     double nextArpeggioPitch(const std::vector<double>& pitches, double framesPerStep);
@@ -113,8 +113,6 @@ private:
     double subShare = 1;
     bool subComesIn = false;
     std::span<const int> chord;
-    double rollPerStep;
-    double rolled = 0;
     std::optional<ArpPitches> ownPitches; ///< Of an arp note.
     std::vector<double> slideFrom;
     double arpeggiated = 0;

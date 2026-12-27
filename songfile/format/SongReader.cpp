@@ -556,6 +556,15 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
 }
 
+void addSoundsThatDiffer(OpenedSong& opened, const SoundRules& rules)
+{
+    if (!rules.soundsDifferentNow)
+        return;
+    for (std::size_t index = 0; index < opened.song.instruments.size(); ++index)
+        if (const Instrument& sound = opened.song.instruments[index]; rules.soundsDifferentNow(sound))
+            opened.report.differentSounds.add("Instrument " + std::to_string(index + 1) + ": " + sound.name);
+}
+
 } // namespace
 
 Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
@@ -565,6 +574,7 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
         return read;
     OpenedSong opened = std::move(read).value();
     opened.song = finishedSong(std::move(opened.song), rules);
+    addSoundsThatDiffer(opened, rules);
     if (rules.bringSongUpToDate)
         opened.song = finishedSong(rules.bringSongUpToDate(std::move(opened.song)), rules);
     if (!writeFinishedSong(opened.song, rules))

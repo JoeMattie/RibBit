@@ -49,6 +49,8 @@ struct SoundRules {
     /// May be empty.
     std::function<Instrument(Instrument)> bringSoundUpToDate{};
     std::function<Song(Song)> bringSongUpToDate{};
+    /// Whether a sound from a file sounds a little different after that, so that the person has to know. May be empty.
+    std::function<bool(const Instrument&)> soundsDifferentNow{};
 
     const SettingRule* find(std::string_view id) const;
 };

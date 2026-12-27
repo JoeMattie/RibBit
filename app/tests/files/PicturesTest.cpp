@@ -112,6 +112,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     ReadReport newer;
     newer.newer = true;
     newer.newerParts.add("Instrument 2: \"sparkle\"");
+    ReadReport withRoll;
+    withRoll.differentSounds.add("Instrument 3: Old game");
     LeftCopy copy;
     copy.title = "Night bus";
     copy.secondsSince1970 = juce::Time::currentTimeMillis() / 1000 - 600;
@@ -182,6 +184,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
             {"opened-newer", questions::openedWithReport(file, newer)},
+            {"opened-with-roll", questions::openedWithReport(file, withRoll)},
             {"delete-song", questions::deleteSong(file, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
