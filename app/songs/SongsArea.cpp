@@ -8,7 +8,7 @@ namespace {
 constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
 constexpr int millisecondsUntilTheSoundsRest = 150;
-constexpr double chipPortionMilliseconds = 7.0; // To work them out. With showing them it is about 10.
+constexpr double chipPortionMilliseconds = 8.5; // To work them out. With showing them it is about 10.
 constexpr int chipPortionsPerSecond = 60;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)

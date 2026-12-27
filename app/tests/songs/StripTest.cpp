@@ -979,7 +979,9 @@ TEST_CASE("a portion of the chips ends before one that does not fit any more, bu
         double millisecondsEach;
         int chips;
     };
-    for (const auto& [each, chips] : {Portion{1.0, 7}, {2.0, 3}, {3.0, 2}, {4.0, 1}, {50.0, 1}}) {
+    constexpr Portion onHostedWindows{2.6, 3}; // So that a full song follows in about half a second there.
+    for (const auto& [each, chips] :
+         {Portion{1.0, 8}, {2.0, 4}, onHostedWindows, {3.0, 2}, {4.0, 2}, {5.0, 1}, {50.0, 1}}) {
         CAPTURE(each);
         ChipClock clock{each};
         SongRig rig(chipSong(18));
