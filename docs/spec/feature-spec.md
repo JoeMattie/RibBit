@@ -683,7 +683,7 @@ These details are **Proposal**:
 | MUTE and SOLO | They change only what is heard. A chord on a silent track is written all the same. |
 | What still ends the chord | Every other change of the song, such as the **Glide** of a note, **Set notes**, Paste, a new pattern, another sound from the list and **Copy** of an instrument. |
 
-**Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way. A key whose note is in the song already changes nothing, so it does not divide a turn.
+**Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way. A key whose note is in the song already changes nothing, so it does not divide a turn. In the same way, a change to what is there already does not divide a chord.
 
 **Decided** on 2026-12-27: Undo and Redo of a turn let a held chord go on. A turn does not end the chord, so taking the turn back does not end it either. You hold C and E, turn Width and press Undo. Then you press G, and G joins C and E on the same step. The same goes for Redo of a turn, and for any number of them in a row. When all keys are up, the cursor moves on as after any chord.
 

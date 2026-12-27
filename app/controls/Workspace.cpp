@@ -1304,7 +1304,8 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 bool Workspace::changeDuringChord(const Command& command, HeldSlider slider)
 {
     hold(slider);
-    collectStepOf(slider ? StepOf::slider : StepOf::nobody);
+    if (!chord || wouldChange(editor.song(), command)) // Else it would only divide the undo step of the chord.
+        collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
 }
 
