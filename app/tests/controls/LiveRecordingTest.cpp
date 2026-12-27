@@ -491,6 +491,7 @@ TEST_CASE("notes that Shift and an arrow key carry during a recording erase noth
         rig.touch(1, 48);
         rig.goTo(700);
         rig.lift(1);
+        rig.goTo(760);
         CHECK(rig.steps() == "...-on-.");
         rig.app.workspace.undo();
         CHECK(rig.app.editor.song() == rig.before);
