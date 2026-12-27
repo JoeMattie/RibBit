@@ -8,6 +8,9 @@ namespace iconsequence::test {
 // The grid as it looks in a window this much larger than the page.
 juce::Image drawGrid(const grid::GridPicture&, float scale = 1.0f);
 
+// The same with the tails of the notes, for the song with every sound.
+grid::GridPicture withTails(grid::GridPicture);
+
 // Draws only what changed over an older image, as a window does.
 void redrawChanges(juce::Image&, const grid::GridPicture& before, const grid::GridPicture& after, float scale = 1.0f);
 

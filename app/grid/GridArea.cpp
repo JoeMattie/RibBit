@@ -536,7 +536,7 @@ void GridArea::cancelPress()
     refresh();
 }
 
-grid::GridPicture GridArea::pictureNow() const
+grid::GridPicture GridArea::pictureNow()
 {
     grid::GridPicture picture{.slots = workspace.shownSlots(),
                               .cursor = workspace.cursor(),
@@ -558,6 +558,7 @@ grid::GridPicture GridArea::pictureNow() const
         const auto showsPointer = pointed && !corners->isSecondCornerSet;
         showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
     }
+    picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
 }
 

@@ -29,39 +29,36 @@ LiveEngine::Clock::time_point at(int milliseconds)
     return LiveEngine::Clock::time_point{std::chrono::milliseconds{milliseconds}};
 }
 
-/// A list of RibBit like the ones that the choice buttons open, kept inside a component in the test.
+/// Stands in for a list of RibBit, such as the ones that the choice buttons open. JUCE closes a real one by itself when
+/// its program is not in front, as in a test, and does so as soon as 50 ms have passed. A busy computer takes that long
+/// between two lines. RibBit only looks at whether something is modal.
 struct MenuOfRibBit {
-    MenuOfRibBit() { place.setSize(1000, 700); }
-
     void open()
     {
-        juce::PopupMenu menu;
-        menu.addItem(1, "One", true, false);
-        menu.showMenuAsync(juce::PopupMenu::Options{}
-                               .withTargetScreenArea(juce::Rectangle<int>{0, 0, 200, 200})
-                               .withParentComponent(&place),
-                           [](int) {});
-        REQUIRE(juce::Component::getNumCurrentlyModalComponents() > 0);
+        list.enterModalState(false);
+        REQUIRE(isOpen());
     }
+    bool isOpen() const { return list.isCurrentlyModal(false); }
 
     void close()
     {
-        REQUIRE(juce::PopupMenu::dismissAllActiveMenus());
+        clickBeside();
         deliverMessages();
-        REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
     }
 
-    /// As a click on it does. JUCE tells of the choice only with the next messages.
-    void chooseFirstLine()
+    /// As with a real one, it has gone at once, and JUCE tells of the choice only with the next messages.
+    void clickBeside() { end(0); }
+    void chooseFirstLine() { end(1); }
+
+    juce::Component list;
+
+private:
+    void end(int choice)
     {
-        auto* menu = place.getChildComponent(0);
-        REQUIRE(menu != nullptr);
-        menu->keyPressed(juce::KeyPress{juce::KeyPress::downKey});
-        menu->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        REQUIRE(isOpen());
+        list.exitModalState(choice);
         REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
     }
-
-    juce::Component place;
 };
 
 /// The whole page with a song that can be exported, and a MIDI keyboard. Write is off.
@@ -344,14 +341,14 @@ TEST_CASE("a chord from after the last look at a menu or a system window counts 
     SUBCASE("a click on a line of a menu")
     {
         menu.open();
-        rig.hit(64); // RibBit looks with each message. JUCE's timers would close the menu, as a test is not in front.
+        rig.hit(64); // RibBit looks with each message.
         close = [&menu] { menu.chooseFirstLine(); };
     }
     SUBCASE("a click beside a menu")
     {
         menu.open();
         rig.hit(64);
-        close = [] { REQUIRE(juce::PopupMenu::dismissAllActiveMenus()); };
+        close = [&menu] { menu.clickBeside(); };
     }
     SUBCASE("a window of the system")
     {
@@ -673,6 +670,23 @@ TEST_CASE("a MIDI key that is held before a click into a number sounds until it 
     }
 }
 
+TEST_CASE("a real menu is modal while it is open, like its stand-in in these tests")
+{
+    juce::Component place;
+    place.setSize(1000, 700);
+    juce::PopupMenu menu;
+    menu.addItem(1, "One", true, false);
+    menu.showMenuAsync(juce::PopupMenu::Options{}
+                           .withTargetScreenArea(juce::Rectangle<int>{0, 0, 200, 200})
+                           .withParentComponent(&place),
+                       [](int) {});
+    REQUIRE(place.getNumChildComponents() == 1);
+    CHECK(place.getChildComponent(0)->isCurrentlyModal());
+    REQUIRE(juce::PopupMenu::dismissAllActiveMenus());
+    CHECK(juce::Component::getNumCurrentlyModalComponents() == 0); // At once, without any message.
+    deliverMessages();
+}
+
 TEST_CASE("a menu or a question over a number that is typed keeps MIDI keys silent")
 {
     for (const auto& field : numberFields) {
@@ -689,6 +703,7 @@ TEST_CASE("a menu or a question over a number that is typed keeps MIDI keys sile
         }
         CHECK_FALSE(rig.playsKey(60));
         CHECK_FALSE(rig.isWritten());
+        REQUIRE((menu.isOpen() || rig.desk.question() != nullptr)); // Or the silence says nothing.
     }
 }
 

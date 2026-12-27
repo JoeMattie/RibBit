@@ -1,7 +1,7 @@
 # Two of these use the real Recycle Bin, and one of them switches recycling off.
 set(windows_only "")
 if(WIN32)
-    set(windows_only HomeFolderStartTest.cpp RecycleBinTest.cpp RecycleBinOffTest.cpp)
+    set(windows_only HomeFolderStartTest.cpp RecycleBinTest.cpp RecycleBinOffTest.cpp TopOfShareTest.cpp)
 endif()
 
 iconsequence_app_test(files SOURCES

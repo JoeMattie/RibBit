@@ -100,7 +100,11 @@ void TestGrid::openBusyPattern()
 
 void TestGrid::openPattern(const SlotGrid& slots)
 {
-    auto song = context.editor.song();
+    openPattern(slots, context.editor.song());
+}
+
+void TestGrid::openPattern(const SlotGrid& slots, Song song)
+{
     fillColumn(song, 0, slots);
     REQUIRE(context.editor.open(song).ok());
     settle();

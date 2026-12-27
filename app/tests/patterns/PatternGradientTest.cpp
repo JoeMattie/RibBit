@@ -1,14 +1,18 @@
 #include "app.h"
 #include "look/Oklab.h"
 #include "patterns/PatternGradient.h"
+#include "synth/instruments/Presets.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <chrono>
+#include <map>
+#include <string_view>
 
 using namespace iconsequence;
 using patterns::ColouredPattern;
+using patterns::SongSounds;
 
 namespace {
 int largestDifference(juce::Colour one, juce::Colour other)
@@ -32,20 +36,73 @@ juce::Image drawnOnChip(const ColouredPattern& pattern, juce::Point<int> size = 
     return chip;
 }
 
-// Which slots of a track have colour, from the first step on, such as "##..".
-std::string colouredSlots(const Pattern& pattern, int track)
+Instrument builtIn(std::string_view name)
 {
-    const auto coloured = patterns::colouredPattern(pattern);
-    std::string slots;
-    for (const auto& note : coloured.at(static_cast<size_t>(track)))
-        slots += note ? '#' : '.';
-    return slots;
+    const auto& presets = builtInPresets();
+    const auto found = std::ranges::find(presets, name, [](const Preset& each) { return each.sound.name; });
+    REQUIRE(found != presets.end());
+    return found->sound;
 }
 
-std::string withDots(std::string slots)
+Instrument builtInWith(std::string_view name, const std::map<std::string, ControlValue>& settings)
 {
-    slots.resize(stepCount, '.');
-    return slots;
+    auto instrument = builtIn(name);
+    for (const auto& [control, value] : settings)
+        instrument.controls[control] = value;
+    return instrument;
+}
+
+struct Speed {
+    int tempo = 120, shuffle = 0;
+};
+constexpr std::array<Speed, 6> speeds{{{40, 0}, {120, 0}, {280, 0}, {40, 60}, {120, 60}, {280, 60}}};
+
+SongSounds soundsAt(const Speed& speed, const std::vector<Instrument>& instruments)
+{
+    Song song;
+    song.tempo = Tempo{speed.tempo};
+    song.shuffle = Shuffle{speed.shuffle};
+    song.instruments = instruments;
+    return SongSounds{song};
+}
+
+// The letters are notes: a for instrument 1, b for 2 and so on, each with a pitch of its own. "/" is a stop and "|" a
+// pattern break. Tracks count from the top.
+using Tracks = std::vector<std::string>;
+Pitch pitchOf(char letter) { return Pitch{60 + letter - 'a'}; }
+Pattern patternOf(const Tracks& tracks)
+{
+    Pattern pattern;
+    for (size_t track = 0; track < tracks.size(); ++track)
+        for (size_t step = 0; step < tracks[track].size(); ++step) {
+            auto& slot = pattern.slots.at(track).at(step);
+            const auto sign = tracks[track][step];
+            if (sign == '/')
+                slot = Stop{};
+            else if (sign == '|')
+                slot = PatternBreak{};
+            else if (sign != '.')
+                slot = Note{.pitch = pitchOf(sign), .instrument = InstrumentNumber{1 + sign - 'a'}};
+        }
+    return pattern;
+}
+
+// Each slot of these tracks with the letter of the note that gives it its colour, without the empty ones at the end.
+Tracks colouredSlots(const Tracks& tracks, const SongSounds& sounds)
+{
+    const auto coloured = patterns::colouredPattern(patternOf(tracks), sounds);
+    Tracks shown;
+    for (size_t track = 0; track < tracks.size(); ++track) {
+        auto& slots = shown.emplace_back();
+        for (const auto& fill : coloured.at(track)) {
+            constexpr std::string_view letters = "abcdefghij";
+            const auto letter =
+                std::ranges::find_if(letters, [&](char each) { return look::noteFill(pitchOf(each)) == fill; });
+            slots += letter == letters.end() ? (fill ? '?' : '.') : *letter;
+        }
+        slots.erase(slots.find_last_not_of('.') + 1);
+    }
+    return shown;
 }
 
 // Tracks from the top, with a letter for the colour of each slot that is filled, such as "aa.b".
@@ -141,6 +198,7 @@ ColouredPattern someNotes()
 }
 } // namespace
 
+// With the brightness of 2026-12-26, which is full from 26 filled slots on.
 TEST_CASE("a chip has the colours that Louie approved")
 {
     struct Approved {
@@ -157,9 +215,9 @@ TEST_CASE("a chip has the colours that Louie approved")
         {"one green note, track 4 step 17", colouredLike({"", "", "", "................a"}, {{'a', green}}), 1,
          {{{21, 46, 0}, {25, 53, 0}, {25, 53, 0}, {21, 46, 0}, {25, 54, 0}}}},
         {"green kicks, track 1 steps 1 5 9 13", colouredLike({"a...a...a...a"}, {{'a', green}}), 4,
-         {{{39, 77, 0}, {34, 69, 0}, {36, 72, 0}, {34, 69, 0}, {30, 62, 0}}}},
+         {{{40, 79, 0}, {35, 71, 0}, {37, 74, 0}, {35, 71, 0}, {31, 65, 0}}}},
         {"amber held, track 2 steps 1-8", colouredLike({"", "aaaaaaaa"}, {{'a', amber}}), 8,
-         {{{108, 71, 0}, {107, 70, 0}, {106, 69, 0}, {97, 63, 0}, {95, 62, 0}}}},
+         {{{113, 74, 0}, {111, 73, 0}, {110, 72, 0}, {102, 67, 0}, {100, 65, 0}}}},
         {"every slot filled by long notes", longNotes(), 128,
          {{{120, 163, 243}, {163, 141, 73}, {93, 175, 202}, {178, 147, 236}, {121, 166, 113}}}},
         {"many short notes", shortNotes(), 58,
@@ -187,13 +245,13 @@ TEST_CASE("a gradient has the colours that the calculation gives")
     constexpr std::array columns{0, 1, 2, 21, 41, 67, 91, 111, 131, 132, 133};
     constexpr std::array lines{0, 1, 2, 17, 34, 50, 65, 66, 67};
     constexpr std::array<std::array<juce::uint32, 9>, 7> inside{{
-        {0xff03513a, 0xff04513a, 0xff215835, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff4e3ab5, 0xff313cb3, 0xff313cb3},
-        {0xff04513a, 0xff05513a, 0xff245835, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff4d3ab5, 0xff313cb3, 0xff313cb3},
-        {0xff3c5732, 0xff405832, 0xff835f2e, 0xff445b42, 0xff9137a3, 0xff8135ac, 0xff3a3cb4, 0xff2c3cb3, 0xff2c3cb3},
-        {0xff965b22, 0xff985b24, 0xffb16333, 0xffa07d1d, 0xffa9636d, 0xff723ab1, 0xff3a3cb4, 0xff3d3db1, 0xff3d3db1},
-        {0xff9c5820, 0xff9d5921, 0xffa86522, 0xffa78819, 0xffad7b31, 0xff7a3fae, 0xff793aa3, 0xff9e3985, 0xff9f3984},
-        {0xff985517, 0xff985617, 0xffa0640f, 0xffa27e07, 0xffaa702b, 0xff8a3ca1, 0xffa23185, 0xffb6316d, 0xffb7316d},
-        {0xff985517, 0xff985617, 0xffa0640e, 0xffa27d06, 0xffaa702b, 0xff8a3ca1, 0xffa23184, 0xffb6316d, 0xffb6316d},
+        {0xff04563d, 0xff05563d, 0xff235d39, 0xff205850, 0xff9537b0, 0xff9037b3, 0xff533ebe, 0xff3540bc, 0xff3540bc},
+        {0xff05563d, 0xff06563d, 0xff275d38, 0xff205850, 0xff9537b0, 0xff9037b3, 0xff523ebe, 0xff3440bc, 0xff3440bc},
+        {0xff415d36, 0xff455d35, 0xff8b6631, 0xff486146, 0xff993cad, 0xff8839b6, 0xff3e40be, 0xff2f41bc, 0xff2f41bc},
+        {0xffa06226, 0xffa26227, 0xffbd6a38, 0xffab8620, 0xffb46a74, 0xff793fbb, 0xff3e40bd, 0xff4141bb, 0xff4141ba},
+        {0xffa85f24, 0xffa86024, 0xffb46d26, 0xffb3921d, 0xffb98435, 0xff8144b8, 0xff803eac, 0xffa83e8d, 0xffa93d8d},
+        {0xffa45d1b, 0xffa45d1b, 0xffad6d12, 0xffaf8809, 0xffb7792f, 0xff9341ab, 0xffac368d, 0xffc23675, 0xffc23675},
+        {0xffa45d1a, 0xffa45d1a, 0xffac6d11, 0xffaf8707, 0xffb7782f, 0xff9341ab, 0xffad368d, 0xffc23575, 0xffc23575},
     }};
     const auto gradient = patterns::gradientOf(someNotes());
     REQUIRE(gradient.getBounds() == juce::Rectangle{134, 68});
@@ -213,9 +271,9 @@ TEST_CASE("the gradient fills a chip from edge to edge")
     constexpr std::array across{0, 40, 66, 90, 131};
     constexpr std::array down{0, 33, 65};
     constexpr std::array<std::array<juce::uint32, across.size()>, down.size()> expected{{
-        {0xff03513a, 0xff1e534c, 0xff8d33a6, 0xff8833a9, 0xff313cb3},
-        {0xff965b22, 0xffa07d1d, 0xffa9636d, 0xff723ab1, 0xff3d3db1},
-        {0xff985517, 0xffa27d06, 0xffaa702b, 0xff8a3ca1, 0xffb6316d},
+        {0xff04563d, 0xff205850, 0xff9537b0, 0xff9037b3, 0xff3540bc},
+        {0xffa06226, 0xffab8620, 0xffb46a74, 0xff793fbb, 0xff4141ba},
+        {0xffa45d1a, 0xffaf8707, 0xffb7782f, 0xff9341ab, 0xffc23575},
     }};
     const auto chip = drawnOnChip(someNotes());
     for (size_t y = 0; y < down.size(); ++y)
@@ -293,30 +351,30 @@ TEST_CASE("one note gives the whole chip a dark shade of its hue, least dark aro
     }
 }
 
-TEST_CASE("a chip is lighter with each filled slot, and has the full colour from 32 on")
+TEST_CASE("a chip is lighter with each filled slot, and has the full colour from 26 on")
 {
     const juce::Colour fill{green};
     const auto middle = [&](int filled) { return drawnOnChip(firstSlots(filled, fill)).getPixelAt(66, 33); };
     double before = 0;
-    for (const int filled : {1, 2, 4, 8, 16, 32}) {
+    for (const int filled : {1, 2, 4, 8, 16, 26}) {
         CAPTURE(filled);
         CHECK(lightnessOf(middle(filled)) > before + 0.02);
         before = lightnessOf(middle(filled));
     }
-    CHECK(largestDifference(middle(31), fill) > 0);
-    for (const int filled : {32, 33, 128}) {
+    CHECK(largestDifference(middle(25), fill) > 1);
+    for (const int filled : {26, 27, 128}) {
         const auto chip = drawnOnChip(firstSlots(filled, fill));
         for (const juce::Point pixel : {juce::Point{0, 0}, juce::Point{66, 33}, juce::Point{131, 65}})
             CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), fill) <= 1);
     }
 }
 
-TEST_CASE("the brightness away from the notes goes from 0.2 for one filled slot to 1 for 32")
+TEST_CASE("the brightness away from the notes goes from 0.2 for one filled slot to 1 for 26")
 {
-    for (const auto& [filled, brightness] :
-         {std::pair{1, 0.2}, {2, 0.2723}, {4, 0.3560}, {16, 0.6813}, {32, 1.0}, {128, 1.0}}) {
+    for (const auto& [filled, brightness] : {std::pair{1, 0.2}, {2, 0.2840}, {4, 0.3813}, {16, 0.7595}, {25, 0.9775},
+                                             {26, 1.0}, {27, 1.0}, {128, 1.0}}) {
         CAPTURE(filled);
-        CHECK(patterns::brightnessWith(filled) == doctest::Approx(brightness).epsilon(0.001));
+        CHECK(patterns::brightnessWith(filled) == doctest::Approx(brightness).epsilon(0.0002));
     }
 }
 
@@ -347,112 +405,158 @@ TEST_CASE("away from where two opposite hues meet, the chip is as colourful as t
     }
 }
 
-TEST_CASE("a note has colour in its own slot, and one that a stop ends in every slot up to the stop")
+TEST_CASE("a held note colours each slot until something cuts it off, and a stop has no colour")
 {
-    Pattern pattern;
-    pattern.at({0, 0}) = Note{};
-    pattern.at({0, 3}) = Note{};
-    pattern.at({0, 6}) = Stop{};
-    CHECK(colouredSlots(pattern, 0) == withDots("#..####"));
-    CHECK(colouredSlots(pattern, 1) == withDots(""));
+    const std::string all(stepCount, 'a');
+    for (const auto& speed : speeds) {
+        CAPTURE(speed.tempo);
+        CAPTURE(speed.shuffle);
+        const auto sounds = soundsAt(speed, {builtIn("Square Lead"), builtIn("Hat")});
+        const auto shown = [&](const Tracks& tracks) { return colouredSlots(tracks, sounds); };
 
-    SUBCASE("a stop that ends no note has none")
-    {
-        pattern.at({0, 9}) = Stop{};
-        pattern.at({1, 2}) = Stop{};
-        CHECK(colouredSlots(pattern, 0) == withDots("#..####"));
-        CHECK(colouredSlots(pattern, 1) == withDots(""));
-    }
-    SUBCASE("a note that rings on past the end of the pattern has only its own slot, as in the grid")
-    {
-        pattern.at({3, 5}) = PatternBreak{};
-        CHECK(colouredSlots(pattern, 0) == withDots("#..#"));
-        CHECK(colouredSlots(pattern, 3) == withDots(""));
+        CHECK(shown({"a"}) == Tracks{all}); // The end of the pattern
+        CHECK(shown({"....a"}) == Tracks{"...." + all.substr(4)});
+        CHECK(shown({std::string(stepCount - 1, '.') + "a"}) == Tracks{std::string(stepCount - 1, '.') + "a"});
+        CHECK(shown({"a..../"}) == Tracks{"aaaaa"});
+        CHECK(shown({"a/"}) == Tracks{"a"});
+        CHECK(shown({"a....b"}) == Tracks{"aaaaab"}); // The next note
+        CHECK(shown({"a..a../"}) == Tracks{"aaaaaa"});
+        CHECK(shown({"a....|"}) == Tracks{"aaaaa"});
+        CHECK(shown({"a....", ".....|"}) == Tracks{"aaaaa", ""}); // A break ends all tracks.
+        CHECK(shown({"a..|..a../"}) == Tracks{"aaa...aaa"}); // Notes after END count too.
+        CHECK(shown({"a..a....a../", ".|...|"}) == Tracks{"a..aa...aaa", ""}); // A second break ends them as well.
+        CHECK(shown({"b..../"}) == Tracks{"b"}); // It has faded before its stop.
+        CHECK(shown({"/"}) == Tracks{""});
+        CHECK(shown({"../..a../../"}) == Tracks{".....aaa"});
+        CHECK(shown({"c"}) == Tracks{"c"}); // It has no instrument.
     }
 }
 
-TEST_CASE("a slot counts as filled when a note begins there, or sounds on there up to its stop")
+TEST_CASE("a short Kick fills its own slot, and a longer one more, as the tempo and the shuffle have it")
 {
-    Pattern pattern;
-    const auto filled = [&pattern] { return patterns::filledSlots(patterns::colouredPattern(pattern)); };
-    CHECK(filled() == 0);
-    pattern.at({1, 4}) = Note{};
-    CHECK(filled() == 1);
-
-    SUBCASE("the stop and all slots before it")
-    {
-        pattern.at({1, 9}) = Stop{};
-        CHECK(filled() == 6);
-        pattern.at({1, 9}) = Empty{};
-        pattern.at({1, 5}) = Stop{};
-        CHECK(filled() == 2);
-    }
-    SUBCASE("only for the last note before the stop")
-    {
-        pattern.at({1, 6}) = Note{};
-        pattern.at({1, 9}) = Stop{};
-        CHECK(filled() == 5);
-        CHECK(colouredSlots(pattern, 1) == withDots("....#.####"));
-    }
-    SUBCASE("not for a stop that ends no note")
-    {
-        pattern.at({1, 2}) = Stop{};
-        pattern.at({0, 9}) = Stop{};
-        CHECK(filled() == 1);
-        pattern.at({1, 6}) = Stop{};
-        pattern.at({1, 8}) = Stop{};
-        CHECK(filled() == 3);
-    }
-    SUBCASE("not across a pattern break, on whatever track it is")
-    {
-        pattern.at({1, 9}) = Stop{};
-        for (const SlotPosition place : {SlotPosition{1, 7}, SlotPosition{3, 7}}) {
-            pattern.at(place) = PatternBreak{};
-            CHECK(filled() == 1);
-            pattern.at(place) = Empty{};
-        }
-        pattern.at({3, 10}) = PatternBreak{};
-        CHECK(filled() == 6);
-    }
-    SUBCASE("up to all 128")
-    {
-        for (int track = 0; track < tracksInPattern; ++track) {
-            pattern.at({track, 0}) = Note{};
-            pattern.at({track, stepCount - 1}) = Stop{};
-        }
-        pattern.at({1, 4}) = Empty{};
-        CHECK(filled() == tracksInPattern * stepCount);
+    // With Sustain 0, a sound is at a tenth after its Attack of 1 ms and a third of its Decay.
+    struct Row {
+        Speed speed;
+        size_t shortKick, longKick, longKickOnEvenStep; // On step 2, which begins late and is shorter with shuffle.
+    };
+    const std::vector<Row> rows{{{40, 0}, 1, 2, 2},  {{120, 0}, 1, 5, 5},  {{280, 0}, 3, 11, 11},
+                                {{40, 60}, 1, 1, 2}, {{120, 60}, 1, 4, 5}, {{280, 60}, 3, 10, 11}};
+    for (const auto& [speed, shortKick, longKick, longKickOnEvenStep] : rows) {
+        CAPTURE(speed.tempo);
+        CAPTURE(speed.shuffle);
+        const auto sounds = soundsAt(speed, {builtIn("Kick"), builtInWith("Kick", {{"decay", 1700.0}})});
+        const auto shown = colouredSlots({"a", "b", ".b"}, sounds);
+        CHECK(shown[0] == std::string(shortKick, 'a'));
+        CHECK(shown[1] == std::string(longKick, 'b'));
+        CHECK(shown[2] == "." + std::string(longKickOnEvenStep, 'b'));
     }
 }
 
-TEST_CASE("the colours are the fills in the grid, and only a pitch changes them")
+TEST_CASE("each control of the envelope and the Length decide which slots a note fills")
 {
-    const Note low{.pitch = Pitch{40}, .instrument = InstrumentNumber{3}};
-    const Note high{.pitch = Pitch{90}, .instrument = InstrumentNumber{17}};
+    const std::string all(stepCount, 'a');
+    const auto shown = [](const std::map<std::string, ControlValue>& settings) {
+        return colouredSlots({"a"}, soundsAt({}, {builtInWith("New Sound", settings)})).front();
+    };
+    CHECK(shown({}) == all);
+    CHECK(shown({{"release", 5000.0}}) == all);
+    CHECK(shown({{"sustain", 0.0}}) == "a");
+    CHECK(shown({{"sustain", 0.0}, {"decay", 1700.0}}) == "aaaaa");
+    CHECK(shown({{"sustain", 5.0}, {"decay", 1700.0}}) == "aaaaaa");
+    CHECK(shown({{"sustain", 20.0}, {"decay", 1700.0}}) == all);
+    CHECK(shown({{"length_ms", 300.0}, {"release", 10.0}}) == "aa");
+    CHECK(shown({{"length_ms", 300.0}, {"release", 1700.0}}) == "aaaaaaa");
+    CHECK(shown({{"length_sync", "on"}, {"length_steps", "4_steps"}, {"release", 10.0}}) == "aaaa");
+    CHECK(shown({{"length_sync", "on"}, {"length_ms", 300.0}}) == all);
+    // Its own slot counts, and then none until it is loud enough.
+    CHECK(shown({{"attack", 5000.0}}) == "a..." + all.substr(4));
+}
+
+TEST_CASE("the examples of the picture that Louie approved, with the sounds of the app")
+{
+    struct Example {
+        const char* name;
+        std::string_view sound;
+        std::string track;
+        int filled;
+        double brightness;
+    };
+    const std::vector<Example> examples{
+        {"1 bell", "Toy Bell", "...a", 4, 0.3813},
+        {"2 kicks", "Kick", "a...............a", 2, 0.2840},
+        {"4 kicks", "Kick", "a.......a.......a...........a", 4, 0.3813},
+        {"6 bells", "Toy Bell", "................a.a.a.a.a...a", 16, 0.7595},
+        {"8 toms", "Kick", "........................aaaaaaaa", 8, 0.5282},
+        {"1 held note with a stop", "Round Bass", "a....../", 7, 0.4946},
+        {"a lead with 12 notes", "Square Lead", "a..aa.a.a..a../.a..a.aa.a...a../", 29, 1.0},
+        {"1 held note that rings to the end", "Round Bass", "a", 32, 1.0},
+    };
+    for (const auto& example : examples) {
+        CAPTURE(example.name);
+        const auto coloured =
+            patterns::colouredPattern(patternOf({example.track}), soundsAt({}, {builtIn(example.sound)}));
+        const auto filled = patterns::filledSlots(coloured);
+        CHECK(filled == example.filled);
+        CHECK(patterns::brightnessWith(filled) == doctest::Approx(example.brightness).epsilon(0.0002));
+    }
+}
+
+TEST_CASE("up to all 128 slots fill")
+{
+    const auto sounds = soundsAt({}, {builtIn("Square Lead")});
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({"a", "a", "a", "a"}), sounds)) == 128);
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({}), sounds)) == 0);
+}
+
+TEST_CASE("the colours are the fills in the grid, and only a pitch or how long a note rings changes them")
+{
+    const auto sounds = soundsAt({}, {builtIn("Kick"), builtInWith("Kick", {{"cutoff", 900.0}, {"volume", 0.5}}),
+                                      builtIn("Cymbal")});
+    const Note low{.pitch = Pitch{40}}, high{.pitch = Pitch{90}};
     Pattern pattern;
     pattern.at({1, 4}) = low;
     pattern.at({3, 31}) = high;
-    const auto coloured = patterns::colouredPattern(pattern);
+    const auto coloured = patterns::colouredPattern(pattern, sounds);
     CHECK(coloured[1][4] == look::noteFill(low.pitch));
     CHECK(coloured[3][31] == look::noteFill(high.pitch));
 
     const auto with = [&](const Note& note) {
         auto changed = pattern;
         changed.at({1, 4}) = note;
-        return patterns::colouredPattern(changed);
+        return patterns::colouredPattern(changed, sounds);
     };
-    CHECK(with({.pitch = low.pitch, .instrument = low.instrument, .velocity = Velocity{1}, .glide = true}) == coloured);
-    CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{4}}) == coloured);
-    CHECK(with({.pitch = Pitch{41}, .instrument = low.instrument}) != coloured);
+    CHECK(with({.pitch = low.pitch, .velocity = Velocity{1}, .glide = true}) == coloured);
+    CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{2}}) == coloured);
+    CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{3}}) != coloured);
+    CHECK(with({.pitch = Pitch{41}}) != coloured);
+}
+
+TEST_CASE("two songs ring alike when their tempo, their shuffle and the envelopes of their sounds are the same")
+{
+    const std::vector<Instrument> instruments{builtIn("Kick"), builtIn("Round Bass")};
+    const auto one = soundsAt({120, 20}, instruments);
+    CHECK(patterns::ringAlike(one, soundsAt({120, 20}, instruments)));
+    CHECK_FALSE(patterns::ringAlike(one, soundsAt({121, 20}, instruments)));
+    CHECK_FALSE(patterns::ringAlike(one, soundsAt({120, 21}, instruments)));
+    CHECK_FALSE(patterns::ringAlike(one, soundsAt({120, 20}, {builtIn("Kick")})));
+
+    // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope.
+    for (const auto& control : controlTable()) {
+        CAPTURE(control.id);
+        auto turned = instruments;
+        const auto other = control.defaultValue == control.lowest ? control.highest : control.lowest;
+        turned[1].controls[std::string(control.id)] = toStore(control, other);
+        CHECK(patterns::ringAlike(one, soundsAt({120, 20}, turned)) == (control.group != "Envelope"));
+    }
 }
 
 TEST_CASE("a pattern without a note has no gradient")
 {
     Pattern pattern;
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern)).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
     pattern.at({0, 4}) = Stop{};
     pattern.at({2, 16}) = PatternBreak{};
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern)).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
 }
 
 // Says how long it takes. That has no limit here, because other programs can slow it down.
@@ -460,13 +564,14 @@ TEST_CASE("a full pattern has a gradient")
 {
     using Clock = std::chrono::steady_clock;
     const auto pattern = fullPattern();
-    patterns::gradientOf(patterns::colouredPattern(pattern)); // What is prepared once for all of them.
+    const auto coloured = patterns::colouredPattern(pattern, {});
+    patterns::gradientOf(coloured); // What is prepared once for all of them.
 
     constexpr int repeats = 200;
     int drawn = 0;
     const auto start = Clock::now();
     for (int i = 0; i < repeats; ++i)
-        drawn += patterns::gradientOf(patterns::colouredPattern(pattern)).getWidth() > 0;
+        drawn += patterns::gradientOf(coloured).getWidth() > 0;
     const auto milliseconds = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / repeats;
     MESSAGE("a gradient of ", tracksInPattern * stepCount, " notes takes ", milliseconds, " ms");
     CHECK(drawn == repeats);

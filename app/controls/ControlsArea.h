@@ -37,6 +37,7 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
+    void placeMessage();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }
