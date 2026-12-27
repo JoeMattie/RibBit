@@ -257,6 +257,29 @@ TEST_CASE("the system itself says what stands on a US, a German and a French key
     CHECK(systemLetterAt(']', "0000041D") == U'\u00a8'); // Two dots, on a Swedish keyboard.
 #endif
     CHECK(systemLetterAt('Z') != 0); // The one in use.
+
+    const auto lettersAt = [](std::string_view wanted, const char* keyboard) {
+        std::u32string letters;
+        for (const char place : wanted)
+            letters += systemLetterAt(place, keyboard);
+        return letters;
+    };
+#if JUCE_MAC
+    constexpr std::string_view placesOfHotkeys = "12345QWERT";
+    CHECK(lettersAt(placesOfHotkeys, "com.apple.keylayout.US") == U"12345qwert");
+    CHECK(lettersAt(placesOfHotkeys, "com.apple.keylayout.German") == U"12345qwert");
+    CHECK(lettersAt(placesOfHotkeys, "com.apple.keylayout.French") == U"&\u00e9\"'(azert");
+    // The key to the left of 1 has another number on a European keyboard of a Mac, with other signs on it.
+    const auto leftOfOne = lettersAt("`~", "com.apple.keylayout.US");
+    CHECK((leftOfOne == U"`~" || leftOfOne == U"\u00a7\u00b1"));
+#else
+    CHECK(lettersAt("`~", "00000409") == U"`~");
+    CHECK(lettersAt("`~", "00000407") == U"^\u00b0"); // The first one waits for the next letter.
+    CHECK(lettersAt("QWERT", "00000409") == U"QWERT");
+    CHECK(lettersAt("QWERT", "00000407") == U"QWERT");
+    CHECK(lettersAt("QWERT", "0000040C") == U"AZERT");
+    CHECK(lettersAt("12345", "00000409") == U"12345");
+#endif
 }
 
 TEST_CASE("the area asks the system when nobody brings a keyboard")

@@ -52,6 +52,7 @@ public:
     /// Saves the song first.
     Renamed rename(const std::filesystem::path& newFile, Agreed agreed = {});
     RenameEnd renameFile(const std::filesystem::path& newFile);
+    RenameEnd moveFile(const std::filesystem::path& file, const std::filesystem::path& newFile);
     /// The person says yes to replacing the file that has this name now.
     Agreed agree(const std::filesystem::path& file) { return contentNow(disk, file); }
     bool dropCopies();

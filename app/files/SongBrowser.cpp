@@ -51,10 +51,19 @@ std::vector<Row> rowsOf(const FolderContents& found)
     return rows;
 }
 
+juce::String nameOf(const std::filesystem::path& folder)
+{
+    return textFor(folder.has_filename() ? folder.filename() : folder); // The top of a drive has none.
+}
+
 Row rowOf(const Drive& drive)
 {
-    const auto name = drive.folder.has_filename() ? drive.folder.filename() : drive.folder;
-    return {Row::Kind::drive, drive.folder, drive.name.empty() ? textFor(name) : toText(drive.name)};
+    return {Row::Kind::drive, drive.folder, drive.name.empty() ? nameOf(drive.folder) : toText(drive.name)};
+}
+
+RenameEnd notMoved(const std::filesystem::path& song, DiskResult reason)
+{
+    return {.before = song, .file = song, .trouble = SaveTrouble::other, .error = cannotSave(reason), .reason = reason};
 }
 
 } // namespace
@@ -71,10 +80,14 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
               .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
               .nameOfDrive = disk.nameOfDrive})
 {
-    forFolder.changed = forSong.changed = [this] { changes.sendChangeMessage(); };
+    forFolder.changed = forSong.changed = forMove.changed = [this] { changes.sendChangeMessage(); };
     forSong.gaveUp = [this] {
         checking.forget(); // Nobody expects the song to open by then.
         refresh();         // The folder shows again when the drive does answer.
+    };
+    forMove.gaveUp = [this] {
+        lookingToMove.forget();
+        moveEnded(notMoved({}, DiskResult::unreachable));
     };
     desk.changes.addChangeListener(this);
 }
@@ -106,6 +119,7 @@ void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
     folder = newFolder;
     chosenPath = toChoose;
     followsOpenSong = !toChoose.empty() && toChoose == openFile;
+    showWayUp();
     if (folder.empty()) { // The app has no folder for songs.
         isRead = true;
         return;
@@ -128,6 +142,7 @@ void SongBrowser::goToTyped(const juce::String& typed)
     visited = visitsBefore;
     trouble = notThere;
     isLost = isRead = true;
+    showWayUp();
 }
 
 void SongBrowser::goUp()
@@ -139,6 +154,12 @@ void SongBrowser::goUp()
         goTo(*above, from);
     else
         showDrives(from);
+}
+
+void SongBrowser::showWayUp()
+{
+    parent = folderAbove(folder, disk.disk.drives()).value_or(Path{});
+    wayUp = {{Row::Kind::above, folder / "..", ".."}};
 }
 
 void SongBrowser::showDrives(const Path& toChoose)
@@ -165,8 +186,11 @@ void SongBrowser::leave()
     forSong.end();
     showsDrives = isLost = isReading = isRead = false;
     trouble.clear();
+    parent.clear();
+    wayUp.clear();
     all.clear();
     chosenPath.clear();
+    lastMoved.reset();
     followsOpenSong = false;
     openRows.clear();
     ++visited;
@@ -200,7 +224,8 @@ void SongBrowser::show(const FolderContents& found)
     // The app makes the Songs folder when it first saves a song.
     const auto isYetToCome = found.state == State::notThere && folder == pathTo(desk.songsFolder());
     trouble = isYetToCome ? juce::String{} : troubleWith(found.state);
-    all = rowsOf(found);
+    all = wayUp;
+    std::ranges::move(rowsOf(found), std::back_inserter(all));
     const auto isChosen = [this](const Row& row) { return row.path == chosenPath; };
     if (chosenPath != openFile && std::ranges::none_of(all, isChosen))
         chosenPath.clear();
@@ -213,7 +238,7 @@ juce::String SongBrowser::message() const
     for (const auto& text : {forFolder.text(), forSong.text()})
         if (text.isNotEmpty())
             return text;
-    if (!isRead || !all.empty())
+    if (!isRead || all.size() > wayUp.size())
         return {};
     if (trouble.isNotEmpty())
         return trouble;
@@ -312,6 +337,7 @@ void SongBrowser::choose(const Path& path)
     if (std::exchange(chosenPath, path) == path)
         return;
     followsOpenSong = false;
+    lastMoved.reset();
     checking.forget(); // Somebody who goes on does not expect the last song to open any more.
     forSong.end();
     changes.sendChangeMessage();
@@ -326,7 +352,9 @@ const Row* SongBrowser::chosen() const
 void SongBrowser::openChosen()
 {
     const auto* row = chosen();
-    if (row != nullptr && row->kind != Row::Kind::song)
+    if (row != nullptr && row->kind == Row::Kind::above)
+        goUp();
+    else if (row != nullptr && row->kind != Row::Kind::song)
         goTo(Path{row->path});
     else
         check(row, [this](const juce::File& song) { desk.open(song); }, Reason::open);
@@ -371,6 +399,67 @@ void SongBrowser::check(const Row* row, std::function<void(const juce::File&)> t
                 return desk.ask(questions::couldNotDelete(file.getFileName()), {});
             then(found.isOpen == LeadsToOpenSong::yes ? fileOf(open) : file);
         });
+}
+
+// Moving a song
+
+SongBrowser::Path SongBrowser::folderBehind(const Row& row) const
+{
+    if (isMoving)
+        return {}; // One after the other.
+    return row.kind == Row::Kind::folder ? row.path : row.kind == Row::Kind::above ? parent : Path{};
+}
+
+// As in check(), a drive that does not answer must not get as far as the thread that saves.
+void SongBrowser::moveSong(const Path& song, const Row& onto)
+{
+    const auto target = folderBehind(onto);
+    if (target.empty())
+        return;
+    isMoving = true;
+    nowMoving = {.song = textFor(song.stem()), .folder = nameOf(target), .end = {}};
+    lastMoved.reset();
+    changes.sendChangeMessage();
+    forMove.begin(disk, true);
+    lookingToMove.ask(
+        [&drive = disk.disk, song, target, open = openFile] { return lookBeforeMove(drive, song, target, open); },
+        [this, song](const ToMove& now) {
+            forMove.end();
+            if (now.found != DiskResult::done) {
+                refresh();
+                return moveEnded(notMoved(song, now.found));
+            }
+            desk.moveSong(fileOf(now.song), fileOf(now.folder),
+                          [this, isHere = std::weak_ptr{life}](const RenameEnd& end) {
+                              if (!isHere.expired())
+                                  moveEnded(end);
+                          });
+        });
+}
+
+SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const Path& song, const Path& target, const Path& open)
+{
+    ToMove now{.song = drive.resolved(song.parent_path()) / song.filename(), .folder = drive.resolved(target)};
+    const auto file = drive.look(now.song);
+    if (file == Found::unreachable || drive.look(now.folder) != Found::folder)
+        now.found = DiskResult::unreachable;
+    else
+        now.found = file == Found::file ? DiskResult::done : DiskResult::missing;
+    // The desk knows the open song by its own path. A link to it is not the song.
+    if (now.found == DiskResult::done && !drive.isLink(now.song) &&
+        leadsToOpenSong(drive, now.song, open) == LeadsToOpenSong::yes)
+        now.song = open;
+    return now;
+}
+
+void SongBrowser::moveEnded(const RenameEnd& end)
+{
+    isMoving = false;
+    if (end.renamed && openFile == end.before)
+        openFile = pathTo(desk.file()); // Nobody has gone anywhere, so this is no reason to go there.
+    lastMoved = nowMoving;
+    lastMoved->end = end;
+    changes.sendChangeMessage();
 }
 
 } // namespace iconsequence

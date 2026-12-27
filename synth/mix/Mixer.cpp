@@ -43,7 +43,8 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
     Volume master,
     const TrackBlocks& tracks,
     const TrackBlocks& earlier,
-    StereoBlock out)
+    StereoBlock out,
+    std::span<const float> click)
 {
     const auto follow = [this](SmoothGain& gain, float wanted) {
         if (isFirstMix)
@@ -68,6 +69,10 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
                 std::abs(left + earlier[track].left[frame]),
                 std::abs(right + earlier[track].right[frame])});
         }
+    }
+    for (std::size_t frame = 0; frame < click.size(); ++frame) {
+        out.left[frame] += click[frame];
+        out.right[frame] += click[frame];
     }
     follow(masterGain, shareOf(master));
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {

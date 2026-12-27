@@ -77,6 +77,7 @@ struct PageWithButtons : Rig {
     void type(const juce::KeyPress& key)
     {
         window.getPeer()->handleKeyPress(key);
+        window.getPeer()->handleKeyUpOrDown(false);
         deliverMessages();
     }
     void type(int keyCode) { type(juce::KeyPress{keyCode}); }

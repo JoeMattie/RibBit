@@ -160,6 +160,27 @@ TEST_CASE("the save before a Rename does not work, and the song keeps its name")
     }
 }
 
+TEST_CASE("a Save that fails while a Rename waits behind it asks nothing, and nothing gets the old name")
+{
+    BusRig rig;
+    SUBCASE("with a change") { rig.edit(133); }
+    SUBCASE("without one") {}
+    rig.typeTitle("Late bus");
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.save();
+    rig.first().onClick();
+    test::deliverMessages();
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
+    CHECK(rig.desk.question() == nullptr);
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.file() == rig.song("Late bus"));
+    CHECK_FALSE(rig.isInKeeper("Bus"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("the title of a song is the name of its file, whatever stands in it")
 {
     DeskRig rig;

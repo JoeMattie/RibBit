@@ -4,7 +4,10 @@
 
 #include "../HiddenWindow.h"
 #include "../Messages.h"
+#include "../controls/Rig.h"
+#include "../files/PageRig.h"
 #include "keyboard/ComputerKeyboard.h"
+#include "shell/LargePanel.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -20,7 +23,58 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr unsigned short keyOfLeftBracket = 0x21; // The number that macOS has for this place.
+// The numbers that macOS has for these places.
+constexpr unsigned short keyOfLeftBracket = 0x21;
+constexpr unsigned short keyOfX = 0x07;
+constexpr unsigned short keyOfSpace = 0x31;
+constexpr unsigned short keyOfEscape = 0x35;
+constexpr unsigned short keyOfCmd = 0x37;
+constexpr unsigned short keyOfShift = 0x38;
+
+/// A method of the system that is another one while this lives.
+struct Replaced {
+    explicit Replaced(Method methodOfSystem) : method(methodOfSystem) {}
+    ~Replaced() { imp_removeBlock(method_setImplementation(method, before)); }
+    Replaced(const Replaced&) = delete;
+    Replaced& operator=(const Replaced&) = delete;
+    void replaceWith(IMP other) { before = method_setImplementation(method, other); }
+
+    Method method;
+    IMP before = nullptr;
+};
+
+/// The event that the system says the app is handling now.
+struct CurrentEvent {
+    CurrentEvent()
+    {
+        asking.replaceWith(imp_implementationWithBlock(^(id) {
+            return event;
+        }));
+    }
+    CurrentEvent(const CurrentEvent&) = delete;
+    CurrentEvent& operator=(const CurrentEvent&) = delete;
+
+    NSEvent* event = nil;
+
+private:
+    Replaced asking{class_getInstanceMethod([NSApplication class], @selector(currentEvent))};
+};
+
+NSEvent* keyEvent(NSEventType type, unsigned short key, NSString* text, NSEventModifierFlags modifiers = 0,
+                  bool isRepeat = false)
+{
+    static NSTimeInterval time = 1; // JUCE takes two events of the same time for one.
+    return [NSEvent keyEventWithType:type
+                            location:NSZeroPoint
+                       modifierFlags:modifiers
+                           timestamp:++time
+                        windowNumber:0
+                             context:nil
+                          characters:text
+         charactersIgnoringModifiers:text
+                           isARepeat:isRepeat
+                             keyCode:key];
+}
 
 /// Takes the place of the system where the app asks to see its events first, so that a test can bring them itself.
 /// The system has no fixed order for several listeners, and a key that nobody uses would beep.
@@ -53,22 +107,10 @@ public:
     }
 
 private:
-    /// A method of the system that is another one while this lives.
-    struct Replaced {
-        explicit Replaced(SEL name) : method(class_getClassMethod([NSEvent class], name)) {}
-        ~Replaced() { imp_removeBlock(method_setImplementation(method, before)); }
-        Replaced(const Replaced&) = delete;
-        Replaced& operator=(const Replaced&) = delete;
-        void replaceWith(IMP other) { before = method_setImplementation(method, other); }
-
-        Method method;
-        IMP before = nullptr;
-    };
-
     NSString* const name = @"the listener";
     Listener listener = nil;
-    Replaced adding{@selector(addLocalMonitorForEventsMatchingMask:handler:)};
-    Replaced removing{@selector(removeMonitor:)};
+    Replaced adding{class_getClassMethod([NSEvent class], @selector(addLocalMonitorForEventsMatchingMask:handler:))};
+    Replaced removing{class_getClassMethod([NSEvent class], @selector(removeMonitor:))};
 };
 
 /// A window of the system that is never shown, for the page of a test.
@@ -117,6 +159,24 @@ juce::String textOf(NSEvent* event)
     return juce::String::fromUTF8(event.characters.UTF8String) + "|" +
            juce::String::fromUTF8(event.charactersIgnoringModifiers.UTF8String);
 }
+
+/// The whole page in a real window of JUCE that is never shown.
+struct PageInWindow {
+    struct Window final : juce::Component {
+        bool keyPressed(const juce::KeyPress&) override { return true; } // Or a key that nothing uses would beep.
+    };
+
+    explicit PageInWindow(AppModel& model) : page(model)
+    {
+        window.addAndMakeVisible(page);
+        window.setSize(page.getWidth(), page.getHeight());
+        window.addToDesktop(0);
+    }
+    NSView* view() const { return static_cast<NSView*>(window.getWindowHandle()); }
+
+    PageView page;
+    Window window;
+};
 
 /// A real window of JUCE that is never shown.
 struct KeyLog final : juce::Component {
@@ -190,5 +250,166 @@ TEST_CASE("on a Mac, the app listens for accent keys no longer than its window l
             CHECK(system.isThere());
         }
         CHECK_FALSE(system.isThere());
+    }
+}
+
+TEST_CASE("on a Mac, the main window listens for accent keys")
+{
+    @autoreleasepool {
+        CaughtListener system;
+        {
+            const MainWindow window{std::make_unique<juce::Component>()};
+            CHECK(system.isThere());
+        }
+        CHECK_FALSE(system.isThere());
+    }
+}
+
+TEST_CASE("on a Mac, a key press is a repeat only when the system says so about the key press of this moment")
+{
+    @autoreleasepool {
+        CurrentEvent now;
+        CHECK_FALSE(isRepeatOfHeldKey());
+        NSEvent* const move = [NSEvent mouseEventWithType:NSEventTypeMouseMoved
+                                                 location:NSZeroPoint
+                                            modifierFlags:0
+                                                timestamp:1
+                                             windowNumber:0
+                                                  context:nil
+                                              eventNumber:0
+                                               clickCount:0
+                                                 pressure:0];
+        for (NSEvent* const other :
+             {move, keyEvent(NSEventTypeFlagsChanged, keyOfCmd, @"", NSEventModifierFlagCommand),
+              keyEvent(NSEventTypeKeyUp, keyOfX, @"x"), keyEvent(NSEventTypeKeyDown, keyOfX, @"x")}) {
+            now.event = other;
+            CHECK_FALSE(isRepeatOfHeldKey());
+        }
+        now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, true);
+        CHECK(isRepeatOfHeldKey());
+    }
+}
+
+TEST_CASE("on a Mac, the window uses up the repeats that nothing else uses, or they would beep")
+{
+    @autoreleasepool {
+        CurrentEvent now;
+        MainWindow window{std::make_unique<juce::Component>()};
+        for (const bool isRepeat : {false, true}) {
+            now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, isRepeat);
+            CHECK(window.keyPressed(juce::KeyPress{'x'}) == isRepeat);
+        }
+    }
+}
+
+TEST_CASE("on a Mac, a key that repeats after Cmd or Shift has gone up or was tapped does nothing until its next press")
+{
+    struct Key {
+        unsigned short code;
+        NSString* text;
+        NSEventModifierFlags flag = 0;
+    };
+    const auto modifiersBefore = juce::ModifierKeys::currentModifiers;
+    @autoreleasepool {
+        for (const bool isComputerOn : {true, false})
+            for (const Key& key : {Key{keyOfX, @"x"}, Key{keyOfSpace, @" "}})
+                for (const Key& modifier :
+                     {Key{keyOfCmd, @"", NSEventModifierFlagCommand}, Key{keyOfShift, @"", NSEventModifierFlagShift}}) {
+                    CAPTURE(isComputerOn);
+                    CAPTURE(key.code);
+                    CAPTURE(modifier.code);
+                    Rig rig;
+                    rig.app.toggles.setComputerKeysPlayNotes(isComputerOn);
+                    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+                    PageInWindow page{rig.model};
+                    CurrentEvent now;
+                    const auto change = [&](NSEventModifierFlags flags) {
+                        now.event = keyEvent(NSEventTypeFlagsChanged, modifier.code, @"", flags);
+                        [page.view() flagsChanged:now.event];
+                    };
+                    const auto press = [&](NSEventModifierFlags flags, bool isRepeat) {
+                        now.event = keyEvent(NSEventTypeKeyDown, key.code, key.text, flags, isRepeat);
+                        [page.view() keyDown:now.event];
+                    };
+                    const auto letGo = [&] {
+                        now.event = keyEvent(NSEventTypeKeyUp, key.code, key.text);
+                        [page.view() keyUp:now.event];
+                    };
+                    const Song atStart = rig.app.editor.song();
+                    const auto isAtRest = [&] {
+                        return rig.app.editor.song() == atStart && !rig.app.workspace.isPlaying();
+                    };
+
+                    change(modifier.flag);
+                    press(modifier.flag, false);
+                    press(modifier.flag, true);
+                    change(0);
+                    for (int time = 0; time < 3; ++time)
+                        press(0, true);
+                    CHECK(isAtRest());
+
+                    letGo();
+                    press(0, false);
+                    CHECK(isAtRest() == (key.code == keyOfX && !isComputerOn));
+
+                    const bool isPlaying = rig.app.workspace.isPlaying();
+                    change(modifier.flag); // A tap, while the key is held.
+                    press(modifier.flag, true);
+                    change(0);
+                    for (int time = 0; time < 3; ++time)
+                        press(0, true);
+                    CHECK(rig.app.workspace.isPlaying() == isPlaying);
+                    CHECK(rig.noteAt(0, 1) == nullptr);
+                    letGo();
+                }
+    }
+    juce::ModifierKeys::currentModifiers = modifiersBefore;
+}
+
+TEST_CASE("on a Mac, an Escape that is held ends or opens one thing, and none if it went down in a window of the system")
+{
+    @autoreleasepool {
+        for (const bool pageHasPress : {true, false}) {
+            CAPTURE(pageHasPress);
+            Rig rig;
+            PageInWindow page{rig.model};
+            CurrentEvent now;
+            const auto press = [&](bool isRepeat) {
+                now.event = keyEvent(NSEventTypeKeyDown, keyOfEscape, @"\x1b", 0, isRepeat);
+                [page.view() keyDown:now.event];
+                deliverMessages();
+            };
+            const auto hold = [&] {
+                for (int time = 0; time < 3; ++time)
+                    press(true);
+            };
+            const auto letGo = [&] {
+                now.event = keyEvent(NSEventTypeKeyUp, keyOfEscape, @"\x1b");
+                [page.view() keyUp:now.event];
+            };
+            const auto isOpen = [&] { return partOf<LargePanel>(page.page) != nullptr; };
+            const auto isSongOpen = [&] { return partOf<SongWindow>(page.page) != nullptr; };
+
+            if (pageHasPress) {
+                find<juce::Button>(page.page, "Mixer").onClick();
+                REQUIRE(isOpen());
+                press(false);
+            }
+            hold();
+            CHECK_FALSE(isOpen());
+            letGo();
+
+            press(false);
+            CHECK(isSongOpen());
+            hold();
+            CHECK(isSongOpen());
+            letGo();
+
+            press(false);
+            CHECK_FALSE(isOpen());
+            hold();
+            CHECK_FALSE(isOpen());
+            letGo();
+        }
     }
 }

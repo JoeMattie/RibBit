@@ -433,3 +433,36 @@ TEST_CASE("real files: Songs on a drive that was taken out is not made anew")
     CHECK(rig.desk.hasUnsavedChanges());
 }
 #endif
+
+TEST_CASE("real files: after the open song was moved, Save goes along and Save new goes into the folder that is shown")
+{
+    const TwoSongs songs;
+    const auto drafts = songs.folders.songs.getChildFile("Drafts");
+    REQUIRE(drafts.createDirectory().wasOk());
+    SongWindowRig rig{songs.folders, songs.bus};
+    const auto isSavedIn = [&](const juce::File& file) {
+        return rig.waitUntil(
+            [&] { return rig.desk.file() == file && !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); });
+    };
+    rig.edit(150);
+    auto& browser = rig.songWindow()->songBrowser();
+    const auto folder = std::ranges::find(browser.rows(), juce::String{"Drafts"}, &SongBrowser::Row::name);
+    REQUIRE(folder != browser.rows().end());
+    browser.moveSong(pathTo(songs.bus), *folder);
+    rig.settle();
+    const auto moved = drafts.getChildFile("Bus.rib");
+    REQUIRE(rig.desk.file() == moved);
+
+    rig.click(rig.button("Save"));
+    REQUIRE(isSavedIn(moved));
+    CHECK_FALSE(songs.bus.exists());
+    rig.settle();
+    const auto saved = test::contentOf(moved);
+
+    rig.edit(160);
+    rig.settle();
+    rig.click(rig.button("Save new"));
+    CHECK(isSavedIn(songs.bus));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(test::contentOf(moved) == saved);
+}

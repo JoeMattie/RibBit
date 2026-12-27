@@ -2,6 +2,7 @@
 
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/OldSongCopy.h"
@@ -112,7 +113,7 @@ struct RenameRequest {
     fs::path newFile;
     std::uint64_t number = 0; ///< This one and the next are for the recovery folder.
     std::uint64_t renamesKnown = 0;
-    std::uint64_t songBegan = 0; ///< For the record of the rename, so that it counts only for this song.
+    FileOfSong which; ///< For the record of the rename.
 };
 
 SaveEnd notSaved(const fs::path& file, Error error)
@@ -290,33 +291,62 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     return end;
 }
 
+RenameEnd notRenamed(const fs::path& file, Error error)
+{
+    return {.before = file, .file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
+}
+
+/// For a file of the open song. Its recovery copies find it, whenever the app stops.
+RenameEnd renameWithCopies(Disk& disk, const RenameRequest& request, const std::optional<Checksum>& content)
+{
+    RecoveryFolder& copies = request.folder->copies;
+    const RenameEnd end = request.folder->saves.rename(
+        request.file, request.newFile, content, [&](const fs::path& from, const fs::path& to) {
+            return copies.willBeRenamed(request.number, from, to, request.which);
+        });
+    const auto canSay = [&](const fs::path& name) { return disk.look(name) != Found::unreachable; };
+    if (end.renamed)
+        copies.renamed(request.number, end.file, request.which);
+    else if (canSay(request.file) && canSay(request.newFile))
+        copies.notRenamed(request.number);
+    return end;
+}
+
 /// The content of a file that must stay as it is, or that nobody has agreed to replace yet, is not known here.
 RenameEnd renameSong(Disk& disk, const RenameRequest& request, const OwnFile& own)
 {
-    const fs::path file = own.nameNow(request.file, request.renamesKnown);
-    const auto refused = [&](Error error) {
-        return RenameEnd{.before = file, .file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
-    };
-    if (file.empty())
+    const auto refused = [&](Error error) { return notRenamed(request.file, std::move(error)); };
+    if (request.file.empty())
         return refused({ErrorKind::refused, "This song has no file yet."});
-    if (own.file != file)
+    if (own.file != request.file)
         return refused({ErrorKind::refused, "This file is not the one of the song any more."});
     if (!own.content)
         return refused({ErrorKind::refused, "The song's file must stay as it is."});
     if (!request.folder)
         return refused(cannotStart(DiskResult::failed));
-    RecoveryFolder& copies = request.folder->copies;
-    const RenameEnd end = request.folder->saves.rename(
-        file, request.newFile, *own.content,
-        [&](const fs::path& from, const fs::path& to) {
-            return copies.willBeRenamed(request.number, from, to, request.songBegan);
-        });
-    const auto canSay = [&](const fs::path& name) { return disk.look(name) != Found::unreachable; };
-    if (end.renamed)
-        copies.renamed(request.number, end.file, request.songBegan);
-    else if (canSay(file) && canSay(request.newFile))
-        copies.notRenamed(request.number);
-    return end;
+    return renameWithCopies(disk, request, own.content);
+}
+
+RenameEnd moveSong(Disk& disk, const RenameRequest& request)
+{
+    if (disk.isLink(request.file))
+        return notRenamed(request.file, {ErrorKind::refused, "It is only a link to a song in another folder."});
+    if (!request.folder)
+        return notRenamed(request.file, cannotStart(DiskResult::failed));
+    if (request.which.isOriginal || request.which.isProtected)
+        return renameWithCopies(disk, request, std::nullopt);
+    return request.folder->saves.rename(request.file, request.newFile, std::nullopt);
+}
+
+/// Whether both are the same name of a file, however it is written. Another name of the same file is not, because it
+/// stays when this one goes. The drive of the other file may not answer any more, so it is asked only about a name that
+/// is like this one.
+bool isOneFile(Disk& disk, const fs::path& one, const fs::path& other)
+{
+    if (one == other)
+        return true;
+    return isSameFileName(textOf(one.filename()), textOf(other.filename())) &&
+           disk.isSameFile(one.parent_path(), other.parent_path()) == true && disk.isSameFile(one, other) == true;
 }
 
 class FileSongKeeper final : public SongKeeper {
@@ -340,6 +370,7 @@ public:
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
     void renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then) override;
+    void moveFile(const fs::path& file, const fs::path& newFile, std::function<void(const RenameEnd&)> then) override;
     void findFile(std::function<void(bool isKnown)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
@@ -382,6 +413,8 @@ private:
     void settled(const Folder& from, const std::vector<SaveEnd>& ends);
     void learn(const Folder& from, const Save& save, const SaveEnd& end);
     void neverLearned(const Save& save);
+    RenameRequest requestToRename(const fs::path& file, const fs::path& newFile);
+    void renameEnded(const fs::path& before, const RenameEnd& end, bool isOwn);
     void addUnfinished(const Folder& from, Save save, const SaveEnd& end);
     void settleAgain();
     void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
@@ -652,8 +685,10 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
         own.use(request.folder);
         const auto earlier = settle(request.folder);
         SaveRequest now = request;
-        if (request.newestCopy)
+        if (request.newestCopy) {
             now.file = own.nameNow(request.file, request.renamesKnown);
+            now.original = own.nameNow(request.original, request.renamesKnown);
+        }
         const SaveEnd end = saveSong(parts, now, *rules, own);
         own.learn(request.folder, end);
         post([this, save, from = request.folder, earlier, end, then] {
@@ -813,32 +848,67 @@ void FileSongKeeper::filesWereShown(const SaveEnd& save)
 
 void FileSongKeeper::renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then)
 {
-    haveFolder();
-    const RenameRequest request{.folder = folder,
-                                .file = ownFile,
-                                .newFile = newFile,
-                                .number = newestCopy + 1,
-                                .renamesKnown = renames,
-                                .songBegan = songBegan};
-    newestCopy += 2;
-    ++savesRunning;
-    parts.saves([this, request, then = std::move(then)] {
+    parts.saves([this, request = requestToRename(ownFile, newFile), then = std::move(then)] {
         const fs::path before = own.file;
-        const RenameEnd end = renameSong(parts.disk, request, own);
+        RenameRequest now = request;
+        now.file = own.nameNow(request.file, request.renamesKnown);
+        const RenameEnd end = renameSong(parts.disk, now, own);
         if (end.renamed)
             own.rename(end.file, end.content);
         post([this, before, end, then] {
-            --savesRunning;
-            if (end.renamed) {
-                ++renames;
-                if (ownFile == before)
-                    ownFile = end.file;
-            }
-            changedSomething();
+            renameEnded(before, end, true);
             then(end);
             tellThoseWaiting();
         });
     });
+    changedSomething();
+}
+
+void FileSongKeeper::moveFile(const fs::path& file, const fs::path& newFile, std::function<void(const RenameEnd&)> then)
+{
+    parts.saves([this, request = requestToRename(file, newFile), mustStay = original, then = std::move(then)] {
+        const fs::path before = own.file;
+        RenameRequest now = request;
+        now.file = own.nameNow(request.file, request.renamesKnown);
+        const fs::path real = parts.disk.resolved(now.file);
+        now.which.isOriginal = isOneFile(parts.disk, real, own.file);
+        now.which.isProtected = isOneFile(parts.disk, real, mustStay);
+        const RenameEnd end = moveSong(parts.disk, now);
+        // Save still asks before it replaces what it would not have replaced in the old place.
+        if (end.renamed && now.which.isOriginal)
+            own.rename(end.file, own.content);
+        post([this, before, end, mustStay, which = now.which, then] {
+            if (end.renamed && which.isProtected && original == mustStay)
+                original = end.file;
+            renameEnded(before, end, which.isOriginal);
+            then(end);
+            tellThoseWaiting();
+        });
+    });
+    changedSomething();
+}
+
+RenameRequest FileSongKeeper::requestToRename(const fs::path& file, const fs::path& newFile)
+{
+    haveFolder();
+    ++savesRunning;
+    newestCopy += 2;
+    return {.folder = folder,
+            .file = file,
+            .newFile = newFile,
+            .number = newestCopy - 1,
+            .renamesKnown = renames,
+            .which = {.songBegan = songBegan, .isRecovered = isRecovered}};
+}
+
+void FileSongKeeper::renameEnded(const fs::path& before, const RenameEnd& end, bool isOwn)
+{
+    --savesRunning;
+    if (end.renamed && isOwn) {
+        ++renames;
+        if (ownFile == before)
+            ownFile = end.file;
+    }
     changedSomething();
 }
 
