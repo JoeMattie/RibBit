@@ -102,6 +102,12 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              turnDelay([](Delay&) {})(tape);
          }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
         {"taken out", edit([](Song& song) { song.effects[0] = NoEffect{}; })},
         {"taken out and back", [](Tape& tape) {
              edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
