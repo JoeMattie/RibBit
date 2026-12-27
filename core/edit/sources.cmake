@@ -5,7 +5,8 @@ set(sources
     RecordCommands.cpp
     Selection.cpp
     SlotCommands.cpp
-    SongCommands.cpp)
+    SongCommands.cpp
+    TrackLockCommands.cpp)
 set(tests
     tests/EditorTest.cpp
     tests/EditWhilePlayingTest.cpp
@@ -14,4 +15,5 @@ set(tests
     tests/RandomEditsTest.cpp
     tests/SelectionTest.cpp
     tests/SlotCommandsTest.cpp
-    tests/SongCommandsTest.cpp)
+    tests/SongCommandsTest.cpp
+    tests/TrackLockCommandsTest.cpp)

@@ -13,6 +13,7 @@ Status change(Song& song, const Command& command)
         return status;
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
+    storeTrackInstruments(song);
     return Done{};
 }
 
