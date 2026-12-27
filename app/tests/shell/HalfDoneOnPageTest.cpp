@@ -8,7 +8,7 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr SlotPosition start = PageWithButtons::start, target{4, 12};
+constexpr SlotPosition start = PageWithButtons::start;
 
 void play(PageWithButtons& rig)
 {
