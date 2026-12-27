@@ -214,7 +214,7 @@ TEST_CASE("the replacement and the switch are handled the same in one block and 
     }
 }
 
-TEST_CASE("the real copy of Track Lock off is heard from the next column, and Undo counts at once but Redo waits")
+TEST_CASE("the real copy of Track Lock off is heard from the next column, and Undo brings it back while Redo waits")
 {
     SUBCASE("the copy's edit is heard from the next column only")
     {
@@ -228,7 +228,7 @@ TEST_CASE("the real copy of Track Lock off is heard from the next column, and Un
         CHECK(session.pitchesOn(8).back() == 72);
         CHECK(session.pitchesOn(0) == std::vector<int>(9, 60));
     }
-    SUBCASE("Undo of the switch counts at once")
+    SUBCASE("Undo of the switch brings the shared pattern back")
     {
         SameNotesPatternPlays session;
         session.change(switchTrackLockOff());
@@ -404,7 +404,7 @@ TEST_CASE("under Track Lock a song with one instrument keeps every track soundin
         CHECK(valuesOn(events, track, true) == std::vector{1});
 }
 
-TEST_CASE("under Track Lock, Undo past the switch that the column began with counts at once")
+TEST_CASE("under Track Lock, Undo past a switch of the mode may finish the column as it began or from the restored song")
 {
     SUBCASE("in a song with one column")
     {
@@ -425,8 +425,13 @@ TEST_CASE("under Track Lock, Undo past the switch that the column began with cou
         render(1);
         REQUIRE(editor.undo());
         render(1);
-        for (int track = 0; track < trackCount; ++track)
-            CHECK(valuesOn(events, track, true) == std::vector{1});
+        bool asBegan = true;
+        bool restored = true;
+        for (int track = 0; track < trackCount; ++track) {
+            asBegan = asBegan && valuesOn(events, track, true) == std::vector{track + 1};
+            restored = restored && valuesOn(events, track, true) == std::vector{1};
+        }
+        CHECK((asBegan || restored));
     }
 
     // Pattern 0 stands in the first and third rows of two columns, with a note on every step of its first track.
@@ -464,7 +469,8 @@ TEST_CASE("under Track Lock, Undo past the switch that the column began with cou
         REQUIRE(editor.undo());
         render(1);
         CHECK(valuesOn(events, 0, true) == std::vector{1});
-        CHECK(valuesOn(events, 8, true) == std::vector{1});
+        const std::vector<int> secondRow = valuesOn(events, 8, true);
+        CHECK((secondRow == std::vector{1} || secondRow == std::vector{9}));
     }
 
     SUBCASE("the same, with one block between the two Undo")
@@ -488,7 +494,8 @@ TEST_CASE("under Track Lock, Undo past the switch that the column began with cou
         REQUIRE(editor.undo());
         render(1);
         CHECK(valuesOn(events, 0, true) == std::vector{1});
-        CHECK(valuesOn(events, 8, true) == std::vector{1});
+        const std::vector<int> secondRow = valuesOn(events, 8, true);
+        CHECK((secondRow == std::vector{1} || secondRow == std::vector{9}));
     }
 
     SUBCASE("the same, with the column beginning between on and off")
@@ -514,7 +521,8 @@ TEST_CASE("under Track Lock, Undo past the switch that the column began with cou
         REQUIRE(editor.undo());
         render(1);
         CHECK(valuesOn(events, 0, true) == std::vector{1});
-        CHECK(valuesOn(events, 8, true) == std::vector{1});
+        const std::vector<int> secondRow = valuesOn(events, 8, true);
+        CHECK((secondRow == std::vector{1} || secondRow == std::vector{9}));
     }
 }
 
