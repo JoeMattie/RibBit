@@ -98,9 +98,26 @@ bool Tail::fills(int slot) const
     return slot == step || (middle >= loudFrom && middle < loudTo);
 }
 
-std::vector<Tail> tailsOf(const TrackSlots& track, int playedSteps, std::span<const InstrumentSound> instruments,
+EndSteps endSteps(std::span<const TrackSlots> tracks)
+{
+    EndSteps ends;
+    for (const TrackSlots& track : tracks)
+        for (int step = 0; step < stepCount; ++step)
+            if (std::holds_alternative<PatternBreak>(track[static_cast<std::size_t>(step)]))
+                ends.set(static_cast<std::size_t>(step));
+    return ends;
+}
+
+std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle)
 {
+    int playedSteps = stepCount;
+    for (int step = 0; step < stepCount; ++step)
+        if (ends[static_cast<std::size_t>(step)]) {
+            playedSteps = step;
+            break;
+        }
+
     const double ticksPerSecond = 1 / exactFrame(1, tempo, 1);
     const auto soundOf = [&](const Note& note) -> std::optional<NoteLoudness> {
         const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);

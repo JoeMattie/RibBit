@@ -3,6 +3,7 @@
 #include "core/model/Pattern.h"
 #include "synth/instruments/ControlTable.h"
 
+#include <bitset>
 #include <span>
 #include <vector>
 
@@ -36,11 +37,17 @@ struct Tail {
     bool fills(int slot) const;
 };
 
+/// Every step with an END on any of these tracks. A track that ends together with this one is among them.
+using EndSteps = std::bitset<stepCount>;
+
+/// The steps with an END on any of these tracks. The track itself must be included for its own ENDs to count.
+EndSteps endSteps(std::span<const TrackSlots> tracks);
+
 /// The tails of all notes on a track, one for each, from left to right. That of a note without an instrument is empty.
 ///
-/// The pattern ends after `playedSteps`. The notes after that have tails as well, but none crosses it.
+/// No tail crosses a step in `ends`. Notes after an END have tails as well. `ends` includes the ENDs of this track.
 /// `instruments` is indexed from instrument number 1.
-std::vector<Tail> tailsOf(const TrackSlots& track, int playedSteps, std::span<const InstrumentSound> instruments,
+std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle);
 
 } // namespace iconsequence

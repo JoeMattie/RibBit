@@ -127,13 +127,6 @@ Slot glideNote(int instrument = 1)
     return Note{.instrument = InstrumentNumber{instrument}, .glide = true};
 }
 
-int stepsOf(const TrackSlots& track)
-{
-    Pattern pattern;
-    pattern.slots[0] = track;
-    return playedStepCount(pattern);
-}
-
 struct Speed {
     int tempo;
     int shuffle;
@@ -143,7 +136,8 @@ constexpr std::array<Speed, 6> speeds{{{40, 0}, {120, 0}, {280, 0}, {40, 60}, {1
 std::vector<Tail> tailsAt(const Speed& speed, const Slots& slots, const std::vector<InstrumentSound>& sounds)
 {
     const TrackSlots track = trackWith(slots);
-    return tailsOf(track, stepsOf(track), sounds, Tempo{speed.tempo}, Shuffle{speed.shuffle});
+    return tailsOf(track, endSteps(std::span<const TrackSlots>(&track, 1)), sounds, Tempo{speed.tempo},
+        Shuffle{speed.shuffle});
 }
 
 /// Where the playhead is this many milliseconds after the start of a step.
@@ -301,18 +295,50 @@ TEST_CASE("the tails of any pattern are as loud and as long as what the real seq
             sounds.push_back(soundWith(anySettingsInWholeTicks(random)));
         Pattern pattern{.id = lowestPatternId};
         const TrackSlots& track = pattern.slots[0] = anyTrack(random, static_cast<int>(sounds.size()));
+        for (int other = 1; other < tracksInPattern; ++other)
+            pattern.slots[static_cast<std::size_t>(other)][static_cast<std::size_t>(8 * other + random() % 8)] =
+                PatternBreak{};
+        const EndSteps ends = endSteps(pattern.slots);
+        REQUIRE(ends.count() >= 3);
         Song song = songOf(pattern);
         song.tempo = Tempo{tempos[random() % tempos.size()]};
         song.shuffle = Shuffle{std::array{0, 100, static_cast<int>(random() % 101)}[random() % 3]};
-        const std::vector<double> heard = play(song, sounds);
 
-        for (const Tail& tail : tailsOf(track, stepsOf(track), sounds, song.tempo, song.shuffle)) {
-            if (tail.step >= stepsOf(track))
-                break;
+        std::map<int, std::vector<double>> playedIn; // One playback for each stretch between two ENDs.
+        const auto heardIn = [&](int segmentStart) -> const std::vector<double>& {
+            if (!playedIn.contains(segmentStart)) {
+                Pattern segment = pattern;
+                for (TrackSlots& slots : segment.slots) {
+                    for (int step = 0; step < segmentStart; ++step)
+                        slots[static_cast<std::size_t>(step)] = Empty{};
+                    if (std::holds_alternative<PatternBreak>(slots[static_cast<std::size_t>(segmentStart)]))
+                        slots[static_cast<std::size_t>(segmentStart)] = Empty{};
+                }
+                Song stretch = songOf(segment);
+                stretch.tempo = song.tempo;
+                stretch.shuffle = song.shuffle;
+                playedIn.emplace(segmentStart, play(stretch, sounds));
+            }
+            return playedIn.at(segmentStart);
+        };
+
+        for (const Tail& tail : tailsOf(track, ends, sounds, song.tempo, song.shuffle)) {
             CAPTURE(tail.step);
+            int segmentStart = 0;
+            int segmentEnd = stepCount;
+            for (int step = 0; step < stepCount; ++step)
+                if (ends[static_cast<std::size_t>(step)]) {
+                    if (step <= tail.step)
+                        segmentStart = step;
+                    else if (segmentEnd == stepCount)
+                        segmentEnd = step;
+                }
+            const std::vector<double>& heard = heardIn(segmentStart);
             int next = tail.step + 1;
-            while (next < stepsOf(track) && std::holds_alternative<Empty>(track[static_cast<std::size_t>(next)]))
+            while (next < segmentEnd && std::holds_alternative<Empty>(track[static_cast<std::size_t>(next)]))
                 ++next;
+            if (next > segmentEnd)
+                next = segmentEnd;
             const auto first = static_cast<std::size_t>(stepStartTick(tail.step, song.shuffle));
             const auto last = static_cast<std::size_t>(stepStartTick(next, song.shuffle));
             const std::span<const double> note = std::span(heard).subspan(first, last - first);
@@ -400,13 +426,195 @@ TEST_CASE("the end of the pattern can also come from another track")
 {
     const TrackSlots track = trackWith({{3, note()}, {8, glideNote(2)}, {12, Stop{}}});
     const std::vector sounds{soundWith({}), soundWith({{"sustain", 0.0}, {"decay", 250.0}})};
-    const std::vector<Tail> tails = tailsOf(track, 6, sounds, Tempo{120}, Shuffle{0});
+    EndSteps ends;
+    ends.set(6);
+    const std::vector<Tail> tails = tailsOf(track, ends, sounds, Tempo{120}, Shuffle{0});
     REQUIRE(tails.size() == 2);
     CHECK(tails[0].end == 6);
     CHECK(tails[0].endedBy == TailEnd::endOfPattern);
     // Nothing rings on after it, so the glide note there starts a sound of its own.
     CHECK(isNear(tails[1].end, 10));
     CHECK(tails[1].endedBy == TailEnd::faded);
+}
+
+TEST_CASE("the ENDs of all tracks are collected once each, in order")
+{
+    Pattern pattern{.id = lowestPatternId};
+    pattern.slots[0] = trackWith({{4, PatternBreak{}}});
+    pattern.slots[1] = trackWith({{0, PatternBreak{}}, {12, PatternBreak{}}});
+    pattern.slots[2] = trackWith({{12, PatternBreak{}}});
+    pattern.slots[3] = trackWith({{31, PatternBreak{}}});
+    const EndSteps ends = endSteps(pattern.slots);
+    CHECK(ends.count() == 4);
+    CHECK(ends[0]);
+    CHECK(ends[4]);
+    CHECK(ends[12]);
+    CHECK(ends[31]);
+    const TrackSlots empty{};
+    CHECK(endSteps(std::span<const TrackSlots>(&empty, 1)).none());
+}
+
+TEST_CASE("a tail stops at the next END on any track, not only the first")
+{
+    // The Reviewer's example: END at step 4 on one track, END at step 12 on another, held note at step 8 on a third.
+    Pattern pattern{.id = lowestPatternId};
+    pattern.slots[0] = trackWith({{4, PatternBreak{}}});
+    pattern.slots[1] = trackWith({{12, PatternBreak{}}});
+    pattern.slots[2] = trackWith({{8, note()}});
+    const std::vector sounds{soundWith({{"sustain", 100.0}})};
+    const std::vector<Tail> tails = tailsOf(pattern.slots[2], endSteps(pattern.slots), sounds, Tempo{120}, Shuffle{0});
+    REQUIRE(tails.size() == 1);
+    CHECK(tails[0].end == 12);
+    CHECK(tails[0].endedBy == TailEnd::endOfPattern);
+    CHECK(tails[0].loudnessAt(11.9) > 0);
+    CHECK(tails[0].loudnessAt(12) == 0);
+}
+
+TEST_CASE("an END on the first step, on the last step, or twice on one step cuts tails")
+{
+    Pattern pattern{.id = lowestPatternId};
+    pattern.slots[0] = trackWith({{0, PatternBreak{}}, {4, note()}, {16, note()}, {20, note()}});
+    pattern.slots[1] = trackWith({{31, PatternBreak{}}});
+    pattern.slots[2] = trackWith({{16, PatternBreak{}}});
+    pattern.slots[3] = trackWith({{16, PatternBreak{}}});
+    const EndSteps ends = endSteps(pattern.slots);
+    CHECK(ends.count() == 3);
+    CHECK(ends[0]);
+    CHECK(ends[16]);
+    CHECK(ends[31]);
+    CHECK_FALSE(ends[1]);
+    const std::vector sounds{soundWith({{"sustain", 100.0}})};
+    const std::vector<Tail> tails = tailsOf(pattern.slots[0], ends, sounds, Tempo{120}, Shuffle{0});
+    REQUIRE(tails.size() == 3);
+    CHECK(tails[0].step == 4);
+    CHECK(tails[0].end == 16);
+    CHECK(tails[0].endedBy == TailEnd::endOfPattern);
+    CHECK(tails[1].step == 16); // An END on its own step does not cut the note there.
+    CHECK(tails[1].end == 20);
+    CHECK(tails[1].endedBy == TailEnd::nextNote);
+    CHECK(tails[2].step == 20);
+    CHECK(tails[2].end == 31);
+    CHECK(tails[2].endedBy == TailEnd::endOfPattern);
+
+    Pattern threeEnds{.id = lowestPatternId};
+    threeEnds.slots[0] = trackWith({{0, PatternBreak{}}});
+    threeEnds.slots[1] = trackWith({{0, PatternBreak{}}});
+    threeEnds.slots[2] = trackWith({{31, PatternBreak{}}});
+    const EndSteps three = endSteps(threeEnds.slots);
+    CHECK(three.count() == 2);
+    CHECK(three[0]);
+    CHECK(three[31]);
+}
+
+TEST_CASE("a glide note right after the second END is a normal note")
+{
+    Pattern pattern{.id = lowestPatternId};
+    pattern.slots[0] = trackWith({{4, PatternBreak{}}});
+    pattern.slots[1] = trackWith({{12, PatternBreak{}}});
+    pattern.slots[2] = trackWith({{8, note(1)}, {13, glideNote(2)}});
+    const std::vector sounds{
+        soundWith({{"sustain", 100.0}}), soundWith({{"sustain", 0.0}, {"decay", 100.0}, {"release", 10.0}})};
+    const std::vector<Tail> tails = tailsOf(pattern.slots[2], endSteps(pattern.slots), sounds, Tempo{120}, Shuffle{0});
+    REQUIRE(tails.size() == 2);
+    CHECK(tails[0].end == 12);
+    CHECK(tails[0].endedBy == TailEnd::endOfPattern);
+    CHECK(tails[1].step == 13);
+    CHECK(tails[1].endedBy == TailEnd::faded);
+    CHECK(isNear(tails[1].end, 13.8));
+}
+
+TEST_CASE("a Length between two ticks is let go at the next tick")
+{
+    // The Reviewer's example: 40 BPM, 10 ms Length, 74 ms Attack and 10 s Release at 48 kHz. 10 ms is 5.33 ticks,
+    // so the tail lets go at 6 ticks, 11.25 ms, which is 540 samples at 48 kHz.
+    const Settings settings{{"attack", 74.0}, {"sustain", 100.0}, {"release", 10000.0}, {"length_ms", 10.0}};
+    Settings held = settings;
+    held["length_ms"] = "off";
+    const InstrumentSound sound = soundWith(settings);
+    const InstrumentSound withoutLength = soundWith(held);
+    const double oneStep = framesPerStep(Tempo{40}, 48000);
+    const int middle = static_cast<int>(std::lround(1.5 * oneStep));
+    const auto loudAtMiddle = [&](const InstrumentSound& each, int letGoAt) {
+        RealVoice voice(48000, oneStep);
+        voice.start(each);
+        double level = 0;
+        for (int frame = 0; frame <= middle; ++frame) {
+            if (frame == letGoAt)
+                voice.release();
+            level = voice.next();
+        }
+        return level;
+    };
+    CHECK(loudAtMiddle(sound, 2 * middle) < 0.1); // The real voice lets go at 10 ms, and slot 1 falls just short.
+    CHECK(loudAtMiddle(withoutLength, 540) > 0.1); // Let go by hand at 11.25 ms, as the tail does.
+    const Tail tail = tailsAt({40, 0}, {{0, note()}}, {sound}).at(0);
+    CHECK(tail.fills(1));
+    CHECK(tail.loudnessAt(1.5) == doctest::Approx(loudAtMiddle(withoutLength, 540)).epsilon(0.02));
+}
+
+TEST_CASE("a glide note at the moment a Length is over may take either sound")
+{
+    // The Reviewer's example: 101 BPM, 68% shuffle, 199 ms Length and 44.1 kHz.
+    const Settings first{{"attack", 1.0}, {"sustain", 100.0}, {"release", 10000.0}, {"length_ms", 199.0}};
+    const Settings second{{"attack", 1.0}, {"decay", 10.0}, {"sustain", 0.0}, {"release", 10.0}};
+    const InstrumentSound firstSound = soundWith(first);
+    const InstrumentSound secondSound = soundWith(second);
+    Pattern pattern{.id = lowestPatternId};
+    pattern.slots[0] = trackWith({{0, note(1)}, {1, glideNote(2)}});
+    Song song = songOf(pattern);
+    song.tempo = Tempo{101};
+    song.shuffle = Shuffle{68};
+    const double oneStep = framesPerStep(song.tempo, 44100);
+
+    // The sequencer around the loop rounds the start of each step to a sample, so the real voice holds in some
+    // rounds and not in others.
+    Sequencer sequencer(44100);
+    PlayOptions options;
+    options.loopPattern = true;
+    sequencer.setOptions(options);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, static_cast<int>(44100 * 4.76 * 20), events);
+    int firstFrame = 0;
+    int held = 0;
+    int rounds = 0;
+    for (const NoteEvent& event : events) {
+        if (event.track != 0)
+            continue;
+        const auto* start = std::get_if<NoteStart>(&event.action);
+        if (!start)
+            continue;
+        if (!start->note.glide) {
+            firstFrame = event.frame;
+            continue;
+        }
+        RealVoice voice(44100, oneStep);
+        voice.start(firstSound);
+        for (int frame = firstFrame; frame < event.frame; ++frame)
+            voice.next();
+        held += voice.isHeld();
+        ++rounds;
+    }
+    CAPTURE(held);
+    CAPTURE(rounds);
+    CHECK(rounds == 20);
+    CHECK(held > 0);
+    CHECK(held < rounds);
+
+    // The tail shows one of the two: the first sound still held, or a new note of the second.
+    const std::vector sounds{firstSound, secondSound};
+    const std::vector<Tail> tails = tailsOf(pattern.slots[0], endSteps(pattern.slots), sounds, song.tempo, song.shuffle);
+    REQUIRE(tails.size() == 2);
+    CHECK(tails[0].end == 1);
+    const double level = tails[1].loudnessAt(1.5);
+    if (tails[1].end == stepCount) {
+        CHECK(tails[1].endedBy == TailEnd::endOfPattern);
+        CHECK(level > 0.5);
+    } else {
+        CHECK(tails[1].endedBy == TailEnd::faded);
+        CHECK(tails[1].end < 2);
+        CHECK(level < 0.5);
+    }
 }
 
 TEST_CASE("a note without an instrument has an empty tail and still ends the one before")
