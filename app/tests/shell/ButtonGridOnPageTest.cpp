@@ -1,0 +1,121 @@
+#include "../Messages.h"
+#include "../controls/Rig.h"
+#include "../grid/HiddenWindow.h"
+#include "grid/GridArea.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+const juce::String cloneTitle = "Clone notes", selectTitle = "Select between two slots";
+constexpr SlotPosition start{1, 4};
+
+// The page in a window that JUCE takes for a real one, with the cursor on a note.
+struct PageWithButtons : Rig {
+    PageWithButtons()
+    {
+        put(start.track, start.step, noteWith(60));
+        put(4, 9, noteWith(67));
+        workspace.tapSlot(start);
+        song = app.editor.song();
+        deliverMessages();
+    }
+
+    void clickAt(juce::Component& target, juce::Point<float> place)
+    {
+        window.clickAt(target, place, time += 1000); // Far apart, so no click counts as the second of a double click.
+        deliverMessages();
+    }
+    void clickButton(const juce::String& title)
+    {
+        auto& button = find(page, title);
+        clickAt(button, button.getLocalBounds().toFloat().getCentre());
+    }
+    void clickSlot(SlotPosition slot) { clickAt(grid, grid.slotPlaces().slot(slot).getCentre()); }
+
+    void type(int keyCode)
+    {
+        window.getPeer()->handleKeyPress(juce::KeyPress{keyCode});
+        deliverMessages();
+    }
+    void pressWithReturn(const juce::String& title)
+    {
+        auto& button = find(page, title);
+        button.grabKeyboardFocus();
+        REQUIRE(button.hasKeyboardFocus(false));
+        type(juce::KeyPress::returnKey);
+    }
+
+    Workspace& workspace = app.workspace;
+    PageView page{model};
+    HiddenWindow window{page};
+    GridArea& grid = find<GridArea>(page, "Grid");
+    Song song = app.editor.song();
+    juce::int64 time = juce::Time::currentTimeMillis();
+};
+} // namespace
+
+TEST_CASE("on the page, Select takes everything between the cursor and a clicked slot")
+{
+    PageWithButtons rig;
+    rig.clickButton(selectTitle);
+    CHECK(rig.workspace.isSelecting());
+    rig.clickSlot({4, 9});
+    CHECK(rig.workspace.selection() == SlotRect::single(start));
+    rig.clickButton(selectTitle);
+    CHECK(rig.workspace.selection() == SlotRect::spanning(start, {4, 9}));
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK(rig.app.editor.song() == rig.song);
+}
+
+TEST_CASE("on the page, the two Step buttons move the second corner of Select")
+{
+    PageWithButtons rig;
+    rig.clickButton(selectTitle);
+    for (const char* title : {"Step forward", "Step forward", "Step forward", "Step back"})
+        rig.clickButton(title);
+    rig.clickButton(selectTitle);
+    CHECK(rig.workspace.selection() == SlotRect::spanning(start, {1, 6}));
+}
+
+TEST_CASE("Select can be used with the keyboard alone, also while its button has the focus")
+{
+    PageWithButtons rig;
+    rig.pressWithReturn(selectTitle);
+    REQUIRE(rig.workspace.isSelecting());
+    for (const int key : {juce::KeyPress::rightKey, juce::KeyPress::rightKey, juce::KeyPress::downKey})
+        rig.type(key);
+
+    SUBCASE("a second press selects")
+    {
+        rig.pressWithReturn(selectTitle);
+        CHECK(rig.workspace.selection() == SlotRect::spanning(start, {2, 6}));
+    }
+    SUBCASE("Escape puts back what was selected")
+    {
+        rig.type(juce::KeyPress::escapeKey);
+        CHECK(rig.workspace.selection() == SlotRect::single(start));
+    }
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK(find(rig.page, selectTitle).hasKeyboardFocus(false));
+}
+
+TEST_CASE("Escape ends Clone while its button has the focus")
+{
+    PageWithButtons rig;
+    rig.pressWithReturn(cloneTitle);
+    REQUIRE(rig.workspace.isCloning());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK(rig.app.editor.song() == rig.song);
+}
+
+TEST_CASE("on the page, Clone to the right goes on with every click")
+{
+    PageWithButtons rig;
+    rig.clickButton("Clone notes to the right");
+    rig.clickButton("Clone notes to the right");
+    for (const int step : {5, 6})
+        CHECK(rig.at(start.track, step) == rig.at(start.track, start.step));
+    CHECK(rig.workspace.selection() == SlotRect::single({1, 6}));
+}
