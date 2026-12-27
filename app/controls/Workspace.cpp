@@ -691,7 +691,7 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
     if (!hasSoundFor(note))
         return slidFrom;
     const auto when = touch.when ? *touch.when : keyClock();
-    if (take && !isDragging() && !isCarrying())
+    if (isRecording() && !isDragging() && !isCarrying())
         return pressToRecord(note, when);
     if (slidFrom != Press::none) {
         if (waitingKeys.waitsWithoutTrack(slidFrom)) {
@@ -898,13 +898,10 @@ void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
 void Workspace::letGo(Press press, std::optional<LiveEngine::Clock::time_point> when)
 {
     const auto at = when ? *when : keyClock();
-    std::optional<std::uint32_t> end;
-    if (press != Press::none && press == recordedPress) {
-        hearSteps();
-        end = take->release(visitAt(at));
-        recordedPress = Press::none;
-    }
-    held.letGo(press, end);
+    if (recorded && recorded->press == press)
+        letGoOfRecordedKey(at);
+    else
+        held.letGo(press);
     const bool wasHeld = heldKeys.letGo(press);
     const bool belongsToChord = isWritingKeys() ? chord && chord->contains(press) : wasHeld;
     if (!belongsToChord && !waitingKeys.contains(press))
@@ -1136,31 +1133,52 @@ void Workspace::setRecordOn(bool shouldRecord)
     tellModeChanged();
 }
 
-/// Call it after anything that isRecording() depends on.
+/// Call it after anything that isRecording() depends on. Whoever ends the recording lets go of the key with it. While
+/// something of that still waits for its step, the take goes on.
 void Workspace::beginOrEndTake()
 {
-    const bool shouldRun = playing && recordOn && writing;
-    if (shouldRun == take.has_value())
+    if (isRecording() == take.has_value())
         return;
-    dropRecordedKeys();
-    if (!shouldRun) {
-        hearStepsSoon.stopTimer();
-        take.reset();
-        return collectStepOf(StepOf::nobody);
-    }
+    if (!take)
+        return beginTake();
+    letGoOfRecordedKey(keyClock());
+    if (!playing)
+        take->finishInSilence();
+    if (!take->isWaiting())
+        endTake();
+}
+
+void Workspace::beginTake()
+{
     holdTogether();
     finishChord();
     collectStepOf(StepOf::take);
-    take.emplace(editor, [this](const Command& command) { return edit(command); });
+    take.emplace(
+        editor, [this](const Command& command) { return edit(command); }, [this] { return playOptions(); });
     hearSteps();
     constexpr int millisecondsBetweenLooks = 10; // Until the step comes round again, what waits must be in the song.
     hearStepsSoon.startTimer(millisecondsBetweenLooks);
+}
+
+void Workspace::endTake()
+{
+    hearStepsSoon.stopTimer();
+    recorded.reset();
+    take.reset();
+    collectStepOf(StepOf::nobody);
 }
 
 void Workspace::hearSteps()
 {
     if (!take)
         return;
+    tellTakeOfSteps();
+    if (!isRecording() && !take->isWaiting())
+        endTake();
+}
+
+void Workspace::tellTakeOfSteps()
+{
     heardSteps.update(engine, editor.song().order, playCommand);
     for (const auto& step : heardSteps.steps())
         take->reach(step.visit);
@@ -1171,26 +1189,31 @@ std::uint32_t Workspace::visitAt(LiveEngine::Clock::time_point when) const
     return heardSteps.nearestTo(when, heard.delaySeconds());
 }
 
+/// Ends its note, also when the finger stays down.
+void Workspace::letGoOfRecordedKey(LiveEngine::Clock::time_point when)
+{
+    if (!recorded)
+        return;
+    tellTakeOfSteps();
+    const auto [press, track] = *std::exchange(recorded, std::nullopt);
+    held.letGo(press, take->release(track, visitAt(when)));
+}
+
 /// A key that the take does not write is still heard.
 Press Workspace::pressToRecord(const Note& note, LiveEngine::Clock::time_point when)
 {
-    const Press press = held.newPress();
     const int track = cursorPosition.track;
-    hearSteps();
+    if (recorded && recorded->track != track)
+        letGoOfRecordedKey(when);
+    tellTakeOfSteps();
+    const Press press = held.newPress();
     const std::uint32_t visit = visitAt(when);
     const bool isWritten = take->press(track, note, visit);
     held.record(press, track, note, isWritten ? std::optional(visit) : std::nullopt);
     heldKeys.hold(press, note.pitch, track);
     if (isWritten)
-        recordedPress = press;
+        recorded = {press, track};
     return press;
-}
-
-void Workspace::dropRecordedKeys()
-{
-    if (take)
-        take->dropKeys();
-    recordedPress = Press::none;
 }
 
 Note Workspace::nextNote(Pitch pitch) const
@@ -1549,6 +1572,7 @@ void Workspace::undo()
 {
     if (take) {
         const bool hasRecorded = editor.groupChangedSong();
+        endTake();
         setRecordOn(false);
         if (!hasRecorded)
             return;
@@ -2047,7 +2071,8 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         sendPlayOptions(); // After the jump, or the column that plays could end in between and go on without it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
-    dropRecordedKeys();
+    if (take)
+        take->jump();
     return true;
 }
 

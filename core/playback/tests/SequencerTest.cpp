@@ -413,7 +413,7 @@ TEST_CASE("a step that somebody plays by hand is left out once, on that track on
     CHECK(two.play(18000) == std::vector{12000, 18000, 24000, 24000}); // Step 2 of the next pass has both notes.
 }
 
-TEST_CASE("nothing is left out after a jump, another start or a stop")
+TEST_CASE("nothing is left out after another start or a stop, but the step after a jump is")
 {
     TwoPatterns two;
     two.play(100);
@@ -422,12 +422,12 @@ TEST_CASE("nothing is left out after a jump, another start or a stop")
     SUBCASE("a jump")
     {
         two.sequencer.jumpTo({1, 4});
-        CHECK(two.play(6000) == std::vector{6000});
+        CHECK(two.play(12000) == std::vector{12000});
     }
     SUBCASE("a jump to a place")
     {
         two.sequencer.jumpToPlace(1);
-        CHECK(two.play(6000) == std::vector{6000});
+        CHECK(two.play(12000) == std::vector{12000});
     }
     SUBCASE("another start")
     {
@@ -459,10 +459,23 @@ TEST_CASE("a track is let go on the sample where the step begins")
     }
     SUBCASE("unless a note stands there")
     {
-        song.patterns[0].at({3, 2}) = Note{.glide = true};
+        song.patterns[0].at({3, 2}) = Note{};
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events).empty());
         CHECK(events.size() == 1);
+    }
+    SUBCASE("or after the glides that stand there")
+    {
+        song.patterns[0].at({3, 2}) = Note{.glide = true};
+        song.patterns[0].at({3, 3}) = Note{.glide = true};
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events) == std::vector{ReleaseAt{23900, 3}});
+    }
+    SUBCASE("also when a glide stands before it")
+    {
+        song.patterns[0].at({3, 1}) = Note{.glide = true};
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
     }
     SUBCASE("and only once when a stop stands there")
     {

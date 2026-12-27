@@ -185,7 +185,7 @@ public:
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
     bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
     bool hasOpenChord() const { return chord.has_value(); }
-    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || isRecording(); }
+    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || take.has_value(); }
     bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
@@ -243,10 +243,11 @@ public:
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
     /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
-    /// isRecordOn(). All that changes the song meanwhile is one undo step.
-    bool isRecording() const { return take.has_value(); }
-    /// Looks which steps have begun while isRecording(), and writes what waits for them. It happens by itself every few
-    /// milliseconds, so only tests call it.
+    /// isRecordOn(). All that changes the song from then on is one undo step, until the last note or stop that waits for
+    /// its step is written.
+    bool isRecording() const { return playing && recordOn && writing; }
+    /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so
+    /// only tests call it.
     void hearSteps();
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
@@ -492,9 +493,12 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void beginOrEndTake();
+    void beginTake();
+    void endTake();
+    void tellTakeOfSteps();
     Press pressToRecord(const Note&, LiveEngine::Clock::time_point when);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
-    void dropRecordedKeys();
+    void letGoOfRecordedKey(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -516,6 +520,12 @@ private:
         int place;
         SlotDistance distance{};
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
+    };
+
+    /// A key whose note the take has.
+    struct RecordedKey {
+        Press press;
+        int track;
     };
 
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
@@ -634,7 +644,7 @@ private:
     std::optional<Take> take; // While there is one, all edits belong to its step.
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
-    Press recordedPress = Press::none; // The key that the take follows until it is let go.
+    std::optional<RecordedKey> recorded; // The one that is down.
 
     // What the listeners were told last.
     bool toldPlaying = false;
