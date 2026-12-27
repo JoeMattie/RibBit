@@ -251,7 +251,8 @@ Arranger::Plan Arranger::planToEmpty(OrderSlot slot) const
 
 bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton, bool isNew)
 {
-    if (planned.emptiesSelected && workspace.takeOutCopy(planned.command, heldButton))
+    tookOutCopy = planned.emptiesSelected && workspace.takeOutCopy(planned.command, heldButton);
+    if (tookOutCopy)
         return true;
     if (!workspace.change(planned.command, heldButton))
         return false; // The Workspace has said why.

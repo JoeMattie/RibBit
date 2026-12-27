@@ -48,6 +48,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     connect(clone, Action::clone);
     connect(repeat, Action::repeat);
     connect(remove, Action::remove);
+    remove.onClick = [this] {
+        if (!remove.isPressedAgain() || !arranger.hasTakenOutCopy()) // Else its source would go by accident.
+            perform(Action::remove);
+    };
     connectArrow(numberDown, Action::numberDown, heldForNumberDown);
     connectArrow(numberUp, Action::numberUp, heldForNumberUp);
 
