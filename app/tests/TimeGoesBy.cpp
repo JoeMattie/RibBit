@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 
 #if JUCE_MAC
 #include <dlfcn.h>
@@ -28,19 +30,27 @@ void goAhead(int milliseconds)
     ticksAhead += static_cast<std::uint64_t>(milliseconds) * 1'000'000 * tick.denom / tick.numer;
     millisecondsAhead += milliseconds;
 }
+
+template <typename Function>
+Function systems(const char* name)
+{
+    if (auto* found = dlsym(RTLD_NEXT, name))
+        return reinterpret_cast<Function>(found);
+    std::fprintf(stderr, "TimeGoesBy.cpp cannot move the clock for tests: this macOS has no function %s\n", name);
+    std::abort();
+}
 } // namespace
 
 extern "C" std::uint64_t mach_absolute_time()
 {
-    static const auto systems = reinterpret_cast<std::uint64_t (*)()>(dlsym(RTLD_NEXT, "mach_absolute_time"));
-    return systems() + ticksAhead;
+    static const auto ofTheSystem = systems<std::uint64_t (*)()>("mach_absolute_time");
+    return ofTheSystem() + ticksAhead;
 }
 
 std::chrono::steady_clock::time_point std::chrono::steady_clock::now() noexcept
 {
-    static const auto systems =
-        reinterpret_cast<time_point (*)()>(dlsym(RTLD_NEXT, "_ZNSt3__16chrono12steady_clock3nowEv"));
-    return systems() + milliseconds{millisecondsAhead};
+    static const auto ofTheSystem = systems<time_point (*)()>("_ZNSt3__16chrono12steady_clock3nowEv");
+    return ofTheSystem() + milliseconds{millisecondsAhead};
 }
 
 #elif JUCE_WINDOWS

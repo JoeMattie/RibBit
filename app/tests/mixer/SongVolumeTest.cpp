@@ -309,7 +309,10 @@ TEST_CASE("a turn of the wheel after the time of a double-click is a step of its
             VolumePage rig{isMixerOpen};
             const DoubleClickTime timeout{test.doubleClickMs};
             rig.click(25);
-            letTimeGoBy(test.wheelAfterMs);
+            if (test.doubleClickMs > 500 && !isMixerOpen) // Only here the double-click time itself is the limit.
+                waitInRealTime(test.wheelAfterMs);
+            else
+                letTimeGoBy(test.wheelAfterMs);
             rig.time += test.wheelAfterMs;
             rig.turnWheel(1);
             rig.checkThatAllSay(30);

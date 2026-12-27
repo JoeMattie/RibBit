@@ -203,6 +203,6 @@ TEST_CASE("a screen reader says the name of the button, and plays a short note")
     CHECK(rig.button().createAccessibilityHandler()->getTitle() == "Hold to hear");
     rig.pressWithScreenReader();
     CHECK(rig.isHeard());
-    test::letTimeGoBy(700);
+    test::waitInRealTime(700);
     CHECK_FALSE(rig.isStillSounding());
 }
