@@ -287,7 +287,8 @@ void SongBrowser::findOpenSong()
     if (alike.empty())
         return;
     comparing.ask(
-        [&drive = disk.disk, alike, found = certain, open = openFile]() mutable {
+        [&drive = disk.disk, alike, certain, open = openFile] {
+            auto found = certain;
             for (const auto& song : alike)
                 if (leadsToOpenSong(drive, song, open) == LeadsToOpenSong::yes)
                     found.push_back(song);
