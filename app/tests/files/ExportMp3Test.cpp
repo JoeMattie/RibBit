@@ -73,8 +73,11 @@ struct HelpRig {
     }
 
     std::vector<juce::String> opened;
-    const juce::ScopedValueSetter<std::function<void(const juce::URL&)>> browser{
-        OtherPrograms::openPage, [this](const juce::URL& page) { opened.push_back(page.toString(true)); }};
+    const juce::ScopedValueSetter<std::function<bool(const juce::URL&)>> browser{
+        OtherPrograms::openPage, [this](const juce::URL& page) {
+            opened.push_back(page.toString(true));
+            return true;
+        }};
     QuestionBox box{questions::exportSound(offerWithHelp())};
     const juce::Button& help = test::PageRig::button(box, "Open Microsoft's page");
     const juce::Button& exporting = test::PageRig::button(box, "Export");

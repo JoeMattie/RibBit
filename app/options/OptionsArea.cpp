@@ -1,5 +1,8 @@
 #include "OptionsArea.h"
 #include "../about/AboutPanel.h"
+#include "../files/Question.h"
+#include "../files/SongDesk.h"
+#include "../shell/OtherPrograms.h"
 #include "../sound/SoundSettings.h"
 
 #include <algorithm>
@@ -14,6 +17,8 @@ constexpr int gap = 4;
 constexpr int buttonWidth = 79;
 constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
 constexpr int widthOfTwo = 2 * buttonWidth + gap;
+constexpr int widthOfShortWord = 68; // Sound settings needs the rest of the row for its words.
+constexpr auto manual = "https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md";
 
 int rowsOfSwitches(int count)
 {
@@ -64,6 +69,15 @@ std::size_t indexOf(PlayheadStyle style)
     return static_cast<std::size_t>(std::distance(styles.begin(), found));
 }
 
+/// Closes the drawer in any case, and the area with it.
+void openManual(PanelHost& host, SongDesk& desk)
+{
+    const bool isInNetwork = OtherPrograms::isInNetwork();
+    if (isInNetwork && OtherPrograms::openPage(juce::URL{manual}))
+        return host.closeDrawer();
+    desk.ask(questions::manualNotOpened(manual, isInNetwork), {});
+}
+
 } // namespace
 
 OptionsArea::OptionsArea(AppContext& context)
@@ -87,9 +101,11 @@ OptionsArea::OptionsArea(AppContext& context)
         host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound, midi));
     };
     about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
+    help.onClick = [&host = context.panels, &desk = context.desk] { openManual(host, desk); };
     addAndMakeVisible(trackLock);
     addAndMakeVisible(soundSettings);
     addAndMakeVisible(about);
+    addAndMakeVisible(help);
 
     toggles.addListener(this);
     togglesChanged();
@@ -128,9 +144,13 @@ void OptionsArea::resized()
                               look::size::gap + index / columns * (buttonHeight + gap), buttonWidth, buttonHeight);
 
     const int top = look::size::gap + rowsOfSwitches(all.size()) * (buttonHeight + gap);
-    trackLock.setBounds(look::size::gap, top, widthOfTwo, buttonHeight);
-    soundSettings.setBounds(trackLock.getBounds().translated(widthOfTwo + gap, 0));
-    about.setBounds(soundSettings.getRight() + gap, top, buttonWidth, buttonHeight);
+    juce::Rectangle<int> lastRow{look::size::gap, top, columns * (buttonWidth + gap) - gap, buttonHeight};
+    trackLock.setBounds(lastRow.removeFromLeft(widthOfTwo));
+    for (auto* button : {&help, &about}) {
+        button->setBounds(lastRow.removeFromRight(widthOfShortWord));
+        lastRow.removeFromRight(gap);
+    }
+    soundSettings.setBounds(lastRow.withTrimmedLeft(gap));
 }
 
 } // namespace iconsequence
