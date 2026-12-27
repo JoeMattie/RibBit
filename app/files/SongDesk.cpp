@@ -396,8 +396,11 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 
 void SongDesk::save()
 {
-    if (isFree())
-        saveThen([](const SongState&) {});
+    if (!isFree())
+        return;
+    if (savesAsRunning > 0) // It belongs into the new file. The old one is what somebody wanted to keep.
+        return keeper->whenNoSaveRuns([this] { save(); });
+    saveThen([](const SongState&) {});
 }
 
 void SongDesk::saveAs()
@@ -536,9 +539,11 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     const auto wasRecovered = keeper->nextSave() == NextSave::asksToReplace;
+    savesAsRunning += isSaveAs ? 1 : 0;
     keeper->save(pathTo(place.file), place.agreed,
                  [this, place, then, isPartOfMore, isSaveAs, wasRecovered,
                   song = editor.snapshot()](const SaveEnd& end) {
+                     savesAsRunning -= isSaveAs ? 1 : 0;
                      if (end.saved) {
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
