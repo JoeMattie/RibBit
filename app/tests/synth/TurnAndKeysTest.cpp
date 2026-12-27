@@ -197,6 +197,16 @@ const std::vector<Movement> withChange{
     {"SOLO", [](KeysRig& rig) { rig.change(setSolo(1, !rig.track().solo)); }},
     {"another velocity", [](KeysRig& rig) { rig.setVelocity(rig.velocity() == 30 ? 31 : 30); }}};
 
+/// Pastes C on the first step of the first track, from a later step of the same column.
+void pasteC(KeysRig& rig, int velocity)
+{
+    rig.put(0, 9, test::noteWith(c, velocity));
+    rig.app.workspace.select(SlotRect::single({0, 9}));
+    rig.app.workspace.copy();
+    rig.app.workspace.select(SlotRect::single({0, 0}));
+    rig.app.workspace.paste();
+}
+
 const Movement& changeCalled(std::string_view name)
 {
     return *std::ranges::find(withChange, name, &Movement::name);
@@ -680,14 +690,7 @@ TEST_CASE("Undo of any other change ends a held chord, also when the chord has w
          }},
         {"a new column", [](KeysRig& rig) { rig.change(addColumn(1)); }},
         {"the same key, hit softer", [](KeysRig& rig) { rig.up(rig.hit(c, 40)); }},
-        {"the same note pasted, but softer",
-         [](KeysRig& rig) {
-             rig.put(0, 9, test::noteWith(c, 40));
-             rig.app.workspace.select(SlotRect::single({0, 9}));
-             rig.app.workspace.copy();
-             rig.app.workspace.select(SlotRect::single({0, 0}));
-             rig.app.workspace.paste();
-         }},
+        {"the same note pasted, but softer", [](KeysRig& rig) { pasteC(rig, 40); }},
         {"a kind of change that no part of the app makes yet", [](KeysRig& rig) {
              rig.change({"Keep sound", std::nullopt, [](Song& song) -> Status {
                              song.savedSounds.push_back(song.instruments.front());
@@ -787,27 +790,112 @@ TEST_CASE("Undo of what held keys have written ends the chord, also when only a 
             }
 }
 
-TEST_CASE("Redo of a key that was only hit harder ends a chord that has written nothing")
+TEST_CASE("Redo of a note that was only hit or pasted harder ends a chord that has written nothing")
 {
-    KeysRig rig;
-    auto& workspace = rig.app.workspace;
-    rig.put(0, 0, test::noteWith(c, 40));
-    workspace.tapSlot({0, 0});
-    rig.up(rig.hit(c, 80));
-    workspace.undo();
-    workspace.tapSlot({0, 0});
-    const auto held = rig.hit(c, 40); // The same as the note that is there, so Redo is still possible.
-    REQUIRE(workspace.hasOpenChord());
-    workspace.redo();
-    CHECK(rig.velocitiesOn(0) == Notes{80});
-    CHECK_FALSE(workspace.hasOpenChord());
-    rig.down(g);
-    rig.after(300);
-    CHECK(rig.notesOn(0) == Notes{g});
-    rig.up(held);
+    const std::vector<Movement> changes{{"a key", [](KeysRig& rig) { rig.up(rig.hit(c, 80)); }},
+                                        {"Paste", [](KeysRig& rig) { pasteC(rig, 80); }}};
+    for (const auto& change : changes) {
+        CAPTURE(change.name);
+        KeysRig rig;
+        auto& workspace = rig.app.workspace;
+        rig.put(0, 0, test::noteWith(c, 40));
+        workspace.tapSlot({0, 0});
+        change.happens(rig);
+        workspace.undo();
+        workspace.tapSlot({0, 0});
+        const auto held = rig.hit(c, 40); // The same as the note that is there, so Redo is still possible.
+        REQUIRE(workspace.hasOpenChord());
+        workspace.redo();
+        CHECK(rig.velocitiesOn(0) == Notes{80});
+        CHECK_FALSE(workspace.hasOpenChord());
+        rig.down(g);
+        rig.after(300);
+        CHECK(rig.notesOn(0) == Notes{g});
+        rig.up(held);
+    }
 }
 
-TEST_CASE("Undo and Redo of Velocity in another column take the slider along with the note there, with a chord held")
+TEST_CASE("Undo or Redo that brings another column on the screen ends a held chord, whatever the step was")
+{
+    const std::vector<Movement> steps{
+        {"Velocity", [](KeysRig& rig) { rig.setVelocity(60); }},
+        {"the same note pasted, but softer", [](KeysRig& rig) { pasteC(rig, 60); }},
+        // No part of the app makes such a change yet.
+        {"a tempo that belongs to a column",
+         [](KeysRig& rig) { rig.change({"Tempo", 1, setTempo(Tempo{90}).change}); }}};
+    for (const auto& step : steps)
+        for (const auto isRedo : {false, true})
+            for (const auto isPlaying : {false, true}) {
+                CAPTURE(step.name);
+                CAPTURE(isRedo);
+                CAPTURE(isPlaying);
+                KeysRig rig;
+                auto& workspace = rig.app.workspace;
+                rig.change(addColumn(1));
+                for (const int place : {0, 1})
+                    rig.change(setSlot(place, {0, 0}, test::noteWith(c, 100)));
+                workspace.showPlace(1);
+                workspace.tapSlot({0, 0});
+                step.happens(rig);
+                if (isRedo)
+                    workspace.undo();
+                workspace.showPlace(0);
+                if (isPlaying)
+                    rig.play();
+                workspace.tapSlot({0, 0});
+                const auto song = rig.app.editor.snapshot();
+                const auto held = rig.hit(c, 100); // The same as the note that is there, so it writes nothing.
+                rig.after(300);
+                REQUIRE(workspace.hasOpenChord());
+                REQUIRE(rig.app.editor.snapshot() == song);
+
+                isRedo ? workspace.redo() : workspace.undo();
+                CHECK(workspace.shownPlace() == 1);
+                CHECK_FALSE(workspace.hasOpenChord());
+                CHECK(rig.velocity() == rig.velocitiesOn(0)[0]); // The slider shows the note there.
+                const auto newest = rig.down(g);
+                rig.after(300);
+                CHECK(rig.notesOn(0) == Notes{g}); // Where the person sees it.
+                CHECK(workspace.shownPlace() == 1);
+                workspace.showPlace(0);
+                CHECK(rig.notesOn(0) == Notes{c});
+                rig.up(newest);
+                rig.up(held);
+                CHECK(rig.cursorStep() == 1);
+            }
+}
+
+TEST_CASE("a column that the music reaches lets a held chord go on, and so does Undo of Velocity while it is shown")
+{
+    for (const auto isShownStill : {true, false}) {
+        CAPTURE(isShownStill);
+        KeysRig rig;
+        auto& workspace = rig.app.workspace;
+        rig.change(addColumn(1));
+        rig.change(setSlot(1, {0, 0}, test::noteWith(c, 40)));
+        workspace.showPlace(0);
+        workspace.tapSlot({0, 0});
+        const std::vector<Press> keys{rig.down(c), rig.down(e)};
+        workspace.showPlace(1); // As the song does when it goes on.
+        rig.setVelocity(60);
+        if (!isShownStill)
+            workspace.showPlace(0);
+        CHECK(workspace.hasOpenChord());
+        workspace.undo();
+        CHECK(workspace.shownPlace() == 1);
+        CHECK(workspace.hasOpenChord() == isShownStill);
+        const auto newest = rig.down(g);
+        rig.after(300);
+        CHECK(rig.notesOn(0) == (isShownStill ? Notes{c} : Notes{g}));
+        workspace.showPlace(0);
+        CHECK(rig.notesOn(0) == (isShownStill ? Notes{c, e, g} : Notes{c, e}));
+        rig.up(newest);
+        for (const auto key : keys)
+            rig.up(key);
+    }
+}
+
+TEST_CASE("Undo and Redo of Velocity in another column take the slider along with the note there, with a key held")
 {
     KeysRig rig;
     auto& workspace = rig.app.workspace;
@@ -830,12 +918,13 @@ TEST_CASE("Undo and Redo of Velocity in another column take the slider along wit
     CHECK(workspace.shownPlace() == 1);
     CHECK(rig.velocitiesOn(0) == Notes{60});
     CHECK(rig.velocity() == 60);
-    CHECK(workspace.hasOpenChord());
+    CHECK_FALSE(workspace.hasOpenChord()); // The first of the two has ended it.
     const auto newest = rig.down(g);
     rig.after(300);
+    CHECK(rig.notesOn(0) == Notes{g});
+    CHECK(rig.velocitiesOn(0) == Notes{60});
     workspace.showPlace(0);
-    CHECK(rig.notesOn(0) == Notes{c, g});
-    CHECK(rig.velocitiesOn(0) == Notes{40, 60});
+    CHECK(rig.notesOn(0) == Notes{c});
     rig.up(newest);
     rig.up(held);
 }
