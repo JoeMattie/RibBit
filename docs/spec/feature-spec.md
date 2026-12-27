@@ -429,7 +429,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 16 tracks, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
-| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). A selection box is [red until you let go](#dragging-notes-move-or-copy) (decided by Louie, 2026-12-26). | First version |
 | Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** in steps of two octaves, and neighbouring notes have different hues. The fill is the same with every instrument. [How it is worked out](#the-fill-of-a-note) is below. **A note looks like a small raised key** and shows only its name. **The louder it is, the higher it stands.** [Its sizes](#the-shape-of-a-note) are below too. The border touches the fill. The name, the glide line and the square of a stop are **white on every note**, plain, with no outline or shadow. The first tester chose all this from pictures on 2026-12-24, and the fills on 2026-12-26. Notes after END lie under a dark cover of 60%, a default that is easy to change. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
@@ -867,11 +867,22 @@ The mouse button that began the press decides, and the keys that are held when t
 
 > **A drag with Shift that starts on a filled slot always selects that slot.**
 
-- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- It makes no difference where in the slot you press, or which way you drag. The box holds the whole slot, so its row and its step are always selected.
 - Everything that can fill a slot counts like a note here, also a stop and the END mark.
 - All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
 
-**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
+**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something.
+
+**How a selection box looks**
+
+**Decided** by Louie, 2026-12-26:
+
+> **A selection box is red while you draw it. It turns green when you let go.**
+
+- One solid frame lies around the slots that the box selects, and jumps from slot to slot. No line follows the pointer between them.
+- The red is that of Clear (#ff4b4b). The frame of the cursor and the tint of the slots inside the box are red too (**our choice**).
+- This holds for every way to draw a box, and also for the box in the [Pattern Grid](#the-mouse-in-the-song), which comes later.
+- If the drag is cancelled, as with Escape, the selection from before is back, in green.
 
 **What a drop does to the grid**
 
@@ -972,7 +983,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
-| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them, the text and signs, but it stays inside their slots. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
+| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them, the text and signs, but it stays inside their slots. The playhead runs over all tracks or stands above them. The row number of the cursor is green, also while a selection box is red. |
 | Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -1403,7 +1414,7 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 |---|---|
 | Copying by dragging | **Decided:** a drag with Ctrl, or with Option on a Mac, copies the pattern to where it is dropped, in any row. So does a drag with the middle button, a drag [right after a click on the pattern](#dragging-notes-move-or-copy), and any drag while the Move/Copy button is on Copy. The button that began the press decides, and the keys that are held when the drag begins. |
 | The middle button otherwise | A click does nothing. On an empty slot or on the number of a column, a drag does nothing either. While the button is down, the wheel does not scroll, because a press on it can turn it a little. |
-| Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. |
+| Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. That box is [red while you draw it and green when you let go](#dragging-notes-move-or-copy), as in the Note Grid (**Decided** by Louie, 2026-12-26). |
 | A copy on an empty slot, or behind the last column | It gets the slot, or a column of its own. |
 | A copy on another pattern | Replaces it there. That pattern stays in the song, as after DELETE. |
 | A copy between two columns | **Decided** by the first tester, 2026-12-26: it gets a new column of its own there, in the row under the pointer, and the later columns move along. "Between" is the outer 20% of a slot on either side. Before the first column and behind the last one it works too. What is only moved never makes a column between two others. |
