@@ -141,27 +141,27 @@ struct ClosingMidiPage : MidiPage {
 
     void goTo(int milliseconds) { keyTime = at(milliseconds); }
 
-    /// RibBit gets half a second late to a hit from before the closing and to a chord from right after it. Meanwhile
-    /// the focus moves.
-    void checkAfterClosing(int millisecondsBefore)
+    /// RibBit gets half a second late to a hit that is too old and to a chord with 10 ms between its keys. Meanwhile
+    /// the focus moves. Both times are milliseconds before the closing.
+    void checkAfterClosing(int tooOld, int firstOfChord)
     {
         constexpr int late = 500;
         goTo(closing + late);
         const Song before = app.editor.song();
-        send(aged(keyDown(60), late + millisecondsBefore));
+        send(aged(keyDown(60), late + tooOld));
         send(aged(keyUp(60), late));
         CHECK(app.editor.song() == before);
         CHECK_FALSE(app.editor.canUndo());
 
         const std::vector chord{48, 52, 55};
-        int age = late;
+        int age = late + firstOfChord;
         for (const int number : chord) {
             send(aged(keyDown(number), age));
             partOf<GridArea>(page)->grabKeyboardFocus();
             deliverMessages();
+            CHECK(sounds());
             age -= 10;
         }
-        CHECK(sounds());
         for (const int number : chord)
             send(aged(keyUp(number), 100));
         for (int track = 0; track < 3; ++track) {
@@ -306,7 +306,7 @@ TEST_CASE("the first chord after a return without a focus callback sounds and wr
     CHECK(rig.undoAll() == 1);
 }
 
-TEST_CASE("after a menu or a window of the system has closed, a chord counts whole, and an older hit does nothing")
+TEST_CASE("a chord from after the last look at a menu or a system window counts whole, and an older hit does nothing")
 {
     AppInFront front;
     ClosingMidiPage rig;
@@ -346,7 +346,7 @@ TEST_CASE("after a menu or a window of the system has closed, a chord counts who
     CHECK(rig.app.editor.song() == before);
     rig.goTo(ClosingMidiPage::closing);
     close();
-    rig.checkAfterClosing(34);
+    rig.checkAfterClosing(34, 10);
 }
 
 TEST_CASE("after the SONG window or a question has closed, a chord counts whole, and any older hit does nothing")
@@ -369,7 +369,7 @@ TEST_CASE("after the SONG window or a question has closed, a chord counts whole,
     deliverMessages();
     rig.goTo(ClosingMidiPage::closing);
     close();
-    rig.checkAfterClosing(1);
+    rig.checkAfterClosing(1, 0);
 }
 
 TEST_CASE("a key that is hit again in front of the SONG window ends its note, and the song keeps that one note")
