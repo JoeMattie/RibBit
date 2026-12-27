@@ -245,7 +245,7 @@ DropMark::DropMark()
     setAccessible(false);
 }
 
-void DropMark::show(const CopyTarget& target, std::optional<CopyOfPattern> copies)
+void DropMark::show(const DropTarget& target, std::optional<CopyOfPattern> copies)
 {
     show(Face{.target = target, .copies = copies});
 }
@@ -283,6 +283,8 @@ void DropMark::paint(juce::Graphics& g)
     };
     drawLine(look::colour::page, 5.0f);
     drawLine(colour, 3.0f);
+    if (!shown.copies)
+        return;
     const auto top = static_cast<float>(NumberBox::height + shown.target.slot.row * SlotBox::height);
     const auto height = static_cast<float>(shown.isForColumns ? rowCount * SlotBox::height : SlotBox::height);
     const juce::Rectangle besideIt{std::max(border - signSize / 2, firstInSight), top, signSize, height};

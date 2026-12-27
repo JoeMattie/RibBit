@@ -74,7 +74,7 @@ TEST_CASE("a right drag repeats a pattern in the one slot where it is let go, an
                 rig.mouse.dragTo(rig.middleOf(to));
                 const auto* mark = rig.onTop<songs::DropMark>();
                 REQUIRE(mark);
-                CHECK(mark->target() == songs::CopyTarget{to});
+                CHECK(mark->target() == songs::DropTarget{to});
                 CHECK(mark->copies() == CopyOfPattern::withSameNumber);
                 CHECK(rig.onTop<songs::SlotBox>()->face().number == 5);
                 rig.letGo();
@@ -96,7 +96,7 @@ TEST_CASE("a right drag that ends between two columns gives the pattern a column
         const auto border = rig.middleOf(OrderSlot{place, 2}).translated(-middleOfSlot, 0);
         rig.mouse.dragTo(border);
         REQUIRE(rig.onTop<songs::DropMark>());
-        CHECK(rig.onTop<songs::DropMark>()->target() == songs::CopyTarget{{place, 2}, true}); // At once
+        CHECK(rig.onTop<songs::DropMark>()->target() == songs::DropTarget{{place, 2}, true}); // At once
         rig.letGo();
         auto expected = three;
         expected.insert(expected.begin() + place, ColumnNumbers{none, none, 5});

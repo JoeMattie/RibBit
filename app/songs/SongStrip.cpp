@@ -528,7 +528,7 @@ void SongStrip::useKeys(const juce::ModifierKeys& keys)
     const auto copies = copiesNow();
     if (std::exchange(held->copies, copies) == copies)
         return;
-    held->hasRoom = hasRoomForCopies();
+    held->hasRoom = hasRoomNow();
     aimAtPointer(held->pointer);
     showWhatIsLifted();
     columns->updateMouseCursor();
@@ -541,7 +541,7 @@ DropSign SongStrip::signForDrop() const
         return DropSign::none;
     if (held->copies) // Between two columns, the plus is on the line.
         return held->hasRoom && !held->isBetween ? DropSign::copy : DropSign::none;
-    return patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
+    return !held->isBetween && patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
 }
 
 juce::MouseCursor SongStrip::cursorNow() const
@@ -656,14 +656,22 @@ void SongStrip::aimBetweenColumns(float pointer)
     if (std::exchange(held->to, to) == to && held->isBetween == isBetween)
         return;
     held->isBetween = isBetween;
-    held->hasRoom = hasRoomForCopies();
+    held->hasRoom = hasRoomNow();
 }
 
-bool SongStrip::hasRoomForCopies() const
+// A pattern alone in its column that is moved right beside it, in the same row, gives the same song.
+bool SongStrip::staysInItsColumn(const Part& border) const
 {
-    if (!held->copies || held->changesNothing())
+    const auto from = slotOf(held->from);
+    const bool isBeside = border.place == from.place || border.place == from.place + 1;
+    return isBeside && border.row == from.row && isAlone(state.order, from);
+}
+
+bool SongStrip::hasRoomNow() const
+{
+    if (held->changesNothing() || (!held->copies && !held->isBetween))
         return true;
-    return held->from.row ? canCopyPattern(slotOf(held->from), copyTarget(), *held->copies)
+    return held->from.row ? canDropPattern(slotOf(held->from), dropTarget(), held->copies)
                           : canCopyColumns(columnsToCopy(held->from.place), held->to.place, *held->copies);
 }
 
@@ -679,17 +687,21 @@ void SongStrip::aimAt(juce::Point<float> pointer, juce::Point<float> landing)
         if (std::abs(way.y) < reachOfStart)
             to = held->from;
     }
-    if (!held->copies || border > count())
+    if (border > count())
         border.reset();
     to.place = border.value_or(std::min(to.place, count()));
+    if (border && !held->copies && staysInItsColumn(to)) {
+        to = held->from;
+        border.reset();
+    }
 
     if (std::exchange(held->to, to) == to && held->isBetween == border.has_value())
         return;
     held->isBetween = border.has_value();
-    held->hasRoom = hasRoomForCopies();
+    held->hasRoom = hasRoomNow();
 }
 
-CopyTarget SongStrip::copyTarget() const
+DropTarget SongStrip::dropTarget() const
 {
     return {slotOf(held->to), held->isBetween};
 }
@@ -700,7 +712,7 @@ void SongStrip::showWhereItLands()
     auto& mark = columns->dropMark;
     const bool lands = held->hasRoom && !held->changesNothing() && (held->from.row || held->copies);
     if (lands && held->from.row)
-        mark.show(copyTarget(), held->copies);
+        mark.show(dropTarget(), held->copies);
     else if (lands)
         mark.showColumns(held->to.place, *held->copies);
     mark.setVisible(lands);
@@ -781,9 +793,7 @@ bool SongStrip::sendDrop(const Press& done)
     if (!done.from.row)
         return done.copies ? onCopyColumns(columnsToCopy(done.from.place), done.to.place, *done.copies)
                            : onMoveColumn(done.from.place, done.to.place);
-    if (done.copies)
-        return onCopyPattern(slotOf(done.from), {slotOf(done.to), done.isBetween}, *done.copies);
-    return onMovePattern(slotOf(done.from), slotOf(done.to));
+    return onDropPattern(slotOf(done.from), {slotOf(done.to), done.isBetween}, done.copies);
 }
 
 // A key goes to the part with the focus first, and an open panel would take Escape there and close. What nothing takes
@@ -861,6 +871,17 @@ bool SongStrip::isSelected(OrderSlot slot) const
     return state.selectedRow ? *state.selectedRow == slot.row : patternIn(slot).has_value();
 }
 
+// Where the pattern stands now that a slot will show after the drop of the one that is being dragged.
+OrderSlot SongStrip::whatComesTo(OrderSlot here) const
+{
+    const auto from = slotOf(held->from), to = slotOf(held->to);
+    if (held->copies || !held->hasRoom)
+        return here;
+    if (held->isBetween)
+        return here == from ? OrderSlot{count(), here.row} : here; // Nothing, as behind the last column.
+    return here == from ? to : (here == to ? from : here);
+}
+
 // While something is dragged, the rest already stands as it will after the drop.
 ColumnFace SongStrip::columnFace(int place) const
 {
@@ -878,10 +899,9 @@ ColumnFace SongStrip::columnFace(int place) const
             slot = slotFace(here, {position, row});
             slot.isGap = isColumnMoved && place == held->to.place;
         } else {
-            const auto from = slotOf(held->from), to = slotOf(held->to);
-            slot = slotFace(here, held->copies ? here : here == from ? to : (here == to ? from : here));
-            const bool landsInSlot = !held->copies || (held->hasRoom && !held->changesNothing() && !held->isBetween);
-            slot.isGap = here == to && landsInSlot;
+            slot = slotFace(here, whatComesTo(here));
+            const bool landsInSlot = !held->isBetween && (!held->copies || (held->hasRoom && !held->changesNothing()));
+            slot.isGap = here == slotOf(held->to) && landsInSlot;
             slot.copies = slot.isGap ? held->copies : std::nullopt;
         }
     }

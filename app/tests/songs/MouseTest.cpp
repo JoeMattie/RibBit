@@ -141,12 +141,12 @@ struct MouseRig : SongRig {
     // Where the column at this place begins.
     juce::Point<float> between(int place, int row) { return inSlot({place, row}, 0); }
 
-    // Where the strip shows that a copy would land. Empty when it would not.
-    std::optional<songs::CopyTarget> marked()
+    // Where the strip shows that a copy would land, or what moves. Empty when it would not.
+    std::optional<songs::DropTarget> marked(bool alsoMoves = false)
     {
         const auto* mark = firstIn<songs::DropMark>(strip);
         REQUIRE(mark != nullptr);
-        return mark->isVisible() && mark->copies() ? std::optional(mark->target()) : std::nullopt;
+        return mark->isVisible() && (alsoMoves || mark->copies()) ? std::optional(mark->target()) : std::nullopt;
     }
 
     Pattern patternAt(OrderSlot slot) const
@@ -2247,7 +2247,7 @@ TEST_CASE("a copy that is dropped between two columns gets one of its own there,
     });
 }
 
-TEST_CASE("everything that copies can put the copy between two columns, and a plain drag never makes a column")
+TEST_CASE("everything that moves or copies a pattern can put it between two columns")
 {
     const Columns columns{{0, 1, 2, 3}, {4, 5, none, none}, {6, 7, 8, 9}};
     for (const auto& [name, drag, copies] : waysToDrag())
@@ -2255,8 +2255,8 @@ TEST_CASE("everything that copies can put the copy between two columns, and a pl
             CAPTURE(name);
             CAPTURE(place);
             const OrderSlot to{place, 3};
-            auto moved = columns; // What begins at the border is the slot of the column to its right.
-            std::swap(at(moved, {1, 0}), at(moved, to));
+            auto moved = withColumnAt(columns, to, 4);
+            at(moved, {place <= 1 ? 2 : 1, 0}) = none;
             MouseRig rig(columns);
             drag(rig, {1, 0}, rig.between(place, 3));
             CHECK(rig.order() == textOf(copies ? withColumnAt(columns, to, lowestFree(columns)) : moved));
@@ -2296,7 +2296,7 @@ TEST_CASE("a copy dragged far over the right edge from the last column lands whe
         rig.mouse.held = Mods{keysAndButtons};
         rig.mouse.press(start);
         rig.mouse.dragTo(overEdge);
-        REQUIRE(rig.marked() == songs::CopyTarget{to, false});
+        REQUIRE(rig.marked() == songs::DropTarget{to, false});
         rig.mouse.release();
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
@@ -2304,9 +2304,43 @@ TEST_CASE("a copy dragged far over the right edge from the last column lands whe
     }
 }
 
+TEST_CASE("a pattern that is alone in its column can go between two others, and its old column goes away")
+{
+    const Columns columns{{0, 1}, {none, 5}, {8}, {9}};
+    struct Case {
+        OrderSlot from;
+        int place, row;
+        const char* order;
+        const char* selected;
+    };
+    for (const auto& way : {Case{{1, 1}, 0, 2, "--/--/05 00/01 08 09", "1:3"},
+                            {{1, 1}, 3, 1, "00/01 08 --/05 09", "3:2"},
+                            {{1, 1}, 4, 0, "00/01 08 09 05", "4:1"},
+                            {{3, 0}, 2, 0, "00/01 --/05 09 08", "3:1"},
+                            // Right beside where it stood, only another row makes a difference.
+                            {{1, 1}, 1, 1, "00/01 --/05 08 09", "1"},
+                            {{1, 1}, 2, 1, "00/01 --/05 08 09", "1"},
+                            {{1, 1}, 1, 3, "00/01 --/--/--/05 08 09", "2:4"},
+                            {{1, 1}, 2, 3, "00/01 --/--/--/05 08 09", "2:4"}}) {
+        CAPTURE(way.place);
+        CAPTURE(way.row);
+        MouseRig rig(columns);
+        rig.tap(0);
+        rig.dragHolding(left, way.from, rig.between(way.place, way.row));
+        CHECK(rig.order() == way.order);
+        CHECK(rig.selected() == way.selected);
+        const bool isChanged = rig.order() != textOf(columns);
+        CHECK(rig.app.editor.canUndo() == isChanged);
+        if (isChanged)
+            rig.undo();
+        CHECK(rig.order() == textOf(columns));
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("the outer fifth of a slot on either side counts as between two columns, and the strip shows which it is")
 {
-    using songs::CopyTarget, songs::DropSign;
+    using songs::DropTarget, songs::DropSign;
     MouseRig rig(Columns{{0, 1, 2, 3}, {4, 5}, {8}});
     rig.pressHolding(middle, {1, 1});
     CHECK_FALSE(rig.marked());
@@ -2319,7 +2353,7 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
                 const bool isLeft = units < 8, isRight = units > 31 && place < 3; // The song ends there.
                 const OrderSlot under{place + (isRight ? 1 : 0), row};
                 rig.mouse.dragTo(rig.inSlot({place, row}, static_cast<float>(units)));
-                CHECK(rig.marked() == CopyTarget{under, isLeft || isRight});
+                CHECK(rig.marked() == DropTarget{under, isLeft || isRight});
                 CHECK(rig.lifted().sign == (isLeft || isRight ? DropSign::none : DropSign::copy)); // Or on the line.
                 const bool hasGap = rig.boxesInView().find("__") != std::string::npos;
                 CHECK(hasGap == !(isLeft || isRight)); // The columns make no room, or the border would move away.
@@ -2330,15 +2364,17 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
     rig.deliverChanges();
     CHECK(rig.order() == "00/01/02/03 04/05 08");
 
-    rig.pressHolding(left, {1, 1}); // A plain drag knows only slots.
+    rig.pressHolding(left, {1, 1}); // What only moves, too.
     for (const int place : {0, 1, 2, 3})
-        for (const int units : {0, 19, 38}) {
+        for (const int units : {0, 7, 8, 19, 31, 32, 38}) {
             CAPTURE(place);
             CAPTURE(units);
+            const bool isLeft = units < 8, isRight = units > 31 && place < 3;
             rig.mouse.dragTo(rig.inSlot({place, 2}, static_cast<float>(units)));
-            CHECK_FALSE(rig.marked());
-            CHECK(rig.slotInView({place, 2}).isGap);
+            CHECK(rig.marked(true) == DropTarget{{place + (isRight ? 1 : 0), 2}, isLeft || isRight});
+            CHECK(rig.slotInView({place, 2}).isGap == !(isLeft || isRight));
             CHECK_FALSE(rig.slotInView({place, 2}).copies);
+            CHECK(rig.boxesInView().find("04/05") == std::string::npos); // It has left its slot.
         }
 }
 
@@ -2350,12 +2386,13 @@ TEST_CASE("a small movement keeps a pattern in its slot, wherever in the slot it
     };
     const char* const asBefore = "00/01 04/05 08/09";
     const char *const newBefore = "00/01 --/02 04/05 08/09", *const newAfter = "00/01 04/05 --/02 08/09";
+    const char *const movedBefore = "00/01 --/05 04 08/09", *const movedAfter = "00/01 04 --/05 08/09";
     for (const auto& [from, by, copied, moved] :
-         {Case{30, 5, asBefore, asBefore}, Case{30, 8, asBefore, asBefore}, Case{30, 9, newAfter, "00/01 04/09 08/05"},
-          Case{5, -5, asBefore, asBefore}, Case{5, -8, asBefore, asBefore}, Case{5, -9, newBefore, "00/05 04/01 08/09"},
+         {Case{30, 5, asBefore, asBefore}, Case{30, 8, asBefore, asBefore}, Case{30, 9, newAfter, movedAfter},
+          Case{5, -5, asBefore, asBefore}, Case{5, -8, asBefore, asBefore}, Case{5, -9, newBefore, movedBefore},
           // From the middle, the border is further away than that.
-          Case{19, 12, asBefore, asBefore}, Case{19, 13, newAfter, asBefore}, Case{19, -11, asBefore, asBefore},
-          Case{19, -12, newBefore, asBefore}})
+          Case{19, 12, asBefore, asBefore}, Case{19, 13, newAfter, movedAfter}, Case{19, -11, asBefore, asBefore},
+          Case{19, -12, newBefore, movedBefore}})
         for (const int button : {middle, left}) {
             CAPTURE(from);
             CAPTURE(by);
@@ -2382,9 +2419,9 @@ TEST_CASE("up and down, a small movement keeps a pattern in its slot, and a stra
         rig.mouse.dragTo(start.translated(0, 8));
         CHECK_FALSE(rig.marked());
         rig.mouse.dragTo(start.translated(0, 9));
-        CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
+        CHECK(rig.marked() == songs::DropTarget{{1, 2}});
         rig.mouse.dragTo(start.translated(8 * (units < 19 ? -1.0f : 1.0f), 9)); // Over the rim, but not far enough.
-        CHECK(rig.marked() == songs::CopyTarget{{1, 2}});
+        CHECK(rig.marked() == songs::DropTarget{{1, 2}});
         rig.mouse.dragTo(start);
         CHECK_FALSE(rig.marked());
         rig.mouse.release();
@@ -2410,7 +2447,7 @@ TEST_CASE("letting go somewhere else than the last drag event drops the copy or 
         rig.mouse.held = Mods{middle};
         rig.mouse.press(rig.middleOf(framed));
         rig.mouse.dragTo(rig.between(2, 2));
-        REQUIRE(rig.marked() == songs::CopyTarget{{2, 2}, true});
+        REQUIRE(rig.marked() == songs::DropTarget{{2, 2}, true});
         rig.mouse.releaseAt(rig.middleOf(OrderSlot{0, 3})); // From the border into a slot.
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
@@ -2424,7 +2461,7 @@ TEST_CASE("letting go somewhere else than the last drag event drops the copy or 
         rig.mouse.held = Mods{middle};
         rig.mouse.press(rig.middleOf(framed));
         rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 3}));
-        REQUIRE(rig.marked() == songs::CopyTarget{{0, 3}, false});
+        REQUIRE(rig.marked() == songs::DropTarget{{0, 3}, false});
         rig.mouse.releaseAt(rig.between(2, 2)); // From a slot to the border.
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
@@ -2436,7 +2473,7 @@ TEST_CASE("letting go somewhere else than the last drag event drops the copy or 
         rig.mouse.held = Mods{middle};
         rig.mouse.press(rig.middleOf(framed));
         rig.mouse.dragTo(rig.between(2, 2));
-        REQUIRE(rig.marked() == songs::CopyTarget{{2, 2}, true});
+        REQUIRE(rig.marked() == songs::DropTarget{{2, 2}, true});
         rig.mouse.releaseAt(rig.middleOf(framed)); // Back where it began.
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
@@ -2503,11 +2540,12 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
                                                     within(songs::ColumnBox::height + 20) - 20));
 
         auto expected = columns;
-        const auto mark = rig.marked();
-        CHECK((copies || !mark));
-        if (mark && mark->isNewColumn)
-            expected = withColumnAt(columns, mark->slot, lowestFree(columns));
-        else if (mark)
+        const auto mark = rig.marked(true);
+        if (mark && mark->isNewColumn) {
+            expected = withColumnAt(columns, mark->slot, copies ? lowestFree(columns) : at(columns, from));
+            if (!copies)
+                at(expected, {from.place + (mark->slot.place <= from.place ? 1 : 0), from.row}) = none;
+        } else if (mark && copies)
             at(expected, mark->slot) = lowestFree(columns);
         for (int place = 0; !copies && place <= std::ssize(columns); ++place)
             for (int row = 0; row < rowCount; ++row)
@@ -2548,8 +2586,11 @@ TEST_CASE("while the song scrolls under what is dragged, the drop does what the 
         REQUIRE_FALSE(rig.strip.isInView(isToTheRight ? inView.front() : inView.back()));
 
         auto expected = columns;
-        if (way == Way::clone) {
-            const auto mark = rig.marked();
+        const auto mark = rig.marked(way == Way::move);
+        if (way == Way::move && mark && mark->isNewColumn) {
+            at(expected, from) = none;
+            expected = withColumnAt(expected, mark->slot, at(columns, from));
+        } else if (way == Way::clone) {
             REQUIRE(mark);
             if (mark->isNewColumn)
                 expected = withColumnAt(columns, mark->slot, lowestFree(columns));

@@ -62,17 +62,16 @@ public:
 
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
-    // These four say whether they have changed the song.
+    // These three say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
     // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
     // The place after the last column is possible, too, also for a right click.
-    std::function<bool(OrderSlot from, OrderSlot to)> onMovePattern;
-    std::function<bool(OrderSlot from, CopyTarget to, CopyOfPattern)> onCopyPattern;
-    // Whether the song has room for it. Only then does the strip show that the copy would land there.
-    std::function<bool(OrderSlot from, const CopyTarget& to, CopyOfPattern)> canCopyPattern = [](auto...) {
-        return true;
-    };
+    // Without a kind of copy, the pattern itself moves there.
+    std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
+    // Whether the song has room for it. Only then does the strip show that it would land there.
+    std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
+        [](auto...) { return true; };
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
     // A drag with the right button over the numbers of these columns.
     std::function<void(PlaceRange)> onSelectGroup;
@@ -145,8 +144,8 @@ private:
         PressKind kind;
         Part from;
         Part to;
-        bool isBetween = false; // A copy gets a column of its own there, or comes in as one. Not for what is moved.
-        bool hasRoom = true;    // For a copy, in the song
+        bool isBetween = false; // It gets a column of its own there, or a copied column comes in. Not for a moved one.
+        bool hasRoom = true;    // In the song
         std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
@@ -211,8 +210,9 @@ private:
     void aimAtPointer(juce::Point<float> pointerInWindow);
     void aimBetweenColumns(float pointer);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
-    bool hasRoomForCopies() const;
-    CopyTarget copyTarget() const;
+    bool staysInItsColumn(const Part& border) const;
+    bool hasRoomNow() const;
+    DropTarget dropTarget() const;
     void showWhatIsLifted();
     void showWhereItLands();
     void finish(const Press&, const juce::MouseEvent& release);
@@ -235,6 +235,7 @@ private:
     void bringIntoView(int place, bool withWhatComesNext);
     void update();
     void setWidthForSong();
+    OrderSlot whatComesTo(OrderSlot) const;
     ColumnFace columnFace(int place) const;
     NumberFace numberFace(int place, int position) const;
     SlotFace slotFace(OrderSlot shownAt, OrderSlot slot) const;

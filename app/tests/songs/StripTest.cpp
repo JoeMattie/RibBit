@@ -617,7 +617,7 @@ TEST_CASE("what is held at the edge scrolls the strip, to the last and to the fi
         rig.mouse.press(middle(99));
         rig.mouse.dragTo(leftEdge);
         rig.mouse.hold(5000);
-        CHECK(isGap(0));
+        CHECK(isGap(0) != isPattern); // So near the edge, a pattern gets a column of its own.
         rig.mouse.release();
         rig.deliverChanges();
         CHECK(placeOf(rig, 2) == 0);

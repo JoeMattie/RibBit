@@ -511,10 +511,14 @@ TEST_CASE("after a drag at the edge, a drop on a column that is cut off brings t
         const float edge = dragToEdge(rig, isToTheRight);
         const auto cutOff = rig.seen().cutOff;
         const int place = isToTheRight ? cutOff.back() : cutOff.front();
+        const auto slot = rig.visible(rig.part(OrderSlot{place, 3})).toFloat();
+        // In the outer fifth of a slot, it gets a column of its own there.
+        const bool isBehind = !isToTheRight && slot.getRight() - edge < songs::SlotBox::width * 0.2f;
+        const int landing = place + (isBehind ? 1 : 0);
         rig.window.releaseAt(rig.onPage, rig.pointOn(OrderSlot{place, 3}).withX(edge), rig.time += 50);
         rig.deliverAll();
-        CHECK(rig.selected() == std::to_string(place + 1) + ":4");
-        CHECK(rig.onPage.isInView(place));
+        CHECK(rig.selected() == std::to_string(landing + 1) + ":4");
+        CHECK(rig.onPage.isInView(landing));
         rig.checkStaysAt(rig.position());
     }
 }
@@ -729,7 +733,7 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             rig.app.workspace.togglePlay();
             rig.runSteps(1);
             rig.deliverAll();
-            rig.turnWheel(0.2f);
+            rig.turnWheel(isColumnDragged ? 0.2f : 0.1f); // So that the middle of slot 1 is not at the edge
             REQUIRE(rig.app.workspace.playhead().place == 0);
             REQUIRE_FALSE(rig.onPage.isInView(0));
             const int target = rig.seen().cutOff.back();
@@ -739,7 +743,7 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             if (isColumnDragged)
                 dragIntoCutOff(rig, number.getCentre().withX(number.getX() + 1), target, 2);
             else
-                dragIntoCutOff(rig, rig.pointOn(OrderSlot{5, 0}), OrderSlot{0, emptyRow}, number.getWidth() - 2);
+                dragIntoCutOff(rig, rig.pointOn(OrderSlot{5, 0}), OrderSlot{0, emptyRow}, number.getWidth() - 9);
             CHECK(rig.shown() == (isColumnDragged ? target : 0));
             CHECK(hasPatternIn(rig, emptyRow) != isColumnDragged);
             CHECK(rig.app.workspace.playhead().place == rig.shown());

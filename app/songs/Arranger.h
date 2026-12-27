@@ -42,7 +42,7 @@ public:
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }
 
-    // These four say whether they have changed the song.
+    // These three say whether they have changed the song.
     // A column was dragged by its number to another place.
     bool moveColumn(int from, int to);
 
@@ -54,9 +54,8 @@ public:
     // A pattern, or a copy of it, was dragged to another slot. The place after the last column is allowed, too. It is
     // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
     // the music would go there.
-    bool movePattern(OrderSlot from, OrderSlot to);
-    bool copyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern);
-    bool canCopyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern) const;
+    bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
+    bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
 
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
@@ -79,7 +78,6 @@ private:
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
-    bool dropInto(OrderSlot landing, const Command&, bool isNew);
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
