@@ -121,8 +121,7 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& ta
 {
     for (int track = 0; track < trackCount; ++track)
         if (g.clipRegionIntersects(layout.slots(SlotRect::wholeTrack(track)).getSmallestIntegerContainer()))
-            for (const auto& note : tails[static_cast<size_t>(track)])
-                drawTail(g, layout, track, note, pixels);
+            drawTails(g, layout, track, tails[static_cast<size_t>(track)], pixels);
 }
 
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots, const Pixels& pixels)

@@ -398,6 +398,22 @@ TEST_CASE("moving the line draws two narrow strips again and nothing else")
     CHECK(redrawn.areas.isEmpty());
 }
 
+TEST_CASE("the tails are not worked out again while the song plays")
+{
+    for (const auto style : everyStyle) {
+        CAPTURE(static_cast<int>(style));
+        Playing t;
+        t.context.toggles.setPlayheadStyle(style);
+        t.play();
+        t.hear(0.5 * stepSeconds);
+        const auto before = t.grid.tailsOnScreen().timesWorkedOut();
+        REQUIRE(before > 0);
+        for (int step = 0; step < 6; ++step)
+            t.hear(stepSeconds);
+        CHECK(t.grid.tailsOnScreen().timesWorkedOut() == before);
+    }
+}
+
 TEST_CASE("drawing only the two strips looks the same as drawing everything")
 {
     Playing t;

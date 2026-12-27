@@ -199,6 +199,59 @@ public:
 private:
     int& count;
 };
+
+// Counts the commands that draw something. macOS keeps a list of them and goes through it several times for each
+// picture, so many small ones make the whole window slow.
+class DrawingCommands final : public juce::LowLevelGraphicsSoftwareRenderer {
+    using Renderer = juce::LowLevelGraphicsSoftwareRenderer;
+
+public:
+    explicit DrawingCommands(const juce::Image& image) : Renderer(image) {}
+
+    void fillRect(const juce::Rectangle<int>& area, bool replaces) override
+    {
+        ++count;
+        Renderer::fillRect(area, replaces);
+    }
+    void fillRect(const juce::Rectangle<float>& area) override
+    {
+        ++count;
+        Renderer::fillRect(area);
+    }
+    void fillRectList(const juce::RectangleList<float>& areas) override
+    {
+        count += areas.getNumRectangles();
+        Renderer::fillRectList(areas);
+    }
+    void fillPath(const juce::Path& path, const juce::AffineTransform& transform) override
+    {
+        ++count;
+        Renderer::fillPath(path, transform);
+    }
+    void drawImage(const juce::Image& image, const juce::AffineTransform& transform) override
+    {
+        ++count;
+        Renderer::drawImage(image, transform);
+    }
+    void drawLine(const juce::Line<float>& line) override
+    {
+        ++count;
+        Renderer::drawLine(line);
+    }
+
+    int count = 0;
+};
+
+int commandsToDraw(const GridPicture& picture, float scale)
+{
+    const auto size = (layout::areaBounds().grid.withZeroOrigin().toFloat() * scale).getSmallestIntegerContainer();
+    const juce::Image image{juce::Image::ARGB, size.getWidth(), size.getHeight(), true, juce::SoftwareImageType{}};
+    DrawingCommands commands{image};
+    juce::Graphics g{commands};
+    g.addTransform(juce::AffineTransform::scale(scale));
+    paintGrid(g, places, picture, {.perUnit = scale, .origin = {}});
+    return commands.count;
+}
 } // namespace
 
 TEST_CASE("the strength is the one that Louie has chosen")
@@ -303,6 +356,27 @@ TEST_CASE("a tail is 5 px high, has its middle 11.5 px below the top of the tile
         }
         for (const auto down : {-3.0f, 2.6f})
             CHECK(drawn.opacityAt(6.5, fill, down) == 0);
+    }
+    // Where the edges lie inside a pixel, it shows only its share of the tail.
+    for (const auto scale : {0.75f, 1.25f, 1.375f, 1.5f}) {
+        CAPTURE(scale);
+        const Drawn drawn{pictureOf(onOneTrack({{2, noteOf(held)}})), scale};
+        const auto x = static_cast<int>(places.slot({track, 6}).getCentreX() * scale);
+        float height = 0;
+        for (int y = drawn.rowOfPixels(track, -6); y <= drawn.rowOfPixels(track, 6); ++y)
+            height += drawn.opacityOf(x, y, fill);
+        CHECK(height / scale == doctest::Approx(5.0f).epsilon(0.01));
+    }
+}
+
+TEST_CASE("a tail is as strong under a selection as beside it")
+{
+    auto picture = pictureOf(onOneTrack({{2, noteOf(held)}, {20, Stop{}}}));
+    picture.selection = {.track = track - 1, .step = 8, .tracks = 3, .steps = 6};
+    const Drawn drawn{picture, 2.0f};
+    for (const auto place : {5.5, 9.5, 12.5, 17.5}) {
+        CAPTURE(place);
+        CHECK(std::abs(drawn.opacityAt(place, look::noteFill(Pitch{88})) - strengthChosenByLouie) <= fromRounding);
     }
 }
 
@@ -466,6 +540,48 @@ TEST_CASE("a turn that changes no tail draws nothing")
     CHECK(requestsFor(held, "sustain", 50) > 0);
 }
 
+TEST_CASE("one movement of a control works all tails out once and draws one area again")
+{
+    test::TestGrid t;
+    t.openPattern(test::patternWithManyTails(), songWithSounds());
+    OwnPresetsInMemory own;
+    PresetList presets{builtInPresets(), own};
+    OpenInstrument open{t.context, controlTable(), presets};
+    open.set(control("sustain"), 50);
+    t.settle();
+    int requests = 0;
+    t.grid.setVisible(true);
+    t.grid.setCachedComponentImage(new RepaintCount{requests}); // The component takes it over.
+
+    ControlTurn turn{open, control("decay")};
+    for (int movement = 0; movement < 5; ++movement) {
+        CAPTURE(movement);
+        const auto before = t.grid.shownPicture().tails;
+        const auto timesBefore = t.grid.tailsOnScreen().timesWorkedOut();
+        requests = 0;
+        turn.dragBy(0.05);
+        t.settle();
+        CHECK(t.grid.tailsOnScreen().timesWorkedOut() == timesBefore + 1);
+        CHECK(requests == 1);
+        for (size_t row = 0; row < trackCount; ++row)
+            CHECK(t.grid.shownPicture().tails->at(row).front() != before->at(row).front());
+    }
+    turn.end();
+}
+
+TEST_CASE("all tails of a track are one drawing command, however many notes fade there and however large the window is")
+{
+    auto song = makeNewSong();
+    song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 0.0}};
+    const auto picture = pictureOf(test::patternWithManyTails(), song);
+    for (const auto scale : {1.0f, 2.0f, 4.0f}) {
+        CAPTURE(scale);
+        const auto withoutThem = commandsToDraw(withoutTails(picture), scale);
+        CHECK(withoutThem > 512); // The slots alone are that many.
+        CHECK(commandsToDraw(picture, scale) == withoutThem + trackCount);
+    }
+}
+
 TEST_CASE("tails follow every change of the notes at once, and nothing old stays behind")
 {
     WatchedGrid t{onOneTrack({{2, noteOf(held)}, {20, Stop{}}})};
@@ -591,7 +707,8 @@ TEST_CASE("how long one picture of the fullest pattern takes while a control is 
     auto song = makeNewSong();
     song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 90.0}};
     t.openPattern(test::patternWithManyTails(), song);
-    auto image = test::drawGrid(t.grid.shownPicture(), scale);
+    // Like the window. On Windows, only an image without transparency is copied from one format to another each time.
+    auto image = test::drawGrid(t.grid.shownPicture(), scale).convertedToFormat(juce::Image::ARGB);
 
     const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
     std::vector<double> workingOut, whole;
