@@ -327,7 +327,7 @@ TEST_CASE("the sign of a silent track leaves room for the playhead on the first 
     CHECK(test::largestDifference(plain.getClippedImage(area), silent.getClippedImage(area)) == 0);
 }
 
-TEST_CASE("pictures of the note colours: a full pattern, a selected note close up, a drag and silent tracks")
+TEST_CASE("pictures of the note colours: a full pattern, a selected note close up, a drag, Clone and silent tracks")
 {
     GridOnPage t;
     t.context.workspace.select(SlotRect::single({5, 18}));
@@ -355,6 +355,15 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
         t.finger.release();
     }
     test::keepToLookAt(test::stacked(drags), "notes-dragged");
+
+    std::vector<juce::Image> copies;
+    t.context.workspace.pressClone();
+    for (const auto slot : {SlotPosition{2, 6}, SlotPosition{3, 16}}) { // Over the original, and elsewhere.
+        t.finger.moveWithNothingPressed(t.centreOf(slot));
+        copies.push_back(t.draw(1.5f));
+    }
+    t.context.workspace.cancelHalfDone();
+    test::keepToLookAt(test::stacked(copies), "notes-cloned");
 
     REQUIRE(t.context.workspace.change(setMuted(2, true)));
     REQUIRE(t.context.workspace.change(setMuted(5, true)));

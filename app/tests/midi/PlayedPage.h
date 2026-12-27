@@ -63,6 +63,18 @@ struct PlayedPage : QuickPage {
             window.getPeer()->handleKeyUpOrDown(false);
         }
     }
+    /// Letters go all at once, as they do when Cmd comes down on a Mac.
+    void letGoOfAll(const std::vector<int>& pitches)
+    {
+        if (played == Keys::ofComputer) {
+            lettersDown.clear();
+            window.getPeer()->handleKeyUpOrDown(true);
+        } else {
+            for (const int pitch : pitches)
+                up(pitch);
+        }
+    }
+    bool isAnyKeyDown() { return partOf<Piano>(page)->hasHeldKeys() || app.workspace.hasHeldNoteOwners(); }
     void after(int milliseconds)
     {
         now += std::chrono::milliseconds{milliseconds};

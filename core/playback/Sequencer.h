@@ -31,8 +31,9 @@ enum class RingingNotes {
 ///
 /// The song may be edited between blocks. Tempo, shuffle, notes and breaks take effect as they come.
 /// Edits to the playing order count when the column that plays has ended. Until then its patterns play on,
-/// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
-/// column joins in, and one that began empty in such a slot goes when Undo takes it out of the song.
+/// even if they were taken out of the song. Three things count at once: a pattern that comes into an empty slot of the
+/// column joins in, one that began empty in such a slot goes when Undo takes it out of the song, and a row goes over to
+/// the copy of its pattern that it gets when Song::trackLock goes off.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -125,10 +126,13 @@ private:
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
+    void followTrackLock(const Song& song);
     void followPatterns(const Song& song);
     void followPattern(int row, const Song& song);
     bool wasUndone(int row, const Song& song) const;
     void startPattern(int row, const Song& song);
+    const Pattern* patternInOrder(int row, const Song& song) const;
+    bool holdsNotesOf(int row, const Pattern& pattern) const;
     bool isPlayingElsewhere(int row, const Song& song) const;
     void showPosition();
     void begin(const Song& song, std::vector<NoteEvent>& events);
@@ -154,6 +158,9 @@ private:
     SlotGrid playingSlots;
     std::optional<FollowedPlace> playingPlace; ///< Empty before the first one.
     PlaceMemory places;
+
+    bool trackLock = false;                   ///< As in the song of the last block.
+    std::array<bool, rowCount> staysLocked{}; ///< The rows that go on as with the lock until the column ends.
 
     std::optional<StartRequest> startRequest;
     std::optional<JumpRequest> jumpRequest;

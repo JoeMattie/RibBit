@@ -8,32 +8,23 @@ namespace iconsequence {
 namespace {
 
 struct Cell {
-    juce::Component* component; // Null for a place that stays free.
+    juce::Component* component;
     int width;
 };
-using Group = std::vector<Cell>;
+struct Group {
+    int x; // Where its first control begins.
+    std::vector<Cell> cells;
+};
 
-/// Places groups of controls from left to right and shares the room that is left between the groups.
 void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 {
     constexpr int gapInGroup = 4;
-    int used = 0;
-    for (const Group& group : groups)
-        for (const Cell& cell : group)
-            used += cell.width + (&cell == &group.back() ? 0 : gapInGroup);
-    const int gapCount = static_cast<int>(groups.size()) - 1;
-    const int gapBetween = (row.getWidth() - used) / gapCount;
-    jassert(gapBetween > gapInGroup); // The row is too full.
-
     for (const Group& group : groups) {
-        for (const Cell& cell : group) {
-            const auto place = row.removeFromLeft(cell.width);
-            if (cell.component != nullptr)
-                cell.component->setBounds(place);
-            if (&cell != &group.back())
-                row.removeFromLeft(gapInGroup);
+        auto place = row.withLeft(group.x);
+        for (const Cell& cell : group.cells) {
+            cell.component->setBounds(place.removeFromLeft(cell.width));
+            place.removeFromLeft(gapInGroup);
         }
-        row.removeFromLeft(gapBetween);
     }
 }
 
@@ -174,8 +165,6 @@ void ControlsArea::connectNoteTools()
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
-    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
-    connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
     connect(dragAction, [this] {
@@ -207,16 +196,15 @@ void ControlsArea::refresh()
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
-    glide.setEnabled(note.has_value());
+    const bool canEdit = !workspace.isHalfDone();
+    glide.setEnabled(canEdit && note);
     glide.setOn(note && note->glide);
 
-    undo.setEnabled(context.editor.canUndo());
-    redo.setEnabled(context.editor.canRedo());
-    paste.setEnabled(workspace.canPaste());
-
-    const bool canRotate = workspace.selection().steps > 1;
-    rotateLeft.setEnabled(canRotate);
-    rotateRight.setEnabled(canRotate);
+    undo.setEnabled(canEdit && context.editor.canUndo());
+    redo.setEnabled(canEdit && context.editor.canRedo());
+    paste.setEnabled(canEdit && workspace.canPaste());
+    for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
+        button->setEnabled(canEdit);
 }
 
 void ControlsArea::refreshDragAction()
@@ -241,7 +229,11 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
 
 void ControlsArea::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    // The button grid comes up into the lower left corner.
+    const auto areas = layout::areaBounds();
+    const auto corner = areas.buttons - areas.controls.getPosition();
+    look::drawPanel(g, getLocalBounds().withBottom(corner.getY()));
+    look::drawPanel(g, getLocalBounds().withLeft(corner.getRight() + look::size::gap));
 }
 
 void ControlsArea::resized()
@@ -250,22 +242,18 @@ void ControlsArea::resized()
     constexpr int narrow = 48;
     auto area = getLocalBounds().reduced(look::size::gap, 6);
     mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
-    area.removeFromRight(12);
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int besideRedo = 105, besideMixer = 124; // Nothing stands in these two places yet.
-    placeRow(top, {{{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}},
-                   {{nullptr, besideRedo}},
-                   {{&shuffle, 164}},
-                   {{&velocity, 240}, {&glide, button}},
-                   {{nullptr, besideMixer}}});
-    placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
-                      {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
-                      {{&rotateLeft, button}, {&rotateRight, button}},
-                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
-                      {{&options, button}}});
-    message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
+    // The room between Tempo and the mixer is for a Volume slider as wide as Velocity.
+    placeRow(top, {{8, {{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}}},
+                   {354, {{&velocity, 240}, {&glide, button}}},
+                   {669, {{&tempo, 200}}}});
+    // The button grid stands to the left of this row.
+    placeRow(bottom, {{381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
+                      {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
+                      {891, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
+    message->setBounds(top.withLeft(velocity.getX()).withRight(tempo.getRight()));
 }
 
 } // namespace iconsequence
