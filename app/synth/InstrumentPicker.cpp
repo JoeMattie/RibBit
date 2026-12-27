@@ -1,4 +1,5 @@
 #include "InstrumentPicker.h"
+#include "ColourPicker.h"
 
 namespace iconsequence {
 
@@ -6,6 +7,7 @@ namespace {
 constexpr int pickerGap = 4;
 constexpr int setNotesWidth = 88;
 constexpr int copyWidth = 68;
+constexpr int changeColour = InstrumentNumber::highest + 1; // In the list, after the numbers of all instruments.
 } // namespace
 
 // The number in the colour that the border of the instrument's notes has in the grid. The empty slot has no colour yet.
@@ -13,12 +15,35 @@ class InstrumentPicker::NumberBadge final : public juce::Button {
 public:
     explicit NumberBadge(const OpenInstrument& shown) : Button("Instrument"), instrument(shown) {}
 
+    std::function<void()> onRightClick;
+
+    // JUCE would take the release of any button for a click.
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        isRightClick = event.mods.isPopupMenu();
+        if (!isRightClick)
+            Button::mouseDown(event);
+    }
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (!isRightClick)
+            Button::mouseDrag(event);
+    }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!isRightClick)
+            return Button::mouseUp(event);
+        setState(buttonNormal);
+        if (contains(event.getPosition()))
+            onRightClick();
+    }
+
 private:
     void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
     {
         const auto number = instrument.number().value();
         const auto isEmpty = instrument.isEmptySlot();
-        const auto background = isEmpty ? look::colour::panel : look::instrumentColour(number);
+        const auto background = isEmpty ? look::colour::panel : instrument.colour();
         getLookAndFeel().drawButtonBackground(g, *this, background, isHovered, isPressed);
         auto area = getLocalBounds();
         g.setColour(isEmpty ? look::colour::text : look::textOn(background));
@@ -31,15 +56,30 @@ private:
     }
 
     const OpenInstrument& instrument;
+    bool isRightClick = false;
 };
 
-InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, Workspace& workspaceToEdit)
-    : instrument(openInstrument), workspace(workspaceToEdit), badge(std::make_unique<NumberBadge>(openInstrument))
+InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& appContext)
+    : context(appContext),
+      instrument(openInstrument),
+      workspace(appContext.workspace),
+      badge(std::make_unique<NumberBadge>(openInstrument))
 {
     setTitle("Instrument");
     previous.onClick = [this] { instrument.open(instrument.number().value() - 1); };
     next.onClick = [this] { instrument.open(instrument.number().value() + 1); };
-    badge->onClick = [this] { openList(); };
+    badge->onClick = [this] {
+        if (context.panels.isDrawerOpen())
+            context.panels.closeDrawer();
+        else
+            openList();
+    };
+    badge->onRightClick = [this] {
+        if (context.panels.isDrawerOpen())
+            context.panels.closeDrawer();
+        else
+            openColours();
+    };
     setNotes.onClick = [this] {
         if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
             workspace.setInstrumentOfNotes();
@@ -74,7 +114,7 @@ void InstrumentPicker::refresh()
 
     const auto name = instrument.isEmptySlot() ? juce::String{"new"} : instrument.shownName();
     badge->setTitle("Instrument " + juce::String(number) + ", " + name);
-    badge->setTooltip(badge->getTitle() + ". Tap to see all instruments.");
+    badge->setTooltip(badge->getTitle() + ". Tap to see all instruments, right-click to change the colour.");
     badge->repaint();
     refreshSetNotes();
 }
@@ -104,9 +144,17 @@ void InstrumentPicker::resized()
     place(copy, copyWidth);
 }
 
+void InstrumentPicker::openColours()
+{
+    if (!instrument.isEmptySlot())
+        context.panels.openDrawer(*badge, std::make_unique<ColourPicker>(context, instrument));
+}
+
 void InstrumentPicker::openList()
 {
     juce::PopupMenu menu;
+    menu.addItem(changeColour, "Change colour...", !instrument.isEmptySlot());
+    menu.addSeparator();
     for (int slot = 1; slot <= instrument.slotCount(); ++slot) {
         const auto name = instrument.nameOf(slot);
         menu.addItem(slot, juce::String(slot) + "   " + (name.isEmpty() ? "New instrument" : name), true,
@@ -115,7 +163,11 @@ void InstrumentPicker::openList()
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(*badge).withStandardItemHeight(look::size::touchTarget);
     menu.showMenuAsync(options, [picker = SafePointer<InstrumentPicker>{this}](int slot) {
-        if (picker != nullptr && slot > 0)
+        if (picker == nullptr || slot == 0)
+            return;
+        if (slot == changeColour)
+            picker->openColours();
+        else
             picker->instrument.open(slot);
     });
 }

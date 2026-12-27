@@ -37,7 +37,8 @@ private:
 // For work that ends before there is anything to save.
 SaveEnd noFile(const juce::File& target, const SaveProblem&);
 
-// Saves a picture as a PNG file. This is work for an ExportSaver.
+// These two are work for an ExportSaver. The second one saves a picture as a PNG file.
+SaveEnd saveBytes(FileSaver&, std::span<const std::byte>, const juce::File& target, const Agreed&);
 SaveEnd savePng(FileSaver&, const juce::Image&, const juce::File& target, const Agreed&);
 
 } // namespace iconsequence

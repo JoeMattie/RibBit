@@ -15,6 +15,7 @@ void moveCursorToTrack(Workspace& workspace, int distance)
 struct Shortcut {
     juce::KeyPress key;
     void (*action)(Workspace&);
+    bool needsChosenSlots = false; ///< As its button does, see Workspace::cursorFollows().
 };
 
 const std::vector<Shortcut>& shortcuts()
@@ -23,16 +24,16 @@ const std::vector<Shortcut>& shortcuts()
     using Mods = juce::ModifierKeys;
     constexpr auto command = Mods::commandModifier; // Ctrl on Windows, Cmd on a Mac.
     static const std::vector<Shortcut> list{
-        {Key{Key::leftKey}, [](Workspace& w) { w.stepBack(); }},
-        {Key{Key::rightKey}, [](Workspace& w) { w.stepForward(); }},
+        {Key{Key::leftKey}, [](Workspace& w) { w.stepBack(); }, true},
+        {Key{Key::rightKey}, [](Workspace& w) { w.stepForward(); }, true},
         {Key{Key::upKey}, [](Workspace& w) { moveCursorToTrack(w, -1); }},
         {Key{Key::downKey}, [](Workspace& w) { moveCursorToTrack(w, 1); }},
-        {Key{Key::deleteKey}, [](Workspace& w) { w.clear(); }},
-        {Key{Key::backspaceKey}, [](Workspace& w) { w.eraseToTheLeft(); }},
-        {Key{'x', command, 0}, [](Workspace& w) { w.cut(); }},
-        {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }},
+        {Key{Key::deleteKey}, [](Workspace& w) { w.clear(); }, true},
+        {Key{Key::backspaceKey}, [](Workspace& w) { w.eraseToTheLeft(); }, true},
+        {Key{'x', command, 0}, [](Workspace& w) { w.cut(); }, true},
+        {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }, true},
         {Key{'v', command, 0}, [](Workspace& w) { w.paste(); }},
-        {Key{'a', command, 0}, [](Workspace& w) { w.selectAll(); }},
+        {Key{'a', command, 0}, [](Workspace& w) { w.selectAll(); }, true},
         {Key{'z', command, 0}, [](Workspace& w) { w.undo(); }},
         {Key{'y', command, 0}, [](Workspace& w) { w.redo(); }},
         {Key{'z', command | Mods::shiftModifier, 0}, [](Workspace& w) { w.redo(); }},
@@ -70,7 +71,8 @@ bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())
         if (key == shortcut.key) {
-            shortcut.action(workspace);
+            if (!shortcut.needsChosenSlots || !workspace.cursorFollows())
+                shortcut.action(workspace);
             return true;
         }
     return false;
