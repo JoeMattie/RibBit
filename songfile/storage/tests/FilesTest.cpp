@@ -196,7 +196,7 @@ TEST_CASE("sound files that we do not fully understand, or that something else c
     rig.disk.folders.insert(folder);
     const fs::path file = folder / "Bass.bit";
     const std::string text = soundToText(soundNamed("Bass"), synthRules()).value();
-    const std::string newer = test::with(text, "\"formatVersion\": 1", "\"formatVersion\": 3");
+    const std::string newer = test::with(text, "\"formatVersion\": 1", "\"formatVersion\": 99");
     rig.disk.put(file, newer);
     auto sounds = rig.sounds();
     REQUIRE(sounds.size() == 1);

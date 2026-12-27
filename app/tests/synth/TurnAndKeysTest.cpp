@@ -540,32 +540,51 @@ TEST_CASE("every held note of a chord follows Width, with Write on and off")
     }
 }
 
-TEST_CASE("a held chord follows Width on every other wave too, and Undo brings the sound back")
+TEST_CASE("a held chord that Width turns sounds as if it had begun at that Width, on every other wave too, and Undo turns it back")
 {
-    for (int wave = 0; wave < static_cast<int>(Waveform::crunch); ++wave) {
-        CAPTURE(wave);
+    struct Heard {
+        std::vector<float> narrow;
+        std::vector<float> again;
+    };
+    enum class Width { alwaysPlain, alwaysNarrow, turned };
+    constexpr double narrow = 11;
+    const auto heard = [](Waveform wave, Width kind) {
         KeysRig rig(false);
-        rig.setWave(static_cast<Waveform>(wave));
+        rig.setWave(wave);
+        if (kind == Width::alwaysNarrow)
+            rig.instrument.set(controlInfo(Control::width), narrow);
         for (const auto pitch : {c, e, g, b})
             rig.down(pitch);
-        const auto plain = rig.peaks();
+        rig.record(4800);
         for (int notch = 0; notch < 40; ++notch) {
-            rig.wheel("width", -1);
+            if (kind == Width::turned)
+                rig.wheel("width", -1);
             const auto now = rig.record(441);
             CHECK(*std::ranges::max_element(now) > 0.01f);
         }
-        REQUIRE(rig.width() < 13);
-        const auto narrow = rig.peaks();
-        rig.app.workspace.undo();
-        CHECK(rig.width() == 50);
-        const auto again = rig.peaks();
-        for (std::size_t track = 0; track < plain.size(); ++track) {
-            CAPTURE(track);
-            CHECK(plain[track] > 0.01f);
-            CHECK(narrow[track] > 0.01f);
-            CHECK(std::abs(narrow[track] / plain[track] - 1) > 0.02f);
-            CHECK(again[track] == doctest::Approx(plain[track]).epsilon(0.02));
-        }
+        CHECK(rig.width() == (kind == Width::alwaysPlain ? 50 : narrow));
+        rig.record(4800); // Until the last change has come in.
+        Heard result{rig.record(4800), {}};
+        if (kind == Width::turned)
+            rig.app.workspace.undo();
+        rig.record(4800);
+        result.again = rig.record(4800);
+        return result;
+    };
+    const auto farthest = [](const std::vector<float>& one, const std::vector<float>& other) {
+        float most = 0;
+        for (std::size_t frame = 0; frame < one.size(); ++frame)
+            most = std::max(most, std::abs(one[frame] - other[frame]));
+        return most;
+    };
+    for (int wave = 0; wave < static_cast<int>(Waveform::crunch); ++wave) {
+        CAPTURE(wave);
+        const auto plainAlways = heard(static_cast<Waveform>(wave), Width::alwaysPlain);
+        const auto narrowAlways = heard(static_cast<Waveform>(wave), Width::alwaysNarrow);
+        const auto turned = heard(static_cast<Waveform>(wave), Width::turned);
+        CHECK(farthest(plainAlways.narrow, narrowAlways.narrow) > 0.05f);
+        CHECK(farthest(turned.narrow, narrowAlways.narrow) < 0.001f);
+        CHECK(farthest(turned.again, plainAlways.again) < 0.001f);
     }
 }
 

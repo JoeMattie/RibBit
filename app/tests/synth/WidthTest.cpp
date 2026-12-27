@@ -129,7 +129,8 @@ TEST_CASE("a grey Width shows its value, and nothing that somebody does to it ch
     CHECK_FALSE(rig.knob().isTyping());
     CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
     CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{'7', juce::ModifierKeys{}, '7'}));
-    auto& forScreenReaders = *rig.knob().getAccessibilityHandler()->getValueInterface();
+    const auto handler = rig.knob().createAccessibilityHandler();
+    auto& forScreenReaders = *handler->getValueInterface();
     CHECK(forScreenReaders.isReadOnly());
     CHECK(forScreenReaders.getCurrentValue() == 20);
     forScreenReaders.setValue(30);
