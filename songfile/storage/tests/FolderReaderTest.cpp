@@ -209,6 +209,24 @@ TEST_CASE("a folder: a name that nobody can judge is a song or a folder by its e
     CHECK(songsIn(found) == Names{"Unknown.rib"});
 }
 
+TEST_CASE("a folder: who goes on is asked before each song link is resolved, and a stopped one has nothing")
+{
+    FakeDisk disk;
+    prepare(disk);
+    for (const char* name : {"Link 1.rib", "Link 2.rib"})
+        disk.put(songs / name, "");
+    for (const char* name : {"One.rib", "Two.rib"})
+        disk.put(stick / name, "");
+    disk.links = {{songs / "Link 1.rib", stick / "One.rib"}, {songs / "Link 2.rib", stick / "Two.rib"}};
+    int resolved = 0;
+    disk.beforeResolved = [&](const fs::path&) { ++resolved; };
+    const FolderContents found = readFolder(disk, songs, [&] { return resolved == 0; });
+    CHECK(found.state == State::stopped);
+    CHECK(found.folders.empty());
+    CHECK(found.songs.empty());
+    CHECK(resolved == 1);
+}
+
 TEST_CASE("a folder: whoever cannot see into it learns why")
 {
     FakeDisk disk;

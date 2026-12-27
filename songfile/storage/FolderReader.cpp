@@ -51,10 +51,17 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
     std::ranges::sort(found, isNameBefore, &NameToShow::name);
     for (const NameToShow& each : found) {
         const fs::path path = folder / pathOf(each.name);
-        if (each.isFolder)
+        if (each.isFolder) {
             contents.folders.push_back(path);
-        else
-            contents.songs.push_back({path, each.changed, each.isLink ? disk.resolved(path) : fs::path()});
+        } else {
+            fs::path leadsTo;
+            if (each.isLink) {
+                if (goOn && !goOn())
+                    return {.state = State::stopped, .folders = {}, .songs = {}};
+                leadsTo = disk.resolved(path);
+            }
+            contents.songs.push_back({path, each.changed, std::move(leadsTo)});
+        }
     }
     std::ranges::stable_sort(contents.songs, std::ranges::greater{}, &FolderContents::SongHere::changed);
     return contents;
