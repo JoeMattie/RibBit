@@ -1417,6 +1417,57 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
     return true;
 }
 
+bool SpareCopies::renamed(const fs::path& from, const fs::path& to, const std::optional<Checksum>& replaced,
+                          const std::optional<Checksum>& content, const HomeThen& then)
+{
+    // When only the capitals are new, the old name leads to the file with the new one.
+    const auto before = nameBelow(disk.resolved(home.folder), disk.resolved(from.parent_path()) / from.filename());
+    const auto now = nameInHome(disk, home.folder, to);
+    if (before && now && before != now) {
+        if (isStillIn(disk, home.folder, to, then) == IsSame::no)
+            return false;
+        const auto locked = lock(*before); // It is not a lost song.
+        if (!locked || !areAllAside() || !copyFollows(*before, *now))
+            return false;
+    }
+    return keep(to, replaced, content, then);
+}
+
+/// False when it did not work.
+bool SpareCopies::copyFollows(const std::string& before, const std::string& now)
+{
+    FolderNote note;
+    if (readFolderNote(disk, home.folder, note) != DiskResult::done)
+        return false;
+    if (!canBeFolder(note.mark))
+        return true;
+    const fs::path copy = copiesOf(note.mark).at(before);
+    const fs::path to = copiesOf(note.mark).at(now);
+    if (!finishPut(copy) || !finishPut(to))
+        return false;
+    if (isFileDeleted(disk, copy))
+        return true;
+    if (disk.isSameFile(copy, to) == true) { // If this fails, the copy is found all the same.
+        static_cast<void>(disk.rename(copy, to));
+    } else {
+        // Another song can have the old name by now, and this can be its copy already.
+        if (disk.look(home.at(before)) != Found::nothing && areEqual(disk, home.at(before), copy))
+            return true;
+        // The new name was free. So the song of that copy was gone.
+        if (!isFileDeleted(disk, to) && !areEqual(disk, copy, to) && !keepOldState(now, note.mark))
+            return false;
+        if (!moveCopy(copy, to))
+            return false;
+    }
+    const std::string drive = disk.numberOfDrive(home.folder);
+    if (auto ours = copiedHere.extract({{note.mark, drive}, before})) {
+        ours.key().second = now;
+        copiedHere.erase(ours.key());
+        copiedHere.insert(std::move(ours));
+    }
+    return true;
+}
+
 bool SpareCopies::forget(const fs::path& song, const std::optional<Checksum>& content,
                          const std::optional<HomeThen>& then)
 {
