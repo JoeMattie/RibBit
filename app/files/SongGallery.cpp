@@ -27,6 +27,7 @@ juce::Rectangle<int> placeOnBoard(int entry)
 Icon signFor(Kind kind)
 {
     switch (kind) {
+    case Kind::above:
     case Kind::folder:
         return Icon::folder;
     case Kind::drive:
@@ -59,8 +60,7 @@ public:
     }
     juce::String getTooltip() override { return owner.tooltipOf(entryAt(getMouseXYRelative())); }
 
-private:
-    int entryAt(juce::Point<int> place) const
+    int entryAt(juce::Point<int> place) const // -1 beside them.
     {
         const auto column = (place.x - margin) / stepAcross;
         const auto entry = (place.y - margin) / stepDown * inRow + column;
@@ -68,6 +68,7 @@ private:
         return isOnOne ? entry : -1;
     }
 
+private:
     SongGallery& owner;
 };
 
@@ -135,8 +136,15 @@ private:
 };
 
 SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
-    : browser(songBrowser), icons(disk), board(std::make_unique<Board>(*this)), view(std::make_unique<View>())
+    : browser(songBrowser), icons(disk), board(std::make_unique<Board>(*this)), view(std::make_unique<View>()),
+      drag(*view, {.songOn = [this](auto& press) { return songOn(press); },
+                   .folderAt = [this](auto place) { return folderAt(place); }})
 {
+    drag.changed = [this] { repaint(); };
+    drag.dropped = [this](const auto& song, const auto& folder) {
+        if (const auto* onto = entryOf(rows, folder))
+            browser.moveSong(song, *onto);
+    };
     setTitle("Folders and songs");
     setWantsKeyboardFocus(true);
     view->setWantsKeyboardFocus(false); // The gallery takes the keys.
@@ -165,18 +173,35 @@ int SongGallery::chosenEntry() const
     return found == rows.end() ? -1 : static_cast<int>(found - rows.begin());
 }
 
+std::optional<SongDrag::Song> SongGallery::songOn(const juce::MouseEvent& press) const
+{
+    const auto* row = rowAt(board->entryAt(press.getEventRelativeTo(board.get()).getPosition()));
+    if (row == nullptr || row->kind != Kind::song)
+        return std::nullopt;
+    return SongDrag::Song{row->path, row->name};
+}
+
+std::filesystem::path SongGallery::folderAt(juce::Point<int> placeInView) const
+{
+    const auto* row = rowAt(board->entryAt(board->getLocalPoint(view.get(), placeInView)));
+    return row != nullptr && !browser.folderBehind(*row).empty() ? row->path : std::filesystem::path{};
+}
+
 void SongGallery::refresh()
 {
     // Somebody who has scrolled away from the chosen song stays there while the folder is the same.
     const auto isElsewhere = std::exchange(visit, browser.visits()) != browser.visits();
     const auto [first, end] = entriesInView();
     const auto before = chosenEntry();
-    const auto scrolls = isElsewhere || rows.empty() || (before >= first && before < end);
+    const auto wasInView = before >= first && before < end;
+    const auto scrolls = isElsewhere || rows.empty() || (wasInView && drag.carried() == nullptr);
     if (isElsewhere) {
         icons.startAgain();
         view->setViewPosition(0, 0);
     }
     rows = browser.rows();
+    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, carried->path) == nullptr)
+        drag.stop();
     resized();
     placeEntries();
     if (scrolls)
@@ -339,7 +364,8 @@ void SongGallery::paint(juce::Graphics& g)
 
 void SongGallery::paintOverChildren(juce::Graphics& g)
 {
-    drawMessage(g, getLocalBounds(), message);
+    const auto wayUp = rows.empty() ? 0 : placeOnBoard(0).getRight(); // Nothing else is there beside a message.
+    drawMessage(g, getLocalBounds().withTrimmedLeft(wayUp), message);
 }
 
 void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
@@ -352,6 +378,11 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     if (isChosen) {
         g.setColour(look::colour::active);
         g.fillRoundedRectangle(area.toFloat(), look::size::corner);
+    } else if (row->path == drag.folderUnder()) {
+        g.setColour(look::colour::control);
+        g.fillRoundedRectangle(area.toFloat(), look::size::corner);
+        g.setColour(look::colour::active);
+        g.drawRoundedRectangle(area.toFloat().reduced(1), look::size::corner, 2);
     }
     paintIcon(g, entry, *row, area.removeFromTop(squareSize));
     area.removeFromTop(spaceAboveName);

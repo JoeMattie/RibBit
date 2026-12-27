@@ -67,6 +67,7 @@ struct PageRig : Rig {
     void type(const juce::KeyPress& key)
     {
         window.getPeer()->handleKeyPress(key);
+        window.getPeer()->handleKeyUpOrDown(false);
         deliverMessages();
     }
 

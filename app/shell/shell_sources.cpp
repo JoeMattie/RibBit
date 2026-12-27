@@ -2,6 +2,7 @@
 #include "AppModel.cpp"
 #include "DoubleClickTime.cpp"
 #include "Drawer.cpp"
+#include "KeyGuide.cpp"
 #include "LargePanel.cpp"
 #include "LastInput.cpp"
 #include "LaunchOptions.cpp"

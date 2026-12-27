@@ -118,6 +118,49 @@ TEST_CASE("the tag holds the title and the author in every alphabet")
     CHECK(File(longTag.begin() + 6, longTag.begin() + 10) == bytes({0, 0, 1, 85}));
 }
 
+TEST_CASE("the tag holds the cover as it is, behind the title and the author")
+{
+    const File jpeg = bytes({0xFF, 0xD8, 0xFF, 0xE0, 0});
+    const File entry = bytes("APIC") + bytes({0, 0, 0, 19, 0, 0, 0}) + bytes("image/jpeg") + bytes({0, 3, 0}) + jpeg;
+    CHECK(makeId3Tag({.title = "", .author = "", .cover = jpeg}) == bytes("ID3") + bytes({3, 0, 0, 0, 0, 0, 29}) + entry);
+
+    const File title = bytes("TIT2") + bytes({0, 0, 0, 5, 0, 0, 1, 0xFF, 0xFE, 'A', 0});
+    const File author = bytes("TPE1") + bytes({0, 0, 0, 5, 0, 0, 1, 0xFF, 0xFE, 'B', 0});
+    CHECK(makeId3Tag({.title = "A", .author = "B", .cover = jpeg})
+        == bytes("ID3") + bytes({3, 0, 0, 0, 0, 0, 59}) + title + author + entry);
+}
+
+TEST_CASE("the sizes of a large cover are right, which count 8 bits of a byte in its entry and 7 in the tag")
+{
+    const File jpeg(300'000, std::byte{0xFF});
+    const File tag = makeId3Tag({.title = "", .author = "", .cover = jpeg});
+    REQUIRE(tag.size() == 10 + 10 + 14 + jpeg.size());
+    CHECK(File(tag.begin() + 6, tag.begin() + 10) == bytes({0, 18, 39, 120})); // 300,024
+    CHECK(File(tag.begin() + 14, tag.begin() + 18) == bytes({0, 4, 0x93, 0xEE})); // 300,014
+    CHECK(File(tag.begin() + 34, tag.end()) == jpeg);
+}
+
+TEST_CASE("a cover changes nothing in the sound of an MP3 file")
+{
+    const TemporaryFolder folder;
+    Sound sound;
+    for (int i = 0; i < 5000; ++i) {
+        sound.left.push_back(static_cast<float>(i) / 6000.0f);
+        sound.right.push_back(static_cast<float>(-i) / 7000.0f);
+    }
+    RenderedSong song = store(folder, sound);
+    const SongTags without{.title = "Song", .author = "Somebody"};
+    SongTags with = without;
+    with.cover = File(100'000, std::byte{0xFF});
+    PretendEncoder encoder, otherEncoder;
+    File file, otherFile;
+    REQUIRE(writeMp3(song, encoder, without, into(file)).ok());
+    REQUIRE(writeMp3(song, otherEncoder, with, into(otherFile)).ok());
+    CHECK(otherEncoder.samples == encoder.samples);
+    CHECK(file == makeId3Tag(without) + bytes("eef"));
+    CHECK(otherFile == makeId3Tag(with) + bytes("eef"));
+}
+
 TEST_CASE("text that is not UTF-8 does not break the tag")
 {
     for (const std::string& broken : {std::string("\xFF"), std::string("\xE4"), std::string("\xC0"), std::string("\xF0\x9F\x98"),

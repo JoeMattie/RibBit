@@ -25,6 +25,7 @@ enum class DiskResult {
     unreachable, ///< The folder or its drive is not there.
     tooBig,
     notOurs,     ///< The file is not the one that was to be removed. It stays as it is.
+    otherDrive,  ///< The new name is on another drive than the file. Nothing was changed, and nothing copies it there.
     failed       ///< Any other reason.
 };
 

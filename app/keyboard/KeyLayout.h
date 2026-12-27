@@ -29,6 +29,16 @@ struct KeyState {
     juce::String letter; ///< The key of the computer that plays it. Empty for none.
 };
 
+/// Looks like a key of the computer, so that nobody takes its letter for the name of a note.
+inline void drawComputerKey(juce::Graphics& g, const juce::String& letter, juce::Rectangle<float> area)
+{
+    constexpr float width = 14.0f;
+    constexpr float height = 13.0f;
+    const auto cap = area.withSizeKeepingCentre(width, height);
+    g.drawRoundedRectangle(cap, 3.0f, 1.0f);
+    g.drawText(letter, cap, juce::Justification::centred, false);
+}
+
 struct KeySpan {
     Pitch lowest;
     Pitch highest;

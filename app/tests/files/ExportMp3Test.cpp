@@ -1,6 +1,6 @@
 #include "ExportRig.h"
 #include "FileToDelete.h"
-#include "export/mp3/Id3Tag.h"
+#include "Mp3Tag.h"
 
 #include <iostream>
 
@@ -306,7 +306,7 @@ TEST_CASE("a screen reader picks an option in every row, can go back, and hears 
     CHECK(offeredBy(rig) == ExportChoices{.wavQuality = WavQuality::bits24, .songEnd = SongEnd::stopAtLastStep});
 }
 
-TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title and the author")
+TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title, the author and the cover")
 {
     auto choices = asMp3;
     SUBCASE("the sounds fade out") {}
@@ -321,9 +321,10 @@ TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title an
     rig.exportTo(rig.wav, ExportChoices{.songEnd = choices.songEnd});
 
     const auto frames = test::readWav(rig.wav).sound.getNumSamples();
-    std::vector<char> expected;
-    for (const auto byte : makeId3Tag(tagsOf(tune())))
-        expected.push_back(static_cast<char>(byte));
+    auto tags = tagsOf(tune());
+    tags.cover = songCover(tune(), songs::digitShapes());
+    REQUIRE(tags.cover.size() > 0);
+    auto expected = test::tagFor(tags);
     const auto samples = samplesIn(bytesOf(rig.wav), frames);
     expected.insert(expected.end(), samples.begin(), samples.end());
     CHECK(bytesOf(mp3) == expected);
@@ -487,7 +488,7 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
     rig.exportTo(mp3, ExportChoices{.format = SoundFormat::mp3, .mp3Quality = quality});
     CHECK(rig.asked().contains("Exported"));
-    CHECK(bytesOf(mp3).at(0) == 'I'); // The start of the tag.
+    CHECK(test::coverIn(bytesOf(mp3)).getBounds() == juce::Rectangle{936, 936});
     rig.answer("OK");
     rig.exportTo(rig.wav, ExportChoices{});
 
@@ -496,7 +497,8 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     CHECK(heard.seconds >= expected.seconds);
     CHECK(heard.seconds < expected.seconds + 0.15); // An MP3 has a little silence around the sound.
     CHECK(std::abs(heard.decibels - expected.decibels) < 1.0f);
-    const auto kilobits = static_cast<double>(mp3.getSize()) * 8 / 1000 / heard.seconds;
+    const auto bytesOfSound = static_cast<double>(mp3.getSize() - std::ssize(test::tagOf(bytesOf(mp3))));
+    const auto kilobits = bytesOfSound * 8 / 1000 / heard.seconds;
     CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
 
     const auto gap = gapBefore(fromWav, fromMp3);
