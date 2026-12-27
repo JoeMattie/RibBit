@@ -1,8 +1,8 @@
 // One hand plays with Write and Auto step on, on the keys of the screen, on the computer's keyboard and on a MIDI
-// keyboard. The other one changes the tempo, the shuffle, the mix and Velocity, in every way that the page has.
+// keyboard. The other one changes the tempo, the shuffle, the volume and Velocity, in every way that the page has. The
+// mixer is closed, because it covers the notes and keys only sound while it is open.
 
 #include "PlayedPage.h"
-#include "mixer/VolumeFader.h"
 
 #include <map>
 
@@ -13,9 +13,9 @@ namespace {
 
 constexpr std::array melody{c, e, d, g, a};
 
-/// The mixer is open, and what the other hand does goes the whole way through JUCE.
+/// What the other hand does goes the whole way through JUCE.
 struct MixingPage : PlayedPage {
-    explicit MixingPage(Keys keysToPlay) : PlayedPage(keysToPlay) { open("Mixer"); }
+    using PlayedPage::PlayedPage;
 
     void clickOn(const juce::String& title) { click(placeOf(find<juce::Component>(page, title))); }
     void doubleClick(const juce::String& title) { clickTimes(2, placeOf(find<juce::Component>(page, title))); }
@@ -92,8 +92,8 @@ std::vector<Change> allChanges()
         int stepsOfDoubleClick;
     };
     for (const auto& [name, distance, stepsOfDoubleClick] :
-         {Fader{"Tempo", {-9, 0}, 2}, Fader{"Shuffle %", {9, 0}, 2}, Fader{"Track 2 volume", {0, 20}, 1},
-          Fader{"Master volume", {0, 20}, 1}, Fader{"Volume", {-20, 0}, 1}, Fader{"Velocity", {-9, 0}, 2}}) {
+         {Fader{"Tempo", {-9, 0}, 2}, Fader{"Shuffle %", {9, 0}, 2}, Fader{"Volume", {-20, 0}, 1},
+          Fader{"Velocity", {-9, 0}, 2}}) {
         const auto add = [&changes, &name](const char* way, std::function<void(MixingPage&)> happens, int steps = 1) {
             changes.push_back({(name + way).toStdString(), std::move(happens), steps});
         };
@@ -102,11 +102,6 @@ std::vector<Change> allChanges()
         add(" by an arrow key", [=](auto& rig) { rig.pressKeyOn(name, juce::KeyPress::downKey); });
         add(" as a number", [=](auto& rig) { rig.typeNumber(name, "41"); });
         add(" by a double click", [=](auto& rig) { rig.doubleClick(name); }, stepsOfDoubleClick);
-    }
-    for (const juce::String name : {"Track 1 mute", "Track 2 solo"}) {
-        changes.push_back({name.toStdString(), [name](auto& rig) { rig.clickOn(name); }});
-        changes.push_back({(name + " by Return").toStdString(),
-                           [name](auto& rig) { rig.pressKeyOn(name, juce::KeyPress::returnKey); }});
     }
     return changes;
 }
@@ -119,8 +114,7 @@ void forAllChanges(const std::function<void(MixingPage&, const Change&)>& check)
             CAPTURE(static_cast<int>(keys));
             CAPTURE(isPlaying);
             MixingPage rig{keys};
-            for (const auto& command : {setTempo(Tempo{130}), setShuffle(Shuffle{20}), setTrackVolume(1, Volume{50}),
-                                        setMasterVolume(Volume{90})})
+            for (const auto& command : {setTempo(Tempo{130}), setShuffle(Shuffle{20}), setMasterVolume(Volume{90})})
                 REQUIRE(rig.app.editor.apply(command).ok());
             REQUIRE(rig.app.editor.open(rig.app.editor.song()).ok()); // Without anything to undo.
             rig.app.workspace.setVelocity(Velocity{90});
@@ -141,7 +135,7 @@ void forAllChanges(const std::function<void(MixingPage&, const Change&)>& check)
 
 } // namespace
 
-TEST_CASE("a key joins a held chord after a change of the tempo, the mix or Velocity, and Auto step comes once")
+TEST_CASE("a key joins a held chord after a change of the tempo, the volume or Velocity, and Auto step comes once")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
         rig.down(c);
@@ -165,7 +159,7 @@ TEST_CASE("a key joins a held chord after a change of the tempo, the mix or Velo
     });
 }
 
-TEST_CASE("a key joins a held chord after Undo and Redo of a change of the tempo, the mix or Velocity")
+TEST_CASE("a key joins a held chord after Undo and Redo of a change of the tempo, the volume or Velocity")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
         rig.down(c);
@@ -192,7 +186,7 @@ TEST_CASE("a key joins a held chord after Undo and Redo of a change of the tempo
     });
 }
 
-TEST_CASE("a melody of five overlapping keys keeps every note when the tempo, the mix or Velocity changes in it")
+TEST_CASE("a melody of five overlapping keys keeps every note when the tempo, the volume or Velocity changes in it")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
         for (std::size_t note = 0; note < melody.size(); ++note) {
@@ -429,6 +423,36 @@ TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, a
                 CHECK(rig.velocitiesOn(0).empty());
                 CHECK(slider() == ofNote);
             }
+}
+
+TEST_CASE("when the mixer opens, a held chord stays as it is, and what is played then only sounds")
+{
+    for (const auto keys : {Keys::onScreen, Keys::ofComputer, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        MixingPage rig{keys};
+        const auto before = rig.app.editor.song();
+        rig.down(c);
+        rig.after(10);
+        rig.down(e);
+        rig.after(300);
+        REQUIRE(rig.notesOn(0) == std::vector{c, e});
+        const auto withChord = rig.app.editor.song();
+
+        rig.open("Mixer");
+        rig.up(c);
+        rig.up(e);
+        rig.after(300);
+        CHECK_FALSE(rig.isAnyKeyDown());
+        rig.down(g);
+        rig.after(200);
+        CHECK(rig.app.workspace.hasHeldNoteOwners());
+        rig.up(g);
+        rig.after(200);
+        CHECK_FALSE(rig.isAnyKeyDown());
+        CHECK(rig.app.editor.song() == withChord);
+        rig.undoAll();
+        CHECK(rig.app.editor.song() == before);
+    }
 }
 
 TEST_CASE("a new title in the SONG window leaves a held MIDI key in its chord")

@@ -138,10 +138,10 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 {
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
-    for (const auto* title : {"Tempo", "Master volume"}) {
+    for (const auto* title : {"Tempo", "Volume"}) {
         CAPTURE(juce::String{title});
-        DragPage rig{"Mixer"};
-        rig.clickButton(cloneTitle);
+        DragPage rig{"Edit"};
+        rig.workspace.pressClone();
         const auto before = rig.now();
         const auto checkThatAllIsOpen = [&] {
             CHECK(rig.now() == before);
