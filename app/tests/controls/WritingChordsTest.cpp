@@ -791,6 +791,18 @@ TEST_CASE("a finger that slides keeps its track when a lower track becomes free,
     CHECK(rig.keysDown() == "C-1 A-1");
 }
 
+TEST_CASE("a tapped note of a chord keeps its track, so that it takes none from a newer key when it comes again")
+{
+    WritingRig rig;
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.lift(2);
+    rig.touch(3, 55);
+    CHECK(rig.tracksHeard() == "1 3");
+    rig.touch(2, 52);
+    CHECK(rig.tracksHeard() == "1 2 3");
+}
+
 TEST_CASE("a new chord after moving the cursor does not take the track of an older held key")
 {
     {
@@ -1473,23 +1485,14 @@ TEST_CASE("random sequences keep the sounding pitches and tracks in step with th
             }
             trace += " " + what + ";";
             std::set<int> expected;
-            int noteKeys = 0;
             for (const auto& key : keys)
-                if (key) {
+                if (key)
                     expected.insert(key->onKey.value());
-                    ++noteKeys;
-                }
             const auto [heard, tracks] = measure();
             CAPTURE(trace);
             CAPTURE(expected);
-            CAPTURE(tracks);
-            CAPTURE(noteKeys);
             CHECK(listOf(heard) == listOf(expected));
-            CHECK(tracks <= noteKeys);
-            if (expected.empty())
-                CHECK(tracks == 0);
-            else
-                CHECK(tracks > 0);
+            CHECK(tracks == static_cast<int>(expected.size())); // One for each pitch, however many keys hold it.
         }
         for (int at = 0; at < static_cast<int>(keys.size()); ++at) {
             if (!keys.at(static_cast<std::size_t>(at)))

@@ -488,7 +488,7 @@ bool Workspace::pressToHear(const WaitingKeys::Key& key, Press slidFrom)
 {
     if (!key.isDown || heldKeys.trackOf(key.press))
         return true;
-    const auto track = heldKeys.trackFor(cursorPosition.track, slidFrom);
+    const auto track = heldKeys.trackFor(key.note.pitch, cursorPosition.track, slidFrom);
     if (track)
         sound(key, *track);
     return track.has_value();
@@ -529,13 +529,13 @@ void Workspace::sound(const WaitingKeys::Key& key, int track)
 {
     constexpr bool joins = true; // Another key can hold the same pitch there.
     held.sound(key.press, track, key.note, Layer::main, std::nullopt, joins);
-    heldKeys.hold(key.press, track);
+    heldKeys.hold(key.press, key.note.pitch, track);
 }
 
 std::optional<int> Workspace::trackWhileWaiting(Pitch pitch) const
 {
     if (!chord)
-        return heldKeys.trackFor(cursorPosition.track, Press::none);
+        return heldKeys.trackFor(pitch, cursorPosition.track, Press::none);
     const auto same = heldKeys.trackOf(waitingKeys.keyWith(pitch));
     return same ? same : chord->trackFor(pitch, heldKeys);
 }

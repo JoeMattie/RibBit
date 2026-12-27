@@ -41,7 +41,7 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
     same->note = note; // Its loudness and instrument can be others now.
     if (!same->soundsOn) {
         const auto own = heldKeys.trackOf(key);
-        same->soundsOn = own ? own : next.freeTrack(slidFrom, heldKeys);
+        same->soundsOn = own ? own : next.newTrack(note.pitch, slidFrom, heldKeys);
     }
     if (!same->soundsOn)
         return std::nullopt;
@@ -66,7 +66,7 @@ bool WrittenChord::add(const Note& note)
 std::optional<int> WrittenChord::trackFor(Pitch pitch, const ChordTracks& heldKeys) const
 {
     const auto same = std::ranges::find(notes, pitch, [](const auto& one) { return one.note.pitch; });
-    return same != notes.end() && same->soundsOn ? same->soundsOn : freeTrack(Press::none, heldKeys);
+    return same != notes.end() && same->soundsOn ? same->soundsOn : newTrack(pitch, Press::none, heldKeys);
 }
 
 bool WrittenChord::hasNote(Pitch pitch) const
@@ -87,13 +87,13 @@ bool WrittenChord::letGo(Press key)
     return keys.empty();
 }
 
-/// The next track from the sliding key's on, or from the cursor's on, that neither a note nor an older held key has.
-std::optional<int> WrittenChord::freeTrack(Press slidFrom, const ChordTracks& heldKeys) const
+/// For a pitch that has no track in this chord yet.
+std::optional<int> WrittenChord::newTrack(Pitch pitch, Press slidFrom, const ChordTracks& heldKeys) const
 {
     const auto hasNote = [this](int track) {
         return std::ranges::any_of(notes, [track](const auto& one) { return one.soundsOn == track; });
     };
-    return heldKeys.firstFree(heldKeys.trackOf(slidFrom).value_or(cursor.track), slidFrom, hasNote);
+    return heldKeys.trackFor(pitch, cursor.track, slidFrom, hasNote);
 }
 
 Command WrittenChord::command() const

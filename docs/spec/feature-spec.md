@@ -590,11 +590,11 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 
 | Topic | What ours does |
 |---|---|
-| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
-| Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
-| How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
-| One key too many | It is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
-| Letting go of a key | It ends the note of that key only. |
+| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key, and that is one of the held keys. |
+| Which tracks | A track plays one note at a time, so each held pitch has a track of its own. The first key sounds on the track of the cursor. Each further pitch takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
+| How many | A row has 4 tracks, so **4 pitches sound together**, wherever the cursor is. |
+| One pitch too many | Its key is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
+| Letting go of a key | It ends the note of that key only, and not one that another key holds too. |
 | Sliding from key to key | The finger or the mouse stays on its track. |
 | The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
 | While the song plays | Each held key takes over its track, [as a single key does](#details-that-follow-from-those-decisions), until the song's next note or stop there. A chord does so on up to 4 tracks. |
@@ -602,8 +602,9 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 
 These details are **Proposal**:
 
+- **One pitch sounds on one track,** however many keys hold it, such as a letter and the mouse. A new press starts the note again, and the note ends when the last of these keys is up.
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
-- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new key sounds on the next track from the cursor on that no held key has.
+- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new pitch sounds on the next track from the cursor on that no held key has.
 - **A key whose number has no instrument** does nothing at all, with **Write** on or off, and a message says: "Choose a sound first." A new press is silent, does not go down on the screen and is not one of the held keys. A finger or the mouse that slides onto such a key stays on the key that it came from. That one sounds on, on its track, and stays down on the screen, until the finger goes up or slides to a key that can play.
 - **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
 - **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.

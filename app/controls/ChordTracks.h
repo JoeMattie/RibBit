@@ -8,10 +8,10 @@
 
 namespace iconsequence {
 
-/// Knows which track each held key sounds on, so that the keys of a chord do not take each other's track.
+/// Knows which track each held key sounds on, so that the notes of a chord do not take each other's track.
 class ChordTracks {
 public:
-    /// How many keys sound together. So many tracks side by side share the keys, which are those of one row of
+    /// How many pitches sound together. So many tracks side by side share the keys, which are those of one row of
     /// patterns now.
     static constexpr int count = tracksInPattern;
     /// The first of the tracks that share the keys with this one.
@@ -19,13 +19,14 @@ public:
     /// So many tracks further on. After the last of the tracks that share the keys comes the first.
     static constexpr int after(int track, int howMany) { return firstBeside(track) + (track + howMany) % count; }
 
-    /// Where a new key sounds: on the cursor's track, or else on the next one that no other key holds. A finger that
-    /// slides here from another key stays on its track. Empty when other keys hold all of them.
-    std::optional<int> trackFor(int cursorTrack, Press slidFrom) const;
-    /// The same from any track on, and without those that are reserved.
-    std::optional<int> firstFree(int from, Press slidFrom, const std::function<bool(int track)>& isReserved) const;
+    /// Where a new key sounds. That is the track of another key with the same pitch, if there is one. Otherwise it is
+    /// the cursor's track, or else the next one that no other key holds and that is not reserved. A finger that slides
+    /// here from another key stays on its track. Empty when there is no such track.
+    std::optional<int> trackFor(Pitch, int cursorTrack, Press slidFrom,
+                                const std::function<bool(int track)>& isReserved = {}) const;
 
-    void hold(Press, int track);
+    /// Takes the track from a key that leaves.
+    void hold(Press, Pitch, int track);
     /// Returns whether this key held a track and was not leaving.
     bool letGo(Press);
     /// All keys but these belong to a chord that is over, and are about to go up. Until then they keep their tracks,
@@ -38,6 +39,7 @@ public:
 
 private:
     struct HeldTrack {
+        Pitch pitch;
         int track;
         bool isLeaving = false;
     };
