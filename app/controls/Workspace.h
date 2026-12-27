@@ -98,6 +98,10 @@ public:
     void goToPlace(int place) { goTo(place, std::nullopt); }
     /// The same for a tap on one slot of a column.
     void goToSlot(OrderSlot slot) { goTo(slot.place, slot.row); }
+    /// For the mouse wheel over the numbers: shows a column and keeps the selected row, also where it is empty. While
+    /// the song plays, playback follows once the wheel has rested. If the column that plays ends before that, the one
+    /// on screen comes next.
+    void turnTo(int place);
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
@@ -397,6 +401,10 @@ private:
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
     void selectCopy(OrderSlot);
     void holdScreen(bool isHeld, bool atCopy);
+    void selectAndHold(int place, std::optional<int> row);
+    void selectToGoThere(int place, std::optional<int> row);
+    void goWhereWheelRests();
+    PlaceRange nextWhileWheelTurns() const;
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
@@ -468,6 +476,9 @@ private:
     // Each other column or slot that the person selects gets a new number. The music moves on without one.
     int choice = 0, latestChoice = 0;
     std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
+    std::optional<Identity> turnedTo;   // By the wheel, while playback has not followed there. See turnTo().
+    juce::uint32 lastTurn = 0;
+    juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;

@@ -46,6 +46,14 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.canCopyColumns = [this](PlaceRange from, int place, CopyOfPattern kind) {
         return canUseStrip() && arranger.canCopyColumns(from, place, kind);
     };
+    strip.onTurnWheel = [this](int columns) {
+        if (!canUseStrip())
+            return; // What waits in the grid of notes would end by accident.
+        const int last = static_cast<int>(context.editor.song().order.size()) - 1;
+        const int place = std::clamp(workspace.shownPlace() + columns, 0, last);
+        if (place != workspace.shownPlace())
+            workspace.turnTo(place);
+    };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { return arranger.movePattern(from, to); });
     strip.onCopyPattern =

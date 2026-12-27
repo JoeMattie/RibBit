@@ -3,6 +3,7 @@
 #include "../controls/CopyStep.h"
 #include "../controls/MousePress.h"
 #include "../controls/PlaceGroup.h"
+#include "../controls/WheelNotches.h"
 #include "ColumnBox.h"
 #include "Places.h"
 #include "Scrolling.h"
@@ -73,6 +74,8 @@ public:
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
     // A drag with the right button over the numbers of these columns.
     std::function<void(PlaceRange)> onSelectGroup;
+    // The wheel over the numbers: so many columns to the right, or to the left when it is negative.
+    std::function<void(int columns)> onTurnWheel;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
@@ -159,6 +162,14 @@ private:
         PressTime time;
     };
 
+    // The wheel, until it rests. Where it began decides what it does, so that a hand that slips changes nothing.
+    struct WheelRun {
+        bool isOnNumbers;
+        juce::Time last;
+        WheelNotches notches;
+    };
+
+    bool turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails&);
     Part partAt(juce::Point<float>) const;
     static OrderSlot slotOf(const Part&); // Not for a number.
     bool isOn(const Part&, juce::Point<float>) const;
@@ -213,6 +224,7 @@ private:
 
     StripState state;
     std::optional<Press> held;
+    std::optional<WheelRun> wheelRun;
     std::optional<Click> lastClick;
     std::optional<LastRightClick> lastRightClick; // If it has put something else under the pointer
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
