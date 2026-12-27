@@ -498,14 +498,14 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 | | From left to right |
 |---|---|
-| **Upper row** | To start, Play, Loop, Undo, Redo; Velocity, Glide; Tempo; a free place |
+| **Upper row** | To start, Play, Loop, Undo, Redo; Velocity, Glide; Tempo; Volume |
 | **Lower row** | The first row of [the button grid](#the-button-grid); Cut, Copy, Paste; Shuffle, Slower, Faster; Track, All, Move/Copy, Options |
 
 - **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle and the outline of Play are the green of the frog (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has, and its outline is grey like that of every lit button.
 - **Undo and Redo always stand directly to the right of Loop.** They work while the synth panel, the mixer, Sound settings or About is open, too.
 - **Slower and Faster** stand under the slider of Tempo.
-- **The free place in the upper row** is for a Volume slider as wide as that of Velocity. What it controls is not decided, so nothing is shown there yet.
+- **Volume is Master of [the mixer](#mixer-1) in a second place** (**Decided** by Louie, 2026-12-27). Louie: "it is the master fader, often you want to just be able to quiet it temporarily and quickly, then put it back up". The song has one volume. Both always show it and move together, with the mixer open or closed, and an export follows it. The slider is as wide as that of Velocity, and its scale is that of Master, with 25% in the middle. One drag is one undo step, so one Undo brings back exactly the volume from before. A click jumps there, as on Tempo beside it, and a double-click sets 100% (Proposal). The two clicks together are one undo step, and so is one turn of the wheel. What is done on Volume within half a second, or within the time of a double-click if that is longer, may be one step to undo; after that it is a step of its own. One Undo always gives a volume that was there before.
 - **Cut begins to the right of [the button grid](#the-button-grid),** whose first row stands beside this row (**Decided** by Louie, 2026-12-26). The two Rotate buttons stood here until they went into it.
 
 ### The button grid
@@ -522,7 +522,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
 - **Clone** is described in [Clone: a copy on the pointer](#clone-a-copy-on-the-pointer), **Clone →** in [Cloning to the right](#cloning-to-the-right), and **Select** in [Select: everything between two slots](#select-everything-between-two-slots).
 - **Clone and Select need a second press or a click in the Note Grid.** Until then, the button is red, with the bar that every lit button has. A press on the other one of the two ends the first. So Clone is not grey while Select waits, even when there is nothing to clone.
-- **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All and Glide; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits.
+- **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All and Glide; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits. Tempo, with Slower and Faster, Shuffle, Volume and Copy beside the instrument still work.
 - **The two Rotate buttons** came here on 2026-12-26. Louie: "that is editing related, yes, and never really used when editing mixer or instrument." [What they do](#toggles-and-edit-buttons) is the same as before.
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
 - **The names for screen readers** (Proposal): the Pattern Grid has a button CLONE, too, which copies patterns. So these two are called "Clone notes" and "Clone notes to the right".
@@ -1812,7 +1812,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Setting it exactly | Double-click or double-tap puts it back to 60%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
-| Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
+| Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. **Volume** in [the upper row of controls](#the-two-rows-of-controls) is the same volume in a second place. | First version |
 | Master volume and export | **Decided:** it does count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
 | Limiter | Always on, with no button. 16 tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
 | Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |

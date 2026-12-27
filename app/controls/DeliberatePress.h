@@ -47,6 +47,9 @@ public:
     /// them here, or the next press could go to another one that counts already.
     std::function<void()> onEarlyPress;
 
+    /// The clock for all of this. The tests have one of their own, or a busy computer would decide what was meant.
+    static inline double (*millisecondsNow)() = juce::Time::getMillisecondCounterHiRes;
+
 private:
     void moveOldFocus();
     void begin();

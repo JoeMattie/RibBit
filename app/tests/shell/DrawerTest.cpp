@@ -579,18 +579,20 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             found.push_back(rig.onPage(*part));
         return found;
     };
-    const auto isWhollyInReach = [&](juce::Component& part) {
+    constexpr int allPoints = 5;
+    const auto pointsInReach = [&](juce::Component& part) { // Where a click gets to it: its corners and its middle.
         const auto place = rig.onPage(part).reduced(2); // Without the pixels that it shares in a small window.
         const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
                              place.getCentre()};
-        return std::ranges::all_of(points, [&](juce::Point<int> point) {
+        return std::ranges::count_if(points, [&](juce::Point<int> point) {
             const auto* hit = rig.page.getComponentAt(point);
             return hit == &part || part.isParentOf(hit);
         });
     };
     const auto upperRow = find(rig.page, "Undo").getY();
 
-    for (const juce::Point size : {juce::Point{960, 600}, {1000, 900}, {1280, 800}, {1920, 1200}, {2560, 1080}}) {
+    for (const juce::Point size :
+         {juce::Point{960, 600}, {960, 1600}, {1000, 900}, {1280, 800}, {1920, 1200}, {2560, 1080}, {3440, 700}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         rig.window.setSize(size.x, size.y);
@@ -598,7 +600,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
         for (std::size_t index = 0; index < parts.size(); ++index) {
             INFO(parts[index]->getTitle(), parts[index]->getName());
             CHECK(rig.page.getLocalBounds().contains(before[index]));
-            CHECK(isWhollyInReach(*parts[index]));
+            CHECK(pointsInReach(*parts[index]) == allPoints);
         }
         for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
             CAPTURE(juce::String{panel});
@@ -608,8 +610,9 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             CHECK(places() == before);
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
-                if (juce::String{panel} == "Mixer" || part->getY() == upperRow || part == &rig.options())
-                    CHECK(isWhollyInReach(*part));
+                const auto staysInReach =
+                    juce::String{panel} == "Mixer" || part->getY() == upperRow || part == &rig.options();
+                CHECK(pointsInReach(*part) == (staysInReach ? allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
