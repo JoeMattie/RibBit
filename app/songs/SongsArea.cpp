@@ -63,11 +63,13 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return arranger.changeNumber(slot, pattern);
     });
     strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
-    strip.onDropBlock = whenUsable([this](const songs::PatternBlock& from, const songs::DropTarget& to) {
-        return arranger.dropBlock(from, to);
-    });
-    strip.canDropBlock = [this](const songs::PatternBlock& from, const songs::DropTarget& to) {
-        return canUseStrip() && arranger.canDropBlock(from, to);
+    strip.onDropBlock = whenUsable(
+        [this](const songs::PatternBlock& from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
+            return arranger.dropBlock(from, to, copies);
+        });
+    strip.canDropBlock = [this](const songs::PatternBlock& from, const songs::DropTarget& to,
+                                std::optional<CopyOfPattern> copies) {
+        return canUseStrip() && arranger.canDropBlock(from, to, copies);
     };
     strip.canDropPattern = [this](OrderSlot from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
         return canUseStrip() && arranger.canDropPattern(from, to, copies);

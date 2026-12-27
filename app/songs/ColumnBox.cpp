@@ -308,10 +308,22 @@ void BlockFrame::show(const PatternBlock& block, Look look)
 
 void BlockFrame::paint(juce::Graphics& g)
 {
-    const auto colour = shownLook == Look::drawn  ? look::colour::ribbitRed
-                        : shownLook == Look::done ? look::colour::active
-                                                  : colourOf(std::nullopt);
-    paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour);
+    const auto colour = [this] {
+        switch (shownLook) {
+        case Look::drawn:
+            return look::colour::ribbitRed;
+        case Look::done:
+            return look::colour::active;
+        case Look::moved:
+            return colourOf(std::nullopt);
+        case Look::cloned:
+            return colourOf(CopyOfPattern::withNewNumber);
+        case Look::repeated:
+            break;
+        }
+        return colourOf(CopyOfPattern::withSameNumber);
+    };
+    paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour());
 }
 
 ColumnBox::ColumnBox()

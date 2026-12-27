@@ -79,12 +79,13 @@ public:
     std::function<void(const PatternBlock&)> onSelectBlock;
     // The box was dragged by one of its patterns. Its corner goes to the target. This, too, says whether it has changed
     // the song.
-    std::function<bool(const PatternBlock& from, const DropTarget& to)> onDropBlock;
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> onDropBlock;
     // Whether the song has room for it. Only then does the strip show that it would land there.
     std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
         [](auto...) { return true; };
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
-    std::function<bool(const PatternBlock& from, const DropTarget& to)> canDropBlock = [](auto...) { return true; };
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropBlock =
+        [](auto...) { return true; };
     // A drag with the right button over the numbers of these columns.
     std::function<void(PlaceRange)> onSelectGroup;
     // The wheel over the numbers: so many columns to the right, or to the left when it is negative.
@@ -174,12 +175,11 @@ private:
         // when it begins on the number of a column, and draws a box when it begins on a pattern. Up or down changes the
         // number of a pattern.
         std::optional<FirstDirection> firstWay;
-        std::optional<PatternBlock> box;  // Around it and others, when it was lifted
+        std::optional<PatternBlock> box;  // Around it and others, when it was lifted. All of them go along.
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
 
         bool changesNothing() const { return to == from && !isBetween; }
-        bool movesBox() const { return box && !copies; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
         PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };

@@ -27,14 +27,20 @@ PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite);
 // Its patterns, from the last column to the first. In this order, taking one out leaves the places of the others.
 std::vector<OrderSlot> patternsIn(const std::vector<Column>& order, const PatternBlock&);
 
-// The song after a box was dragged, and the same box at its new place.
-struct MovedBlock {
+// The columns of the box with only the patterns in it, so some can be empty.
+std::vector<Column> columnsOf(const std::vector<Column>& order, const PatternBlock&);
+
+// The song after a box was dropped, and the box at its new place.
+struct DroppedBlock {
     std::vector<Column> order;
     PatternBlock block;
 };
 // Its corner goes to the target. Each pattern replaces what it lands on, and the empty slots of the box do nothing.
 // Columns that are empty then go, and the later ones move up.
-MovedBlock moveBlock(std::vector<Column> order, const PatternBlock&, const DropTarget&);
+DroppedBlock moveBlock(std::vector<Column> order, const PatternBlock&, const DropTarget&);
+// The same for copies in the shape of the box. What is in the box stays.
+DroppedBlock dropBlock(std::vector<Column> order, const PatternBlock&, const std::vector<Column>& copies,
+                       const DropTarget&);
 
 // What a right click did to the song. A column goes with its last pattern, and the later ones move up.
 enum class RightClicked { nothing, copied, tookPattern, tookColumn };

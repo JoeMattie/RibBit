@@ -61,9 +61,9 @@ public:
     // it, and Undo of that brings it back. One around nothing is none.
     void selectBlock(std::optional<PatternBlock>);
     std::optional<PatternBlock> block() const;
-    // Moves its patterns, and the box with them. What is on screen stays there.
-    bool dropBlock(const PatternBlock&, const DropTarget&);
-    bool canDropBlock(const PatternBlock&, const DropTarget&) const;
+    // Moves or copies its patterns. The box is around them at their new place then. What is on screen stays there.
+    bool dropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>);
+    bool canDropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>) const;
 
     // The slot plays this pattern from now on, and is selected as after a drop.
     bool changeNumber(OrderSlot, PatternId);

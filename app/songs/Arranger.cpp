@@ -73,6 +73,31 @@ Command move(const PatternBlock& from, const DropTarget& to)
             }};
 }
 
+// A pattern that is in the box twice becomes one new pattern.
+Command copy(const PatternBlock& from, const DropTarget& to, CopyOfPattern kind)
+{
+    return {"Copy patterns", std::nullopt, [=](Song& song) -> Status {
+                auto columns = columnsOf(song.order, from);
+                if (kind == CopyOfPattern::withNewNumber) { // Behind the last column first, to get their numbers.
+                    const auto end = song.order.size();
+                    auto group = copyPlaces(song, from.places.first, sizeOf(from.places));
+                    group.columns = columns;
+                    const auto paste = pasteAsCopies(std::move(group), static_cast<int>(end));
+                    if (auto done = paste.change(song); !done)
+                        return done;
+                    columns.assign(song.order.begin() + static_cast<std::ptrdiff_t>(end), song.order.end());
+                    song.order.resize(end);
+                }
+                song.order = dropBlock(std::move(song.order), from, columns, to).order;
+                return Done{};
+            }};
+}
+
+Command dropAt(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies)
+{
+    return copies ? copy(from, to, *copies) : move(from, to);
+}
+
 Command dropAt(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
     if (!copies)
@@ -276,22 +301,23 @@ std::optional<PatternBlock> Arranger::block() const
     return now != blocks.end() ? std::optional(now->block) : std::nullopt;
 }
 
-bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to) const
+bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies) const
 {
-    return editor.check(move(from, to)).ok();
+    return editor.check(dropAt(from, to, copies)).ok();
 }
 
-bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to)
+bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
-    const auto landed = moveBlock(editor.song().order, from, to).block;
+    const auto& order = editor.song().order;
+    const auto landed = copies ? songs::dropBlock(order, from, columnsOf(order, from), to) : moveBlock(order, from, to);
     const auto shownBefore = workspace.shownColumn().identity;
     const int distance = workspace.shownPlace() - from.places.first;
-    if (!workspace.change(move(from, to)))
+    if (!workspace.change(dropAt(from, to, copies)))
         return false;
-    rememberBlock(landed);
+    rememberBlock(landed.block);
     // Its column has gone when all its patterns have moved to another one.
-    const auto wentAlong = std::clamp(landed.places.first + distance, landed.places.first, landed.places.last);
-    const int place = findPlace(editor.song().order, shownBefore).value_or(wentAlong);
+    const auto& [first, last] = landed.block.places;
+    const int place = findPlace(editor.song().order, shownBefore).value_or(std::clamp(first + distance, first, last));
     if (place != workspace.shownPlace())
         workspace.selectInOrder(place, workspace.selectedRow());
     return true;

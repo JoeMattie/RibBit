@@ -130,11 +130,11 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
 
-// The box around several patterns: red while it is drawn, green when it is done, and white where it lands when it is
-// moved.
+// The box around several patterns: red while it is drawn, and green when it is done. Where it lands, it has the colour of
+// a single pattern.
 class BlockFrame final : public juce::Component {
 public:
-    enum class Look { drawn, done, moved };
+    enum class Look { drawn, done, moved, cloned, repeated };
 
     BlockFrame();
 

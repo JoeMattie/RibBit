@@ -31,33 +31,42 @@ std::vector<OrderSlot> patternsIn(const std::vector<Column>& order, const Patter
     return patterns;
 }
 
-MovedBlock moveBlock(std::vector<Column> order, const PatternBlock& block, const DropTarget& to)
+std::vector<Column> columnsOf(const std::vector<Column>& order, const PatternBlock& block)
 {
-    struct Lifted {
-        Column column;               // Its patterns that are in the box, in the rows where they land
-        std::optional<Identity> own; // If the box holds all patterns of the column
-    };
-    std::vector<Lifted> lifted;
-    for (int place = block.places.first; place <= block.places.last; ++place) {
-        auto& column = order.at(static_cast<std::size_t>(place));
-        auto& taken = lifted.emplace_back();
-        for (int row = block.firstRow; row <= block.lastRow; ++row)
-            taken.column.at(row - block.firstRow + to.slot.row) = std::exchange(column.at(row), std::nullopt);
-        if (column.isEmpty())
-            taken.own = std::exchange(column.identity, Identity());
-    }
+    std::vector<Column> columns(static_cast<std::size_t>(block.places.last - block.places.first + 1));
+    for (const auto slot : patternsIn(order, block))
+        columns.at(static_cast<std::size_t>(slot.place - block.places.first)).at(slot.row) =
+            order.at(static_cast<std::size_t>(slot.place)).at(slot.row);
+    return columns;
+}
 
+DroppedBlock moveBlock(std::vector<Column> order, const PatternBlock& block, const DropTarget& to)
+{
+    auto columns = columnsOf(order, block);
+    for (const auto slot : patternsIn(order, block)) {
+        auto& column = order.at(static_cast<std::size_t>(slot.place));
+        column.at(slot.row).reset();
+        if (column.isEmpty()) // It moves as a whole, so the music in it goes on.
+            std::swap(column.identity, columns.at(static_cast<std::size_t>(slot.place - block.places.first)).identity);
+    }
+    return dropBlock(std::move(order), block, columns, to);
+}
+
+DroppedBlock dropBlock(std::vector<Column> order, const PatternBlock& block, const std::vector<Column>& columns,
+                       const DropTarget& to)
+{
+    const auto first = static_cast<std::size_t>(to.slot.place);
     if (to.isNewColumn)
-        for (std::size_t i = 0; i < lifted.size(); ++i)
+        for (std::size_t i = 0; i < columns.size(); ++i)
             order.insert(order.begin() + to.slot.place, Column{});
-    order.resize(std::max(order.size(), static_cast<std::size_t>(to.slot.place) + lifted.size()));
-    for (std::size_t i = 0; i < lifted.size(); ++i) {
-        auto& column = order.at(static_cast<std::size_t>(to.slot.place) + i);
-        if (lifted[i].own && column.isEmpty())
-            column.identity = *lifted[i].own; // It has moved as a whole, so the music in it goes on.
-        for (int row = 0; row < rowCount; ++row)
-            if (const auto pattern = lifted[i].column.at(row))
-                column.at(row) = pattern;
+    order.resize(std::max(order.size(), first + columns.size()));
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        auto& column = order.at(first + i);
+        if (column.isEmpty())
+            column.identity = columns[i].identity;
+        for (int row = block.firstRow; row <= block.lastRow; ++row)
+            if (const auto pattern = columns[i].at(row))
+                column.at(row - block.firstRow + to.slot.row) = pattern;
     }
 
     auto landed = block.movedTo(to.slot);

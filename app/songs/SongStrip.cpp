@@ -583,7 +583,7 @@ DropSign SongStrip::signForDrop() const
         return DropSign::none;
     if (held->copies) // Between two columns, the plus is on the line.
         return held->hasRoom && !held->isBetween ? DropSign::copy : DropSign::none;
-    return !held->isBetween && !held->movesBox() && patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
+    return !held->isBetween && !held->box && patternIn(slotOf(held->to)) ? DropSign::swap : DropSign::none;
 }
 
 juce::MouseCursor SongStrip::cursorNow() const
@@ -718,10 +718,10 @@ void SongStrip::keepBoxInSong(Part& to, bool isBetween) const
 // Such as a pattern alone in its column that is moved right beside it, in the same row.
 bool SongStrip::givesTheSameSong(const Part& to, bool isBetween) const
 {
-    if (!held->movesBox() && !isBetween)
+    if (!held->box && !isBetween)
         return false; // It is back where it began, or changes places with another one.
     const auto from = slotOf(held->from);
-    const auto block = held->movesBox() ? *held->box : blockBetween(from, from);
+    const auto block = held->box ? *held->box : blockBetween(from, from);
     return moveBlock(state.order, block, cornerTarget(block, from, slotOf(to), isBetween)).order == state.order;
 }
 
@@ -741,8 +741,8 @@ bool SongStrip::hasRoomNow() const
 {
     if (held->changesNothing())
         return true;
-    if (held->movesBox())
-        return canDropBlock(*held->box, boxTarget(*held));
+    if (held->box)
+        return canDropBlock(*held->box, boxTarget(*held), held->copies);
     if (!held->copies && !held->isBetween)
         return true;
     return held->from.row ? canDropPattern(slotOf(held->from), dropTarget(), held->copies)
@@ -764,7 +764,7 @@ void SongStrip::aimAt(juce::Point<float> pointer, juce::Point<float> landing)
     if (border > count())
         border.reset();
     to.place = border.value_or(std::min(to.place, count()));
-    if (held->movesBox())
+    if (held->box)
         keepBoxInSong(to, border.has_value());
     if (!held->copies && givesTheSameSong(to, border.has_value())) {
         to = held->from;
@@ -786,7 +786,7 @@ DropTarget SongStrip::dropTarget() const
 void SongStrip::showWhereItLands()
 {
     auto& mark = columns->dropMark;
-    const bool isBoxInSlots = held->movesBox() && !held->isBetween; // That has a frame of its own.
+    const bool isBoxInSlots = held->box && !held->isBetween; // That has a frame of its own.
     const bool lands =
         held->hasRoom && !held->changesNothing() && !isBoxInSlots && (held->from.row || held->copies);
     if (lands && held->from.row)
@@ -880,8 +880,8 @@ bool SongStrip::sendDrop(const Press& done)
 {
     if (done.number)
         return onChangeNumber(slotOf(done.from), patternWithNumber(done.number->number()));
-    if (done.movesBox())
-        return onDropBlock(*done.box, boxTarget(done));
+    if (done.box)
+        return onDropBlock(*done.box, boxTarget(done), done.copies);
     // Copies are asked for also when there is no room. The message then says why.
     if (!done.from.row)
         return done.copies ? onCopyColumns(columnsToCopy(done.from.place), done.to.place, *done.copies)
@@ -957,11 +957,13 @@ void SongStrip::showBox()
     };
     if (held && held->drawsBlock)
         return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
-    if (!held || !held->isLifted || !held->movesBox())
+    if (!held || !held->isLifted || !held->box)
         return show(state.block, BlockFrame::Look::done);
     const bool landsInSlots = held->hasRoom && !held->isBetween;
-    show(landsInSlots ? std::optional(held->box->movedTo(boxTarget(*held).slot)) : std::nullopt,
-         BlockFrame::Look::moved);
+    const auto look = !held->copies                                      ? BlockFrame::Look::moved
+                      : *held->copies == CopyOfPattern::withNewNumber ? BlockFrame::Look::cloned
+                                                                      : BlockFrame::Look::repeated;
+    show(landsInSlots ? std::optional(held->box->movedTo(boxTarget(*held).slot)) : std::nullopt, look);
 }
 
 std::optional<PatternId> SongStrip::patternIn(OrderSlot slot) const
@@ -985,14 +987,16 @@ bool SongStrip::isSelected(OrderSlot slot) const
 OrderSlot SongStrip::whatComesTo(OrderSlot here) const
 {
     const auto from = slotOf(held->from), to = slotOf(held->to);
-    if (held->copies || !held->hasRoom)
+    if (!held->hasRoom)
         return here;
     const OrderSlot nothing{count(), here.row}; // As behind the last column.
-    if (held->movesBox()) {
+    if (held->box) {
         const OrderSlot source{here.place - to.place + from.place, here.row - to.row + from.row};
         const bool lands = !held->isBetween && held->box->contains(source) && patternIn(source);
-        return lands ? source : held->box->contains(here) ? nothing : here;
+        return lands ? source : !held->copies && held->box->contains(here) ? nothing : here;
     }
+    if (held->copies)
+        return here;
     if (held->isBetween)
         return here == from ? nothing : here;
     return here == from ? to : (here == to ? from : here);
@@ -1016,7 +1020,7 @@ ColumnFace SongStrip::columnFace(int place) const
             slot.isGap = isColumnMoved && place == held->to.place;
         } else {
             slot = slotFace(here, whatComesTo(here));
-            if (held->movesBox()) // The frame does not go along.
+            if (held->box) // The frame does not go along.
                 slot.isSelected = isSelected(here);
             const bool landsInSlot = !held->isBetween && (!held->copies || (held->hasRoom && !held->changesNothing()));
             slot.isGap = here == slotOf(held->to) && landsInSlot;
@@ -1080,13 +1084,15 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
                       "Right-click to put a copy of the selected pattern here. Drag from here to draw a box around "
                       "patterns.";
 
-    const auto* dragging =
-        state.dragAction == DragAction::copy
-            ? "clone it, or with Shift to repeat it."
-            : "move it, with Ctrl or the middle button to clone it, or with Shift to repeat it.";
+    const bool isInBox = state.block && state.block->contains({part.place, *part.row});
+    const juce::String dragged = isInBox ? "all patterns in the box" : "it", them = isInBox ? "them" : "it";
+    const auto dragging = state.dragAction == DragAction::copy
+                              ? "clone " + dragged + ", or with Shift to repeat " + them + "."
+                              : "move " + dragged + ", with Ctrl or the middle button to clone " + them +
+                                    ", or with Shift to repeat " + them + ".";
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
-                " Right-click to take it out. With the right button, drag it to the right to repeat it, to the left to "
-                "draw a box around several, or up or down to change its number.";
+                " Right-click to take it out. With the right button, drag it to the right to repeat " + them +
+                ", to the left to draw a box around several, or up or down to change its number.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);
