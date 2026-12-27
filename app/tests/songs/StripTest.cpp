@@ -1043,6 +1043,36 @@ TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and noth
     CHECK(fill({12, 2}) != old);
 }
 
+TEST_CASE("the strip stays where it was scrolled when the chosen column gets another number while its chips wait")
+{
+    ChipClock clock{3.0}; // Two chips in each portion.
+    SongRig rig(chipSong(40));
+    auto& view = test::find<juce::Viewport>(rig.strip, "");
+    constexpr int chosen = 30, position = 5;
+    view.setViewPosition(40 * songs::ColumnBox::width, 0);
+    rig.tap(OrderSlot{chosen, 0});
+    view.setViewPosition(0, 0);
+    rig.selectGroup(1, 2);
+    view.setViewPosition(position, 0);
+    const auto old = rig.slotInView({12, 2}).fill;
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    rig.deliverChanges();
+    REQUIRE(nextPortion());
+    REQUIRE(rig.slotInView({12, 2}).fill == old);
+
+    rig.press("Delete");
+    CHECK(rig.shown() == chosen - 2);
+    CHECK(view.getViewPositionX() == position);
+    while (nextPortion(200))
+        CHECK(view.getViewPositionX() == position);
+
+    SongRig fresh(rig.app.editor.song());
+    test::find<juce::Viewport>(fresh.strip, "").setViewPosition(position, 0);
+    for (int place = 0; place < 18; ++place)
+        for (int row = 0; row < rowCount; ++row)
+            CHECK(looksLike(rig.slotInView({place, row}).fill, fresh.slotInView({place, row}).fill));
+}
+
 TEST_CASE("nothing happens after the page is closed while its chips wait")
 {
     ChipClock clock{10.0};
