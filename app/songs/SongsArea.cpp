@@ -170,6 +170,8 @@ void SongsArea::historyLedHere()
         refreshStrip(); // It has to hear of this now, also when nothing else is selected.
     else if (workspace.playhead().place != workspace.shownPlace())
         strip.showAtStop(workspace.shownColumn().identity);
+    else if (workspace.copyStep() == CopyStep::place)
+        strip.showCopy(workspace.shownPlace());
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)

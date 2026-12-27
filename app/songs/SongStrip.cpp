@@ -241,6 +241,12 @@ bool SongStrip::isInView(int place) const
     return scrolling().isWhole(place, position());
 }
 
+void SongStrip::showCopy(int place)
+{
+    if (!state.keepsPlayingSectionInView)
+        bringIntoView(place, false);
+}
+
 void SongStrip::bringIntoView(int place, bool withWhatComesNext)
 {
     if (held || window->getWidth() == 0)
@@ -583,8 +589,7 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
     const bool isCopy = what == RightClicked::copied;
     if (isCopy) {
         columnForStop = identityAt(state.order, slot.place);
-        if (!state.keepsPlayingSectionInView) // It can be the column that plays, and cut off.
-            bringIntoView(slot.place, false);
+        showCopy(slot.place);
     }
     // A copy that has not moved the song still lies there, so the next right click can take it out.
     if (isCopy ? position() != positionBefore : what != RightClicked::nothing)
