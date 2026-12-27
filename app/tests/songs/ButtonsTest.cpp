@@ -1,3 +1,4 @@
+#include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "SongRig.h"
 
@@ -699,6 +700,25 @@ TEST_CASE("pressing Return twice on an arrow is two steps to undo")
     CHECK(rig.order() == "07");
     rig.undo();
     CHECK(rig.order() == "06");
+}
+
+TEST_CASE("DELETE takes a double click for one click when the first one has taken out a copy by right click")
+{
+    const test::DoubleClickTime time{10000}; // However slow the computer is
+    SongRig rig({{0, 1}, {4, 5}, {8, 9}});
+    rig.tap(OrderSlot{1, 1});
+    rig.mouse.held = juce::ModifierKeys::rightButtonModifier;
+    rig.tap(OrderSlot{2, 2});
+    REQUIRE(rig.order() == "00/01 04/05 08/09/02");
+
+    MouseOver mouse(rig.area, test::find(rig.area, "Delete"));
+    for (int click = 0; click < 2; ++click) {
+        mouse.press();
+        mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == "00/01 04/05 08/09");
+        CHECK(rig.selected() == "2:2");
+    }
 }
 
 TEST_CASE("Return on an arrow that the mouse holds is a step of its own to undo")

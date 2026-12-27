@@ -51,6 +51,8 @@ public:
     void show(const StripState&);
     // While the strip stays with the loop, this column waits until Stop brings it in. A scroll by hand calls that off.
     void showAtStop(Identity column) { columnForStop = column; }
+    // Unlike other columns, the one that plays is not shown again when it is chosen. For a copy in it, call this.
+    void showCopy(int place);
 
     // The order that the columns stand for. Check it before you use the places below.
     const std::vector<Column>& order() const { return state.order; }
