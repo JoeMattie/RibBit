@@ -23,15 +23,21 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     setFocusContainerType(FocusContainerType::focusContainer);
 
     // The places that the strip names mean something only as long as the song has not changed.
-    const auto when = [this](bool (SongsArea::*isAllowed)() const, auto action) {
-        return [this, isAllowed, action](auto... places) {
-            if ((this->*isAllowed)())
+    const auto whenTappable = [this](auto action) {
+        return [this, action](auto... places) {
+            if (canTapStrip())
                 action(places...);
             refresh();
         };
     };
-    const auto whenTappable = [when](auto action) { return when(&SongsArea::canTapStrip, action); };
-    const auto whenUsable = [when](auto action) { return when(&SongsArea::canUseStrip, action); };
+    const auto whenUsable = [this](auto action) {
+        return [this, action](auto... places) {
+            arrange([&] {
+                if (canUseStrip())
+                    action(places...);
+            });
+        };
+    };
     strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
     strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
@@ -41,8 +47,11 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return canUseStrip() && arranger.canCopyPattern(from, to);
     };
     strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected) {
-        const auto done = canUseStrip() ? arranger.takeOutOrCopyInto(slot, selected) : songs::RightClicked::nothing;
-        refresh();
+        auto done = songs::RightClicked::nothing;
+        arrange([&] {
+            if (canUseStrip())
+                done = arranger.takeOutOrCopyInto(slot, selected);
+        });
         return done;
     };
     strip.onScroll = [this] { refreshScrolling(); };
@@ -120,9 +129,10 @@ void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Sel
 
 void SongsArea::perform(Action action, HeldSlider heldButton)
 {
-    if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
-        arranger.perform(action, heldButton);
-    refresh();
+    arrange([&] {
+        if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
+            arranger.perform(action, heldButton);
+    });
 }
 
 void SongsArea::pressGroup()
@@ -135,11 +145,10 @@ void SongsArea::pressGroup()
 
 void SongsArea::tap(int place, std::optional<int> row)
 {
-    const auto& order = context.editor.song().order;
-    if (static_cast<size_t>(place) >= order.size())
-        return; // A screen reader can still press a column that has just gone.
+    if (place >= static_cast<int>(context.editor.song().order.size()))
+        return; // A press through a screen reader can name a column that has just gone.
     if (!isChoosingGroup) {
-        const auto& column = order[static_cast<size_t>(place)];
+        const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
             workspace.goToPlace(place);
         else if (column.at(*row))
@@ -184,9 +193,14 @@ SongsArea::Selected SongsArea::selectedNow() const
 // When it led back to what plays, the strip is there already, or the person has scrolled away from it.
 void SongsArea::historyLedHere()
 {
-    if (workspace.copyStep() == CopyStep::takeBack)
-        refreshStrip(); // It has to hear of this now, also when nothing else is selected.
-    else if (workspace.playhead().place != workspace.shownPlace())
+    if (const auto* step = workspace.stepInHistory(); step && !step->place) // It has a place only if it changed notes.
+        hasHistoryArranged = true;
+    const bool isTakenBack = workspace.copyStep() == CopyStep::takeBack;
+    if (std::exchange(isStripWaiting, false) || isTakenBack)
+        showInStrip(); // It has to hear of a copy that is taken back now, also when nothing else is selected.
+    if (isTakenBack)
+        return;
+    if (workspace.playhead().place != workspace.shownPlace())
         strip.showAtStop(workspace.shownColumn().identity);
     else if (workspace.copyStep() == CopyStep::place)
         strip.showCopy(workspace.shownPlace());
@@ -196,6 +210,16 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     arranger.songChanged();
     refresh();
+}
+
+// The strip hears only of the end. On the way, the song has changed already and the green frame still has its old
+// number, where another column can stand by then.
+void SongsArea::arrange(const std::function<void()>& change)
+{
+    const juce::ScopedValueSetter<bool> untilTheEnd{isArranging, true};
+    change();
+    refreshButtons();
+    showInStrip();
 }
 
 void SongsArea::refresh()
@@ -277,10 +301,24 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
+    if (workspace.stepInHistory())
+        isStripWaiting = true; // Until historyLedHere()
+    else if (!isArranging || workspace.copyStep() != CopyStep::none)
+        showInStrip();
+}
+
+void SongsArea::showInStrip()
+{
     const bool moved = haveSoundsMoved();
-    strip.show(stripState());
+    tellStrip();
     if (!moved && !pictures.hasWaiting())
         chipsTimer.stopTimer();
+}
+
+void SongsArea::tellStrip()
+{
+    strip.show(stripState());
+    hasHistoryArranged = false;
 }
 
 // Then the chips wait until the controls rest.
@@ -308,7 +346,7 @@ void SongsArea::soundsRestTimer()
         if (pictures.hasWaiting())
             chipsTimer.startTimerHz(chipPortionsPerSecond);
     }
-    strip.show(stripState());
+    tellStrip();
 }
 
 void SongsArea::chipsTimerCallback()
@@ -325,7 +363,7 @@ void SongsArea::chipsTimerCallback()
         if (!pictures.drawWaiting(strip.patternsInView(), nextWillNotFit))
             chipsTimer.stopTimer();
     }
-    strip.show(stripState());
+    tellStrip();
 }
 
 songs::StripState SongsArea::stripState() const
@@ -340,6 +378,7 @@ songs::StripState SongsArea::stripState() const
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .copyStep = workspace.copyStep(),
+                            .isArranged = isArranging || hasHistoryArranged,
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};

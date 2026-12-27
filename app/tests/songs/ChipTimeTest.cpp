@@ -92,7 +92,7 @@ struct PlayingRig : SongRig {
     double turnDecayTo(double milliseconds)
     {
         return refresh([&] {
-            REQUIRE(app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", milliseconds)));
+            REQUIRE(app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", milliseconds)));
             deliverChanges();
         });
     }

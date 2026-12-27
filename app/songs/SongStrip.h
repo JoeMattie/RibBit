@@ -26,6 +26,7 @@ struct StripState {
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     CopyStep copyStep = CopyStep::none;     // Only while it is being done
+    bool isArranged = false; // Only when the columns have just been changed as such, and not by a note in an empty row
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
@@ -35,7 +36,8 @@ struct StripState {
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
                one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
-               one.copyStep == other.copyStep && one.dragAction == other.dragAction;
+               one.copyStep == other.copyStep && one.isArranged == other.isArranged &&
+               one.dragAction == other.dragAction;
     }
 };
 
@@ -198,6 +200,7 @@ private:
     std::optional<bool> followedBeforeCopy; // While the screen stays at a copy, unless the person has scrolled since
     bool scrollsByItself = false;
     std::optional<Identity> columnForStop; // See showAtStop().
+    std::optional<Identity> droppedColumn; // While the song hears of it
     int lastPosition = 0;
     bool hasMovedSincePress = false;
 

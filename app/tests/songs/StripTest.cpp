@@ -269,7 +269,7 @@ TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and 
 
     const auto shown = [](SongRig& songs) { return songs.slotInView({1, 0}).fill; };
     const auto turn = [&rig](double decay) {
-        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
         rig.deliverChanges();
     };
     const auto before = shown(rig);
@@ -312,7 +312,7 @@ TEST_CASE("the chips wait for 0.15 seconds, however busy the screen was before, 
         const auto start = Clock::now();
         const auto waited = [start] { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
         const double decay = round % 2 == 0 ? 9000.0 : 300.0;
-        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
         rig.deliverChanges();
         while (shown() == before && waited() < 5000) {
             rig.waitForTimers(3);
@@ -903,9 +903,9 @@ TEST_CASE("a control put back just before its rest is not shown from the turn be
     SongRig rig(song);
     const auto chip = [&] { return rig.slotInView({1, 0}).fill; };
     const auto first = chip();
-    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
-    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 300.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 300.0)));
     // Do not deliver that last change yet: the rest timer sees the editor's current snapshot.
     for (int wait = 0; wait < 20; ++wait)
         rig.waitForTimers(20);
@@ -948,7 +948,7 @@ TEST_CASE("chips wait in portions while the playhead moves and a click counts, a
     const auto before = chipsOf(rig, 6);
     rig.app.workspace.togglePlay();
     rig.runSteps(1);
-    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
 
     REQUIRE(nextPortion());
@@ -984,7 +984,7 @@ TEST_CASE("a portion of the chips ends before one that does not fit any more, bu
         ChipClock clock{each};
         SongRig rig(chipSong(18));
         const auto before = chipsOf(rig, 18);
-        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
         rig.deliverChanges();
         REQUIRE(nextPortion());
         const int portions = chipClockCalls / (1 + chips);
@@ -1022,7 +1022,7 @@ TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and noth
     SongRig rig(chipSong(24));
     const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
     const auto old = fill({12, 2});
-    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
     while (chipClockCalls < 5 * (1 + 2)) // Five portions, or a few more
         REQUIRE(nextPortion());
@@ -1050,7 +1050,7 @@ TEST_CASE("nothing happens after the page is closed while its chips wait")
     REQUIRE(rig.app.workspace.openSong(chipSong(6)).ok());
     auto page = std::make_unique<PageView>(rig.model);
     rig.deliverChanges();
-    REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
     REQUIRE(nextPortion());
     page.reset();
