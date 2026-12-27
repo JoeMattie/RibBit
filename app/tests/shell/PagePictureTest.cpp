@@ -138,6 +138,14 @@ TEST_CASE("pictures of the page with the metronome on")
     rig.keepInEverySize("metronome-on");
 }
 
+TEST_CASE("pictures of the page at half speed")
+{
+    PageWithNotes rig;
+    rig.keepInEverySize("full-speed");
+    click(*rig.page, "Half speed");
+    rig.keepInEverySize("half-speed");
+}
+
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
 {
     PageWithNotes rig;

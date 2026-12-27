@@ -7,6 +7,7 @@ set(sources
     Synth.cpp)
 set(tests
     tests/CommandOrderTest.cpp
+    tests/HalfSpeedTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
     tests/MetronomeTest.cpp

@@ -106,6 +106,10 @@ public:
     /// here and not to the song, so no export has it.
     bool setMetronome(bool isOn);
 
+    /// Whether everything that follows the tempo goes at exactly half of it. Off at first. It can change while the song
+    /// plays. The song keeps its tempo, so no export has it.
+    bool setHalfSpeed(bool isOn);
+
     /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
     /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
     /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.
