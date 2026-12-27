@@ -144,7 +144,7 @@ TEST_CASE("in no question does Return after a press that did not count give an a
     using namespace questions;
     const std::vector<Question> all{saveChanges("Bus"),        copyStaysBehind(),
                                     fileChangedOnDisk("Bus"),  nameIsTaken("Bus"),
-                                    replaceWithRecovered("Bus"), deleteSong("Bus", true, true),
+                                    replaceWithRecovered("Bus"), deleteSong("Bus", true),
                                     exportStillRuns("Bus"),    recoverSong({}),
                                     soundsWouldBeLost({"Bass", "Air"}, Error{ErrorKind::cannotWrite, "Because."})};
     for (const auto& question : all) {

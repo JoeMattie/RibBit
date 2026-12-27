@@ -22,8 +22,7 @@ juce::StringArray namesAndContentsIn(const juce::File& folder)
 juce::String diskWorkOf(const SongDesk&);
 std::size_t putOffBy(const SongDesk&);
 
-template <auto background, auto noting, auto songFolders, auto sound, auto spare, auto looksForFile, auto leftCopies,
-          auto notDone>
+template <auto background, auto noting, auto sound, auto spare, auto looksForFile, auto leftCopies, auto notDone>
 struct InsideDesk {
     friend juce::String diskWorkOf(const SongDesk& desk)
     {
@@ -34,7 +33,6 @@ struct InsideDesk {
         };
         addIf((desk.*background).isRunning(), "background");
         addIf((desk.*noting).isRunning(), "noting");
-        addIf((desk.*songFolders).isWorking(), "songFolders");
         addIf((desk.*sound)->isWorking(), "sound");
         addIf((desk.*spare).isWorking(), "spare");
         addIf(desk.*looksForFile > 0, "looksForFile");
@@ -45,9 +43,8 @@ struct InsideDesk {
     }
     friend std::size_t putOffBy(const SongDesk& desk) { return ((desk.*spare).*notDone).size(); }
 };
-template struct InsideDesk<&SongDesk::background, &SongDesk::noting, &SongDesk::songFolders, &SongDesk::sound,
-                           &SongDesk::spare, &SongDesk::looksForFile, &SongDesk::lookingForLeftCopies,
-                           &SpareSongs::notDone>;
+template struct InsideDesk<&SongDesk::background, &SongDesk::noting, &SongDesk::sound, &SongDesk::spare,
+                           &SongDesk::looksForFile, &SongDesk::lookingForLeftCopies, &SpareSongs::notDone>;
 
 juce::uint32 millisecondsToNextTry(juce::uint32 start)
 {
@@ -63,6 +60,7 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     copies.deleteOlder();
     Started rig{copies};
     REQUIRE(rig.asked() == askedForBus);
+    rig.browse();
     CHECK(rig.askedText().startsWith("This song is no longer in " +
                                      copies.older.getChildFile("Songs").getFullPathName() + ".\n"));
     CHECK(rig.askedText().contains("The app has a copy from "));
@@ -78,7 +76,7 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     rig.answer("Bring back");
     CHECK(rig.asked().isEmpty());
     CHECK(copies.songInNewer("Bus") == "bus");
-    REQUIRE(rig.app.songFinder.songs().size() == 1); // The list shows it at once.
+    CHECK(rig.shown() == "Bus"); // The list shows it at once.
     CHECK(copies.kept() == juce::StringArray{"bus"});
 }
 
@@ -240,13 +238,13 @@ TEST_CASE("spare songs: another open copy of the app has answered already")
     {
         REQUIRE(other.bringBack(*lost).isComplete);
         rig.answer("Bring back");
-        CHECK(rig.app.songFinder.songs().size() == 1);
+        CHECK(copies.songInNewer("Bus") == "bus");
     }
     SUBCASE("with Delete the copy")
     {
         REQUIRE(other.drop(*lost) == DiskResult::done);
         rig.answer("Bring back");
-        CHECK(rig.app.songFinder.songs().empty());
+        CHECK_FALSE(copies.newer.getChildFile("Songs/Bus.rib").exists());
     }
     CHECK(rig.asked().isEmpty());
 }
@@ -288,6 +286,8 @@ TEST_CASE("spare songs: a copy is kept after Save, and put aside when the song i
     DeskRig::putOnDisk(rig.song("Bus"), "bus"); // The keeper of the test writes no files.
     rig.saveOpenSongAs("Bus");
     rig.settle();
+    rig.desk.newSong();
+    rig.settle();
     CHECK(copies.kept() == juce::StringArray{"bus"});
     rig.desk.exportProjectFile();
     rig.settle();
@@ -312,6 +312,9 @@ TEST_CASE("spare songs: a song that was deleted in the app is in no question of 
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         DeskRig::putOnDisk(rig.song("Bus"), "bus");
         rig.saveOpenSongAs("Bus");
+        rig.settle();
+        rig.desk.newSong();
+        rig.settle();
         rig.saveSound("Bass");
         rig.askToDelete(rig.song("Bus"));
         rig.answer("Delete");
@@ -369,6 +372,8 @@ TEST_CASE("spare songs: a song beside the app has its copy also when new ones go
     {
         Started rig{copies, folders};
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
+        rig.desk.newSong();
+        rig.settle();
         rig.askToDelete(rig.song("Bus"));
         rig.answer("Delete");
         CHECK(copies.songsPutAside() == juce::StringArray{"bus"});
@@ -404,7 +409,8 @@ TEST_CASE("spare songs: when the app cannot read one of its own lists, it says s
         start(rig);
         rig.answer("Later");
         CHECK(rig.asked().isEmpty());
-        CHECK(rig.app.songFinder.songs().empty()); // The app goes on, and nothing came over.
+        rig.browse();
+        CHECK(rig.shown().isEmpty()); // The app goes on, and nothing came over.
         rig.edit();
     }
     DeskRig rig{std::make_unique<juce::PropertySet>(), folders}; // The next start looks again.
@@ -494,6 +500,9 @@ TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy
     rig.recycleBinWorks = false;
     DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.saveOpenSongAs("Bus");
+    rig.settle();
+    rig.desk.newSong();
+    rig.settle();
     rig.askToDelete(rig.song("Bus"));
     rig.answer("Delete");
     CHECK(copies.kept() == juce::StringArray{"bus"});
@@ -961,6 +970,8 @@ TEST_CASE("spare songs: a song that was deleted just before the app closes does 
         rig.realRecycleBin = [](const juce::File& file) { return file.deleteFile(); };
         DeskRig::putOnDisk(rig.song("Bus"), "bus");
         rig.saveOpenSongAs("Bus");
+        rig.settle();
+        rig.desk.newSong();
         rig.settle();
         std::unique_ptr<FolderLock> anotherApp;
         REQUIRE(realDisk().lock(pathTo(copies.in(copies.newer).spareSongs) / "lock", anotherApp) == DiskResult::done);

@@ -1,6 +1,5 @@
 #include "TwoCopies.h"
 #include "files/HomeNews.h"
-#include "files/SongList.h"
 
 namespace iconsequence::test {
 
@@ -26,8 +25,9 @@ TEST_CASE("bringing over: a new copy of the app has the songs of the last one, a
         CHECK(rig.asked() == "Brought over 2 songs.");
         CHECK(rig.askedText().contains(copies.in(copies.older).homeInDocuments.getFullPathName() + ","));
         CHECK(rig.askedText().contains("Now they are in " + besideTheApp));
-        CHECK(rig.app.songFinder.songs().size() == 2); // The list shows them at once.
         rig.answer("OK");
+        rig.browse();
+        CHECK(rig.shown() == "Band/, Bus");
         CHECK(rig.asked().isEmpty());
         rig.saveSound("Bass");
     }
@@ -60,10 +60,12 @@ TEST_CASE("bringing over: the app asks when there are songs already")
     SUBCASE("somebody wants them")
     {
         Started rig{copies};
+        rig.browse();
+        CHECK(rig.shown() == "Car");
         rig.answer("Bring over");
         CHECK(rig.asked().isEmpty());
         CHECK(copies.songInNewer("Bus") == "bus");
-        CHECK(rig.app.songFinder.songs().size() == 2);
+        CHECK(rig.shown() == "Bus, Car"); // The list shows it at once.
     }
     SUBCASE("there is another one with the name")
     {
@@ -96,7 +98,7 @@ TEST_CASE("bringing over: the app asks when there are songs already")
             rig.answer("Leave it there");
             CHECK(rig.asked() == "The songs stay where they are.");
             CHECK(rig.askedText().contains(copies.older.getFullPathName()));
-            CHECK(rig.askedText().contains("Open other"));
+            CHECK(rig.askedText().contains("go to that folder in the Song window"));
             rig.answer("OK");
             CHECK(rig.asked().isEmpty());
         }
@@ -272,7 +274,7 @@ TEST_CASE("bringing over: nothing comes at a start that is not the usual one, an
     CHECK(rig.askedText().contains("the folder " + documents.getChildFile("Songs").getFullPathName()));
 }
 
-TEST_CASE("bringing over: the list shows the songs beside the app and the new ones that cannot go there")
+TEST_CASE("bringing over: when the app cannot write beside its songs, no question of another copy gets in between")
 {
     TwoCopies copies;
     DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "bus");
@@ -283,60 +285,9 @@ TEST_CASE("bringing over: the list shows the songs beside the app and the new on
     CHECK(rig.asked() == "The app cannot write in its own folder.");
     CHECK(rig.askedText().contains(copies.in(copies.newer).homeInDocuments.getFullPathName()));
     rig.answer("OK");
-    CHECK(rig.asked().isEmpty()); // No song of another copy of the app gets in between.
-    rig.desk.lookForSongs();      // As when somebody opens the window.
-    rig.settle();
-    CHECK(rig.app.songFinder.songs().size() == 2);
-}
-
-TEST_CASE("bringing over: the empty list says where songs go, and whether anybody can look there")
-{
-    TwoCopies copies;
-    const auto textOfList = [](DeskRig& rig) {
-        rig.desk.lookForSongs(); // As when somebody opens the window.
-        rig.settle();
-        return SongList{rig.desk, rig.app.songFinder}.textWithoutSongs();
-    };
-    {
-        Started rig{copies};
-        CHECK(textOfList(rig).startsWith("No songs here yet."));
-        CHECK(textOfList(rig).endsWith(besideTheApp));
-        REQUIRE_FALSE(copies.newer.getChildFile("Songs").exists());
-        rig.desk.lookForSongs(); // As when somebody opens the window.
-        rig.settle();
-        CHECK(textOfList(rig).startsWith("No songs here yet."));
-    }
-    {
-        const auto documents = copies.in(copies.newer).homeInDocuments;
-        Started rig{copies, documents};
-        CHECK(textOfList(rig).endsWith(documents.getChildFile("Songs").getRelativePathFrom(copies.disk.folder)));
-    }
-#if !JUCE_WINDOWS
-    const auto songs = copies.newer.getChildFile("Songs");
-    REQUIRE(songs.createDirectory());
-    std::filesystem::permissions(pathTo(songs), std::filesystem::perms::none);
-    {
-        DeskRig rig{std::make_unique<juce::PropertySet>(), copies.in(copies.newer)};
-        rig.desk.lookForSongs();
-        rig.settle();
-        CHECK(textOfList(rig).startsWith("The folder with your songs cannot be read:"));
-        CHECK(textOfList(rig).endsWith(songs.getFullPathName()));
-    }
-    std::filesystem::permissions(pathTo(songs), std::filesystem::perms::owner_all);
-    // The list shows the songs of two folders then, and only the other one cannot be read.
-    auto folders = copies.in(copies.newer);
-    folders.homeTakesFiles = false;
-    const auto inDocuments = folders.homeInDocuments.getChildFile("Songs");
-    REQUIRE(inDocuments.createDirectory());
-    std::filesystem::permissions(pathTo(inDocuments), std::filesystem::perms::none);
-    {
-        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
-        rig.desk.lookForSongs();
-        rig.settle();
-        CHECK(textOfList(rig).endsWith(inDocuments.getFullPathName()));
-    }
-    std::filesystem::permissions(pathTo(inDocuments), std::filesystem::perms::owner_all);
-#endif
+    CHECK(rig.asked().isEmpty());
+    rig.browse();
+    CHECK(rig.shown() == "Bus"); // The one in Documents is in another folder.
 }
 
 TEST_CASE("bringing over: the folder in Documents gets nothing without a question, because other copies use it, too")
@@ -352,36 +303,10 @@ TEST_CASE("bringing over: the folder in Documents gets nothing without a questio
     CHECK(bus.loadFileAsString() == "bus");
 }
 
-#if !JUCE_WINDOWS
-TEST_CASE("bringing over: two names of one folder show each song once")
-{
-    TwoCopies copies;
-    auto folders = copies.in(copies.newer);
-    folders.homeTakesFiles = false; // The list shows the songs beside the app and those in Documents.
-    const auto inDocuments = folders.homeInDocuments.getChildFile("Songs");
-    DeskRig::putOnDisk(inDocuments.getChildFile("Bus.rib"), "bus");
-    SUBCASE("a link")
-    {
-        REQUIRE(copies.newer.createDirectory());
-        std::filesystem::create_directory_symlink(pathTo(inDocuments), pathTo(folders.songs));
-    }
-    SUBCASE("the same folder")
-    {
-        folders.home = folders.homeInDocuments;
-        folders.songs = inDocuments;
-    }
-    DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
-    rig.desk.lookForSongs();
-    rig.settle();
-    CHECK(rig.app.songFinder.songs().size() == 1);
-}
-#endif
-
 TEST_CASE("bringing over: while the app waits for a slow drive, the empty list says that it still looks")
 {
     TwoCopies copies;
     copies.saveInOlder("Bus", "bus");
-    const auto textOfList = [](DeskRig& rig) { return SongList{rig.desk, rig.app.songFinder}.textWithoutSongs(); };
     DeskRig rig{std::make_unique<juce::PropertySet>(), copies.in(copies.newer)};
     HeldFile bus{rig.spareDisk, pathTo(copies.older.getChildFile("Songs/Bus.rib"))};
     const auto waitUntil = [&](const auto& isSo) {
@@ -393,13 +318,15 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
             juce::Thread::sleep(1);
         }
     };
+    const juce::String nothing = "No folders or songs here.";
     rig.desk.start();
-    rig.desk.lookForSongs(); // As when somebody opens the window. The Songs folder itself answers at once.
-    waitUntil([&] { return bus.isHeld() && rig.app.songFinder.haveSongsFoldersAnswered(); });
-    CHECK(textOfList(rig).startsWith("No songs here yet.")); // Most starts are faster, and nothing flashes up.
+    SongBrowser browser{rig.desk};
+    browser.goHome();
+    waitUntil([&] { return bus.isHeld() && !browser.isWorking(); });
+    CHECK(browser.message() == nothing); // Most starts are faster, and nothing flashes up.
     waitUntil([&] { return rig.desk.isLookingForOldSongs(); });
-    CHECK(textOfList(rig).startsWith("Looking for your songs"));
-    CHECK(textOfList(rig).endsWith("You can work meanwhile."));
+    CHECK(browser.message().startsWith("Looking for your songs"));
+    CHECK(browser.message().endsWith("You can work meanwhile."));
     CHECK(rig.asked().isEmpty());
     rig.edit();
 
@@ -408,7 +335,8 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
         bus.letGo();
         rig.settle();
         CHECK(rig.asked() == "Brought over 1 song.");
-        CHECK(rig.app.songFinder.songs().size() == 1);
+        waitUntil([&] { return browser.rows().size() == 1; });
+        return;
     }
     SUBCASE("then it cannot be read")
     {
@@ -417,7 +345,7 @@ TEST_CASE("bringing over: while the app waits for a slow drive, the empty list s
         CHECK(rig.asked().isNotEmpty());
     }
     waitUntil([&] { return !rig.desk.isLookingForOldSongs(); });
-    CHECK(textOfList(rig).startsWith("No songs here yet."));
+    CHECK(browser.message() == nothing);
 }
 
 TEST_CASE("bringing over: somebody closes the app while a song is fetched, and starts it again at once")

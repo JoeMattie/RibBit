@@ -97,6 +97,9 @@ bool hasWarning(const juce::Button&);
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);
 
+// Draws a button less high than what a finger can hit.
+void setMarginsAboveAndBelow(juce::TextButton&, int margin);
+
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere);

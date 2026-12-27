@@ -4,13 +4,6 @@
 
 namespace iconsequence::test {
 
-void FakeWindows::chooseSongToOpen(const juce::File& folder, std::function<void(std::optional<juce::File>)> then)
-{
-    heading = "Open";
-    startedAt = folder;
-    toOpen = std::move(then);
-}
-
 void FakeWindows::chooseWhereToSave(const juce::String& newHeading, const juce::File& suggestion,
                                     std::function<void(std::optional<FileToWrite>)> then)
 {
@@ -22,19 +15,13 @@ void FakeWindows::chooseWhereToSave(const juce::String& newHeading, const juce::
 void FakeWindows::choose(const juce::File& file, bool mayReplace)
 {
     REQUIRE(isOpen());
-    if (const auto then = std::exchange(toOpen, nullptr))
-        then(file);
-    else
-        std::exchange(toSave, nullptr)(FileToWrite{file, mayReplace});
+    std::exchange(toSave, nullptr)(FileToWrite{file, mayReplace});
 }
 
 void FakeWindows::cancel()
 {
     REQUIRE(isOpen());
-    if (const auto then = std::exchange(toOpen, nullptr))
-        then(std::nullopt);
-    else
-        std::exchange(toSave, nullptr)(std::nullopt);
+    std::exchange(toSave, nullptr)(std::nullopt);
 }
 
 TemporaryFolder::TemporaryFolder()
@@ -61,15 +48,16 @@ Song songCalled(const std::string& title)
     return song;
 }
 
-DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppFolders> otherFolders)
+DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppFolders> otherFolders,
+                 const BrowsedDisk& browsed)
     : folders(otherFolders.value_or(disk.appFolders())),
-      ownModel(std::make_unique<AppModel>(std::move(settings), files()))
+      ownModel(std::make_unique<AppModel>(std::move(settings), files(browsed)))
 {
     settle();
     keeper->events.clear();
 }
 
-SongFiles DeskRig::files()
+SongFiles DeskRig::files(const BrowsedDisk& browsed)
 {
     auto newKeeper = std::make_unique<FakeKeeper>();
     auto newWindows = std::make_unique<FakeWindows>();
@@ -89,7 +77,8 @@ SongFiles DeskRig::files()
                     if (recycleBinWorks)
                         recycled.push_back(file);
                     return recycleBinWorks;
-                }};
+                },
+            .browsed = browsed};
 }
 
 void DeskRig::settle()
@@ -98,7 +87,9 @@ void DeskRig::settle()
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
     const auto isLookingAtDisk = [&] {
-        return desk.isLookingAtDisk() || app.songFinder.isLooking() || (ownSounds != nullptr && ownSounds->isWorking());
+        const auto* shown = songBrowser();
+        return desk.isLookingAtDisk() || (shown != nullptr && shown->isWorking()) ||
+               (ownSounds != nullptr && ownSounds->isWorking());
     };
     do {
         keeper->deliver();
@@ -107,6 +98,23 @@ void DeskRig::settle()
             juce::Thread::sleep(1);
         REQUIRE(juce::Time::getMillisecondCounter() - start < longestWait);
     } while (isLookingAtDisk() || keeper->isWaiting());
+}
+
+void DeskRig::browse()
+{
+    browser = std::make_unique<SongBrowser>(desk);
+    browser->goHome();
+    settle();
+}
+
+juce::String DeskRig::shown()
+{
+    REQUIRE(songBrowser() != nullptr);
+    juce::StringArray names;
+    for (const auto& row : songBrowser()->rows())
+        names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
+    names.sort(false);
+    return names.joinIntoString(", ");
 }
 
 float DeskRig::hear(double seconds)
