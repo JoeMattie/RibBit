@@ -150,7 +150,7 @@ TEST_CASE("each way to open a row of the list opens the one that is chosen")
     CHECK(rig.rows().getNameForRow(0) == "Old, folder");
     CHECK(rig.app.editor.song() == before);
     open(rig, rig.placeOfRow(1));
-    CHECK(rig.openSong() == "Demos/Bus"); // Not the one with the same name in the folder before.
+    CHECK(rig.desk.file() == rig.file("Demos/Bus")); // Not the one with the same name in the folder before.
 }
 
 TEST_CASE("only the chosen song is deleted, and never a folder")

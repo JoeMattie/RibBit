@@ -170,6 +170,7 @@ void Arranger::rememberGroup()
     if (!group)
         return;
     copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
+    copiedInTrackLock = editor.song().trackLock;
 }
 
 bool Arranger::moveColumn(int from, int to)
@@ -286,7 +287,8 @@ std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const
 void Arranger::songChanged()
 {
     // Nothing says that another song was opened. An empty history is the only sign of it.
-    if (!editor.canUndo() && !editor.canRedo())
+    const bool isAnotherSong = !editor.canUndo() && !editor.canRedo();
+    if (isAnotherSong || copiedInTrackLock != editor.song().trackLock)
         copied = {};
 }
 
@@ -302,7 +304,7 @@ void Arranger::rememberBlock(const PatternBlock& block)
     const auto& order = editor.song().order;
     std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
     blocks.push_back({order, block});
-    if (blocks.size() > EditorOptions{}.mostUndoSteps)
+    if (blocks.size() > EditorOptions{}.mostUndoSteps + 1) // One before each step that can be undone, and the last one.
         blocks.pop_front();
 }
 

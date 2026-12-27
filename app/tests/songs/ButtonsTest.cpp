@@ -1,6 +1,7 @@
 #include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "SongRig.h"
+#include "core/edit/TrackLockCommands.h"
 
 using namespace iconsequence;
 using test::numbered;
@@ -1405,6 +1406,28 @@ TEST_CASE("another song starts without a group, and without what was copied")
     rig.press("New");
     rig.open(test::songPlaying({5, 6}));
     CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
+}
+
+TEST_CASE("what was copied is gone once Track Lock is switched, because its notes would play other instruments")
+{
+    SongRig rig({0, 1, 2});
+    const auto switchTo = [&rig](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        rig.deliverChanges();
+    };
+    const auto copyGroup = [&rig] {
+        rig.press("Copy group");
+        REQUIRE_FALSE(rig.isGreyedOut("Paste group as repeats"));
+    };
+    rig.selectGroup(0, 1); // It stays selected.
+    copyGroup();
+    switchTo(switchTrackLockOn(makeNewSong().instruments.front()));
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
+    copyGroup();
+    switchTo(setTempo(Tempo{97}));
+    CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+    switchTo(switchTrackLockOff());
     CHECK(rig.isGreyedOut("Paste group as repeats"));
 }
 

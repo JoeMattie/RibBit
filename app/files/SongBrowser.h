@@ -52,6 +52,9 @@ public:
         return std::ranges::find(openRows, row.path) != openRows.end();
     }
 
+    // Whether the folder of the open song is shown and has another song with this name.
+    bool hasOtherSong(const juce::String& name) const;
+
     void choose(const std::filesystem::path&); // Empty for none.
     const Row* chosen() const;
     // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
