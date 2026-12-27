@@ -4,14 +4,20 @@
 
 #include "core/model/Song.h"
 
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
+#include <span>
 
 namespace iconsequence::patterns {
 
 // The gradients of the open song. Each is worked out when somebody first asks for it, and again only when a colour in
 // its pattern has changed, so a long song costs no more than the patterns that are in view. Not for paint(), and only
 // for the message thread.
+//
+// A changed note counts at once. The tempo, the shuffle and the controls of the sounds can change every pattern in view
+// with each movement, so they count only when they rest.
 class PatternPictures {
 public:
     // The 80 that fit in view, and enough others to scroll through most songs without working any out again. On a Mac
@@ -19,10 +25,20 @@ public:
     static constexpr size_t mostKept = 256;
 
     // The song whose patterns count from now on. Costs nothing while it is still the same.
-    void show(std::shared_ptr<const Song>);
+    // Returns whether notes now ring longer or shorter than in the song before. Then call soundsRest() as soon as that
+    // has not happened again for a moment. Another song that was opened does not have to wait.
+    [[nodiscard]] bool show(std::shared_ptr<const Song>);
+    void soundsRest();
+
+    // Whether a kept picture still waits for the sounds that last rested.
+    bool hasWaiting() const;
+
+    // Draws waiting pictures until isTimeUp(), which it asks before each one but the first. Those whose patterns are in
+    // inView come first, in that order; then the other kept ones. Returns whether any picture still waits.
+    bool drawWaiting(std::span<const PatternId> inView, const std::function<bool()>& isTimeUp);
 
     // The very same image until the pattern looks different. None for a pattern without a note, and for one that is not
-    // in the song.
+    // in the song. A waiting picture gives the one that it had before, until drawWaiting() draws its new one.
     juce::Image of(PatternId);
 
 private:
@@ -30,10 +46,15 @@ private:
         ColouredPattern colours;
         juce::Image picture;
         bool isUpToDate = false;
+        bool isWaiting = false;
         std::uint64_t lastAsked = 0;
     };
 
+    void draw(PatternId, Kept&);
+
     std::shared_ptr<const Song> song;
+    SongSounds soundsNow;    // Of the song.
+    SongSounds soundsAtRest; // What the pictures go by.
     std::map<PatternId, Kept> kept;
     std::uint64_t timesAsked = 0;
 };

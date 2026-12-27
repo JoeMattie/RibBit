@@ -43,6 +43,7 @@ public:
 
     const grid::GridLayout& slotPlaces() const { return places; }
     const grid::GridPicture& shownPicture() const { return shown; }
+    const grid::TailsOnScreen& tailsOnScreen() const { return tails; }
     PlayheadLine& playheadLine() { return line; }
     juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
 
@@ -137,7 +138,7 @@ private:
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
-    grid::GridPicture pictureNow() const;
+    grid::GridPicture pictureNow();
     void refresh();
 
     void shownPlaceChanged() override;
@@ -166,6 +167,7 @@ private:
         endWheelRun();
         isWheelIgnored = false;
     }};
+    grid::TailsOnScreen tails;
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 

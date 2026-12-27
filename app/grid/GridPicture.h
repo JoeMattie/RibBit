@@ -2,6 +2,7 @@
 
 #include "../options/Toggles.h"
 #include "GridLayout.h"
+#include "NoteTails.h"
 #include "RaisedKey.h"
 #include "core/model/Column.h"
 
@@ -25,6 +26,8 @@ struct GridPicture {
 
     // The tracks that MUTE or SOLO silences.
     std::array<bool, trackCount> isSilent{};
+
+    std::shared_ptr<const NoteTails> tails = std::make_shared<const NoteTails>(); // Of the notes in slots. Never null.
 };
 
 // Outlines may reach this far outside the slots they surround. At the edges of the grid, that is outside the grid.

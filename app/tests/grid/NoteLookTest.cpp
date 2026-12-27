@@ -176,15 +176,18 @@ TEST_CASE("all marks on a note and on its stop are white, with nothing darker th
     const EveryNoteWithItsStop all{scale};
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
-        const auto fill = look::noteFill(Pitch{pitch});
-        // Each system draws the edges of letters in its own way, so thin ones may not get quite as white.
-        const auto halfwayToWhite = fill.interpolatedWith(juce::Colours::white, 0.5f);
+        const auto ofNote = look::noteFill(Pitch{pitch});
+        const juce::Colour ofStop{98, 106, 118};
         const auto note = insideFace(all.noteAt(pitch), lipAtHalf);
-        const std::array parts{note.withTrimmedRight(8.0f), note.withTrimmedLeft(note.getWidth() - 8.0f),
-                               insideFace(all.stopAt(pitch), lipOfStop)};
+        const std::array parts{std::pair{note.withTrimmedRight(8.0f), ofNote},
+                               std::pair{note.withTrimmedLeft(note.getWidth() - 8.0f), ofNote},
+                               std::pair{insideFace(all.stopAt(pitch), lipOfStop), ofStop}};
         for (size_t part = 0; part < parts.size(); ++part) {
             CAPTURE(part); // The name, the glide sign and the square of the stop.
-            const auto pixels = (parts[part] * scale).toNearestInt();
+            const auto& [area, fill] = parts[part];
+            // Each system draws the edges of letters in its own way, so thin ones may not get quite as white.
+            const auto halfwayToWhite = fill.interpolatedWith(juce::Colours::white, 0.5f);
+            const auto pixels = (area * scale).toNearestInt();
             int whitePixels = 0, darkerPixels = 0;
             for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
                 for (int x = pixels.getX(); x < pixels.getRight(); ++x) {
