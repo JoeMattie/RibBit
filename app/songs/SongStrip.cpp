@@ -202,7 +202,14 @@ void SongStrip::show(const StripState& next)
     const auto playingPlace = placeOf(state);
     const bool personWentElsewhere = !state.keepsPlayingSectionInView && showsSomethingElse(state, before)
                                     && state.shownPlace != playingPlace;
-    if (personWentElsewhere) {
+    if (!state.staysAtSlot && !state.keepsPlayingSectionInView && state.copyStep == CopyStep::none)
+        followedBeforeCopy.reset();
+    if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
+        followsPlaying = followedBeforeCopy.value_or(followsPlaying);
+        columnForStop.reset();
+    } else if (personWentElsewhere) {
+        if (state.copyStep == CopyStep::place && !followedBeforeCopy)
+            followedBeforeCopy = followsPlaying;
         followsPlaying = true;
         bringIntoView(state.shownPlace, false);
     } else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtSlot) {
@@ -249,6 +256,7 @@ void SongStrip::scrolled()
     if (!scrollsByItself && distance != 0) {
         scrollingWay = held ? 0 : distance;
         followsPlaying = state.playing && isInView(state.playing->place);
+        followedBeforeCopy.reset();
         columnForStop.reset();
         window->startTimer(stillMilliseconds);
     }
@@ -573,8 +581,11 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
     const int positionBefore = position();
     const auto what = onRightClick(slot, done.selected);
     const bool isCopy = what == RightClicked::copied;
-    if (isCopy)
+    if (isCopy) {
         columnForStop = identityAt(state.order, slot.place);
+        if (!state.keepsPlayingSectionInView) // It can be the column that plays, and cut off.
+            bringIntoView(slot.place, false);
+    }
     // A copy that has not moved the song still lies there, so the next right click can take it out.
     if (isCopy ? position() != positionBefore : what != RightClicked::nothing)
         lastRightClick = LastRightClick{what, slot.place, pointer, PressTime::of(release)};

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/CopyStep.h"
 #include "../controls/MousePress.h"
 #include "../controls/PlaceGroup.h"
 #include "ColumnBox.h"
@@ -24,6 +25,7 @@ struct StripState {
     std::optional<PlaceRange> looped; // What Loop repeats
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
+    CopyStep copyStep = CopyStep::none;     // Only while it is being done
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
@@ -32,7 +34,8 @@ struct StripState {
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
                one.staysAtSlot == other.staysAtSlot &&
-               one.keepsPlayingSectionInView == other.keepsPlayingSectionInView && one.dragAction == other.dragAction;
+               one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
+               one.copyStep == other.copyStep && one.dragAction == other.dragAction;
     }
 };
 
@@ -188,6 +191,7 @@ private:
     std::optional<LastRightClick> lastRightClick; // If it has put something else under the pointer
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
+    std::optional<bool> followedBeforeCopy; // While the screen stays at a copy, unless the person has scrolled since
     bool scrollsByItself = false;
     std::optional<Identity> columnForStop; // See showAtStop().
     int lastPosition = 0;

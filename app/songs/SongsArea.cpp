@@ -162,7 +162,9 @@ SongsArea::Selected SongsArea::selectedNow() const
 // When it led back to what plays, the strip is there already, or the person has scrolled away from it.
 void SongsArea::historyLedHere()
 {
-    if (workspace.playhead().place != workspace.shownPlace())
+    if (workspace.copyStep() == CopyStep::takeBack)
+        refreshStrip(); // It has to hear of this now, also when nothing else is selected.
+    else if (workspace.playhead().place != workspace.shownPlace())
         strip.showAtStop(workspace.shownColumn().identity);
 }
 
@@ -265,6 +267,7 @@ songs::StripState SongsArea::stripState() const
                             .looped = workspace.loopedPlaces(),
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
+                            .copyStep = workspace.copyStep(),
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};

@@ -3,6 +3,7 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "ChordTracks.h"
+#include "CopyStep.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "MousePress.h"
@@ -247,6 +248,8 @@ public:
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
+    /// What is being done with a copy by right click, while the listeners hear of it.
+    CopyStep copyStep() const { return stepNow; }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -349,7 +352,8 @@ private:
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
-    bool selectSourceOrCopy(std::size_t step);
+    void selectSourceOrCopy(std::size_t step);
+    CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -390,6 +394,7 @@ private:
     SlotRect selectedSlots;
     std::deque<PlacedCopy> placedCopies;
     std::deque<PlacedPattern> placedPatterns;
+    CopyStep stepNow = CopyStep::none; // See copyStep().
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
