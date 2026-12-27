@@ -71,6 +71,23 @@ It shows the songs in the Songs folder, and those in every other folder in which
 - **What cannot be read.** If a Songs folder of this copy of the app is there and cannot be read, the window names it in place of the songs or below those of the other folders. The list omits other unreadable folders and missing drives without a message.
 - **It looks again** when the SONG window opens, after each save and export, after a song was deleted, and when songs were brought over or came back from their [spare copies](#spare-copies). While a folder does not answer, its songs from the last time stay.
 
+### Looking into a folder
+
+Not in the app yet. Louie wants to go through folders in the SONG window itself, instead of in the system's file window. These rules hold for the part that reads the folders and is ready for it.
+
+| Topic | What ours does |
+|---|---|
+| What shows | The folders in it by name, and the songs in it with the newest first. Capitals do not matter, "Set 2" comes before "Set 10", and an accent decides only between names that are otherwise the same. The order is that of the system for English, whatever language the computer has. Windows and a Mac differ in details, such as where й stands. On the same system, the same names always come in the same order, whatever drive they are on. Names that are no valid text come last. Other files are left out. |
+| Hidden folders | Left out, such as `$Recycle.Bin` on Windows and Library on a Mac. |
+| Links | A link to a folder or a song counts as one. A link to nothing is left out, also while its drive is out. |
+| A song whose date cannot be read | Comes last. It is not left out. |
+| The way up | Leads to the folder around it, and from the top of a drive to the list of drives. That also works while the drive does not answer. |
+| Drives | On Windows, every drive with a letter. On a Mac, those that Finder shows. They show at once, and each name follows when its drive has said it. |
+| A drive that is slow or does not answer | Holds up only its own folder. The screen, a save, other folders and closing the app never wait for it. |
+| Somebody goes on before the folder is there | The app stops reading it and never shows it late. |
+| Nothing can be shown | The app can tell why: the folder is gone, its drive is out, it is a file, or the person or the system does not allow it. If reading fails halfway, it shows nothing rather than half a folder. |
+| What it changes | Nothing. It writes no file and changes none. |
+
 ### Rules
 
 | Topic | What ours does |
@@ -916,7 +933,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 | Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The app says which, during the export and at the end: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback, but its sounds add nothing to the end of the file. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
-| Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
+| Title and author | Written as tags into the MP3 and the WAV. The app writes the ID3 header of the MP3 itself, so there is only one. On Windows, Microsoft's encoder makes only the sound. Its file writer, which would [add a header of its own](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), is not used. |
 
 ### Length
 
@@ -971,6 +988,19 @@ Used for the first save of a song and for every export:
 5. Cut to 100 characters, without splitting a character.
 
 Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file). Letters with accents, other alphabets and emoji stay. JUCE's own name cleaner does not cover rules 3 and 4.
+
+**A name that somebody types** in a window of our own is not changed. The app says what is wrong with it. This check is ready, and no window uses it yet. The same rules count on every system, because songs go from one to the other:
+
+| Not allowed | Why |
+|---|---|
+| Nothing, or only spaces | |
+| `< > : " / \ \| ? *` and control characters | On Windows, "Bus:2" would be hidden inside a file called "Bus". `/` and `\` lead to another folder. |
+| A point or a space at the end | Windows leaves it out, so the file would have another name. |
+| A name for a device, such as `NUL` or `com1.old` | Windows writes to the device, and the song would be lost. |
+| `._` at the beginning | A Mac hides such files. |
+| More than 100 characters | The same length as for names that the app makes. |
+
+The path can be too long as well. That depends on the folder, so it counts only for the system on which the app runs: 259 letters on Windows, because [many programs stop there][ms-paths], and 1,023 bytes on a Mac.
 
 ### When something goes wrong
 

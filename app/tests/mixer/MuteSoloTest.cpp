@@ -286,7 +286,9 @@ TEST_CASE("the piano keys, a tapped note, the step buttons and HOLD TO HEAR are 
         {"note for a beat", [](Workspace& workspace) { workspace.soundSlotForABeat({0, 0}); }},
         {"step button", [](Workspace& workspace) { workspace.pressStep(1); }},
         {"hold to hear", [](Workspace& workspace) { workspace.pressNote(test::noteWith(64)); }},
-        {"chosen sound", [](Workspace& workspace) { workspace.hearChosenSound(test::noteWith(64)); }},
+        {"chosen waveform", [](Workspace& workspace) { workspace.hearChosenWaveform(test::noteWith(64)); }},
+        {"chosen preset", [](Workspace& workspace) { workspace.hearChosenPreset(test::noteWith(64)); }},
+        {"preset chosen again", [](Workspace& workspace) { workspace.hearChosenPreset(test::noteWith(64), true); }},
     };
     for (const Way& way : ways)
         for (const auto& [byMute, whilePlaying] :

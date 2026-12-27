@@ -48,6 +48,27 @@ Checksum checksumOf(std::string_view bytes)
     return result;
 }
 
+// For disks in tests. The real ones do it in one go.
+DiskResult Disk::browse(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
+                        const GoOn& goOn, std::vector<NameToShow>& found)
+{
+    found.clear();
+    std::vector<std::string> folders;
+    std::vector<FileInFolder> files;
+    DiskResult result = listFolders(folder, folders);
+    if (result == DiskResult::done && (!goOn || goOn()))
+        result = list(folder, files);
+    if (result != DiskResult::done)
+        return result;
+    std::erase_if(files, [&](const FileInFolder& file) { return !isWanted(file.name); });
+    for (std::string& name : folders) // A name that nobody can judge is in both lists.
+        if (std::ranges::none_of(files, [&](const FileInFolder& file) { return !file.changed && file.name == name; }))
+            found.push_back({.name = std::move(name), .isFolder = true});
+    for (FileInFolder& file : files)
+        found.push_back({std::move(file.name), false, file.changed, file.isLink});
+    return result;
+}
+
 bool isDeleted(Disk& disk, std::filesystem::path folder)
 {
     Found found = disk.look(folder);

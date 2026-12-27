@@ -75,6 +75,8 @@ public:
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
     bool differsFromPreset() const;
+    // Whether the instrument is this preset from this folder, and nobody has changed it since.
+    bool hasAlready(const Instrument& preset, const std::string& folder) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
     void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
@@ -93,7 +95,6 @@ public:
 private:
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
-    bool hasAlready(const Instrument&, const std::string& folder) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
     bool isDeleted(OwnPresetNumber) const;
     void remember(OwnPresetNumber);

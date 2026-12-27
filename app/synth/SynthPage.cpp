@@ -44,7 +44,7 @@ public:
         setTitle("Sound");
         const auto step = [this, &notePreview](int direction) {
             instrument.loadNext(direction);
-            notePreview.hearChosenSound();
+            notePreview.hearChosenPreset();
         };
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
