@@ -85,11 +85,11 @@ TEST_CASE("a sound that is saved from an instrument with a colour has none")
 
 TEST_CASE("the empty slot has no colour to change")
 {
-    ColourRig rig;
+    SynthRig rig;
     rig.instrument.open(2);
     REQUIRE(rig.instrument.isEmptySlot());
     const auto before = rig.app.editor.snapshot();
-    rig.choose(bright);
+    rig.instrument.setColour(bright);
     CHECK(rig.app.editor.snapshot() == before);
     CHECK_FALSE(rig.instrument.chosenColour());
 }
