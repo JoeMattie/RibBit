@@ -38,7 +38,7 @@ Volume volumeOf(float value)
 
 } // namespace
 
-HeardSettings::HeardSettings() : changes(automated::count), whenLoopBegan(automated::count)
+HeardSettings::HeardSettings() : changes(automated::count), slideStarts(automated::count)
 {
     sounds.reserve(InstrumentNumber::highest);
 }
@@ -128,18 +128,19 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
 void HeardSettings::beginColumn(const PlayableSong& song, const Sequencer& sequencer)
 {
     const std::optional<int> place = sequencer.position().place;
-    const bool goesOn = place && lastPlace && *place == *lastPlace + 1;
-    if (sequencer.startedAnew() || !place) {
-        columnsSinceLoop.reset();
-    } else if (goesOn) {
-        if (columnsSinceLoop)
-            ++*columnsSinceLoop;
-    } else {
-        columnsSinceLoop = 0;
+    if (sequencer.startedAnew()) {
+        std::ranges::fill(slideStarts, ColumnStart{});
+        columnsBegun = 0;
+    } else if (place) {
+        ++columnsBegun;
+        const bool isBackInLoop = lastPlace != *place - 1;
         for (const std::uint32_t number : song.automation().slidesIn(*place)) {
-            const std::size_t control = song.automation().allSlides()[number].control;
-            const Change& change = changes[control];
-            whenLoopBegan[control] = change.holds ? change.value : valueInSong(control, song).value_or(0.0f);
+            const Slide& slide = song.automation().allSlides()[number];
+            if (!isBackInLoop && slide.begins != song.automation().startTickOf(*place))
+                continue;
+            const Change& change = changes[slide.control];
+            slideStarts[slide.control] = {columnsBegun,
+                change.holds ? change.value : valueInSong(slide.control, song).value_or(slide.from)};
         }
     }
 }
@@ -151,15 +152,16 @@ void HeardSettings::slide(const PlayableSong& song, const Sequencer& sequencer, 
     if (!place || automation.allSlides().empty())
         return;
     const double now = static_cast<double>(automation.startTickOf(*place)) + tick;
-    const auto loopBegan = columnsSinceLoop
-        ? std::optional(automation.startTickOf(std::max(*place - *columnsSinceLoop, 0))) : std::nullopt;
     for (const std::uint32_t number : automation.slidesIn(*place)) {
         Slide slide = automation.allSlides()[number];
         if (!slide.isUnderWay(now) || changes[slide.control].isByHand)
             continue;
-        if (loopBegan && slide.begins <= *loopBegan) {
-            slide.begins = *loopBegan;
-            slide.from = whenLoopBegan[slide.control];
+        if (const ColumnStart& start = slideStarts[slide.control]; start.column > 0) {
+            const int placeOfStart = std::max(*place - (columnsBegun - start.column), 0);
+            if (const std::int64_t began = automation.startTickOf(placeOfStart); slide.begins <= began) {
+                slide.begins = began;
+                slide.from = start.value;
+            }
         }
         change(slide.control, slide.valueAt(now), song);
     }

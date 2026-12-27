@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
@@ -186,6 +187,34 @@ TEST_CASE("a loop in the middle of a way begins its second round where the first
     const Way secondRound{"track.1.volume", heard, 0, 16, 48};
     CHECK(isSame(played(song, 32 * framesInStep, {1, 0}, {.loopPattern = true}),
                  movedByHand(song, {firstRound, secondRound}, 32, {.loopPattern = true}, {1, 0})));
+}
+
+TEST_CASE("when the whole song starts over, everything begins as the song says, so a fade-out at its end comes again")
+{
+    Song song = oneRow();
+    song.order.push_back(Column::with(patternWithNumber(2)));
+    song.patterns[2] = song.patterns[0];
+    song.patterns[2].id = patternWithNumber(2);
+    song.patterns[2].identity = Identity();
+    song.patterns[2].automation[{0, 31}] = gliding("master.volume", 0.0);
+    constexpr int frames = 2 * stepCount * framesInStep;
+    const auto loudness = [&](const std::vector<float>& sound, int round, int step) {
+        const auto first = sound.begin() + 2 * (round * frames + step * framesInStep);
+        return std::sqrt(std::accumulate(first, first + 2 * framesInStep, 0.0,
+            [](double sum, float sample) { return sum + double{sample} * sample; }));
+    };
+    const std::vector<float> sound = played(song, 2 * frames);
+    for (int step = 1; step < 2 * stepCount; ++step) { // The first step still has the end of the last note.
+        CAPTURE(step);
+        CHECK(loudness(sound, 1, step) == doctest::Approx(loudness(sound, 0, step)).epsilon(0.02));
+    }
+    CHECK(loudness(sound, 0, 63) < 0.02 * loudness(sound, 0, 33));
+
+    // A loop over all of the song is a loop all the same. So it stays silent.
+    Recorder looping({.loopPattern = true, .group = PlaceRange{0, 1}});
+    looping.player->play({0, 0});
+    looping.record(*playable(song), 2 * frames);
+    CHECK(loudness(looping.sound, 1, 40) < 0.001 * loudness(sound, 1, 40));
 }
 
 TEST_CASE("a choice and a switch change on the step, also with Glide, and every other control of the note slides")

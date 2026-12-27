@@ -64,11 +64,15 @@ private:
     bool isAnyByHand = false;
     std::optional<Identity> followed;
 
-    /// Where the song was last. When it goes back in a loop, everything stays as it is heard then, and what slides goes on
-    /// from there.
+    /// In a loop, changes stay. So a slide that is under way when a loop goes back, or that begins with a column, begins
+    /// from what is heard there, whatever the song had when it came there first.
+    struct ColumnStart {
+        int column = 0; ///< As columnsBegun counts. 0 is none.
+        float value = 0;
+    };
+    std::vector<ColumnStart> slideStarts; ///< By control.
+    int columnsBegun = 0;                 ///< Since the song started anew.
     std::optional<int> lastPlace;
-    std::optional<int> columnsSinceLoop;
-    std::vector<float> whenLoopBegan; ///< By control, for those that slide then.
 
     std::vector<InstrumentSound> sounds;
     std::array<TrackSettings, trackCount> trackSettings{};
