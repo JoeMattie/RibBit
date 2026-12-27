@@ -354,6 +354,43 @@ std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames
     return heard;
 }
 
+int rowsHolding(const Song& song, PatternId id)
+{
+    int count = 0;
+    for (const Column& column : song.order)
+        for (const auto& slot : column.patterns)
+            if (slot == id)
+                ++count;
+    return count;
+}
+
+/// Where a pattern stands and one note of it at or after the step that plays now.
+struct NotePlace {
+    int place = 0;
+    int row = 0;
+    int track = 0;
+    int step = 0;
+    Note note;
+};
+
+std::optional<NotePlace> aComingNote(const Song& song, PatternId id, int fromStep)
+{
+    std::optional<NotePlace> best;
+    for (int place = 0; place < static_cast<int>(song.order.size()); ++place) {
+        for (int row = 0; row < rowCount; ++row) {
+            if (song.order.at(static_cast<std::size_t>(place)).at(row) != id)
+                continue;
+            const Pattern& pattern = *song.findPattern(id);
+            for (int track = 0; track < tracksInPattern; ++track)
+                for (int step = fromStep; step < stepCount; ++step)
+                    if (const auto* note = std::get_if<Note>(&pattern.at({track, step})))
+                        if (!best || step < best->step)
+                            best = NotePlace{place, row, track, step, *note};
+        }
+    }
+    return best;
+}
+
 } // namespace
 
 // The checks below ask of every slot in the grid, "what should be here now?", which is the opposite
@@ -697,11 +734,46 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
 
         playBoth(editor.song(), dice.between(1, 2 * stepFrames));
         for (int edit = dice.between(0, 4); edit > 0; --edit) {
-            static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
+            if (dice.oneIn(2)) {
+                const int place = dice.between(0, static_cast<int>(editor.song().order.size()) - 1);
+                const int row = dice.between(0, rowCount - 1);
+                if (editor.song().order.at(static_cast<std::size_t>(place)).at(row))
+                    static_cast<void>(editor.apply(copyPatternTo({place, row}, {place, row}, CopyOfPattern::withNewNumber)));
+            } else {
+                static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
+            }
             playBoth(editor.song(), dice.between(1, 2 * stepFrames));
+        }
+        std::optional<PatternId> replacement;
+        if (const auto place = switches.position().place; place && *place >= 0
+            && *place < static_cast<int>(editor.song().order.size())) {
+            const int row = dice.between(0, rowCount - 1);
+            if (editor.song().order.at(static_cast<std::size_t>(*place)).at(row)) {
+                if (editor.apply(copyPatternTo({*place, row}, {*place, row}, CopyOfPattern::withNewNumber)).ok())
+                    replacement = editor.song().order.at(static_cast<std::size_t>(*place)).at(row);
+            }
         }
         const auto locked = editor.snapshot();
         REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        if (replacement && rowsHolding(*locked, *replacement) == 1 && rowsHolding(editor.song(), *replacement) == 1) {
+            playBoth(*locked, dice.between(1, 2 * stepFrames));
+            const auto where = aComingNote(*locked, *replacement, switches.position().step + 1);
+            if (where) {
+                const int pitch = where->note.pitch.value() == Pitch::highest ? Pitch::highest - 1
+                                                                              : where->note.pitch.value() + 1;
+                const std::vector<NotePitch> pitches{
+                    {SlotPosition{where->row * tracksInPattern + where->track, where->step}, Pitch{pitch}}};
+                Song staysSong = *locked;
+                REQUIRE(setPitches(where->place, pitches).change(staysSong).ok());
+                REQUIRE(editor.apply(setPitches(where->place, pitches)).ok());
+                for (int turn = 0; turn < 6; ++turn)
+                    playBoth(staysSong, dice.between(1, 20 * stepFrames));
+            } else {
+                for (int turn = 0; turn < 5; ++turn)
+                    playBoth(*locked, dice.between(1, 20 * stepFrames));
+            }
+            continue;
+        }
         for (int turn = 0; turn < 6; ++turn) {
             playBoth(*locked, dice.between(1, 20 * stepFrames));
             if (dice.oneIn(2))

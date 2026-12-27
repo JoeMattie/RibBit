@@ -63,6 +63,10 @@ struct Song {
     /// number the note holds. So ask instrumentOn(), and not the note.
     bool trackLock = false;
 
+    /// Tells one switch of Instrument Track Lock Mode from another. It is empty until the mode is first switched.
+    /// Not saved, and left out of ==.
+    std::optional<Identity> trackLockSwitch;
+
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
 
@@ -71,7 +75,14 @@ struct Song {
     const Instrument* findInstrument(InstrumentNumber number) const;
 
     /// Compares what is saved. See also haveSameIdentities().
-    friend bool operator==(const Song&, const Song&) = default;
+    friend bool operator==(const Song& one, const Song& other)
+    {
+        return one.name == other.name && one.author == other.author && one.comment == other.comment
+            && one.tempo == other.tempo && one.shuffle == other.shuffle && one.tracks == other.tracks
+            && one.masterVolume == other.masterVolume && one.instruments == other.instruments
+            && one.savedSounds == other.savedSounds && one.patterns == other.patterns
+            && one.order == other.order && one.trackLock == other.trackLock;
+    }
 };
 
 /// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.

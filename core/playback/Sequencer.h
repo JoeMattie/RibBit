@@ -29,11 +29,12 @@ enum class RingingNotes {
 /// Turns a song into note events. It knows nothing of sound cards or clocks: each render() call moves
 /// it on by one block, so it runs live or as fast as the computer can.
 ///
-/// The song may be edited between blocks. Tempo, shuffle, notes and breaks take effect as they come.
-/// Edits to the playing order count when the column that plays has ended. Until then its patterns play on,
-/// even if they were taken out of the song. Three things count at once: a pattern that comes into an empty slot of the
-/// column joins in, one that began empty in such a slot goes when Undo takes it out of the song, and a row goes over to
-/// the copy of its pattern that it gets when Song::trackLock goes off.
+/// The song may be edited between blocks. Tempo, shuffle and notes take effect as they come, and so do breaks.
+/// A column plays to its end as it was when its mode was last switched, and a switch of the mode, and anything changed
+/// after it, counts from the next column on. Undo to a switch from before the column began counts at once. Edits to
+/// the playing order count when the column that plays has ended. Until then its patterns play on, even if they were
+/// taken out of the song. Two things count at once: a pattern that comes into an empty slot of the column joins in, and
+/// one that began empty in such a slot goes when Undo takes it out of the song.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -126,13 +127,12 @@ private:
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
-    void followTrackLock(const Song& song);
+    void takeMode(const Song& song);
     void followPatterns(const Song& song);
     void followPattern(int row, const Song& song);
     bool wasUndone(int row, const Song& song) const;
     void startPattern(int row, const Song& song);
     const Pattern* patternInOrder(int row, const Song& song) const;
-    bool holdsNotesOf(int row, const Pattern& pattern) const;
     bool isPlayingElsewhere(int row, const Song& song) const;
     void showPosition();
     void begin(const Song& song, std::vector<NoteEvent>& events);
@@ -159,8 +159,8 @@ private:
     std::optional<FollowedPlace> playingPlace; ///< Empty before the first one.
     PlaceMemory places;
 
-    bool trackLock = false;                   ///< As in the song of the last block.
-    std::array<bool, rowCount> staysLocked{}; ///< The rows that go on as with the lock until the column ends.
+    std::optional<Identity> columnSwitch; ///< The switch of the mode that the column began with.
+    bool playsByTracks = false;           ///< Whether the mode was on when the column began.
 
     std::optional<StartRequest> startRequest;
     std::optional<JumpRequest> jumpRequest;
