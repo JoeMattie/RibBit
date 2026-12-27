@@ -639,7 +639,7 @@ These details are **Proposal**:
 
 **Decided** by Louie on 2026-12-26: turning a sound control does not end the chord. With **Write** on, you hold C and E, turn Width and press G. G joins C and E as one chord on the same step.
 
-**Decided** on 2026-12-27: the same goes for every change that touches no note, such as Tempo, Shuffle, the volumes of the tracks and the Master, MUTE and SOLO. So you can play a melody with one hand and change the tempo with the other, and every note stays. What this section says about a turn goes for these changes too. The title, the author and the comment of the song also touch no note (**Proposal**).
+**Decided** on 2026-12-27: the same goes for every change that touches no note, such as Tempo, Shuffle, the volumes of the tracks and the Master, MUTE and SOLO. So you can play a melody with one hand and change the tempo with the other, and every note stays. What this section says about a turn goes for these changes too. The title, the author and the comment of the song also touch no note.
 
 | Topic | What ours does |
 |---|---|
