@@ -435,7 +435,10 @@ TEST_CASE("pictures of a song that is selected")
         const auto save = [&](const juce::String& name) {
             for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
                 rig.page.setSize(size.x, size.y);
-                CHECK(savePicture(rig.page, folder.getChildFile(name + "-" + juce::String(size.x) + ".png")).wasOk());
+                const auto file = folder.getChildFile(name + "-" + juce::String(size.x) + ".png");
+                CHECK(savePicture(rig.page, file).wasOk());
+                CHECK(rig.waitUntil([&rig] { return !rig.songWindow()->songPicture().isDrawing(); }));
+                CHECK(savePicture(rig.page, file).wasOk()); // Once more, with the picture of the song
             }
         };
         save("song-open");
