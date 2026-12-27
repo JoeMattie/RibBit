@@ -4,8 +4,8 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 
 ## Start and stop playback
 
-1. Click **To start** to rewind to the beginning.
-2. Click **Play** in the upper control row.
+1. Click **To start** in the first row of the left shelf to rewind to the beginning.
+2. Click **Play** in the same first row of the left shelf.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
 The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Sound settings**, or **About** is open.
@@ -16,7 +16,7 @@ Stop lets sounding notes fade out with their own **Release**. A new **Play** cut
 
 ## Loop a column or a group
 
-Click **Loop** in the upper control row to turn looping on and off.
+Click **Loop** in the first row of the left shelf to turn looping on and off.
 
 - With **Loop** off, the song plays every column from left to right and returns to the first column after the last one.
 - With **Loop** on and no group selected, the column on screen repeats. **NEW**, **CLONE**, and **REPEAT** bring a new column to the screen, so the loop follows that column after the current column ends.
