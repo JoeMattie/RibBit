@@ -1,3 +1,4 @@
+#include "../AtGitHub.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
@@ -355,7 +356,6 @@ TEST_CASE("drawing keeps up with playback")
     constexpr float scale = 2.0f;
     constexpr int rounds = 5;
     constexpr double oneScreenRefresh = 1000.0 / 60.0;
-    const auto isAtGitHub = juce::SystemStats::getEnvironmentVariable("GITHUB_ACTIONS", {}).isNotEmpty();
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     for (const auto style : everyStyle) {
@@ -383,7 +383,7 @@ TEST_CASE("drawing keeps up with playback")
         test::drawGrid(picture, scale);
         MESSAGE("playhead style ", static_cast<int>(style), ": ", bestRound, " ms for each step, slowest ", slowestStep,
                 " ms, whole grid ", milliseconds() - start, " ms");
-        if (isAtGitHub)
+        if (test::isAtGitHub())
             std::cout << "Found out: one step takes " << bestRound << " ms to draw, with no limit here" << std::endl;
         else
             CHECK(bestRound < oneScreenRefresh);

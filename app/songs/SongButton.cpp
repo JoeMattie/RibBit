@@ -46,8 +46,35 @@ void SongButton::updateTooltip()
     setTooltip(getTitle() + ". " + reasonNot.value_or(explanation));
 }
 
+void SongButton::triggerClick()
+{
+    isRepeat = false;
+    TextButton::triggerClick();
+}
+
+bool SongButton::keyPressed(const juce::KeyPress& key)
+{
+    const bool isUsed = TextButton::keyPressed(key); // Calls triggerClick() for Return, and the click comes later.
+    if (key.isKeyCode(juce::KeyPress::returnKey))
+        isRepeat = std::exchange(isReturnHeld, true);
+    return isUsed;
+}
+
+bool SongButton::keyStateChanged(bool isKeyDown)
+{
+    isReturnHeld = isReturnHeld && juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::returnKey);
+    return TextButton::keyStateChanged(isKeyDown);
+}
+
+void SongButton::focusLost(FocusChangeType cause)
+{
+    isReturnHeld = false;
+    TextButton::focusLost(cause);
+}
+
 void SongButton::mouseDown(const juce::MouseEvent& event)
 {
+    isRepeat = event.getNumberOfClicks() > 1;
     onPress();
     TextButton::mouseDown(event);
 }
