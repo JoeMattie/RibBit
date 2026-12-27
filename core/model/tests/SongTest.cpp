@@ -45,6 +45,24 @@ TEST_CASE("a place in the order may have empty slots, but not only those")
     CHECK(findProblem(song) == "A place in the playing order has no pattern.");
 }
 
+TEST_CASE("with Track Lock on, the number in a note does not count, and off, it does")
+{
+    Song song = makeNewSong();
+    const Note note{.pitch = Pitch{50}, .instrument = InstrumentNumber{99}, .velocity = Velocity{9}, .glide = true};
+    song.patterns.at(0).at({1, 5}) = note;
+    song.order.at(0).at(2) = song.patterns.at(0).id;
+    CHECK(instrumentOn(song, 9, note) == InstrumentNumber{99});
+    CHECK(slotsOf(song, song.order[0]).at({9, 5}) == Slot{note});
+
+    song.trackLock = true;
+    CHECK(instrumentOn(song, 9, note) == InstrumentNumber{10});
+    Note expected = note;
+    for (const int track : {1, 9}) {
+        expected.instrument = InstrumentNumber{track + 1};
+        CHECK(slotsOf(song, song.order[0]).at({track, 5}) == Slot{expected});
+    }
+}
+
 TEST_CASE("the patterns of a place lie below each other")
 {
     Song song = makeNewSong();

@@ -58,6 +58,13 @@ std::optional<std::string> findProblemInSavedSounds(const std::vector<Instrument
     return std::nullopt;
 }
 
+void setInstrument(TrackSlots& slots, InstrumentNumber instrument)
+{
+    for (Slot& slot : slots)
+        if (auto* note = std::get_if<Note>(&slot))
+            note->instrument = instrument;
+}
+
 } // namespace
 
 bool haveSameIdentities(const Song& one, const Song& other)
@@ -74,6 +81,9 @@ SlotGrid slotsOf(const Song& song, const Column& column)
         if (const auto id = column.at(row))
             if (const Pattern* pattern = song.findPattern(*id))
                 grid.setRow(row, *pattern);
+    if (song.trackLock)
+        for (int track = 0; track < trackCount; ++track)
+            setInstrument(grid.slots.at(track), instrumentOfTrack(track));
     return grid;
 }
 
@@ -123,6 +133,9 @@ std::optional<std::string> findProblem(const Song& song)
         return limitReached("A song", mostOrderEntries, "columns");
     if (song.instruments.size() > InstrumentNumber::highest)
         return limitReached("A song", InstrumentNumber::highest, "instruments");
+    if (song.trackLock && song.instruments.size() < trackCount)
+        return "In Instrument Track Lock Mode, a song needs an instrument for each of its " + std::to_string(trackCount)
+            + " tracks.";
 
     if (characterCount(song.name) > longestSongName)
         return limitReached("The name of a song", longestSongName, "characters");
@@ -162,6 +175,23 @@ std::optional<std::string> findProblem(const Song& song)
             return "A copied place in the playing order has not got an identity of its own.";
     }
     return std::nullopt;
+}
+
+void storeTrackInstruments(Song& song)
+{
+    if (!song.trackLock)
+        return;
+    std::set<PatternId> stored;
+    for (int row = 0; row < rowCount; ++row) {
+        for (const Column& column : song.order) {
+            const auto& id = column.at(row);
+            if (!id || !stored.insert(*id).second)
+                continue;
+            Pattern& pattern = *song.findPattern(*id);
+            for (int track = 0; track < tracksInPattern; ++track)
+                setInstrument(pattern.slots.at(track), instrumentOfTrack(row * tracksInPattern + track));
+        }
+    }
 }
 
 } // namespace iconsequence
