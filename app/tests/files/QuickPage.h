@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "ClickRun.h"
 #include "PageRig.h"
 #include "files/QuestionBox.h"

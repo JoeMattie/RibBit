@@ -1,7 +1,7 @@
 #include "../Contrast.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "mixer/MixerButton.h"
 #include "mixer/MixerPanel.h"
 #include "shell/LargePanel.h"

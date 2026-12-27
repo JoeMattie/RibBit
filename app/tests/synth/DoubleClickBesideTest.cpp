@@ -1,4 +1,4 @@
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "SynthRig.h"
 
 using namespace iconsequence;

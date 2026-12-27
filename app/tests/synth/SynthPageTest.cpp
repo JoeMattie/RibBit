@@ -1,7 +1,7 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
+#include "../HiddenWindow.h"
 #include "../PressClock.h"
-#include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
 

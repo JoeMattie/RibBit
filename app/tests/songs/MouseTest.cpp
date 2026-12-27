@@ -2,7 +2,7 @@
 
 #include "../DoubleClickTime.h"
 #include "../Messages.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "SongRig.h"
 #include "grid/GridKeys.h"
 #include "mixer/MixerButton.h"
