@@ -128,6 +128,13 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("mixer-and-options-open");
 }
 
+TEST_CASE("pictures of the page with the metronome on")
+{
+    PageWithNotes rig;
+    click(*rig.page, "Metronome");
+    rig.keepInEverySize("metronome-on");
+}
+
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
 {
     PageWithNotes rig;
