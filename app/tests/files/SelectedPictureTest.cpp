@@ -1,4 +1,5 @@
 #include "OtherSongRig.h"
+#include "SavedPicture.h"
 #include "songfile/format/SongText.h"
 #include "tests/support/Songs.h"
 
@@ -102,8 +103,13 @@ TEST_CASE("no old picture stands beside a new name")
         rig.songWindow()->songBrowser().choose(pathTo(songs.tram));
         test::deliverMessages();
         REQUIRE(test::find<juce::TextEditor>(*rig.songWindow(), "Title").getText() != "Bus");
-        if (rig.songWindow()->isWorking())
+        if (rig.songWindow()->isWorking()) {
             CHECK(rig.isEmpty());
+            CHECK(rig.button("Save picture").isEnabled()); // It does not flicker for everyone who walks by.
+            rig.button("Save picture").onClick();
+            CHECK_FALSE(songs.bus.withFileExtension(".png").exists());
+            CHECK_FALSE(songs.tram.withFileExtension(".png").exists());
+        }
     }
     SUBCASE("when the other song cannot be shown")
     {
@@ -114,7 +120,28 @@ TEST_CASE("no old picture stands beside a new name")
         CHECK(rig.isEmpty());
         CHECK(rig.message().isVisible());
         CHECK(rig.box().getBounds().contains(rig.message().getBounds()));
+        CHECK_FALSE(rig.button("Save picture").isEnabled());
+        CHECK(rig.button("Save picture").getTooltip().contains("no picture"));
+        rig.choose(1);
+        CHECK(rig.button("Save picture").isEnabled());
     }
+}
+
+TEST_CASE("Save picture beside a selected song saves the picture of that song, beside its own file")
+{
+    const TwoPictures songs;
+    PictureRig rig{songs};
+    const auto tramBefore = test::contentOf(songs.tram);
+    rig.choose(0);
+    REQUIRE(rig.button("Save picture").isEnabled());
+    rig.button("Save picture").onClick();
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title.contains("Tram.png"));
+    CHECK(test::isPictureOf(songs.tramSong, songs.tram.withFileExtension(".png")));
+    CHECK_FALSE(songs.bus.withFileExtension(".png").exists());
+    CHECK(test::contentOf(songs.tram) == tramBefore);
+    CHECK(rig.desk.file() == songs.bus);
+    rig.answer("OK");
 }
 
 TEST_CASE("what there is to say about a song stands below its picture, which is smaller then and still whole")

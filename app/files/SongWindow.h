@@ -58,6 +58,8 @@ private:
     void connectBrowser();
     void refresh();
     void refreshSaving();
+    void refreshSavePicture();
+    juce::File fileOfShownSong() const;
     void showPicture();
     void refreshMessage();
     void refreshBrowser();
