@@ -257,6 +257,71 @@ TEST_CASE("a drag right after a click, and the wheel right after a drag, are ste
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("a click and the wheel within the time of a double-click may share one step, and Undo gives a volume from before")
+{
+    struct Case {
+        int doubleClickMs;
+        int wheelAfterMs;
+    };
+    for (const auto& test : {Case{500, 150}, Case{200, 350}})
+        for (const bool isMixerOpen : {false, true}) {
+            CAPTURE(isMixerOpen);
+            CAPTURE(test.doubleClickMs);
+            CAPTURE(test.wheelAfterMs);
+            VolumePage rig{isMixerOpen};
+            const DoubleClickTime timeout{test.doubleClickMs};
+            rig.click(25);
+            wait(std::chrono::milliseconds{test.wheelAfterMs});
+            rig.time += test.wheelAfterMs;
+            rig.turnWheel(1);
+            constexpr int last = 30;
+            rig.checkThatAllSay(last);
+
+            rig.undo();
+            rig.settle();
+            const int afterOne = rig.volume();
+            CHECK((afterOne == 25 || afterOne == atFirst));
+            rig.checkThatAllSay(afterOne);
+
+            while (rig.app.editor.canUndo())
+                rig.undo();
+            rig.checkThatAllSay(atFirst);
+            CHECK_FALSE(rig.app.editor.canUndo());
+
+            while (rig.app.editor.canRedo())
+                rig.redo();
+            rig.checkThatAllSay(last);
+            CHECK_FALSE(rig.app.editor.canRedo());
+        }
+}
+
+TEST_CASE("a turn of the wheel after the time of a double-click is a step of its own")
+{
+    struct Case {
+        int doubleClickMs;
+        int wheelAfterMs;
+    };
+    for (const auto& test : {Case{500, 750}, Case{200, 750}, Case{900, 1200}})
+        for (const bool isMixerOpen : {false, true}) {
+            CAPTURE(isMixerOpen);
+            CAPTURE(test.doubleClickMs);
+            CAPTURE(test.wheelAfterMs);
+            VolumePage rig{isMixerOpen};
+            const DoubleClickTime timeout{test.doubleClickMs};
+            rig.click(25);
+            wait(std::chrono::milliseconds{test.wheelAfterMs});
+            rig.time += test.wheelAfterMs;
+            rig.turnWheel(1);
+            rig.checkThatAllSay(30);
+
+            rig.undo();
+            rig.checkThatAllSay(25);
+            rig.undo();
+            rig.checkThatAllSay(atFirst);
+            CHECK_FALSE(rig.app.editor.canUndo());
+        }
+}
+
 TEST_CASE("the wheel moves Volume as far as Master, and one turn is one step to undo")
 {
     VolumePage byMaster{true};
