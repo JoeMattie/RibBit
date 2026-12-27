@@ -49,6 +49,7 @@ set(tests
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
+    tests/MoveTest.cpp
     tests/NameOrderTest.cpp
     tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp

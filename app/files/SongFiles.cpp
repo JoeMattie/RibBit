@@ -41,6 +41,11 @@ public:
     {
         onScreen([then] { then({.trouble = SaveTrouble::other, .error = noDisk()}); });
     }
+    void moveFile(const std::filesystem::path&, const std::filesystem::path& newFile,
+                  std::function<void(const RenameEnd&)> then) override
+    {
+        renameFile(newFile, std::move(then));
+    }
     void whenNoSaveRuns(std::function<void()> then) override { onScreen(std::move(then)); }
     void dropCopies(std::function<void(bool)> then) override
     {

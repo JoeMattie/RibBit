@@ -43,7 +43,8 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
     Volume master,
     const TrackBlocks& tracks,
     const TrackBlocks& earlier,
-    StereoBlock out)
+    StereoBlock out,
+    const MetronomeClick& click)
 {
     const auto follow = [this](SmoothGain& gain, float wanted) {
         if (isFirstMix)
@@ -78,6 +79,14 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
             out.left[frame] += track.left[frame];
             out.right[frame] += track.right[frame];
         }
+    }
+    follow(clickGain, shareOf(click.volume));
+    for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
+        const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
+        if (click.samples.empty())
+            continue;
+        out.left[frame] += now * click.samples[frame];
+        out.right[frame] += now * click.samples[frame];
     }
     isFirstMix = false;
 

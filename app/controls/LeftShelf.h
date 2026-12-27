@@ -1,6 +1,8 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
 #include "PlayButton.h"
+#include "ShelfHotkeys.h"
 #include "WindowKeys.h"
 
 namespace iconsequence {
@@ -11,10 +13,13 @@ struct AppContext;
 /// undoes and redoes. The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note,
 /// step around, and move notes up and down. A finger hits one of them everywhere between the first row and the last.
 ///
-/// No large panel covers the first row, so Play is always in reach.
+/// No large panel covers the first row, so Play is always in reach. Each button has a key of the computer, see
+/// ShelfHotkeys, and the space bar plays too.
 class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
-    explicit LeftShelf(AppContext&);
+    /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
+    explicit LeftShelf(
+        AppContext&, ShelfHotkeys::LetterAt letterAt = [](char place) { return systemLetterAt(place); });
     ~LeftShelf() override;
 
     /// For tests, which have no real keys.
@@ -29,6 +34,7 @@ private:
     void connectPlaying();
     void connectStepButton(ToolButton&, int steps, Press&);
     void addPitchButtons();
+    ShelfHotkeys::Buttons buttonsInOrder();
     void refresh();
     void refreshStopNote(bool showsNotes);
 
@@ -66,6 +72,7 @@ private:
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
+    std::optional<ShelfHotkeys> hotkeys; // When all buttons are there.
     WindowKeys keys{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LeftShelf)

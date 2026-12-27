@@ -9,12 +9,17 @@ namespace iconsequence {
 
 /// How far the music has got. It counts in whole numbers, so it stays exact however long a song plays
 /// and however often the tempo changes: a tick is sampleRate x 60 units long, and each frame moves the
-/// music on by tempo x 4 x 200 of them.
+/// music on by tempo x 4 x 200 of them, or by half as many at half speed.
 class MusicClock {
 public:
     explicit MusicClock(double sampleRate) : unitsPerTick(std::llround(sampleRate) * 60) {}
 
     void start() { unitsPlayed = 0; }
+
+    /// From now on. The music goes on from where it has got to.
+    void setHalfSpeed(bool isOn) { halfSpeed = isOn; }
+    bool isAtHalfSpeed() const { return halfSpeed; }
+
     void moveOn(int frames, Tempo tempo) { unitsPlayed += frames * unitsPerFrame(tempo); }
 
     /// The frame nearest to this tick, counted from now, and the later one when two are as near.
@@ -38,20 +43,21 @@ public:
     double ticksMovedByRounding(std::int64_t tick, int frame, Tempo tempo) const
     {
         const std::int64_t unitsLate = unitsPlayed + frame * unitsPerFrame(tempo) - tick * unitsPerTick;
-        // Half a sample, and the tempo may have been any other when it was rounded.
-        const std::int64_t mostByRounding = unitsPerFrame(Tempo{Tempo::highest}) / 2;
+        // Half a sample, and the tempo and the speed may have been any other when it was rounded.
+        const std::int64_t mostByRounding = unitsPerFrameAtFullSpeed(Tempo{Tempo::highest}) / 2;
         return unitsLate > mostByRounding ? 0 : static_cast<double>(unitsLate) / static_cast<double>(unitsPerTick);
     }
 
 private:
-    static std::int64_t unitsPerFrame(Tempo tempo)
-    {
-        constexpr std::int64_t ticksPerBeat = 4 * ticksPerStep;
-        return tempo.value() * ticksPerBeat;
-    }
+    static constexpr std::int64_t ticksPerBeat = 4 * ticksPerStep;
+    static_assert(ticksPerBeat % 2 == 0, "half of it must be exact too");
+
+    static std::int64_t unitsPerFrameAtFullSpeed(Tempo tempo) { return tempo.value() * ticksPerBeat; }
+    std::int64_t unitsPerFrame(Tempo tempo) const { return unitsPerFrameAtFullSpeed(tempo) / (halfSpeed ? 2 : 1); }
 
     std::int64_t unitsPerTick;
     std::int64_t unitsPlayed = 0;
+    bool halfSpeed = false;
 };
 
 } // namespace iconsequence

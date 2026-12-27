@@ -146,6 +146,14 @@ public:
     ///
     /// The song itself stays as it is, too. So its title can say something else than the new name.
     virtual void renameFile(const std::filesystem::path& newFile, std::function<void(const RenameEnd&)> then) = 0;
+    /// Gives any song's file another place on the same drive, in one step of the disk. No other file is ever replaced,
+    /// and nothing is copied to another drive. Whenever the app stops, the file is whole in one of the two places. A
+    /// link stays where it is, because the file that it leads to would go.
+    ///
+    /// The open song goes along with everything that belongs to it: its unsaved changes with the dot, its recovery
+    /// copy, and whether its file must stay as it is. So this also moves a file that renameFile() refuses.
+    virtual void moveFile(const std::filesystem::path& file, const std::filesystem::path& newFile,
+                          std::function<void(const RenameEnd&)> then) = 0;
     /// Saves the song as it is now into its own file, as save() does, and then does renameFile(). It writes the title
     /// that the song has: whoever wants the title to be the new name gives the song that title before this, with
     /// songChanged().

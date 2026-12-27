@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 using namespace iconsequence;
@@ -62,6 +63,78 @@ TEST_CASE("timing does not drift")
     const auto starts = noteStarts(song, 4096, 66150001);
     REQUIRE(starts.size() > 9700);
     CHECK(starts[9700] == 66150000);
+}
+
+TEST_CASE("at half speed every step lasts exactly twice as long, at any tempo and shuffle")
+{
+    for (const int tempo : {40, 97, 120, 280})
+        for (const int shuffle : {0, 37, 100})
+            for (const int blockSize : {64, 511, 60000}) {
+                CAPTURE(tempo);
+                CAPTURE(shuffle);
+                CAPTURE(blockSize);
+                Song song = songWithNoteOnEveryStep();
+                song.tempo = Tempo{tempo};
+                song.shuffle = Shuffle{shuffle};
+                Sequencer sequencer(44100);
+                sequencer.setHalfSpeed(true);
+                sequencer.play(startOfSong(song));
+                std::vector<NoteEvent> events;
+                const double stepLength = 2 * framesPerStep(song.tempo, 44100);
+                int step = 0, wrong = 0;
+                for (std::int64_t blockStart = 0; step < 2 * stepCount; blockStart += blockSize) {
+                    events.clear();
+                    sequencer.render(song, blockSize, events);
+                    for (const NoteEvent& event : events) {
+                        const auto atFullSpeed = exactFrame(
+                            static_cast<double>(stepStartTick(step++, song.shuffle)), song.tempo, 44100);
+                        wrong += blockStart + event.frame != std::llround(2 * atFullSpeed);
+                        wrong += std::get<NoteStart>(event.action).framesPerStep != stepLength;
+                    }
+                }
+                CHECK(wrong == 0);
+            }
+}
+
+TEST_CASE("half speed in the middle of a step counts from where the music has got to")
+{
+    const Song song = songWithNoteOnEveryStep();
+    Sequencer sequencer(48000);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 9000, events); // One and a half steps of 6000 samples.
+    events.clear();
+    sequencer.setHalfSpeed(true);
+    CHECK(sequencer.framesLeftInStep(song) == 6000);
+    sequencer.render(song, 9000, events); // The other half takes twice as long.
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].frame == 6000);
+    CHECK(std::get<NoteStart>(events[0].action).step == 2);
+
+    events.clear();
+    sequencer.setHalfSpeed(false); // After a quarter of step 3.
+    sequencer.render(song, 4501, events);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].frame == 4500);
+    CHECK(std::get<NoteStart>(events[0].action).step == 3);
+}
+
+TEST_CASE("however often half speed is switched, no step is left out or played twice")
+{
+    const Song song = songWithNoteOnEveryStep();
+    std::mt19937 dice(415);
+    Sequencer sequencer(44100);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    for (int block = 0; block < 20000; ++block) {
+        sequencer.setHalfSpeed(dice() % 2 == 0);
+        sequencer.render(song, static_cast<int>(1 + dice() % 700), events);
+    }
+    REQUIRE(events.size() > 800);
+    int wrong = 0;
+    for (std::size_t index = 0; index < events.size(); ++index)
+        wrong += std::get<NoteStart>(events[index].action).step != static_cast<int>(index % stepCount);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("a tempo change is heard from where the music has got to")
@@ -377,4 +450,110 @@ TEST_CASE("carrying on from another sequencer replaces what was asked before")
     waitsToRelease.carryOnFrom(stopped);
     waitsToRelease.render(song, 1, events);
     CHECK(events.empty());
+}
+
+namespace {
+
+struct ReleaseAt {
+    int frame;
+    int track;
+
+    friend bool operator==(const ReleaseAt&, const ReleaseAt&) = default;
+};
+
+std::vector<ReleaseAt> releasesIn(const std::vector<NoteEvent>& events)
+{
+    std::vector<ReleaseAt> releases;
+    for (const NoteEvent& event : events)
+        if (std::holds_alternative<NoteRelease>(event.action))
+            releases.push_back({event.frame, event.track});
+    return releases;
+}
+
+} // namespace
+
+TEST_CASE("a step that somebody plays by hand is left out once, on that track only")
+{
+    TwoPatterns two;
+    two.song.patterns[0].at({0, 3}) = PatternBreak{};
+    two.song.patterns[0].at({2, 1}) = Note{};
+    two.sequencer.setOptions({.loopPattern = true});
+    two.play(100);
+    two.sequencer.leaveOut(0, 2);
+    two.play(11900);
+    REQUIRE(two.events.size() == 1);
+    CHECK(two.events.front().track == 2);
+    CHECK(two.play(18000) == std::vector{12000, 18000, 24000, 24000}); // Step 2 of the next pass has both notes.
+}
+
+TEST_CASE("nothing is left out after a jump, another start or a stop")
+{
+    TwoPatterns two;
+    two.play(100);
+    two.sequencer.leaveOut(0, 2);
+
+    SUBCASE("a jump")
+    {
+        two.sequencer.jumpTo({1, 4});
+        CHECK(two.play(6000) == std::vector{6000});
+    }
+    SUBCASE("a jump to a place")
+    {
+        two.sequencer.jumpToPlace(1);
+        CHECK(two.play(6000) == std::vector{6000});
+    }
+    SUBCASE("another start")
+    {
+        two.sequencer.play({0, 0});
+        CHECK(two.play(6000) == std::vector{100});
+    }
+    SUBCASE("a stop")
+    {
+        two.sequencer.stop();
+        two.sequencer.play({0, 0});
+        CHECK(two.play(6000) == std::vector{100});
+    }
+}
+
+TEST_CASE("a track is let go on the sample where the step begins")
+{
+    Song song = makeNewSong();
+    Sequencer sequencer(48000.0);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 100, events);
+    sequencer.letGoAt(3, 3);
+    events.clear();
+
+    SUBCASE("which is empty")
+    {
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
+    }
+    SUBCASE("unless a note stands there")
+    {
+        song.patterns[0].at({3, 2}) = Note{.glide = true};
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events).empty());
+        CHECK(events.size() == 1);
+    }
+    SUBCASE("and only once when a stop stands there")
+    {
+        song.patterns[0].at({3, 2}) = Stop{};
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
+    }
+    SUBCASE("unless the song has needed it before")
+    {
+        song.patterns[0].at({3, 1}) = Note{};
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events).empty());
+        CHECK(events.size() == 1);
+    }
+    SUBCASE("unless it is held again")
+    {
+        sequencer.keepHolding(3);
+        sequencer.render(song, 60000, events);
+        CHECK(events.empty());
+    }
 }

@@ -2,6 +2,7 @@ set(sources
     HeardSettings.cpp
     Inbox.cpp
     LiveEngine.cpp
+    Metronome.cpp
     PlayableSong.cpp
     SongAutomation.cpp
     SongPlayer.cpp
@@ -11,10 +12,13 @@ set(tests
     tests/AutomationGlideTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
+    tests/HalfSpeedTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
+    tests/MetronomeTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp
+    tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
     tests/StepTimesTest.cpp
     tests/TrackLockEditsTest.cpp
