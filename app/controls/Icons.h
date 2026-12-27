@@ -45,6 +45,7 @@ enum class Icon {
     velocityToAll,
     tapJumps,
     twoRowsOfKeys,
+    trackLock,
     playheadLine,
     playheadBox,
     playheadDash,
@@ -54,7 +55,8 @@ enum class Icon {
     // Songs
     up,
     folder,
-    drive
+    drive,
+    song
 };
 
 /// Draws a picture in the middle of an area, in the colour that is set.

@@ -12,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     SynthDisplayTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
+    TrackLockTest.cpp
     ValueTextTest.cpp
     WidthTest.cpp
     SLOW

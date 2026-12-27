@@ -66,8 +66,8 @@ struct PreviewRig : SongWindowRig {
         });
     }
 };
-const juce::String busInfo = "Day bus / Bo";
-const juce::String tramInfo = "Night tram / Ida";
+const juce::String busInfo = "Bus / Bo";
+const juce::String tramInfo = "Tram / Ida";
 } // namespace
 
 TEST_CASE("a look at a song reads it and changes nothing")
@@ -77,7 +77,7 @@ TEST_CASE("a look at a song reads it and changes nothing")
     const auto saved = songs.tram.getLastModificationTime();
     const auto seen = lookAt(realDisk(), songs.tram);
     REQUIRE(seen.song != nullptr);
-    CHECK(seen.song->name == "Night tram");
+    CHECK(seen.song->name == "Tram");
     CHECK(seen.song->tempo == Tempo{120});
     CHECK(seen.message.isEmpty());
     CHECK(contentOf(songs.tram) == before);
@@ -132,7 +132,7 @@ TEST_CASE("the newest song counts, and nothing old stands beside a new name")
 
     preview.show(rowOf(songs.bus));
     REQUIRE(waitUntil([&] { return preview.song() != nullptr; }));
-    CHECK(preview.title() == "Day bus");
+    CHECK(preview.title() == "Bus");
     juce::Thread::sleep(200);
     preview.show(rowOf(songs.tram));
     CHECK(preview.isOn());
@@ -145,17 +145,17 @@ TEST_CASE("the newest song counts, and nothing old stands beside a new name")
     SUBCASE("it is still there when the drive answers at last")
     {
         held.letGo();
-        CHECK(waitUntil([&] { return preview.title() == "Night tram"; }));
+        CHECK(waitUntil([&] { return preview.title() == "Tram"; }));
         CHECK(preview.message().isEmpty());
     }
     SUBCASE("somebody has gone on to another one")
     {
         preview.show(rowOf(songs.bus));
-        CHECK(waitUntil([&] { return preview.title() == "Day bus"; }));
+        CHECK(waitUntil([&] { return preview.title() == "Bus"; }));
         timesChanged = 0;
         held.letGo();
         CHECK_FALSE(waitUntil([&] { return timesChanged > 0; }, 100));
-        CHECK(preview.title() == "Day bus");
+        CHECK(preview.title() == "Bus");
     }
     SUBCASE("somebody has gone back to the open song")
     {
@@ -182,22 +182,23 @@ TEST_CASE("somebody who hurries past many songs makes the app read only the firs
         preview.show(rowOf(songs.bus));
         preview.show(rowOf(songs.tram));
     }
-    CHECK(waitUntil([&] { return preview.title() == "Night tram"; }));
+    CHECK(waitUntil([&] { return preview.title() == "Tram"; }));
     CHECK(timesRead <= 2); // Of a long file, the beginning is read first.
 }
 
-TEST_CASE("a song without a title shows the name of its file")
+TEST_CASE("the title of a song is the name of its file, whatever stands in it")
 {
     const TwoSongs songs;
     {
         test::RealRig rig{songs.folders};
         rig.open(songs.tram);
-        REQUIRE(rig.app.workspace.change(renameSong("")));
-        rig.saveIn(songs.folders.songs.getChildFile("No name.rib"));
+        rig.saveIn(songs.folders.songs.getChildFile("First name.rib"));
     }
+    const auto renamed = songs.folders.songs.getChildFile("Other name.rib");
+    REQUIRE(songs.folders.songs.getChildFile("First name.rib").moveFileTo(renamed));
     SongPreview preview{BrowsedDisk{}};
-    preview.show(rowOf(songs.folders.songs.getChildFile("No name.rib")));
-    CHECK(waitUntil([&] { return preview.title() == "No name"; }));
+    preview.show(rowOf(renamed));
+    CHECK(waitUntil([&] { return preview.title() == "Other name"; }));
 }
 
 TEST_CASE("a click on another song shows what it is, and changes neither song")
@@ -213,7 +214,7 @@ TEST_CASE("a click on another song shows what it is, and changes neither song")
     REQUIRE(rig.names() == "[Tram], Bus*");
     CHECK(rig.info() == tramInfo);
     CHECK_FALSE(rig.canType());
-    CHECK(rig.desk.title() == "Day bus");
+    CHECK(rig.desk.title() == "Bus");
     CHECK(rig.app.editor.snapshot() == before);
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
 
@@ -225,11 +226,11 @@ TEST_CASE("a click on another song shows what it is, and changes neither song")
     }
     SUBCASE("a change of the open song does not get into what is shown")
     {
-        REQUIRE(rig.app.workspace.change(renameSong("Day bus 2")));
+        REQUIRE(rig.app.workspace.change(setAuthor("Bo and Ida")));
         rig.settle();
         CHECK(rig.info() == tramInfo);
         rig.choose(1);
-        CHECK(rig.info() == "Day bus 2 / Bo");
+        CHECK(rig.info() == "Bus / Bo and Ida");
         return;
     }
     SUBCASE("Cancel")
