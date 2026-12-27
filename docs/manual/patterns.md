@@ -24,13 +24,13 @@ The green frame marks the chosen pattern, column, or slot. Only what is selected
 
 ## Scroll the Pattern Grid
 
-Scroll with the two arrow buttons beside the **Pattern Grid**, the mouse wheel, or a finger. A drag at the edge also scrolls. The **Pattern Grid** stays where you leave it, even when a column is cut off at either edge. A click on a cut column brings the whole column into view.
+Scroll over the patterns with the two arrow buttons beside the **Pattern Grid**, the mouse wheel, or a finger. A drag at the edge also scrolls. The **Pattern Grid** stays where you leave it, even when a column is cut off at either edge. A click on a cut column brings the whole column into view.
 
 While the song plays, the **Pattern Grid** follows the playing column and the next column, until you scroll away from the playing column. At the last column, the next column is the first and is not in view. The screen follows the music again after a click on a pattern or column number, **To start**, **Stop** and **Play**, **Paste clone** or **Paste repeat**, a click in the **Note Grid** with **Tap jumps** on, or Undo or Redo that shows another column. A click on an empty slot while the song plays holds the screen and the green frame at that slot until the slot fills, or until one of those actions or Undo or Redo shows another column. With **Loop** on and no group, a click on an empty slot in another column moves the music there when the playing column ends.
 
 **NEW**, **CLONE**, **REPEAT**, a Paste, Undo, and Redo bring the column they lead to fully into view. After a right-click copy while **Loop** is on and the song plays, the copy comes fully into view only when you press **Stop**, unless you have scrolled since. Undo of a right-click copy leaves the **Pattern Grid** where it is, and a later Stop does not scroll it. The **Pattern Grid** also stays where you scrolled it when you remove or move another column, or write a note into an empty row. After you drag a column far past the edge of the **Pattern Grid**, **Undo** can put it back out of view. Scroll to see it.
 
-> **Not in test 48.** On `main`, turn the mouse wheel over the column numbers to choose the next or previous column. Over patterns, the wheel scrolls as before. Each notch moves one column and keeps the selected row, or keeps the whole-column selection. The wheel scrolls far enough to show the whole chosen column. Small trackpad movements add up to one notch, and a sideways swipe or Shift with the wheel does the same. During playback the frame moves at once and the music follows when the wheel rests, at the end of the step. The wheel stops at the first and last column.
+Over the column numbers, the mouse wheel chooses a column instead. Each notch moves the green frame one column and keeps the selected row, or keeps the whole-column selection. The wheel scrolls far enough to show the whole chosen column. Small trackpad movements add up to one notch, and a sideways swipe or Shift with the wheel does the same. During playback the frame moves at once and the music follows when the wheel rests, at the end of the step. The wheel stops at the first and last column. With a trackpad over the numbers while the song plays, the music can move to another column before your fingers stop.
 
 ## Copy, move, and swap patterns by dragging
 
@@ -41,7 +41,7 @@ Drag a pattern in its slot with the left mouse button:
 - Behind the last column, the pattern gets a column of its own.
 - Drop a copy between two columns where a green line appears to give it a new column there. The line appears in the outer fifth of a slot on either side of the edge between two columns, and before the first column.
 
-To copy a pattern instead of moving it, hold Ctrl while you drag, or Option on a Mac. You can also drag with the middle mouse button, drag right after clicking the pattern, or set **Drag: Copy** in the lower control row. A drag with the right mouse button does nothing, and a click with the middle button does nothing. A drag from an empty slot copies nothing. On a Mac, Ctrl with a click counts as a right click, and a Ctrl drag of a pattern copies it. On Windows, Ctrl with a click is a plain click. While the middle button is down, the wheel does not scroll.
+To copy a pattern instead of moving it, hold Ctrl while you drag, or Option on a Mac. Hold Shift to repeat it, which puts the same pattern number in the new place. You can press or let go of Ctrl or Shift at any moment of the drag, and what you hold when you let go decides. If both are held, the one pressed last decides. The box around the landing place and the pattern in hand change colour with the choice: white for a move, red for a clone, and green for a repeat. The middle button, and a drag right after clicking the pattern, always clone. You can also set **Drag: Copy** in the lower control row; Shift still repeats. On a Mac, if you hold Ctrl and Shift during a drag and then press Option too, the pattern is repeated and not cloned; let go of Shift to clone it. A drag with the right mouse button does nothing, and a click with the middle button does nothing. A drag from an empty slot copies nothing. On a Mac, Ctrl with a click counts as a right click, and a Ctrl drag of a pattern copies it. On Windows, Ctrl with a click is a plain click. While the middle button is down, the wheel does not scroll.
 
 On touch screens, hold a pattern or a column number for 0.3 seconds before dragging.
 
@@ -51,25 +51,17 @@ What you drop is selected, except when **Loop** is on while the song plays with 
 
 Each drag that changes the song is one undo step. At a limit, nothing changes and RibBit says why: the last pattern of the song, 500 columns, or no free pattern number.
 
-> **Not in test 48.** On `main`, you can press or release Ctrl and Shift at any time during a drag of a pattern in the **Pattern Grid**. Ctrl clones and Shift repeats. The keys held when you release decide. If both are held, the one pressed last decides. The box around the landing place and the pattern in hand change colour with the choice. When **Drag: Copy** is on, a drag clones and Shift still repeats. The middle button and a drag right after a click on the pattern always clone.
-
 ## Copy and move columns by their numbers
 
 Drag the number above a column with the left mouse button to move the whole column. Other columns shift to make room. A left drag of a number always moves the column, also with Ctrl or **Drag: Copy**.
 
-> **Not in test 48.** On `main`, the column numbers also clone, repeat, and select groups:
->
-> - Drag a column number with the middle mouse button to clone the column. The new column gets patterns with new numbers, as with **CLONE**.
-> - Drag a column number to the right with the right mouse button to repeat the column. The new column uses the same pattern numbers, as with **REPEAT**.
-> - Drag a column number to the left with the right mouse button to choose a group from that column to the column under the pointer. Release to select the group.
-> - A clone or repeat goes where a line shows between two columns. The line is red for a clone and green for a repeat. A clone or repeat never drops onto another column.
-> - If the number belongs to the selected group, the whole group is cloned or repeated.
-> - The last new column is selected afterward, unless **Loop** is on while the song plays with no group.
-> - The first direction of a right drag decides its action. After that you can move anywhere. Escape cancels without a change.
-> - At a limit where the song has no room for another column or pattern, no line shows and RibBit says why.
-> - Ctrl, Shift, and **Drag: Copy** do not change a drag on a column number.
->
-> With a finger, you can only move a column by its number. Test 48 supports only moving a column by its number, not cloning, repeating, or wheel selection.
+Drag the number above a column with the middle mouse button to clone the column. The new column gets patterns with new numbers, as with **CLONE**. Drag a column number to the right with the right mouse button to repeat it; the new column uses the same pattern numbers, as with **REPEAT**. Drag a column number to the left with the right mouse button to choose a group from that column to the column under the pointer. Release to select the group.
+
+A clone or repeat goes where a line shows between two columns. The line is red for a clone and green for a repeat, and never lands on another column. If the column belongs to the selected group, the whole group is cloned or repeated. The last new column is selected afterward, unless **Loop** is on while the song plays with no group. The first direction of a right drag decides its action; after that you can move anywhere. Escape cancels without a change. At a limit where the song has no room for another column or pattern, no line shows and RibBit says why. Ctrl, Shift, and **Drag: Copy** do not change a drag on a column number, and a left drag of a number always moves the column.
+
+When you clone or repeat a column by dragging its number, let go a little to the side of where you began. Straight below the start, nothing happens.
+
+With a finger, you can only move a column by its number. The rest needs a mouse.
 
 ## Use the Pattern Grid buttons
 

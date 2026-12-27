@@ -150,7 +150,7 @@ TEST_CASE("each way to open a row of the list opens the one that is chosen")
     CHECK(rig.rows().getNameForRow(0) == "Old, folder");
     CHECK(rig.app.editor.song() == before);
     open(rig, rig.placeOfRow(1));
-    CHECK(rig.openSong() == "Demos/Bus"); // Not the one with the same name in the folder before.
+    CHECK(rig.desk.file() == rig.file("Demos/Bus")); // Not the one with the same name in the folder before.
 }
 
 TEST_CASE("only the chosen song is deleted, and never a folder")
@@ -511,10 +511,11 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, Close, "
-                     "Path, Folder above, Folders and songs, Cancel");
+    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, "
+                     "Gallery, List, Close, Path, Folder above, Folders and songs, Cancel");
     rig.click(rig.placeOfRow(1)); // Not a real song. Open and Delete have something to do, and the exports have not.
-    CHECK(parts() == "Title, Author, New, Save as, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
+    CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folder above, Folders and songs, Open, "
+                     "Cancel, Delete");
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")

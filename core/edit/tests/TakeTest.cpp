@@ -170,17 +170,20 @@ TEST_CASE("a second key on the same row takes over, and the first gets no stop")
     CHECK(loop.press('c', 3));
     CHECK(loop.pattern() == Rows{"a.c.g..."});
 
-    SUBCASE("and is let go") {
+    SUBCASE("and is let go")
+    {
         loop.reach(4);
         loop.take.release(4);
         CHECK(loop.pattern() == Rows{"a.c-g..."});
     }
-    SUBCASE("and meets an old note, as the first would") {
+    SUBCASE("and meets an old note, as the first would")
+    {
         loop.reach(6);
         loop.take.release(6);
         CHECK(loop.pattern() == Rows{"a.c.g..."});
     }
-    SUBCASE("and a third one lands on an old note, as the first would") {
+    SUBCASE("and a third one lands on an old note, as the first would")
+    {
         loop.reach(5);
         CHECK(loop.press('e', 5));
         CHECK(loop.pattern() == Rows{"a.c.e..."});
@@ -199,11 +202,13 @@ TEST_CASE("of two keys for the same step, the later one is written")
     Looping loop{{"...."}};
     loop.reach(1);
 
-    SUBCASE("while the first is held") {
+    SUBCASE("while the first is held")
+    {
         CHECK(loop.press('a', 1));
         CHECK(loop.press('c', 1));
     }
-    SUBCASE("while the stop of the first waits") {
+    SUBCASE("while the stop of the first waits")
+    {
         CHECK(loop.press('a', 1));
         loop.take.release(1);
         CHECK(loop.press('c', 1));
@@ -246,10 +251,12 @@ TEST_CASE("a note of the same take is not replaced")
     loop.take.release(2);
     loop.reach(5);
 
-    SUBCASE("on the step that plays") {
+    SUBCASE("on the step that plays")
+    {
         CHECK_FALSE(loop.press('c', 5));
     }
-    SUBCASE("on a step that is still to come") {
+    SUBCASE("on a step that is still to come")
+    {
         loop.reach(8);
         CHECK(loop.press('c', 9)); // Nobody knows yet where that is.
         loop.reach(9);
@@ -275,20 +282,23 @@ TEST_CASE("after a jump, nothing more is written for the keys so far")
     Looping loop{{"........"}};
     loop.reach(1);
 
-    SUBCASE("a note that waits") {
+    SUBCASE("a note that waits")
+    {
         CHECK(loop.press('a', 2));
         loop.take.dropKeys();
         loop.reach(4);
         CHECK(loop.pattern() == Rows{"........"});
     }
-    SUBCASE("a stop that waits") {
+    SUBCASE("a stop that waits")
+    {
         CHECK(loop.press('a', 1));
         loop.take.release(1);
         loop.take.dropKeys();
         loop.reach(4);
         CHECK(loop.pattern() == Rows{"a......."});
     }
-    SUBCASE("a key that is held") {
+    SUBCASE("a key that is held")
+    {
         CHECK(loop.press('a', 1));
         loop.take.dropKeys();
         loop.reach(4);
@@ -303,18 +313,21 @@ TEST_CASE("a note finds its step after the song has changed")
     Looping loop{{"........"}};
     loop.reach(2);
 
-    SUBCASE("another pattern stands before it now") {
+    SUBCASE("another pattern stands before it now")
+    {
         REQUIRE(loop.editor.apply(addPatternAfter({0, 0})).ok());
         REQUIRE(loop.editor.apply(moveInOrder(0, 1)).ok());
         CHECK(loop.press('a', 2));
         CHECK(loop.pattern() == Rows{".a......"});
     }
-    SUBCASE("a break stands on the step now") {
+    SUBCASE("a break stands on the step now")
+    {
         REQUIRE(loop.editor.apply(setSlot(0, {0, 1}, PatternBreak{})).ok());
         CHECK_FALSE(loop.press('a', 2));
         CHECK(loop.pattern() == Rows{".|......"});
     }
-    SUBCASE("the step is gone") {
+    SUBCASE("the step is gone")
+    {
         loop.take.reach({3, std::nullopt, 0});
         CHECK_FALSE(loop.press('a', 3));
         CHECK(loop.pattern() == Rows{"........"});

@@ -131,6 +131,9 @@ public:
     /// the next start goes on.
     void tidy(const GoOn& goOn = {});
 
+    /// Tells that a song in the home folder is about to get another name. Its old name is not a lost song while the
+    /// app follows that rename.
+    void willRename(const std::filesystem::path& from);
     /// After a song was saved. Files outside the home folder have no copy. Give what was in the file that it replaced,
     /// and what the app has saved. If the copy is of another state, that song was gone before, and its copy is put
     /// aside. So it is if nobody can tell whether it is the one of another stick with the same letter, but only the
@@ -280,6 +283,8 @@ private:
     std::vector<Gone> notAside; ///< These have no place of their own yet.
     /// What this object has copied last from each song, by its home folder and its name there.
     std::map<std::pair<HomeThen, std::string>, Checksum> copiedHere;
+    /// Old names of renames that the app has not followed yet. They are not lost songs.
+    std::set<std::string> renaming;
 };
 
 } // namespace iconsequence

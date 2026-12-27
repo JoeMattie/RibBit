@@ -419,19 +419,23 @@ TEST_CASE("nothing is left out after a jump, another start or a stop")
     two.play(100);
     two.sequencer.leaveOut(0, 2);
 
-    SUBCASE("a jump") {
+    SUBCASE("a jump")
+    {
         two.sequencer.jumpTo({1, 4});
         CHECK(two.play(6000) == std::vector{6000});
     }
-    SUBCASE("a jump to a place") {
+    SUBCASE("a jump to a place")
+    {
         two.sequencer.jumpToPlace(1);
         CHECK(two.play(6000) == std::vector{6000});
     }
-    SUBCASE("another start") {
+    SUBCASE("another start")
+    {
         two.sequencer.play({0, 0});
         CHECK(two.play(6000) == std::vector{100});
     }
-    SUBCASE("a stop") {
+    SUBCASE("a stop")
+    {
         two.sequencer.stop();
         two.sequencer.play({0, 0});
         CHECK(two.play(6000) == std::vector{100});
@@ -448,28 +452,33 @@ TEST_CASE("a track is let go on the sample where the step begins")
     sequencer.letGoAt(3, 3);
     events.clear();
 
-    SUBCASE("which is empty") {
+    SUBCASE("which is empty")
+    {
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
     }
-    SUBCASE("unless a note stands there") {
+    SUBCASE("unless a note stands there")
+    {
         song.patterns[0].at({3, 2}) = Note{.glide = true};
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events).empty());
         CHECK(events.size() == 1);
     }
-    SUBCASE("and only once when a stop stands there") {
+    SUBCASE("and only once when a stop stands there")
+    {
         song.patterns[0].at({3, 2}) = Stop{};
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
     }
-    SUBCASE("unless the song has needed it before") {
+    SUBCASE("unless the song has needed it before")
+    {
         song.patterns[0].at({3, 1}) = Note{};
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events).empty());
         CHECK(events.size() == 1);
     }
-    SUBCASE("unless it is held again") {
+    SUBCASE("unless it is held again")
+    {
         sequencer.keepHolding(3);
         sequencer.render(song, 60000, events);
         CHECK(events.empty());

@@ -576,6 +576,34 @@ int NamePlace::compare(const Key& one, const Key& other)
 }
 #endif
 
+bool isSameName(std::string_view one, std::string_view other)
+{
+    const auto isAscii = [](std::string_view text) {
+        return std::ranges::all_of(text, [](char letter) { return static_cast<unsigned char>(letter) < 0x80; });
+    };
+    if (isAscii(one) && isAscii(other))
+        return withSmallLetters(one) == withSmallLetters(other);
+#ifdef __APPLE__
+    const auto asString = [](std::string_view text) {
+        return CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(text.data()),
+                                       static_cast<CFIndex>(text.size()), kCFStringEncodingUTF8, false);
+    };
+    const CFStringRef first = asString(one);
+    const CFStringRef second = asString(other);
+    const bool isSame = first && second ? CFStringCompare(first, second,
+                                                          kCFCompareCaseInsensitive | kCFCompareNonliteral) ==
+                                              kCFCompareEqualTo
+                                        : withSmallLetters(one) == withSmallLetters(other);
+    if (first)
+        CFRelease(first);
+    if (second)
+        CFRelease(second);
+    return isSame;
+#else
+    return withSmallLetters(one) == withSmallLetters(other);
+#endif
+}
+
 Disk& realDisk()
 {
 #ifdef __APPLE__

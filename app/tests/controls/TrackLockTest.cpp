@@ -1,0 +1,170 @@
+// Instrument Track Lock Mode: the current instrument is that of the cursor's track.
+
+#include "Rig.h"
+
+#include "core/edit/TrackLockCommands.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+Song lockedSong(Song song = makeNewSong())
+{
+    REQUIRE(switchTrackLockOn(makeNewSong().instruments.front()).change(song).ok());
+    return song;
+}
+
+struct LockedRig : Rig {
+    LockedRig() { switchTo(switchTrackLockOn(makeNewSong().instruments.front())); }
+
+    void switchTo(const Command& command)
+    {
+        REQUIRE(workspace.change(command));
+        deliverChanges();
+    }
+    int instrument() const { return workspace.instrument().value(); }
+
+    Workspace& workspace = app.workspace;
+};
+
+} // namespace
+
+TEST_CASE("with Track Lock, the instrument is that of the track where the cursor goes")
+{
+    LockedRig rig;
+    rig.put(6, 3, noteWith(60));
+    const Ear ear{rig.workspace};
+    REQUIRE(rig.instrument() == 1);
+
+    int expected = 7;
+    SUBCASE("with a tap on a note")
+    {
+        rig.workspace.tapSlot({6, 3});
+    }
+    SUBCASE("with a tap on an empty slot, whatever the option for taps says")
+    {
+        rig.app.toggles.set(Toggle::tapSwitchesInstrument, false);
+        rig.workspace.tapSlot({6, 4});
+    }
+    SUBCASE("with a box")
+    {
+        rig.workspace.select(SlotRect::spanning({12, 9}, {6, 2}));
+    }
+    SUBCASE("with notes that are moved")
+    {
+        rig.workspace.tapSlot({6, 3});
+        rig.workspace.dropSelection({.tracks = 2, .steps = 1}, DragAction::move);
+        expected = 9;
+    }
+    SUBCASE("with a slot of the song")
+    {
+        rig.workspace.selectInOrder(0, 2);
+        expected = 2 * tracksInPattern + 1;
+    }
+    CHECK(rig.instrument() == expected);
+    CHECK(rig.workspace.cursor().track == expected - 1);
+    CHECK(ear.modeChanges > 0);
+    CHECK(rig.workspace.nextNote(Pitch{60}).instrument == InstrumentNumber{expected});
+}
+
+TEST_CASE("with Track Lock, another instrument takes the cursor to its track, on the same step")
+{
+    LockedRig rig;
+    rig.workspace.select(SlotRect::spanning({0, 5}, {3, 8}));
+    rig.workspace.setInstrument(InstrumentNumber{1});
+    CHECK(rig.workspace.selection() == SlotRect::spanning({0, 5}, {3, 8})); // It is that one already.
+
+    rig.workspace.setInstrument(InstrumentNumber{16});
+    CHECK(rig.instrument() == 16);
+    CHECK(rig.workspace.cursor() == SlotPosition{15, 5});
+    CHECK(rig.workspace.selection() == SlotRect::single({15, 5}));
+
+    rig.workspace.setInstrument(InstrumentNumber{17}); // No track plays it.
+    CHECK(rig.instrument() == 16);
+    rig.workspace.setDragging(true);
+    rig.workspace.setInstrument(InstrumentNumber{2});
+    rig.workspace.setDragging(false);
+    CHECK(rig.instrument() == 16);
+    CHECK(rig.workspace.cursor() == SlotPosition{15, 5});
+}
+
+TEST_CASE("switching Track Lock shows the instrument of the track, and switching it off leaves that one")
+{
+    Rig rig;
+    auto& workspace = rig.app.workspace;
+    workspace.tapSlot({4, 0});
+    CHECK(workspace.instrument() == InstrumentNumber{1});
+    const Ear ear{workspace};
+    REQUIRE(workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    CHECK(workspace.instrument() == InstrumentNumber{5});
+    CHECK(ear.modeChanges > 0);
+    SUBCASE("then the next tap moves the cursor alone")
+    {
+        REQUIRE(workspace.change(switchTrackLockOff()));
+        CHECK(workspace.instrument() == InstrumentNumber{5});
+        workspace.tapSlot({9, 0});
+        CHECK(workspace.instrument() == InstrumentNumber{5});
+    }
+    SUBCASE("Undo and Redo switch it too")
+    {
+        workspace.undo();
+        workspace.tapSlot({9, 0});
+        CHECK(workspace.instrument() == InstrumentNumber{5});
+        workspace.redo();
+        CHECK(workspace.instrument() == InstrumentNumber{10});
+    }
+    SUBCASE("another song begins with instrument 1")
+    {
+        REQUIRE(workspace.openSong(lockedSong()).ok());
+        CHECK(workspace.instrument() == InstrumentNumber{1});
+        workspace.tapSlot({9, 0});
+        REQUIRE(workspace.openSong(makeNewSong()).ok());
+        CHECK(workspace.instrument() == InstrumentNumber{1});
+    }
+}
+
+TEST_CASE("with Track Lock, a pattern in two rows has the instrument of the row where the cursor is")
+{
+    Song song = makeNewSong();
+    song.order.front().at(1) = song.order.front().at(0);
+    song.patterns.front().at({0, 0}) = noteWith(60);
+    Rig rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.openSong(lockedSong(song)).ok());
+    for (const int track : {0, tracksInPattern}) {
+        workspace.tapSlot({track, 0});
+        REQUIRE(workspace.noteAtCursor());
+        CHECK(workspace.noteAtCursor()->instrument == instrumentOfTrack(track));
+        CHECK(workspace.instrument() == instrumentOfTrack(track));
+    }
+}
+
+TEST_CASE("with Track Lock, a stop that becomes a note gets the instrument of its track, wherever the cursor is")
+{
+    LockedRig rig;
+    rig.put(6, 3, Stop{});
+    REQUIRE(rig.instrument() == 1);
+    const auto note = rig.workspace.noteInsteadOfStop({6, 3});
+    REQUIRE(note);
+    CHECK(note->instrument == InstrumentNumber{7});
+}
+
+TEST_CASE("with Track Lock, a key that is written sounds as the song will play it")
+{
+    LockedRig rig;
+    rig.switchTo(setInstrumentControl(InstrumentNumber{2}, "volume", 0.0));
+    bool isWriting = true;
+    SUBCASE("on a track of its own instrument") {}
+    SUBCASE("but a key that writes nothing has the instrument that is shown")
+    {
+        isWriting = false;
+    }
+    rig.workspace.setWriting(isWriting);
+    rig.workspace.pressKey(Pitch{60});
+    rig.workspace.pressKey(Pitch{64});
+    rig.runSteps(1);
+    const auto levels = rig.app.engine.takeLevels();
+    CHECK(levels.tracks.at(0) > 0.001f);
+    CHECK((levels.tracks.at(1) > 0.001f) != isWriting);
+}
