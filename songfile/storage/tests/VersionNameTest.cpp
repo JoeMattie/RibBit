@@ -269,3 +269,13 @@ TEST_CASE("versions: names that are no text, empty or only signs do no harm")
         CHECK_FALSE(found.next.empty());
     }
 }
+
+TEST_CASE("versions: capitals and the two ways to write an accent do not matter in any language")
+{
+    CHECK(nextOf("Étude v2", {"Étude v2", "étude v3"}) == "Étude v4");
+    CHECK(versionOf("Étude v2", {"Étude v2", "étude v3"}).versions == Names{"Étude v2", "étude v3"});
+    CHECK(nextOf("ПЕСНЯ v2", {"ПЕСНЯ v2", "песня v3"}) == "ПЕСНЯ v4");
+    CHECK(nextOf("\u00c9tude v2", {"\u00c9tude v2", "E\u0301tude v3"}) == "\u00c9tude v4");
+    CHECK(nextOf("Etude v2", {"Etude v2", "Étude v3"}) == "Etude v3"); // Another letter, so another song.
+    CHECK(nextOf("Song v02", {"Song v02", "Song v2"}) == "Song v03");  // Two files, one number.
+}
