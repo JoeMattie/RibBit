@@ -7,7 +7,7 @@ using test::SynthRig;
 using test::undoStepsIn;
 
 namespace {
-// Whether a field is open so many milliseconds from now, by the clock of JUCE's timers. They can all be late on a busy
+// Whether a field is open so many milliseconds from now, on a real clock. JUCE's timers can all be late on a busy
 // computer, or a little early, but they always end in their order.
 class FieldAfter final : private juce::Timer {
 public:
@@ -16,7 +16,7 @@ public:
     bool isOpen()
     {
         while (isTimerRunning())
-            test::wait(5);
+            test::waitInRealTime(5);
         return wasOpen;
     }
 
@@ -102,7 +102,7 @@ TEST_CASE("a slow double click goes back to the preset within the double-click t
         else
             rig.window->click(*rig.tune, rig.start);
         rig.window->click(*rig.tune, rig.start + waited);
-        test::wait(400);
+        test::letTimeGoBy(400);
         CHECK(rig.valueOf("tune") == (goesBack ? -12 : 7));
         CHECK(rig.tune->isTyping() == !goesBack);
         CHECK(rig.tune->hasKeyboardFocus(true));
@@ -117,7 +117,7 @@ TEST_CASE("a slow second click beside the open field goes back to the preset too
     rig.window->click(*rig.tune, rig.start, name);
     REQUIRE(test::fieldOpens(*rig.tune));
     rig.window->click(*rig.tune, rig.start + 350, name);
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK(rig.valueOf("tune") == -12);
     CHECK_FALSE(rig.tune->isTyping());
 }
@@ -140,7 +140,7 @@ TEST_CASE("a click into the field after typing is for the field")
     }
     REQUIRE(rig.tune->isTyping());
     rig.window->click(*rig.tune, rig.start + waited);
-    test::wait(400);
+    test::letTimeGoBy(400);
     REQUIRE(rig.tune->isTyping());
     CHECK(rig.field().getText() == "5");
     CHECK(rig.valueOf("tune") == 7);
@@ -153,7 +153,7 @@ TEST_CASE("a click on another control in between ends a double click")
     for (const auto* id : {"tune", "fade", "tune"})
         rig.window->click(*rig.tile(id), rig.start + 100 * time++);
     CHECK(rig.valueOf("tune") == 7);
-    test::wait(400); // The tap on Fade must not close the field of Tune again.
+    test::letTimeGoBy(400); // The tap on Fade must not close the field of Tune again.
     CHECK(test::fieldOpens(*rig.tune));
 }
 
@@ -188,7 +188,7 @@ TEST_CASE("a second press that becomes a drag does not go back to the preset")
         rig.clickTuneUntilFieldOpens();
         rig.window->press(*rig.tune, rig.start + 350);
         rig.window->release(*rig.tune, rig.start + 450, above);
-        test::wait(400);
+        test::letTimeGoBy(400);
         CHECK(rig.valueOf("tune") == 7);
         CHECK(rig.tune->isTyping());
     }
@@ -235,7 +235,7 @@ TEST_CASE("a third quick click after a slow double click changes nothing more")
     rig.window->click(*rig.tune, rig.start + 350);
     REQUIRE(rig.valueOf("tune") == -12);
     rig.window->click(*rig.tune, rig.start + 550);
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK(rig.valueOf("tune") == -12);
     CHECK_FALSE(rig.tune->isTyping());
 }
@@ -249,7 +249,7 @@ struct WholePage {
         juce::MouseEvent::setDoubleClickTimeout(600);
         window.setWantsKeyboardFocus(true); // As the real one does.
         test::buttonNamed(page, "Edit").onClick();
-        test::wait(20);
+        test::letTimeGoBy(20);
     }
     ~WholePage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
 
@@ -265,7 +265,7 @@ struct WholePage {
     {
         const auto preset = valueOf(tile);
         REQUIRE(tile.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
-        test::wait(20);
+        test::letTimeGoBy(20);
         REQUIRE(valueOf(tile) != preset);
     }
 
@@ -275,9 +275,9 @@ struct WholePage {
         window.click(tile, time);
         if (waited > 300)
             REQUIRE(test::fieldOpens(tile));
-        test::wait(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
+        test::letTimeGoBy(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
         window.click(tile, time + waited);
-        test::wait(20);
+        test::letTimeGoBy(20);
         CHECK_FALSE(tile.isTyping());
     }
 

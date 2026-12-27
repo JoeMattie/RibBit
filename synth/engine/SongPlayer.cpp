@@ -1,7 +1,5 @@
 #include "synth/engine/SongPlayer.h"
 
-#include "core/playback/Timing.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -113,7 +111,7 @@ Levels SongPlayer::renderSlice(
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    synth.render(events, song.instruments(), sequencer.stepLength(song.song()), tracks, earlier);
     return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out, click);
 }
 
@@ -218,7 +216,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (note.state == Sounding::shortTap)
         events.push_back({0, command.track, NoteRelease{}, layer});
 
-    const double stepFrames = framesPerStep(song.tempo, sampleRate);
+    const double stepFrames = sequencer.stepLength(song);
     events.push_back({0, command.track, NoteStart{command.note, stepFrames}, layer});
     note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
@@ -254,6 +252,11 @@ void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 void SongPlayer::carryOut(const SetMetronome& command, const Song&)
 {
     metronome.setOn(command.isOn);
+}
+
+void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
+{
+    sequencer.setHalfSpeed(command.isOn);
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
