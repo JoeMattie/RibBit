@@ -50,6 +50,13 @@ bool holdsNoteOrStop(const SlotBlock& block)
     });
 }
 
+/// False when all that it writes is there already.
+bool wouldChange(const Song& song, const Command& command)
+{
+    Song after = song;
+    return command.change(after) && after != song;
+}
+
 /// Whether Undo or Redo brought this column into the order, or a pattern into the column.
 bool hasSomethingBack(const Column& column, const std::vector<Column>& before)
 {
@@ -588,8 +595,10 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
             endChord();
         return Press::none;
     }
-    collectStepOf(StepOf::chord);
-    if (!edit(next.command())) {
+    const Command command = next.command();
+    if (openStep != StepOf::slider || wouldChange(editor.song(), command))
+        collectStepOf(StepOf::chord);
+    if (!edit(command)) {
         if (chord->isEmpty())
             endChord();
         return slidFrom;

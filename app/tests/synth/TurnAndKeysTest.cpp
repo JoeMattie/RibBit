@@ -372,6 +372,32 @@ TEST_CASE("a turn goes on over the notes of a melody and of a chord as if there 
     CHECK(rig.notesOn(1) == Notes{d, g});
 }
 
+TEST_CASE("a note that is there already does not divide a turn")
+{
+    for (const auto isHeld : {true, false}) {
+        CAPTURE(isHeld);
+        KeysRig rig;
+        const auto first = rig.down(c);
+        if (!isHeld) {
+            rig.up(first);
+            rig.app.workspace.tapSlot({0, 0});
+        }
+        Pointer finger{*rig.tile("width")};
+        finger.press();
+        finger.moveBy(-10, 0);
+        const auto between = rig.width();
+        rig.down(c);
+        finger.moveBy(-10, 0);
+        finger.release();
+        REQUIRE(between < 50);
+        REQUIRE(rig.width() < between);
+        rig.app.workspace.undo();
+        CHECK(rig.width() == 50);
+        CHECK(rig.notesOn(0) == Notes{c});
+        CHECK(test::undoStepsIn(rig.app.editor) == 1);
+    }
+}
+
 TEST_CASE("Undo goes back over notes and turns in the order in which they came, with the keys down and up")
 {
     for (const auto areHeld : {true, false}) {
@@ -766,10 +792,11 @@ public:
             chord = Chord{now.notes[place()], {}, {}};
         chord->pitches.insert(pitch);
         chord->keys.insert(key);
-        write(Writer::keys);
-        auto& slots = now.notes[place()];
-        slots = chord->before;
+        auto slots = chord->before;
         std::ranges::copy(chord->pitches, slots.begin());
+        if (slots != now.notes[place()])
+            write(Writer::keys);
+        now.notes[place()] = slots;
     }
 
     void keyUp(Press key)
