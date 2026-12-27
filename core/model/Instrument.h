@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/DrawnWave.h"
 #include "core/model/Identity.h"
 #include "core/model/Values.h"
 #include "core/support/MapCount.h"
@@ -26,8 +27,8 @@ struct UnknownValue {
     friend bool operator==(const UnknownValue&, const UnknownValue&) = default;
 };
 
-/// The value of one setting: a number, or the id of a choice, such as "square".
-using ControlValue = std::variant<double, std::string, UnknownValue>;
+/// The value of one setting: a number, or the id of a choice, such as "square". Only drawnWaveSetting has a drawn wave.
+using ControlValue = std::variant<double, std::string, UnknownValue, DrawnWave>;
 
 using ControlValues = std::map<std::string, ControlValue>;
 
