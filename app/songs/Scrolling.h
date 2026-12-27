@@ -2,7 +2,8 @@
 
 namespace iconsequence::songs {
 
-// How far the song is scrolled, in units from its left edge, and where it comes to rest. Only restWith() says where:
+// How far the song is scrolled, in units from its left edge. The person can leave it anywhere. What scrolls it for
+// them, such as the arrow buttons and the music, stops only where restWith() says:
 //
 //   at the start   the first column is whole at the left edge, and the last one in view is cut off
 //   at the end     the last place is whole at the right edge
@@ -16,9 +17,6 @@ struct Scrolling {
     // With this place as the first whole one, or as near to that as the ends of the song allow.
     int restWith(int firstWhole) const;
 
-    // The next one from any position, onwards in the way that the song was going: to the left below 0, to the right
-    // above it. With 0, the closest rest that keeps every place that is whole now.
-    int restAfter(int position, int way) const;
     // One screenful to the left with -1 or to the right with 1. One column stays, to keep your bearings.
     int restAfterPage(int position, int way) const;
     // Shows this place as a whole, with one more beside it. Stays at this position if it is whole there.
