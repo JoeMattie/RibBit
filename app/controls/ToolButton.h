@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ButtonKey.h"
 #include "Icons.h"
 
 namespace iconsequence {
@@ -17,7 +18,7 @@ inline juce::String minusSign()
 /// whole button.
 ///
 /// It never takes the keyboard focus from the grid when clicked, but Tab still reaches it.
-class ToolButton : public juce::Button {
+class ToolButton : public juce::Button, public HasKey {
 public:
     /// The name is what a screen reader says, and the first words of the tooltip.
     ToolButton(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
@@ -35,12 +36,19 @@ public:
     /// not light up. For something that is not done yet.
     void setColourWhenOn(juce::Colour);
 
+    /// For a button that is a lamp, such as Record. The picture has this colour, and while the button is on, all of the
+    /// button lights up in it.
+    void setLampColour(juce::Colour);
+
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
     /// Draws it smaller than what a finger can hit.
     void setMargins(juce::BorderSize<int>);
     juce::Rectangle<int> drawnBounds() const { return margins.subtractedFrom(getLocalBounds()); }
+
+    /// Ends with its key, if it has one. JUCE gives this to screen readers too.
+    juce::String getTooltip() override;
 
 protected:
     /// The button without a picture or words, but with what says "on".
@@ -50,11 +58,13 @@ private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
     std::optional<juce::Colour> signColourNow() const;
     bool isLit() const { return getToggleState() && !colourWhenOn; }
+    std::optional<juce::Colour> pictureColour() const;
+    juce::Colour ink() const; ///< For the label, and for a picture without a colour of its own.
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     std::optional<Icon> icon;
     juce::String letters;
-    std::optional<juce::Colour> signColour, colourWhenOn;
+    std::optional<juce::Colour> signColour, colourWhenOn, lampColour;
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)

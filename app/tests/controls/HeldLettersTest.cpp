@@ -160,6 +160,116 @@ TEST_CASE("a letter that is still held after a swap of the keys or in another so
     }
 }
 
+namespace {
+
+/// Shift, Ctrl, Alt or Cmd goes down or up. On a Mac, JUCE then takes every letter for up until it repeats.
+void changeModifier(HeldLetters& rig, bool isMac, bool goesDown)
+{
+    if (isMac)
+        rig.heldForSystem.clear();
+    rig.area.windowKeys().keyStateChanged(isMac || goesDown, nullptr);
+}
+
+const std::array modifiers{juce::ModifierKeys::shiftModifier, juce::ModifierKeys::ctrlModifier,
+                           juce::ModifierKeys::altModifier, juce::ModifierKeys::commandModifier};
+
+} // namespace
+
+TEST_CASE("a key that went down for a shortcut plays nothing while it repeats alone, until it is pressed again")
+{
+    for (const bool hasTwoRows : {true, false})
+        for (const bool isMac : {true, false})
+            for (const int modifier : modifiers)
+                for (const int letter : {'Z', 'X', 'C', 'V', 'S', '['}) {
+                    CAPTURE(hasTwoRows);
+                    CAPTURE(isMac);
+                    CAPTURE(modifier);
+                    CAPTURE(static_cast<char>(letter));
+                    HeldLetters rig(hasTwoRows);
+                    rig.isGerman = false;
+                    rig.app.workspace.setWriting(true);
+                    const auto view = rig.range().getDescription();
+                    auto& keys = rig.area.windowKeys();
+                    const juce::KeyPress shortcut(letter, modifier, 0);
+
+                    changeModifier(rig, isMac, true);
+                    for (const bool isRepeating : {false, true, true}) {
+                        rig.isRepeating = isRepeating;
+                        rig.heldForSystem.insert(letter);
+                        keys.keyStateChanged(true, nullptr);
+                        CHECK_FALSE(keys.keyPressed(shortcut, nullptr));
+                        if (isMac) // With Cmd, JUCE says at once that the letter is up.
+                            rig.letGoOf(letter);
+                    }
+                    changeModifier(rig, isMac, false);
+                    rig.press(letter);
+                    rig.repeat(letter);
+                    CHECK_FALSE(keys.keyPressed(juce::KeyPress(letter), nullptr)); // Others need the arrows' repeats.
+                    CHECK_FALSE(rig.sounds());
+                    CHECK_FALSE(rig.app.editor.canUndo());
+                    CHECK(rig.range().getDescription() == view);
+                    CHECK_FALSE(keys.keyPressed(shortcut, nullptr)); // Others can still have it.
+
+                    rig.letGoOf(letter);
+                    rig.isRepeating = false;
+                    rig.press(letter);
+                    CHECK(rig.sounds() == (letter != '['));
+                    CHECK((rig.range().getDescription() == view) == (letter != '['));
+                }
+}
+
+TEST_CASE("Shift, Ctrl, Alt or Cmd that comes and goes while a letter is held begins no second note")
+{
+    for (const bool hasTwoRows : {true, false})
+        for (const bool isMac : {true, false})
+            for (const int modifier : modifiers) {
+                CAPTURE(hasTwoRows);
+                CAPTURE(isMac);
+                CAPTURE(modifier);
+                HeldLetters rig(hasTwoRows);
+                rig.isGerman = false;
+                rig.app.workspace.setWriting(true);
+                rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+                rig.press('Z');
+                REQUIRE(rig.sounds());
+
+                rig.isRepeating = true;
+                changeModifier(rig, isMac, true);
+                CHECK(rig.sounds() != isMac); // There, the note ends with the change.
+                rig.heldForSystem.insert('Z');
+                rig.area.windowKeys().keyStateChanged(true, nullptr);
+                rig.area.windowKeys().keyPressed(juce::KeyPress('Z', modifier, 0), nullptr);
+                changeModifier(rig, isMac, false);
+                rig.press('Z');
+                rig.repeat('Z');
+                CHECK(rig.sounds() != isMac);
+                rig.letGoOf('Z');
+                CHECK_FALSE(rig.sounds());
+                CHECK(rig.noteAt(0, 0) != nullptr);
+                CHECK(rig.noteAt(0, 1) == nullptr);
+
+                rig.isRepeating = false;
+                rig.press('Z');
+                CHECK(rig.sounds());
+                CHECK(rig.noteAt(0, 1) != nullptr);
+            }
+}
+
+TEST_CASE("the tooltip of Computer soon names the octave keys of another keyboard, also while Computer is off")
+{
+    bool isGerman = false;
+    KeyboardRig rig(std::make_unique<juce::PropertySet>(), [&isGerman](char place) {
+        return isGerman && place == '[' ? U'\u00fc' : letterOnUsKeyboard(place);
+    });
+    REQUIRE_FALSE(rig.app.toggles.computerKeysPlayNotes());
+    const auto names = [&rig](const char* keys) {
+        return find(rig.area, "Computer keys").getTooltip().contains(juce::String::fromUTF8(keys));
+    };
+    REQUIRE(names(" [ and ] change the octave"));
+    isGerman = true;
+    CHECK(rig.waitUntil([&] { return names(" \xc3\x9c and ] change the octave"); }));
+}
+
 TEST_CASE("a key that the system never reports as down plays once, however long it repeats")
 {
     HeldLetters rig;

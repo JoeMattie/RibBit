@@ -13,6 +13,11 @@ namespace iconsequence {
 /// Times are seconds of sound, counted from the first sound that the engine ever made.
 struct StepCrossing {
     PlayPosition position;
+    /// Identity::tag() of the column, whether or not the song still has it.
+    std::uint32_t column = 0;
+    /// Counts the times that the playhead came to a step, one by one, as Sequencer::stepsStarted() does. The second
+    /// crossing of a step belongs to the same visit.
+    std::uint32_t visit = 0;
     double from = 0;  ///< Where in the step it sets out: 0 is the start of the step and 1 its end.
     double start = 0; ///< When it sets out.
     double end = 0;   ///< When it reaches the end of the step.
@@ -58,7 +63,6 @@ private:
     std::int64_t framesMade = 0;
 
     bool isInStep = false;
-    std::uint32_t stepSeen = 0; // As Sequencer::stepsStarted() counts.
     std::int64_t stepEnd = 0;
     bool wasSent = true; // False when there was no room for the newest crossing.
     StepCrossing current;

@@ -8,6 +8,7 @@ using juce::KeyPress;
 namespace {
 const KeyPress returnKey{KeyPress::returnKey};
 const KeyPress deleteKey{KeyPress::deleteKey};
+const KeyPress escapeKey{KeyPress::escapeKey};
 
 juce::Component* focused()
 {
@@ -403,7 +404,7 @@ TEST_CASE("the path field leads to the folder that is typed, and always says whe
     }
     SUBCASE("Escape, which closes the window")
     {
-        rig.type(KeyPress{KeyPress::escapeKey});
+        rig.type(escapeKey);
         CHECK(rig.songWindow() == nullptr);
     }
 }
@@ -438,6 +439,41 @@ TEST_CASE("the first row leads to the folder above, and Cancel back to the open 
     CHECK(rig.desk.hasUnsavedChanges());
     CHECK(rig.keeper->allSaves.empty());
     CHECK(rig.songWindow() != nullptr);
+}
+
+TEST_CASE("after the row that leads up, the keyboard goes on in the list")
+{
+    for (const bool isByMouse : {true, false}) {
+        CAPTURE(isByMouse);
+        SongsPage rig;
+        rig.saveOpenSongAs("Demos/Car");
+        if (isByMouse) {
+            rig.clickTimes(2, rig.placeOfRow(0));
+        } else {
+            rig.type(KeyPress{KeyPress::homeKey});
+            REQUIRE(rig.chosen() == "..");
+            rig.type(returnKey);
+        }
+        REQUIRE(rig.path().getText() == rig.folder());
+        REQUIRE(rig.chosen() == "Demos");
+        CHECK(rig.list().hasKeyboardFocus(true));
+        rig.type(KeyPress{KeyPress::downKey});
+        CHECK(rig.chosen() == "Bus");
+    }
+}
+
+TEST_CASE("with the row that leads up selected, Escape goes back to the open song first and closes the window next")
+{
+    SongsPage rig;
+    rig.saveOpenSongAs("Demos/Car");
+    rig.click(rig.placeOfRow(0));
+    REQUIRE(rig.chosen() == "..");
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() != nullptr);
+    CHECK(rig.path().getText() == rig.folder("Demos"));
+    CHECK(rig.chosen() == "Car");
+    rig.type(escapeKey);
+    CHECK(rig.songWindow() == nullptr);
 }
 
 TEST_CASE("in the list of drives, there is no way up and nothing to delete")
@@ -478,20 +514,19 @@ TEST_CASE("in the list of drives, there is no way up and nothing to delete")
     CHECK(disk.timesAskedByScreen() == 0);
 }
 
-TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on from there")
+TEST_CASE("Escape and a click on Song lead to the list, and the keyboard goes on from there")
 {
     SongsPage rig;
-    const KeyPress openKey{'o', test::command, 0};
-    SUBCASE("from the page")
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() == nullptr);
+    SUBCASE("Escape")
     {
-        rig.type(KeyPress{KeyPress::escapeKey});
-        REQUIRE(rig.songWindow() == nullptr);
+        rig.type(escapeKey);
     }
-    SUBCASE("from a field in the window")
+    SUBCASE("a click on Song")
     {
-        rig.click(rig.placeOf(test::find<juce::TextEditor>(*rig.songWindow(), "Author")));
+        rig.openSongWindow();
     }
-    rig.type(openKey);
     REQUIRE(rig.songWindow() != nullptr);
     REQUIRE(focused() != nullptr);
     CHECK((focused() == &rig.list() || rig.list().isParentOf(focused())));
@@ -519,6 +554,32 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
     CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folders and songs, Open, "
                      "Cancel, Delete");
+}
+
+TEST_CASE("in a window that has just opened, Tab goes on from the songs, and round to the title")
+{
+    for (const bool isList : {true, false}) {
+        CAPTURE(isList);
+        SongsPage rig;
+        rig.saveOpenSongAs("Tram");
+        rig.type(escapeKey);
+        REQUIRE(rig.songWindow() == nullptr);
+        rig.app.settings.setValue(SongWindow::asListSetting, isList);
+        const auto afterOpening = [&rig](const KeyPress& key) {
+            rig.type(escapeKey);
+            juce::StringArray names;
+            for (int press = 0; press < 2; ++press) {
+                rig.type(key);
+                REQUIRE(focused() != nullptr);
+                names.add(focused()->getTitle().isNotEmpty() ? focused()->getTitle() : focused()->getName());
+            }
+            rig.type(escapeKey);
+            REQUIRE(rig.songWindow() == nullptr);
+            return names.joinIntoString(", ");
+        };
+        CHECK(afterOpening(KeyPress{KeyPress::tabKey}) == "Cancel, Title");
+        CHECK(afterOpening(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0}) == "Path, Close");
+    }
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")

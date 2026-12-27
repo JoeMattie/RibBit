@@ -8,10 +8,13 @@ iconsequence_app_test(shell SOURCES
     DrawerTest.cpp
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
+    HotkeysOnPageTest.cpp
+    KeyGuideTest.cpp
     LargePanelTest.cpp
     LaunchOptionsTest.cpp
     LeftShelfOnPageTest.cpp
     MainWindowTest.cpp
+    MetronomeOnPageTest.cpp
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp

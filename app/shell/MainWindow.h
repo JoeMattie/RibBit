@@ -10,6 +10,7 @@ public:
 
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     // Keeps the page's shape and its limits while the window changes size. JUCE's own version gives that shape to
