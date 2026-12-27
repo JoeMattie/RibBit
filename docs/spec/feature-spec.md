@@ -486,7 +486,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. The three lines are solid black, fill the gap between the tracks, and go from the track numbers to the last step (**Decided**, 2026-12-25). A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
-- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these three is open, [MIDI keys](#midi-keyboards) begin no new notes.
 - **The keyboard in what is open:** Tab and Shift+Tab go round inside it and never reach a button behind it. When the mixer, a panel or the SONG window closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, the keyboard is in the grid. The keys of the grid go on working while the grid is in reach. Escape closes the mixer and the panels, also after a click in the grid, and the SONG window, also from its text fields. While a number is typed, the first Escape only ends the typing.
 - **When nothing has the keyboard,** Tab and Shift+Tab go into what is open over the page. With nothing open, they go on from the grid. Nothing has the keyboard right after the start, and when the button that had it has gone grey, such as Undo after the last step back.
 - **The logo** is not a button. It is made of small squares with thin gaps between them, at every size (**Decided** by Louie, 2026-12-25). It shrinks with the window like everything else, and all its squares have the same number of pixels.
@@ -590,27 +590,28 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 
 | Topic | What ours does |
 |---|---|
-| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
-| Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
-| How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
-| One key too many | It is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
-| Letting go of a key | It ends the note of that key only. |
+| When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys, a [MIDI keyboard](#midi-keyboards) and several fingers on a touch screen. The mouse still plays one key, and that is one of the held keys. |
+| Which tracks | A track plays one note at a time, so each held pitch has a track of its own. The first key sounds on the track of the cursor. Each further pitch takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
+| How many | A row has 4 tracks, so **4 pitches sound together**, wherever the cursor is. |
+| One pitch too many | Its key is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
+| Letting go of a key | It ends the note of that key only, and not one that another key holds too. |
 | Sliding from key to key | The finger or the mouse stays on its track. |
-| The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
+| The sound | All notes have the current instrument and the velocity that is set. Only a MIDI key brings its own velocity. MUTE, SOLO and the fader of a track count for the note on it. |
 | While the song plays | Each held key takes over its track, [as a single key does](#details-that-follow-from-those-decisions), until the song's next note or stop there. A chord does so on up to 4 tracks. |
 | The song | While **Write** is off, it does not change: there is nothing to save and no Undo step. |
 
 These details are **Proposal**:
 
+- **One pitch sounds on one track,** however many keys hold it, such as a letter and the mouse, or two MIDI keyboards. A new press starts the note again, with its own velocity, and the note ends when the last of these keys is up. So a keyboard that sends every key twice plays 4 notes, as others do.
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
-- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new key sounds on the next track from the cursor on that no held key has.
+- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new pitch sounds on the next track from the cursor on that no held key has.
 - **A key whose number has no instrument** does nothing at all, with **Write** on or off, and a message says: "Choose a sound first." A new press is silent, does not go down on the screen and is not one of the held keys. A finger or the mouse that slides onto such a key stays on the key that it came from. That one sounds on, on its track, and stays down on the screen, until the finger goes up or slides to a key that can play.
 - **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
-- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
+- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger, a MIDI key or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 
 ### Writing a chord
 
-**Decided** on 2026-12-26, as a wish of the first tester: with **Write** on, keys that are held together are written together. There is no switch for it. It works the same on the piano and on the two rows, and with letters, fingers and the mouse.
+**Decided** on 2026-12-26, as a wish of the first tester: with **Write** on, keys that are held together are written together. There is no switch for it. It works the same on the piano and on the two rows, and with letters, fingers, [MIDI keys](#midi-keyboards) and the mouse.
 
 | Topic | What ours does |
 |---|---|
@@ -621,7 +622,7 @@ These details are **Proposal**:
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
 | The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up** or the next note or chord begins. This is the same for a single key. |
 | Undo | One chord is one step, and Undo gives back everything that it replaced. |
-| Instrument and velocity | Each note gets those that are set when its key goes down. [A key whose number has no instrument](#holding-several-keys) does nothing. |
+| Instrument and velocity | Each note gets those that are set when its key goes down. A MIDI key brings its own velocity. [A key whose number has no instrument](#holding-several-keys) does nothing. |
 
 These details are **Proposal**:
 
@@ -651,6 +652,31 @@ These cases are known, and that they stay like this is **Proposal**, too:
 - **When 4 keys are held,** the first key of the next chord finds no free track. It begins to sound when the first of the 4 goes up, so it is late by as long as the keys overlap. This is the same with **Write** off.
 - **A chord that is rolled slowly and let go quickly** is torn: when its last key comes more than 50 ms after the one before, and the first key goes up at most 100 ms later, the last note is on the next step.
 - **Keys that overlap for longer than 100 ms** are a chord.
+
+### MIDI keyboards
+
+**Decided** on 2026-12-26: the keys of a MIDI keyboard do what the keys on the screen do. They play the current instrument, and with **Write** on they write notes and [chords](#writing-a-chord). There is nothing to set up, and several keyboards play side by side. A MIDI key that is down is one of the [held keys](#holding-several-keys), with the same rules, except for what is said here.
+
+| Topic | What ours does |
+|---|---|
+| Which keyboards | All that are connected when RibBit starts. One that is connected later plays after the next start. |
+| Which keys | MIDI note 36 is C-0, 60 is C-2, which is middle C, and 120 is C-7. Keys below and above do nothing. On a keyboard with 88 keys, these are the lowest 15. |
+| How hard a key is hit | **Decided:** that is the velocity of its note, from 1 to 127. The velocity slider does not count for it. The slider moves only when the cursor stands on the new note, because it [shows that note](#details-that-follow-from-those-decisions). |
+| On the screen | The key is green while it is held, if it is in view. The view does not go to it. The **Octave** buttons move only the view, so a MIDI key plays the same note before and after. |
+| Another program is in front | **Decided:** a key that is held ends its note, new hits do nothing until RibBit is in front again, and a hit that RibBit gets to more than one second late does nothing. Other programs can hear the same keyboard, and nobody should change a song without seeing it. |
+| A question, the SONG window, an export or a menu covers the page | A key that is held sounds until it goes up. New hits do nothing until the page is free again. |
+| Unplugging | The notes of that keyboard end. Those of others go on. |
+| A keyboard that cannot be opened | **Decided:** RibBit starts all the same and says "RibBit cannot use Keyboard A. Another program may be using it." |
+
+These details are **Proposal**:
+
+- **MIDI keys play on where letters do not:** with Shift, Ctrl or Cmd down, while somebody types a text, and with **Computer** off.
+- **With the two rows of keys,** a note that is in both rows is green in the bottom row.
+- **A new hit on a key that is still down** starts the note again. A hit with velocity 0 lets go of the key, as MIDI says. The message "All notes off" lets go of all keys of that keyboard.
+- **When a key was hit** is what the message of the keyboard says. So [a melody without gaps](#a-melody-without-gaps) is written the same when the screen was busy for a moment.
+- **All else that a keyboard sends** does nothing yet, such as knobs, pedals, the pitch wheel, Start and Stop.
+- **Sound settings shows what came last,** in one line at the bottom, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". So somebody can see what a key, a knob or a button sends, also when RibBit does nothing with it. The clock is left out, because it comes 24 times in a beat and would hide everything else. Without a keyboard, there is no such line.
+- **On Windows 10,** usually only one program at a time can use a keyboard. While RibBit is open, others may not get it.
 
 ### Toggles and edit buttons
 
@@ -964,7 +990,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
 | Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
-| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
+| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. Only a [MIDI key](#midi-keyboards) brings its own. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
 | Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. **A tapped note also sounds while the song plays** (**Decided** by Louie, 2026-12-24), so that you can try out notes that fit. **Dragging a note up or down to change its pitch** follows the same rule (also **Decided** by Louie, 2026-12-24): each new pitch sounds at once, and when the playhead reaches the note, the song plays it at the pitch it has at that moment. The song itself changes only when you let go, and Escape brings the old pitch back. The notes of a step sound only while playback is stopped, so that moving the cursor does not disturb the song. |
@@ -1011,7 +1037,7 @@ Words used here:
 | Stopping | Press play to stop the music and the take. Press the round record button or REC to end only the take and go on playing. |
 | Which row | A key belongs to the row the cursor is on when you press it, until you let go. Moving the cursor to another row affects only the next key. The cursor follows the playhead along its row. |
 | Which pattern | The one the step belongs to when it plays. The grid follows the song. |
-| What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
+| What a new note stores | The key's pitch, the current instrument and the velocity slider's value, or the velocity of the hit on a [MIDI keyboard](#midi-keyboards). No glide. You can add that afterwards. |
 
 **Pressing a key**
 
@@ -1242,6 +1268,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | The grid of 16 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Hearing a chord from several held keys, and writing it | First version (Decided) |
+| Playing and writing with a [MIDI keyboard](#midi-keyboards) | First version (Decided) |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |

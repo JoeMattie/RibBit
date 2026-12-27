@@ -47,6 +47,9 @@ public:
     // The same for something that takes its time, except that the shortcuts work as in front of a window.
     virtual void showProgress(std::unique_ptr<juce::Component> /*progress*/) {}
     virtual void closeQuestion() {} // Either of them.
+
+    // Whether a key can still play the piano: not while a window, a question or progress is in front of it.
+    virtual bool isPageInReach() const { return true; }
 };
 
 // For panel content that has buttons of its own to put beside the Close button. Its title is only for screen readers.

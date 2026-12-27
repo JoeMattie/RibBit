@@ -6,6 +6,7 @@ namespace iconsequence {
 namespace {
 constexpr int refreshesPerSecond = 2; // Dropouts and delay change without a message.
 constexpr int labelHeight = 20;
+constexpr int midiHeight = 15; // All that the panel has left.
 constexpr int deviceWidth = 440;
 constexpr int bufferWidth = 320;
 constexpr int settingsButtonWidth = 160;
@@ -26,7 +27,8 @@ void showItems(juce::ComboBox& menu, const juce::StringArray& texts, int chosenI
 }
 } // namespace
 
-SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(output)
+SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
+    : sound(output), midi(midiKeyboards), overload(output)
 {
     const auto prepareLabel = [this](juce::Label& label, const juce::String& text) {
         label.setText(text, juce::dontSendNotification);
@@ -36,6 +38,8 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(outp
     };
     prepareLabel(deviceLabel, "Play through");
     prepareLabel(bufferLabel, "Buffer: smaller answers faster, larger is safer");
+    prepareLabel(midiStatus, {});
+    midiStatus.setTitle("MIDI keyboard");
     device.setTitle("Play through");
     buffer.setTitle("Buffer");
     status.setFont(look::font::body());
@@ -67,12 +71,14 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(outp
     addAndMakeVisible(status);
     addChildComponent(overload);
     sound.addChangeListener(this);
+    midi.addListener(this);
     startTimerHz(refreshesPerSecond);
     refresh();
 }
 
 SoundSettings::~SoundSettings()
 {
+    midi.removeListener(this);
     sound.removeChangeListener(this);
 }
 
@@ -96,6 +102,7 @@ void SoundSettings::resized()
     resetDropouts.setBounds(lastRow.removeFromRight(settingsButtonWidth));
     status.setBounds(lastRow);
     overload.setBounds(area.removeFromTop(OverloadLine::height).withTrimmedLeft(status.getBorderSize().getLeft()));
+    midiStatus.setBounds(area.removeFromTop(midiHeight));
 }
 
 void SoundSettings::choose(const std::function<void(SoundChoice&)>& change)
@@ -117,6 +124,12 @@ void SoundSettings::refresh()
     const auto needsAttention = now.problem.isNotEmpty() || now.dropouts > 0;
     status.setColour(juce::Label::textColourId, needsAttention ? look::colour::warning : look::colour::text);
     status.setText(describe(now), juce::dontSendNotification);
+    showMidi();
+}
+
+void SoundSettings::showMidi()
+{
+    midiStatus.setText(midi.status(), juce::dontSendNotification);
 }
 
 void SoundSettings::showDevices()

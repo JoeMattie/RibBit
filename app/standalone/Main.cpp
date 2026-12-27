@@ -52,6 +52,11 @@ public:
 
         if (options.openAndClose)
             startTimer(openAndCloseMilliseconds);
+        else
+            juce::Timer::callAfterDelay(midiDelayMilliseconds, [this] {
+                if (model != nullptr)
+                    model->openMidi(midiInputsOfSystem());
+            });
     }
 
     // A song file that was opened while the app runs. On a Mac also the one that started it.
@@ -81,6 +86,7 @@ public:
 
 private:
     static constexpr int openAndCloseMilliseconds = 1500;
+    static constexpr int midiDelayMilliseconds = 200; // By then, the page is drawn. A driver can take its time.
 
     // Ends a check by the same route as a person closing the window.
     void timerCallback() override

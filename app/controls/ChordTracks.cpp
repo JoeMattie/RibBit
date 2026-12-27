@@ -6,14 +6,13 @@ namespace iconsequence {
 
 static_assert(trackCount % ChordTracks::count == 0);
 
-std::optional<int> ChordTracks::trackFor(int cursorTrack, Press slidFrom) const
+std::optional<int> ChordTracks::trackFor(Pitch pitch, int cursorTrack, Press slidFrom,
+                                         const std::function<bool(int track)>& isReserved) const
 {
-    return firstFree(trackOf(slidFrom).value_or(cursorTrack), slidFrom, [](int) { return false; });
-}
-
-std::optional<int> ChordTracks::firstFree(int from, Press slidFrom,
-                                          const std::function<bool(int track)>& isReserved) const
-{
+    const auto isSame = [&](const auto& key) { return key.first != slidFrom && key.second.pitch == pitch; };
+    if (const auto same = std::ranges::find_if(tracks, isSame); same != tracks.end())
+        return same->second.track;
+    const int from = trackOf(slidFrom).value_or(cursorTrack);
     for (const bool canTakeOver : {false, true})
         for (int next = 0; next < count; ++next) {
             const int track = after(from, next);
@@ -21,15 +20,16 @@ std::optional<int> ChordTracks::firstFree(int from, Press slidFrom,
                 const auto& [press, its] = key;
                 return its.track == track && press != slidFrom && !(canTakeOver && its.isLeaving);
             };
-            if (!isReserved(track) && std::ranges::none_of(tracks, isInTheWay))
+            if (!(isReserved && isReserved(track)) && std::ranges::none_of(tracks, isInTheWay))
                 return track;
         }
     return std::nullopt;
 }
 
-void ChordTracks::hold(Press press, int track)
+void ChordTracks::hold(Press press, Pitch pitch, int track)
 {
-    tracks.insert_or_assign(press, HeldTrack{track});
+    std::erase_if(tracks, [track](const auto& key) { return key.second.isLeaving && key.second.track == track; });
+    tracks.insert_or_assign(press, HeldTrack{pitch, track});
 }
 
 bool ChordTracks::letGo(Press press)

@@ -468,6 +468,27 @@ TEST_CASE("quick taps over held keys are all written, also when there are more t
     CHECK(rig.tracksHeard() == "");
 }
 
+TEST_CASE("a pitch comes again while its old key is still down, and leaves the track to the key that has it now")
+{
+    MelodyRig rig;
+    rig.app.workspace.setWriting(false);
+    rig.goTo(1000);
+    rig.holdFingers(4);
+    rig.goTo(1900);
+    rig.touch(5, 62);
+    rig.touch(6, 64);
+    rig.goTo(1950);
+    rig.lift(1); // D is on track 1 now, and the new E has taken track 2 from the old one.
+    rig.goTo(2050);
+    rig.touch(7, 52);
+    rig.goTo(3000);
+    for (const int finger : {2, 3, 4, 5, 7})
+        rig.lift(finger);
+    CHECK(rig.tracksHeard() == "2");
+    rig.lift(6);
+    CHECK(rig.tracksHeard() == "");
+}
+
 TEST_CASE("a pitch that is tapped twice beside another key takes no place from it")
 {
     MelodyRig rig;

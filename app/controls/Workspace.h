@@ -5,6 +5,7 @@
 #include "ChordTracks.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
+#include "KeyTouch.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
 #include "WaitingKeys.h"
@@ -150,11 +151,13 @@ public:
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
-    Press pressKey(Pitch, Press slidFrom = Press::none);
+    /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
+    Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
-    /// Ends the notes of one press, except on tracks where a later press sounds by now.
-    void letGo(Press);
+    /// Ends the notes of one press, except on tracks where a later press sounds by now. `when` is now, unless the key
+    /// knows better.
+    void letGo(Press, std::optional<LiveEngine::Clock::time_point> when = std::nullopt);
     /// The keys that are down now belong together, also one that has just come. Call this before something other than a
     /// hand lets go of all of them.
     void holdTogether();

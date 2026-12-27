@@ -40,6 +40,13 @@ void AppModel::openSound()
     sound.addChangeListener(this);
 }
 
+void AppModel::openMidi(std::unique_ptr<MidiInputs> inputs)
+{
+    midi.open(std::move(inputs));
+    if (const auto problem = midi.problem(); problem.isNotEmpty())
+        workspace.say(problem);
+}
+
 void AppModel::refreshHeardPlayhead()
 {
     if (heard.update(engine.playhead(), HeardPlayhead::Clock::now(), sound.delaySeconds()))
@@ -56,6 +63,7 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .workspace = workspace,
             .toggles = toggles,
             .sound = sound,
+            .midi = midi,
             .settings = *settings,
             .panels = panels,
             .desk = desk,

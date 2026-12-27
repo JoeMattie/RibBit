@@ -488,15 +488,16 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
-Press Workspace::pressKey(Pitch pitch, Press slidFrom)
+Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
 {
     followedInHistory.reset();
-    const Note note = nextNote(pitch);
+    Note note = nextNote(pitch);
+    note.velocity = touch.velocity.value_or(note.velocity);
     if (!editor.song().findInstrument(note.instrument)) {
         say("Choose a sound first.");
         return slidFrom;
     }
-    const auto when = keyClock();
+    const auto when = touch.when ? *touch.when : keyClock();
     if (slidFrom != Press::none) {
         if (waitingKeys.waitsWithoutTrack(slidFrom)) {
             if (const auto refused = waitingKeys.take(slidFrom))
@@ -519,7 +520,7 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
         key.hasTrack = track.has_value();
         if (waitingKeys.press(key, when, isWritingKeys() ? chord.has_value() : !heldKeys.isEmpty())) {
             constexpr int millisecondsBetweenLooks = 10;
-            lastLook = when;
+            lastLook = keyClock();
             settleSoon.startTimer(millisecondsBetweenLooks);
             if (track)
                 sound(key, *track); // At once, whatever it turns out to be.
@@ -536,7 +537,7 @@ bool Workspace::pressToHear(const WaitingKeys::Key& key, Press slidFrom)
 {
     if (!key.isDown || heldKeys.trackOf(key.press))
         return true;
-    const auto track = heldKeys.trackFor(cursorPosition.track, slidFrom);
+    const auto track = heldKeys.trackFor(key.note.pitch, cursorPosition.track, slidFrom);
     if (track)
         sound(key, *track);
     return track.has_value();
@@ -568,6 +569,8 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
         return slidFrom;
     }
     chord = std::move(next);
+    if (!toggles.isOn(Toggle::moveCursorAfterNote))
+        showVelocityOfNoteAtCursor();
     if (track && !heldKeys.trackOf(key.press))
         sound(key, *track);
     return key.press;
@@ -577,13 +580,13 @@ void Workspace::sound(const WaitingKeys::Key& key, int track)
 {
     constexpr bool joins = true; // Another key can hold the same pitch there.
     held.sound(key.press, track, key.note, Layer::main, std::nullopt, joins);
-    heldKeys.hold(key.press, track);
+    heldKeys.hold(key.press, key.note.pitch, track);
 }
 
 std::optional<int> Workspace::trackWhileWaiting(Pitch pitch) const
 {
     if (!chord)
-        return heldKeys.trackFor(cursorPosition.track, Press::none);
+        return heldKeys.trackFor(pitch, cursorPosition.track, Press::none);
     const auto same = heldKeys.trackOf(waitingKeys.keyWith(pitch));
     return same ? same : chord->trackFor(pitch, heldKeys);
 }
@@ -688,14 +691,14 @@ void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
     moveCursorAfterEntry();
 }
 
-void Workspace::letGo(Press press)
+void Workspace::letGo(Press press, std::optional<LiveEngine::Clock::time_point> when)
 {
     held.letGo(press);
     const bool wasHeld = heldKeys.letGo(press);
     const bool belongsToChord = isWritingKeys() ? chord && chord->contains(press) : wasHeld;
     if (!belongsToChord && !waitingKeys.contains(press))
         return;
-    settle(waitingKeys.letGo(press, keyClock()));
+    settle(waitingKeys.letGo(press, when ? *when : keyClock()));
     if (chord && chord->letGo(press))
         finishChord();
 }

@@ -22,6 +22,9 @@ public:
     /// Whether a key that onDown used is still held.
     bool hasHeld() const;
 
+    /// Whether the window has the keys, or there is none, as in some tests.
+    bool isInFront() const;
+
     /// For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
 
@@ -39,7 +42,6 @@ private:
     void componentParentHierarchyChanged(juce::Component&) override;
     void timerCallback() override { forgetReleasedKeys(false); }
     void forgetReleasedKeys(bool hasRelease);
-    bool isInFront() const;
     void listenTo(juce::Component* newWindow);
 
     juce::Component& area;
