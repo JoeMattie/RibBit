@@ -57,7 +57,7 @@ void PageRig::type(const juce::KeyPress& key)
 
 juce::Point<int> placeInListUnder(const juce::String& answer, PageView& page, SongDesk& desk)
 {
-    desk.ask(questions::saveChanges("Bus"), {});
+    desk.ask(questions::losesChangesByOpening("Bus", "Tram"), {});
     deliverMessages();
     auto& box = *partOf<QuestionBox>(page);
     auto& button = PageRig::button(box, answer);

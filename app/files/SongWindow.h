@@ -62,6 +62,7 @@ private:
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
+    juce::TextButton savePicture{"Save picture"};
     SongPictureBox picture;
 
     juce::Rectangle<int> heading;

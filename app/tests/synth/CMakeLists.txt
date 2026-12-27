@@ -9,6 +9,7 @@ iconsequence_app_test(synth SOURCES
     SameNameTest.cpp
     SetNotesTest.cpp
     SoundListTest.cpp
+    SynthDisplayTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
     TrackLockTest.cpp

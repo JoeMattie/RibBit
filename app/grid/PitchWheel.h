@@ -1,15 +1,17 @@
 #pragma once
 
+#include "../controls/WheelNotches.h"
+
 namespace iconsequence::grid {
 
-// Adds up what the mouse wheel reports, so that the small movements of a smooth wheel or a trackpad make whole notches.
+// The mouse wheel over a note, notch by notch.
 class PitchWheel {
 public:
     // How many notches this movement completes: up when positive, down when negative.
     int turn(const juce::MouseWheelDetails&, bool isShiftDown);
 
 private:
-    float left = 0; // Of a notch that is not whole yet, as JUCE measures it.
+    WheelNotches notches;
 };
 
 } // namespace iconsequence::grid

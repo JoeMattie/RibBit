@@ -39,6 +39,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onTapNumber = whenTappable([this](int place) { tap(place, std::nullopt); });
     strip.onTapSlot = whenTappable([this](OrderSlot slot) { tap(slot.place, slot.row); });
+    strip.onDoubleClickEmpty = whenTappable([this](OrderSlot slot) { doubleClickEmpty(slot); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { return arranger.moveColumn(from, to); });
     strip.onCopyColumns = whenUsable([this](PlaceRange from, int place, CopyOfPattern kind) {
         return arranger.copyColumns(from, place, kind);
@@ -46,18 +47,32 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.canCopyColumns = [this](PlaceRange from, int place, CopyOfPattern kind) {
         return canUseStrip() && arranger.canCopyColumns(from, place, kind);
     };
+    strip.onTurnWheel = [this](int columns) {
+        if (!canUseStrip())
+            return; // What waits in the grid of notes would end by accident.
+        const int last = static_cast<int>(context.editor.song().order.size()) - 1;
+        const int place = std::clamp(workspace.shownPlace() + columns, 0, last);
+        if (place != workspace.shownPlace())
+            workspace.turnTo(place);
+    };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
-    strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { return arranger.movePattern(from, to); });
-    strip.onCopyPattern =
-        whenUsable([this](OrderSlot from, songs::CopyTarget to) { return arranger.copyPattern(from, to); });
-    strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to) {
-        return canUseStrip() && arranger.canCopyPattern(from, to);
+    strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
+        return arranger.dropPattern(from, to, copies);
+    });
+    strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
+        return arranger.changeNumber(slot, pattern);
+    });
+    strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
+    strip.canDropPattern = [this](OrderSlot from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
+        return canUseStrip() && arranger.canDropPattern(from, to, copies);
     };
     strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected) {
         auto done = songs::RightClicked::nothing;
         arrange([&] {
-            if (canUseStrip())
-                done = arranger.takeOutOrCopyInto(slot, selected);
+            if (!canUseStrip())
+                return;
+            arranger.selectBlock(std::nullopt);
+            done = arranger.takeOutOrCopyInto(slot, selected);
         });
         return done;
     };
@@ -144,6 +159,7 @@ void SongsArea::perform(Action action, HeldSlider heldButton)
 
 void SongsArea::pressGroup()
 {
+    arranger.selectBlock(std::nullopt);
     isChoosingGroup = !isChoosingGroup && !workspace.group();
     chosenFirst.reset();
     workspace.setGroup(std::nullopt);
@@ -152,8 +168,10 @@ void SongsArea::pressGroup()
 
 void SongsArea::tap(int place, std::optional<int> row)
 {
+    arranger.selectBlock(std::nullopt);
+    didTapChooseGroup = isChoosingGroup;
     if (place >= static_cast<int>(context.editor.song().order.size()))
-        return; // A press through a screen reader can name a column that has just gone.
+        return; // Behind the last column. Or a screen reader names a column that has just gone.
     if (!isChoosingGroup) {
         const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
@@ -170,8 +188,27 @@ void SongsArea::tap(int place, std::optional<int> row)
     }
 }
 
+// Both clicks only choose columns while GROUP asks for them, also when the first one was the answer.
+void SongsArea::doubleClickEmpty(OrderSlot slot)
+{
+    if (isChoosingGroup || didTapChooseGroup)
+        tap(slot.place, slot.row);
+    else if (canUseStrip())
+        arranger.addPatternIn(slot);
+}
+
+// It takes the place of a group. What is on screen stays, and so does what plays.
+void SongsArea::selectBlock(const songs::PatternBlock& block)
+{
+    isChoosingGroup = false;
+    chosenFirst.reset();
+    workspace.setGroup(std::nullopt);
+    arranger.selectBlock(block);
+}
+
 void SongsArea::selectGroup(PlaceRange places)
 {
+    arranger.selectBlock(std::nullopt);
     isChoosingGroup = false;
     chosenFirst.reset();
     workspace.setGroup(std::nullopt); // Or DELETE would go on with what was chosen beside an older group.
@@ -282,6 +319,11 @@ void SongsArea::refreshGroupButtons()
     if (toDelete)
         remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
                        " out of the song. The patterns keep their notes.");
+    if (arranger.block()) {
+        remove.setButtonText("DELETE BOX");
+        look::setSmallWords(remove);
+        remove.explain("Takes the patterns in the box out of the song. They keep their notes.");
+    }
 
     group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);
     if (firstOfNewGroup()) {
@@ -394,6 +436,7 @@ songs::StripState SongsArea::stripState() const
                             .playing = std::nullopt,
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
+                            .block = arranger.block(),
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .copyStep = workspace.copyStep(),

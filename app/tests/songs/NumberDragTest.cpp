@@ -72,7 +72,7 @@ struct NumberRig : SongRig {
     std::optional<int> line()
     {
         const auto* mark = onTop<songs::DropMark>();
-        return mark && mark->columns() ? std::optional(mark->target().slot.place) : std::nullopt;
+        return mark && mark->isForColumns() ? std::optional(mark->target().slot.place) : std::nullopt;
     }
     std::string groupInView()
     {

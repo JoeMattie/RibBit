@@ -98,6 +98,10 @@ public:
     void goToPlace(int place) { goTo(place, std::nullopt); }
     /// The same for a tap on one slot of a column.
     void goToSlot(OrderSlot slot) { goTo(slot.place, slot.row); }
+    /// For the mouse wheel over the numbers: shows a column and keeps the selected row, also where it is empty. While
+    /// the song plays, playback follows once the wheel has rested. If the column that plays ends before that, the one
+    /// on screen comes next.
+    void turnTo(int place);
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
@@ -127,6 +131,9 @@ public:
     /// unless the first one has gone. The open song stays as it is.
     /// With `insteadOfStop`, the first slot holds a stop, and the drag turns it into this note.
     void tryPitches(const std::vector<NotePitch>&, const std::optional<Note>& insteadOfStop = std::nullopt);
+    /// For a drag that will empty these slots, which are on one track. Until setDragging(false), the song plays without
+    /// what is in them, through any edit. The open song stays as it is.
+    void tryErasing(const SlotRect&);
     /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
@@ -178,7 +185,7 @@ public:
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
-    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() does.
+    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() and tryErasing() do.
     void setDragging(bool);
     /// Whether something is held on the grid, or half done. Buttons outside the grid that edit, or change the selection,
     /// do nothing while this is true.
@@ -261,6 +268,15 @@ public:
     // The selected slots
     bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
     void clear();
+    /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
+    /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    /// Undo then selects what was selected before, and Redo what was erased, unless something else has been selected
+    /// since. More calls that have found nothing to erase do not count as that.
+    void eraseToTheLeft();
+    /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
+    /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
+    float redness() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -331,6 +347,7 @@ public:
         /// has given it other patterns, but not because of a note.
         virtual void historyLedHere(bool /*hasArranged*/) {}
         virtual void selectionChanged() {}    ///< The cursor or the selection.
+        virtual void erased() {}              ///< From now on, redness() is above 0 for a moment.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
@@ -354,13 +371,20 @@ private:
         std::optional<Note> insteadOfStop; // Only when the slot holds a stop, which becomes this note.
     };
 
-    /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
-    struct PlacedCopy {
+    struct Selected {
+        SlotPosition cursor;
+        SlotRect slots;
+        bool operator==(const Selected&) const = default;
+    };
+    /// What was selected in which song, right before copySelectionTo() or eraseToTheLeft() and right after it, and the
+    /// step it made.
+    struct MovedSelection {
         std::size_t step;
         struct Side {
             std::shared_ptr<const Song> song;
-            SlotPosition cursor;
-            SlotRect slots;
+            Selected selected;
+            std::vector<Selected> passed{}; ///< Where eraseToTheLeft() has been in this song without erasing anything.
+            bool has(const Selected&) const;
         };
         Side before, after;
     };
@@ -392,8 +416,8 @@ private:
     void beginHalfDone(HalfDone);
     bool forgetHalfDone();
     static Note* noteToTry(Song&, const TriedPitch&);
-    void playTriedPitches();
-    void forgetTriedPitches();
+    void playTriedChange();
+    void forgetTriedChange();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
     void showPlace(int place, std::optional<Identity> heldLoop);
@@ -407,6 +431,10 @@ private:
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
     void selectCopy(OrderSlot);
     void holdScreen(bool isHeld, bool atCopy);
+    void selectAndHold(int place, std::optional<int> row);
+    void selectToGoThere(int place, std::optional<int> row);
+    void goWhereWheelRests();
+    PlaceRange nextWhileWheelTurns() const;
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
@@ -438,8 +466,17 @@ private:
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
-    PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
-    void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
+    struct Erasure {
+        LiveEngine::Clock::time_point when;
+        std::shared_ptr<const Song> song; // As the erasure left it, so that any other change shows.
+        ShownPatterns patterns;
+        Selected selected;
+    };
+
+    Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    void tellErased();
+    void rememberSelection(const MovedSelection::Side& before);
+    void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
@@ -484,10 +521,14 @@ private:
     // Each other column or slot that the person selects gets a new number. The music moves on without one.
     int choice = 0, latestChoice = 0;
     std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
+    std::optional<Identity> turnedTo;   // By the wheel, while playback has not followed there. See turnTo().
+    juce::uint32 lastTurn = 0;
+    juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
-    std::deque<PlacedCopy> placedCopies;
+    std::deque<MovedSelection> movedSelections;
+    std::optional<Erasure> lastErasure;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
@@ -532,7 +573,9 @@ private:
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;
-    std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
+    // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
+    // returns false once the drag changes nothing any more.
+    std::function<bool(Song&)> triedChange;
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;

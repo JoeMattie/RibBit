@@ -271,10 +271,10 @@ TEST_CASE("Save in the question at New, Open and closing the app waits, too, for
             else
                 rig.desk.close([&] { hasClosed = true; });
             rig.settle();
-            REQUIRE(rig.asked().contains("Save changes"));
+            REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
         };
         leave();
-        rig.answer("Save");
+        rig.answer(way == Way::open ? "Save and open" : "Save");
         CHECK(rig.asked() == notFinished);
         rig.answer("Keep trying");
         CHECK(rig.desk.question() == nullptr);
@@ -282,7 +282,7 @@ TEST_CASE("Save in the question at New, Open and closing the app waits, too, for
         rig.isNothingWritten();
 
         leave();
-        rig.answer("Don't save");
+        rig.answer(way == Way::open ? "Lose changes" : "Don't save");
         CHECK(rig.tempoIn("Bus") == Tempo{97});
         CHECK(hasClosed == (way == Way::close));
         if (way == Way::close)
@@ -315,8 +315,8 @@ TEST_CASE("Save in the question at New, Open and closing the app goes into the n
             rig.settle();
             rig.saveAsWorks();
             CHECK(rig.tempoIn("Bus") == Tempo{97});
-            REQUIRE(rig.asked().contains("Save changes"));
-            rig.answer("Save");
+            REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
+            rig.answer(way == Way::open ? "Save and open" : "Save");
             CHECK(rig.tempoIn("Tram") == Tempo{144});
             CHECK(rig.tempoIn("Bus") == Tempo{97});
             CHECK(hasClosed == (way == Way::close));

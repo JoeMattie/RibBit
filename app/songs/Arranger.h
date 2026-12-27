@@ -42,7 +42,7 @@ public:
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }
 
-    // These four say whether they have changed the song.
+    // These three say whether they have changed the song.
     // A column was dragged by its number to another place.
     bool moveColumn(int from, int to);
 
@@ -54,9 +54,19 @@ public:
     // A pattern, or a copy of it, was dragged to another slot. The place after the last column is allowed, too. It is
     // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
     // the music would go there.
-    bool movePattern(OrderSlot from, OrderSlot to);
-    bool copyPattern(OrderSlot from, const CopyTarget&);
-    bool canCopyPattern(OrderSlot from, const CopyTarget&) const;
+    bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
+    bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
+
+    // The box around several patterns, which DELETE takes out. Any change of the song ends it, and Undo of that brings
+    // it back. One around nothing is none.
+    void selectBlock(std::optional<PatternBlock>);
+    std::optional<PatternBlock> block() const;
+
+    // The slot plays this pattern from now on, and is selected as after a drop.
+    bool changeNumber(OrderSlot, PatternId);
+
+    // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
+    bool addPatternIn(OrderSlot);
 
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
@@ -77,10 +87,11 @@ private:
     Result<Plan> plan(Action) const;
     Result<Plan> planForSlot(Action, OrderSlot) const;
     Result<Plan> planForColumn(Action) const;
+    Result<Plan> planForBlock(Action, const PatternBlock&) const;
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
-    bool dropInto(OrderSlot landing, const Command&, bool isNew);
+    void selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew);
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
@@ -90,6 +101,8 @@ private:
     CopiedColumns copied; // As they were when Copy was pressed
     bool copiedInTrackLock = false;
     bool tookOutCopy = false;
+    std::optional<PatternBlock> selectedBlock;
+    std::vector<Column> orderOfBlock; // The song in which it was selected
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };
