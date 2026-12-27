@@ -3,6 +3,7 @@
 
 #include "tests/live/Performer.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -168,5 +169,70 @@ TEST_CASE("wild editing on one thread never disturbs the sound on another")
         }
         CHECK(songsAlive == 0);
     }
+    CHECK(songsFreedOnSoundThread == 0);
+}
+
+TEST_CASE("Width moves on one thread while the other plays held notes with it")
+{
+    songsFreedOnSoundThread = 0;
+    {
+        Song song = makeNewSong();
+        song.instruments[0].controls["waveform"] = "pulse";
+        const auto noteOn = [](int track) { return Note{.pitch = Pitch{48 + 7 * track}}; };
+        for (int track = 0; track < tracksInPattern; ++track)
+            slotIn(song, 0, {track, 0}) = noteOn(track);
+        const auto withWidth = [&song](double width) {
+            song.instruments[0].controls["width"] = width;
+            return watched(song);
+        };
+
+        LiveEngine engine;
+        engine.prepare(44100, 512);
+        engine.setSong(withWidth(50));
+        SoundCard soundCard(engine);
+        const auto surely = [](const auto& command) {
+            while (!command()) // The sound thread is far behind.
+                std::this_thread::yield();
+        };
+        for (int track = 0; track < tracksInPattern; ++track) {
+            surely([&] { return engine.keyDown(track, noteOn(track)); });
+            surely([&] { return engine.previewDown(track, noteOn(track)); });
+        }
+        constexpr int widths = 4501; // From 5 to 50 in steps of 0.01, in another order.
+        for (int change = 0; change < widths; ++change) {
+            if (change % 3 == 0)
+                soundCard.waitForNewBlock();
+            engine.setSong(withWidth(5 + change * 1009 % widths / 100.0));
+            if (change % 40 == 0) {
+                const int track = change / 40 % tracksInPattern;
+                surely([&] { return engine.keyUp(track); });
+                surely([&] { return engine.keyDown(track, noteOn(track)); });
+            }
+        }
+        engine.takeLevels();
+        for (int block = 0; block < 20; ++block)
+            soundCard.waitForNewBlock();
+        const Levels levels = engine.takeLevels();
+        for (int track = 0; track < tracksInPattern; ++track) {
+            CAPTURE(track);
+            CHECK(levels.tracks[static_cast<std::size_t>(track)] > 0.01f);
+            surely([&] { return engine.keyUp(track); });
+            surely([&] { return engine.previewUp(track); });
+        }
+        CHECK(settlesSoon(engine));
+        soundCard.end();
+        CHECK(soundCard.isSane);
+        CHECK(soundCard.allocations == 0);
+
+        std::vector<float> rest(44100 * 6);
+        std::vector<float> restRight(rest.size());
+        engine.process(rest.data(), restRight.data(), static_cast<int>(rest.size()));
+        CHECK(rest.back() == 0);
+        LiveEngine fresh;
+        fresh.prepare(44100, 512);
+        fresh.setSong(std::make_shared<const Song>(song));
+        CHECK(recordingOf(engine, song) == recordingOf(fresh, song));
+    }
+    CHECK(songsAlive == 0);
     CHECK(songsFreedOnSoundThread == 0);
 }
