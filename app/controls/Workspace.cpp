@@ -387,6 +387,13 @@ void Workspace::turnTo(int place)
     if (!playing)
         return;
     sendPlayOptions();
+    keepTurning();
+}
+
+void Workspace::keepTurning()
+{
+    if (!turnedTo)
+        return;
     lastTurn = juce::Time::getMillisecondCounter();
     wheelRests.startTimer(millisecondsUntilTurnEnds);
 }
@@ -1009,6 +1016,94 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
         shiftSelection(distance);
 }
 
+namespace {
+
+SlotRect shifted(SlotRect rect, SlotDistance distance)
+{
+    rect.track += distance.tracks;
+    rect.step += distance.steps;
+    return rect;
+}
+
+} // namespace
+
+void Workspace::carrySelection(SlotDistance further)
+{
+    if (isDragging() || (!isCarriedHere() && !pickUpSelection()))
+        return;
+    const auto& [tracks, steps] = carried->distance;
+    const auto next = limitToGrid(carried->before.slots, {tracks + further.tracks, steps + further.steps});
+    if (next != carried->distance)
+        carryTo(next);
+}
+
+bool Workspace::pickUpSelection()
+{
+    dropCarried();
+    holdTogether();
+    finishChord();
+    const auto isEmpty = [](const Slot& slot) { return std::holds_alternative<Empty>(slot); };
+    if (std::ranges::all_of(copySlots(shownSlots(), selectedSlots).slots, isEmpty))
+        return false;
+    hold(nullptr);
+    collectStepOf(StepOf::carry);
+    carried = Carried{.start = editor.snapshot(), .before = selectedNow(), .place = shownPlace(), .now = editor.snapshot()};
+    return true;
+}
+
+bool Workspace::isCarriedHere() const
+{
+    return carried && openStep == StepOf::carry && carried->now == editor.snapshot() &&
+           carried->place == shownPlace() &&
+           selectedSlots == shifted(carried->before.slots, carried->distance);
+}
+
+/// Always from where it began, or it would erase what it passes over.
+bool Workspace::carryTo(SlotDistance distance)
+{
+    auto command = moveSlots(carried->place, carried->before.slots, distance);
+    command.change = [start = carried->start, move = std::move(command.change)](Song& song) {
+        song = *start;
+        return move(song);
+    };
+    if (!edit(command))
+        return false;
+    carried->distance = distance;
+    carried->now = editor.snapshot();
+    const auto& [cursor, slots] = carried->before;
+    placeCursor({cursor.track + distance.tracks, cursor.step + distance.steps}, shifted(slots, distance));
+    return true;
+}
+
+void Workspace::dropCarried()
+{
+    if (!carried)
+        return;
+    holdTogether(); // Keys that still wait were pressed during the move, so they are only heard.
+    const bool hasMoved = carriedFrom().has_value();
+    if (openStep == StepOf::carry)
+        collectStepOf(StepOf::nobody);
+    if (hasMoved)
+        rememberSelection({carried->start, carried->before});
+    carried.reset();
+    followPlayback();
+    tellModeChanged();
+}
+
+void Workspace::putCarriedBack()
+{
+    if (isCarriedHere())
+        carryTo({});
+    dropCarried();
+}
+
+std::optional<SlotRect> Workspace::carriedFrom() const
+{
+    if (!isCarriedHere() || carried->distance == SlotDistance{})
+        return std::nullopt;
+    return carried->before.slots;
+}
+
 void Workspace::setWriting(bool shouldWrite)
 {
     followedInHistory.reset();
@@ -1358,6 +1453,7 @@ void Workspace::redo()
 
 void Workspace::undoOrRedo(bool isUndo)
 {
+    dropCarried();
     held.letGo(chosenPresetPress);
     if (chord)
         holdTogether(); // What waits is written first, because it came last.
@@ -1526,6 +1622,17 @@ void Workspace::letGoOfSlider(HeldSlider slider)
         hold(nullptr);
 }
 
+void Workspace::takeBackVelocity(Velocity beforeDrag, HeldSlider slider)
+{
+    if (isHeld(slider) && openStep == StepOf::slider)
+        editor.takeBackGroup();
+    letGoOfSlider(slider);
+    nextVelocity = beforeDrag;
+    followSong();
+    showVelocityOfNoteAtCursor();
+    tellModeChanged();
+}
+
 /// Where a chord and a slider alternate, each part is an undo step of its own.
 void Workspace::collectStepOf(StepOf next)
 {
@@ -1540,6 +1647,7 @@ void Workspace::collectStepOf(StepOf next)
 /// What comes next belongs to no chord and to no slider that is held now.
 void Workspace::endSteps()
 {
+    dropCarried();
     closeChord();
     hold(nullptr);
 }
@@ -1642,7 +1750,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || isDragging() || turnedTo)
+    if (jumpsFirst || isDragging() || isCarrying() || turnedTo)
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1690,10 +1798,8 @@ void Workspace::moveCursorBy(int steps)
 
 void Workspace::shiftSelection(SlotDistance distance)
 {
-    SlotRect shifted = selectedSlots;
-    shifted.track += distance.tracks;
-    shifted.step += distance.steps;
-    placeCursor({shifted.track, shifted.step}, shifted);
+    const auto next = shifted(selectedSlots, distance);
+    placeCursor({next.track, next.step}, next);
 }
 
 void Workspace::showVelocityOfNoteAtCursor()

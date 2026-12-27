@@ -111,6 +111,23 @@ TEST_CASE("one click, two slow ones, two on different slots, or a second one tha
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("a second click after the first one has scrolled the song is a first click again")
+{
+    ClickRig rig(Columns(40, {0}));
+    int cutOff = 0;
+    while (rig.strip.isInView(cutOff))
+        ++cutOff;
+    const OrderSlot empty{cutOff, 2};
+    rig.mouse.press(rig.middleOf(empty).translated(-0.5f * songs::SlotBox::width + 2, 0));
+    rig.mouse.release();
+    rig.deliverChanges();
+    REQUIRE(rig.strip.isInView(cutOff));
+    rig.click(empty, 200); // The pointer has followed the slot, so this is no double click for JUCE.
+    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.click(empty, 200);
+    CHECK(rig.isEmptyPattern(empty));
+}
+
 TEST_CASE("a third click does nothing more")
 {
     ClickRig rig;

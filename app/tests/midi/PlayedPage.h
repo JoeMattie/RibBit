@@ -33,6 +33,9 @@ struct PlayedPage : QuickPage {
         hear(0.01);
     }
 
+    /// Goes along with every letter.
+    bool isShiftDown = false;
+
     void open(const juce::String& panel)
     {
         button(panel).onClick();
@@ -50,7 +53,9 @@ struct PlayedPage : QuickPage {
             const auto letter = letterOf(pitch);
             lettersDown.insert(letter);
             window.getPeer()->handleKeyUpOrDown(true);
-            window.getPeer()->handleKeyPress(juce::KeyPress{letter, {}, static_cast<juce::juce_wchar>(letter + 32)});
+            const int shift = isShiftDown ? juce::ModifierKeys::shiftModifier : 0;
+            window.getPeer()->handleKeyPress(
+                juce::KeyPress{letter, shift, static_cast<juce::juce_wchar>(letter + 32)});
         }
     }
     void up(int pitch)

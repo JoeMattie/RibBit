@@ -1,0 +1,39 @@
+#pragma once
+
+#include "EscapeWhileHeld.h"
+
+namespace iconsequence {
+
+/// A slider that Escape brings back to where it was before the drag. After that, nothing that the hand still does
+/// counts until the next press.
+class EscapableSlider : public juce::Slider {
+public:
+    using juce::Slider::Slider;
+
+    /// Ends a drag until the next press.
+    void endDrag() { isDragOver = true; }
+
+    /// The value came from elsewhere during a drag, so Escape brings back this one.
+    void setValueBeforeDrag(double value) { valueBeforeDrag = value; }
+
+    /// Escape. Brings back the value from before the drag, unless somebody sets another way to do so.
+    std::function<void(double valueBefore)> onTakeBack = [this](double valueBefore) {
+        setValue(valueBefore, juce::sendNotificationSync);
+    };
+
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+
+private:
+    void takeBack();
+
+    bool isDragOver = false; // Until the next press.
+    double valueBeforeDrag = 0;
+    EscapeWhileHeld escape{*this, [this] { takeBack(); }};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EscapableSlider)
+};
+
+} // namespace iconsequence
