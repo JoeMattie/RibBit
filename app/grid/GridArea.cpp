@@ -809,7 +809,8 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     if ((arrow || wayToCarry) && arrowsAtRest.contains(key.getKeyCode()))
         return true;
     if (wayToCarry && !workspace.isDragging()) {
-        carry(*wayToCarry);
+        if (workspace.isCarrying() || !workspace.cursorFollows())
+            carry(*wayToCarry);
         return true;
     }
     if (arrow && workspace.isCloning()) {
