@@ -28,6 +28,7 @@ inline const juce::Colour automation{0xffa78bfa};
 inline const juce::Colour automationEdge{0xff7256d6}; // Below the face of an automation note
 inline const juce::Colour textOnAutomation{0xff14092e};
 inline const juce::Colour backBright{0xff3b3152}, backDark{0xff2a233c}; // Its empty slots
+inline const juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn = outline;
@@ -85,6 +86,10 @@ juce::Colour textOn(juce::Colour background);
 // The button without its words, in this part of it. The ring around the focused control takes the place of the edge.
 void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Rectangle<int> bounds, juce::Colour fill,
                     juce::Colour edge, bool isHovered, bool isPressed);
+
+// Marks a control that the armed automation note changes: an edge in its colour, and a filled corner for eyes that cannot
+// tell that colour from others.
+void drawInNote(juce::Graphics&, juce::Rectangle<int> bounds);
 
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);

@@ -1,0 +1,263 @@
+#include "../Messages.h"
+#include "Checks.h"
+#include "Rig.h"
+
+#include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
+#include "core/edit/TrackLockCommands.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+const ControlName cutoff = *ControlName::from("instrument.1.cutoff");
+constexpr SlotPosition place{1, 4};
+
+/// Two automation notes, and the first of them is armed.
+struct ArmedRig : Rig {
+    ArmedRig()
+    {
+        workspace.showSide(PatternSide::automation);
+        workspace.putAutomationNote({6, 9});
+        workspace.putAutomationNote(place);
+        workspace.setArmed(true);
+        REQUIRE(workspace.isArmed());
+        deliverChanges();
+    }
+
+    ControlChanges changes() const { return workspace.shownAutomation().at(place).changes; }
+
+    Workspace& workspace = app.workspace;
+};
+
+} // namespace
+
+TEST_CASE("only one automation note that stands at the cursor can be armed")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    const auto canArm = [&] {
+        workspace.setArmed(true);
+        const bool isArmed = workspace.isArmed();
+        workspace.setArmed(false);
+        CHECK(isArmed == workspace.canArm());
+        return isArmed;
+    };
+    rig.put(0, 0, noteWith(60));
+    CHECK_FALSE(canArm()); // The notes are in view.
+    workspace.showSide(PatternSide::automation);
+    CHECK_FALSE(canArm()); // Nothing is there.
+    workspace.putAutomationNote({0, 0});
+    CHECK(canArm());
+    workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
+    CHECK_FALSE(canArm());
+}
+
+TEST_CASE("arming ends when the cursor, the selection, the side or the column changes, or when the note goes")
+{
+    struct Case {
+        const char* what;
+        void (*act)(Workspace&);
+    };
+    const std::vector<Case> cases{
+        {"another slot", [](Workspace& w) { w.tapSlot({6, 9}); }},
+        {"a step", [](Workspace& w) { w.stepForward(); }},
+        {"a selection", [](Workspace& w) { w.select(SlotRect::spanning(place, {1, 6})); }},
+        {"the other side", [](Workspace& w) { w.showSide(PatternSide::notes); }},
+        {"another column", [](Workspace& w) { w.showPlace(1); }},
+        {"Clear", [](Workspace& w) { w.clear(); }},
+        {"Undo of the note", [](Workspace& w) { w.undo(); }},
+        {"Clone", [](Workspace& w) { w.pressClone(); }},
+        {"Select", [](Workspace& w) { w.pressSelect(); }},
+        {"the button", [](Workspace& w) { w.setArmed(false); }},
+    };
+    for (const auto& each : cases) {
+        CAPTURE(each.what);
+        Rig rig;
+        rig.openTwoColumns();
+        Workspace& workspace = rig.app.workspace;
+        workspace.showSide(PatternSide::automation);
+        workspace.putAutomationNote({6, 9});
+        workspace.putAutomationNote(place);
+        workspace.setArmed(true);
+        REQUIRE(workspace.isArmed());
+        Ear ear{workspace};
+        each.act(workspace);
+        CHECK_FALSE(workspace.isArmed());
+        CHECK_FALSE(workspace.armedSlot());
+        CHECK(ear.modeChanges > 0); // So that the button shows it.
+        workspace.cancelHalfDone();
+        REQUIRE(workspace.moveControl(*ControlName::from("track.2.volume"), 30.0));
+        CHECK(rig.app.editor.song().tracks[1].volume == Volume{30}); // From now on it is the song's again.
+    }
+}
+
+TEST_CASE("the armed note keeps its other changes, and an Undo step of a control leaves it armed")
+{
+    ArmedRig rig;
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.7.volume"), 30.0));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("master.volume"), 50.0));
+    CHECK(rig.changes() == ControlChanges{{"master.volume", 50.0}, {"track.7.volume", 30.0}});
+    rig.workspace.undo();
+    CHECK(rig.workspace.isArmed());
+    CHECK(rig.changes() == ControlChanges{{"track.7.volume", 30.0}});
+    CHECK(rig.workspace.songOnControls().tracks[6].volume == Volume{30});
+    CHECK(rig.workspace.songOnControls().masterVolume == rig.app.editor.song().masterVolume);
+}
+
+TEST_CASE("while a note is armed, the song goes on by itself and the screen stays with the note")
+{
+    Rig rig;
+    rig.openTwoColumns();
+    Workspace& workspace = rig.app.workspace;
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote(place);
+    workspace.setArmed(true);
+    workspace.togglePlay();
+    rig.playStepByStep(stepCount + 4);
+    CHECK(workspace.shownPlace() == 0);
+    CHECK(workspace.isArmed());
+    workspace.setArmed(false);
+    rig.playStepByStep(stepCount);
+    CHECK(workspace.isPlaying());
+}
+
+TEST_CASE("Play plays the song itself, without the change of the armed note before its time")
+{
+    ArmedRig rig;
+    rig.put(0, 0, noteWith(60));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.1.mute"), std::string{"on"}));
+    rig.deliverChanges();
+    rig.workspace.togglePlay();
+    CHECK(rig.run(2 * Rig::framesPerStep) > 0.001f); // It is muted only on step 5, where the note stands.
+}
+
+TEST_CASE("Record writes no notes while the back is in view")
+{
+    ArmedRig rig;
+    rig.workspace.setArmed(false);
+    rig.workspace.setRecordOn(true);
+    rig.workspace.togglePlay();
+    CHECK_FALSE(rig.workspace.isRecording());
+    const auto before = rig.workspace.shownSlots();
+    rig.workspace.letGo(rig.workspace.pressKey(Pitch{60}));
+    rig.runSteps(4);
+    CHECK(rig.workspace.shownSlots() == before);
+}
+
+TEST_CASE("in Instrument Track Lock Mode, a control of the pattern's own track goes along with the pattern")
+{
+    ArmedRig rig;
+    rig.workspace.setArmed(false);
+    REQUIRE(rig.workspace.change(switchTrackLockOn(rig.app.editor.song().instruments.front())));
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.tapSlot(place);
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.isArmed());
+    rig.workspace.setInstrument(InstrumentNumber{9}); // Such as on the Synth panel. It must not take the cursor away.
+    CHECK(rig.workspace.isArmed());
+    CHECK(rig.workspace.cursor() == place);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{9});
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.2.volume"), 30.0));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.9.volume"), 40.0));
+    CHECK(rig.changes() == ControlChanges{{"track.2.volume", 30.0}, {"track.9.volume", 40.0}});
+    const auto& written = rig.app.editor.song().patterns.front().automation.at(place).changes;
+    CHECK(written == ControlChanges{{"own_track.2.volume", 30.0}, {"track.9.volume", 40.0}});
+}
+
+namespace {
+struct ArmedPage : ArmedRig {
+    ArmedPage()
+    {
+        const auto areas = layout::areaBounds();
+        controls.setSize(areas.controls.getWidth(), areas.controls.getHeight());
+        shelf.setSize(areas.shelf.getWidth(), areas.shelf.getHeight());
+    }
+
+    juce::StringArray listed()
+    {
+        juce::StringArray titles;
+        const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+            for (auto* child : component.getChildren()) {
+                if (child->getTitle().contains(": "))
+                    titles.add(child->getTitle());
+                search(*child);
+            }
+        };
+        search(find<NoteChanges>(shelf, "This note changes"));
+        return titles;
+    }
+
+    ControlsArea controls{app};
+    LeftShelf shelf{app};
+};
+} // namespace
+
+TEST_CASE("the Automation button turns the pattern over, and Arm stands where the velocity was")
+{
+    ArmedPage rig;
+    auto& arm = find(rig.controls, "Arm automation note");
+    auto& velocity = *find<juce::Slider>(rig.controls, "Velocity").getParentComponent();
+    CHECK(arm.isVisible());
+    CHECK(arm.getToggleState());
+    CHECK(arm.getButtonText() == "Armed: move any control");
+    CHECK_FALSE(velocity.isVisible());
+    checkButtons(rig.controls);
+
+    click(rig.controls, "Arm automation note");
+    CHECK_FALSE(rig.workspace.isArmed());
+    CHECK(arm.getButtonText() == "Arm this note");
+    CHECK(arm.isEnabled());
+    rig.workspace.tapSlot({0, 0});
+    CHECK_FALSE(arm.isEnabled()); // No note is there.
+
+    click(rig.controls, "Automation");
+    CHECK(rig.workspace.side() == PatternSide::notes);
+    CHECK_FALSE(arm.isVisible());
+    CHECK(velocity.isVisible());
+    CHECK_FALSE(find(rig.controls, "Automation").getToggleState());
+    click(rig.controls, "Automation");
+    CHECK(rig.workspace.side() == PatternSide::automation);
+    CHECK(find(rig.controls, "Automation").getToggleState());
+}
+
+TEST_CASE("the left shelf lists what the note changes, and takes one of them out")
+{
+    ArmedPage rig;
+    CHECK(rig.listed().isEmpty());
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.7.volume"), 30.0));
+    REQUIRE(rig.workspace.moveControl(cutoff, 400.0));
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{"Instrument 1, Cutoff: 400 Hz", "Track 7, Volume: 30%"});
+    CHECK_FALSE(find(rig.shelf, "Transpose up a semitone").isVisible());
+
+    click(rig.shelf, "Take out Instrument 1, Cutoff");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"track.7.volume", 30.0}});
+    CHECK(rig.listed() == juce::StringArray{"Track 7, Volume: 30%"});
+    CHECK(rig.workspace.isArmed());
+
+    rig.workspace.setArmed(false); // The list is also there for a note that is only selected.
+    CHECK(rig.listed().size() == 1);
+    rig.workspace.tapSlot({6, 9});
+    CHECK(rig.listed().isEmpty());
+    rig.workspace.showSide(PatternSide::notes);
+    CHECK(find(rig.shelf, "Transpose up a semitone").isVisible());
+    CHECK_FALSE(find<NoteChanges>(rig.shelf, "This note changes").isVisible());
+}
+
+TEST_CASE("tempo and shuffle stay while a note is armed, and a message says why")
+{
+    ArmedPage rig;
+    Ear ear{rig.workspace};
+    const Song before = rig.app.editor.song();
+    find<juce::Label>(rig.controls, "Tempo number").setText("90", juce::sendNotificationSync);
+    CHECK(ear.message.contains("Armed"));
+    CHECK(find<juce::Label>(rig.controls, "Tempo number").getText() == "120");
+    click(rig.controls, "Faster");
+    find<juce::Label>(rig.controls, "Shuffle % number").setText("50", juce::sendNotificationSync);
+    CHECK(find<juce::Label>(rig.controls, "Shuffle % number").getText() == "0");
+    CHECK(rig.app.editor.song() == before);
+}

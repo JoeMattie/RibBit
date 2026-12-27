@@ -126,6 +126,7 @@ private:
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
+      arm(contextToUse.workspace),
       volume(contextToUse),
       mixer(contextToUse),
       keysField(std::make_unique<KeysField>(contextToUse.panels)),
@@ -136,6 +137,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
 
     connectNumbers();
     connectRecord();
+    connectBack();
     connectNoteTools();
     connectOptions();
     addAndMakeVisible(volume);
@@ -167,14 +169,12 @@ void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
 
 void ControlsArea::connectNumbers()
 {
-    connect(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
-    connect(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
+    connect(slower, [this] { changeSpeed(setTempo(Tempo::clamped(tempo.value() - 1))); });
+    connect(faster, [this] { changeSpeed(setTempo(Tempo::clamped(tempo.value() + 1))); });
     slower.setRepeatSpeed(400, 60);
     faster.setRepeatSpeed(400, 60);
-    tempo.onChange = [this](int value) { workspace.change(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
-    shuffle.onChange = [this](int value) {
-        workspace.change(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider());
-    };
+    tempo.onChange = [this](int value) { changeSpeed(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
+    shuffle.onChange = [this](int value) { changeSpeed(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider()); };
     velocity.onChange = [this](int value) {
         if (workspace.isDragging())
             velocity.show(workspace.velocity().value());
@@ -191,10 +191,28 @@ void ControlsArea::connectNumbers()
     }
 }
 
+void ControlsArea::changeSpeed(const Command& command, HeldSlider slider)
+{
+    if (workspace.refusesWhileArmed())
+        refresh(); // The slider shows again what the song has.
+    else
+        workspace.change(command, slider);
+}
+
 void ControlsArea::connectRecord()
 {
     record.setLampColour(look::colour::ribbitRed);
     connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
+}
+
+void ControlsArea::connectBack()
+{
+    automation.setLitColours(look::colour::automation, look::colour::textOnAutomation);
+    connectEdit(automation, [this] {
+        const bool showsNotes = workspace.side() == PatternSide::notes;
+        workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
+    });
+    addChildComponent(arm);
 }
 
 void ControlsArea::connectNoteTools()
@@ -241,7 +259,11 @@ void ControlsArea::refresh()
     const bool canEdit = !workspace.isHalfDone();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     record.setEnabled(showsNotes);
-    velocity.setEnabled(canEdit && showsNotes);
+    automation.setOn(!showsNotes);
+    velocity.setVisible(showsNotes);
+    velocity.setEnabled(canEdit);
+    arm.setVisible(!showsNotes);
+    arm.refresh();
     glide.setEnabled(canEdit && isGliding);
     glide.setOn(isGliding.value_or(false));
 
@@ -271,12 +293,15 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
     message->takeBack(text);
 }
 
-/// A short one, as after most Saves, leaves Tempo in reach. None ever covers Volume.
+/// A short one on the front, as after most Saves, leaves Tempo in reach. None ever covers Volume.
 void ControlsArea::placeMessage()
 {
-    const auto upToGlide = velocity.getBounds().withRight(glide.getRight());
     const auto upToTempo = velocity.getBounds().withRight(tempo.getRight());
-    message->setBounds(message->fitsInOneLine(upToGlide.getWidth()) ? upToGlide : upToTempo);
+    const auto upToBack = velocity.getBounds().withRight(automation.getRight());
+    if (workspace.side() == PatternSide::automation)
+        message->setBounds(upToTempo.withLeft(glide.getX())); // It can be about Arm, so that stays in reach.
+    else
+        message->setBounds(message->fitsInOneLine(upToBack.getWidth()) ? upToBack : upToTempo);
 }
 
 void ControlsArea::paint(juce::Graphics& g)
@@ -293,13 +318,15 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}},
-                   {317, {{&tempo, 200}}},
+    constexpr int wide = 72; // For the word Automation.
+    placeRow(top, {{2, {{&velocity, 205}, {&glide, button}, {&automation, wide}}},
+                   {357, {{&tempo, 170}}},
                    {540, {{&volume, 195}, {&record, button}}}});
     constexpr int leftOfCut = 29;
+    arm.setBounds(velocity.getBounds());
     keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
     placeRow(bottom, {{leftOfCut, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
-                      {243, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
+                      {257, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     placeMessage();
 }

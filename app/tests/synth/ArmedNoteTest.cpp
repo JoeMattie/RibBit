@@ -1,0 +1,154 @@
+#include "SynthRig.h"
+#include "synth/instruments/ControlTable.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+constexpr SlotPosition place{0, 4};
+
+/// The Synth panel with all controls that the app has, and an armed automation note without changes.
+struct ArmedSynth : SynthRig {
+    ArmedSynth() : SynthRig(controlTable())
+    {
+        openPage();
+        app.workspace.showSide(PatternSide::automation);
+        app.workspace.putAutomationNote(place);
+        app.workspace.setArmed(true);
+        REQUIRE(app.workspace.isArmed());
+        settle();
+        before = app.editor.song();
+        stepsBefore = undoStepsIn(app.editor);
+    }
+
+    ControlChanges changes() const { return app.workspace.shownAutomation().at(place).changes; }
+
+    /// Nothing but this note differs from the song before.
+    void checkOnlyTheNoteChanged()
+    {
+        Song now = app.editor.song();
+        for (auto& pattern : now.patterns)
+            for (auto& [position, note] : pattern.automation)
+                note.changes.clear();
+        CHECK(now == before);
+    }
+
+    int newUndoSteps() { return undoStepsIn(app.editor) - stepsBefore; }
+
+    Song before;
+    int stepsBefore = 0;
+};
+
+} // namespace
+
+TEST_CASE("a control that somebody moves while a note is armed goes into the note, and the sound of the song stays")
+{
+    ArmedSynth rig;
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    for (int move = 0; move < 8; ++move)
+        finger.moveBy(0, 10);
+    finger.release();
+    rig.settle();
+
+    CHECK(rig.changes().size() == 1);
+    REQUIRE(rig.changes().contains("instrument.1.cutoff"));
+    const auto stored = std::get<double>(rig.changes().at("instrument.1.cutoff"));
+    CHECK(stored < controlInfo(Control::cutoff).defaultValue);
+    CHECK(rig.valueOf("cutoff") == stored); // The slider shows it.
+    CHECK(rig.newUndoSteps() == 1);         // For the whole drag.
+    rig.checkOnlyTheNoteChanged();
+
+    rig.app.workspace.setArmed(false);
+    rig.settle();
+    CHECK(rig.valueOf("cutoff") == controlInfo(Control::cutoff).defaultValue);
+}
+
+TEST_CASE("every control of the Synth panel goes into an armed note, and nowhere else")
+{
+    ArmedSynth rig;
+    for (const auto& info : controlTable()) {
+        const std::string name = "instrument.1." + std::string{info.id};
+        if (!ControlName::from(name))
+            continue; // The chord and the roll of an old sound. They are not on the panel.
+        CAPTURE(name);
+        const auto other = info.defaultValue == info.highest ? info.lowest : info.highest;
+        rig.instrument.set(info, other);
+        rig.settle();
+        CHECK(rig.changes().contains(name));
+        CHECK(rig.instrument.value(info) == other);
+        CHECK(rig.instrument.isInNote(info));
+    }
+    CHECK(rig.changes().size() > 20);
+    rig.checkOnlyTheNoteChanged();
+}
+
+TEST_CASE("choosing a wave while a note is armed goes into the note")
+{
+    ArmedSynth rig;
+    auto& waves = *rig.choices("waveform");
+    press(waves, "Wave Saw");
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.waveform", std::string{"saw"}}});
+    CHECK(buttonNamed(waves, "Wave Saw").getToggleState());
+    rig.checkOnlyTheNoteChanged();
+}
+
+TEST_CASE("a control that was turned away and back again stays in the note, so that the song returns to that value")
+{
+    ArmedSynth rig;
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, 40);
+    finger.moveBy(0, -40);
+    finger.release();
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.cutoff", controlInfo(Control::cutoff).defaultValue}});
+    CHECK(rig.newUndoSteps() == 1);
+}
+
+TEST_CASE("a double click on a control that has its usual value already puts that value into the note")
+{
+    ArmedSynth rig;
+    Pointer{*rig.tile("cutoff")}.doubleTap();
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.cutoff", controlInfo(Control::cutoff).defaultValue}});
+    rig.checkOnlyTheNoteChanged();
+}
+
+TEST_CASE("what a note cannot change stays as it is while one is armed, and a message says why")
+{
+    ArmedSynth rig;
+    Ear ear{rig.app.workspace};
+    const auto refused = [&](const auto& action) {
+        ear.message.clear();
+        action();
+        rig.settle();
+        CHECK(ear.message.contains("Armed"));
+        CHECK(rig.changes().empty());
+        rig.checkOnlyTheNoteChanged();
+    };
+    refused([&] { rig.instrument.setDrum(true); });
+    refused([&] { rig.instrument.loadNext(1); });
+    CHECK_FALSE(rig.instrument.saveAs("Mine", {}).ok());
+    CHECK(rig.own.all().empty());
+}
+
+TEST_CASE("while the song is stopped, the keys sound as the armed note has it")
+{
+    ArmedSynth rig;
+    Workspace& workspace = rig.app.workspace;
+    const auto loudnessOfKey = [&] {
+        rig.settle();
+        rig.run(48000); // Nothing sounds on from before.
+        const auto key = workspace.pressKey(Pitch{60});
+        const float loudest = rig.run(9600);
+        workspace.letGo(key);
+        return loudest;
+    };
+    rig.instrument.set(controlInfo(Control::volume), controlInfo(Control::volume).lowest);
+    CHECK(loudnessOfKey() < 0.001f);
+    workspace.setArmed(false);
+    CHECK(loudnessOfKey() > 0.01f);
+    rig.checkOnlyTheNoteChanged();
+}

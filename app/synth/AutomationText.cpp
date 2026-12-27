@@ -116,7 +116,7 @@ std::vector<ChangeText> textOf(const ControlChanges& changes)
     for (const auto& [name, value] : all) {
         const auto control = name ? ownerText(*name) + ", " + settingText(*name)
                                   : juce::String{"Something of a newer version"};
-        texts.push_back({control, valueOf(name, *value)});
+        texts.push_back({control, valueOf(name, *value), name});
     }
     return texts;
 }

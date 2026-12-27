@@ -60,6 +60,7 @@ private:
         juce::String text;
         double value;
         double fromPreset;
+        bool isInNote; // The armed automation note changes it.
 
         bool operator==(const Shown&) const = default;
     };

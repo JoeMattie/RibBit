@@ -58,6 +58,7 @@ SongVolume::SongVolume(AppContext& contextToUse)
         isHeld = true;
         stopTimer();
     };
+    onTakeOutOfNote = [this] { context.workspace.takeOutOfNote(mixer::masterVolume(), this); };
     beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     onLetGo = [this] {
         isHeld = false;
@@ -95,10 +96,11 @@ void SongVolume::endUndoStep()
 
 void SongVolume::showSong()
 {
-    const auto& song = context.editor.song();
+    const auto& song = context.workspace.songOnControls();
     if (std::exchange(shownSong, song.identity.value) != song.identity.value)
         forgetInput();
     show(song.masterVolume);
+    showInNote(context.workspace.valueInNote(mixer::masterVolume()).has_value());
 }
 
 void SongVolume::paint(juce::Graphics& g)

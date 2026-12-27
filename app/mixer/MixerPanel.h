@@ -4,7 +4,8 @@
 
 namespace iconsequence {
 
-// The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it.
+// The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it. What is changed here goes
+// into the automation note that is armed, if there is one. See Workspace::setArmed().
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          private juce::ChangeListener,

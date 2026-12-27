@@ -42,16 +42,21 @@ public:
     // Call after every change to the song or the workspace. Undo can take the open instrument away.
     void followSong();
 
-    // Controls. In the empty slot they show their defaults and cannot be changed.
+    // Controls. In the empty slot they show their defaults and cannot be changed. While an automation note is armed, they
+    // show what they are in it, and what somebody does to them goes into it. See Workspace::setArmed().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
     double presetValue(const ControlInfo&) const;
+    // An armed note also takes the value that the control has already. So a song can come back to it.
     void set(const ControlInfo&, double value);
-    // What the song holds for it. Nothing when it is at its default because nobody has changed it.
+    // What the song holds for it. Nothing when it is at its default because nobody has changed it. While an automation
+    // note is armed, what that holds, and nothing when it leaves the control alone.
     std::optional<ControlValue> setting(const ControlInfo&) const;
+    bool isInNote(const ControlInfo&) const;
+    bool isNoteArmed() const { return workspace.isArmed(); }
 
     // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go, up to a note
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
@@ -61,7 +66,7 @@ public:
     // False for good after any other change of the song, such as Undo, and while another sound is open. Notes that keys
     // write do not end it.
     bool isOpen(const Turn&) const;
-    // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
+    // Makes the song hold exactly this, or the armed note. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
@@ -106,6 +111,7 @@ private:
     void rememberAllPresets();
     void giveName(const std::string&, OwnPresetNumber);
     std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
+    const Instrument* shownSound() const;
     ControlName nameOf(const ControlInfo&) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 

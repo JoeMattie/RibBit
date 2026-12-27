@@ -78,7 +78,7 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
             end = place.getRight();
         }
     };
-    checkRow({"Velocity", "Glide", "Tempo", "Volume", "Record", "Mixer"});
+    checkRow({"Velocity", "Glide", "Automation", "Tempo", "Volume", "Record", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
               "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
@@ -148,7 +148,7 @@ struct MessageRig : ControlsRig {
     juce::String text;
     juce::Component& message = find<juce::Component>(area, "Message");
     const juce::Component& velocity = boxOf("Velocity");
-    const juce::Component& glide = find(area, "Glide");
+    const juce::Component& automation = find(area, "Automation");
     const juce::Component& tempo = boxOf("Tempo");
     const juce::Component& volume = boxOf("Volume");
 };
@@ -157,14 +157,14 @@ const juce::String longName = // 100 letters.
     "Night train to the city by the sea in early December rain, the long version for the band, take three";
 } // namespace
 
-TEST_CASE("a short message ends at Glide, and a click reaches Tempo while it is there")
+TEST_CASE("a short message ends at Automation, and a click reaches Tempo while it is there")
 {
     MessageRig rig;
     HiddenWindow window{rig.area};
     for (const char* text : {"Saved Night bus.rib.", "Choose a sound first."}) {
         CAPTURE(text);
         rig.say(text);
-        CHECK(rig.endsAt(rig.glide));
+        CHECK(rig.endsAt(rig.automation));
         CHECK(rig.isWhole());
     }
     REQUIRE(rig.song().tempo == Tempo{120});
@@ -200,7 +200,7 @@ TEST_CASE("the name of a song decides where the message ends, also right after a
         CAPTURE(length);
         rig.say("Saved " + longName.substring(0, length) + ".rib.");
         CHECK(rig.isWhole());
-        if (rig.endsAt(rig.glide)) {
+        if (rig.endsAt(rig.automation)) {
             CHECK(rig.fitsWithoutSqueezing());
             CHECK(longestInOneLine == length - 1);
             longestInOneLine = length;
@@ -211,14 +211,14 @@ TEST_CASE("the name of a song decides where the message ends, also right after a
     CHECK(longestInOneLine >= 25);
     CHECK(longestInOneLine < 60);
     rig.say("Saved Night bus.rib.");
-    CHECK(rig.endsAt(rig.glide));
+    CHECK(rig.endsAt(rig.automation));
 }
 
 TEST_CASE("a message from before the page has its size, as at the start of the app, stands in its place after that")
 {
     // Letters are narrower on Windows than on a Mac. The second text is too long for the short place on both.
     for (const auto& [text, last] :
-         {std::pair{"Choose a sound first.", "Glide"},
+         {std::pair{"Choose a sound first.", "Automation"},
           std::pair{"This sound was made with a newer version. Some of it will be missing or sound different.",
                     "Tempo"}}) {
         CAPTURE(text);

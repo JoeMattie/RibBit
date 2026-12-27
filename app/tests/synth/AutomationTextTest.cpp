@@ -9,8 +9,10 @@ namespace {
 juce::String linesOf(const ControlChanges& changes)
 {
     juce::StringArray lines;
-    for (const auto& [control, value] : textOf(changes))
-        lines.add(control + " = " + value);
+    for (const auto& change : textOf(changes)) {
+        lines.add(change.control + " = " + change.value);
+        CHECK((!change.name || changes.contains(change.name->text())));
+    }
     return lines.joinIntoString("; ");
 }
 } // namespace

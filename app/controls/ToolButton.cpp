@@ -47,6 +47,13 @@ void ToolButton::setLampColour(juce::Colour colour)
     repaint();
 }
 
+void ToolButton::setLitColours(juce::Colour fill, juce::Colour inkOnIt)
+{
+    litFill = fill;
+    litInk = inkOnIt;
+    repaint();
+}
+
 void ToolButton::setOn(bool isOn)
 {
     setToggleable(true);
@@ -86,12 +93,12 @@ std::optional<juce::Colour> ToolButton::pictureColour() const
 
 juce::Colour ToolButton::ink() const
 {
-    return isLit() && !lampColour ? look::colour::textOnActive : look::colour::text;
+    return isLit() && !lampColour ? litInk : look::colour::text;
 }
 
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    const auto fill = isLit() ? lampColour.value_or(look::colour::active) : look::colour::control;
+    const auto fill = isLit() ? lampColour.value_or(litFill) : look::colour::control;
     look::drawButtonBody(g, *this, drawnBounds(), fill, signColourNow().value_or(look::colour::outline), isHovered,
                          isPressed);
 

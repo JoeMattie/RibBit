@@ -1,4 +1,5 @@
 iconsequence_app_test(controls SOURCES
+    ArmingTest.cpp
     ChosenSoundTest.cpp
     CarrySelectionTest.cpp
     CloneBesideTest.cpp
