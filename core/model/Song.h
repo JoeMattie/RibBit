@@ -59,6 +59,10 @@ struct Song {
     /// What plays one after the other. A pattern may appear many times, or not at all.
     std::vector<Column> order;
 
+    /// Instrument Track Lock Mode: while it is on, a note plays the instrument with the number of its track, whatever
+    /// number the note holds. So ask instrumentOn(), and not the note.
+    bool trackLock = false;
+
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
 
@@ -74,10 +78,23 @@ struct Song {
 /// When two equal patterns change places, only this shows it.
 bool haveSameIdentities(const Song& one, const Song& other);
 
-/// What the tracks of a column hold together. An empty slot of the column gives empty tracks.
+/// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.
+constexpr InstrumentNumber instrumentOfTrack(int track)
+{
+    return InstrumentNumber{track + 1};
+}
+
+/// The instrument that this note plays when it stands on this track, which counts from 0.
+inline InstrumentNumber instrumentOn(const Song& song, int track, const Note& note)
+{
+    return song.trackLock ? instrumentOfTrack(track) : note.instrument;
+}
+
+/// What the tracks of a column hold together, each note with the instrument that it plays there. An empty slot of the
+/// column gives empty tracks.
 SlotGrid slotsOf(const Song& song, const Column& column);
 
-/// The same for one slot. The position must be in the grid.
+/// One slot as the pattern holds it. Its note plays instrumentOn(). The position must be in the grid.
 const Slot& slotAt(const Song& song, const Column& column, SlotPosition position);
 
 /// How many steps of a column play before the first pattern break in any of its rows, from 0 to 32.
@@ -90,5 +107,10 @@ Song makeNewSong();
 /// Editor runs it after every change and the song file reader runs it after every load, so other
 /// code can rely on what it checks.
 std::optional<std::string> findProblem(const Song& song);
+
+/// While Song::trackLock is on, writes into the notes the instruments that they play. So an older app that does not know
+/// the mode plays them right too. A pattern in several rows gets those of the topmost one, and a pattern that stands
+/// nowhere keeps its own. Editor runs it after every change. findProblem() must find nothing in the song.
+void storeTrackInstruments(Song& song);
 
 } // namespace iconsequence

@@ -1,4 +1,5 @@
-# Fails when a library includes something it must not depend on. Run by "ctest -L layers".
+# Fails when a library includes something it must not depend on, or when the app uses what is not ready for it.
+# Run by "ctest -L layers".
 cmake_minimum_required(VERSION 3.25)
 
 set(core_may_use core)
@@ -25,6 +26,16 @@ foreach(library core synth songfile export)
                 endif()
             endif()
         endforeach()
+    endforeach()
+endforeach()
+
+# The song file does not store Song::trackLock yet. Save would leave it out and still clear the dot for unsaved changes.
+# So nothing in app/ may switch it on. Take this part out in the pull request that puts the mode into the song file.
+file(GLOB_RECURSE files RELATIVE "${ROOT}" "${ROOT}/app/*.h" "${ROOT}/app/*.cpp" "${ROOT}/app/*.mm")
+foreach(file IN LISTS files)
+    file(STRINGS "${ROOT}/${file}" uses REGEX "TrackLockCommands|switchTrackLock|trackLock[ \t]*=[^=]")
+    foreach(line IN LISTS uses)
+        string(APPEND problems "${file} may not switch Track Lock on before the song file stores it: ${line}\n")
     endforeach()
 endforeach()
 

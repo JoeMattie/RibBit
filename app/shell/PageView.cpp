@@ -99,6 +99,7 @@ public:
 
     void openDrawer(juce::Button& button, std::unique_ptr<juce::Component> content) override
     {
+        context.workspace.cancelHalfDone();
         focusedBeforeDrawer = getCurrentlyFocusedComponent();
         drawer = std::make_unique<Drawer>(button, std::move(content));
         drawer->onEscape = [this] { closeDrawer(); };
@@ -151,6 +152,7 @@ private:
 
     void cover(std::unique_ptr<juce::Component> newQuestion, bool letsShortcutsPass)
     {
+        context.workspace.cancelHalfDone();
         closeDrawer();
         if (question != nullptr)
             pauseClicks();
@@ -164,11 +166,18 @@ private:
     void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> titlePart,
               juce::Rectangle<int> contentPart)
     {
+        context.workspace.cancelHalfDone();
         closeDrawer();
         if (panel == nullptr || !panel->hasKeyboardFocus(true))
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
+        // Clone is in reach beside the mixer.
+        panel->onEscape = [&workspace = context.workspace] {
+            const bool wasHalfDone = workspace.isHalfDone();
+            workspace.cancelHalfDone();
+            return wasHalfDone;
+        };
         panel->place(titlePart, contentPart);
         addAndMakeVisible(*panel);
         guardKeys();

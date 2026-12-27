@@ -77,9 +77,9 @@ juce::Colour instrumentColour(int instrumentNumber);
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
 
-// The button without its words. The ring around the focused control takes the place of the edge.
-void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Colour fill, juce::Colour edge, bool isHovered,
-                    bool isPressed);
+// The button without its words, in this part of it. The ring around the focused control takes the place of the edge.
+void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Rectangle<int> bounds, juce::Colour fill,
+                    juce::Colour edge, bool isHovered, bool isPressed);
 
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);

@@ -159,10 +159,13 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
         return;
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
+        const bool endsHalfDone = forgetHalfDone();
         shown = place;
         heldColumn.reset();
         sendPlayOptions();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+        if (endsHalfDone)
+            tellModeChanged();
     } else if (changedLoop) {
         sendPlayOptions();
         tellModeChanged();
@@ -270,14 +273,17 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     if (!identityAt(editor.song().order, place))
         return;
     closeChord();
-    if (shownPlace() != place || chosenRow != row)
+    const bool isOtherColumn = shownPlace() != place;
+    const bool isOtherRow = chosenRow != row;
+    const bool endsHalfDone = (isOtherColumn || isOtherRow) && forgetHalfDone();
+    if (isOtherColumn || isOtherRow)
         choice = ++latestChoice;
-    const bool isOtherRow = std::exchange(chosenRow, row) != row;
+    chosenRow = row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
     if (row)
         moveCursorTo(*row);
-    if (isOtherRow || isOtherChoice)
+    if (isOtherRow || isOtherChoice || endsHalfDone)
         tellModeChanged();
 }
 
@@ -333,12 +339,16 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     const auto& order = editor.song().order;
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
+    const bool endsHalfDone = forgetHalfDone();
     followSong();
     earlierGroups.clear();
     groupWasChosenLast = places && (groupWasChosenLast || !selectedGroup);
     if (selectedGroup != places)
         loopBeforeCopy.reset();
+    const bool changesGroup = selectedGroup != places;
     replaceGroup(places);
+    if (endsHalfDone && !changesGroup)
+        tellModeChanged();
 }
 
 void Workspace::correctGroup(const PlaceRange& places)
@@ -512,22 +522,30 @@ void Workspace::soundSlotForABeat(SlotPosition position)
 
 void Workspace::step(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
+    const int reached = moveBySteps(steps).step;
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
     for (int track = 0; track < trackCount; ++track)
-        soundSlotForABeat({track, cursorPosition.step});
+        soundSlotForABeat({track, reached});
 }
 
 Press Workspace::pressStep(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
-    const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
+    const SlotRect wholeStep{.track = 0, .step = moveBySteps(steps).step, .tracks = trackCount, .steps = 1};
     const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
+}
+
+/// Moves the cursor, or the second corner while Select waits for it. Returns where that is now.
+SlotPosition Workspace::moveBySteps(int steps)
+{
+    followedInHistory.reset();
+    if (isSelecting())
+        moveSecondCorner({.steps = steps});
+    else
+        moveCursorBy(steps);
+    return isSelecting() ? openSelection()->to : cursorPosition;
 }
 
 Press Workspace::pressNote(const Note& note)
@@ -762,14 +780,95 @@ void Workspace::setDragAction(DragAction action)
 void Workspace::setDragging(bool isDragging)
 {
     holdTogether();
-    dragging = isDragging;
-    if (dragging) {
+    const bool hasEnded = std::exchange(gridIsHeld, isDragging) && !isDragging;
+    if (gridIsHeld) {
         closeChord(); // Or the cursor could move on in the middle of the drag.
     } else {
         letGoOfNotes();
         forgetTriedPitches();
     }
     followPlayback();
+    if (hasEnded)
+        tellModeChanged(); // What was not possible during the drag, such as Clone to the right, is possible again.
+}
+
+bool Workspace::canClone() const
+{
+    return holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
+}
+
+void Workspace::pressClone()
+{
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
+        return;
+    }
+    holdTogether();
+    if (isCloning() || !canClone())
+        cancelHalfDone();
+    else
+        beginHalfDone(CopyOnPointer{});
+}
+
+void Workspace::pressSelect()
+{
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
+        return;
+    }
+    holdTogether();
+    if (const auto* corners = openSelection()) {
+        select(corners->box());
+        cancelHalfDone(); // It is still there when exactly this was selected already.
+    } else {
+        beginHalfDone(OpenSelection{.from = cursorPosition, .to = cursorPosition});
+    }
+}
+
+void Workspace::setSecondCorner(SlotPosition slot)
+{
+    if (!isSelecting())
+        return;
+    auto& corners = std::get<OpenSelection>(halfDone->what);
+    if (std::exchange(corners.isSecondCornerSet, true) && corners.to == slot)
+        return;
+    corners.to = slot;
+    tellModeChanged();
+}
+
+void Workspace::moveSecondCorner(SlotDistance wanted)
+{
+    if (!isSelecting())
+        return;
+    const SlotPosition before = openSelection()->to;
+    const SlotDistance distance = limitToGrid(SlotRect::single(before), wanted);
+    setSecondCorner({before.track + distance.tracks, before.step + distance.steps});
+}
+
+void Workspace::beginHalfDone(HalfDone what)
+{
+    closeChord(); // Or the cursor could move on in the middle of it.
+    halfDone = HalfDoneHere{.what = what, .patterns = shownPatterns()};
+    tellModeChanged();
+}
+
+void Workspace::cancelHalfDone()
+{
+    if (forgetHalfDone())
+        tellModeChanged();
+    followPlayback(); // The screen may have waited for this.
+}
+
+/// Returns whether there was something. Then the listeners still have to hear of it.
+bool Workspace::forgetHalfDone()
+{
+    if (!halfDone)
+        return false;
+    holdTogether(); // While the gesture still holds, so keys that came during it are only heard.
+    halfDone.reset();
+    return true;
 }
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
@@ -902,17 +1001,13 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const SlotBlock block = copySlots(shownSlots(), selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
-    const SlotRect landed =
-        SlotRect::spanning(topLeft, {topLeft.track + block.tracks - 1, topLeft.step + block.steps - 1});
-    const SlotBlock fitting =
-        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landed.tracks, landed.steps});
+    const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced =
-        isSingle ? change(setSlot(shownPlace(), topLeft, block.slots.front())) : pasteAt(topLeft, block);
-    if (!isPlaced || !holdsNoteOrStop(fitting))
+    const bool isPlaced = pasteAt(topLeft, block);
+    if (!isPlaced || !landing)
         return;
-    select(landed);
+    select(*landing);
     if (editor.snapshot() != before.song) {
         if (const auto step = editor.undoStepNumber()) {
             placedCopies.push_back({*step, before, selectedNow()});
@@ -921,6 +1016,34 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     }
     if (isSingle)
         soundSlotForABeat(topLeft);
+}
+
+/// The slots that a copy of the selection would take with its top left here. Empty when no note or stop of it fits.
+std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
+{
+    if (!isInGrid(topLeft))
+        return std::nullopt;
+    const SlotRect landing =
+        SlotRect::spanning(topLeft, {topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1});
+    const SlotBlock fitting =
+        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landing.tracks, landing.steps});
+    return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
+}
+
+SlotPosition Workspace::rightOfSelection() const
+{
+    return {selectedSlots.track, selectedSlots.step + selectedSlots.steps};
+}
+
+bool Workspace::canCloneToTheRight() const
+{
+    return !isDragging() && landingOfCopyAt(rightOfSelection());
+}
+
+void Workspace::cloneToTheRight()
+{
+    if (canCloneToTheRight())
+        copySelectionTo(rightOfSelection());
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
@@ -1211,9 +1334,10 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
         knownOrder = order;
         sendPlayOptions();
     }
+    const bool endsHalfDone = halfDone && halfDone->patterns != shownPatterns() && forgetHalfDone();
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-    if (isGroupElsewhere)
+    if (isGroupElsewhere || endsHalfDone)
         tellModeChanged();
 }
 
@@ -1274,7 +1398,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || dragging)
+    if (jumpsFirst || isDragging())
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1288,9 +1412,12 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
     closeChord();
+    const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
     selectedSlots = newSelection;
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
+    if (endsHalfDone)
+        tellModeChanged();
 }
 
 void Workspace::moveCursorAfterEntry()
