@@ -33,6 +33,22 @@ struct SettingsRig : test::QuickPage {
     bool showsMidi() { return partOf<MidiSettings>(page) != nullptr; }
 
     void open(const juce::String& section) { click(placeOf(button(section))); }
+    // The buttons in the row for these files, such as "exports".
+    juce::Button& choose(const juce::String& files) { return test::find(page, "Choose another folder for " + files); }
+    juce::Button& usual(const juce::String& files) { return test::find(page, "Usual folder for " + files); }
+    static juce::String nameOfRow(const juce::String& files) { return files == "songs" ? "Songs" : "Exports"; }
+    juce::File make(const juce::String& name) const
+    {
+        const auto made = disk.folder.getChildFile(name);
+        REQUIRE(made.createDirectory().wasOk());
+        return made;
+    }
+    void chooseFolder(const juce::String& files, const juce::File& chosen)
+    {
+        click(placeOf(choose(files)));
+        windows->choose(chosen);
+        settle();
+    }
     // The part that names this folder, and says so when it is gone.
     juce::Component* folderPath(const juce::String& path)
     {
@@ -45,8 +61,6 @@ struct SettingsRig : test::QuickPage {
         return find(*partOf<FolderSettings>(page));
     }
 };
-
-const juce::String chooseText = juce::String::fromUTF8("Choose\xe2\x80\xa6");
 } // namespace
 
 TEST_CASE("the settings begin with the sound, and each button in the title row shows its own section")
@@ -123,47 +137,59 @@ TEST_CASE("the buttons for the sections are large enough to tap, and in reach be
     CHECK(rig.placeOf(folders).x < rig.placeOf(rig.button("Close")).x);
 }
 
-TEST_CASE("the section Folders shows where exports go, and chooses another folder or the usual one")
+TEST_CASE(
+    "the section Folders has a row for songs and one for exports, and each chooses another folder or the usual one")
 {
     SettingsRig rig;
     rig.open("Folders");
-    CHECK(rig.folderPath("Exports: " + rig.folders.exports.getFullPathName()) != nullptr);
-    CHECK_FALSE(rig.button("Usual folder").isEnabled());
-    for (const auto& text : {chooseText, juce::String{"Usual folder"}}) {
-        auto& button = rig.button(text);
-        CHECK(button.getHeight() == look::size::touchTarget);
-        CHECK(rig.page.getComponentAt(rig.placeOf(button)) == &button);
+    std::map<juce::String, juce::File> now{{"songs", rig.folders.songs}, {"exports", rig.folders.exports}};
+    const auto showsAll = [&] {
+        for (const auto& [files, folder] : now)
+            CHECK(rig.folderPath(rig.nameOfRow(files) + ": " + folder.getFullPathName()) != nullptr);
+    };
+    showsAll();
+    for (const auto* files : {"songs", "exports"}) {
+        CAPTURE(files);
+        CHECK_FALSE(rig.usual(files).isEnabled());
+        for (auto* button : {&rig.choose(files), &rig.usual(files)}) {
+            CHECK(button->getHeight() == look::size::touchTarget);
+            CHECK(rig.page.getComponentAt(rig.placeOf(*button)) == button);
+        }
+        const auto chosen = rig.make("My " + juce::String{files});
+        const auto before = std::exchange(now[files], chosen);
+        rig.chooseFolder(files, chosen);
+        CHECK(rig.panel() == "Settings");
+        showsAll();
+        CHECK(rig.usual(files).isEnabled());
+
+        rig.click(rig.placeOf(rig.usual(files)));
+        now[files] = before;
+        showsAll();
+        CHECK_FALSE(rig.usual(files).isEnabled());
     }
-
-    const auto mixes = rig.disk.folder.getChildFile("Mixes");
-    REQUIRE(mixes.createDirectory().wasOk());
-    rig.open(chooseText);
-    rig.windows->choose(mixes);
-    rig.settle();
-    CHECK(rig.panel() == "Settings");
-    CHECK(rig.folderPath("Exports: " + mixes.getFullPathName()) != nullptr);
-    CHECK(rig.button("Usual folder").isEnabled());
-
-    rig.open("Usual folder");
-    CHECK(rig.folderPath("Exports: " + rig.folders.exports.getFullPathName()) != nullptr);
-    CHECK_FALSE(rig.button("Usual folder").isEnabled());
 }
 
 TEST_CASE("the section Folders looks each time whether the folder is there, and says when it is gone")
 {
     SettingsRig rig;
-    const auto mixes = rig.disk.folder.getChildFile("Mixes");
-    REQUIRE(mixes.createDirectory().wasOk());
+    juce::String files;
+    SUBCASE("songs")
+    {
+        files = "songs";
+    }
+    SUBCASE("exports")
+    {
+        files = "exports";
+    }
+    const auto chosen = rig.make("Chosen");
     rig.open("Folders");
-    rig.open(chooseText);
-    rig.windows->choose(mixes);
-    rig.settle();
-    REQUIRE(mixes.deleteRecursively());
+    rig.chooseFolder(files, chosen);
+    REQUIRE(chosen.deleteRecursively());
     rig.open("Sound");
     rig.open("Folders");
-    CHECK(rig.folderPath("Not there. New exports go to the usual folder until it is back.") != nullptr);
-    CHECK(rig.button("Usual folder").isEnabled());
-    REQUIRE(mixes.createDirectory().wasOk());
+    CHECK(rig.folderPath("Not there. New " + files + " go to the usual folder until it is back.") != nullptr);
+    CHECK(rig.usual(files).isEnabled());
+    rig.make("Chosen");
     rig.open("Sound");
     rig.open("Folders");
     CHECK(rig.folderPath("Not there.") == nullptr);
@@ -189,22 +215,19 @@ TEST_CASE("pictures of the section Folders")
         };
         rig.open("Folders");
         save("folders-usual");
-        const auto mixes = rig.disk.folder.getChildFile("Band/Mixes of this year");
-        REQUIRE(mixes.createDirectory().wasOk());
-        rig.open(chooseText);
-        rig.windows->choose(mixes);
-        rig.settle();
+        const auto songs = rig.make("Band/Songs"), mixes = rig.make("Band/Mixes of this year");
+        rig.chooseFolder("songs", songs);
+        rig.chooseFolder("exports", mixes);
         save("folders-chosen");
-        REQUIRE(mixes.deleteRecursively());
+        for (const auto& gone : {songs, mixes})
+            REQUIRE(gone.deleteRecursively());
         rig.desk.start();
         rig.settle();
         save("folders-question");
         rig.answer("OK");
         save("folders-gone");
         rig.wait(1100); // The page refuses clicks for a moment after a question.
-        rig.open(chooseText);
-        rig.windows->choose(mixes);
-        rig.settle();
+        rig.chooseFolder("exports", mixes);
         save("folders-refused");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

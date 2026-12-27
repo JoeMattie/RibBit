@@ -1,57 +1,22 @@
 // Exports go to a folder that somebody has chosen in Settings.
 
-#include "DeskRig.h"
+#include "ChosenFolderRig.h"
 #include "ExportRig.h"
 #include "files/Paths.h"
 #include "songfile/storage/FolderNote.h"
 
 using namespace iconsequence;
-using test::DeskRig;
 
 namespace {
 const juce::String setting = "files.chosenExportFolder";
 const juce::String folderIsGone = "The folder for your exports is not there.";
 const juce::String cannotBeUsed = "This folder cannot be used.";
 
-// Has to be there until the program ends, because nobody waits for the threads that use it.
-test::DiskWithOthers& newDisk()
-{
-    static std::vector<std::unique_ptr<test::DiskWithOthers>> all;
-    return *all.emplace_back(std::make_unique<test::DiskWithOthers>());
-}
+struct ExportsRig : test::ChosenFolderRig {
+    using ChosenFolderRig::ChosenFolderRig;
 
-struct ExportsRig : DeskRig {
-    explicit ExportsRig(const juce::PropertySet& settings = {}, std::optional<AppFolders> itsFolders = std::nullopt,
-                        test::DiskWithOthers& usedDisk = newDisk(), int millisecondsUntilNoAnswer = 5'000)
-        : DeskRig(std::make_unique<juce::PropertySet>(settings), std::move(itsFolders),
-                  BrowsedDisk{.disk = usedDisk, .millisecondsUntilNoAnswer = millisecondsUntilNoAnswer}),
-          chosenDisk(usedDisk)
-    {
-    }
-
-    void start()
-    {
-        desk.start();
-        settle();
-    }
-    juce::File make(const juce::String& name) const
-    {
-        const auto made = disk.folder.getChildFile(name);
-        REQUIRE(made.createDirectory().wasOk());
-        return made;
-    }
-    void openFolderWindow()
-    {
-        desk.chooseFolder(desk.exportFolder());
-        settle();
-        REQUIRE(windows->isOpen());
-    }
-    void choose(const juce::File& chosen)
-    {
-        openFolderWindow();
-        windows->choose(chosen);
-        settle();
-    }
+    void openFolderWindow() { openWindowFor(exports()); }
+    void choose(const juce::File& chosen) { ChosenFolderRig::choose(exports(), chosen); }
     // Where the window for the next export begins.
     juce::File begins()
     {
@@ -70,8 +35,6 @@ struct ExportsRig : DeskRig {
         settle();
         REQUIRE(asked().isEmpty());
     }
-
-    test::DiskWithOthers& chosenDisk; // Only for the folder in Settings.
 };
 } // namespace
 
@@ -91,7 +54,7 @@ TEST_CASE("chosen folder: exports begin there at once and after a restart, and t
     CHECK(next.asked().isEmpty());
     CHECK(next.begins() == mixes);
     next.exportTo(mixes);
-    next.desk.exportFolder().useUsual();
+    next.exports().useUsual();
     CHECK(next.begins() == rig.folders.exports); // Although the last export went to the other one.
     CHECK_FALSE(next.app.settings.containsKey(setting));
 }
@@ -238,7 +201,7 @@ TEST_CASE("chosen folder: a drive that does not answer holds nobody up, and coun
         std::atomic<int> isAsked = 0;
     };
     const auto gate = std::make_shared<Gate>(); // The thread can need it for longer than this.
-    auto& slow = newDisk();
+    auto& slow = test::newDisk();
     const test::TemporaryFolder stick;
     const auto mixes = stick.folder.getChildFile("Mixes");
     REQUIRE(mixes.createDirectory().wasOk());
@@ -267,7 +230,7 @@ TEST_CASE("chosen folder: a drive that does not answer holds nobody up, and coun
         rig.answer("OK");
         CHECK(rig.begins() == rig.folders.exports);
         gate->mayGo.signal();
-        waitFor(rig, [&] { return !rig.desk.exportFolder().places().isGone; });
+        waitFor(rig, [&] { return !rig.exports().places().isGone; });
         CHECK(rig.begins() == mixes);
     }
     SUBCASE("when somebody chooses it")
