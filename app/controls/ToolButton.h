@@ -34,6 +34,10 @@ public:
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
+    /// Draws it smaller than what a finger can hit.
+    void setMargins(juce::BorderSize<int>);
+    juce::Rectangle<int> drawnBounds() const { return margins.subtractedFrom(getLocalBounds()); }
+
 protected:
     /// The button without a picture or words, but with what says "on".
     void paintBody(juce::Graphics&, bool isHovered, bool isPressed);
@@ -46,6 +50,7 @@ private:
     std::optional<Icon> icon;
     juce::String letters;
     std::optional<juce::Colour> signColour;
+    juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)
 };

@@ -8,13 +8,13 @@ namespace iconsequence {
 namespace {
 
 constexpr int buttonsInRow = 5;
-constexpr int rowCount = 3;
+constexpr int rowCount = 4;
+constexpr int rowHeight = look::size::touchTarget;
+static_assert(ButtonGrid::height == rowCount * rowHeight + 1);
+
+// They can be seen between the buttons, and belong to them, so that a finger always hits one.
 constexpr int gapInRow = 7;
-constexpr int gapBetweenRows = 6;
-constexpr int marginAbove = 6;
-constexpr int rowHeight = 51;
-static_assert(rowHeight >= look::size::touchTarget);
-static_assert(ButtonGrid::height == 2 * marginAbove + rowCount * rowHeight + (rowCount - 1) * gapBetweenRows);
+constexpr int gapBetweenRows = 4;
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};
@@ -27,6 +27,12 @@ juce::String nameOfInterval(int semitones)
     return semitones == octave ? juce::String("an octave") : juce::String(semitones) + " semitones";
 }
 
+juce::String cloneWithArrow()
+{
+    constexpr juce::juce_wchar arrowToTheRight = 0x2192;
+    return "Clone " + juce::String::charToString(arrowToTheRight);
+}
+
 bool holdsAnything(const Slot& slot)
 {
     return !std::holds_alternative<Empty>(slot);
@@ -34,13 +40,23 @@ bool holdsAnything(const Slot& slot)
 
 } // namespace
 
-ButtonGrid::ButtonGrid(AppContext& context) : workspace(context.workspace), songChanges(context.songChanges)
+ButtonGrid::ButtonGrid(AppContext& context)
+    : workspace(context.workspace),
+      songChanges(context.songChanges),
+      cloneToTheRight(Icon::cloneToTheRight, cloneWithArrow(), "Clone notes to the right",
+                      "Copies the selected notes right behind themselves, over what is there. Gaps erase in Options "
+                      "decides about their empty slots")
 {
     setTitle("Edit notes");
     setFocusContainerType(FocusContainerType::focusContainer);
 
     clear.setSignColour(look::colour::ribbitRed);
     connect(clear, [this] { workspace.clear(); });
+    addAndMakeVisible(clone);
+    connect(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
+    addAndMakeVisible(select);
+    connect(rotateLeft, [this] { workspace.rotate(-1); });
+    connect(rotateRight, [this] { workspace.rotate(1); });
     connect(patternBreak, [this] { workspace.enterBreak(); });
     connect(stopNote, [this] { workspace.enterStop(); });
     connectStepButton(stepBack, -1, stepBackPress);
@@ -93,6 +109,12 @@ void ButtonGrid::refresh()
 {
     const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
     clear.setEnabled(std::ranges::any_of(selected, holdsAnything));
+    clone.setEnabled(false);
+    cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
+    select.setEnabled(false);
+    const bool canRotate = workspace.selection().steps > 1;
+    rotateLeft.setEnabled(canRotate);
+    rotateRight.setEnabled(canRotate);
     const bool isNoteSelected = workspace.isNoteSelected();
     for (auto* button : pitchButtons)
         button->setEnabled(isNoteSelected);
@@ -105,14 +127,19 @@ void ButtonGrid::paint(juce::Graphics& g)
 
 void ButtonGrid::resized()
 {
-    juce::Array<juce::Component*> all{&clear, &patternBreak, &stopNote, &stepBack, &stepForward};
+    juce::Array<ToolButton*> all{&clear,      &clone,       &cloneToTheRight, &stepBack,     &stepForward,
+                                 &rotateLeft, &rotateRight, &select,          &patternBreak, &stopNote};
     all.addArray(pitchButtons);
 
-    const auto area = getLocalBounds().reduced(look::size::gap, marginAbove);
-    const int width = (area.getWidth() - (buttonsInRow - 1) * gapInRow) / buttonsInRow;
-    for (int index = 0; index < all.size(); ++index)
-        all[index]->setBounds(area.getX() + index % buttonsInRow * (width + gapInRow),
-                              area.getY() + index / buttonsInRow * (rowHeight + gapBetweenRows), width, rowHeight);
+    constexpr int leftOfButton = gapInRow / 2, aboveButton = gapBetweenRows / 2;
+    const juce::BorderSize<int> margins{aboveButton, leftOfButton, gapBetweenRows - aboveButton,
+                                        gapInRow - leftOfButton};
+    const int width = (getWidth() - 2 * look::size::gap + gapInRow) / buttonsInRow;
+    for (int index = 0; index < all.size(); ++index) {
+        all[index]->setMargins(margins);
+        all[index]->setBounds(look::size::gap - leftOfButton + index % buttonsInRow * width,
+                              index / buttonsInRow * rowHeight, width, rowHeight);
+    }
 }
 
 } // namespace iconsequence

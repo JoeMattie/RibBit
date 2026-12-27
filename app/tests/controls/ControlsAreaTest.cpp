@@ -79,8 +79,8 @@ TEST_CASE(
         }
     };
     checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
-    checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
-              "Select all", "Dragging moves notes and patterns", "Options", "Mixer"});
+    checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Select track", "Select all",
+              "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
     const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
@@ -307,8 +307,7 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Rotate left", "Rotate right",
-                              "Select track", "Select all"}) {
+    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -349,20 +348,13 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
-TEST_CASE("rotate and glide change the notes")
+TEST_CASE("Glide changes the note at the cursor")
 {
     ControlsRig rig;
-    for (const auto* title : {"Rotate left", "Rotate right", "Glide"})
-        CHECK_FALSE(rig.canPress(title));
+    CHECK_FALSE(rig.canPress("Glide"));
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
-        rig.press("Rotate left");
-        CHECK(rig.noteAt(0, 3));
-        rig.press("Rotate right");
-        CHECK(rig.noteAt(0, 0));
-    }
     if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);

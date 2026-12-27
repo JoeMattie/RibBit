@@ -7,14 +7,14 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The buttons that edit a pattern step by step, in three rows of five: clear, end the pattern or a note, step around,
-/// and move notes up and down.
+/// The buttons that edit a pattern step by step, in four rows of five: clear, clone, select, rotate, end the pattern or
+/// a note, step around, and move notes up and down. A finger hits one of them everywhere in the grid.
 class ButtonGrid final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ButtonGrid(AppContext&);
     ~ButtonGrid() override;
 
-    /// What the rows need, with the margins above and below them.
+    /// What the rows need, with a line that is left over.
     static constexpr int height = 177;
 
     void paint(juce::Graphics&) override;
@@ -27,6 +27,7 @@ private:
     void refresh();
 
     void selectionChanged() override { refresh(); }
+    void modeChanged() override { refresh(); }
     void shownPlaceChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
@@ -34,6 +35,17 @@ private:
     juce::ChangeBroadcaster& songChanges;
 
     ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};
+    ToolButton clone{
+        Icon::clone, "Clone", "Clone notes",
+        "Puts a copy of the selected notes on the pointer. Click where it should go. Its empty slots erase "
+        "nothing"};
+    ToolButton cloneToTheRight;
+    ToolButton select{Icon::selectBetween, "Select", "Select between two slots",
+                      "Press it, go to another slot, and press it again"};
+    ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
+                          "Moves the selected steps one left. The first comes back at the end"};
+    ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
+                           "Moves the selected steps one right. The last comes back at the start"};
     ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break",
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note",

@@ -714,7 +714,7 @@ void Workspace::setDragAction(DragAction action)
 void Workspace::setDragging(bool isDragging)
 {
     holdTogether();
-    dragging = isDragging;
+    const bool isNew = std::exchange(dragging, isDragging) != isDragging;
     if (dragging) {
         closeChord(); // Or the cursor could move on in the middle of the drag.
     } else {
@@ -722,6 +722,8 @@ void Workspace::setDragging(bool isDragging)
         forgetTriedPitches();
     }
     followPlayback();
+    if (isNew)
+        tellModeChanged();
 }
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)

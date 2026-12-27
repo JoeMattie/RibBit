@@ -499,30 +499,36 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | | From left to right |
 |---|---|
 | **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
-| **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
+| **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; a free place; Track, All, Move/Copy; Options |
 
 - **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle and the outline of Play are the green of the frog (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has, and its outline is grey like that of every lit button.
-- **The free place** is as wide as a slider with its number. What comes there is not decided.
+- **The free place in the upper row** is as wide as a slider with its number. What comes there is not decided.
+- **The free place in the lower row** is where the two Rotate buttons stood until they went into [the button grid](#the-button-grid). It stays empty for now, so that no other button moves.
 
 ### The button grid
 
-**Decided** by Louie, 2026-12-24, and the top row on 2026-12-25. The bottom left of the window has the buttons for changing a pattern step by step. Louie: "this way people can easily edit with that grid by stepping around and then changing notes around. and playing and stopping of course." Play has moved to [the two rows of controls](#the-two-rows-of-controls) since. The editing toggles had this place before. They "seem so important. but the functions they do are not important or commonly used."
+**Decided** by Louie, 2026-12-24, and the four rows on 2026-12-26. The bottom left of the window has the buttons for changing a pattern step by step. Louie: "this way people can easily edit with that grid by stepping around and then changing notes around. and playing and stopping of course." Play has moved to [the two rows of controls](#the-two-rows-of-controls) since. The editing toggles had this place before. They "seem so important. but the functions they do are not important or commonly used."
 
 | | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| **Top row** | Clear | Break | Stop note | Step left | Step right |
-| **Middle row** | +1 | +2 | +3 | +5 | +12 |
-| **Bottom row** | -1 | -2 | -3 | -5 | -12 |
+| **Row 1** | Clear | Clone | Clone → | Step left | Step right |
+| **Row 2** | Rotate left | Rotate right | Select | Break | Stop note |
+| **Row 3** | +1 | +2 | +3 | +5 | +12 |
+| **Row 4** | -1 | -2 | -3 | -5 | -12 |
 
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
+- **Clone →** is described in [Cloning to the right](#cloning-to-the-right).
+- **The two Rotate buttons** came here on 2026-12-26. Louie: "that is editing related, yes, and never really used when editing mixer or instrument." [What they do](#toggles-and-edit-buttons) is the same as before.
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
+- **The names for screen readers** (Proposal): the Pattern Grid has a button CLONE, too, which copies patterns. So these two are called "Clone notes" and "Clone notes to the right".
+- **The size** (Proposal): a finger can hit a button in an area of 67 by 44 units, and these areas touch each other, so there is no gap between them. What is drawn is 60 by 40. In the smallest window, that is an area of 50 by 33 pixels.
 - **Colours:** the X and the outline of Clear are the same red (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. A button that cannot be pressed has a grey sign and a grey outline like all others.
 - **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers them.
 
 ### Cloning to the right
 
-**Decided** by Louie, 2026-12-26: a button called **Clone →** copies what is selected directly to the right of it. Louie: it "works by cloning to the spot to the right of where they are and overwrites any notes there." The button will come with a new version of [the button grid](#the-button-grid). Until then, nobody can see anything of it in the app.
+**Decided** by Louie, 2026-12-26: a button called **Clone →** copies what is selected directly to the right of it. Louie: it "works by cloning to the spot to the right of where they are and overwrites any notes there." It is in [the button grid](#the-button-grid).
 
 These details are **Proposal**, unless a row says **Decided**:
 
@@ -534,7 +540,7 @@ These details are **Proposal**, unless a row says **Decided**:
 | An END mark behind the selection | On a selected track it is replaced like a note, as with Paste (**Decided** by Louie, 2026-12-26: "overwrite the pattern end even"). On another track it stays, so the part of the copy behind it is not heard. |
 | What is selected then | The copy, with the cursor on its top left slot. So the next press goes on to the right. |
 | At the last step | Nothing goes on at step 1. What does not fit is left out, and is not part of the new selection. |
-| When it is not possible | While no note or stop of the selection would land on the grid, as with a note on step 32. An END mark alone does not count. Also during a drag. |
+| When it is not possible | While no note or stop of the selection would land on the grid, as with a note on step 32. An END mark alone does not count. Also during a drag. The button is grey then. |
 | Held keys | Their [chord](#writing-a-chord) ends first, as a step of its own for Undo. The cursor does not move on after it. |
 | Hearing it | A single note sounds for a beat, also while the song plays. A stop or several slots make no sound. This is the same as with a right click. |
 | While the song plays | It copies what is selected in the column on screen, within that column. |

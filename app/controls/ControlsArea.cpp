@@ -174,8 +174,6 @@ void ControlsArea::connectNoteTools()
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
-    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
-    connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
     connect(dragAction, [this] {
@@ -213,10 +211,6 @@ void ControlsArea::refresh()
     undo.setEnabled(context.editor.canUndo());
     redo.setEnabled(context.editor.canRedo());
     paste.setEnabled(workspace.canPaste());
-
-    const bool canRotate = workspace.selection().steps > 1;
-    rotateLeft.setEnabled(canRotate);
-    rotateRight.setEnabled(canRotate);
 }
 
 void ControlsArea::refreshDragAction()
@@ -262,7 +256,7 @@ void ControlsArea::resized()
                    {{&undo, button}, {&redo, button}}});
     placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
-                      {{&rotateLeft, button}, {&rotateRight, button}},
+                      {{nullptr, 2 * button + 4}}, // Free since the Rotate buttons have gone to the button grid.
                       {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
                       {{&options, button}}});
     message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));

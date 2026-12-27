@@ -41,6 +41,12 @@ void ToolButton::setOn(bool isOn)
     setToggleState(isOn, juce::dontSendNotification);
 }
 
+void ToolButton::setMargins(juce::BorderSize<int> newMargins)
+{
+    margins = newMargins;
+    repaint();
+}
+
 void ToolButton::setWords(const juce::String& fullName, const juce::String& explanation)
 {
     setTitle(fullName);
@@ -56,13 +62,13 @@ std::optional<juce::Colour> ToolButton::signColourNow() const
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     const bool isOn = getToggleState();
-    look::drawButtonBody(g, *this, isOn ? look::colour::active : look::colour::control,
+    look::drawButtonBody(g, *this, drawnBounds(), isOn ? look::colour::active : look::colour::control,
                          signColourNow().value_or(look::colour::outline), isHovered, isPressed);
 
     // Says "on" to anyone who cannot tell the two fills apart.
     if (isOn) {
         g.setColour(look::colour::textOnActive);
-        g.fillRect(getLocalBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
+        g.fillRect(drawnBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
     }
 }
 
@@ -75,7 +81,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     const auto ink = isOn ? look::colour::textOnActive : look::colour::text;
     g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
 
-    auto area = getLocalBounds().reduced(3, 4);
+    auto area = drawnBounds().reduced(3, 4);
     constexpr int labelHeight = 14;
     if (getButtonText().isNotEmpty()) {
         g.setFont(look::font::label());

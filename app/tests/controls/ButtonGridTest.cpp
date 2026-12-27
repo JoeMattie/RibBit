@@ -52,11 +52,12 @@ TEST_CASE("the button grid is named, explained, large enough to tap and does not
     checkButtons(rig.area);
 }
 
-TEST_CASE("the button grid has three rows of five, in the order that Louie chose")
+TEST_CASE("the button grid has four rows of five, in the order that Louie chose, and no gap that a finger could hit")
 {
     ButtonsRig rig;
-    const std::array<std::array<const char*, 5>, 3> rows{{
-        {"Clear", "Pattern break", "Stop note", "Step back", "Step forward"},
+    const std::array<std::array<const char*, 5>, 4> rows{{
+        {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward"},
+        {"Rotate left", "Rotate right", "Select between two slots", "Pattern break", "Stop note"},
         {"Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones", "Transpose up 5 semitones",
          "Transpose up an octave"},
         {"Transpose down a semitone", "Transpose down 2 semitones", "Transpose down 3 semitones",
@@ -65,7 +66,7 @@ TEST_CASE("the button grid has three rows of five, in the order that Louie chose
     const auto placeOf = [&](std::size_t row, std::size_t column) {
         return find(rig.area, rows[row][column]).getBounds();
     };
-    CHECK(rig.area.getNumChildComponents() == 15);
+    CHECK(rig.area.getNumChildComponents() == 20);
     for (std::size_t row = 0; row < rows.size(); ++row)
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
             INFO(rows[row][column]);
@@ -73,10 +74,27 @@ TEST_CASE("the button grid has three rows of five, in the order that Louie chose
             CHECK(placeOf(row, column).getX() == placeOf(0, column).getX());
             CHECK(placeOf(row, column).getBottom() <= ButtonGrid::height);
             if (row > 0)
-                CHECK(placeOf(row, column).getY() > placeOf(row - 1, column).getBottom());
+                CHECK(placeOf(row, column).getY() == placeOf(row - 1, column).getBottom());
             if (column > 0)
-                CHECK(placeOf(row, column).getX() > placeOf(row, column - 1).getRight());
+                CHECK(placeOf(row, column).getX() == placeOf(row, column - 1).getRight());
         }
+}
+
+TEST_CASE("every button in the grid is 44 units high to hit and is drawn 60 by 40, with room between it and the next")
+{
+    ButtonsRig rig;
+    for (auto* child : rig.area.getChildren()) {
+        auto& button = dynamic_cast<ToolButton&>(*child);
+        INFO(button.getTitle());
+        CHECK(button.getHeight() == look::size::touchTarget);
+        CHECK(button.drawnBounds().getWidth() == 60);
+        CHECK(button.drawnBounds().getHeight() == 40);
+        CHECK(edgeOf(button) ==
+              (button.getTitle() == "Clear" && button.isEnabled() ? look::colour::ribbitRed : look::colour::outline));
+        const auto whole = button.createComponentSnapshot(button.getLocalBounds());
+        CHECK(whole.getPixelAt(whole.getWidth() / 2, 0).isTransparent()); // The gap, which belongs to the button.
+        CHECK(whole.getPixelAt(0, whole.getHeight() / 2).isTransparent());
+    }
 }
 
 TEST_CASE("step, stop and clear do their jobs at the cursor")
@@ -118,6 +136,52 @@ TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole 
     CHECK(button.getTooltip().startsWith("Pattern break"));
     rig.press("Pattern break");
     CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
+}
+
+TEST_CASE("the Rotate buttons move the selected steps round, and can be pressed only with several steps selected")
+{
+    ButtonsRig rig;
+    rig.put(0, 0, noteWith(60));
+    for (const auto* title : {"Rotate left", "Rotate right"})
+        CHECK_FALSE(rig.canPress(title));
+    rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+    rig.press("Rotate left");
+    CHECK(rig.noteAt(0, 3));
+    CHECK_FALSE(rig.noteAt(0, 0));
+    rig.press("Rotate right");
+    CHECK(rig.noteAt(0, 0));
+    CHECK_FALSE(rig.noteAt(0, 3));
+}
+
+TEST_CASE("Clone to the right copies the selected note right behind it with each press, up to the last step")
+{
+    ButtonsRig rig;
+    auto& button = find(rig.area, "Clone notes to the right");
+    CHECK(button.getButtonText().startsWith("Clone "));
+    CHECK(button.getTooltip().contains("Gaps erase"));
+    CHECK_FALSE(button.isEnabled());
+    rig.put(0, stepCount - 3, noteWith(60));
+    rig.app.workspace.tapSlot({0, stepCount - 3});
+    CHECK(button.isEnabled());
+    rig.press("Clone notes to the right");
+    rig.press("Clone notes to the right");
+    CHECK(rig.pitchAt(0, stepCount - 2) == 60);
+    CHECK(rig.pitchAt(0, stepCount - 1) == 60);
+    CHECK_FALSE(button.isEnabled());
+}
+
+TEST_CASE("Clone to the right can be pressed again as soon as a drag has ended, also one that has selected a box")
+{
+    ButtonsRig rig;
+    Workspace& workspace = rig.app.workspace;
+    auto& button = find(rig.area, "Clone notes to the right");
+    rig.put(0, 0, noteWith(60));
+    workspace.setDragging(true);
+    CHECK_FALSE(button.isEnabled());
+    workspace.select(SlotRect::spanning({0, 0}, {0, 1})); // As when the mouse is let go. The drag ends after it.
+    CHECK_FALSE(button.isEnabled());
+    workspace.setDragging(false);
+    CHECK(button.isEnabled());
 }
 
 TEST_CASE("each pitch button moves every selected note, silently and as one undo step")
@@ -169,16 +233,20 @@ TEST_CASE("while a finger holds the grid, none of these buttons does anything")
     ButtonsRig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(0, 0, noteWith(60));
-    workspace.tapSlot({0, 0});
+    workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
     const Song before = rig.app.editor.song();
 
     workspace.setDragging(true);
-    std::vector<const char*> edits{"Clear", "Pattern break", "Stop note", "Step back", "Step forward"};
+    std::vector<const char*> edits{"Clear",         "Clone notes to the right",
+                                   "Rotate left",   "Rotate right",
+                                   "Pattern break", "Stop note",
+                                   "Step back",     "Step forward"};
     for (const auto& button : pitchButtons)
         edits.push_back(button.title);
     for (const auto* title : edits) {
         INFO(title);
-        rig.press(title);
+        find(rig.area, title).onClick(); // Also when it is grey.
+        rig.deliverChanges();
         CHECK(rig.app.editor.song() == before);
         CHECK(workspace.cursor() == SlotPosition{0, 0});
     }
