@@ -96,7 +96,7 @@ bool canSlide(std::size_t control)
     if (control < automated::firstOfTracks) {
         const ControlInfo& info = controlInfo(automated::Setting::from(control).control);
         const bool isSwitch = info.scale == ControlScale::whole && info.highest - info.lowest <= 1; // Sub octave.
-        return info.scale != ControlScale::choice && !isSwitch;
+        return info.scale != ControlScale::choice && !isSwitch && !isOfArpeggiator(info.control);
     }
     const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
     return control == automated::masterVolume || ofTrack == TrackControl::volume;

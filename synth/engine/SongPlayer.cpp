@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 16 * 1024);
+static_assert(sizeof(SongPlayer) <= 20 * 1024);
 
 namespace {
 

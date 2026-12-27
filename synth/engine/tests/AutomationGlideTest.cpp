@@ -267,6 +267,22 @@ TEST_CASE("Sub octave has nothing between its two values, so it changes on the s
     CHECK((sound != played(withoutAutomation(song), 20 * framesInStep)));
 }
 
+TEST_CASE("a pitch of the arpeggiator is a semitone of its own or Off, so it changes on the step")
+{
+    Song song = ringingSong();
+    for (Instrument& instrument : song.instruments) {
+        instrument.controls["arpeggio"] = std::string("on");
+        instrument.controls["arpeggio_2"] = 4.0;
+    }
+    for (const ControlValue& pitch : {ControlValue(24.0), ControlValue("off")}) {
+        song.patterns[0].automation[{2, 10}] = gliding("instrument.1.arpeggio_2", pitch);
+        Song jumping = song;
+        jumping.patterns[0].automation[{2, 10}].glide = false;
+        CHECK(isSame(played(song, 15 * framesInStep), played(jumping, 15 * framesInStep)));
+        CHECK(played(song, 15 * framesInStep) != played(withoutAutomation(song), 15 * framesInStep));
+    }
+}
+
 TEST_CASE("of two notes on the same step, the one that counts also decides about Glide")
 {
     Song song = ringingSong();

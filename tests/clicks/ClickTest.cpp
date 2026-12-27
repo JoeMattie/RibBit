@@ -207,6 +207,24 @@ void checkLfo(const Search& search)
     }
 }
 
+void checkArpeggiator(const Search& search)
+{
+    const Settings chord{{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0}};
+    for (const std::string speed : {"8_per_step", "all_at_once"}) {
+        CAPTURE(speed);
+        Settings running = chord;
+        running["arpeggio_speed"] = speed;
+        for (const Turn& turn :
+            std::vector<Turn>{{"arpeggio", "off", "on", running}, {"arpeggio_1", 0.0, -24.0, running},
+                {"arpeggio_2", 4.0, "off", running}, {"arpeggio_4", 12.0, -12.0, running},
+                {"arpeggio_5", "off", 9.0, running}}) {
+            CAPTURE(turn.control);
+            CHECK(worstClick(search, turn, {.pitch = Pitch{96}}) < limit); // So that nothing goes above C-6.
+        }
+    }
+    CHECK(worstClick(search, Turn{"arpeggio_speed", "8_per_step", "all_at_once", chord}, {.pitch = Pitch{96}}) < limit);
+}
+
 void checkStartAndStop(const Search& search)
 {
     const auto start = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
@@ -262,6 +280,13 @@ std::vector<Crossing> allCrossings(double tune)
         }});
     }
     all.push_back({"Roll", {{"chord", "major"}, {"roll", "8_per_step"}}});
+    const Settings chord{{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0}};
+    Settings running = chord;
+    running["arpeggio_speed"] = "8_per_step";
+    all.push_back({"arpeggiator", running});
+    Settings together = chord;
+    together["arpeggio_speed"] = "all_at_once";
+    all.push_back({"arpeggiator, all at once and up", together, setControl("tune", tune + 12)});
     all.push_back({"chord up", {{"chord", "major"}, {"tune", tune - 5}}, setControl("tune", tune), false});
     all.push_back({"chord down", {{"chord", "major"}}, setControl("tune", tune - 5), false});
     all.push_back({"Tune over and back", {}, [=](Tape& tape) {
@@ -333,6 +358,11 @@ TEST_CASE("the LFO does not click, whatever it moves and whichever of its contro
     checkLfo(quick);
 }
 
+TEST_CASE("the arpeggiator does not click, nor turning its controls")
+{
+    checkArpeggiator(quick);
+}
+
 TEST_CASE("start, stop, and an instrument that goes away under a held note, do not click")
 {
     checkStartAndStop(quick);
@@ -382,6 +412,7 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
         checkFadersAndControls(search);
         checkResonance(search);
         checkLfo(search);
+        checkArpeggiator(search);
         checkStartAndStop(search);
         checkTopFrequency(search);
         // A double-tap on Tune does this, so the spec wants 50 runs of it.

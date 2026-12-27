@@ -72,6 +72,14 @@ Note noteOf(int pitch, int velocity = 127)
     return {.pitch = Pitch{pitch}, .velocity = Velocity{velocity}};
 }
 
+Note arpNote(Note note, const std::vector<int>& pitches)
+{
+    note.arp.emplace();
+    for (std::size_t place = 0; place < pitches.size(); ++place)
+        note.arp->set(place, pitches[place]);
+    return note;
+}
+
 struct Change {
     Control control;
     double from;
@@ -82,11 +90,24 @@ struct Change {
 constexpr double pulse = static_cast<double>(Waveform::pulse);
 constexpr int wavesWithWidth = static_cast<int>(Waveform::hiss); ///< They come first.
 
+/// Three pitches, 8 of them in a step. And the same three at once.
+const std::map<Control, double> quickArpeggio{
+    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7}, {Control::arpeggioSpeed, 5}};
+const std::map<Control, double> allAtOnce{
+    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7}, {Control::arpeggioSpeed, 6}};
+
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
     {Control::soundVolume, 1.6, 0.3},
     {Control::glideTime, 0.25, 4},
+    {Control::arpeggio, 0, 1, {{Control::arpeggio1, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, 5}}},
+    {Control::arpeggio1, 0, 3, quickArpeggio},
+    {Control::arpeggio2, 4, -25, quickArpeggio}, // Off.
+    {Control::arpeggio3, 7, 2, quickArpeggio},
+    {Control::arpeggio4, -25, 5, quickArpeggio},
+    {Control::arpeggio5, 11, 12, quickArpeggio},
+    {Control::arpeggioSpeed, 0, 5, quickArpeggio},
     {Control::tune, -3, 9},
     {Control::fineTune, -70, 90, {{Control::tune, 2}, {Control::sweepToPitch, 5}, {Control::lfoAmount, 30}}},
     {Control::subLevel, 10, 90},
@@ -127,8 +148,14 @@ bool movesPitch(Control control)
 constexpr int glideAt = 1200;
 constexpr int releaseAt = 3000;
 
+struct Notes {
+    Note first = noteOf(60);
+    Note second = noteOf(84, 90);
+};
+
 /// A note that glides and is let go, with one setting changed on the way. The tempo changes a little later.
-double worstErrorOf(const Change& change, double from, double to, int changeAt, int framesUntilTempo)
+double worstErrorOf(
+    const Change& change, double from, double to, int changeAt, int framesUntilTempo, const Notes& notes = {})
 {
     Values settings;
     for (const auto& [control, value] : std::map<Control, double>{{Control::waveform, 0}, {Control::decay, 80},
@@ -141,14 +168,14 @@ double worstErrorOf(const Change& change, double from, double to, int changeAt, 
     // The table of a wave that is rich in harmonics changes on the way, so with one the pitch stays.
     const bool isRich = settings[Control::waveform] != 0 || settings[Control::subLevel] > 0;
     const bool staysOnPitch = isRich || change.control == Control::waveform;
-    Comparison comparison(settings, noteOf(60));
+    Comparison comparison(settings, notes.first);
     settings[change.control] = to;
 
     const int tempoAt = changeAt + framesUntilTempo;
     std::map<int, std::vector<std::function<void()>>> events;
     events[changeAt].push_back([&] { comparison.set(settings); });
     if (!staysOnPitch)
-        events[glideAt].push_back([&] { comparison.glideTo(noteOf(84, 90)); });
+        events[glideAt].push_back([&] { comparison.glideTo(notes.second); });
     events[releaseAt].push_back([&] { comparison.release(); });
     events[tempoAt].push_back([&] { comparison.multiplyStep(2.5); });
     events[changeAt + 1500];
@@ -215,7 +242,9 @@ TEST_CASE("every setting takes hold on its exact sample, also when the tempo cha
         const Change& change = changes[index];
         REQUIRE(change.control == static_cast<Control>(index));
         CAPTURE(controlInfo(change.control).id);
-        const double limit = movesPitch(change.control) ? largestGapWhilePitchMoves : largestGapOfOneMove;
+        const double limit = isOfArpeggiator(change.control) ? largestGapWhileArpeggioRuns
+            : movesPitch(change.control)                     ? largestGapWhilePitchMoves
+                                                             : largestGapOfOneMove;
         // While the note begins, when the glide begins, on its way, when the note is let go, and as it fades.
         for (const int moment : {20, glideAt, glideAt + 257, releaseAt, releaseAt + 300})
             for (const int offset : {0, 1, 7, 15})
@@ -226,4 +255,28 @@ TEST_CASE("every setting takes hold on its exact sample, also when the tempo cha
                     CHECK(worstErrorOf(change, change.to, change.from, moment + offset, framesUntilTempo) < limit);
                 }
     }
+}
+
+TEST_CASE("pitches that sound at once and the chord of an arp note take hold on their exact sample, in a glide as well")
+{
+    std::map<Control, double> withChord = allAtOnce;
+    withChord[Control::chord] = static_cast<double>(Chord::minor7);
+    const std::vector<Change> between{{Control::arpeggio, 0, 1, allAtOnce}, {Control::arpeggioSpeed, 6, 5, allAtOnce},
+        {Control::arpeggioSpeed, 6, 3, withChord}, {Control::arpeggio2, 4, -25, allAtOnce},
+        {Control::arpeggio5, -25, 12, allAtOnce}};
+    const Note low = noteOf(60);
+    const Note high = noteOf(79, 90);
+    const std::vector<Notes> performances{{low, high}, {arpNote(low, {0, 7}), arpNote(high, {3, 8, -12, 5, 1})},
+        {arpNote(low, {0, 4, 9}), high}, {low, arpNote(high, {-5, 2})}, {arpNote(low, {}), arpNote(high, {7})}};
+    for (std::size_t index = 0; index < between.size(); ++index)
+        for (std::size_t kind = 0; kind < performances.size(); ++kind)
+            for (const int moment : {20, glideAt - 100, glideAt + 7, glideAt + 260, releaseAt + 1}) {
+                const Change& change = between[index];
+                CAPTURE(index);
+                CAPTURE(kind);
+                CAPTURE(moment);
+                const Notes& notes = performances[kind];
+                CHECK(worstErrorOf(change, change.from, change.to, moment, 5, notes) < largestGapWhileArpeggioRuns);
+                CHECK(worstErrorOf(change, change.to, change.from, moment, 5, notes) < largestGapWhileArpeggioRuns);
+            }
 }

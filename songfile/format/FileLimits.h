@@ -10,8 +10,8 @@ namespace iconsequence {
 inline constexpr std::size_t largestFile = 128 * 1024 * 1024;
 
 /// Of a file that is read. A name counts as a value, too, and the JSON library takes 16 bytes for each. The largest
-/// song has fewer than 16 million of them, so only a file made to use up memory can have more than this.
-inline constexpr std::size_t mostValues = 17'000'000;
+/// song has fewer than 17 million of them, so only a file made to use up memory can have more than this.
+inline constexpr std::size_t mostValues = 18'000'000;
 
 /// Lists and objects inside each other. The whole file is level 1.
 inline constexpr int deepestLevel = 32;
