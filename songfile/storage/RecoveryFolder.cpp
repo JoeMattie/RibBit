@@ -81,6 +81,10 @@ std::string textOfFacts(const CopyFacts& facts, Places& places)
         json.name("originalUnknown");
         json.flag(true);
     }
+    if (facts.trackLockWasSwitched) {
+        json.name("trackLockWasSwitched");
+        json.flag(true);
+    }
     json.name("songBegan");
     json.whole(static_cast<std::int64_t>(facts.songBegan));
     if (facts.isRecovered) {
@@ -123,6 +127,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
         hasProtectedFile = readFile(member, "protectedFile", protectedFile) || hasProtectedFile;
         if (member.name == "originalUnknown")
             facts.originalUnknown = member.value.flag().value_or(false);
+        if (member.name == "trackLockWasSwitched")
+            facts.trackLockWasSwitched = member.value.flag().value_or(false);
         if (member.name == "songBegan")
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "isRecovered")

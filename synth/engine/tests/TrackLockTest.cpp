@@ -240,6 +240,74 @@ TEST_CASE("every held note ends with the column in which Track Lock was switched
     }
 }
 
+TEST_CASE("a switch of Track Lock and its Undo, before the sound has seen either, leave every held note alone")
+{
+    for (const bool isOnBefore : {false, true}) {
+        CAPTURE(isOnBefore);
+        SoundSession touched{sharedLastNoteSong()};
+        SoundSession untouched{sharedLastNoteSong()};
+        for (SoundSession* session : {&touched, &untouched}) {
+            if (isOnBefore)
+                session->apply(switchTrackLockOn({}));
+            REQUIRE(session->engine.play({0, 0}));
+            session->renderSteps(stepCount - 1);
+            REQUIRE(session->engine.keyDown(5, Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{1}}));
+            session->render(stepFrames / 2);
+        }
+        touched.apply(isOnBefore ? switchTrackLockOff() : switchTrackLockOn({}));
+        REQUIRE(touched.editor.undo());
+
+        const bool soundsTheSame = touched.renderSteps(2) == untouched.renderSteps(2);
+        CHECK(soundsTheSame);
+        touched.engine.takeLevels();
+        touched.renderSteps(1);
+        const Levels levels = touched.engine.takeLevels();
+        for (const int track : {0, 5, 8}) {
+            CAPTURE(track);
+            CHECK(levels.tracks[track] > 0.0f);
+        }
+    }
+}
+
+TEST_CASE("Play after a switch of Track Lock ends the notes of the song, and a key that is held by hand goes on until it is let go")
+{
+    enum class Switch { none, on, off };
+    for (const Switch kind : {Switch::none, Switch::on, Switch::off}) {
+        for (const int place : {0, 1}) {
+            CAPTURE(static_cast<int>(kind));
+            CAPTURE(place);
+            SoundSession session{sharedLastNoteSong()};
+            if (kind == Switch::off)
+                session.apply(switchTrackLockOn({}));
+            REQUIRE(session.engine.play({0, 0}));
+            session.renderSteps(stepCount - 1);
+            REQUIRE(session.engine.keyDown(5, Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{1}}));
+            session.render(stepFrames / 4);
+            if (kind != Switch::none)
+                session.apply(kind == Switch::on ? switchTrackLockOn({}) : switchTrackLockOff());
+            session.engine.takeLevels();
+            session.render(stepFrames / 4);
+            const Levels before = session.engine.takeLevels();
+            for (const int track : {0, 5, 8})
+                CHECK(before.tracks[track] > 0.0f);
+
+            const auto levelsAfterAStep = [&] {
+                session.renderSteps(1); // What has ended fades out.
+                session.engine.takeLevels();
+                session.renderSteps(1);
+                return session.engine.takeLevels();
+            };
+            REQUIRE(session.engine.play({place, 0}));
+            const Levels after = levelsAfterAStep();
+            CHECK(after.tracks[0] == 0.0f);
+            CHECK(after.tracks[8] == 0.0f);
+            CHECK(after.tracks[5] > 0.0f);
+            REQUIRE(session.engine.keyUp(5));
+            CHECK(levelsAfterAStep().tracks[5] == 0.0f);
+        }
+    }
+}
+
 TEST_CASE("a new note in an empty pattern that was moved before Track Lock went off sounds in the old row only with that track's instrument")
 {
     Song song = makeNewSong();

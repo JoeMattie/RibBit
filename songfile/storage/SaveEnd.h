@@ -28,6 +28,12 @@ struct SaveProblem {
     std::optional<DiskResult> reason = {}; ///< When the disk said no, or would have. Without it, only error says why.
 };
 
+/// Why a save kept a copy of the file that it replaced.
+enum class OldSongReason {
+    eightTracks,    ///< Older apps cannot open what is saved now.
+    beforeTrackLock ///< The instruments of its notes are not in the song any more, since Track Lock was switched on.
+};
+
 /// How a save ended, now or before the app was started.
 struct SaveEnd {
     /// Whether the new file has its name. It stays decided once it is true.
@@ -44,8 +50,9 @@ struct SaveEnd {
     /// says it again.
     std::vector<std::filesystem::path> leftThere;
 
-    /// Where a copy of the file is that had 8 tracks until this save. Empty when there was none to keep. Tell the person.
+    /// Where a copy of the file is as it was until this save. Empty when there was no reason to keep it. Tell the person.
     std::filesystem::path oldSong;
+    OldSongReason oldSongReason = OldSongReason::eightTracks; ///< When there is one.
 
     std::optional<Checksum> content;  ///< Of the new file.
     std::optional<Checksum> replaced; ///< Of the file that had the name until then, if there was one.

@@ -387,6 +387,13 @@ void Workspace::turnTo(int place)
     if (!playing)
         return;
     sendPlayOptions();
+    keepTurning();
+}
+
+void Workspace::keepTurning()
+{
+    if (!turnedTo)
+        return;
     lastTurn = juce::Time::getMillisecondCounter();
     wheelRests.startTimer(millisecondsUntilTurnEnds);
 }

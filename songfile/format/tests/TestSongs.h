@@ -32,6 +32,10 @@ std::string fileWithWidth(std::string_view name);
 /// A file in songfile/format/tests/version4, made by hand: a song or a sound with a width of another wave.
 std::string fileWithWaveWidth(std::string_view name);
 
+/// The song in songfile/format/tests/version5, made by hand and with a small script, not by our own code. It is
+/// sampleSong() with Instrument Track Lock Mode on: 16 instruments, and each note holds the one of its track.
+std::string songWithTrackLock();
+
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);
 

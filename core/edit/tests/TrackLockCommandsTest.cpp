@@ -176,6 +176,20 @@ TEST_CASE("switching Track Lock off gives each further row a copy, and every slo
     }
 }
 
+TEST_CASE("the notes that Track Lock would change are counted once, also when their pattern stands in several rows")
+{
+    CHECK(notesThatTrackLockChanges(makeNewSong()) == 0);
+    Song song = songWith(3, {"01..", "1.0."}); // Pattern 2 stands nowhere, so no track decides about it.
+    CHECK(notesThatTrackLockChanges(song) == 8);
+    song.patterns[0].at({0, 0}) = Note{.instrument = InstrumentNumber{1}}; // Right in the top row, but not in the third.
+    CHECK(notesThatTrackLockChanges(song) == 8);
+    song.order.pop_back();
+    CHECK(notesThatTrackLockChanges(song) == 7);
+    Editor editor{song};
+    switchOn(editor);
+    CHECK(notesThatTrackLockChanges(editor.song()) == 0);
+}
+
 TEST_CASE("switching Track Lock off is refused when the song would have too many patterns")
 {
     Editor editor{songWith(mostPatterns, {"0.0."})};
