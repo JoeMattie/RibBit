@@ -1149,6 +1149,17 @@ void Workspace::beginOrEndTake()
         endTake();
 }
 
+void Workspace::finishRecording()
+{
+    if (!take)
+        return;
+    setRecordOn(false);
+    if (!take)
+        return;
+    take->finishInSilence();
+    endTake();
+}
+
 void Workspace::beginTake()
 {
     holdTogether();
