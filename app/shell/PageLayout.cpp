@@ -10,7 +10,7 @@ constexpr int topMargin = 5;
 constexpr int topHeight = songs::ColumnBox::height + 2; // All rows of the song, and the edge of their panel
 constexpr int gridHeight = grid::GridLayout::wholeHeight;
 constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
-constexpr int lowerHeight = 177;    // The piano and most of the button grid, or a large panel
+constexpr int lowerHeight = 177;    // The synth strip and the piano, or a large panel
 constexpr int bottomMargin = 4;
 constexpr int gapBetweenRows = 5;
 static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight + bottomMargin + 3 * gapBetweenRows ==
@@ -18,7 +18,7 @@ static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight 
 static_assert(grid::GridLayout::wholeWidth + 2 * look::size::gap == pageWidth);
 
 constexpr int filesWidth = 202;
-constexpr int buttonsWidth = 344;
+constexpr int shelfWidth = 344;
 constexpr int synthHeight = 48;
 constexpr int titleHeight = 58;
 constexpr int titleOverControls = 53; // As much as covers the lower row and leaves the upper one free.
@@ -47,14 +47,11 @@ AreaBounds areaBounds()
     areas.window = page;
     areas.windowTitle = page.withHeight(titleHeight);
     areas.grid = takeRow(gridHeight);
-    areas.controls = takeRow(controlsHeight);
-    areas.largePanel = page;
-    areas.panelTitle = {page.getX(), areas.controls.getBottom() - titleOverControls, titleWidth, titleHeight};
-
-    // Its first row stands beside the lower row of the controls. A panel with a title covers that row as a whole, and
-    // one without a title begins right under it.
-    areas.buttons = page.removeFromLeft(buttonsWidth).withTop(areas.panelTitle.getY());
+    areas.shelf = page.removeFromLeft(shelfWidth);
     page.removeFromLeft(gap);
+    areas.controls = takeRow(controlsHeight);
+    areas.largePanel = page.withLeft(areas.shelf.getX());
+    areas.panelTitle = {areas.shelf.getX(), areas.controls.getBottom() - titleOverControls, titleWidth, titleHeight};
     areas.synth = takeRow(synthHeight);
     areas.keyboard = page;
     return areas;
