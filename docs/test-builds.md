@@ -20,6 +20,8 @@ Every change that testers can see gets a release of its own, as soon as it is re
    cmake --preset app && cmake --build --preset app && ctest --preset app
    ```
 
+   Instead of these three commands, a green run of **Mac tests** at GitHub counts too, if its page names exactly this commit: `gh workflow run mac.yml --ref <branch>`.
+
    Then run the memory check, with the preset `memory-check` in all three commands, and the planted faults.
 
 2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
@@ -43,7 +45,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
    - No branch has the commit's workflow files any more, so GitHub would refuse the tag. The page gives the command that solves this.
    - The notes are empty.
    - The commit is from before this way of making releases, so it has no `.github/scripts/share_tests.py`. Join `main` into its branch.
-   - It does not build, or a test fails.
+   - It does not build, or a test fails. Repair that on `main`, or take back the merge that caused it, and start again with the new commit.
    - The zip is not right: it holds more than the app and its licence texts, such as a song, or the app does not start from it, or shows another version or commit.
 
 5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. The hosted Mac runs the tests and makes no zip.
@@ -78,10 +80,11 @@ The app is not damaged, and downloading it again does not help. Before we can ha
 
 If the release run is not available, hand out a single run instead:
 
-1. Choose and test the commit as above, and push it to a branch of its own. Its message must not contain `[skip ci]`, because GitHub then builds nothing.
+1. Choose and test the commit as above, push it to a branch of its own, and start the run for that branch.
 
    ```sh
    git push origin <commit>:refs/heads/windows-build/<name>
+   gh workflow run build.yml --ref windows-build/<name>
    ```
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.

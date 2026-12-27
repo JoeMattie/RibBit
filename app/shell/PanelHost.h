@@ -9,8 +9,8 @@ class PanelHost {
 public:
     virtual ~PanelHost() = default;
 
-    // Opens a large panel over the lower part of the page. The grid, the upper row of controls, Options and Mixer stay
-    // visible and usable. Only one panel or window is open at a time.
+    // Opens a large panel over the lower part of the page. The grid, the first row of the left shelf, the upper row of
+    // controls, Options and Mixer stay visible and usable. Only one panel or window is open at a time.
     //
     // It gets the keyboard focus, and Tab goes round inside it. When it closes, the focus goes back to where it was, or
     // to the grid if that part is gone, hidden or off by then. So do a window and a drawer. A drawer over a panel gives
@@ -21,7 +21,7 @@ public:
     // Shows this content under a title and a Close button, which lie over the lower row of controls. Replaces a panel
     // that is already open. The content is given 1248 x 169 units and is deleted when the panel closes. When it is
     // also a PanelTitleRow, its row stands in place of the title. When it is a PanelWithoutTitle, there is neither a
-    // title nor a Close button, and the whole lower row of controls and the first row of the button grid stay usable
+    // title nor a Close button, and the whole lower row of controls and the second row of the left shelf stay usable
     // too.
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 

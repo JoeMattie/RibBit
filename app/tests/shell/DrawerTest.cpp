@@ -2,11 +2,14 @@
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
 #include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
 #include "grid/GridArea.h"
 #include "mixer/MixerPanel.h"
 #include "options/OptionsArea.h"
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
+
+#include <set>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -72,6 +75,19 @@ struct PageRig : Rig {
 
     GridArea& grid() { return *partOf<GridArea>(page); }
     juce::Rectangle<int> onPage(juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); }
+
+    // How many of its corners and its middle a click gets to.
+    static constexpr int allPoints = 5;
+    int pointsInReach(juce::Component& part)
+    {
+        const auto place = onPage(part).reduced(2); // Without the pixels that it shares in a small window.
+        const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
+                             place.getCentre()};
+        return static_cast<int>(std::ranges::count_if(points, [&](juce::Point<int> point) {
+            const auto* hit = page.getComponentAt(point);
+            return hit == &part || part.isParentOf(hit);
+        }));
+    }
 
     void pressText(const juce::String& text)
     {
@@ -579,17 +595,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             found.push_back(rig.onPage(*part));
         return found;
     };
-    constexpr int allPoints = 5;
-    const auto pointsInReach = [&](juce::Component& part) { // Where a click gets to it: its corners and its middle.
-        const auto place = rig.onPage(part).reduced(2); // Without the pixels that it shares in a small window.
-        const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
-                             place.getCentre()};
-        return std::ranges::count_if(points, [&](juce::Point<int> point) {
-            const auto* hit = rig.page.getComponentAt(point);
-            return hit == &part || part.isParentOf(hit);
-        });
-    };
-    const auto upperRow = find(rig.page, "Undo").getY();
+    const auto upperRow = find(rig.page, "Glide").getY();
 
     for (const juce::Point size :
          {juce::Point{960, 600}, {960, 1600}, {1000, 900}, {1280, 800}, {1920, 1200}, {2560, 1080}, {3440, 700}}) {
@@ -600,7 +606,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
         for (std::size_t index = 0; index < parts.size(); ++index) {
             INFO(parts[index]->getTitle(), parts[index]->getName());
             CHECK(rig.page.getLocalBounds().contains(before[index]));
-            CHECK(pointsInReach(*parts[index]) == allPoints);
+            CHECK(rig.pointsInReach(*parts[index]) == rig.allPoints);
         }
         for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
             CAPTURE(juce::String{panel});
@@ -612,7 +618,37 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
                 INFO(part->getTitle(), part->getName());
                 const auto staysInReach =
                     juce::String{panel} == "Mixer" || part->getY() == upperRow || part == &rig.options();
-                CHECK(pointsInReach(*part) == (staysInReach ? allPoints : 0));
+                CHECK(rig.pointsInReach(*part) == (staysInReach ? rig.allPoints : 0));
+            }
+            rig.type(escape);
+            REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        }
+    }
+}
+
+TEST_CASE("the first row of the left shelf stays in reach beside every panel, and the second one beside the mixer")
+{
+    PageRig rig;
+    auto& shelf = *partOf<LeftShelf>(rig.page);
+    std::set<int> rows; // Where they begin.
+    for (const auto* button : shelf.getChildren())
+        rows.insert(button->getY());
+    REQUIRE(rows.size() == 5);
+
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}, {2560, 1080}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+            CAPTURE(juce::String{panel});
+            rig.openDrawer(); // Two of the panels are in there.
+            rig.pressText(panel);
+            REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+            const int rowsInReach = juce::String{panel} == "Mixer" ? 2 : 1;
+            for (auto* button : shelf.getChildren()) {
+                INFO(button->getTitle());
+                const auto row = std::distance(rows.begin(), rows.find(button->getY()));
+                CHECK(rig.pointsInReach(*button) == (row < rowsInReach ? rig.allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
