@@ -78,7 +78,12 @@ ControlTile::~ControlTile()
 
 void ControlTile::refresh()
 {
-    setEnabled(!instrument.isEmptySlot());
+    const auto wasEnabled = isEnabled();
+    setEnabled(instrument.canChange(info));
+    if (wasEnabled && !isEnabled()) {
+        stopTyping(false);
+        letGo();
+    }
     const Shown now{shownValue(), instrument.value(info), instrument.presetValue(info)};
     if (shown == now)
         return;
@@ -90,6 +95,11 @@ void ControlTile::refresh()
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+}
+
+void ControlTile::enablementChanged()
+{
+    setAlpha(isEnabled() ? 1.0f : 0.5f);
 }
 
 void ControlTile::letGo()
@@ -105,6 +115,8 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
+    if (!isEnabled())
+        return;
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
@@ -188,7 +200,7 @@ void ControlTile::tap()
 
 void ControlTile::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
-    if (drag || isTyping())
+    if (drag || isTyping() || !isEnabled())
         return;
     turn.turnWheel(wheel);
     refresh();
@@ -197,6 +209,8 @@ void ControlTile::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheel
 bool ControlTile::keyPressed(const juce::KeyPress& key)
 {
     lastTap.reset();
+    if (!isEnabled())
+        return false;
     if (turn.pressKey(key)) {
         refresh();
         return true;
@@ -329,7 +343,6 @@ void ControlTile::paint(juce::Graphics& g)
     const auto thickness = hasFocus ? look::size::focusRing : look::size::outline;
     const auto shape = getLocalBounds().toFloat().reduced(thickness / 2);
     const auto isHovered = isEnabled() && (isMouseOver(true) || drag);
-    g.setOpacity(isEnabled() ? 1.0f : 0.5f);
     g.setColour(look::colour::control.interpolatedWith(look::colour::text, isHovered ? 0.1f : 0.0f));
     g.fillRoundedRectangle(shape, look::size::corner);
     if (hasFocus) {
@@ -390,11 +403,13 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
     public:
         explicit Value(ControlTile& owner) : tile(owner) {}
 
-        bool isReadOnly() const override { return false; }
+        bool isReadOnly() const override { return !tile.isEnabled(); }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
         juce::String getCurrentValueAsString() const override { return tile.shownValue(); }
         void setValue(double value) override
         {
+            if (isReadOnly())
+                return;
             const auto leavingOff = value < getCurrentValue() && isOff(tile.info, value);
             const auto wanted = leavingOff ? *tile.info.offAbove : value;
             tile.instrument.set(tile.info, std::clamp(wanted, tile.info.lowest, tile.info.highest));
@@ -419,7 +434,10 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
     };
 
     const auto actions =
-        juce::AccessibilityActions{}.addAction(juce::AccessibilityActionType::press, [this] { tap(); });
+        juce::AccessibilityActions{}.addAction(juce::AccessibilityActionType::press, [this] {
+            if (isEnabled())
+                tap();
+        });
     return std::make_unique<juce::AccessibilityHandler>(
         *this, juce::AccessibilityRole::slider, actions,
         juce::AccessibilityHandler::Interfaces{std::make_unique<Value>(*this)});

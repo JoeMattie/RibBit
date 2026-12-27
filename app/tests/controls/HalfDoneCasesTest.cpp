@@ -1,6 +1,6 @@
 // What happens when something else happens while Clone or Select waits.
 
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "Rig.h"
 
 #include "grid/GridArea.h"

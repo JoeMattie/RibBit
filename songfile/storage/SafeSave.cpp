@@ -66,6 +66,33 @@ SaveProblem wasCancelled()
     return {SaveTrouble::cancelled, {ErrorKind::cancelled, "Saving was cancelled."}};
 }
 
+SaveProblem cannotRename(DiskResult reason)
+{
+    Error error = cannotSave(reason);
+    if (reason == DiskResult::notAllowed)
+        error.message = "Renaming files is not allowed in this folder.";
+    else if (reason == DiskResult::inUse)
+        error.message = "This file is in use by another program. Close it there, and try again.";
+    else if (reason != DiskResult::missing && reason != DiskResult::unreachable)
+        error.message = "The file could not be renamed.";
+    return {SaveTrouble::other, std::move(error)};
+}
+
+/// Some drives take two ways to write a name for the same one, such as with an accent that stands apart. They say that
+/// the new name is taken, but by this file itself. A second name of the same file is in the list of the folder.
+bool isOneName(Disk& disk, const fs::path& one, const fs::path& other)
+{
+    std::vector<FileInFolder> files;
+    return disk.isSameFile(one, other) == true && disk.list(other.parent_path(), files) == DiskResult::done &&
+           std::ranges::find(files, textOf(other.filename()), &FileInFolder::name) == files.end();
+}
+
+HomeThen homeThenOf(Disk& disk, const fs::path& file)
+{
+    const auto home = homeAround(disk, file.parent_path(), mostFoldersUp);
+    return {home ? markOf(disk, *home) : std::string(), disk.numberOfDrive(file.parent_path())};
+}
+
 std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
 {
     const auto because = [](SaveTrouble trouble, const char* message) {
@@ -277,6 +304,85 @@ SaveEnd SafeSave::save(const FileToSave& file)
         end.error = std::move(problem->error);
     }
     return end;
+}
+
+RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const Checksum& content,
+                           const std::function<bool(const fs::path&, const fs::path&)>& rightBefore)
+{
+    const fs::path from = disk.resolved(file);
+    const fs::path to = disk.resolved(newFile.parent_path()) / newFile.filename();
+    RenameEnd end{.before = from, .file = from, .content = content, .homeBefore = homeThenOf(disk, from), .home = {}};
+    end.home = end.homeBefore;
+    auto problem = whyNotRename(from, to, content);
+    if (!problem && rightBefore && !rightBefore(from, to))
+        problem = {SaveTrouble::other, cannotStart(DiskResult::failed)};
+    if (problem) {
+        end.trouble = problem->trouble;
+        end.error = std::move(problem->error);
+        return end;
+    }
+    const DiskResult moved = from == to ? DiskResult::done : disk.rename(from, to);
+    end.renamed = moved == DiskResult::done || (moved == DiskResult::taken && isOneName(disk, from, to));
+    if (moved != DiskResult::done && moved != DiskResult::taken) // A network can lose only the answer.
+        end.renamed = disk.look(from) == Found::nothing && contentOf(to).is(content);
+    if (!end.renamed) {
+        const auto [trouble, error] = moved == DiskResult::taken ? nameTaken({}) : cannotRename(moved);
+        end.trouble = trouble;
+        end.error = error;
+    } else if (moved != DiskResult::taken) {
+        end.file = to;
+        end.home = homeThenOf(disk, to);
+    }
+    return end;
+}
+
+std::optional<SaveProblem> SafeSave::whyNotRename(const fs::path& from, const fs::path& to, const Checksum& content)
+{
+    const auto because = [](const char* message) {
+        return SaveProblem{SaveTrouble::other, {ErrorKind::cannotWrite, message}};
+    };
+    const Content there = contentOf(from);
+    if (there.kind == Content::Kind::notReadable)
+        return cannotRename(there.trouble);
+    if (there.kind != Content::Kind::file)
+        return because("The song's file is not there any more.");
+    if (!there.is(content))
+        return because("The song's file has been changed by something else.");
+    if (!disk.canChange(from))
+        return SaveProblem{SaveTrouble::mayNotBeChanged, {ErrorKind::cannotWrite, "This file may not be changed."}};
+    // Another way to write the same name leads to this file itself.
+    if (disk.look(to) == Found::file && (disk.isLink(to) || disk.isSameFile(from, to) == false))
+        return nameTaken({});
+    if (auto problem = problemWithPlace(disk, to))
+        return problem;
+    for (const fs::path& name : {from, to})
+        if (hasNoteAbout(name).value_or(true))
+            return because("A save of this file is not finished yet. Try again in a moment.");
+    return std::nullopt;
+}
+
+/// Whether a save of this file, in any copy of the app, is not finished. Nothing when nobody can say.
+std::optional<bool> SafeSave::hasNoteAbout(const fs::path& file)
+{
+    auto folders = otherNotes ? otherNotes() : std::vector<fs::path>{};
+    if (!folders)
+        return std::nullopt;
+    folders->push_back(notes);
+    for (const fs::path& folder : *folders) {
+        const auto numbers = notesIn(disk, folder);
+        if (!numbers)
+            return std::nullopt;
+        for (const std::uint64_t number : *numbers) {
+            std::string text;
+            const DiskResult read = disk.read(folder / pathOf(noteName.with(number)), longestNote, text);
+            if (read != DiskResult::done && read != DiskResult::missing)
+                return std::nullopt;
+            const auto note = noteFromText(text);
+            if (note && note->file() == file)
+                return true;
+        }
+    }
+    return false;
 }
 
 std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)

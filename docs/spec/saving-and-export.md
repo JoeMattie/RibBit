@@ -222,6 +222,28 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 - **The dot goes** when the saved state is on the screen, no save is waiting or running, and all recovery copies have been dropped. Before it drops them, the app reads the song's own file. If the song is not in there any more, because somebody has deleted or changed the file, the dot and the copies stay until the next save. While the file cannot be read, such as when its USB stick is out, they stay, too, and the app looks again. A save that is not finished also holds the dot, but only until a later one of the same song is "saved". So if a USB stick is gone, Save as to another place is enough.
 - **New, Open and closing the app** wait for running saves before they look at the dot.
 
+### Renaming a song
+
+**Decided** by Louie, 2026-12-27: Rename in the SONG window saves the song and gives its file the new name. The part that does it is ready, and no window uses it yet. How it works is a Proposal.
+
+1. **Save** the song into its own file, as under [Saving a file](#saving-a-file). If that fails, nothing is renamed.
+2. **Rename** that file, in one step of the drive that never replaces another file. If that fails, the song is saved under its old name, and the app can say so and why.
+
+The second step also works on its own, for a song that only moves into another folder. It writes nothing into the file, and the dot stays as it was.
+
+| Topic | What ours does |
+|---|---|
+| The app is stopped anywhere | The song is complete under one of the two names. |
+| The new name is taken, also by a link that leads nowhere | Nothing changes. The rename itself refuses a taken name, because another program can take it right after a look. |
+| Only capitals or accents are new | That is no other file, so it works. Some drives take two ways to write an accent for the same name and keep the old one. Then it counts as renamed, and the app goes on with the name that the drive has. |
+| The file was deleted or changed by something else, is read-only, or must stay as it is | It is not renamed. |
+| A save of this file is not finished | It is not renamed, because settling that save could put an older state back under the old name. |
+| Another program has the file open | On a Mac that stops nothing. On Windows the app tries for 2 seconds. |
+| Recovery copies | They belong to the file under its new name, also those from before. Before the second step, the app notes both names in the folder of the copies. After a crash, the one that is there counts, and the old one if both are. |
+| Save, pressed before the answer to Rename is there | Goes into the file with its new name. |
+| A link to the song | Leads to nothing afterwards, as after renaming in Explorer or Finder. |
+| The title in the song | Rename writes the one that it is given, and decides nothing about it. |
+
 ### Recovery copies
 
 | Topic | What ours does |
@@ -364,6 +386,7 @@ A file that is damaged does not replace a good copy. If it is damaged right afte
 | Save the song again | The copy of the new state takes the place of the one that this save has replaced. If another program has changed the file right after the save, that copy stays too. |
 | Delete a song or an own sound | The copy from this home folder goes into `missing`. If other home folders had the same song, their copies stay. The app does not offer those from folders that were used before this one. If the song is in the folder of another copy of the app, which [the list](#the-list-of-songs) shows once somebody has used it from here, the copy from that folder goes into `missing`. This does not count as going back to that folder, and the app can still offer the same song from any other one, because it can be a song that somebody works with here. |
 | Rename an own sound | The sound gets a new copy. The one with the old name goes into `missing`. |
+| Rename a song | Its copy gets the new name as well, and then the new state as after a save. If the song has left the home folder, its copy goes into `missing`. No window does that yet. |
 | Answer **Delete the copies** | Those that the question has shown go. |
 
 In every other case, too, a copy is only put aside into `missing`, such as when another folder or another drive is in the same place. So a song can be there twice, but none is missing. Only when two copies are equal, and the app has read both a moment before, does one of them go.
@@ -413,6 +436,7 @@ The app asks about one folder after the other. An answer is only about the songs
 
 - If somebody deletes a song in Explorer and then the whole folder, without a start of the app in between, the app cannot tell the two apart and offers that song, too.
 - If somebody deletes a song in Explorer and gives its name to another file, the app only notices it at the next start in this folder. Until then the copy of the deleted song stays, but it is not in `missing` yet.
+- If the app is stopped right after Rename, before the copy has followed, it can offer the state from before that save as a lost song.
 - While a copy cannot be read, such as one that another program has locked, the app does not ask about it and does not say so. It asks about the other folders. All copies stay.
 - If somebody deletes a song in the app while another song of the same size cannot be read, the app cannot tell whether the two are equal. Then it does not note the song as deleted yet, and tries again until it closes. If the home folder goes before that has worked, the app offers the deleted song, too.
 - If the app is stopped in the middle of Delete, it can offer the song once more.
@@ -474,7 +498,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, 2 or 3. It is 3 only with [a pulse of its own width](#the-width-of-a-pulse-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 4. It is 3 only with a pulse of its own width, and 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
@@ -549,7 +573,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
-- **`width`** is a number from 5 to 50, and `waveform` has four names for a pulse. [See below](#the-width-of-a-pulse-in-a-file).
+- **The width of a wave** is a number from 5 to 50. Its name depends on the wave, and `waveform` has four names for a pulse. [See below](#the-width-of-a-wave-in-a-file).
 
 When file and app do not match:
 
@@ -561,9 +585,33 @@ When file and app do not match:
 | The value is outside the range | Uses the nearest allowed value. | Yes, as a repair |
 | The value is of the wrong kind | Uses the "value when missing". | Yes, as a repair |
 
-#### The width of a pulse in a file
+#### The width of a wave in a file
 
-Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-pulse). A file still names one of these four, so that the older releases can play it:
+**At 50%,** a file says nothing about [Width](synth-proposal.md#the-width-of-a-wave). It is the same file as before there was one. That is also so for Hiss and Clap, whatever the app still remembers.
+
+**Every wave but Pulse** has a name of its own for any other width, which is its id and `_width`:
+
+| `waveform` | Setting |
+|---|---|
+| `sine` | `sine_width` |
+| `triangle` | `triangle_width` |
+| `stair_triangle` | `stair_triangle_width` |
+| `saw` | `saw_width` |
+| `stair_saw` | `stair_saw_width` |
+| `bump` | `bump_width` |
+| `organ` | `organ_width` |
+| `chime` | `chime_width` |
+| `voice` | `voice_width` |
+| `tear` | `tear_width` |
+| `metal` | `metal_width` |
+| `crunch` | `crunch_width` |
+
+- **Only then the file gets the new [version number](#versions-of-the-files):** 4 for a song, 3 for a sound. An older release plays the wave at 50%, says that the file is newer, keeps the setting, and asks for a new name at the first Save.
+- **Why not `width`:** the releases that have a Width only for Pulse, from 2026-12-26 on, drop a `width` beside any other wave. They would lose it at the next Save, without a word.
+- **When reading, only the setting of the chosen wave counts.** If somebody has chosen another wave in an older release, that wave has 50%, and the setting of the wave before is dropped.
+- **A wave without a Width,** as Hiss and Clap now, ignores such a setting. The wave has 50%, the app says nothing, and the next Save leaves the setting out. So a wave can lose its Width in a later release, and songs that used it still open.
+
+**Pulse** is older than that. Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-wave). A file still names one of these four, so that the older releases can play it:
 
 | `waveform` | Width |
 |---|---|
@@ -573,9 +621,9 @@ Releases before 2026-12-26 had four waves where there is now [Pulse with a Width
 | `pulse_6` | 6.25 |
 
 - **One of these four widths:** the file has the name, and no `width`. So it is the same file as before.
-- **Any other width:** the file has the name of the nearest of the four, of the wider one in the middle between two, and the exact number in `width`. Only then it gets the new [version number](#versions-of-the-files): 3 for a song, 2 for a sound. An older release plays the nearest wave, says that the file is newer, keeps `width`, and asks for a new name at the first Save.
+- **Any other width:** the file has the name of the nearest of the four, of the wider one in the middle between two, and the exact number in `width`. Then its [version number](#versions-of-the-files) is 3 for a song and 2 for a sound. An older release plays the nearest wave, says that the file is newer, keeps `width`, and asks for a new name at the first Save.
 - **When reading, the name wins.** `width` counts only if `waveform` is the nearest of the four to it. If it is not, somebody has chosen another wave in an older release, and Width is what the name says.
-- **With another wave,** such as Saw, the file has no `width`, whatever the app still remembers.
+- **With another wave,** the file has no `width`.
 - **`pulse`** is the id inside the app. The app never writes it, but reads it with the `width` beside it.
 - **The four names stay known for good,** and never get another meaning.
 
@@ -701,7 +749,7 @@ It uses only the top row. It plays pattern 00 twice, cut to 11 steps by the brea
 
 ### Writing rules
 
-- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, `colour`, when there is none, and `width`, when the [name of the wave](#the-width-of-a-pulse-in-a-file) says it.
+- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, `colour`, when there is none, and the [width of a wave](#the-width-of-a-wave-in-a-file), when the name of the wave says it or it is 50%.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
 - Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
@@ -716,7 +764,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | File ending | `.bit` (**Decided**) |
 | Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder |
 | `format` | `pattern-sound` |
-| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with [a pulse of its own width](#the-width-of-a-pulse-in-a-file), and `oldestReader` is 1. |
+| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, or 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), and `oldestReader` is 1. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
@@ -779,13 +827,15 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 |---|---|---|---|
 | Song | 1 | – | 1 |
 | | 2 | 16 tracks, in rows of 4 | 2 |
-| | 3 | A [pulse of its own width](#the-width-of-a-pulse-in-a-file) | 2 |
+| | 3 | A [pulse of its own width](#the-width-of-a-wave-in-a-file) | 2 |
+| | 4 | Any other wave of its own width | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
+| | 3 | Any other wave of its own width | 1 |
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a pulse of its own width is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
@@ -975,6 +1025,37 @@ Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en
 | More than 100 characters | The same length as for names that the app makes. |
 
 The path can be too long as well. That depends on the folder, so it counts only for the system on which the app runs: 259 letters on Windows, because [many programs stop there][ms-paths], and 1,023 bytes on a Mac.
+
+### Versions in file names
+
+**Decided** by Louie, 2026-12-27: songs whose names differ only in a version number are versions of one song, and a mode of the SONG window will show them as one entry. The part that reads the names is ready, and no window uses it yet.
+
+A number at the end of a name is a version only if a sign stands directly before it, or a letter that stands alone. It can be in brackets.
+
+| Names in a folder | They are | The next version |
+|---|---|---|
+| song v7, song v12 | One song | song v13 |
+| song_01, song_02 | One song | song_03 |
+| Song (2) | One song | Song (3) |
+| Mix 1.9 | One song | Mix 1.10 |
+| Night bus, Night bus v2 | One song. A name without a version is its first one. | Night bus v3 |
+| Sonata 1, Sonata 2 | Two songs, because a space stands before the number | Sonata 1 v2, Sonata 2 v2 |
+| Track 808, Track 909 | Two songs | Track 808 v2, Track 909 v2 |
+| Beat1, Beat2 | Two songs, because the letter belongs to a word. Only a v counts there, too, as in songv2. | Beat1 v2, Beat2 v2 |
+| Jam 2026-12-26, Jam 2026-12-27 | Two songs, because these are dates | Jam 2026-12-26 v2, Jam 2026-12-27 v2 |
+
+**These numbers are part of the name, too:**
+
+- One that is the whole name, such as 001, and one with more than nine digits.
+- A date, such as 26.12.2026, 26.12.26, 2026-12 or 20261226. Two numbers joined by `-` are one if they can be a day and a month, as in Jam 12-26. After a v they are none, as in v1-2.
+- A year from 1900 to 2099, as in Live (2025) or Summer_2026, and one such as '69.
+- A number after No., Op., Pt., Vol., Nr. or №.
+
+**The next version** has the number after the highest one in the folder, written in the same way: v12 goes on with v16 if v15 is there, and v07 with v08. Only versions with the same beginning and the same sign count. "song v2" and "song_2" are two songs. Capital letters do not matter. A name without a version gets " v2", or goes on from the versions that are there: "Mix" beside "Mix_02" goes on with "Mix_03". If there are versions with several signs, it belongs to those with a v. If the next number would be a year or a date, the whole name gets " v2".
+
+**A new song is no version.** "New song" goes on with "New song 2".
+
+**Known limit.** "Blink-182" and "Beat_120" count as versions, because nothing in the name tells them from "song-334" and "song_01".
 
 ### When something goes wrong
 
@@ -1224,9 +1305,11 @@ No test here needs ears or a person, except the short list at the end. All run w
 | A slow drive with other songs | The songs are still coming when somebody presses Save for a recovered song. Save says that nothing was saved. Other name saves, and so does Save before Close. When the songs have come, neither the old file nor the one here has changed. |
 | Recovered songs at random | Songs with equal and different content are brought over from two folders, and changed, replaced or deleted in all of them. Then one is recovered and saved. That changes one file at most: the one that the note names, the old one if nothing is noted, or a new one. |
 | Read in part, then the songs come over | A damaged song is recovered and its file is brought over. Save, Save as and Export project file refuse the old file and the one here, before and after the app is killed, and also when the note here is deleted or cannot be read. Both stay as they are, and so do existing projects in Songs and Exports. A free name works. |
+| A song gets another name | Stopped before, during and after each step, with a full drive, and with each call failing. The song is complete under one of the two names, the other files in the folder have the same bytes, and the next start offers newer work for the file that is there. The same with capitals only, a name that is taken or a link, a read-only file or folder, a file in use, and one that was deleted or changed. Another song may get the old name right after that. |
+| A song gets another name, and its spare copy | The copy follows, in whatever order the app hears of it, and nobody is asked about a lost song. The same after a stop or a failure at each call, and when another copy has the new name. |
 | Stick gone, then Save as | A save to a USB stick has worked, but the stick is pulled out before that is known. The dot stays. Save as to the desktop works, and the dot goes. Edit, and put the stick back: the first save is settled, the dot still shows, and undo to the song on the desktop removes it. |
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
-| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
+| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports, renames and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Other programs' files | A small text file for 3D films and binary files, small and over 128 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
 | Another version, with another name | A private folder is written by hand, as an app with another name and other endings leaves it: a recovery copy, and a save that was cut short. The copy is offered with its title and place, and the save is put right. |
@@ -1236,6 +1319,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Bringing songs over: at random | Four folders in which songs are saved, deleted and brought over in random order, with stops and failing calls. No state of a song that somebody saved gets lost, and no deleted one comes back. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
+| Versions in file names | Each name under [Versions in file names](#versions-in-file-names) is what it says there, alone and beside the others. Whichever name of a folder one asks about, the same names are one song, and the next name is free. |
 
 ## MP3 and WAV
 

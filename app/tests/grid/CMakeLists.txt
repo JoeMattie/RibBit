@@ -37,4 +37,6 @@ iconsequence_app_test(grid SOURCES
     RaisedNoteTest.cpp
     RedrawTest.cpp
     SelectedPitchesPlayingTest.cpp
+    TailEditsTest.cpp
+    TailTest.cpp
     WheelTest.cpp)

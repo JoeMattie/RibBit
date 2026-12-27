@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -142,8 +143,10 @@ public:
 
     const Wave& wave() const { return *waveToPlay; }
 
-    /// What the wave Pulse plays, as wide as Width says. For other waves there is nothing in it.
-    const WaveSource& pulse() const { return pulseToPlay; }
+    /// What the wave plays, as wide as Width says. The table is there for as long as this sound is, or longer if
+    /// somebody else holds it too.
+    const WaveSource& source() const { return toPlay.source; }
+    const std::shared_ptr<const WaveTable>& heldTable() const { return toPlay.table; }
 
     /// Stays the same when a setting changes, and not when another sound is put in the slot.
     Identity identity() const { return sound; }
@@ -153,7 +156,7 @@ public:
 private:
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;
-    WaveSource pulseToPlay;
+    HeldSource toPlay;
     Identity sound;
 };
 

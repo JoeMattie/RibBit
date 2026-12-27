@@ -55,6 +55,11 @@ const std::array<std::string, 19> wavesWithPitch{"sine", "triangle", "stair_tria
     "pulse 25", "pulse 12.5", "pulse 6.25", "pulse 5", "pulse 11.3", "pulse 37", "pulse 49.9", "bump", "organ", "chime",
     "voice", "tear", "metal"};
 
+/// Each of them has a table of its own for every width.
+const std::array<std::string, 11> bentWaves{
+    "sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ", "chime", "voice", "tear", "metal"};
+const std::array<std::string, 4> widthsOfBentWaves{" 5", " 12.5", " 25", " 41.7"};
+
 void checkStrayTones(const std::string& wave, int note, double sampleRate)
 {
     CAPTURE(wave);
@@ -63,7 +68,7 @@ void checkStrayTones(const std::string& wave, int note, double sampleRate)
     Tape tape(songWith({withWave(wave)}), sampleRate);
     tape.player.sound(0, Note{.pitch = Pitch{note}});
     tape.record(40000);
-    const bool isMetal = wave == "metal"; // Its loop lasts two cycles of the note.
+    const bool isMetal = wave.starts_with("metal"); // Its loop lasts two cycles of the note.
     const double hertz = hertzOfNote(note) / (isMetal ? 2 : 1);
     CHECK(strayTones(tape.part(7000, 32768), hertz, sampleRate) < (isMetal ? -60 : -80));
 }
@@ -118,7 +123,28 @@ TEST_CASE("no wave sounds twice or three times as high as its note")
         }
 }
 
-// Run it by hand after a change to the waves, in a release build: sound_tests --no-skip -tc="every wave*"
+// All of them are 7,480 sounds. So every run tries each wave at each width on one note, and on the highest one.
+TEST_CASE("a wave of any width brings in no stray tones either")
+{
+    int note = Pitch::lowest;
+    for (const std::string& wave : bentWaves)
+        for (const std::string& width : widthsOfBentWaves) {
+            checkStrayTones(wave + width, note, note % 2 == 0 ? 44100 : 48000);
+            checkStrayTones(wave + width, Pitch::highest, note % 2 == 0 ? 48000 : 44100);
+            note = Pitch::lowest + (note - Pitch::lowest + 23) % (Pitch::highest - Pitch::lowest + 1);
+        }
+}
+
+// Run them by hand after a change to the waves, in a release build: sound_tests --no-skip -tc="every wave*"
+TEST_CASE("every wave of any width brings in no stray tones on any note" * doctest::skip())
+{
+    for (const std::string& wave : bentWaves)
+        for (const std::string& width : widthsOfBentWaves)
+            for (int note = Pitch::lowest; note <= Pitch::highest; ++note)
+                for (const double sampleRate : {44100.0, 48000.0})
+                    checkStrayTones(wave + width, note, sampleRate);
+}
+
 TEST_CASE("every wave brings in no stray tones on any note" * doctest::skip())
 {
     for (const std::string& wave : wavesWithPitch)

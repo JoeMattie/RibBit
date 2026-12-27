@@ -17,38 +17,47 @@ constexpr double almostNothing = 1e-6;
 void Oscillator::start(const WaveSource& newSource, double pitch, double loudness, double startCycle)
 {
     cycle = startCycle;
+    leaving = {};
     jumpTo(newSource, pitch, loudness);
 }
 
 void Oscillator::jumpTo(const WaveSource& newSource, double pitch, double loudness)
 {
-    playing.source = newSource;
     speed.jumpTo(pitch);
     level.jumpTo(loudness);
-    layer = layerBefore = newSource.table ? newSource.table->layerNumberFor(pitch * newSource.loopsPerCycle) : 0;
-    useLayers(playing);
+    playing.jumpTo(newSource, pitch);
+}
+
+void Oscillator::Reader::jumpTo(const WaveSource& newSource, double pitch)
+{
+    source = newSource;
+    layer = layerBefore = source.table ? &source.table->layerFor(pitch * source.loopsPerCycle) : nullptr;
     shareOfBefore.jumpTo(0);
 }
 
-void Oscillator::useLayers(Reader& reader) const
+void Oscillator::beginTick(const WaveSource& newSource, double pitch, double loudness, int frames)
 {
-    const WaveTable* const table = reader.source.table;
-    reader.layer = table ? &table->layer(layer) : nullptr;
-    reader.layerBefore = table ? &table->layer(layerBefore) : nullptr;
+    leaving = {};
+    moveTo(newSource, pitch, loudness, frames);
 }
 
 void Oscillator::beginTick(
     const WaveSource& newSource, const WaveSource& sourceBefore, double pitch, double loudness, int frames)
 {
-    if (playing.source == sourceBefore)
-        playing.source = newSource;
-    beginTick(newSource, pitch, loudness, frames);
-    leaving.source = sourceBefore;
-    useLayers(leaving);
+    const double highest = std::max(speed.now(), pitch);
+    if (playing.source == sourceBefore) {
+        leaving = playing;
+        playing.jumpTo(newSource, highest);
+    } else if (leaving.source != sourceBefore) {
+        leaving.jumpTo(sourceBefore, highest);
+    }
+    moveTo(newSource, pitch, loudness, frames);
+    if (!isSilent)
+        leaving.chooseLayer(highest, frames);
     readsOneLayer = false;
 }
 
-void Oscillator::beginTick(const WaveSource& newSource, double pitch, double loudness, int frames)
+void Oscillator::moveTo(const WaveSource& newSource, double pitch, double loudness, int frames)
 {
     if (newSource != playing.source)
         jumpTo(newSource, pitch, loudness);
@@ -62,19 +71,18 @@ void Oscillator::beginTick(const WaveSource& newSource, double pitch, double lou
     speed.moveTo(pitch, frames);
     level.moveTo(loudness, frames);
     if (!isSilent)
-        chooseLayer(highest, frames);
-    readsOneLayer = layer == layerBefore && newSource.pulseWidth == 0;
+        playing.chooseLayer(highest, frames);
+    readsOneLayer = playing.layer == playing.layerBefore && newSource.pulseWidth == 0;
 }
 
-void Oscillator::chooseLayer(double highestPitch, int frames)
+void Oscillator::Reader::chooseLayer(double highestPitch, int frames)
 {
-    const WaveTable& table = *playing.source.table;
-    const double fastest = highestPitch * playing.source.loopsPerCycle;
-    const auto isSafe = [&](std::size_t number) { return table.layer(number).isSafeAt(fastest); };
+    const double fastest = highestPitch * source.loopsPerCycle;
+    const auto isSafe = [&](const WaveLayer* one) { return one->isSafeAt(fastest); };
     const bool isStillFading = shareOfBefore.now() > almostNothing; // The last tick was a short one.
     if (!isStillFading || !isSafe(layer)) {
         layerBefore = layer;
-        layer = table.layerNumberFor(fastest);
+        layer = &source.table->layerFor(fastest);
         shareOfBefore.jumpTo(1);
     }
     // In a very fast rise the old layer goes at once. It would turn harsh, and the rise hides the change.
@@ -83,13 +91,14 @@ void Oscillator::chooseLayer(double highestPitch, int frames)
     if (layerBefore == layer)
         shareOfBefore.jumpTo(0);
     shareOfBefore.moveTo(0, frames);
-    useLayers(playing);
 }
 
-inline float Oscillator::Reader::at(double place, float shareOfOther) const
+inline float Oscillator::Reader::next(double place)
 {
     const float value = source.at(*layer, place);
-    return layer == layerBefore ? value : std::lerp(value, source.at(*layerBefore, place), shareOfOther);
+    if (layer == layerBefore)
+        return value;
+    return std::lerp(value, source.at(*layerBefore, place), static_cast<float>(shareOfBefore.next()));
 }
 
 float Oscillator::next(float shareOfOldSource)
@@ -107,11 +116,10 @@ float Oscillator::next(float shareOfOldSource)
 
 float Oscillator::mixedAt(double place, float shareOfOldSource)
 {
-    const float shareOfLayer = layer == layerBefore ? 0.0f : static_cast<float>(shareOfBefore.next());
-    const float value = playing.at(place, shareOfLayer);
+    const float value = playing.next(place);
     if (shareOfOldSource == 0)
         return value;
-    return std::lerp(value, leaving.at(place, shareOfLayer), shareOfOldSource);
+    return std::lerp(value, leaving.next(place), shareOfOldSource);
 }
 
 } // namespace iconsequence

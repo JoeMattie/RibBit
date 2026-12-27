@@ -1,4 +1,4 @@
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -58,6 +59,7 @@ public:
 
     // Read these after end().
     std::size_t allocations = 0;
+    std::size_t releases = 0;
     bool isSane = true;
 
 private:
@@ -68,9 +70,11 @@ private:
         std::vector<float> right(2048);
         while (!isEnding) {
             const int frames = 1 + blocks * 131 % 2048;
-            const std::size_t before = allocationsOnThisThread();
+            const std::size_t allocationsBefore = allocationsOnThisThread();
+            const std::size_t releasesBefore = releasesOnThisThread();
             engine.process(left.data(), right.data(), frames);
-            allocations += allocationsOnThisThread() - before;
+            allocations += allocationsOnThisThread() - allocationsBefore;
+            releases += releasesOnThisThread() - releasesBefore;
             for (int frame = 0; frame < frames; ++frame)
                 isSane = isSane && std::abs(left[frame]) <= 1 && std::abs(right[frame]) <= 1; // Also false for NaN.
             ++blocks;
@@ -172,12 +176,16 @@ TEST_CASE("wild editing on one thread never disturbs the sound on another")
     CHECK(songsFreedOnSoundThread == 0);
 }
 
-TEST_CASE("Width moves on one thread while the other plays held notes with it")
+namespace {
+
+/// Width moves on one thread while the other plays held notes with it.
+void moveWidthWhileItPlays(const std::string& wave, int changes)
 {
+    CAPTURE(wave);
     songsFreedOnSoundThread = 0;
     {
         Song song = makeNewSong();
-        song.instruments[0].controls["waveform"] = "pulse";
+        song.instruments[0].controls["waveform"] = wave;
         const auto noteOn = [](int track) { return Note{.pitch = Pitch{48 + 7 * track}}; };
         for (int track = 0; track < tracksInPattern; ++track)
             slotIn(song, 0, {track, 0}) = noteOn(track);
@@ -199,7 +207,7 @@ TEST_CASE("Width moves on one thread while the other plays held notes with it")
             surely([&] { return engine.previewDown(track, noteOn(track)); });
         }
         constexpr int widths = 4501; // From 5 to 50 in steps of 0.01, in another order.
-        for (int change = 0; change < widths; ++change) {
+        for (int change = 0; change < changes; ++change) {
             if (change % 3 == 0)
                 soundCard.waitForNewBlock();
             engine.setSong(withWidth(5 + change * 1009 % widths / 100.0));
@@ -223,6 +231,7 @@ TEST_CASE("Width moves on one thread while the other plays held notes with it")
         soundCard.end();
         CHECK(soundCard.isSane);
         CHECK(soundCard.allocations == 0);
+        CHECK(soundCard.releases == 0);
 
         std::vector<float> rest(44100 * 6);
         std::vector<float> restRight(rest.size());
@@ -235,4 +244,17 @@ TEST_CASE("Width moves on one thread while the other plays held notes with it")
     }
     CHECK(songsAlive == 0);
     CHECK(songsFreedOnSoundThread == 0);
+}
+
+} // namespace
+
+TEST_CASE("Width moves on one thread while the other plays held notes with it")
+{
+    moveWidthWhileItPlays("pulse", 4501);
+}
+
+// Every change makes a table, and lets go of one that has just been played.
+TEST_CASE("tables come and go on one thread while the other plays held notes with them")
+{
+    moveWidthWhileItPlays("organ", 300);
 }

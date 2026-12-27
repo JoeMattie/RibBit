@@ -1,6 +1,6 @@
 {
   "format": "pattern-song",
-  "formatVersion": 4,
+  "formatVersion": 99,
   "oldestReader": 2,
   "savedBy": "A later version",
   "song": {

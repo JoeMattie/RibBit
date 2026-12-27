@@ -63,6 +63,10 @@ struct Song {
     /// number the note holds. So ask instrumentOn(), and not the note.
     bool trackLock = false;
 
+    /// Tells one switch of Instrument Track Lock Mode from another. It is empty until the mode is first switched.
+    /// Not saved, and left out of ==.
+    Uncompared<std::optional<Identity>> trackLockSwitch;
+
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
 

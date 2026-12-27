@@ -1,15 +1,76 @@
 #include "PatternPictures.h"
 
+#include <algorithm>
+#include <utility>
+#include <vector>
+
 namespace iconsequence::patterns {
 
-void PatternPictures::show(std::shared_ptr<const Song> newSong)
+bool PatternPictures::show(std::shared_ptr<const Song> newSong)
 {
     if (song == newSong)
-        return;
-    song = std::move(newSong);
+        return false;
+    const auto before = std::exchange(song, std::move(newSong));
     std::erase_if(kept, [this](const auto& entry) { return !song->findPattern(entry.first); });
     for (auto& [id, entry] : kept)
-        entry.isUpToDate = false;
+        if (before->findPattern(id)->slots != song->findPattern(id)->slots)
+            entry.isUpToDate = false;
+
+    const auto soundsBefore = std::exchange(soundsNow, SongSounds{*song});
+    if (!before || before->identity.value != song->identity.value) {
+        soundsAtRest = soundsNow;
+        for (auto& [id, entry] : kept) {
+            entry.isUpToDate = false;
+            entry.isWaiting = false;
+        }
+        return false;
+    }
+    return !ringAlike(soundsBefore, soundsNow);
+}
+
+void PatternPictures::soundsRest()
+{
+    if (ringAlike(soundsAtRest, soundsNow))
+        return;
+    soundsAtRest = soundsNow;
+    for (auto& [id, entry] : kept)
+        entry.isWaiting = true;
+}
+
+bool PatternPictures::hasWaiting() const
+{
+    return std::ranges::any_of(kept, [](const auto& entry) { return entry.second.isWaiting; });
+}
+
+bool PatternPictures::drawWaiting(std::span<const PatternId> inView, const std::function<bool()>& isTimeUp)
+{
+    if (!hasWaiting())
+        return false;
+    if (!ringAlike(soundsAtRest, soundsNow))
+        return true; // A control has moved again. Its rest settles the newest sounds first.
+
+    std::vector<PatternId> order;
+    order.reserve(inView.size() + kept.size());
+    for (const PatternId id : inView) {
+        const auto found = kept.find(id);
+        if (found != kept.end() && found->second.isWaiting && std::ranges::find(order, id) == order.end())
+            order.push_back(id);
+    }
+    for (const auto& [id, entry] : kept)
+        if (entry.isWaiting && std::ranges::find(order, id) == order.end())
+            order.push_back(id);
+
+    bool drewOne = false;
+    for (const PatternId id : order) {
+        if (drewOne && isTimeUp())
+            break;
+        const auto found = kept.find(id);
+        if (found == kept.end() || !found->second.isWaiting)
+            continue;
+        draw(id, found->second);
+        drewOne = true;
+    }
+    return hasWaiting();
 }
 
 juce::Image PatternPictures::of(PatternId id)
@@ -21,15 +82,22 @@ juce::Image PatternPictures::of(PatternId id)
     entry.lastAsked = ++timesAsked;
     if (kept.size() > mostKept)
         kept.erase(std::ranges::min_element(kept, {}, [](const auto& other) { return other.second.lastAsked; }));
-    if (!std::exchange(entry.isUpToDate, true)) {
-        // By its colours, because the number may belong to another pattern now.
-        const auto colours = colouredPattern(*pattern);
+    if (!entry.isUpToDate) // Changed slots, or no picture yet, count at once.
+        draw(id, entry);
+    return entry.picture;
+}
+
+void PatternPictures::draw(PatternId id, Kept& entry)
+{
+    if (const auto* pattern = song ? song->findPattern(id) : nullptr) {
+        const auto colours = colouredPattern(*pattern, soundsAtRest);
         if (colours != entry.colours) {
             entry.colours = colours;
             entry.picture = gradientOf(colours);
         }
     }
-    return entry.picture;
+    entry.isUpToDate = true;
+    entry.isWaiting = false;
 }
 
 } // namespace iconsequence::patterns

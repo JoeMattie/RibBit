@@ -1,6 +1,6 @@
 {
   "format": "pattern-sound",
-  "formatVersion": 3,
+  "formatVersion": 99,
   "oldestReader": 1,
   "savedBy": "A later version",
   "sound": {

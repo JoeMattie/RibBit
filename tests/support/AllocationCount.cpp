@@ -6,12 +6,25 @@
 namespace {
 
 thread_local std::size_t allocations = 0;
+thread_local std::size_t releases = 0;
+
+void release(void* memory) noexcept
+{
+    if (memory)
+        ++releases;
+    std::free(memory);
+}
 
 } // namespace
 
 std::size_t iconsequence::allocationsOnThisThread() noexcept
 {
     return allocations;
+}
+
+std::size_t iconsequence::releasesOnThisThread() noexcept
+{
+    return releases;
 }
 
 void* operator new(std::size_t size)
@@ -24,10 +37,10 @@ void* operator new(std::size_t size)
 
 void operator delete(void* memory) noexcept
 {
-    std::free(memory);
+    release(memory);
 }
 
 void operator delete(void* memory, std::size_t) noexcept
 {
-    std::free(memory);
+    release(memory);
 }

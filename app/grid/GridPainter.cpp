@@ -1,6 +1,5 @@
 #include "GridPicture.h"
 #include "SlotMarks.h"
-#include "StopLines.h"
 
 #include <cmath>
 
@@ -118,18 +117,17 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
     });
 }
 
+void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& tails, const Pixels& pixels)
+{
+    for (int track = 0; track < trackCount; ++track)
+        if (g.clipRegionIntersects(layout.slots(SlotRect::wholeTrack(track)).getSmallestIntegerContainer()))
+            drawTails(g, layout, track, tails[static_cast<size_t>(track)], pixels);
+}
+
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots, const Pixels& pixels)
 {
-    const auto lines = stopLines(slots);
-    for (const auto& line : lines)
-        if (g.clipRegionIntersects(layout.slots(SlotRect::spanning(line.from, line.to)).getSmallestIntegerContainer()))
-            drawStopLine(g, layout.slot(line.from), layout.slot(line.to), noteColours(line.pitch, line.instrument));
-
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        if (const auto line = std::ranges::find(lines, position, &StopLine::to); line != lines.end())
-            drawStop(g, bounds, noteColours(line->pitch, line->instrument), pixels);
-        else
-            drawSlotMark(g, bounds, slots.at(position), pixels);
+        drawSlotMark(g, bounds, slots.at(position), pixels);
     });
 }
 
@@ -252,6 +250,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintGroupLines(g, layout, pixels);
     paintSelectionTint(g, layout, picture);
 
+    paintTails(g, layout, *picture.tails, pixels);
     paintNotesAndStops(g, layout, picture.slots, pixels);
 
     const auto playedSteps = playedStepCount(picture.slots);

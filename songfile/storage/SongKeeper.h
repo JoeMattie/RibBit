@@ -134,6 +134,21 @@ public:
     /// is refused under every name, whatever the person agreed to, with ErrorKind::refused. So is the one that was
     /// brought over from it into the home folder.
     virtual void save(const std::filesystem::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) = 0;
+    /// Gives the open song's file another name, in the same folder or in another one on the same drive, and nothing
+    /// else: what is in the file stays, and so do the dot and the recovery copy of what is not saved. No other file is
+    /// ever replaced. It is refused while the song has no file, or one that must stay as it is, as long as a save of it
+    /// is not finished, and when something else has changed the file.
+    ///
+    /// The song itself stays as it is, too. So its title can say something else than the new name.
+    virtual void renameFile(const std::filesystem::path& newFile, std::function<void(const RenameEnd&)> then) = 0;
+    /// Saves the song as it is now into its own file, as save() does, and then does renameFile(). It writes the title
+    /// that the song has: whoever wants the title to be the new name gives the song that title before this, with
+    /// songChanged().
+    ///
+    /// Without the save, nothing is renamed. When only the second step does not work, the song is saved under its old
+    /// name, and `rename` says why.
+    void rename(const std::filesystem::path& newFile, Agreed agreed,
+                std::function<void(const SaveEnd& save, const RenameEnd& rename)> then);
     /// The open song as it is now. Take it when an export starts, and keep it for Try again: by then, another song may be
     /// open.
     virtual SongToExport songToExport() const = 0;

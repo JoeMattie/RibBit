@@ -8,4 +8,7 @@ namespace iconsequence {
 /// after a call to prove that sound thread code allocates nothing. Works in every test program.
 std::size_t allocationsOnThisThread() noexcept;
 
+/// The same for how many times it has freed memory.
+std::size_t releasesOnThisThread() noexcept;
+
 } // namespace iconsequence

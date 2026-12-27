@@ -85,16 +85,16 @@ SpareSongs::Home SpareSongs::openHome(Disk& itsDisk, const AppFolders& itsFolder
     return {std::move(copies), std::move(atStart)};
 }
 
-std::optional<SpareSongs::Home*> SpareSongs::homeOfFile(const Change& change)
+std::optional<SpareSongs::Home*> SpareSongs::homeOfFile(const std::filesystem::path& file, const HomeThen& then)
 {
-    const auto isIn = [&](const juce::File& home) { return nameInHome(disk, pathTo(home), change.file).has_value(); };
+    const auto isIn = [&](const juce::File& home) { return nameInHome(disk, pathTo(home), file).has_value(); };
     if (isIn(folders.home))
         return &forNewSongs;
     if (besideTheApp.copies && isIn(homeBesideTheApp))
         return &besideTheApp;
     const auto runsIn = pathTo(homeBesideTheApp == juce::File{} ? folders.home : homeBesideTheApp);
     const auto row = UsedFolders{disk, pathTo(folders.usedHomes)}.newestFirst(runsIn);
-    return row ? otherHomeOfFile(change, *row) : std::nullopt;
+    return row ? otherHomeOfFile(file, then, *row) : std::nullopt;
 }
 
 // A folder gets a new mark when it can be a copy of the one that is noted.
@@ -113,14 +113,15 @@ bool SpareSongs::hasMarkOf(const UsedFolder& used, const HomeThen& then) const
 // row already counts: to save or delete there does not give it a place.
 //
 // It stays open as long as the app runs. On a drive without a number, only that says which copies are from here.
-std::optional<SpareSongs::Home*> SpareSongs::otherHomeOfFile(const Change& change, const std::vector<UsedFolder>& row)
+std::optional<SpareSongs::Home*> SpareSongs::otherHomeOfFile(const std::filesystem::path& file, const HomeThen& then,
+                                                             const std::vector<UsedFolder>& row)
 {
     const UsedFolder* found = nullptr;
     auto lengthOfName = std::numeric_limits<std::size_t>::max();
     for (const auto& used : row) {
-        const auto name = nameInHome(disk, used.home.folder, change.file);
+        const auto name = nameInHome(disk, used.home.folder, file);
         // One can be inside another one.
-        if (!name || name->size() >= lengthOfName || !hasMarkOf(used, change.home))
+        if (!name || name->size() >= lengthOfName || !hasMarkOf(used, then))
             continue;
         found = &used;
         lengthOfName = name->size();
@@ -129,7 +130,7 @@ std::optional<SpareSongs::Home*> SpareSongs::otherHomeOfFile(const Change& chang
         return nullptr;
     // If it is a copy, it gets a mark of its own, and the next copy of the app must know that one, too. But another
     // stick that has the same letter by now stays as it is.
-    if (isStillIn(disk, found->home.folder, change.file, change.home) == IsSame::no ||
+    if (isStillIn(disk, found->home.folder, file, then) == IsSame::no ||
         !UsedFolders{disk, pathTo(folders.usedHomes)}.isHere(found->home, true))
         return std::nullopt;
     auto& home = otherHomes[found->home.folder];
@@ -172,8 +173,7 @@ SpareSongs::~SpareSongs()
     isClosing = true; // Songs that are on their way come at the next start.
     // But somebody deleted some on purpose. And the next start makes up for what was saved in its own home folder, but
     // not for what was saved in that of another copy of the app.
-    for (const auto& change : std::exchange(notDone, {}))
-        follow(change);
+    followAll();
     noteAnswers();
 }
 
@@ -421,14 +421,45 @@ void SpareSongs::saved(const SaveEnd& end)
     if (!keepsCopies())
         return;
     if (!end.oldSong.empty())
-        follow({.file = end.oldSong, .home = end.home, .content = end.replaced, .replaced = {}});
-    follow({.file = end.file, .home = end.home, .content = end.content, .replaced = end.replaced});
+        followNext({.file = end.oldSong, .home = end.home, .content = end.replaced, .replaced = {}});
+    followNext({.file = end.file, .home = end.home, .content = end.content, .replaced = end.replaced});
+}
+
+void SpareSongs::renamed(const RenameEnd& end, const SaveEnd& before)
+{
+    if (!keepsCopies())
+        return;
+    if (!before.oldSong.empty())
+        followNext({.file = before.oldSong, .home = before.home, .content = before.replaced, .replaced = {}});
+    followNext({.file = end.file,
+                .home = end.home,
+                .content = end.content,
+                .replaced = before.replaced,
+                .fileBefore = end.before,
+                .homeBefore = end.homeBefore});
 }
 
 void SpareSongs::deleted(const DeletedFile& file)
 {
     if (keepsCopies())
-        follow({.file = file.file, .home = file.home, .content = file.content, .replaced = {}, .isDeleted = true});
+        followNext({.file = file.file, .home = file.home, .content = file.content, .replaced = {}, .isDeleted = true});
+}
+
+void SpareSongs::followNext(const Change& change)
+{
+    const auto isOfSameFile = [&](const Change& each) { return each.file == change.file && each.home == change.home; };
+    const auto last = std::find_if(notDone.rbegin(), notDone.rend(), isOfSameFile);
+    if (last == notDone.rend() || last->isDeleted || change.isDeleted || !change.fileBefore.empty())
+        tryLater(change);
+    else // Of several saves, the first one has replaced what was kept last.
+        last->content = change.content;
+    followAll();
+}
+
+void SpareSongs::followAll()
+{
+    for (const auto& change : std::exchange(notDone, {}))
+        follow(change);
 }
 
 void SpareSongs::follow(const Change& change)
@@ -439,13 +470,16 @@ void SpareSongs::follow(const Change& change)
     };
     background.run(
         [this, change] {
-            const auto home = homeOfFile(change);
+            const auto home = homeThatKeeps(change);
             if (!home || *home == nullptr)
                 return Followed{home.has_value(), false};
             if (change.isDeleted)
                 return Followed{forget(**home, change), false};
             auto& copies = *(*home)->copies;
-            const auto isKept = copies.keep(change.file, change.replaced, change.content, change.home);
+            const auto isKept =
+                change.fileBefore.empty()
+                    ? copies.keep(change.file, change.replaced, change.content, change.home)
+                    : copies.renamed(change.fileBefore, change.file, change.replaced, change.content, change.home);
             return Followed{isKept, copies.mustTellOfNoRoom()};
         },
         [this, change](const Followed& end) {
@@ -454,6 +488,24 @@ void SpareSongs::follow(const Change& change)
             if (end.mustTell)
                 tellOfNoRoom();
         });
+}
+
+// A renamed song can have left another home folder, or all of them. There it counts as deleted.
+std::optional<SpareSongs::Home*> SpareSongs::homeThatKeeps(const Change& change)
+{
+    const auto home = homeOfFile(change.file, change.home);
+    if (!home || change.fileBefore.empty())
+        return home;
+    const auto last = homeOfFile(change.fileBefore, change.homeBefore);
+    if (!last)
+        return std::nullopt;
+    const Change left{.file = change.fileBefore,
+                      .home = change.homeBefore,
+                      .content = change.content,
+                      .replaced = {},
+                      .isDeleted = true};
+    const auto isDone = *last == nullptr || *last == *home || forget(**last, left);
+    return isDone ? home : std::nullopt;
 }
 
 bool SpareSongs::forget(const Home& home, const Change& change)
@@ -466,22 +518,20 @@ bool SpareSongs::forget(const Home& home, const Change& change)
     return home.copies->forget(change.file, {}, change.home);
 }
 
+// Renames come first. As long as the copies have not heard of one, every other change can make the song look like a lost
+// one.
 void SpareSongs::tryLater(const Change& change)
 {
-    const auto isOfSameFile = [&](const Change& each) { return each.file == change.file && each.home == change.home; };
-    const auto last = std::find_if(notDone.rbegin(), notDone.rend(), isOfSameFile);
-    if (last == notDone.rend() || last->isDeleted || change.isDeleted)
-        notDone.push_back(change);
-    else // Of several saves, the first one has replaced what was kept last.
-        last->content = change.content;
+    const auto isRename = [](const Change& each) { return !each.fileBefore.empty(); };
+    const auto place = isRename(change) ? std::find_if_not(notDone.begin(), notDone.end(), isRename) : notDone.end();
+    notDone.insert(place, change);
 }
 
 void SpareSongs::tryAgain()
 {
     if (background.isRunning())
         return;
-    for (const auto& change : std::exchange(notDone, {}))
-        follow(change);
+    followAll();
     noteAnswers();
     if (mustLookAgain)
         lookForSongsElsewhere();

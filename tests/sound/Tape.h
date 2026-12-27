@@ -18,7 +18,7 @@ using Settings = std::map<std::string, ControlValue>;
 /// The same settings with a sine wave, which is the easiest to measure.
 Settings sine(Settings others = {});
 
-/// Turns a control. The wave can also be a pulse of some width, such as "pulse 12.5".
+/// Turns a control. The wave can also have a width, such as "saw 12.5".
 void put(Settings& settings, const std::string& control, const ControlValue& value);
 Settings withWave(const std::string& wave, Settings others = {});
 

@@ -22,13 +22,15 @@ struct FileKind {
     int version;
     /// The version of a file without anything that came later. Such files have the same fields since then.
     int plainVersion;
+    int pulseWidthVersion; ///< Of a file with a pulse of its own width.
+    int waveWidthVersion;  ///< Of a file with a width of any other wave. See WaveNames.h for both.
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
-/// are. Version 3 of a song and version 2 of a sound can have a pulse of any width. See PulseNames.h.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", 3, 2, 2};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 2, 1, 1};
+/// are.
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 4, 2, 3, 4, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 3, 1, 2, 3, 1};
 
 } // namespace iconsequence
