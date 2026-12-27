@@ -154,7 +154,8 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "octaves", .lowest = 1, .highest = 2, .defaultValue = 1, .scale = ControlScale::whole},
     {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
      .explanation = "How long a glide note takes to slide.",
-     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
+     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
+     .ofWholeSound = true},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
      .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
                     "thinner. Hiss and Clap have none.",
@@ -209,7 +210,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
-     .scale = ControlScale::choice, .choices = chords, .choicesInView = true},
+     .scale = ControlScale::choice, .choices = chords, .choicesInView = true, .ofWholeSound = true},
 
     {.control = Control::lfoShape, .id = "lfo_shape", .name = "Shape", .group = "LFO",
      .explanation = "How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in "
@@ -237,7 +238,8 @@ constexpr std::array<ControlInfo, controlCount> table{{
 
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
      .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
-     .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls},
+     .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
+     .ofWholeSound = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
      .explanation = "Loudness of the instrument.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},

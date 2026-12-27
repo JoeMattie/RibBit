@@ -96,6 +96,7 @@ struct ControlInfo {
     /// For a number that can be off: the highest one. The end of the knob comes after it and means Off. That is
     /// the value `highest`, and it is stored as "off".
     std::optional<double> offAbove = std::nullopt;
+    bool ofWholeSound = false; ///< There is one for all oscillators together.
 };
 
 /// All controls, in the order of the Control list.

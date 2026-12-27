@@ -84,6 +84,32 @@ TEST_CASE("a suggested name counts on from any number at the end")
     CHECK(presets.suggestName(std::string(PresetList::longestName, '9')).length() == PresetList::longestName);
 }
 
+TEST_CASE("the other oscillators belong to a sound too, also when they are off")
+{
+    SynthRig rig;
+    const auto isOther = [&](const ControlValues& oscillator) {
+        const auto put = [&](Song& song) -> Status {
+            song.instruments[0].otherOscillators[1] = oscillator;
+            return Done{};
+        };
+        REQUIRE(rig.app.editor.apply({"Oscillator", std::nullopt, put}).ok());
+        return rig.instrument.differsFromPreset();
+    };
+    const ControlValues second{{"tune", 5.0}};
+    CHECK_FALSE(isOther({}));
+    CHECK(isOther(second));
+    CHECK(isOther({{"tune", 5.0}, {"oscillator", "off"}}));
+
+    REQUIRE(isOther(second));
+    REQUIRE(rig.instrument.saveAs("Two").ok());
+    CHECK(rig.own.all().at(0).sound.otherOscillators[1] == second);
+    CHECK_FALSE(rig.instrument.differsFromPreset());
+    CHECK_FALSE(isOther({{"tune", 5.0}, {"oscillator", "on"}}));
+    CHECK(isOther({{"tune", 6.0}}));
+    CHECK(isOther({{"tune", 5.0}, {"oscillator", "off"}}));
+    CHECK(isOther({}));
+}
+
 TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
 {
     SynthRig rig;

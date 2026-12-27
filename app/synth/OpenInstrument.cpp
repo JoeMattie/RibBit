@@ -13,27 +13,35 @@ namespace iconsequence {
 namespace {
 
 // Empty when the song holds something that only a newer version of the app can use.
+std::optional<double> readableValue(const ControlValues& settings, const ControlInfo& info)
+{
+    const auto stored = settings.find(std::string{info.id});
+    return stored == settings.end() ? info.defaultValue : valueFrom(info, stored->second);
+}
+
 std::optional<double> readableValue(const Instrument* sound, const ControlInfo& info)
 {
-    if (sound == nullptr)
-        return info.defaultValue;
-    const auto stored = sound->controls.find(std::string{info.id});
-    return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
+    return sound == nullptr ? info.defaultValue : readableValue(sound->controls, info);
 }
 
 // Whether another value makes it another sound. Width does not for Hiss and Clap, and then no file keeps it.
-bool matters(const ControlInfo& info, const Instrument& sound)
+bool matters(const ControlInfo& info, const ControlValues& settings)
 {
     const auto& wave = controlInfo(Control::waveform);
     return info.control != Control::width
-        || hasWidth(static_cast<Waveform>(static_cast<int>(readableValue(&sound, wave).value_or(wave.defaultValue))));
+        || hasWidth(static_cast<Waveform>(static_cast<int>(readableValue(settings, wave).value_or(wave.defaultValue))));
 }
 
 bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> controls)
 {
-    return std::ranges::any_of(sound.controls, [&](const auto& setting) {
-        return std::ranges::find(controls, setting.first, &ControlInfo::id) == controls.end();
-    });
+    const auto isUnknown = [&](const auto& setting) {
+        return setting.first != oscillatorSwitch
+            && std::ranges::find(controls, setting.first, &ControlInfo::id) == controls.end();
+    };
+    return std::ranges::any_of(sound.controls, isUnknown)
+        || std::ranges::any_of(sound.otherOscillators, [&](const ControlValues& oscillator) {
+               return std::ranges::any_of(oscillator, isUnknown);
+           });
 }
 
 // The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
@@ -214,7 +222,7 @@ bool OpenInstrument::isShown(const ControlInfo& info) const
 
 bool OpenInstrument::canChange(const ControlInfo& info) const
 {
-    return !isEmptySlot() && matters(info, *sound());
+    return !isEmptySlot() && matters(info, sound()->controls);
 }
 
 bool OpenInstrument::isDrum() const
@@ -266,9 +274,17 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
 
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
 {
-    return one.isDrum == other.isDrum && std::ranges::all_of(allControls, [&](const ControlInfo& info) {
-               return !matters(info, one) || readableValue(&one, info) == readableValue(&other, info);
-           });
+    const auto areSame = [&](const ControlValues& settings, const ControlValues& others) {
+        return std::ranges::all_of(allControls, [&](const ControlInfo& info) {
+            return !matters(info, settings) || readableValue(settings, info) == readableValue(others, info);
+        });
+    };
+    // An oscillator that is off counts too, because its settings come back when somebody switches it on.
+    const auto areSameOscillators = [&](const ControlValues& settings, const ControlValues& others) {
+        return settings.empty() == others.empty() && isOn(settings) == isOn(others) && areSame(settings, others);
+    };
+    return one.isDrum == other.isDrum && areSame(one.controls, other.controls)
+        && std::ranges::equal(one.otherOscillators, other.otherOscillators, areSameOscillators);
 }
 
 bool OpenInstrument::differsFromPreset() const

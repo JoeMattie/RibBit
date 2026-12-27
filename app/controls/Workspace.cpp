@@ -82,6 +82,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
+        after.instruments[index].otherOscillators = before.instruments[index].otherOscillators;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
     }
     return after == before;
