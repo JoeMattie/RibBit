@@ -6,9 +6,9 @@ This reference describes the **SONG** window, saving and opening, deleting, expo
 
 Click **Song** at the top left, or press Ctrl+O. On a Mac, press Cmd+O. The **SONG** window opens over the grid.
 
-On the left are the title and author fields, the **New**, **Save**, **Save as**, **Export project file**, and **Export WAV or MP3** buttons, and the open song's picture or comment area.
+On the left are the title and author fields, the **New**, **Save**, **Save as**, **Export project file**, and **Export WAV or MP3** buttons, and the open song's square picture.
 
-On `main`, a square picture of the open song stands under the buttons, in place of the comment field. The picture shows every column of the song as a grid of pattern chips. It updates as the song changes and keeps the last picture until the new one is ready. Typing a title or author does not redraw it. It is not saved and is not an undo step. Comments that songs already have stay in their files, but the window no longer shows a comment field. In test 48, the window shows the comment field there and has no song picture.
+Under the buttons is a square picture of the open song, in place of the old comment field. It shows every column of the song as a grid of pattern chips. It updates as the song changes and keeps the last picture until the new one is ready. Typing a title or author does not redraw it. It is not saved and is not an undo step. Comments that songs already have stay in their files, but the window does not show them.
 
 On the right is a folder browser with a path and the folders and songs of one folder on disk. Folders appear by name, then songs newest first. The window begins in the folder of the open song, or in the **Songs** folder if the song was never saved.
 
@@ -31,6 +31,8 @@ A double click opens a song only when both clicks are on it. The clicks right af
 
 A drive that is slow or gone does not hold up the window. The list says "Reading…", and after five seconds it says that the drive does not answer. You can go on with another folder. If a drive stops answering while RibBit opens or deletes a song on it, **Save**, **Open**, and closing RibBit wait until it answers. If you have to force RibBit to close, press **Recover** at the next start. If a folder cannot be shown, the list says why.
 
+If a USB stick or a network drive goes away during **Save as**, **Keep trying** may not finish even after the drive is back. Wait until RibBit says the song was not saved, then press **Try again**.
+
 ## Save, New, and Open rules
 
 - **Title and file name** are separate. The title is stored in the song and only suggests the first file name.
@@ -40,6 +42,7 @@ A drive that is slow or gone does not hold up the window. The list says "Reading
 - **Save** asks for a name and place the first time, suggesting the title. After that it writes over the same file without asking, unless another program has changed the file since the song was opened or saved here. Then **Save** asks again before replacing it.
 - **Save** also asks for a new name when the song was opened from a newer version or from a damaged file that was repaired.
 - **Save as** asks for a new name and place and goes on in the new file.
+- **Save during Save as** waits for the new file and goes into it with the newest changes. If Save as fails, the old file stays as it was and the changes stay unsaved in the open song. If the drive goes away so that the new file is not there in the end, RibBit says so and offers to try again.
 - **Choosing a name that exists** makes the system's save window ask before replacing it.
 - **File changed on disk** is detected by its checksum. **Save** says so and offers **Save as** or **Replace**.
 - **Read-only file**: **Save** becomes **Save as**. **Gone file**: **Save** writes it again.
@@ -51,10 +54,6 @@ A drive that is slow or gone does not hold up the window. The list says "Reading
 - **While another song is chosen** in the list, **Save** and Ctrl+S still save the open song into its own file.
 - **Ctrl+O** or Cmd+O opens the **SONG** window with the keyboard in the list. A song file can be dropped on the window or on the app. Once a song opens, the **SONG** window closes and the **Pattern Grid** and **Note Grid** show the song.
 - **Question timing**: see [Questions and answers](shortcuts.md#questions-and-answers).
-
-### Save as on a slow drive in test 48
-
-In test 48, after **Save as** on a slow drive, wait for the message that starts with "Saved" and the new name before you save again. If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was, the changes stay unsaved, and RibBit says so.
 
 ### Replace prompts and failed replacements
 

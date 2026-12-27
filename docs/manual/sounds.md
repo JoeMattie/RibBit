@@ -49,7 +49,7 @@ Drag the slider, turn the mouse wheel, use the arrow keys, or click the number t
 
 For **Crunch**, the first half of its random steps gets shorter and the rest longer. For **Hiss** and **Clap**, **Width** is grey and changes nothing. A note or chord held on the keys goes on while Width moves.
 
-> **Not in test 48.** On `main`, the Synth panel shows a display beside the wave buttons with one cycle of the chosen wave at its Width. The display updates while you drag **Width** and lights up for a moment when you change the wave. The wave buttons are in a list that shows ten waves at a time and scrolls to a chosen wave. The pictures on the wave buttons follow **Width** for every wave that has Width. In test 48 there is no display, and only the **Pulse** button picture follows **Width**.
+The wave buttons show the shape of each wave. Only the **Pulse** button picture follows **Width**; the others show the wave at 50%.
 
 ### Old waves and files
 
