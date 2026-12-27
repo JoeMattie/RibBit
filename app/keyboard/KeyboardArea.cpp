@@ -105,6 +105,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     midiKeyboardsChanged();
     modeChanged();
     togglesChanged();
+    constexpr int everySecond = 1000;
+    startTimer(everySecond);
 }
 
 KeyboardArea::~KeyboardArea()
@@ -207,13 +209,8 @@ void KeyboardArea::togglesChanged()
     computerKeys.setOn(hasLetters);
     showView();
     noticeKeyboard();
-    constexpr int everySecond = 1000;
-    if (hasLetters) {
-        startTimer(everySecond);
-    } else {
-        stopTimer();
+    if (!hasLetters)
         letGoOfLetters();
-    }
 }
 
 /// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each

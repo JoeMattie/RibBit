@@ -44,7 +44,8 @@ bool WindowKeys::keyPressed(const juce::KeyPress& key, juce::Component*)
             onRepeat(code);
         return counts || !isShortcut;
     }
-    if (!onDown || !onDown(key))
+    // The press of this key was for others, such as the Z of an Undo. So its repeats are not for this area either.
+    if (!onDown || isRepeat() || !onDown(key))
         return false;
     pressed.insert({code, {.wasSeenDown = isKeyDown(code)}});
     startTimerHz(checksPerSecond); // A release is not reported while another program is in front.

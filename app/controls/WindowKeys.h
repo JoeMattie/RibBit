@@ -1,12 +1,15 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
+
 #include <map>
 
 namespace iconsequence {
 
 /// The computer's keyboard, for an area that wants keys wherever the focus is in its window.
 ///
-/// Text fields still get their keys first. A key that is held down goes to onDown once, however often it repeats.
+/// Text fields still get their keys first. A key that is held down goes to onDown once, however often it repeats. If its
+/// press was a shortcut or went to a text field, onDown does not get it before it has gone up and is pressed again.
 class WindowKeys final : public juce::KeyListener, private juce::ComponentListener, private juce::Timer {
 public:
     explicit WindowKeys(juce::Component& areaInTheWindow);
@@ -28,6 +31,7 @@ public:
 
     /// For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
+    std::function<bool()> isRepeat = isRepeatOfHeldKey;
 
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isPress, juce::Component*) override;

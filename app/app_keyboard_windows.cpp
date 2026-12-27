@@ -58,18 +58,27 @@ void forgetAccent()
               static_cast<int>(letters.size()), 0);
 }
 
+bool lastKeyWasRepeat = false; // Set by the hook below, on the thread that has the windows.
+
 /// Sees every message just before the program gets it, and may change it.
-LRESULT CALLBACK passAccentKeyOn(int code, WPARAM isTaken, LPARAM place)
+LRESULT CALLBACK passKeyMessageOn(int code, WPARAM isTaken, LPARAM place)
 {
     auto& message = *reinterpret_cast<MSG*>(place);
-    if (code == HC_ACTION && isTaken == PM_REMOVE && message.message == WM_DEADCHAR) {
-        const auto scanCode = static_cast<UINT>(HIWORD(message.lParam) & 0xff);
-        const bool isUsed = std::ranges::find(scanCodes, scanCode, &std::pair<char, UINT>::second) != scanCodes.end();
-        if (isUsed && AccentKeys::countAt(message.hwnd)) {
-            forgetAccent();
-            // From an accent, JUCE cannot find its key again to see that it is still held. So a repeat ends here.
-            const bool isRepeat = (HIWORD(message.lParam) & KF_REPEAT) != 0;
-            message.message = isRepeat ? WM_NULL : WM_CHAR; // JUCE makes a key press of a WM_CHAR.
+    if (code == HC_ACTION && isTaken == PM_REMOVE) {
+        const UINT type = message.message;
+        if (type == WM_KEYDOWN || type == WM_SYSKEYDOWN || type == WM_CHAR || type == WM_SYSCHAR ||
+            type == WM_DEADCHAR)
+            lastKeyWasRepeat = (HIWORD(message.lParam) & KF_REPEAT) != 0;
+        if (type == WM_DEADCHAR) {
+            const auto scanCode = static_cast<UINT>(HIWORD(message.lParam) & 0xff);
+            const bool isUsed =
+                std::ranges::find(scanCodes, scanCode, &std::pair<char, UINT>::second) != scanCodes.end();
+            if (isUsed && AccentKeys::countAt(message.hwnd)) {
+                forgetAccent();
+                // From an accent, JUCE cannot find its key again to see that it is still held. So a repeat ends here.
+                const bool isRepeat = (HIWORD(message.lParam) & KF_REPEAT) != 0;
+                message.message = isRepeat ? WM_NULL : WM_CHAR; // JUCE makes a key press of a WM_CHAR.
+            }
         }
     }
     return CallNextHookEx(nullptr, code, isTaken, place);
@@ -78,13 +87,19 @@ LRESULT CALLBACK passAccentKeyOn(int code, WPARAM isTaken, LPARAM place)
 } // namespace
 
 AccentKeys::AccentKeys()
-    : listener(SetWindowsHookExW(WH_GETMESSAGE, passAccentKeyOn, nullptr, GetCurrentThreadId()))
+    : listener(SetWindowsHookExW(WH_GETMESSAGE, passKeyMessageOn, nullptr, GetCurrentThreadId()))
 {
 }
 
 AccentKeys::~AccentKeys()
 {
     UnhookWindowsHookEx(static_cast<HHOOK>(listener));
+    lastKeyWasRepeat = false;
+}
+
+bool isRepeatOfHeldKey()
+{
+    return lastKeyWasRepeat;
 }
 
 char32_t systemLetterAt(char place)

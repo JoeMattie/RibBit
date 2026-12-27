@@ -114,6 +114,14 @@ AccentKeys::~AccentKeys()
     [NSEvent removeMonitor:static_cast<id>(listener)];
 }
 
+bool isRepeatOfHeldKey()
+{
+    NSEvent* const event = NSApp.currentEvent;
+    if (event == nil || event.type != NSEventTypeKeyDown)
+        return false;
+    return event.isARepeat;
+}
+
 char32_t systemLetterAt(char place)
 {
     const Owned<TISInputSourceRef> keyboard{TISCopyCurrentKeyboardLayoutInputSource()};
