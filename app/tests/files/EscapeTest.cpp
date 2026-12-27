@@ -175,22 +175,52 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
 {
     EscapePage rig;
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    const auto hold = [&rig] {
+        LastInput::isRepeatForSystem = [] { return std::optional{true}; };
+        rig.hold();
+        CHECK_FALSE(rig.isSongOpen());
+    };
     SUBCASE("after JUCE has told of the focus")
     {
         rig.settle();
+        hold();
+        SUBCASE("the page hears that it goes up")
+        {
+            rig.letGo();
+        }
+        SUBCASE("the page does not, and the system knows of the new press") {}
     }
-    SUBCASE("before that") {}
-    LastInput::isRepeatForSystem = [] { return std::optional{true}; };
-    rig.hold();
-    CHECK_FALSE(rig.isSongOpen());
-    SUBCASE("the page hears that it goes up")
+    SUBCASE("before that")
     {
-        rig.letGo();
+        hold();
+        SUBCASE("the page hears that it goes up")
+        {
+            rig.letGo();
+        }
+        SUBCASE("another window has the keyboard when it goes up")
+        {
+            rig.window.loseFocus();
+            rig.wait(100); // The page looks many times a second whether it has the keyboard.
+            rig.window.regainFocus();
+            rig.settle();
+        }
     }
-    SUBCASE("the page does not, and the system knows of the new press") {}
     LastInput::isRepeatForSystem = [] { return std::optional{false}; };
     rig.type(escape);
     CHECK(rig.isSongOpen());
+}
+
+TEST_CASE("an Escape that is held does not close what it has opened, also before JUCE has told of the new focus")
+{
+    EscapePage rig;
+    partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    rig.settle();
+    rig.window.getPeer()->handleKeyPress(escape);
+    REQUIRE(rig.isSongOpen());
+    LastInput::isRepeatForSystem = [] { return std::optional{true}; };
+    rig.window.getPeer()->handleKeyPress(escape);
+    CHECK(rig.isSongOpen());
+    rig.settle();
 }
 
 TEST_CASE("Escape opens nothing while a mouse button or a finger is down")

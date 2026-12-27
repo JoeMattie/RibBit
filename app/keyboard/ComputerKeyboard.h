@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 namespace iconsequence {
 
 // What stands on the computer's keyboard. A place has the name of the key that a US keyboard has there: 'Z' is the
