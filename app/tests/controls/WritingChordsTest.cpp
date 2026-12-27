@@ -452,41 +452,70 @@ TEST_CASE("with Vel. to all, a chord takes over the velocities of all its notes 
     CHECK(rig.cursor() == "1:2");
 }
 
-TEST_CASE("Undo and Redo of a turn of Width leave Velocity at 96 while a held chord goes on")
+TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it is while a held chord goes on")
 {
-    struct History {
+    struct Change {
         std::string_view name;
-        int turns;
-        const char* actions; // u Undo, r Redo
+        Command first;
+        Command second;
     };
-    constexpr std::array<History, 3> histories{{
-        {"Undo", 1, "u"},
-        {"Undo and Redo", 1, "ur"},
-        {"two turns and two Undos", 2, "uu"},
-    }};
-    for (const auto& history : histories) {
-        CAPTURE(history.name);
-        WritingRig rig;
-        auto& workspace = rig.app.workspace;
-        workspace.setVelocity(Velocity(96));
-        const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
-        for (int turn = 0; turn < history.turns; ++turn) {
-            CAPTURE(turn);
-            REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber(1), "width", 30.0 - 10.0 * turn)));
+    constexpr InstrumentNumber one(1);
+    const std::vector<Change> changes{
+        {"Width", setInstrumentControl(one, "width", 30.0), setInstrumentControl(one, "width", 20.0)},
+        {"Drum", setInstrumentDrum(one, true), setInstrumentDrum(one, false)},
+        {"Tempo", setTempo(Tempo(90)), setTempo(Tempo(91))},
+        {"Shuffle", setShuffle(Shuffle(60)), setShuffle(Shuffle(61))},
+        {"a fader", setTrackVolume(1, Volume(50)), setTrackVolume(1, Volume(51))},
+        {"Volume, which is Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
+        {"MUTE", setMuted(1, true), setMuted(1, false)},
+        {"SOLO", setSolo(1, true), setSolo(1, false)},
+        {"the title", renameSong("Night bus"), renameSong("Day bus")}};
+    for (const auto& [name, first, second] : changes)
+        for (const std::string_view actions : {"u", "ur", "uu", "uur"}) { // u is Undo, r is Redo.
+            CAPTURE(name);
+            CAPTURE(actions);
+            WritingRig rig;
+            auto& workspace = rig.app.workspace;
+            workspace.setVelocity(Velocity(96));
+            const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
+            REQUIRE(workspace.change(first));
+            REQUIRE(workspace.change(second));
+            for (const char action : actions)
+                action == 'u' ? workspace.undo() : workspace.redo();
+            CHECK(workspace.velocity() == Velocity(96));
+            rig.touch(1, 52); // E on the piano of the screen.
+            CHECK(workspace.velocity() == Velocity(96));
+            CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
+            REQUIRE(rig.noteAt(0, 0) != nullptr);
+            REQUIRE(rig.noteAt(1, 0) != nullptr);
+            CHECK(rig.noteAt(0, 0)->velocity == Velocity(40));
+            CHECK(rig.noteAt(1, 0)->velocity == Velocity(96));
+            rig.lift(1);
+            workspace.letGo(held);
         }
-        for (const char action : std::string_view{history.actions})
-            action == 'u' ? workspace.undo() : workspace.redo();
-        CHECK(workspace.velocity() == Velocity(96));
-        rig.touch(1, 52); // E on the piano of the screen.
-        CHECK(workspace.velocity() == Velocity(96));
-        CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
-        REQUIRE(rig.noteAt(0, 0) != nullptr);
-        REQUIRE(rig.noteAt(1, 0) != nullptr);
-        CHECK(rig.noteAt(0, 0)->velocity == Velocity(40));
-        CHECK(rig.noteAt(1, 0)->velocity == Velocity(96));
-        rig.lift(1);
-        workspace.letGo(held);
-    }
+}
+
+TEST_CASE("Undo and Redo of Velocity itself take the slider along with the note while a held chord goes on")
+{
+    WritingRig rig;
+    auto& workspace = rig.app.workspace;
+    workspace.setVelocity(Velocity(96));
+    const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
+    workspace.setVelocity(Velocity(60));
+    workspace.undo();
+    CHECK(workspace.hasOpenChord());
+    REQUIRE(rig.noteAt(0, 0) != nullptr);
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(40));
+    CHECK(workspace.velocity() == Velocity(40));
+    workspace.redo();
+    CHECK(workspace.hasOpenChord());
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(60));
+    CHECK(workspace.velocity() == Velocity(60));
+    rig.touch(1, 52);
+    REQUIRE(rig.noteAt(1, 0) != nullptr);
+    CHECK(rig.noteAt(1, 0)->velocity == Velocity(60));
+    rig.lift(1);
+    workspace.letGo(held);
 }
 
 TEST_CASE("Undo of a note of a held chord and Undo of a turn without held keys still show the velocity at the cursor")

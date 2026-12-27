@@ -237,6 +237,24 @@ TEST_CASE("Velocity at the number of the note that is held changes nothing, so t
     CHECK(test::undoStepsIn(rig.app.editor) == 1);
 }
 
+TEST_CASE("Undo of a second hit on the held note, which still waited, shows the velocity of the first")
+{
+    KeysRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.setVelocity(96);
+    const auto first = workspace.pressKey(Pitch{c}, Press::none, KeyTouch{.velocity = Velocity{40}});
+    rig.wheel("width", -1);
+    rig.after(400);
+    const auto second = workspace.pressKey(Pitch{c}, Press::none, KeyTouch{.velocity = Velocity{70}});
+    REQUIRE(workspace.hasWaitingKeys());
+    workspace.undo(); // It is written first, because it came last. Then Undo takes it back.
+    CHECK(rig.velocitiesOn(0) == Notes{40});
+    CHECK(workspace.hasOpenChord());
+    CHECK(rig.velocity() == 40);
+    rig.up(first);
+    rig.up(second);
+}
+
 TEST_CASE("a turn that changes nothing does not put the next note of a melody over the one before")
 {
     for (const auto& [name, happens] : withoutChange) {
@@ -1102,10 +1120,12 @@ public:
         const auto hasSameNotes = at != from && history[at].notes == now.notes;
         if (!hasSameNotes)
             endChord(false);
+        const auto velocityBefore = now.velocities[place()].front();
         now = history[at];
         takeOverVelocities();
-        if (at != from && now.notes[place()].front() != 0)
-            nextVelocity = now.velocities[place()].front(); // The slider shows the note under the cursor.
+        const auto ofNote = now.velocities[place()].front();
+        if (at != from && ofNote != 0 && (!chord || ofNote != velocityBefore))
+            nextVelocity = ofNote; // The slider shows the note under the cursor.
     }
 
 private:
