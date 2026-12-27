@@ -1,4 +1,5 @@
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderWork.h"
 
 #include <cerrno>
@@ -7,6 +8,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #ifdef __APPLE__
+#include <CoreServices/CoreServices.h>
 #include <sys/attr.h>
 #include <sys/mount.h>
 #endif
@@ -18,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -72,6 +75,32 @@ bool isFolder(const fs::path& path)
     struct stat facts {};
     return ::stat(path.c_str(), &facts) == 0 && S_ISDIR(facts.st_mode);
 }
+
+bool isHidden(const fs::directory_entry& folder)
+{
+#ifdef __APPLE__
+    struct stat facts {};
+    if (::lstat(folder.path().c_str(), &facts) == 0 && (facts.st_flags & UF_HIDDEN) != 0)
+        return true;
+#endif
+    return folder.path().filename().native().starts_with('.');
+}
+
+#ifdef __APPLE__
+/// Not those that the system keeps for itself. With MNT_NOWAIT, no drive is asked.
+std::vector<fs::path> drivesInFinder()
+{
+    std::vector<struct statfs> drives(static_cast<std::size_t>(std::max(0, ::getfsstat(nullptr, 0, MNT_NOWAIT))));
+    const int count = ::getfsstat(drives.data(), static_cast<int>(drives.size() * sizeof(struct statfs)), MNT_NOWAIT);
+    drives.resize(static_cast<std::size_t>(std::max(0, count)));
+    std::vector<fs::path> folders;
+    for (const auto& drive : drives)
+        if ((drive.f_flags & MNT_DONTBROWSE) == 0)
+            folders.emplace_back(drive.f_mntonname);
+    std::ranges::sort(folders);
+    return folders;
+}
+#endif
 
 /// Without the folder around it, a missing file says nothing: the drive may have been taken out.
 DiskResult resultFor(const fs::path& path, int error)
@@ -344,6 +373,21 @@ public:
         return namesOfLinksToMissingDrives(folder, names, resultOf);
     }
 
+    DiskResult browse(const fs::path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn& goOn,
+                      std::vector<NameToShow>& found) override
+    {
+        return browseFolder(folder, isWanted, goOn, found, resultOf, isHidden);
+    }
+
+    std::vector<fs::path> drives() override
+    {
+#ifdef __APPLE__
+        return drivesInFinder();
+#else
+        return {fs::path("/")};
+#endif
+    }
+
 #ifdef __APPLE__
     std::string numberOfDrive(const fs::path& folder) override { return uuidOfDrive(folder); }
 #endif
@@ -452,10 +496,93 @@ public:
     }
 };
 
+#ifdef __APPLE__
+/// The language for the order of names. The first call of this kind in a program makes a Mac fill a list of all languages,
+/// and nothing protects that list. Two threads that did so at the same moment ended the program. So this asks only once.
+LocaleRef english()
+{
+    static const LocaleRef found = [] {
+        LocaleRef language = nullptr;
+        return LocaleRefFromLocaleString("en_US", &language) == noErr ? language : nullptr;
+    }();
+    return found;
+}
+
+/// Makes the keys for the order of names. Each thread has its own. Apple does not say whether two may share one, and
+/// a thread can still be reading a folder when the program ends and frees what belongs to all.
+struct NameSorter {
+    NameSorter()
+    {
+        // The options that Apple gives for sorting like Finder.
+        constexpr UCCollateOptions likeFinder = kUCCollateComposeInsensitiveMask | kUCCollateWidthInsensitiveMask |
+                                                kUCCollateCaseInsensitiveMask | kUCCollateDigitsOverrideMask |
+                                                kUCCollateDigitsAsNumberMask | kUCCollatePunctuationSignificantMask;
+        // Without a language, Apple would take that of the user.
+        if (!english() || UCCreateCollator(english(), 0, likeFinder, &collator) != noErr)
+            collator = nullptr; // Then no name gets a key, and all go by their bytes.
+    }
+    NameSorter(const NameSorter&) = delete;
+    NameSorter& operator=(const NameSorter&) = delete;
+    ~NameSorter()
+    {
+        if (collator)
+            UCDisposeCollator(&collator);
+    }
+
+    CollatorRef collator = nullptr;
+};
+#endif
+
 } // namespace
+
+#ifdef __APPLE__
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view name)
+{
+    std::vector<UniChar> letters(name.size()); // There are never more of them than bytes.
+    const CFStringRef text =
+        CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(name.data()),
+                                static_cast<CFIndex>(name.size()), kCFStringEncodingUTF8, false);
+    if (!text)
+        return std::nullopt;
+    letters.resize(static_cast<std::size_t>(CFStringGetLength(text)));
+    CFStringGetCharacters(text, CFRangeMake(0, CFStringGetLength(text)), letters.data());
+    CFRelease(text);
+
+    thread_local const NameSorter sorter;
+    std::vector<UCCollationValue> values(letters.size() * 16 + 32); // The largest that was seen is 12 for a letter.
+    ItemCount count = 0;
+    if (UCGetCollationKey(sorter.collator, letters.data(), letters.size(), values.size(), &count, values.data()) != noErr)
+        return std::nullopt;
+    Key key(count + 1); // The last one stays zero, because Apple's comparison reads it when two keys are the same.
+    std::copy_n(values.begin(), count, key.begin());
+    return key;
+}
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    SInt32 order = 0;
+    UCCompareCollationKeys(one.data(), one.size() - 1, other.data(), other.size() - 1, nullptr, &order);
+    return order;
+}
+#else
+std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view)
+{
+    return std::nullopt;
+}
+
+int NamePlace::compare(const Key& one, const Key& other)
+{
+    return one.compare(other);
+}
+#endif
 
 Disk& realDisk()
 {
+#ifdef __APPLE__
+    // An app asks for the disk on the screen's thread, before a thread of ours can read a folder. So the system's own
+    // work on the screen's thread cannot ask for its first language at the same moment.
+    static_cast<void>(english());
+#endif
     static PosixDisk disk;
     return disk;
 }

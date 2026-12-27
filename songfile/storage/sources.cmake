@@ -5,6 +5,7 @@ set(sources
     FileSaver.cpp
     FolderNames.cpp
     FolderNote.cpp
+    FolderReader.cpp
     FolderWork.cpp
     GivenUp.cpp
     HomeFiles.cpp
@@ -32,16 +33,21 @@ if(WIN32)
 else()
     list(APPEND sources PosixDisk.cpp)
 endif()
+if(APPLE)
+    set(libraries "-framework CoreServices")
+endif()
 set(tests
     tests/BringOverTest.cpp
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/FolderNamesTest.cpp
+    tests/FolderReaderTest.cpp
     tests/GivenUpTest.cpp
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
+    tests/NameOrderTest.cpp
     tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
@@ -57,3 +63,6 @@ set(tests
     tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
     tests/WatchedDisk.cpp)
+if(APPLE)
+    list(APPEND tests tests/FirstNamesTest.cpp)
+endif()
