@@ -5,14 +5,14 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | Folder | What goes there | Size in units |
 |---|---|---|
 | `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, tails of the notes, sign for silent tracks | 1264 x 389 |
-| `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the volume of the song from `mixer`, the tools for whole selections and Options | 1264 x 104 |
-| | The button grid: Clear, Clone, Clone →, Select, Break, Stop note, two Step buttons, two Rotate buttons and ten buttons that move notes up and down. Its first row stands in the lower left corner of `controls` | 344 x 235 |
+| `controls` | Two rows with velocity, Glide, tempo, Slower, Faster, shuffle, the volume of the song from `mixer`, the tools for whole selections and Options | 912 x 104 |
+| | The left shelf, `LeftShelf`: To start, Play, Loop, Undo, Redo and the 20 buttons that edit a pattern | 344 x 286 |
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: the keys go to `keyboard`, and `sound` shows what came last | |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too. `SongVolume`, the fader for the whole song in a second place, is in those rows as well | 1248 x 165 |
-| `options` | Nine toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 427 x 174 |
-| `songs` | The Pattern Grid with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them. `SongPicture` draws a whole song as one square picture of its chips for the SONG window | 1057 x 106 |
+| `options` | Nine toggles, the playhead style, and in the last row Instrument Track Lock Mode, Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 427 x 174 |
+| `songs` | The Pattern Grid with four rows, where patterns and whole columns can be selected and dragged, with the right button and in boxes too, and buttons that add, clone, repeat, delete and group them. `SongPicture` draws a whole song as one square picture of its chips for the SONG window | 1057 x 106 |
 | `patterns` | The gradient of a pattern, calculated for the chips in `songs` from its notes and how long they ring, and kept until its colours change | |
 | `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 202 x 106 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
@@ -66,9 +66,9 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and with it over the first row of the button grid, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
+It covers the keyboard, the synth strip and the left shelf below its first row. The grid, the controls and the first row of the left shelf stay visible and usable, and so does Play. The panel draws the title and a Close button over the second row of the left shelf and the lower row of the controls, left of Options, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first row of the button grid free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does. In `openWindow` it gets 1248 x 668 units, and has a Close button of its own, as the SONG window does.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first two rows of the left shelf free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does. In `openWindow` it gets 1248 x 668 units, and has a Close button of its own, as the SONG window does.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
@@ -86,7 +86,8 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `TypedPath` | Makes a whole path of what a person has typed or pasted |
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
 | `ExportChoices` | What a person can choose for a sound file: WAV or MP3, the quality of each, and how the song ends. One table has the words for the settings file and the labels. `QuestionBox` shows the choices in the window before an export |
-| `SoundExport` | Makes a WAV or an MP3 file of the whole song on a thread and with a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |
+| `SoundExport`, `ExportSaver` | `SoundExport` makes the WAV or MP3 file, and `ExportSaver` saves it, as it does the picture of a song. It has a thread and a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |
+| `SongIcons` | Reads the songs of a folder one after the other, away from the screen's thread, and draws their small pictures. It keeps them in memory only |
 | `ExportBox` | Shows how far an export as sound has got, with Cancel and the names of any tracks left out. It covers the whole page until the export ends or there is a question |
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `SharedSettings` | The app's settings in a file that all its open copies share. It writes only what this copy has changed |

@@ -151,4 +151,12 @@ juce::Image songPicture(const Song& song, const SongPictureLayout& layout, const
     return picture;
 }
 
+juce::Image songPictureForFile(const Song& song, const DigitShapes& digits)
+{
+    constexpr int side = 936;
+    constexpr float pixelsInUnit = 2;
+    const auto columns = static_cast<int>(song.order.size());
+    return songPicture(song, songPictureLayout(columns, side, pixelsInUnit), digits);
+}
+
 } // namespace iconsequence::songs
