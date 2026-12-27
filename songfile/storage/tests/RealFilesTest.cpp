@@ -1493,6 +1493,97 @@ TEST_CASE("real files: a person looks into a folder with links")
     CHECK(!found.songs.at(1).changed);
 }
 
+namespace {
+
+/// The real disk, which gives a folder another name as soon as its names have been read.
+class RenamedAfterBrowse final : public Disk {
+public:
+    RenamedAfterBrowse(const std::filesystem::path& to) : movedTo(to) {}
+    DiskResult browse(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
+                      const GoOn& goOn, std::vector<NameToShow>& found) override
+    {
+        const DiskResult result = realDisk().browse(folder, isWanted, goOn, found);
+        if (result == DiskResult::done) {
+            std::error_code error;
+            fs::rename(folder, movedTo, error);
+        }
+        return result;
+    }
+    fs::path resolved(const fs::path& path) override { return realDisk().resolved(path); }
+    Found look(const fs::path& path) override { return realDisk().look(path); }
+    bool canChange(const fs::path& path) override { return realDisk().canChange(path); }
+    DiskResult read(const fs::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return realDisk().read(path, mostBytes, contents);
+    }
+    DiskResult checksum(const fs::path& path, Checksum& result) override { return realDisk().checksum(path, result); }
+    std::optional<std::uint64_t> sizeOf(const fs::path& file) override { return realDisk().sizeOf(file); }
+    DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
+    {
+        return realDisk().list(folder, files);
+    }
+    DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return realDisk().listFolders(folder, names);
+    }
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return realDisk().listLinksToMissingDrives(folder, names);
+    }
+    bool canRenameSafely(const fs::path& folder) override { return realDisk().canRenameSafely(folder); }
+    std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return realDisk().freeSpace(folder); }
+    std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override
+    {
+        return realDisk().isSameFile(one, other);
+    }
+    bool isLink(const fs::path& path) override { return realDisk().isLink(path); }
+    DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
+    {
+        return realDisk().makeFile(path, file);
+    }
+    DiskResult append(const fs::path& path, std::string_view contents) override
+    {
+        return realDisk().append(path, contents);
+    }
+    DiskResult flush(const fs::path& path) override { return realDisk().flush(path); }
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return realDisk().setChanged(path, time);
+    }
+    DiskResult rename(const fs::path& from, const fs::path& to) override { return realDisk().rename(from, to); }
+    DiskResult remove(const fs::path& path) override { return realDisk().remove(path); }
+    DiskResult removeOurs(const fs::path& path, const Checksum& content) override
+    {
+        return realDisk().removeOurs(path, content);
+    }
+    DiskResult makeFolder(const fs::path& folder) override { return realDisk().makeFolder(folder); }
+    DiskResult removeEmptyFolder(const fs::path& folder) override { return realDisk().removeEmptyFolder(folder); }
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
+    {
+        return realDisk().lock(file, lock);
+    }
+
+private:
+    const fs::path movedTo;
+};
+
+} // namespace
+
+TEST_CASE("real files: a folder renamed after its names are read shows nothing and says it is gone")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    const fs::path moved = folder.path / "Moved";
+    fs::create_directories(music);
+    put(music / "Bus.rib", "bus");
+    RenamedAfterBrowse disk(moved);
+    const FolderContents found = readFolder(disk, music);
+    CHECK(found.state == FolderContents::State::notThere);
+    CHECK(found.folders.empty());
+    CHECK(found.songs.empty());
+    CHECK(fs::exists(moved / "Bus.rib"));
+}
+
 TEST_CASE("real files: a folder that is a link says whether its target was deleted or its drive is out")
 {
     const TemporaryFolder folder;

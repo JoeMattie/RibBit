@@ -271,6 +271,53 @@ TEST_CASE("a folder: a link to a deleted folder is gone, and a link to a drive t
     CHECK(readFolder(disk, songs / "Away").state == State::outOfReach);
 }
 
+TEST_CASE("a folder: one that goes away after its names are read shows nothing and says why")
+{
+    const auto check = [](const FolderContents& found, State expected) {
+        CHECK(found.state == expected);
+        CHECK(found.folders.empty());
+        CHECK(found.songs.empty());
+    };
+    SUBCASE("renamed")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        disk.put(songs / "Bus.rib", "");
+        disk.put(songs / "Tram.rib", "");
+        disk.afterCall = [&](const std::string& kind, const fs::path& folder) {
+            if (kind == "list" && folder == songs)
+                disk.folders.erase(songs);
+        };
+        check(readFolder(disk, songs), State::notThere);
+    }
+    SUBCASE("on a drive that goes out")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        disk.put(songs / "Bus.rib", "");
+        disk.put(songs / "Tram.rib", "");
+        disk.afterCall = [&](const std::string& kind, const fs::path& folder) {
+            if (kind == "list" && folder == songs)
+                disk.removedDrives.insert(computer);
+        };
+        check(readFolder(disk, songs), State::outOfReach);
+    }
+    SUBCASE("one song deleted meanwhile is only left out")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        disk.put(songs / "Bus.rib", "");
+        disk.put(songs / "Tram.rib", "");
+        disk.afterCall = [&](const std::string& kind, const fs::path& folder) {
+            if (kind == "list folders" && folder == songs)
+                disk.takeAway(songs / "Tram.rib");
+        };
+        const FolderContents found = readFolder(disk, songs);
+        CHECK(found.state == State::read);
+        CHECK(songsIn(found) == Names{"Bus.rib"});
+    }
+}
+
 TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked")
 {
     const auto above = [](const char* folder) {

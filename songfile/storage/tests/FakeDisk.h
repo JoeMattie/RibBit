@@ -60,6 +60,8 @@ public:
     /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
     /// still uses the disk while it closes.
     std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
+    /// Called after each call has done its work, so that a test can change the disk while another call goes on.
+    std::function<void(const std::string& kind, const std::filesystem::path& path)> afterCall;
     /// Called while readPatiently() waits for a file that another program has.
     std::function<void()> whileWaiting;
 

@@ -274,6 +274,8 @@ DiskResult FakeDisk::call(const std::string& kind, const fs::path& path, const s
         files[path].changed = ++time;
     if (stops)
         stop();
+    if (afterCall)
+        afterCall(kind, path);
     return result;
 }
 
