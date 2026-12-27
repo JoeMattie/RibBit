@@ -2,9 +2,7 @@
 
 RibBit is a pattern sequencer with a built-in synthesizer for Windows and Mac. This manual is organised by what you want to do. If RibBit is new to you, start with the tutorial. If you already have a song open, choose a task below.
 
-This manual describes `main`, the current main branch. The newest test release is [RibBit 0.1.0-test.48](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.48). Where `main` behaves differently from test 48, the relevant page says so. [Version notes](manual/version-notes.md) collect those differences and the changes in older test builds.
-
-> **In test 48, wait after Save as on a slow drive.** Do not save again until the message starts with "Saved" and the new name, such as "Saved Night bus.rib". If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was. See [Save, open, and export songs](manual/saving.md).
+This manual describes the released build, [RibBit 0.1.0-test.49](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.49). Where `main` behaves differently, the relevant page says so. [Version notes](manual/version-notes.md) collect what changed in test 49 and in older test builds.
 
 ## Start here
 
@@ -37,5 +35,5 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 
 ## About this manual
 
-- [Version notes and test 48 differences](manual/version-notes.md) lists what changed between test 48 and `main`, older test build differences, and picture sources.
+- [Version notes and test 49 changes](manual/version-notes.md) lists what changed in test 49, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.
