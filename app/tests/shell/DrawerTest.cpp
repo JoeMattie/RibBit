@@ -536,6 +536,35 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
     }
 }
 
+TEST_CASE("Undo and Redo work beside every panel, and leave it open")
+{
+    PageRig rig;
+    rig.put(0, 0, noteWith(60));
+    const auto checkThatBothWork = [&] {
+        rig.clickOn(find(rig.page, "Undo"));
+        CHECK_FALSE(rig.noteAt(0, 0));
+        rig.clickOn(find(rig.page, "Redo"));
+        CHECK(rig.noteAt(0, 0));
+    };
+
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        checkThatBothWork();
+        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+            CAPTURE(juce::String{panel});
+            rig.openDrawer(); // Two of the panels are in there.
+            rig.pressText(panel);
+            REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+            checkThatBothWork();
+            CHECK(partOf<LargePanel>(rig.page) != nullptr);
+            rig.type(escape);
+            REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        }
+    }
+}
+
 TEST_CASE("a panel takes the place of the one before it, and Close leaves none")
 {
     PageRig rig;

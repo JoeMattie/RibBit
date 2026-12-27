@@ -17,14 +17,18 @@ struct FileKind {
     std::string_view format; ///< The first field in the file.
     std::string_view noun;   ///< For messages.
 
-    /// Every release that adds or changes anything in the files, even one synth control, raises this by 1.
+    /// The newest version that this app knows. Every release that adds or changes anything in the files, even one synth
+    /// control, raises it by 1.
     int version;
+    /// The version of a file without anything that came later. Such files have the same fields since then.
+    int plainVersion;
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
 
-/// Version 2 has patterns of a few tracks that play together, and says how many rows, tracks and steps there are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", 2, 2};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 1, 1};
+/// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
+/// are. Version 3 of a song and version 2 of a sound can have a pulse of any width. See PulseNames.h.
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 3, 2, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 2, 1, 1};
 
 } // namespace iconsequence

@@ -63,6 +63,9 @@ Reference::Reference(const Values& settings, const Note& note, std::uint64_t see
     , velocityTo(velocityFrom)
     , lfoNoise(2 * seed + 1)
     , wave(static_cast<int>(settings[Control::waveform]))
+    , width(settings[Control::width])
+    , widthBefore(width)
+    , nextWidth(width)
     , subOctave(static_cast<int>(settings[Control::subOctave]))
     , chord(chordNotes(static_cast<Chord>(static_cast<int>(settings[Control::chord]))))
     , rollPerStep(controlInfo(Control::roll).choices[static_cast<std::size_t>(settings[Control::roll])].amount)
@@ -186,6 +189,23 @@ void Reference::moveWave()
     follow(subOctave, subShare, subComesIn, wanted[Control::subOctave]);
 }
 
+/// A pulse fades from one width to the next in 10 ms, and does not take another one before the end.
+void Reference::moveWidth()
+{
+    constexpr int pulse = static_cast<int>(Waveform::pulse);
+    if (wanted[Control::waveform] == pulse)
+        nextWidth = wanted[Control::width];
+    if (wave != pulse || waveComesIn) {
+        width = widthBefore = nextWidth;
+        shareOfWidthBefore = 0;
+    } else if (shareOfWidthBefore == 0) {
+        widthBefore = width;
+        shareOfWidthBefore = width == nextWidth ? 0 : 1;
+        width = nextWidth;
+    }
+    moveStraight(shareOfWidthBefore, 0, 10);
+}
+
 /// A pitch is in cycles of the note per sample, with Tune, Fine and the roll where they are going.
 void Reference::moveOscillator(
     Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn)
@@ -225,15 +245,22 @@ void Reference::moveOscillator(
 double Reference::nextTone(double framesPerStep)
 {
     moveWave();
+    moveWidth();
     const double pitchAmount = amounts[static_cast<std::size_t>(LfoTarget::pitch)];
     const double semitones = wantedTune() + played[Control::sweepToPitch] * std::pow(0.001, swept)
         + 12 * std::pow(pitchAmount, 3) * lfoForPitch;
     const double typed = std::lerp(hertzFrom, hertzTo, slid) * std::exp2(semitones / 12) / rate;
 
-    const auto play = [](const Oscillator& oscillator, const Wave& source, double loops) {
+    const auto play = [](const Oscillator& oscillator, const WaveSource& source, double loops) {
         const double place = oscillator.cycles * loops;
         const WaveLayer& layer = source.table->layerFor(oscillator.pitch * loops);
-        return oscillator.loudness * static_cast<double>(layer.at(place - std::floor(place)));
+        return oscillator.loudness * static_cast<double>(source.at(layer, place - std::floor(place)));
+    };
+    const auto playWave = [&](const Oscillator& oscillator, const Wave& source) {
+        if (source.kind != Wave::Kind::pulse)
+            return play(oscillator, {&*source.table}, source.loopsPerCycle);
+        const double now = play(oscillator, pulseOf(width), 1);
+        return std::lerp(now, play(oscillator, pulseOf(widthBefore), 1), shareOfWidthBefore);
     };
 
     const Wave& source = waveOf(static_cast<Waveform>(wave));
@@ -247,7 +274,7 @@ double Reference::nextTone(double framesPerStep)
         const double rollNote = rollPerStep > 0 ? chord[place] : 0;
         moveOscillator(oscillators[index], typed * std::exp2(chord[place] / 12.0), rollNote, highest, waveComesIn);
         if (source.table)
-            waves += play(oscillators[index], source, source.loopsPerCycle) / std::sqrt(static_cast<double>(count));
+            waves += playWave(oscillators[index], source) / std::sqrt(static_cast<double>(count));
     }
     rolled += rollPerStep / framesPerStep;
     if (!source.table)
@@ -259,7 +286,7 @@ double Reference::nextTone(double framesPerStep)
     moveOscillator(sub, typed, 0, topPitch / subLoops, subComesIn);
     waveComesIn = subComesIn = false;
     const double level = played[Control::subLevel] / 100;
-    const double low = play(sub, waveOf(Waveform::square), subLoops);
+    const double low = play(sub, pulseOf(50), subLoops);
     return (waves * waveShare + level * low * subShare) / std::sqrt(1 + level * level);
 }
 

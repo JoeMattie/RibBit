@@ -57,7 +57,7 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
 }
 
 TEST_CASE(
-    "the controls stand in two rows, with Play beside To start, a free place beside Loop, and Options beside the Mixer")
+    "the controls stand in two rows, with Play beside To start, Undo and Redo after Loop, and Options beside the Mixer")
 {
     ControlsRig rig;
     const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
@@ -78,15 +78,23 @@ TEST_CASE(
             end = place.getRight();
         }
     };
-    checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
+    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Shuffle %", "Velocity", "Glide", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Select track", "Select all",
               "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
-    const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
-    CHECK(freePlace.getWidth() >= 200); // For a slider with its number.
-    for (const auto* child : rig.area.getChildren())
-        CHECK_FALSE(child->getBounds().intersects(freePlace));
+    const auto between = [&](const char* left, const char* right) {
+        return placeOf(left).withLeft(placeOf(left).getRight()).withRight(placeOf(right).getX());
+    };
+    CHECK(between("Loop", "Undo").getWidth() == between("Play", "Loop").getWidth());
+    CHECK(between("Undo", "Redo").getWidth() == between("Play", "Loop").getWidth());
+
+    const auto widthOfBoth = placeOf("Redo").getRight() - placeOf("Undo").getX();
+    for (const auto& freePlace : {between("Redo", "Shuffle %"), between("Glide", "Mixer")}) {
+        CHECK(freePlace.getWidth() >= widthOfBoth);
+        for (const auto* child : rig.area.getChildren())
+            CHECK_FALSE(child->getBounds().intersects(freePlace));
+    }
 }
 
 TEST_CASE("Play lights up and turns into Stop")

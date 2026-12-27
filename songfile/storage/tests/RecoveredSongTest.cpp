@@ -80,7 +80,7 @@ struct Rig {
     {
         app.reset();
         disk.killApp();
-        app.emplace(disk, newer.folder, user);
+        app.emplace(disk, newer.folder, user, rules);
     }
     void recover()
     {
@@ -111,12 +111,13 @@ struct Rig {
     }
 
     FakeDisk disk;
+    SoundRules rules = test::synthRules(); ///< Of the release that starts.
     std::optional<TestApp> app;
 };
 
 /// The app cannot read all of the old file, so that one and the one that came from it must stay.
-struct DamagedRig : Rig {
-    DamagedRig() { disk.put(oldLake, damaged); }
+struct PartlyReadRig : Rig {
+    explicit PartlyReadRig(const std::string& text) : content(text) { disk.put(oldLake, content); }
 
     void recoverAndBringOver()
     {
@@ -136,7 +137,7 @@ struct DamagedRig : Rig {
                 CHECK(end.error.kind == ErrorKind::refused);
                 CHECK(end.error.message.find("not all of it could be read") != std::string::npos);
             }
-            CHECK(disk.at(each) == damaged);
+            CHECK(disk.at(each) == content);
         }
     }
     void killAndCheckBoth()
@@ -147,7 +148,16 @@ struct DamagedRig : Rig {
         checkBoth();
     }
 
-    const std::string damaged = test::with(textOfSong("Lake"), "\"tempo\": 120", "\"tempo\": 9999");
+    const std::string content;
+};
+
+struct DamagedRig : PartlyReadRig {
+    DamagedRig() : PartlyReadRig(test::with(textOfSong("Lake"), "\"tempo\": 120", "\"tempo\": 9999")) {}
+};
+
+/// Nothing is wrong with the song. It has a pulse of its own width, and the release that starts has no such control.
+struct OwnWidthRig : PartlyReadRig {
+    OwnWidthRig() : PartlyReadRig(test::fileWithWidth("Sample.rib")) { rules = test::rulesBeforeWidth(); }
 };
 
 } // namespace
@@ -349,9 +359,10 @@ TEST_CASE("the note of the home folder cannot be read: nobody knows the file of 
     CHECK(rig.file() == here);
 }
 
-TEST_CASE("not all of a song could be read: neither its old file nor the one that came from it is ever replaced")
+TEST_CASE_TEMPLATE("not all of a song could be read: neither its old file nor the one that came from it is replaced",
+                   PartlyRead, DamagedRig, OwnWidthRig)
 {
-    DamagedRig rig;
+    PartlyRead rig;
     SUBCASE("somebody has opened it there")
     {
         rig.bringOver(documents);
@@ -378,6 +389,30 @@ TEST_CASE("not all of a song could be read: neither its old file nor the one tha
     rig.killAndCheckBoth();
 }
 
+TEST_CASE("a pulse of a width that this release does not know: the song in the app's folder stays, a new one keeps it")
+{
+    OwnWidthRig rig;
+    rig.bringOver(documents);
+    rig.start();
+    rig.app->openFile(here);
+    CHECK(rig.file() == here);
+    CHECK(rig.app->keeper->nextSave() == NextSave::asksForName);
+    for (const SaveEnd& end : {rig.app->save(here), rig.save(here), rig.app->saveCopy(here, rig.app->agree(here))})
+        CHECK(end.error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(here) == rig.content);
+
+    const fs::path free = newer.at("Songs/Free.rib");
+    const fs::path exported = desktop / "Free.rib";
+    CHECK(rig.app->saveCopy(exported).saved);
+    CHECK(rig.app->save(free).saved);
+    CHECK(rig.app->keeper->nextSave() == NextSave::goesAhead);
+    // That release writes its own version number, and all else is the same.
+    const auto expected = test::with(rig.content, "\"formatVersion\": 3", "\"formatVersion\": 2");
+    for (const fs::path& each : {free, exported})
+        CHECK(test::withoutAppVersion(*rig.disk.at(each)) == test::withoutAppVersion(expected));
+    CHECK(rig.disk.at(here) == rig.content);
+}
+
 TEST_CASE("not all of a song could be read: no file of the app's folder is replaced, whatever the note says")
 {
     for (const bool canReadNote : {false, true}) {
@@ -399,7 +434,7 @@ TEST_CASE("not all of a song could be read: no file of the app's folder is repla
             CAPTURE(textOf(each));
             CHECK(rig.save(each).error.kind == ErrorKind::refused);
         }
-        CHECK(rig.disk.at(here) == rig.damaged);
+        CHECK(rig.disk.at(here) == rig.content);
         CHECK(songIn(rig.disk, sea) == "Sea");
         CHECK(rig.save(outside).saved);
         CHECK(rig.app->save(desktop / "Free.rib").saved);
@@ -408,13 +443,14 @@ TEST_CASE("not all of a song could be read: no file of the app's folder is repla
     }
 }
 
-TEST_CASE("not all of a song could be read, and the note here is deleted: files in Songs and Exports stay")
+TEST_CASE_TEMPLATE("not all of a song could be read, and the note here is deleted: files in Songs and Exports stay",
+                   PartlyRead, DamagedRig, OwnWidthRig)
 {
     for (const bool isRecovered : {false, true})
         for (const bool hasNewNote : {false, true}) {
             CAPTURE(isRecovered);
             CAPTURE(hasNewNote);
-            DamagedRig rig;
+            PartlyRead rig;
             rig.bringOver(documents);
             const fs::path exported = newer.at("Exports/Existing.rib");
             REQUIRE(rig.disk.makeFolder(exported.parent_path()) == DiskResult::done);
@@ -439,7 +475,7 @@ TEST_CASE("not all of a song could be read, and the note here is deleted: files 
                 CHECK(rig.save(target).error.kind == ErrorKind::refused);
                 CHECK(rig.disk.at(target) == before);
             }
-            CHECK(rig.disk.at(oldLake) == rig.damaged);
+            CHECK(rig.disk.at(oldLake) == rig.content);
             const fs::path free = newer.at("Songs/Free.rib");
             CHECK(rig.app->save(free).saved);
             rig.app->change("More work");
@@ -476,7 +512,7 @@ TEST_CASE("not all of a song could be read, and the old file was replaced since 
     CHECK(rig.findFile());
     for (const fs::path& each : {oldLake, here})
         CHECK(rig.save(each).error.kind == ErrorKind::refused);
-    CHECK(rig.disk.at(here) == rig.damaged);
+    CHECK(rig.disk.at(here) == rig.content);
     CHECK(songIn(rig.disk, oldLake) == "Another");
 }
 

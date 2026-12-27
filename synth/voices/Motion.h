@@ -46,6 +46,12 @@ public:
     const PlayedControls& playedControls() const { return controls; }
 
     const Wave& wave() const { return *waveChoice.now(); }
+
+    /// What the oscillators of the chord play now, and what fades out under it when Width has changed.
+    WaveSource source() const { return sourceFor(pulse.now()); }
+    WaveSource sourceBefore() const { return sourceFor(pulse.before()); }
+    double shareOfSourceBefore() const { return pulse.shareOfBefore(); }
+
     std::span<const MovingPitch> oscillators() const { return std::span(chordPitches).first(oscillatorCount); }
     const MovingPitch& subOscillator() const { return subPitch; }
     double loopsOfSub() const;
@@ -66,6 +72,7 @@ private:
     template <typename Move>
     void movePitches(bool waveComesIn, bool subComesIn, Move move);
     bool isChosen(std::size_t filterType) const;
+    WaveSource sourceFor(const WaveSource& ofPulse) const;
 
     double sweepLevel() const;
     double levelWithSub() const;
@@ -78,6 +85,8 @@ private:
 
     FadedChoice<const Wave*> waveChoice;
     const Wave* nextWave = nullptr;
+    CrossFade<WaveSource> pulse; ///< Only for the wave Pulse.
+    WaveSource nextPulse;
     FadedChoice<int> subOctave;
     std::array<double, filterTypes> typeShares{}; ///< How much of each filter type is heard.
 
