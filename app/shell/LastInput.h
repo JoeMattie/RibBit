@@ -22,7 +22,7 @@ public:
     // Whether this program is in front of all others. A test program never is, so the tests answer for it.
     static inline bool (*isAppInFront)() = [] { return juce::Process::isForegroundProcess(); };
     // The system also knows of a key that went down in a list or in a window of its own. Tests answer for this as well.
-    static inline bool (*isRepeatForSystem)() = isRepeatOfHeldKey;
+    static inline std::optional<bool> (*isRepeatForSystem)() = isRepeatOfHeldKey;
 
     // Hears every click in the app, and every key before the part that has the focus can use it. An Escape that is held
     // counts once, so that it never closes one thing and then the next.
@@ -30,8 +30,8 @@ public:
     ~LastInput() override;
 
     bool wasClick() const { return clicksBeforeKey != clicks(); }
-    // For keys that come while nothing has the focus. Returns whether this one is an Escape that is still held.
-    bool keyCameToNobody(const juce::KeyPress&);
+    // For keys that no part has used. Returns whether this one is an Escape that is still held.
+    bool isHeldEscape(const juce::KeyPress&);
     void keyWentUp(); // Some key of the window, wherever the focus is.
 
     // Call when a question has just come and has asked for the focus.

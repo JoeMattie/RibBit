@@ -64,6 +64,12 @@ public:
     // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
 
+    // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
+    juce::Colour colour() const;
+    std::optional<juce::Colour> chosenColour() const; // Nothing while the number has its default.
+    // Nothing brings back the default. Outside a turn it is an undo step of its own.
+    void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
+
     bool isShown(const ControlInfo&) const;
     // Not in the empty slot, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;

@@ -115,6 +115,39 @@ TEST_CASE("a key that goes up for a step that plays already is let go at once")
     CHECK(rig.loudestOf(480) == 0.0f);
 }
 
+TEST_CASE("a key of live recording can still be let go after a glide of the song has carried it on")
+{
+    using Visit = std::optional<std::uint32_t>;
+    const auto endsAfterGlide = [](Visit from, Visit until) {
+        Rig rig;
+        rig.write(1, Note{.pitch = Pitch{76}, .glide = true});
+        rig.hear(100);
+        rig.engine.keyDown(track, key, from);
+        rig.hear(stepFrames);
+        CHECK(rig.loudestOf(480) > 0.01f);
+        rig.engine.keyUp(track, until);
+        rig.hear(stepFrames + releaseFrames);
+        return rig.loudestOf(480) == 0.0f;
+    };
+    CHECK(endsAfterGlide(1, 2));
+    CHECK(endsAfterGlide(1, 3));
+    CHECK_FALSE(endsAfterGlide(std::nullopt, std::nullopt)); // The song has taken the track over.
+}
+
+TEST_CASE("a key that is let go for the step of a glide ends one step later")
+{
+    Rig rig;
+    rig.write(1, Note{.pitch = Pitch{76}, .glide = true});
+    rig.hear(100);
+    rig.engine.keyDown(track, key, 1);
+    rig.hear(1000);
+    rig.engine.keyUp(track, 2);
+    rig.hear(stepFrames * 2 - 1600);
+    CHECK(rig.loudestOf(480) > 0.01f);
+    rig.hear(releaseFrames);
+    CHECK(rig.loudestOf(480) == 0.0f);
+}
+
 TEST_CASE("a second key goes on sounding when the first one was to end")
 {
     Rig rig;

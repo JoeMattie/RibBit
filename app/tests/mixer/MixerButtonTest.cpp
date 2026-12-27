@@ -145,9 +145,9 @@ TEST_CASE("the Mixer button goes dark whatever closes the mixer")
         deliverMessages();
     });
     closesWith("another panel", [&] { rig.pressText("Edit"); });
-    closesWith("Sound settings", [&] {
+    closesWith("Settings", [&] {
         rig.pressText("Options");
-        rig.pressText("Sound settings");
+        rig.pressText("Settings");
     });
     CHECK(all<LargePanel>(rig.page).size() == 1);
 }

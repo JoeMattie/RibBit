@@ -21,7 +21,7 @@ struct FocusPage : test::QuickPage {
     // With the keyboard, from the button that has it then.
     void open(const juce::String& name)
     {
-        const auto isInDrawer = name == "Sound settings" || name == "About";
+        const auto isInDrawer = name == "Settings" || name == "About";
         opener = isInDrawer ? &test::find<juce::Button>(page, "Options") : &button(name);
         opener->grabKeyboardFocus();
         type(returnKey);
@@ -39,7 +39,7 @@ struct FocusPage : test::QuickPage {
     // Leaves the keyboard where it is until the panel takes it.
     void openByScreenReader(const juce::String& name)
     {
-        if (name == "Sound settings" || name == "About")
+        if (name == "Settings" || name == "About")
             openOptions();
         button(name).onClick();
         settle();
@@ -83,7 +83,7 @@ struct FocusPage : test::QuickPage {
     juce::Button* opener = nullptr;
 };
 
-const auto windows = {"Song", "Mixer", "Edit", "Sound settings", "About"};
+const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
 } // namespace
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
@@ -128,7 +128,7 @@ TEST_CASE("Return after Tab in a window presses nothing behind it")
 
 TEST_CASE("beside a panel the grid keeps its keys, and Tab goes into the panel")
 {
-    for (const auto* name : {"Mixer", "Edit", "Sound settings", "About"}) {
+    for (const auto* name : {"Mixer", "Edit", "Settings", "About"}) {
         CAPTURE(std::string{name});
         FocusPage rig;
         rig.put(2, 5, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
@@ -268,7 +268,7 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
 TEST_CASE("when the button that had the keyboard is gone by the time a panel closes, the grid gets it")
 {
     for (const auto* name : {"Root", "Scale or chord"})
-        for (const auto* panel : {"Mixer", "Edit", "Sound settings", "About"})
+        for (const auto* panel : {"Mixer", "Edit", "Settings", "About"})
             for (const bool isByMouse : {false, true}) {
                 CAPTURE(std::string{name});
                 CAPTURE(std::string{panel});
@@ -354,7 +354,7 @@ TEST_CASE("when nothing had the keyboard before Options, nothing has it afterwar
 
 TEST_CASE("right after the start, Tab goes on from the grid, also once something has opened and closed")
 {
-    for (const auto* name : {"", "Song", "Mixer", "Edit", "Sound settings", "About", "Options"}) {
+    for (const auto* name : {"", "Song", "Mixer", "Edit", "Settings", "About", "Options"}) {
         CAPTURE(std::string{name});
         FocusPage rig;
         rig.window.grabKeyboardFocus(); // As the real one does when it comes up.
