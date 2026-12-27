@@ -1569,6 +1569,24 @@ private:
 
 } // namespace
 
+TEST_CASE("real files: a folder behind a link to a link reads, and an ordinary folder is there")
+{
+    const TemporaryFolder folder;
+    const fs::path target = folder.path / "Music";
+    const fs::path first = folder.path / "First";
+    const fs::path second = folder.path / "Second";
+    fs::create_directories(target);
+    put(target / "Bus.rib", "bus");
+    if (!linkFolder(target, first) || !linkFolder(first, second))
+        return;
+    const FolderContents throughLink = readFolder(realDisk(), second);
+    CHECK(throughLink.state == FolderContents::State::read);
+    CHECK(namesFor(throughLink) == NamesHere{{}, {"Bus.rib"}});
+    const FolderContents here = readFolder(realDisk(), target);
+    CHECK(here.state == FolderContents::State::read);
+    CHECK(namesFor(here) == NamesHere{{}, {"Bus.rib"}});
+}
+
 TEST_CASE("real files: a folder renamed after its names are read shows nothing and says it is gone")
 {
     const TemporaryFolder folder;

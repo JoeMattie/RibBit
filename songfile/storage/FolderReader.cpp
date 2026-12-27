@@ -53,8 +53,6 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
         return {.state = State::stopped, .folders = {}, .songs = {}};
     if (result != DiskResult::done)
         return {.state = whyNotRead(disk, folder, result), .folders = {}, .songs = {}};
-    if (disk.look(folder) != Found::folder) // It went away meanwhile, and with it the rest of its names.
-        return {.state = whyNotRead(disk, folder, DiskResult::missing), .folders = {}, .songs = {}};
 
     std::ranges::sort(found, isNameBefore, &NameToShow::name);
     for (const NameToShow& each : found) {
@@ -71,6 +69,8 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
             contents.songs.push_back({path, each.changed, std::move(leadsTo)});
         }
     }
+    if (disk.look(folder) != Found::folder) // It went away meanwhile, and with it the rest of its names.
+        return {.state = whyNotRead(disk, folder, DiskResult::missing), .folders = {}, .songs = {}};
     std::ranges::stable_sort(contents.songs, std::ranges::greater{}, &FolderContents::SongHere::changed);
     return contents;
 }

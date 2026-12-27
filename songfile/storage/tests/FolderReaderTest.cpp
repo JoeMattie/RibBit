@@ -1,4 +1,5 @@
 #include "songfile/storage/FolderReader.h"
+#include "songfile/storage/FolderWork.h"
 #include "songfile/storage/tests/FakeDisk.h"
 
 #include <doctest/doctest.h>
@@ -271,6 +272,17 @@ TEST_CASE("a folder: a link to a deleted folder is gone, and a link to a drive t
     CHECK(readFolder(disk, songs / "Away").state == State::outOfReach);
 }
 
+TEST_CASE("a folder: a deleted link is gone in a folder that cannot be listed")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.folders.insert(songs / "Elsewhere");
+    disk.links[songs / "Linked"] = songs / "Elsewhere";
+    disk.folders.erase(songs / "Elsewhere");
+    disk.failEvery("list links", "", DiskResult::notAllowed);
+    CHECK(readFolder(disk, songs / "Linked").state == State::notThere);
+}
+
 TEST_CASE("a folder: one that goes away after its names are read shows nothing and says why")
 {
     const auto check = [](const FolderContents& found, State expected) {
@@ -315,6 +327,51 @@ TEST_CASE("a folder: one that goes away after its names are read shows nothing a
         const FolderContents found = readFolder(disk, songs);
         CHECK(found.state == State::read);
         CHECK(songsIn(found) == Names{"Bus.rib"});
+    }
+    const auto addLinks = [](FakeDisk& disk) {
+        for (const char* name : {"Link 1.rib", "Link 2.rib", "Link 3.rib"})
+            disk.put(songs / name, "");
+        for (const char* name : {"One.rib", "Two.rib", "Three.rib"})
+            disk.put(stick / name, "");
+        disk.links = {{songs / "Link 1.rib", stick / "One.rib"},
+                      {songs / "Link 2.rib", stick / "Two.rib"},
+                      {songs / "Link 3.rib", stick / "Three.rib"}};
+    };
+    SUBCASE("removed while the last song link is resolved")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        addLinks(disk);
+        int resolved = 0;
+        disk.beforeResolved = [&](const fs::path&) {
+            if (++resolved == 3)
+                disk.folders.erase(songs);
+        };
+        check(readFolder(disk, songs), State::notThere);
+    }
+    SUBCASE("removed while the first of three song links is resolved")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        addLinks(disk);
+        int resolved = 0;
+        disk.beforeResolved = [&](const fs::path&) {
+            if (++resolved == 1)
+                disk.folders.erase(songs);
+        };
+        check(readFolder(disk, songs), State::notThere);
+    }
+    SUBCASE("nothing happens and all rows are there")
+    {
+        FakeDisk disk;
+        prepare(disk);
+        addLinks(disk);
+        const FolderContents found = readFolder(disk, songs);
+        CHECK(found.state == State::read);
+        CHECK(songsIn(found) == Names{"Link 3.rib", "Link 2.rib", "Link 1.rib"});
+        CHECK(found.songs[0].leadsTo == stick / "Three.rib");
+        CHECK(found.songs[1].leadsTo == stick / "Two.rib");
+        CHECK(found.songs[2].leadsTo == stick / "One.rib");
     }
 }
 
