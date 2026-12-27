@@ -10,6 +10,7 @@
 #include "FileThen.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
+#include "FolderSettings.cpp"
 #include "HomeFolder.cpp"
 #include "HomeNews.cpp"
 #include "LastFolders.cpp"
