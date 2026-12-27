@@ -295,13 +295,14 @@ TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and 
     CHECK_FALSE(looksLike(shown(rig), after));
 }
 
-TEST_CASE("the chips wait for the whole 0.15 seconds, also when the screen was busy before the control moved")
+TEST_CASE("the chips wait for 0.15 seconds, however busy the screen was before, and no longer because the song plays")
 {
     using Clock = std::chrono::steady_clock;
     auto song = test::songPlaying({0, 1});
     song.instruments.front().controls = {{"sustain", 0.0}, {"decay", 300.0}};
     SongRig rig(song);
     const auto shown = [&rig] { return rig.slotInView({1, 0}).fill; };
+    rig.app.workspace.togglePlay();
 
     for (int round = 0; round < 8; ++round) {
         CAPTURE(round);
@@ -312,9 +313,11 @@ TEST_CASE("the chips wait for the whole 0.15 seconds, also when the screen was b
         const double decay = round % 2 == 0 ? 9000.0 : 300.0;
         REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
         rig.deliverChanges();
-        while (shown() == before && waited() < 5000)
+        while (shown() == before && waited() < 5000) {
             rig.waitForTimers(3);
-        CHECK(shown() != before);
+            rig.runSteps(1); // The strip shows each step.
+        }
+        REQUIRE(shown() != before);
         CHECK(waited() > 148); // JUCE counts in whole milliseconds.
     }
 }
@@ -937,8 +940,9 @@ TEST_CASE("chips wait in portions while the playhead moves and a click counts, a
     CHECK(rig.selected() == "3:2");
     CHECK(fill({5, 3}) == old); // Still waiting while the click counted.
 
-    while (fill({5, 3}) == old) // The last one
+    for (int portion = 1; portion < 6 * rowCount && fill({5, 3}) == old; ++portion)
         REQUIRE(nextPortion());
+    CHECK(fill({5, 3}) != old); // The last one
     CHECK_FALSE(nextPortion(200));
 
     SongRig fresh(rig.app.editor.song());

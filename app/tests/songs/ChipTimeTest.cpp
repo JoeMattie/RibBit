@@ -142,7 +142,7 @@ TEST_CASE("chips follow in portions while the song plays, and stand still while 
             CHECK(rig.changed == 0);
 
             const auto times = rig.untilTheyFollow(chips);
-            CHECK(rig.changed == chips);
+            REQUIRE(rig.changed == chips);
             longest.push_back(times.longest);
             untilRight.push_back(times.untilRight);
 
