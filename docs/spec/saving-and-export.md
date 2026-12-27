@@ -610,6 +610,7 @@ When file and app do not match:
 - **Why not `width`:** the releases that have a Width only for Pulse, from 2026-12-26 on, drop a `width` beside any other wave. They would lose it at the next Save, without a word.
 - **When reading, only the setting of the chosen wave counts.** If somebody has chosen another wave in an older release, that wave has 50%, and the setting of the wave before is dropped.
 - **A wave without a Width,** as Hiss and Clap now, ignores such a setting. The wave has 50%, the app says nothing, and the next Save leaves the setting out. So a wave can lose its Width in a later release, and songs that used it still open.
+- **A width that does not count is never damage,** not even with a wrong number or when it is there twice. So it brings no message, and Save asks for no new name.
 
 **Pulse** is older than that. Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-wave). A file still names one of these four, so that the older releases can play it:
 
