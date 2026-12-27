@@ -60,7 +60,10 @@ public:
         };
         saveAs.setTooltip("Keeps this sound as a preset of your own, for this song and others");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
-        naming.onClose = [this] { showNaming(false); };
+        naming.onClose = [this] {
+            showNaming(false);
+            onNamingEnd();
+        };
 
         for (auto* component :
              std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &hold})
@@ -71,8 +74,6 @@ public:
     void refresh(bool listIsOpen)
     {
         const auto* sound = instrument.sound();
-        if (naming.isVisible() && !isNamingOpenSound())
-            showNaming(false);
         picker.refresh();
         const auto isChanged = instrument.differsFromPreset();
         name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""));
@@ -124,6 +125,7 @@ public:
         name.setBounds(area);
     }
 
+    std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
     SoundNameButton name;
     juce::TextButton saveAs{"Save as"};
@@ -166,6 +168,11 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->saveAs.onClick = [this] { startSavingAs(); };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
+    sounds.onSaveInto = [this](const std::string& folder) {
+        title->naming.saveInto(folder, instrument.suggestName(folder));
+        refresh();
+    };
+    title->onNamingEnd = [this] { refresh(); };
     addChildComponent(controls);
     addChildComponent(sounds);
 
@@ -210,8 +217,9 @@ void SynthPage::refresh()
     const auto numberBefore = std::exchange(numberOnPage, number);
     const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
-    if (numberChanged) {
+    if (numberChanged || !title->isNamingOpenSound())
         title->showNaming(false);
+    if (numberChanged) {
         isChoosingForNew = false;
         // The cursor has gone to another track, and the next sound was not meant for that one.
         if (numberBefore && instrument.belongsToTrack())
@@ -220,14 +228,15 @@ void SynthPage::refresh()
     // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
     // try others.
     isChoosingForNew = isChoosingForNew || instrument.isEmptySlot();
-    const auto showsSounds = wanted == Shows::sounds || isChoosingForNew;
+    const auto folderToSaveIn = title->naming.folderToSaveIn();
+    const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
-        sounds.refresh();
+        sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
 }
@@ -241,20 +250,19 @@ bool SynthPage::keepsInstrument() const
 void SynthPage::startSavingAs()
 {
     refresh();
-    const auto* sound = instrument.sound();
-    if (sound == nullptr)
+    if (instrument.sound() == nullptr)
         return;
     title->showNaming(true);
-    const auto preset = instrument.preset();
-    const auto suggestion =
-        preset && preset->isOwn ? toText(preset->sound->name) : instrument.presets().suggestName(sound->name);
-    title->naming.openForSaving(suggestion, [this](const juce::String& chosen, const auto& toReplace) -> Status {
-        if (!title->isNamingOpenSound())
-            return Done{};
-        const auto saved = instrument.saveAs(chosen, toReplace);
-        refresh();
-        return saved;
-    });
+    const auto folder = instrument.folderToSaveIn();
+    title->naming.openForSaving(
+        folder, instrument.suggestName(folder), [this](const juce::String& chosen, auto toReplace) -> Status {
+            if (!title->isNamingOpenSound())
+                return Done{};
+            const auto saved = instrument.saveAs(chosen, *title->naming.folderToSaveIn(), toReplace);
+            refresh();
+            return saved;
+        });
+    refresh();
 }
 
 void SynthPage::startRenaming()
@@ -265,8 +273,8 @@ void SynthPage::startRenaming()
     if (sound == nullptr || !preset || !preset->isOwn)
         return;
     title->showNaming(true);
-    const auto name = toText(preset->sound->name); // The instrument can be called something else.
-    title->naming.openForRenaming(name, [this](const juce::String& chosen, const auto&) -> Status {
+    // The instrument can be called something else.
+    title->naming.openForRenaming(preset->id(), [this](const juce::String& chosen, auto) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
         const auto renamed = instrument.renamePreset(chosen);

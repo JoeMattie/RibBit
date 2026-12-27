@@ -18,8 +18,12 @@ public:
     std::function<void()> onDone;
     std::function<void()> onRename;
 
-    // Call when the song or the presets changed.
-    void refresh();
+    // For a sound that is being saved: somebody wants it in this folder.
+    std::function<void(const std::string& folder)> onSaveInto;
+
+    // Call when the song or the presets changed. While a sound is being saved, the list marks the folder that it goes
+    // into, and only takes clicks on the person's folders.
+    void refresh(const std::optional<std::string>& folderToSaveIn = {});
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -32,7 +36,7 @@ private:
     // One of the person's own sounds by its number, and a built-in one by its name.
     using WhichSound = std::pair<OwnPresetNumber, std::string>;
 
-    void open(const SoundFolder&);
+    void pressed(const SoundFolder&);
     void showFolders();
     void showSounds(const std::optional<WhichSound>& inUse);
     std::optional<OwnPresetId> ownSoundInUse() const;
@@ -50,6 +54,7 @@ private:
     DeliberatePress deleting{remove};
     std::optional<OwnPresetId> soundToDelete; // While the question is open.
     SoundFolder chosen;
+    bool isSaving = false;
     std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
     std::optional<WhichSound> lastInUse;
     std::unique_ptr<Shelf> folders, sounds;

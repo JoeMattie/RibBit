@@ -85,10 +85,15 @@ public:
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
     void load(const Instrument& preset, OwnPresetNumber from = 0);
     void loadNext(int direction);
-    // Keeps the sound as the person's own preset. The instrument takes the new name. `seen` are the own sounds with
-    // that name when the person agreed to replace one, or none for a new sound. Refused when it is not so any more,
-    // or when several folders have that name and the instrument belongs to none of them.
-    Status saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen = {});
+    // Where a sound goes that somebody saves now, unless they choose another folder: beside the own one that it comes
+    // from, and any other into the folder that was used last.
+    std::string folderToSaveIn() const;
+    void useFolder(const std::string& own);
+    juce::String suggestName(const std::string& folder) const; // To save the sound in there.
+    // Keeps the sound as the person's own preset in this folder. The instrument takes the new name. `toReplace` is the
+    // one with that name in there, when the person has agreed to lose it, or 0 for a new sound. Refused when it is not
+    // so any more.
+    Status saveAs(const juce::String& name, const std::string& folder = {}, OwnPresetNumber toReplace = 0);
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
     // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
@@ -106,11 +111,11 @@ private:
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
     void giveName(const std::string&, OwnPresetNumber);
-    std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
+    juce::PropertySet& settings;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
     // Which of the person's sounds those in the song came from, as far as this class knows it, or 0 for the built-in

@@ -48,30 +48,31 @@ std::vector<PresetList::Entry> PresetList::allNamed(const std::string& name) con
     return entries;
 }
 
-std::vector<OwnPresetNumber> PresetList::ownNamed(const std::string& name) const
+OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
 {
-    std::vector<OwnPresetNumber> numbers;
-    for (const auto& entry : allNamed(name))
-        if (entry.isOwn)
-            numbers.push_back(entry.number);
-    return numbers;
+    const auto& own = ownPresets.all();
+    const auto found = std::ranges::find_if(own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
+    return found == own.end() ? 0 : found->number;
 }
 
-std::optional<juce::String> PresetList::problemWithName(const juce::String& name) const
+std::optional<juce::String> PresetList::problemWithName(const juce::String& name)
 {
     if (name.trim().isEmpty())
         return "Type a name.";
     if (name.trim().length() > longestName)
         return "Use " + juce::String(longestName) + " letters at most.";
-    if (std::ranges::any_of(allNamed(name.trim().toStdString()), [](const Entry& entry) { return !entry.isOwn; }))
-        return name.trim() + " is a built-in sound. Choose another name.";
     return std::nullopt;
 }
 
-juce::String PresetList::suggestName(const std::string& name) const
+juce::String PresetList::suggestName(const Entry& entry, const std::string& folder) const
 {
-    return nextFreeName(toText(name),
-                        [this](const juce::String& other) { return !allNamed(other.toStdString()).empty(); });
+    const auto isTaken = [&](const juce::String& name) {
+        const auto other = ownNumber({name.toStdString(), folder});
+        return other != 0 && other != entry.number;
+    };
+    const auto name = toText(entry.sound->name);
+    const auto first = entry.isOwn ? name : name + " 1";
+    return isTaken(first) ? nextFreeName(first, isTaken) : first;
 }
 
 } // namespace iconsequence

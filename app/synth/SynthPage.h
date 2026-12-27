@@ -11,7 +11,7 @@ namespace iconsequence {
 // The large panel where a person picks a preset, changes the sound and keeps it as their own.
 //
 // The title row holds the instrument, its preset and the buttons for the whole sound. Below it are either
-// all the controls or the list of sounds.
+// all the controls or the list of sounds, which also shows where a sound goes that is being saved.
 class SynthPage final : public juce::Component,
                         public PanelTitleRow,
                         private juce::ChangeListener,

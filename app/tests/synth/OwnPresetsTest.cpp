@@ -5,7 +5,7 @@ using namespace iconsequence;
 using test::SynthRig;
 
 namespace {
-Instrument named(const char* name, double tune = 0)
+Instrument named(const std::string& name, double tune = 0)
 {
     return {.name = name, .isDrum = false, .controls = {{"tune", tune}}};
 }
@@ -52,36 +52,47 @@ TEST_CASE("names that cannot be used are refused with a reason")
     const PresetList presets{test::smallPresets(), own};
     REQUIRE(own.save({named("Mine")}).ok());
 
-    CHECK(presets.problemWithName(""));
-    CHECK(presets.problemWithName("   "));
-    CHECK(presets.problemWithName("plain")); // Built in.
-    CHECK(presets.problemWithName(juce::String::repeatedString("x", PresetList::longestName + 1)));
-    CHECK_FALSE(presets.problemWithName(juce::String::repeatedString("x", PresetList::longestName)));
-    CHECK_FALSE(presets.problemWithName("Mine")); // Saving again replaces it.
+    CHECK(PresetList::problemWithName(""));
+    CHECK(PresetList::problemWithName("   "));
+    CHECK(PresetList::problemWithName(juce::String::repeatedString("x", PresetList::longestName + 1)));
+    CHECK_FALSE(PresetList::problemWithName(juce::String::repeatedString("x", PresetList::longestName)));
+    CHECK_FALSE(PresetList::problemWithName("Mine")); // Saving again replaces it.
+    CHECK_FALSE(PresetList::problemWithName("Plain")); // The built-in one stays as well.
 }
 
 TEST_CASE("a suggested name is always free and short enough")
 {
     OwnPresetsInMemory own;
     const PresetList presets{test::smallPresets(), own};
-    CHECK(presets.suggestName("Plain") == "Plain 2");
-    REQUIRE(own.save({named("Plain 2")}).ok());
-    CHECK(presets.suggestName("Plain") == "Plain 3");
-    CHECK(presets.suggestName("Plain 2") == "Plain 3");
-    CHECK(presets.suggestName(std::string(PresetList::longestName, 'x')).length() == PresetList::longestName);
+    const auto builtIn = presets.allNamed("Plain").front();
+    CHECK(presets.suggestName(builtIn, "") == "Plain 1");
+    REQUIRE(own.save({named("Plain 1")}).ok());
+    CHECK(presets.suggestName(builtIn, "") == "Plain 2");
+    CHECK(presets.suggestName(builtIn, "Drums") == "Plain 1");
+    const auto mine = presets.allNamed("Plain 1").front();
+    CHECK(presets.suggestName(mine, "") == "Plain 1"); // To save it again.
+    CHECK(presets.suggestName(mine, "Drums") == "Plain 1");
+    REQUIRE(own.save({named("PLAIN 1"), "Drums"}).ok());
+    CHECK(presets.suggestName(mine, "Drums") == "Plain 2");
 }
 
 TEST_CASE("a suggested name counts on from any number at the end")
 {
     OwnPresetsInMemory own;
     const PresetList presets{test::smallPresets(), own};
-    CHECK(presets.suggestName("Kick 9") == "Kick 10");
-    CHECK(presets.suggestName("Kick 999999999") == "Kick 1000000000");
-    CHECK(presets.suggestName("808") == "809");
+    const auto suggestedBeside = [&](const std::string& name) {
+        REQUIRE(own.save({named(name)}).ok());
+        const auto another = named(name);
+        return presets.suggestName({.sound = &another, .purpose = {}, .isOwn = true}, "");
+    };
+    CHECK(suggestedBeside("Kick 9") == "Kick 10");
+    CHECK(suggestedBeside("Kick 999999999") == "Kick 1000000000");
+    CHECK(suggestedBeside("808") == "809");
     // Too long to count on from, so it is part of the name.
-    CHECK(presets.suggestName("Kick 2147483647") == "Kick 2147483647 2");
-    CHECK(presets.suggestName("Kick 20261224093000") == "Kick 20261224093000 2");
-    CHECK(presets.suggestName(std::string(PresetList::longestName, '9')).length() == PresetList::longestName);
+    CHECK(suggestedBeside("Kick 2147483647") == "Kick 2147483647 2");
+    CHECK(suggestedBeside("Kick 20261224093000") == "Kick 20261224093000 2");
+    CHECK(suggestedBeside(std::string(PresetList::longestName, '9')).length() == PresetList::longestName);
+    CHECK(suggestedBeside(std::string(PresetList::longestName, 'x')).length() == PresetList::longestName);
 }
 
 TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
@@ -108,7 +119,7 @@ TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
     sound.set(test::smallTableControl("tune"), 9);
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5);
 
-    CHECK_FALSE(sound.saveAs("Thud").ok());
+    CHECK_FALSE(sound.saveAs("  ").ok());
     CHECK(rig.sound().name == "My low one");
 }
 
@@ -116,17 +127,17 @@ TEST_CASE("a sound takes the place of another one only when that is the one that
 {
     SynthRig rig;
     REQUIRE(rig.own.save({named("Mine", 3)}).ok());
-    const auto seen = rig.presets.ownNamed("mine");
-    REQUIRE(seen.size() == 1);
+    const auto seen = rig.presets.ownNumber({"mine"});
+    REQUIRE(seen > 0);
     CHECK_FALSE(rig.instrument.saveAs("Mine").ok()); // As a new one.
 
     REQUIRE(rig.own.remove({"Mine"}).ok());
-    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", {}, seen).ok());
     REQUIRE(rig.own.save({named("Mine", 5)}).ok());
-    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok()); // The same name, and another sound.
+    CHECK_FALSE(rig.instrument.saveAs("Mine", {}, seen).ok()); // The same name, and another sound.
     CHECK(rig.own.all()[0].sound == named("Mine", 5));
 
-    REQUIRE(rig.instrument.saveAs("Mine", rig.presets.ownNamed("Mine")).ok());
+    REQUIRE(rig.instrument.saveAs("Mine", {}, rig.presets.ownNumber({"Mine"})).ok());
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.own.all()[0].sound == rig.sound());
 }

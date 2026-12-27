@@ -18,7 +18,7 @@ auto placeOf(auto& presets, const OwnPresetId& id)
 
 Error nameIsTaken()
 {
-    return {ErrorKind::refused, "You already have a sound with this name."};
+    return {ErrorKind::refused, "This folder already has a sound with this name."};
 }
 
 Error noSuchSound()

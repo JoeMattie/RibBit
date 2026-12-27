@@ -53,7 +53,7 @@ TEST_CASE("save as keeps the sound under the name that was typed")
     rig.settle();
     test::press(rig.page->titleRow(), "Save as");
     auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
-    CHECK(name.getText() == "Plain 2");
+    CHECK(name.getText() == "Plain 1");
 
     SUBCASE("with a free name")
     {
@@ -65,14 +65,21 @@ TEST_CASE("save as keeps the sound under the name that was typed")
         CHECK(rig.sound() == rig.own.all()[0].sound);
         CHECK(test::smallPresets()[0].sound.controls.empty());
     }
-    SUBCASE("but not with the name of a built-in one")
+    SUBCASE("with the name of a built-in one, which stays as it is")
     {
-        name.setText("Thud");
+        name.setText("Plain");
         rig.settle();
-        CHECK_FALSE(rig.inTitle("Save").isEnabled());
         name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
-        CHECK(rig.own.all().empty());
+        REQUIRE(rig.own.all().size() == 1);
+        CHECK(rig.instrument.preset()->isOwn);
+        CHECK(rig.shownSoundName() == "Plain");
+        rig.page->show(SynthPage::Shows::sounds);
+        test::press(*rig.page, "Defaults");
+        test::press(*rig.page, "Plain");
+        rig.settle();
+        CHECK_FALSE(rig.instrument.preset()->isOwn);
+        CHECK(rig.valueOf("tune") == 0);
     }
     SUBCASE("and Escape only leaves the name, not the page")
     {
@@ -121,8 +128,8 @@ TEST_CASE("an own sound that arrives while its name is suggested makes the butto
     auto& title = rig.page->titleRow();
     test::press(title, "Save as");
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
-    REQUIRE(name.getText() == "Plain 2");
-    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    REQUIRE(name.getText() == "Plain 1");
+    REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
 
@@ -147,8 +154,8 @@ TEST_CASE("a click on Save writes nothing when the name has been taken a moment 
     auto& title = rig.page->titleRow();
     test::press(title, "Save as");
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
-    REQUIRE(name.getText() == "Plain 2");
-    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    REQUIRE(name.getText() == "Plain 1");
+    REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // Not delivered to the page yet.
 
     test::press(title, "Save");
@@ -172,12 +179,12 @@ TEST_CASE("a press on Save that turns into Replace while it is held writes nothi
     auto& title = rig.page->titleRow();
     test::press(title, "Save as");
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
-    REQUIRE(name.getText() == "Plain 2");
+    REQUIRE(name.getText() == "Plain 1");
     auto& button = test::buttonNamed(title, "Save");
     test::HiddenWindow window{title};
     window.press(button, 1000);
 
-    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
     CHECK(button.getButtonText() == "Replace");
@@ -208,7 +215,7 @@ TEST_CASE("a press that began before the warning writes nothing, however long it
         window.release(button, 900, {}, source); // JUCE loses the first thing that a new pen does.
         window.press(button, 1000, {}, source);
         REQUIRE(button.isDown());
-        const Instrument other{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}};
+        const Instrument other{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}};
         REQUIRE(rig.own.save({other}).ok());
         rig.own.changes.sendChangeMessage(); // As when the files have been read.
         rig.settle();
@@ -241,8 +248,8 @@ TEST_CASE("a double click on Save when the page has not heard of the change yet 
     auto& title = rig.page->titleRow();
     test::press(title, "Save as");
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
-    REQUIRE(name.getText() == "Plain 2");
-    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    REQUIRE(name.getText() == "Plain 1");
+    REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // Not delivered to the page yet.
     auto& button = test::buttonNamed(title, "Save");
     test::HiddenWindow window{title};
@@ -265,8 +272,8 @@ TEST_CASE("a click on Replace right after the warning shows writes nothing, and 
     auto& title = rig.page->titleRow();
     test::press(title, "Save as");
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
-    REQUIRE(name.getText() == "Plain 2");
-    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    REQUIRE(name.getText() == "Plain 1");
+    REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
     auto& replace = dynamic_cast<juce::TextButton&>(test::buttonNamed(title, "Replace"));
@@ -485,7 +492,7 @@ TEST_CASE("a name that is typed for one sound is never given to another")
         rig.nameField().setText("C");
         rig.settle();
         REQUIRE(rig.isNaming());
-        test::press(*rig.page, "B");
+        rig.instrument.loadNext(1);
         SUBCASE("a while before")
         {
             rig.settle();

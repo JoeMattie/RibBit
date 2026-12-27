@@ -223,7 +223,7 @@ TEST_CASE("in an opened song the name decides, and the question before Delete na
     SUBCASE("a copy of the older settings has another name")
     {
         rig.turnTuneTo(2);
-        REQUIRE(rig.instrument.saveAs("Alfa", rig.presets.ownNamed("Alfa")).ok());
+        REQUIRE(rig.instrument.saveAs("Alfa", {}, rig.presets.ownNumber({"Alfa"})).ok());
         REQUIRE(rig.own.save({{.name = "Alfa old", .isDrum = false, .controls = alfa(1).controls}}).ok());
         rig.openSongWith({alfa(1)});
         keptAfterDelete = "Alfa old: 1";

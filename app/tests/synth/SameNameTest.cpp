@@ -197,7 +197,7 @@ TEST_CASE("a sound in an opened song belongs to the one with the same settings, 
     CHECK(rig.shownSoundName() == "Bass");
     rig.turnTuneTo(7);
     CHECK(rig.folderInUse() == "Hard");
-    REQUIRE(rig.instrument.saveAs("Bass", rig.presets.ownNamed("Bass")).ok());
+    REQUIRE(rig.instrument.saveAs("Bass", "Hard", numberIn(rig.own, "Hard")).ok());
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
 }
 
@@ -212,18 +212,48 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
     test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass"); // Free in Custom 1.
+    test::press(*rig.page, "Hard");
     CHECK(rig.nameField().getText() == "Bass 2");
-    rig.nameField().setText("Bass");
-    rig.settle();
-    test::wait(600);
-    test::press(rig.page->titleRow(), "Replace");
-    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
-    CHECK(rig.nameField().getParentComponent()->isVisible()); // To type another name.
-    rig.nameField().setText("Bass 2");
-    rig.settle();
     test::press(rig.page->titleRow(), "Save");
-    CHECK(rig.own.all().size() == 3);
+    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2, Bass 2 in Hard 5");
     CHECK(rig.sound().name == "Bass 2");
+}
+
+TEST_CASE("saving a sound replaces the one with its name in the marked folder, and no other")
+{
+    TwoBasses rig;
+    rig.choose("Hard");
+    rig.turnTuneTo(7);
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass");
+    SUBCASE("in its own folder")
+    {
+        test::wait(600);
+        test::press(rig.page->titleRow(), "Replace");
+        CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
+    }
+    SUBCASE("in a folder without that name")
+    {
+        test::press(*rig.page, "Custom 1");
+        CHECK(rig.nameField().getText() == "Bass");
+        test::press(rig.page->titleRow(), "Save");
+        CHECK(rig.own.all().size() == 3);
+        CHECK(rig.own.all().back().folder.empty());
+    }
+    SUBCASE("in a folder where another one has it, once somebody has typed it")
+    {
+        test::press(*rig.page, "Soft");
+        CHECK(rig.nameField().getText() == "Bass 2");
+        rig.nameField().setText("Bass");
+        rig.settle();
+        test::wait(600);
+        test::press(rig.page->titleRow(), "Replace");
+        CHECK(rig.kept() == "Bass in Soft 7, Bass in Hard 2");
+    }
+    rig.settle();
+    CHECK(rig.valueOf("tune") == 7);
+    CHECK_FALSE(rig.instrument.differsFromPreset());
 }
 
 TEST_CASE("a copy of an instrument belongs to the same one of two sounds with one name")
