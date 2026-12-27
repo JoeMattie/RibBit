@@ -1,3 +1,4 @@
+#include "Drawing.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -42,6 +43,61 @@ SlotRect rect(int track, int step, int tracks, int steps)
 {
     return {.track = track, .step = step, .tracks = tracks, .steps = steps};
 }
+
+constexpr SlotPosition boxStart{3, 10};
+
+struct WayToDraw {
+    std::string name;
+    int held;
+    Slot contents; // Of the slot where it starts.
+};
+
+// Each of them goes to the left at first, because the right button draws no other box from a filled slot.
+const std::vector<WayToDraw>& waysToDraw()
+{
+    constexpr int left = Mods::leftButtonModifier, right = Mods::rightButtonModifier,
+                  middle = Mods::middleButtonModifier, shift = Mods::shiftModifier;
+    static const std::vector<WayToDraw> all{{"left, from an empty slot", left, Empty{}},
+                                            {"left with Shift, from an empty slot", left | shift, Empty{}},
+                                            {"left with Shift, from a note", left | shift, note},
+                                            {"right, from an empty slot", right, Empty{}},
+                                            {"right, from a note", right, note},
+                                            {"right, from a stop", right, Stop{}},
+                                            {"right, from a break", right, PatternBreak{}},
+                                            {"right with Shift, from a note", right | shift, note},
+                                            {"middle, from an empty slot", middle, Empty{}},
+                                            {"middle with Shift, from a note", middle | shift, note}};
+    return all;
+}
+
+struct DrawnGrid : BoxGrid {
+    explicit DrawnGrid(const WayToDraw& way)
+    {
+        put(boxStart, way.contents);
+        selectBox({6, 20}, {7, 22});
+        finger.held = Mods{way.held};
+    }
+
+    juce::Image image() const { return test::drawGrid(grid.shownPicture(), scale); }
+
+    juce::Image imageOf(juce::Rectangle<float> area) const
+    {
+        return image().getClippedImage((area * scale).getSmallestIntegerContainer());
+    }
+
+    // Among the slots. The number of the track beside them is green too.
+    int pixelsOf(juce::Colour colour) const
+    {
+        const auto slots = imageOf(grid.slotPlaces().allSlots());
+        int count = 0;
+        for (int y = 0; y < slots.getHeight(); ++y)
+            for (int x = 0; x < slots.getWidth(); ++x)
+                count += slots.getPixelAt(x, y) == colour ? 1 : 0;
+        return count;
+    }
+
+    static constexpr float scale = 2.0f;
+};
 } // namespace
 
 TEST_CASE("a box leaves out the slots at its ends unless it covers the middle of them")
@@ -283,6 +339,84 @@ TEST_CASE("only a selection box draws a box, and it goes away when the press is 
     CHECK(t.grid.shownPicture().selectionBox.has_value());
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});
     CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+}
+
+TEST_CASE("while a box is drawn, nothing shows where the pointer is between the selected slots and the next ones")
+{
+    constexpr SlotPosition underPointer{6, 6};
+    for (const auto& way : waysToDraw()) {
+        CAPTURE(way.name);
+        DrawnGrid t{way};
+        const auto insideSlot = t.grid.slotPlaces().slot(underPointer).reduced(grid::outlineReach);
+        const auto untouched = t.imageOf(insideSlot);
+        t.finger.press(t.at({boxStart}));
+        for (const auto& [across, down] : {std::pair{0.6f, 0.4f}, std::pair{0.8f, 0.25f}}) {
+            t.finger.dragTo(t.at({underPointer, across, down})); // Short of its middle.
+            REQUIRE(t.grid.shownPicture().selection == rect(3, 7, 3, 4));
+            CHECK(test::largestDifference(t.imageOf(insideSlot), untouched) == 0);
+        }
+    }
+}
+
+TEST_CASE("a selection box is red while it is drawn and green once the button is let go")
+{
+    const auto red = look::colour::clearSign, green = look::colour::ribbitGreen;
+    for (const auto& way : waysToDraw()) {
+        CAPTURE(way.name);
+        DrawnGrid t{way};
+        REQUIRE(t.pixelsOf(green) > 0);
+        CHECK(t.pixelsOf(red) == 0);
+
+        t.finger.press(t.at({boxStart}));
+        CHECK(t.pixelsOf(red) == 0); // It may still be a click.
+        for (const auto& to : {Spot{{3, 9}, 0.2f}, Spot{{5, 6}}, Spot{{1, 13}}}) {
+            t.finger.dragTo(t.at(to));
+            CHECK(t.pixelsOf(red) > 0);
+            CHECK(t.pixelsOf(green) == 0);
+        }
+
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == rect(1, 10, 3, 4));
+        CHECK(t.pixelsOf(red) == 0);
+        CHECK(t.pixelsOf(green) > 0);
+    }
+}
+
+TEST_CASE("Escape while a box is drawn brings the old selection back in green")
+{
+    for (const auto& way : waysToDraw()) {
+        CAPTURE(way.name);
+        DrawnGrid t{way};
+        const auto before = t.image();
+        t.finger.press(t.at({boxStart}));
+        t.finger.dragTo(t.at({{5, 6}}));
+        CHECK(t.pixelsOf(look::colour::clearSign) > 0);
+        t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        CHECK(test::largestDifference(t.image(), before) == 0);
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == rect(6, 20, 2, 3));
+        CHECK(test::largestDifference(t.image(), before) == 0);
+    }
+}
+
+TEST_CASE("only a box is red: a block, a stop or a pitch that is dragged is not")
+{
+    struct Drag {
+        std::string name;
+        int held;
+        SlotPosition to;
+    };
+    for (const auto& [name, held, to] : {Drag{"a block", Mods::leftButtonModifier, {5, 14}},
+                                         Drag{"a copy", Mods::middleButtonModifier, {5, 14}},
+                                         Drag{"a stop", Mods::rightButtonModifier, {3, 14}},
+                                         Drag{"a pitch", Mods::rightButtonModifier, {1, 10}}}) {
+        CAPTURE(name);
+        DrawnGrid t{{name, held, note}};
+        t.finger.press(t.at({boxStart}));
+        t.finger.dragTo(t.at({to}));
+        CHECK(t.pixelsOf(look::colour::clearSign) == 0);
+        t.finger.release();
+    }
 }
 
 TEST_CASE("notes boxed from the near half of the empty slots beside them are pasted without extra gaps")
