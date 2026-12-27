@@ -8,23 +8,29 @@ constexpr int labelHeight = 17;
 constexpr auto digits = "0123456789";
 } // namespace
 
-VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual) : fader(usual)
+VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual)
+    : VolumeControl(label, name, std::make_unique<VolumeFader>(usual))
 {
-    setName(label);
     setTitle(label);
     setFocusContainerType(FocusContainerType::focusContainer);
+}
 
-    const auto usualAmount = juce::String(usual.value()) + "%";
-    fader.setTitle(name);
-    fader.setTooltip(name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".");
-    fader.onValueChange = [this] {
+VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider> toUse)
+    : slider(std::move(toUse))
+{
+    setName(label);
+
+    const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
+    slider->setTitle(name);
+    slider->setTooltip(name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".");
+    slider->onValueChange = [this] {
         showNumber();
-        onChange(fader.volume());
+        onChange(slider->volume());
     };
-    fader.onDragStart = [this] { onGrab(); };
-    fader.beforeMove = [this] { beforeMove(); };
-    fader.onDragEnd = [this] { onLetGo(); };
-    addAndMakeVisible(fader);
+    slider->onDragStart = [this] { onGrab(); };
+    slider->beforeMove = [this] { beforeMove(); };
+    slider->onDragEnd = [this] { onLetGo(); };
+    addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
     number.setTooltip(name + ". Click to type a number from 0 to 100.");
@@ -42,23 +48,23 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 
 void VolumeControl::show(Volume volume)
 {
-    if (volume != fader.volume())
+    if (volume != slider->volume())
         isNumberOutdated = true;
-    fader.show(volume);
+    slider->show(volume);
     showNumber();
 }
 
 void VolumeControl::forgetInput()
 {
     isNumberOutdated = true;
-    fader.endDrag();
+    slider->endDrag();
     number.hideEditor(true);
 }
 
 // Another amount closes the field for typing. What stands there was meant for the amount before.
 void VolumeControl::showNumber()
 {
-    const auto amount = fader.getTextFromValue(fader.getValue());
+    const auto amount = slider->getTextFromValue(slider->getValue());
     if (amount != number.getText())
         number.setText(amount, juce::dontSendNotification);
 }
@@ -70,7 +76,7 @@ void VolumeControl::editNumber()
     editor->setInputRestrictions(mostDigits, digits);
     editor->setKeyboardType(juce::TextInputTarget::numericKeyboard);
     editor->setJustification(juce::Justification::centred);
-    editor->setText(juce::String(fader.volume().value()), false);
+    editor->setText(juce::String(slider->volume().value()), false);
     editor->selectAll();
 }
 
@@ -81,8 +87,8 @@ void VolumeControl::useTypedNumber()
     const auto volume = Volume::clamped(typed.getIntValue());
     isNumberOutdated = false;
     beforeMove(); // The field is closed by now, so only the flag can tell that the amount or the song changed.
-    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
-        fader.show(volume);
+    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && volume != slider->volume()) {
+        slider->show(volume);
         onType(volume);
     }
     showNumber();
@@ -98,7 +104,7 @@ void VolumeControl::paint(juce::Graphics& g)
 void VolumeControl::resized()
 {
     auto area = getLocalBounds().withTrimmedTop(labelHeight);
-    fader.setBounds(area.removeFromLeft(faderWidth));
+    slider->setBounds(area.removeFromLeft(faderWidth));
     number.setBounds(area.removeFromRight(look::size::touchTarget).withHeight(look::size::touchTarget));
 }
 
@@ -109,7 +115,7 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 
 juce::Rectangle<int> VolumeControl::spaceAboveFader() const
 {
-    return fader.getBounds().withTop(0).withBottom(fader.getY());
+    return slider->getBounds().withTop(0).withBottom(slider->getY());
 }
 
 } // namespace iconsequence::mixer

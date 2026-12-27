@@ -1,3 +1,4 @@
+#include "../PressClock.h"
 #include "ClickRun.h"
 #include "QuickPage.h"
 #include "grid/GridArea.h"
@@ -261,6 +262,7 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
     };
     for (const auto& field :
          {Field{"", "Tempo number", "77"}, Field{"", "Shuffle % number", "77"}, Field{"", "Velocity number", "77"},
+          Field{"", "Volume number", "77"}, Field{"Mixer", "Volume number", "77"},
           Field{"Mixer", "Track 1 volume number", "77"}, Field{"Mixer", "Master volume number", "77"},
           Field{"Song", "Title", "Bus"}, Field{"Edit", "Save as", "Bus"}}) {
         CAPTURE(field.title);
@@ -416,6 +418,7 @@ TEST_CASE("a Return counts after a window of the system has got the release of t
 
 TEST_CASE("a press on one answer that comes too early makes the other answers wait again too")
 {
+    test::PressClock clock;
     AskingPage rig;
     juce::String first = "Save", second = "Don't save";
     SUBCASE("Save, and then Don't save") {}
@@ -424,11 +427,11 @@ TEST_CASE("a press on one answer that comes too early makes the other answers wa
         std::swap(first, second);
     }
     rig.clickOn(first);
-    rig.wait(520); // The question has been there for half a second now, and the double-click time is a whole one.
+    clock.wait(520); // The question has been there for half a second now, and the double-click time is a whole one.
     rig.clickOn(second);
     CHECK(rig.given.isEmpty());
     REQUIRE(rig.isAsking());
-    rig.wait(1100);
+    clock.wait(1100);
     rig.clickOn(second);
     CHECK(rig.given == juce::StringArray{second});
 }

@@ -8,8 +8,8 @@ namespace iconsequence {
 
 // Every sound to choose from: the built-in ones, and the person's own beside them.
 //
-// A tap puts the sound into the open instrument, and plays it unless the song plays. The list stays open to try
-// another.
+// A tap puts the sound into the open instrument, and plays it for a moment. While the song plays notes of that
+// instrument, those let the new sound be heard, and only another tap plays it. The list stays open to try another.
 class SoundList final : public juce::Component, private juce::Timer {
 public:
     SoundList(OpenInstrument&, NotePreview&);
