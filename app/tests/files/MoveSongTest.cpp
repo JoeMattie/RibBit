@@ -203,3 +203,93 @@ TEST_CASE("the open song stays where it is while nobody knows whether its Save a
     rig.settle();
     CHECK(rig.desk.file() == rig.song("Tram"));
 }
+
+TEST_CASE("the answer to a Save that failed goes to the new place, when the song was moved meanwhile")
+{
+    struct Failure {
+        SaveTrouble trouble;
+        const char* question;
+        const char* answer;
+    };
+    for (const auto& failure : {Failure{SaveTrouble::driveIsFull, "was not saved", "Try again"},
+                                Failure{SaveTrouble::nameIsTaken, "was changed somewhere else", "Replace"}})
+        for (const bool isSaveAs : {false, true}) {
+            CAPTURE(failure.answer);
+            CAPTURE(isSaveAs); // Over the song's own file.
+            HeldMove rig;
+            rig.keeper->holdsSavesBack = true;
+            if (isSaveAs) {
+                rig.desk.saveAs();
+                rig.settle();
+                rig.windows->choose(rig.song("Bus"));
+                rig.settle();
+            } else {
+                rig.desk.save();
+            }
+            rig.beginMove();
+            rig.settle();
+            REQUIRE(rig.ends.empty());
+            rig.keeper->holdsSavesBack = false;
+            rig.keeper->endSaveBadly(failure.trouble);
+            rig.settle();
+            REQUIRE(rig.ends.size() == 1);
+            REQUIRE(rig.ends.back().renamed);
+            REQUIRE(rig.desk.file() == rig.busInDrafts);
+
+            CHECK(rig.asked().contains(failure.question));
+            rig.answer(failure.answer);
+            CHECK(rig.desk.file() == rig.busInDrafts);
+            CHECK(rig.keeper->allSaves.back().file == pathTo(rig.busInDrafts));
+            CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+            CHECK(rig.desk.question() == nullptr);
+            CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        }
+}
+
+TEST_CASE("the answer to a Save that failed waits for a move that still runs, and goes to the new place")
+{
+    for (const bool isSaveAs : {false, true}) {
+        CAPTURE(isSaveAs);
+        HeldMove rig;
+        rig.keeper->holdsSavesBack = true;
+        if (isSaveAs) {
+            rig.desk.saveAs();
+            rig.settle();
+            rig.windows->choose(rig.song("Bus"));
+            rig.settle();
+        } else {
+            rig.desk.save();
+        }
+        rig.beginMove();
+        rig.settle();
+        rig.keeper->holdsSavesBack = false;
+        const auto saves = rig.keeper->allSaves.size();
+        rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
+        REQUIRE(rig.asked().contains("was not saved"));
+        rig.desk.answer(0);
+        CHECK(rig.keeper->allSaves.size() == saves);
+        CHECK(rig.ends.empty());
+        rig.settle();
+        REQUIRE(rig.ends.size() == 1);
+        CHECK(rig.ends.back().renamed);
+        CHECK(rig.desk.file() == rig.busInDrafts);
+        CHECK(rig.keeper->allSaves.back().file == pathTo(rig.busInDrafts));
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    }
+}
+
+TEST_CASE("Try again after a Save as to another place still goes there, when the old file was moved meanwhile")
+{
+    HeldMove rig;
+    rig.beginSaveAs();
+    rig.beginMove();
+    rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
+    rig.settle();
+    REQUIRE(rig.ends.size() == 1);
+    REQUIRE(rig.ends.back().renamed);
+    rig.answer("Try again");
+    CHECK(rig.desk.file() == rig.song("Tram"));
+    CHECK(rig.keeper->files.contains(pathTo(rig.busInDrafts)));
+    CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+}
