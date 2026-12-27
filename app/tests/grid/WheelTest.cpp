@@ -1,5 +1,6 @@
 #include "ExamplePatterns.h"
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "TestGrid.h"
 
 #include "core/edit/SongCommands.h"
@@ -42,11 +43,10 @@ juce::MouseWheelDetails ordinary(int direction)
     return wheel(0, static_cast<float>(direction) * size, false);
 }
 
+constexpr int untilItRests = 1050; // Milliseconds.
 void waitUntilItRests()
 {
-    juce::Timer::callPendingTimersSynchronously();
-    juce::Thread::sleep(1050);
-    juce::Timer::callPendingTimersSynchronously();
+    test::letTimeGoBy(untilItRests);
 }
 
 struct WheelGrid : test::TestGrid {
@@ -183,7 +183,7 @@ TEST_CASE("what is left of a notch is forgotten when the wheel rests, or the poi
     t.moveTo(turned);
     t.turn(smooth(0.9f));
     CHECK(t.pitch() == 60);
-    waitUntilItRests();
+    test::waitInRealTime(untilItRests);
     t.turn(smooth(0.9f));
     CHECK(t.pitch() == 60);
     t.turn(smooth(0.2f));

@@ -305,7 +305,7 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
             rig.type(field.typed);
             rig.type(juce::KeyPress{juce::KeyPress::returnKey});
             for (int more = 0; more < 100 && !usedBy(rig, field).contains(field.typed); ++more)
-                rig.wait(5); // A sound is written to the disk first.
+                rig.waitInRealTime(5); // A sound is written to the disk first.
             CHECK(usedBy(rig, field).contains(field.typed));
         }
     }
