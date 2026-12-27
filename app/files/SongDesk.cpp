@@ -201,13 +201,16 @@ void SongDesk::open(const juce::File& song)
     const auto name = song.getFileName();
     replaceSong({.name = name,
                  .read = [this, song](const GiveSong& give) { keeper->read(pathTo(song), give); },
-                 .couldNotRead = [name](const Error& error) { return questions::couldNotOpen(name, error); }});
+                 .couldNotRead = [name](const Error& error) { return questions::couldNotOpen(name, error); },
+                 .askToSave = [other = song.getFileNameWithoutExtension()](const juce::String& openSong) {
+                     return questions::losesChangesByOpening(openSong, other);
+                 }});
 }
 
 // The new song is read before the old one is given up, so a file that does not open costs nobody anything.
 void SongDesk::replaceSong(const Source& source)
 {
-    leaveSong([this, source](const Leaving& leaving) {
+    leaveSong(source.askToSave, [this, source](const Leaving& leaving) {
         source.read([this, source, leaving](Result<ReadSong> read) {
             if (!read)
                 return showNotOpened(source, read.error());
@@ -293,7 +296,7 @@ void SongDesk::finishOtherFiles(const Then& close)
 
 void SongDesk::closeSong(const Then& close)
 {
-    leaveSong([this, close](const Leaving& leaving) {
+    leaveSong(questions::saveChanges, [this, close](const Leaving& leaving) {
         dropCopies(leaving,
                    [this, leaving, close] { noteAtLast([this, leaving, close] { closeAtLast(leaving, close); }); });
     });
@@ -335,28 +338,28 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
     close();
 }
 
-void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
+void SongDesk::leaveSong(const AskToSave& askToSave, std::function<void(const Leaving&)> then)
 {
-    keeper->whenNoSaveRuns([this, then = std::move(then)] {
+    keeper->whenNoSaveRuns([this, askToSave, then = std::move(then)] {
         if (failedSavesBeingAnswered > 0) {
-            afterFailedSaves = [this, then] { leaveSong(then); };
+            afterFailedSaves = [this, askToSave, then] { leaveSong(askToSave, then); };
             return;
         }
         if (!keeper->hasUnsavedChanges())
             return then({.song = editor.snapshot(), .isSaved = true});
 
-        const auto saveFirst = [this, then] {
-            saveThen([this, then](const SongState& saved) {
+        const auto saveFirst = [this, askToSave, then] {
+            saveThen([this, askToSave, then](const SongState& saved) {
                 if (saved == nullptr)
                     finish();
                 // The dot can still show, when the disk does not let the app tidy up. The song is safe all the same.
                 else if (saved == editor.snapshot())
                     then({.song = saved, .isSaved = true});
                 else
-                    leaveSong(then);
+                    leaveSong(askToSave, then);
             });
         };
-        ask(questions::saveChanges(title()),
+        ask(askToSave(title()),
             {saveFirst, [this, then] { then({.song = editor.snapshot(), .isSaved = false}); }, [this] { finish(); }});
     });
 }

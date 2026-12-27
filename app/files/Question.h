@@ -38,6 +38,8 @@ juce::String quoted(const juce::String&);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
+// Save and open, Lose changes, Cancel
+Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen);
 // Try again, Cancel, Close anyway
 Question copyStaysBehind();
 

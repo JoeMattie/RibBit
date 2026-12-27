@@ -296,6 +296,15 @@ Question saveChanges(const juce::String& title)
             .escape = 2};
 }
 
+Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen)
+{
+    return {.title = "You are about to lose changes in " + quoted(title) + ".",
+            .text = "Save them before opening " + quoted(songToOpen) + "?",
+            .lines = {},
+            .answers = {{"Save and open"}, {"Lose changes", true}, {"Cancel"}},
+            .escape = 2};
+}
+
 Question copyStaysBehind()
 {
     return {.title = "The recovery copy could not be deleted.",

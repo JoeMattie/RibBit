@@ -92,11 +92,13 @@ private:
         std::vector<Then> then;
         int number;
     };
+    using AskToSave = std::function<Question(const juce::String& title)>;
     // Where another song comes from: nowhere, a file or a recovery copy.
     struct Source {
         juce::String name;
         std::function<void(const GiveSong&)> read;
         std::function<Question(const Error&)> couldNotRead;
+        AskToSave askToSave = questions::saveChanges;
     };
     // Where a file goes, and what the person agreed to replace there.
     struct Place {
@@ -138,7 +140,7 @@ private:
     void replaceSong(const Source&);
     void putOnDesk(const Source&, const ReadSong&);
     void showNotOpened(const Source&, const Error&);
-    void leaveSong(std::function<void(const Leaving&)> then);
+    void leaveSong(const AskToSave&, std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
     void leaveExport(const Then& close);
