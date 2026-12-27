@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <vector>
 
 using namespace iconsequence;
@@ -395,4 +396,123 @@ TEST_CASE("a right click far from the chosen column leaves the song where it is"
     rig.tap(OrderSlot{25, 0});
     CHECK_FALSE(rig.app.editor.song().order.at(25).at(0));
     CHECK(rig.position() == before);
+}
+
+namespace {
+constexpr int chosen = 30;
+constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
+
+void choose(LongSong& rig)
+{
+    rig.scrollByHand(chosen * column - 300);
+    rig.tap(OrderSlot{chosen, 0});
+}
+void rightClick(LongSong& rig, OrderSlot slot)
+{
+    rig.mouse.held = right;
+    rig.tap(slot);
+    rig.mouse.held = left;
+}
+
+// Something that is done to other columns and gives the chosen one another number.
+struct Renumbering {
+    const char* name;
+    std::function<void(LongSong&)> before; // Anything that comes before the choice.
+    std::function<void(LongSong&)> act;
+    bool needsGroup = false; // For itself, so there can be no other one.
+};
+const std::vector<Renumbering> renumberings{
+    {"a right click", [](auto&) {}, [](auto& rig) { rightClick(rig, {3, 0}); }},
+    {"Redo of a right click",
+     [](auto& rig) {
+         rightClick(rig, {3, 0});
+         rig.undo();
+     },
+     [](auto& rig) { rig.redo(); }},
+    {"DELETE of a group", [](auto&) {}, [](auto& rig) { rig.press("Delete"); }, true},
+    {"Redo of DELETE of a group",
+     [](auto& rig) {
+         rig.selectGroup(1, 2);
+         rig.press("Delete");
+         rig.undo();
+     },
+     [](auto& rig) { rig.redo(); }},
+    {"Undo of NEW",
+     [](auto& rig) {
+         rig.tap(2);
+         rig.press("New");
+     },
+     [](auto& rig) { rig.undo(); }},
+    {"Undo of CLONE",
+     [](auto& rig) {
+         rig.tap(OrderSlot{1, 0});
+         rig.press("Clone");
+     },
+     [](auto& rig) { rig.undo(); }},
+    {"Undo of a drag",
+     [](auto& rig) {
+         rig.scrollByHand(chosen * column - 300);
+         rig.drag(chosen - 3, chosen + 3);
+     },
+     [](auto& rig) { rig.undo(); }},
+};
+} // namespace
+
+TEST_CASE("the song stays where it is when the chosen column only gets another number")
+{
+    for (const auto& renumbering : renumberings)
+        for (const bool hasGroup : {false, true}) {
+            CAPTURE(renumbering.name);
+            CAPTURE(hasGroup);
+            LongSong rig;
+            renumbering.before(rig);
+            choose(rig);
+            rig.toStart();
+            if (renumbering.needsGroup)
+                rig.selectGroup(1, 2);
+            else if (hasGroup) { // It gets other numbers, too.
+                rig.toEnd();
+                rig.selectGroup(50, 51);
+            }
+            rig.scrollByHand(5);
+            const Identity before = rig.app.workspace.shownColumn().identity;
+            const int number = rig.shown();
+            renumbering.act(rig);
+            CHECK(rig.app.workspace.shownColumn().identity == before);
+            CHECK(rig.shown() != number);
+            CHECK(rig.position() == 5);
+        }
+}
+
+TEST_CASE("another number for the chosen pattern brings its column in, and so do Undo and Redo")
+{
+    for (const char* button : {"Higher pattern number", "Lower pattern number"}) {
+        CAPTURE(button);
+        LongSong rig;
+        choose(rig);
+        rig.toStart();
+        rig.press(button);
+        rig.checkShown(chosen);
+        rig.toStart();
+        rig.undo();
+        rig.checkShown(chosen);
+        rig.toStart();
+        rig.redo();
+        rig.checkShown(chosen);
+    }
+}
+
+TEST_CASE("the chosen column is whole where a drag drops it, also where another one was cut off")
+{
+    LongSong rig;
+    rig.tap(4);
+    rig.scrollByHand(5);
+    constexpr int cutOff = 18;
+    REQUIRE_FALSE(rig.strip.isInView(cutOff));
+    rig.mouse.press(rig.middleOf(4));
+    rig.mouse.dragTo(rig.visiblePartOf(rig.columnInView(cutOff)->number));
+    REQUIRE_FALSE(rig.strip.isInView(cutOff));
+    rig.mouse.release();
+    rig.deliverChanges();
+    rig.checkShown(cutOff);
 }
