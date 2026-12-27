@@ -92,6 +92,7 @@ struct DeskRig {
     Mp3EncoderMaker mp3EncoderMaker = [](int) -> Result<std::unique_ptr<Mp3Encoder>> {
         return std::unique_ptr<Mp3Encoder>{std::make_unique<FakeMp3Encoder>()};
     };
+    CoverMaker coverMaker = songCover;
     std::vector<juce::File> shownInFolder;
     bool recycleBinWorks = true;
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
