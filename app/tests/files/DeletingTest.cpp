@@ -23,7 +23,6 @@ struct Deleting : DeskRig {
         desk.save();
         desk.saveAs();
         desk.newSong();
-        desk.chooseAndOpen();
         desk.exportProjectFile();
         desk.deleteSong(song("Bus"));
         desk.close([this] { hasClosed = true; });

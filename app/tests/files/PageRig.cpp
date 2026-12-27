@@ -2,7 +2,8 @@
 
 namespace iconsequence::test {
 
-PageRig::PageRig(std::optional<AppFolders> otherFolders) : DeskRig(std::make_unique<juce::PropertySet>(), otherFolders)
+PageRig::PageRig(std::optional<AppFolders> otherFolders, const BrowsedDisk& browsed)
+    : DeskRig(std::make_unique<juce::PropertySet>(), std::move(otherFolders), browsed)
 {
     REQUIRE_FALSE(window.isVisible());
 }
@@ -52,6 +53,24 @@ void PageRig::type(const juce::KeyPress& key)
     window.getPeer()->handleKeyPress(key);
     window.getPeer()->handleKeyUpOrDown(false);
     settle();
+}
+
+juce::Point<int> placeInListUnder(const juce::String& answer, PageView& page, SongDesk& desk)
+{
+    desk.ask(questions::saveChanges("Bus"), {});
+    deliverMessages();
+    auto& box = *partOf<QuestionBox>(page);
+    auto& button = PageRig::button(box, answer);
+    auto& list = *partOf<juce::ListBox>(*partOf<SongWindow>(page));
+    const auto both = page.getLocalArea(&button, button.getLocalBounds())
+                          .getIntersection(page.getLocalArea(&list, list.getLocalBounds()));
+    // After a key, the page takes clicks at once. After any other answer, it would refuse them for a moment.
+    page.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+    page.getPeer()->handleKeyUpOrDown(false);
+    deliverMessages();
+    REQUIRE(partOf<QuestionBox>(page) == nullptr);
+    REQUIRE(both.getWidth() > 10);
+    return both.getCentre();
 }
 
 } // namespace iconsequence::test

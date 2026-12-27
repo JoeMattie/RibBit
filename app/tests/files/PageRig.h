@@ -21,11 +21,16 @@ Kind* partOf(juce::Component& parent)
 
 // The whole page with a song desk behind it. Like the program's window, but never on the screen.
 struct PageRig : DeskRig {
-    explicit PageRig(std::optional<AppFolders> = std::nullopt);
+    explicit PageRig(std::optional<AppFolders> = std::nullopt, const BrowsedDisk& = {});
 
     FilesArea& area() { return *partOf<FilesArea>(page()); }
     PageView& page() { return *partOf<PageView>(window); }
     SongWindow* songWindow() { return partOf<SongWindow>(window); }
+    SongBrowser* songBrowser() override
+    {
+        auto* open = songWindow();
+        return open != nullptr ? &open->songBrowser() : nullptr;
+    }
     QuestionBox* box() { return partOf<QuestionBox>(window); }
     SongWindow& openSongWindow();
 
@@ -38,6 +43,10 @@ struct PageRig : DeskRig {
 
     MainWindow window{std::make_unique<PageView>(model)};
 };
+
+// A place in the list of the SONG window over which this answer comes up when the app asks "Save changes?". Only "Don't
+// save" and "Cancel" do.
+juce::Point<int> placeInListUnder(const juce::String& answer, PageView&, SongDesk&);
 
 inline constexpr auto command = juce::ModifierKeys::commandModifier;
 

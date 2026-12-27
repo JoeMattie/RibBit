@@ -46,9 +46,9 @@ struct RealPage : test::RealRig {
         test::deliverMessages();
     }
 
-    juce::Point<int> placeInRow(int row, juce::Point<int> inRow)
+    juce::Point<int> placeInRow(int row, int xOnPage, int fromTop = 22)
     {
-        return page.getLocalPoint(list(), list()->getRowPosition(row, true).getTopLeft() + inRow);
+        return {xOnPage, page.getLocalPoint(list(), list()->getRowPosition(row, true).getTopLeft()).y + fromTop};
     }
 
     // The second click opens the song, and the others follow just as fast. False when this machine was too slow.
@@ -122,7 +122,7 @@ struct ReturnAtOnce final : juce::FocusChangeListener {
 };
 } // namespace
 
-TEST_CASE("a triple click in the song list never saves over the file of the open song")
+TEST_CASE("a triple click in the song list never answers whether to save the open song")
 {
     juce::Point<int> size{1280, 800};
     SUBCASE("in a window of the usual size") {}
@@ -134,12 +134,14 @@ TEST_CASE("a triple click in the song list never saves over the file of the open
     RealPage rig{disk.appFolders(), size};
     const auto rowsInView = rig.list()->getHeight() / rig.list()->getRowHeight();
     REQUIRE(rowsInView >= 7);
+    const auto dontSave = test::placeInListUnder("Don't save", rig.page, rig.desk).x;
+    const auto cancel = test::placeInListUnder("Cancel", rig.page, rig.desk).x;
+    const auto besideQuestion = rig.page.getLocalArea(rig.list(), rig.list()->getLocalBounds()).getRight() - 40;
     for (int row = 0; row < rowsInView; ++row) {
         CAPTURE(row);
-        // Under each of the three answers, and at the top of the row.
-        for (const auto inRow : {juce::Point{60, 22}, juce::Point{200, 22}, juce::Point{340, 22}, juce::Point{60, 2}}) {
-            CAPTURE(inRow.toString());
-            const auto place = rig.placeInRow(row, inRow);
+        for (const auto place : {rig.placeInRow(row, dontSave), rig.placeInRow(row, cancel),
+                                 rig.placeInRow(row, dontSave, 2), rig.placeInRow(row, besideQuestion)}) {
+            CAPTURE(place.toString());
             rig.click(place);
             rig.click(place, 150);
             REQUIRE(rig.waitUntil([&] { return rig.isAsking(); }));
@@ -152,16 +154,18 @@ TEST_CASE("a triple click in the song list never saves over the file of the open
     }
 }
 
-TEST_CASE("four or five clicks in the song list never save over the file of the open song, however long they take")
+TEST_CASE("four or five clicks in the song list never answer whether to save the open song, however long they take")
 {
     const test::TemporaryFolder disk;
     RealPage rig{disk.appFolders(), {1280, 800}};
     juce::MouseEvent::setDoubleClickTimeout(test::ClickRun::doubleClick);
-    for (int row = 4; row < 8; ++row) { // The answers come up over these.
+    const auto dontSave = test::placeInListUnder("Don't save", rig.page, rig.desk);
+    const auto rowUnder = rig.list()->getRowContainingPosition(1, rig.list()->getLocalPoint(&rig.page, dontSave).y);
+    for (int row = rowUnder - 1; row <= rowUnder + 1; ++row) {
         CAPTURE(row);
         for (const int pause : {60, 150, 350, 400}) { // The clicks with the last two go on for more than a second.
             CAPTURE(pause);
-            for (int tries = 1; !rig.clickFiveTimes(rig.placeInRow(row, {60, 22}), pause); ++tries) {
+            for (int tries = 1; !rig.clickFiveTimes(rig.placeInRow(row, dontSave.x), pause); ++tries) {
                 REQUIRE(tries < 10);
                 if (rig.box() != nullptr)
                     rig.cancelQuestion();

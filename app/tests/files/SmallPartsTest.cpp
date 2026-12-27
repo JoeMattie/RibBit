@@ -88,8 +88,7 @@ TEST_CASE("without files the app works, and never has anything to save or ask")
     desk.start();
     REQUIRE(app.workspace.change(setTempo(Tempo{99})));
     desk.save();
-    desk.lookForSongs();
-    desk.chooseAndOpen();
+    desk.saveAs();
     const auto end = juce::Time::getMillisecondCounter() + 5000;
     do
         test::deliverMessages();

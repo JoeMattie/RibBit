@@ -12,7 +12,8 @@ namespace iconsequence::test {
 
 // The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
 struct QuickPage : DeskRig {
-    QuickPage()
+    explicit QuickPage(const BrowsedDisk& browsed = {}, std::optional<AppFolders> otherFolders = std::nullopt)
+        : DeskRig(std::make_unique<juce::PropertySet>(), std::move(otherFolders), browsed)
     {
         juce::MouseEvent::setDoubleClickTimeout(1000);
         window.setWantsKeyboardFocus(true); // As the real one does.
@@ -27,6 +28,11 @@ struct QuickPage : DeskRig {
     Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }
 
     juce::Button& button(const juce::String& text) { return PageRig::button(page, text); }
+    SongBrowser* songBrowser() override
+    {
+        auto* open = partOf<SongWindow>(page);
+        return open != nullptr ? &open->songBrowser() : nullptr;
+    }
     juce::String panel()
     {
         const auto* open = partOf<LargePanel>(page);

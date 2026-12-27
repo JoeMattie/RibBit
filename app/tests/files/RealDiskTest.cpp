@@ -1,5 +1,5 @@
 #include "RealRig.h"
-#include "files/SongList.h"
+#include "files/SongBrowser.h"
 #include "songfile/format/SongText.h"
 
 #include <cstdlib>
@@ -203,14 +203,13 @@ TEST_CASE("the open song is marked in the list, also when the Songs folder is re
     RealRig rig{folders};
     rig.saveIn(folders.songs.getChildFile("Bus.rib"), real.getChildFile("Bus.rib"));
 
-    SongList list{rig.desk, rig.app.songFinder};
-    list.onChoose = [] {};
-    rig.desk.lookForSongs();
-    REQUIRE(rig.waitUntil([&] { return !rig.app.songFinder.songs().empty(); }));
-    list.refresh();
-    auto& rows = *dynamic_cast<juce::ListBox*>(list.getChildComponent(0))->getListBoxModel();
-    REQUIRE(rows.getNumRows() == 1);
-    CHECK(rows.getNameForRow(0).endsWith("open now"));
+    SongBrowser browser{rig.desk};
+    const auto showsOpenSong = [&] {
+        return std::ranges::any_of(browser.rows(), [&](const auto& row) { return browser.isOpenSong(row); });
+    };
+    SUBCASE("in its real folder, where Save as has led") { browser.goHome(); }
+    SUBCASE("by the way through the link") { browser.goTo(pathTo(folders.songs)); }
+    CHECK(rig.waitUntil(showsOpenSong));
 }
 #endif
 

@@ -1,4 +1,5 @@
 #include "SongFiles.h"
+#include "DriveName.h"
 #include "LastFolders.h"
 #include "Paths.h"
 #include "RecycleBin.h"
@@ -77,10 +78,6 @@ private:
 
 class NoWindows final : public FileWindows {
 public:
-    void chooseSongToOpen(const juce::File&, std::function<void(std::optional<juce::File>)> then) override
-    {
-        then(std::nullopt);
-    }
     void chooseWhereToSave(const juce::String&, const juce::File&,
                            std::function<void(std::optional<FileToWrite>)> then) override
     {
@@ -107,7 +104,10 @@ SongFiles SongFiles::ofThisUser()
                 [hasTriedToWrite] {
                     if (hasTriedToWrite)
                         removeLeftTries(realDisk(), PlaceOfApp::ofThisApp());
-                }};
+                },
+            .browsed = {.nameOfDrive = [](const std::filesystem::path& drive) {
+                return driveNameOf(fileOf(drive)).toStdString();
+            }}};
 }
 
 SongFiles SongFiles::none()

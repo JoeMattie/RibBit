@@ -1,6 +1,7 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
 #include "../synth/HiddenWindow.h"
+#include "DrivesInMemory.h"
 #include "PageRig.h"
 #include "files/Card.h"
 #include "files/Paths.h"
@@ -165,15 +166,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-song", questions::deleteSong(file, false, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, false, true)},
             {"delete-open-song", questions::deleteSong(file, true, true)},
-            {"delete-song-in-folder",
-             questions::deleteSong(file, false, false,
-                                   "Music/Rehearsals and concerts/Theatre in the old factory by the river/Spring 2026, "
-                                   "with the new singer/Songs")},
-            {"delete-open-song-in-folder", questions::deleteSong(file, true, true, "Music/Band")},
-            {"delete-song-in-folder-without-spaces",
-             questions::deleteSong(file, false, true,
-                                   juce::String::repeatedString("Everything_from_before_the_move_", 6))},
             {"could-not-delete", questions::couldNotDelete(file)},
+            {"song-is-gone", questions::songIsGone(file)},
             {"changed-since-asked", questions::changedSinceAsked(file, true)},
             {"recover", questions::recoverSong(copy)},
             {"recover-unknown", questions::recoverSong(unknownCopy)},
@@ -461,46 +455,68 @@ TEST_CASE("the tracks that a running export leaves out fit in the two lines that
 }
 
 namespace {
-// The SONG window is open, with songs that have the same names in other folders. Then they go again.
-void saveSongsOfSeveralFolders(PictureRig& rig)
+// Everything that the SONG window can show of a disk. These folders and songs are nowhere but in memory.
+void savePicturesOfFolders()
 {
-    const auto now = juce::Time::getCurrentTime();
-    const auto add = [&](const juce::String& path, double daysAgo) {
-        const auto song = rig.disk.folder.getChildFile(path);
-        REQUIRE(song.create().wasOk());
-        REQUIRE(song.setLastModificationTime(now - juce::RelativeTime::days(daysAgo)));
-        return pathTo(song.getParentDirectory());
-    };
-    const juce::String theatre = "Music/Rehearsals and concerts/Theatre in the old factory by the river/";
-    const juce::String unsorted = "Documents/Everything that nobody has put in order since the move to the new house, ";
-    const std::vector folders{add("Music/Band/Night bus.rib", 0.5),
-                              add(theatre + "Spring 2025, with the new singer/Songs/Night bus.rib", 1.5),
-                              add(theatre + "Spring 2026, with the new singer/Songs/Night bus.rib", 2.6),
-                              add(unsorted + "and more of the same kind/Songs/Rain on the tram.rib", 3.2)};
-    rig.app.songFinder.otherFolders = [folders] { return folders; };
-    auto& songs = *test::partOf<SongList>(rig.window);
-    songs.home = rig.disk.folder;
-    rig.desk.lookForSongs();
-    rig.settle();
-    rig.saveBothSizes("window-songs-of-several-folders");
-    auto& list = *test::partOf<juce::ListBox>(songs);
-    for (int row = 0; row < list.getListBoxModel()->getNumRows(); ++row)
-        if (list.getListBoxModel()->getNameForRow(row).contains("Spring 2026"))
-            list.selectRow(row);
-    rig.press(*rig.songWindow(), "Delete");
-    rig.saveBothSizes("delete-song-of-several-folders");
-    rig.answer("Cancel");
-#if !JUCE_WINDOWS
-    const auto songsFolder = pathTo(rig.folders.songs);
-    std::filesystem::permissions(songsFolder, std::filesystem::perms::none);
-    rig.desk.lookForSongs();
-    rig.settle();
-    CHECK(songs.textAboutUnreadable().isNotEmpty());
-    rig.saveBothSizes("window-songs-folder-not-readable");
-    std::filesystem::permissions(songsFolder, std::filesystem::perms::owner_all);
+#if JUCE_WINDOWS
+    const std::filesystem::path computer{"C:\\"}, stick{"E:\\"}, dead{"N:\\"}, home{"C:\\Users\\Somebody"};
+#else
+    const std::filesystem::path computer{"/"}, stick{"/Volumes/Stick"}, dead{"/Volumes/Studio"};
+    const std::filesystem::path home{"/Users/Somebody"};
 #endif
-    rig.app.songFinder.otherFolders = {};
-    rig.desk.lookForSongs();
+    auto& disk = test::DrivesInMemory::make();
+    for (const auto& drive : {computer, stick, dead})
+        disk.addDrive(drive);
+    const auto documents = home / "Documents" / ICONSEQUENCE_PRODUCT_NAME;
+    const auto songs = documents / "Songs";
+    for (const auto* folder : {"Band", "Loops and sketches", "With the new singer, spring 2026"})
+        disk.addFolder(songs / folder);
+    int age = 0;
+    for (const auto* name :
+         {"Night bus", "Rain on the tram", "Kitchen radio", "First try",
+          "A long name that a person gave to a song because it was late, and because it had no other", "Slow one",
+          "Old idea", "Test", "Morning", "Drums only"})
+        disk.addSong(songs / (std::string{name} + ".rib"), 3 * age++);
+
+    const AppFolders folders{.songs = fileOf(songs), .exports = fileOf(documents / "Exports")};
+    PictureRig rig{folders,
+                   {.disk = disk,
+                    .nameOfDrive =
+                        [=](const auto& drive) {
+                            return drive == stick ? "Blue stick" : drive == dead ? "Studio" : "Computer";
+                        },
+                    .millisecondsUntilReading = 1,
+                    .millisecondsUntilNoAnswer = 2}};
+    rig.addSong("Night bus");
+    rig.desk.open(rig.song("Night bus"));
+    rig.settle();
+    REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
+    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
+    rig.openSongWindow();
+    auto& browser = *rig.songBrowser();
+    rig.saveBothSizes("window-songs");
+    browser.choose(songs / "Rain on the tram.rib");
+    rig.saveBothSizes("window-another-song-chosen");
+    browser.choose(songs / "Band");
+    rig.saveBothSizes("window-folder-chosen");
+    browser.goTo(songs / "Band");
+    rig.saveBothSizes("window-empty-folder");
+    browser.goToTyped("Nowhere");
+    rig.saveBothSizes("window-folder-gone");
+    browser.goTo(computer);
+    rig.settle();
+    browser.goUp();
+    rig.saveBothSizes("window-drives");
+
+    disk.stopAnswering(dead);
+    browser.goTo(dead / "Songs");
+    while (!browser.message().startsWith("This drive does not answer")) {
+        juce::Thread::sleep(1);
+        test::deliverMessages();
+    }
+    test::deliverMessages();
+    rig.saveWithoutWaiting("window-drive-without-answer");
+    disk.letAnswer(dead);
     rig.settle();
 }
 } // namespace
@@ -517,6 +533,7 @@ TEST_CASE("pictures of the files area")
     empty.saveBothSizes("page");
     empty.openSongWindow();
     empty.saveBothSizes("window-empty");
+    savePicturesOfFolders();
 
     PictureRig rig;
     REQUIRE(rig.folders.songs.createDirectory().wasOk());
@@ -533,9 +550,7 @@ TEST_CASE("pictures of the files area")
     rig.settle();
     REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
     REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
-    test::partOf<juce::ListBox>(rig.openSongWindow())->selectRow(2);
-    rig.saveBothSizes("window-songs");
-    saveSongsOfSeveralFolders(rig);
+    rig.openSongWindow();
 
     auto longSong = rig.app.editor.song();
     slotIn(longSong, 0, {2, 0}) = Note{};

@@ -84,34 +84,19 @@ TEST_CASE("New starts an empty song")
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("Open takes a song from the system's window")
+TEST_CASE("Open stops the song that plays and puts the other one in its place")
 {
     DeskRig rig;
     const auto song = rig.addSong("Tram");
     rig.app.workspace.togglePlay();
-    rig.desk.chooseAndOpen();
+    rig.desk.open(song);
     rig.settle();
-    REQUIRE(rig.windows->isOpen());
-    CHECK(rig.windows->startedAt == rig.folders.songs);
-
-    SUBCASE("a song")
-    {
-        rig.windows->choose(song);
-        rig.settle();
-        CHECK(rig.app.editor.song().name == "Tram");
-        CHECK(rig.desk.file() == song);
-        CHECK(rig.desk.title() == "Tram");
-        CHECK_FALSE(rig.desk.hasUnsavedChanges());
-        CHECK_FALSE(rig.app.workspace.isPlaying()); // Open stops it.
-        CHECK(rig.desk.question() == nullptr);
-    }
-    SUBCASE("cancel")
-    {
-        rig.windows->cancel();
-        rig.settle();
-        CHECK(rig.app.workspace.isPlaying());
-        CHECK(rig.desk.file() == juce::File{});
-    }
+    CHECK(rig.app.editor.song().name == "Tram");
+    CHECK(rig.desk.file() == song);
+    CHECK(rig.desk.title() == "Tram");
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK(rig.desk.question() == nullptr);
 }
 
 TEST_CASE("without unsaved changes nothing is asked")
@@ -688,29 +673,6 @@ TEST_CASE("a file that has been repaired opens when it arrives again while the a
     rig.answer("OK");
     CHECK(rig.app.editor.song().name == "Tram");
     CHECK(rig.desk.question() == nullptr);
-}
-
-TEST_CASE("the list holds the songs in the folder, the newest first")
-{
-    DeskRig rig;
-    rig.desk.lookForSongs();
-    rig.settle();
-    CHECK(rig.app.songFinder.songs().empty()); // There is no folder yet.
-    CHECK_FALSE(rig.folders.songs.exists());
-
-    REQUIRE(rig.folders.songs.createDirectory().wasOk());
-    const auto now = juce::Time::getCurrentTime();
-    for (const auto& [name, daysAgo] : {std::pair{"Old", 9}, std::pair{"New", 0}, std::pair{"Middle", 3}}) {
-        REQUIRE(rig.song(name).create().wasOk());
-        REQUIRE(rig.song(name).setLastModificationTime(now - juce::RelativeTime::days(daysAgo)));
-    }
-    REQUIRE(rig.folders.songs.getChildFile("Notes.txt").create().wasOk());
-    rig.desk.lookForSongs();
-    rig.settle();
-    juce::StringArray names;
-    for (const auto& song : rig.app.songFinder.songs())
-        names.add(fileOf(song.file).getFileNameWithoutExtension());
-    CHECK(names == juce::StringArray{"New", "Middle", "Old"});
 }
 
 TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
