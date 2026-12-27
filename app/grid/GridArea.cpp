@@ -461,6 +461,7 @@ void GridArea::cancelPress()
         return;
     press.reset();
     workspace.setDragging(false);
+    updateMouseCursor();
     refresh();
 }
 

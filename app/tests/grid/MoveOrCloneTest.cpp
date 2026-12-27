@@ -272,6 +272,39 @@ TEST_CASE("Escape ends a drag in either mode and brings everything back, and key
         }
 }
 
+TEST_CASE("the pointer changes at once with a key and with Escape, while the mouse stands still")
+{
+    // JUCE asks here each time it puts a pointer on the screen.
+    struct PointerOnScreen final : juce::LookAndFeel_V4 {
+        juce::MouseCursor getMouseCursorFor(juce::Component& component) override
+        {
+            return shown = juce::LookAndFeel_V4::getMouseCursorFor(component);
+        }
+        juce::MouseCursor shown;
+    };
+    for (const bool clones : {false, true}) {
+        CAPTURE(clones);
+        DraggedGrid t;
+        PointerOnScreen pointer;
+        t.grid.setLookAndFeel(&pointer);
+        {
+            test::HiddenWindow window{t.grid};
+            window.pressAt(t.grid, t.centreOf(source), 5000);
+            window.dragTo(t.grid, t.centreOf(target), 5100);
+            window.changeKeys(ctrl);
+            CHECK(pointer.shown == juce::MouseCursor::CopyingCursor);
+            window.changeKeys(noKey);
+            CHECK(pointer.shown == juce::MouseCursor::DraggingHandCursor);
+            if (clones)
+                window.changeKeys(ctrl);
+            window.getPeer()->handleKeyPress(KeyPress{KeyPress::escapeKey});
+            CHECK(pointer.shown == juce::MouseCursor::NormalCursor);
+            window.releaseAt(t.grid, t.centreOf(target), 5200);
+        }
+        t.grid.setLookAndFeel(nullptr);
+    }
+}
+
 TEST_CASE("a drag that always clones is red whatever keys are held or let go of")
 {
     struct Case {
