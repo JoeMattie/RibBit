@@ -429,7 +429,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 16 tracks, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
-| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). A selection box is [red until you let go](#dragging-notes-move-or-copy) (decided by Louie, 2026-12-26). | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). A selection box is [red until you let go](#dragging-notes-move-or-copy). While you drag notes, the box around the place where they will land is white for Move and red for Clone (both decided by Louie, 2026-12-26). | First version |
 | Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** in steps of two octaves, and neighbouring notes have different hues. The fill is the same with every instrument. [How it is worked out](#the-fill-of-a-note) is below. **A note looks like a small raised key** and shows only its name. **The louder it is, the higher it stands.** [Its sizes](#the-shape-of-a-note) are below too. The border touches the fill. The name, the glide line and the square of a stop are **white on every note**, plain, with no outline or shadow. The first tester chose all this from pictures on 2026-12-24, and the fills on 2026-12-26. Notes after END lie under a dark cover of 60%, a default that is easy to change. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
@@ -872,11 +872,24 @@ Everything else in this section is **Proposal**, for the first version, unless i
 | A filled slot inside a selection | The whole selection is moved or copied. |
 | An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
-| A filled slot with Ctrl, or with Option on a Mac | Always copies, whatever the Move/Copy button says. |
-| A filled slot with the middle button | The same (**decided** by the first tester, 2026-12-26). |
+| A filled slot with Ctrl, or with Option on a Mac | Copies, whatever the Move/Copy button says, if the key is down when you let go (**decided** by Louie, 2026-12-26). |
+| A filled slot with the middle button | Always copies, whatever the Move/Copy button says (**decided** by the first tester, 2026-12-26). |
 | A stop or a pattern break, with the right button | Copies as well, but a drag that begins to the left draws a selection box, as from a note. |
 
-The mouse button that began the press decides, and the keys that are held when the drag starts. Another button that comes down in between changes nothing. If Shift is held together with one of the others, or after the click before a clone, Shift wins. The one exception is [dragging a pitch](#how-long-notes-ring), where Shift means octaves and can also be pressed later.
+The mouse button that began the press decides. Another button that comes down in between changes nothing. Shift counts when the drag starts: if it is held then, together with one of the others or after the click before a clone, Shift wins. The one exception is [dragging a pitch](#how-long-notes-ring), where Shift means octaves and can also be pressed later.
+
+**Switching between Move and Clone during a drag**
+
+**Decided** by Louie, 2026-12-26:
+
+> **Ctrl switches a drag of notes between Move and Clone at any time. The keys that are down when you let go decide. The box at the target is white for Move and red for Clone.**
+
+- Option on a Mac does the same (**our choice**). A key that is already down when the drag starts counts at once.
+- When a key goes down or up, the box, the notes in the picture and the pointer change at once, also while the pointer stands still.
+- Without a key, the Move/Copy button decides, as it was set when the drag started. On Copy, every drag of notes is red, with or without a key.
+- Some drags always clone, so they are always red: with the middle button, right after a click on the note, and from a stop or END with the right button.
+- The box is one plain solid line around the place where the notes will land. The green frame of the cursor is left out during the drag, because it would hide the colour around a single note. The slots inside a larger box are tinted in the same colour, and the frame around the place where the notes came from is grey (**our choice**).
+- The red is that of Clear (#ff4b4b), as for a selection box.
 
 **What a selection box selects**
 
@@ -984,7 +997,7 @@ All of these are **Proposal**, for the first version:
 | A second right click on the same slot, as in a double click by mistake | Erases the note or the stop that the first click has put there. The selection stays. If only this note or stop was copied, the selection is then an empty slot, so the next right click copies nothing. Undo brings the copy back, still selected. |
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, and then [beside it](#details-that-follow-from-those-decisions). A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
 | When it counts | From an empty slot, the click counts when you let go in the same slot. Reaching another slot starts a selection box. From a note, stop or break, a shake of less than 4 units both horizontally and vertically still counts as a click, even across the edge. On a note, [the first movement of 4 units](#how-long-notes-ring) starts the drag, also inside the slot. From a stop or a break, the drag starts when the pointer has moved at least that far and leaves the slot. |
-| Ctrl with a click | On a Mac it is a right click, and a drag with it copies. On Windows it stays a normal click. |
+| Ctrl with a click | On a Mac it is a right click, and a drag with it copies if Ctrl is still down when you let go. On Windows it stays a normal click. |
 | Undo | Each right click that changes the pattern is one undo step, [except during live recording](#undo). Undo of a copy also selects what was selected before the click, and Redo selects the copy again. Neither does so when something else has been selected since. |
 
 ### Details that follow from those decisions
