@@ -83,12 +83,13 @@ std::optional<fs::path> folderAbove(const fs::path& folder, const std::vector<fs
     const auto isDrive = [&](const fs::path& drive) {
         return here == withoutSeparatorAtEnd(drive.lexically_normal());
     };
-    if (std::ranges::any_of(drives, isDrive) || here == withoutSeparatorAtEnd(topOfDrive(here)))
+    const fs::path top = topOfDrive(here);
+    if (std::ranges::any_of(drives, isDrive) || here == withoutSeparatorAtEnd(top))
         return std::nullopt;
     const fs::path above = here.parent_path();
     if (above == here)
         return std::nullopt;
-    return above;
+    return withoutSeparatorAtEnd(above) == withoutSeparatorAtEnd(top) ? top : above;
 }
 
 // Its threads share it, and it stays for as long as they run.
