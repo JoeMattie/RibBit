@@ -130,3 +130,18 @@ TEST_CASE("the switch for Track Lock does nothing while a finger holds the grid"
     rig.press(rig.page(), trackLock);
     CHECK(rig.isOn());
 }
+
+TEST_CASE("the message about the kept song is also true when Save as has replaced another song")
+{
+    SaveEnd end;
+    end.saved = true;
+    end.file = "/Songs/Rain.rib";
+    end.oldSong = "/Songs/Rain (before lock mode).rib";
+    end.oldSongReason = OldSongReason::beforeTrackLock;
+    const auto message = questions::keptOldSong(end);
+    CHECK(message.title == questions::quoted("Rain.rib") + " is saved, and the old song is kept.");
+    CHECK(message.text == "Instrument Track Lock Mode changes the instruments of notes. The song that was in this file "
+                          "before is beside it as " +
+                              questions::quoted("Rain (before lock mode).rib") +
+                              ", with the instruments that its notes had.");
+}

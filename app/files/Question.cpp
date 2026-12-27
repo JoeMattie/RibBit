@@ -827,10 +827,11 @@ Question trouble(const KeeperTrouble& trouble)
 Question keptOldSong(const SaveEnd& end)
 {
     if (end.oldSongReason == OldSongReason::beforeTrackLock)
-        return message(quoted(nameOf(end.file)) + " is saved with other instruments.",
-                       "Instrument Track Lock Mode has given its notes the instruments of their tracks. The song as it "
-                       "was before is beside it as " +
-                           quoted(nameOf(end.oldSong)) + ".");
+        // Also true after Save as over another song, which the mode has not touched.
+        return message(quoted(nameOf(end.file)) + " is saved, and the old song is kept.",
+                       "Instrument Track Lock Mode changes the instruments of notes. The song that was in this file "
+                       "before is beside it as " +
+                           quoted(nameOf(end.oldSong)) + ", with the instruments that its notes had.");
     return message(quoted(nameOf(end.file)) + " has " + juce::String{trackCount} + " tracks now.",
                    "Older versions of RibBit cannot open it any more. The song as it was, with 8 tracks, is beside it "
                    "as " +
