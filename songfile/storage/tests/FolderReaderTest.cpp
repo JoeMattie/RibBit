@@ -229,6 +229,25 @@ TEST_CASE("a folder: who goes on is asked before each song link is resolved, and
     CHECK(resolved == 1);
 }
 
+TEST_CASE("a folder: one that is stopped during its only song link has nothing, and is not looked at again")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.put(songs / "Link.rib", "");
+    disk.put(stick / "One.rib", "");
+    disk.links = {{songs / "Link.rib", stick / "One.rib"}};
+    bool isStopped = false;
+    bool wentOn = false;
+    disk.beforeResolved = [&](const fs::path&) { isStopped = true; };
+    disk.beforeCall = [&](const std::string&, const fs::path&) { wentOn = wentOn || isStopped; };
+    const FolderContents found = readFolder(disk, songs, [&] { return !isStopped; });
+    CHECK(isStopped);
+    CHECK(!wentOn);
+    CHECK(found.state == State::stopped);
+    CHECK(found.folders.empty());
+    CHECK(found.songs.empty());
+}
+
 TEST_CASE("a folder: whoever cannot see into it learns why")
 {
     FakeDisk disk;
