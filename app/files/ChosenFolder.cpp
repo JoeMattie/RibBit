@@ -35,9 +35,10 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
 }
 } // namespace
 
-ChosenFolder::ChosenFolder(juce::PropertySet& appSettings, juce::String nameOfSetting, const juce::File& homeFolder,
-                           const juce::File& usual, const BrowsedDisk& disk)
-    : settings(appSettings),
+ChosenFolder::ChosenFolder(juce::String itsFiles, juce::PropertySet& appSettings, juce::String nameOfSetting,
+                           const juce::File& homeFolder, const juce::File& usual, const BrowsedDisk& disk)
+    : files(std::move(itsFiles)),
+      settings(appSettings),
       setting(std::move(nameOfSetting)),
       home(homeFolder),
       browsed(disk),

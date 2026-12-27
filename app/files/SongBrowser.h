@@ -22,6 +22,7 @@ public:
         juce::String name; // As people see it, so a song has no ending.
         std::optional<std::filesystem::file_time_type> changed = {};
         std::filesystem::path leadsTo = {}; // The song in another place, if this is only a link to it.
+        juce::String where = {};            // The path of a folder that lies elsewhere. The name does not tell it.
 
         bool operator==(const Row&) const = default;
     };
@@ -37,7 +38,8 @@ public:
 
     juce::ChangeBroadcaster changes; // Tells its listeners about everything here, a moment later.
 
-    // To the folder of the open song, with that song chosen. A song that was never saved leads to the Songs folder.
+    // To the folder of the open song, with that song chosen. A song that was never saved leads to the folder for new
+    // songs.
     void goHome();
     bool isAway() const; // Whether goHome() would lead anywhere.
     // Give it a whole path. The path of a file leads to its folder.
@@ -47,8 +49,8 @@ public:
     void goUp();
     void refresh(); // Reads the same folder again. Its rows stay until the new ones are there.
 
-    // Only the way up while the message stands in place of the rest.
-    const std::vector<Row>& rows() const { return isRead && message().isEmpty() ? all : wayUp; }
+    // Only the ways out while the message stands in place of the rest.
+    const std::vector<Row>& rows() const { return isRead && message().isEmpty() ? all : waysOut; }
     juce::String message() const;
     juce::String pathText() const; // Empty in the list of drives.
     int visits() const { return visited; } // One more each time that somebody goes somewhere, also to the same place.
@@ -99,7 +101,7 @@ private:
 
     Path homeFolder() const;
     void leave();
-    void showWayUp();
+    void showWaysOut();
     void read();
     void show(const FolderContents&);
     void showDrives(const Path& toChoose);
@@ -121,8 +123,9 @@ private:
     bool isReading = false;
     bool isRead = false; // Since somebody has come here.
     juce::String trouble;
-    std::vector<Row> wayUp; // One row, or none in the list of drives.
-    std::vector<Row> all;   // That one comes first here, too.
+    // The way up, and from the usual folder for songs to the chosen one and back. None in the list of drives.
+    std::vector<Row> waysOut;
+    std::vector<Row> all; // Those come first here, too.
     Path chosenPath;
     bool followsOpenSong = false; // After Cancel, until somebody chooses another row.
     Path openFile; // Of the open song. Empty when it has none.

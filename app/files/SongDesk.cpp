@@ -11,9 +11,9 @@
 namespace iconsequence {
 
 namespace {
+// The last ones that were used.
 const juce::String songFolderSetting = "files.songFolder";
-const juce::String exportFolderSetting = "files.exportFolder"; // The last one that was used.
-const juce::String chosenExportFolderSetting = "files.chosenExportFolder";
+const juce::String exportFolderSetting = "files.exportFolder";
 
 // The first of these folders that is there, or else the usual one. Only that one is made, and it can take a moment on a
 // slow drive.
@@ -63,8 +63,10 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       tidyUp(std::move(files.tidyUp)),
       browsed(std::move(files.browsed)),
       savedPlaces(realDisk(), folders),
-      forExports(appSettings, chosenExportFolderSetting, folders.home, lastFolders.forNewFiles(folders.exports),
-                 browsed),
+      forSongs("songs", appSettings, "files.chosenSongFolder", folders.home, lastFolders.forNewFiles(folders.songs),
+               browsed),
+      forExports("exports", appSettings, "files.chosenExportFolder", folders.home,
+                 lastFolders.forNewFiles(folders.exports), browsed),
       spare(folders, files.disk),
       smallFiles(folders.saves, files.disk,
                  [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
@@ -84,7 +86,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
             openSaveAs->trouble = trouble; // Now it has the number for giving up.
         ask(questions::trouble(trouble), {{}, [this, trouble] { giveUp(trouble); }});
     };
-    forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); }; // Or the next export would begin there.
+    // Or the next new file would go where the last one went.
+    forSongs.onChoice = [this] { lastFolders.forget(songFolderSetting); };
+    forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); };
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
@@ -111,7 +115,7 @@ void SongDesk::start()
     startTimer(millisecondsBetweenTicks);
     for (const auto& news : newsAboutHome(folders, settings))
         ask(news.message, {[this, news] { rememberTold(settings, news); }});
-    forExports.look([this] { tellIfGone(forExports); });
+    lookForChosenFolders();
     spare.start();
     noting.run(
         [work = tidyUp] {
@@ -673,6 +677,8 @@ void SongDesk::findFile(const std::function<void(bool)>& then)
 
 void SongDesk::tellWhereItIs(bool wasRecovered)
 {
+    if (liesIn(file(), forSongs.places().chosen)) // It is where the person wants it, whatever home folder that is in.
+        return;
     background.run(spare.isElsewhere(keeper->file()), [this, song = file(), wasRecovered](std::optional<bool> isIt) {
         if (isIt.value_or(wasRecovered))
             workspace.say(questions::savedElsewhere(song, isSongsFolderBesideTheApp()));
@@ -690,7 +696,7 @@ void SongDesk::saveAsThen(const ThenIfSaved& then, const juce::String& suggested
                                      : file();
             const NameToSuggest name{.heading = "Save the song as",
                                      .folderSetting = songFolderSetting,
-                                     .folder = {folders.songs},
+                                     .folder = forSongs.places(),
                                      .title = title(),
                                      .ending = toText(songFile.ending),
                                      .besides = newFile};
@@ -1040,12 +1046,25 @@ void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
         goOn();
 }
 
-void SongDesk::tellIfGone(ChosenFolder& folder)
+void SongDesk::lookForChosenFolders()
 {
-    const auto& places = folder.places();
-    if (places.isGone)
-        ask(questions::exportFolderIsGone(places.chosen, places.usual),
-            {[this, &folder] { folder.look([this, &folder] { tellIfGone(folder); }); }});
+    const auto all = chosenFolders();
+    const auto left = std::make_shared<std::size_t>(all.size());
+    for (auto* folder : all)
+        folder->look([this, left] {
+            if (--*left == 0)
+                tellWhichAreGone();
+        });
+}
+
+void SongDesk::tellWhichAreGone()
+{
+    std::vector<questions::GoneFolder> gone;
+    for (const auto* folder : chosenFolders())
+        if (const auto& places = folder->places(); places.isGone)
+            gone.push_back({folder->files, places.chosen, places.usual});
+    if (!gone.empty())
+        ask(questions::foldersAreGone(gone), {[this] { lookForChosenFolders(); }});
 }
 
 void SongDesk::chooseFolder(ChosenFolder& folder)
@@ -1087,8 +1106,9 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
     if (hasChoice)
         last = [inside = lastFolders.findInside(name.folder.inUse(), name.folderSetting)] { return inside; };
     background.run(
-        [this, name, fromTitle, hasChoice, last] {
-            const auto besides = name.besides == juce::File{} ? juce::File{} : lastFolders.besides(name.besides);
+        [this, name, fromTitle, hasChoice, last, chosenForSongs = forSongs.places().chosen] {
+            const auto staysThere = name.besides == juce::File{} || liesIn(name.besides, chosenForSongs);
+            const auto besides = staysThere ? name.besides : lastFolders.besides(name.besides);
             if (besides != juce::File{} && besides.getParentDirectory().isDirectory())
                 return freeNameLike(besides);
             const auto usual = lastFolders.forNewFiles(name.folder.usual);

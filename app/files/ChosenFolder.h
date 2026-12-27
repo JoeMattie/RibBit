@@ -22,9 +22,11 @@ public:
         const juce::File& inUse() const { return chosen == juce::File{} || isGone ? usual : chosen; }
     };
 
-    ChosenFolder(juce::PropertySet&, juce::String nameOfSetting, const juce::File& home, const juce::File& usual,
-                 const BrowsedDisk&);
+    // The files are named as in a sentence, such as "exports".
+    ChosenFolder(juce::String files, juce::PropertySet&, juce::String nameOfSetting, const juce::File& home,
+                 const juce::File& usual, const BrowsedDisk&);
 
+    const juce::String files;
     juce::ChangeBroadcaster changes; // Tells its listeners about new places, a moment later.
     std::function<void()> onChoice;  // The person has chosen another folder or the usual one.
     const Places& places() const { return now; }

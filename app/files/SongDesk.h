@@ -50,7 +50,9 @@ public:
 
     // Songs from another folder can still come, and the app has been looking for them for longer than a second.
     bool isLookingForOldSongs() const { return looksForLong; }
-    juce::File songsFolder() const { return folders.songs; }
+    juce::File usualSongsFolder() const { return folders.songs; }
+    // The one that the person has chosen in Settings. Empty while there is none, or while it is gone.
+    juce::File chosenSongsFolder() const { return forSongs.places().isGone ? juce::File{} : forSongs.places().chosen; }
     // One more each time that this may have changed a file of the person. Whoever shows a folder reads it again then.
     int filesChanged() const { return changedFiles; }
     const BrowsedDisk& diskToBrowse() const { return browsed; }
@@ -77,7 +79,8 @@ public:
     void savePicture(const juce::File& song, std::function<juce::Image()> draw);
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
-    ChosenFolder& exportFolder() { return forExports; } // For all three, when somebody has chosen one.
+    // Where new files go, for the page with the settings.
+    std::array<ChosenFolder*, 2> chosenFolders() { return {&forSongs, &forExports}; }
     // Asks for another folder in the system's window.
     void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
@@ -99,8 +102,9 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || forExports.isWorking() || sound->isWorking() ||
-               smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
+               sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
+               lookingForLeftCopies;
     }
 
 private:
@@ -214,7 +218,8 @@ private:
     void showFilesLeft(const SaveEnd&, const Then& then = {});
     void tellAboutOldSong(const SaveEnd&, const Then& then);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
-    void tellIfGone(ChosenFolder&);
+    void lookForChosenFolders();
+    void tellWhichAreGone();
     void openFolderWindow(ChosenFolder&);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
@@ -284,7 +289,7 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
-    ChosenFolder forExports;
+    ChosenFolder forSongs, forExports;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
