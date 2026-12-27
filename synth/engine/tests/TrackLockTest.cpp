@@ -216,7 +216,7 @@ TEST_CASE("Track Lock can be switched on one thread while the sound comes from a
     CHECK(app.engine.playhead().state == PlayState::playing);
 }
 
-TEST_CASE("with a held note on the last step, a Track Lock switch in one column does not change the sound after the boundary")
+TEST_CASE("with a held note on the last step, a Track Lock switch in one column sounds the same after the boundary as a later one or none")
 {
     SUBCASE("a replacement with the same notes")
     {
@@ -253,12 +253,12 @@ TEST_CASE("with a held note on the last step, a Track Lock switch in one column 
         switched.renderSteps(stepCount - 4);
         const auto beyond = switched.renderSteps(2);
 
-        SoundSession control{sharedLastNoteSong()};
+        SoundSession control{sharedLastNoteSong()}; // The same edit without the switch.
         control.apply(switchTrackLockOn({}));
         REQUIRE(control.engine.play({0, 0}));
-        control.renderSteps(stepCount);
+        control.renderSteps(4);
         control.apply(setPitches(0, {{SlotPosition{0, stepCount - 1}, Pitch{72}}}));
-        control.apply(switchTrackLockOff());
+        control.renderSteps(stepCount - 4);
         const auto expected = control.renderSteps(2);
 
         CHECK(loudest(expected) > 0.01f);
@@ -317,7 +317,7 @@ TEST_CASE("with the Track Lock mode changed in a column, a held note still stops
     CHECK(loudest(session.renderSteps(3)) == 0.0f);
 }
 
-TEST_CASE("an empty pattern moved under Track Lock leaves the old row idle for a glide note in the next column")
+TEST_CASE("a new note in an empty pattern that was moved before Track Lock went off sounds in the old row only with that track's instrument")
 {
     Song song = makeNewSong();
     song.patterns.clear();
@@ -345,8 +345,12 @@ TEST_CASE("an empty pattern moved under Track Lock leaves the old row idle for a
     session.apply(switchTrackLockOff());
     session.renderSteps(1);
     session.apply(setSlot(0, {4, stepCount - 1}, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}}));
-    session.renderSteps(stepCount - 5);
+    session.renderSteps(stepCount - 6);
     session.engine.takeLevels();
+    session.renderSteps(1); // Until the column ends, the note plays in the old row. Instrument 9 is silent.
+    const Levels lastStep = session.engine.takeLevels();
+    CHECK(lastStep.tracks[8] == 0.0f);
+    CHECK(lastStep.tracks[4] == 0.0f);
     session.renderSteps(1); // The next column starts with the glide note on the old row.
     const Levels atStart = session.engine.takeLevels();
     CHECK(atStart.tracks[8] == 0.0f);

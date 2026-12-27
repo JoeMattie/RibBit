@@ -14,4 +14,8 @@ Status putCopy(Song& song, std::optional<PatternId>& slot, Pattern pattern);
 /// The same with an empty pattern, for a slot that has none.
 Status putEmptyPattern(Song& song, std::optional<PatternId>& slot);
 
+/// The same for a slot that shares its pattern with a row above and now gets a copy for its own row. See
+/// Pattern::split.
+Status splitPattern(Song& song, std::optional<PatternId>& slot, int row);
+
 } // namespace iconsequence

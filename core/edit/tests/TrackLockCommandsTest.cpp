@@ -176,6 +176,53 @@ TEST_CASE("switching Track Lock off gives each further row a copy, and every slo
     }
 }
 
+TEST_CASE("only the copies that Track Lock off makes know the pattern and the row that they are from")
+{
+    Editor editor{songWith(1, {"0.0."})};
+    switchOn(editor);
+    REQUIRE(editor.apply(switchTrackLockOff()).ok());
+    const auto patternOf = [&](int number) { return *editor.song().findPattern(patternWithNumber(number)); };
+    const Identity original = patternOf(0).identity;
+    const auto isCopyForRow2 = [&](const Pattern& pattern) {
+        return pattern.split && pattern.split->from == original && pattern.split->row == 2;
+    };
+    REQUIRE(orderOf(editor.song()) == Order{"0.1."});
+    CHECK_FALSE(patternOf(0).split);
+    CHECK(isCopyForRow2(patternOf(1)));
+
+    SUBCASE("Undo and Redo")
+    {
+        const Identity copy = patternOf(1).identity;
+        REQUIRE(editor.undo());
+        CHECK(editor.song().patterns.size() == 1);
+        REQUIRE(editor.redo());
+        CHECK(patternOf(1).identity == copy);
+        CHECK(isCopyForRow2(patternOf(1)));
+    }
+    SUBCASE("Repeat plays the same pattern")
+    {
+        REQUIRE(editor.apply(repeatPattern({0, 2})).ok());
+        CHECK(editor.song().patterns.size() == 2);
+        CHECK(isCopyForRow2(patternOf(1)));
+    }
+    SUBCASE("a copy that somebody makes")
+    {
+        const std::vector<Command> commands{copyPattern({0, 2}), copyColumn(0),
+            copyPatternTo({0, 2}, {0, 1}, CopyOfPattern::withNewNumber),
+            copyPatternBetween({0, 2}, {1, 2}, CopyOfPattern::withNewNumber),
+            pasteAsCopies(copyPlaces(editor.song(), 0, 1), 1)};
+        for (const Command& command : commands) {
+            CAPTURE(command.label);
+            REQUIRE(editor.apply(command).ok());
+            CHECK(isCopyForRow2(patternOf(1)));
+            REQUIRE(editor.song().patterns.size() > 2);
+            for (std::size_t number = 2; number < editor.song().patterns.size(); ++number)
+                CHECK_FALSE(editor.song().patterns[number].split);
+            REQUIRE(editor.undo());
+        }
+    }
+}
+
 TEST_CASE("switching Track Lock off is refused when the song would have too many patterns")
 {
     Editor editor{songWith(mostPatterns, {"0.0."})};

@@ -6,6 +6,7 @@
 #include "core/playback/PlayOrder.h"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -34,10 +35,13 @@ enum class RingingNotes {
 /// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
 /// column joins in, and one that began empty in such a slot goes when Undo takes it out of the song.
 ///
-/// A switch of Song::trackLock counts from the next column on, and so do the notes, the breaks and the order changed
-/// after it. The column that plays goes on as it was last heard. Undo and Redo that go past a switch count as one, too.
-/// The instruments are always those of the song. So a note whose instrument is gone stays silent for the rest of the
-/// column, and one whose instrument was missing sounds once the switch has added it.
+/// A switch of Song::trackLock changes only which instruments play, and that counts from the next column on. Undo and
+/// Redo that go past a switch count as one, too. The column that plays keeps the instrument of each note as it was last
+/// heard, and a new note plays by the mode that the column began with. Everything else goes on as without a switch. Two
+/// things keep it so:
+/// - A row whose pattern the switch splits goes on with the copy that it gets, and back with Undo.
+/// - When the column ends while a switch waits, a held note that began in it ends too, unless its pattern still stands
+///   in its place in the song.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -126,14 +130,23 @@ private:
         PatternId id;
         Identity identity;
         bool beganEmpty;
+        std::optional<PatternSplit> split;
+        bool isSetAside = false; ///< Whether the song has it in no column, so that a new pattern can take its number.
     };
+    static PlayingPattern asPlaying(const Pattern& pattern)
+    {
+        return {pattern.id, pattern.identity, pattern.beganEmpty, pattern.split};
+    }
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
+    void followSplits(const Song& song);
+    const Pattern* patternAfterSwitch(int row, const PlayingPattern& playing, const Song& song) const;
     void followPatterns(const Song& song);
     void followPattern(int row, const Song& song);
     bool wasUndone(int row, const Song& song) const;
     void startPattern(int row, const Song& song);
+    void playPattern(int row, const Pattern& pattern);
     const Pattern* patternInOrder(int row, const Song& song) const;
     bool isPlayingElsewhere(int row, const Song& song) const;
     void showPosition();
@@ -144,8 +157,11 @@ private:
     static bool canHappen(const Jump& jump, const Song& song);
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
+    void endNotesOutOfPlace(const Song& song);
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
+    InstrumentNumber instrumentInColumn(const Song& song, int track, const Note& note) const;
+    bool isSwitchWaiting(const Song& song) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
 
     double sampleRate;
@@ -161,8 +177,14 @@ private:
     std::optional<FollowedPlace> playingPlace; ///< Empty before the first one.
     PlaceMemory places;
 
-    std::optional<Identity> columnSwitch; ///< The switch of the mode that the column began with.
-    bool playsByTracks = false;           ///< Whether the mode was on when the column began.
+    std::optional<Identity> columnSwitch;   ///< The switch of the mode that the column began with.
+    bool playsByTracks = false;             ///< Whether the mode was on when the column began.
+    std::optional<Identity> followedSwitch; ///< The switch of the song that the patterns were last followed in.
+    SlotGrid heardSlots;                    ///< What the patterns held before a switch began to wait.
+    /// For each track whose note began in this column and has not ended, the pattern that the note is from. The row can
+    /// play another one by now, because Undo took that one away.
+    std::array<std::optional<PlayingPattern>, trackCount> heldNotes;
+    std::bitset<trackCount> endingNotes; ///< The tracks whose note ends with the column that played before.
 
     std::optional<StartRequest> startRequest;
     std::optional<JumpRequest> jumpRequest;
