@@ -13,6 +13,10 @@ char32_t systemLetterAt(char place);
 // the main block. Always false on a Mac, where JUCE has codes of its own for the number pad.
 bool isFromNumberPad(int keyCode);
 
+// Whether the key press that the system reports now comes from a key that has been held for a while, and not from a new
+// press. On Windows, only while an AccentKeys lives.
+bool isRepeatOfHeldKey();
+
 // The letter at a place of a keyboard that does not have to be in use, by the system's own name for it. For tests.
 char32_t systemLetterAt(char place, const char* keyboard);
 

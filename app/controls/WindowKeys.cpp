@@ -39,7 +39,8 @@ bool WindowKeys::keyPressed(const juce::KeyPress& key, juce::Component*)
     const int code = key.getKeyCode();
     if (const auto press = pressed.find(code); press != pressed.end())
         return press->second.counts || !key.getModifiers().isAnyModifierKeyDown(); // With one, it is a shortcut.
-    if (!onDown || !onDown(key))
+    // The press of this key was for others, such as the Z of an Undo. So its repeats are not for this area either.
+    if (!onDown || isRepeat() || !onDown(key))
         return false;
     pressed.insert({code, {.wasSeenDown = isKeyDown(code)}});
     startTimerHz(checksPerSecond); // A release is not reported while another program is in front.
