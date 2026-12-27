@@ -7,8 +7,10 @@ set(sources
     Lfo.cpp
     Motion.cpp
     MovingPitch.cpp
+    NoteLoudness.cpp
     Oscillator.cpp
     PlayedControls.cpp
+    Tails.cpp
     Tone.cpp
     TrackVoices.cpp
     Voice.cpp)
@@ -23,5 +25,6 @@ set(tests
     tests/Reference.cpp
     tests/SettingsTest.cpp
     tests/SongSoundTest.cpp
+    tests/TailsTest.cpp
     tests/TrackVoicesTest.cpp
     tests/VoiceTest.cpp)
