@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -476,6 +477,21 @@ TEST_CASE("reading folders: a disk that throws while it resolves a link answers 
     CHECK(rig.shown[0].state == State::read);
     CHECK(songsIn(rig.shown[0]) == Names{"Song.rib"});
     CHECK(rig.shown[0].songs[0].leadsTo == stick / "Song.rib");
+}
+
+TEST_CASE("reading folders: the same folders show in the same order, however the drive lists them")
+{
+    Rig rig;
+    Names listed{"Край", "Краина", "Країна", "Ol", "öl", "øl", "Gross A", "Grossball", "Groß 2", "Set 10", "Set 2"};
+    rig.disk.arrangeFolders = [&](Names& found) { found = listed; };
+    const auto reader = rig.makeReader();
+    for (std::size_t turn = 0; turn < listed.size(); ++turn) {
+        std::ranges::rotate(listed, listed.begin() + 1);
+        reader->read(songs, rig.intoShown());
+        REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == turn + 1; }));
+        CHECK(foldersIn(rig.shown[turn]).size() == listed.size());
+        CHECK(foldersIn(rig.shown[turn]) == foldersIn(rig.shown[0]));
+    }
 }
 
 TEST_CASE("reading drives: a drive whose name throws gets an empty name, and can say it on the next look")

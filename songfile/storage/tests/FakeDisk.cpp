@@ -452,6 +452,8 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
                 continue;
             found.push_back(textOf(other.filename()));
         }
+        if (arrangeFolders)
+            arrangeFolders(found);
         return DiskResult::done;
     });
     std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
