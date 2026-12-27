@@ -26,6 +26,14 @@ void SongPictureBox::show(const Song& newSong)
     repaint();
 }
 
+void SongPictureBox::showNothing()
+{
+    song = {};
+    picture = {};
+    drawing.forget();
+    repaint();
+}
+
 void SongPictureBox::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colours::black);
@@ -41,7 +49,7 @@ void SongPictureBox::paint(juce::Graphics& g)
         return;
     // It begins on a whole pixel, so that it stays sharp.
     const auto corner = (pixels.origin + area.getPosition().toFloat() * pixels.perUnit).roundToInt().toFloat();
-    const auto size = static_cast<float>(side) / static_cast<float>(picture.getWidth()); // 1, or it is still the old one
+    const auto size = static_cast<float>(side) / static_cast<float>(picture.getWidth()); // 1, or still the old one
     g.drawImageTransformed(
         picture, juce::AffineTransform::scale(size).translated(corner - pixels.origin).scaled(1.0f / pixels.perUnit));
 }

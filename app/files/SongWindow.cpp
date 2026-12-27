@@ -178,6 +178,7 @@ juce::String SongWindow::textOf(const Field& field) const
 void SongWindow::refresh()
 {
     if (std::exchange(showsOther, preview.isOn()) != preview.isOn()) {
+        picture.showNothing();
         for (const auto& field : fields) {
             context.workspace.letGoOfSlider(&field.editor);
             field.editor.setReadOnly(showsOther);
@@ -198,7 +199,12 @@ void SongWindow::refresh()
 
 void SongWindow::showPicture()
 {
-    picture.show(context.editor.song());
+    if (!preview.isOn())
+        picture.show(context.editor.song());
+    else if (preview.song() != nullptr)
+        picture.show(*preview.song());
+    else
+        picture.showNothing(); // Never an old picture beside a new name
 }
 
 void SongWindow::refreshMessage()
