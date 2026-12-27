@@ -1340,6 +1340,17 @@ void Workspace::letGoOfSlider(HeldSlider slider)
         hold(nullptr);
 }
 
+void Workspace::takeBackVelocity(Velocity beforeDrag, HeldSlider slider)
+{
+    if (isHeld(slider) && openStep == StepOf::slider)
+        editor.takeBackGroup();
+    letGoOfSlider(slider);
+    nextVelocity = beforeDrag;
+    followSong();
+    showVelocityOfNoteAtCursor();
+    tellModeChanged();
+}
+
 /// Where a chord and a slider alternate, each part is an undo step of its own.
 void Workspace::collectStepOf(StepOf next)
 {

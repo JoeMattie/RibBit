@@ -240,6 +240,10 @@ public:
     /// Also changes the note at the cursor, or every selected note when that toggle is on.
     /// See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
+    /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
+    /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
+    /// note meanwhile, this takes back only what the slider has changed since.
+    void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }

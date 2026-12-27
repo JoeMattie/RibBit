@@ -10,7 +10,7 @@ constexpr double wheelNotch = 120.0 / 256.0;
 constexpr double percentPerNotch = 5.0;
 } // namespace
 
-VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : Slider(style, NoTextBox)
+VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : EscapableSlider(style, NoTextBox)
 {
     auto range = squareLaw();
     range.interval = 1; // For the arrow keys and for screen readers.
@@ -46,22 +46,20 @@ void VolumeSlider::show(Volume amount)
 void VolumeSlider::mouseDown(const juce::MouseEvent& event)
 {
     beforeMove();
-    isDragOver = false;
-    Slider::mouseDown(event);
+    EscapableSlider::mouseDown(event);
 }
 
 void VolumeSlider::mouseDrag(const juce::MouseEvent& event)
 {
     beforeMove();
-    if (!isDragOver)
-        Slider::mouseDrag(event);
+    EscapableSlider::mouseDrag(event);
 }
 
 // The last movement can arrive with the release alone.
 void VolumeSlider::mouseUp(const juce::MouseEvent& event)
 {
     mouseDrag(event);
-    Slider::mouseUp(event);
+    EscapableSlider::mouseUp(event);
 }
 
 void VolumeSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)

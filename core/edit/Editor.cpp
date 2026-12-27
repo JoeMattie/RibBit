@@ -68,6 +68,12 @@ void Editor::endGroup()
     groupOpen = false;
 }
 
+void Editor::takeBackGroup()
+{
+    if (const auto start = std::exchange(groupStart, std::nullopt); start && start->song != current)
+        replaceSong(start->song);
+}
+
 std::optional<HistoryStep> Editor::undo()
 {
     if (!canUndo())
