@@ -1178,7 +1178,7 @@ void Workspace::beginOrEndTake()
     if (!take)
         return beginTake();
     letGoOfRecordedKey(keyClock());
-    if (!playing)
+    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();

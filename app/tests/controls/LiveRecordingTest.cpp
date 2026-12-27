@@ -650,6 +650,27 @@ TEST_CASE("while the cursor follows, no key changes the notes on its way, and Pa
     }
 }
 
+TEST_CASE("what still waits for its step is written before the back is in view, and no part of an Undo step there")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.play();
+    rig.goTo(3 * stepMilliseconds - 40);
+    rig.press(Keys::screen);
+    CHECK(rig.steps() == "........");
+    workspace.showSide(PatternSide::automation);
+    CHECK(rig.steps() == "...n-...");
+    workspace.putAutomationNote({1, 6});
+    rig.goTo(6 * stepMilliseconds);
+    CHECK(rig.steps() == "...n-...");
+
+    workspace.undo();
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
 TEST_CASE("turning the pattern over ends a recording and its key, and on the back the cursor stays where it is")
 {
     RecordingRig rig(8);
