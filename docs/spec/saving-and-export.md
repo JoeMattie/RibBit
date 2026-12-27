@@ -44,12 +44,12 @@ Everything in this section is **Proposal**, for the first version.
 
 ### The SONG window
 
-Like iSequence, one SONG window holds title, author, comment and all the buttons. Beside them it shows [the folders and songs](#folders-and-songs) of the disk.
+One SONG window holds the title, the author and all the buttons. Beside them it shows [the folders and songs](#folders-and-songs) of the disk.
 
 | Action | What ours does |
 |---|---|
 | New (Ctrl+N) | Starts a song with one empty pattern, one instrument with the synth's starting sound, 120 BPM and no shuffle. |
-| Open (Ctrl+O) | Opens the song that is chosen in the SONG window. The shortcut opens that window, with the keyboard in the list. A song also opens when its file is dropped on the app. **Decided** by Louie, 2026-12-24: when the song is open, the SONG window closes and the grid shows the song. If the app has something to say about it, such as what was repaired, it says so then. |
+| Open | Opens the song that is chosen in the SONG window. **Decided** on 2026-12-27: Escape opens and closes that window. However it was opened, the keyboard is in the songs. A song also opens when its file is dropped on the app. **Decided** by Louie, 2026-12-24: when the song is open, the SONG window closes and the grid shows the song. If the app has something to say about it, such as what was repaired, it says so then. |
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. With another title typed, this button is **Rename**: it saves the song and gives its file that name. It never replaces another song. Return in the title field does not press it. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. It suggests the title that was typed. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
@@ -77,7 +77,8 @@ On the left is the open song. On the right is one folder with its path, its fold
 | A song whose date cannot be read | Comes last. It is not left out. |
 | A click | Chooses a row or picture, and nothing else. The open song stays as it is, and nothing is written. When another song is chosen, its title, author and picture show on the left and can only be read; see [The SONG window](#the-song-window). |
 | Going into a folder | With a double click, Open or Return. The clicks that follow a double click do nothing in the next folder until the system's double-click time is over. |
-| The way up | The arrow beside the path leads to the folder around it, with the one it came from chosen, and from the top of a drive to the list of drives. That also works while the drive does not answer. |
+| The way up | The first entry, "..", leads to the folder around it, with the one it came from chosen, and from the top of a drive to the list of drives. It stays while the drive does not answer and while a message stands in place of the songs. |
+| Moving a song | Drag it onto a folder or onto "..". A drag begins after 10 pixels and Escape ends it; the view scrolls near its upper or lower edge. The file moves in one step of the disk, never as a copy, so it is always whole in one of the two folders. It never replaces anything; capital letters make no difference. Its recovery copy and spare copy follow. A Save during the move waits and goes to the new place. While nobody knows how a Save as ended, the open song cannot move. The open song can be moved and stays open with its unsaved changes; Save goes to its new place. A song stays where it is if the folder is on another drive, if another program uses the song, if RibBit may not change the folder, or if the row is only a link to a song. Folders cannot be dragged, and a finger scrolls. |
 | The path | Can be typed or pasted, then Return. The path of a song leads to its folder with that song chosen, and does not open it. The path of another file leads to its folder. A path that does not begin at a drive counts from the folder that is shown. `~` at the beginning is the person's own folder, and quotation marks around the path do not count. |
 | Drives | On Windows, every drive with a letter. On a Mac, those that Finder shows. They show at once, and each name follows when its drive has said it. |
 | Cancel | Leads back to the folder of the open song, with that song chosen: the real file if it is in the list, otherwise a link to it. Escape and Close close the window. |
@@ -91,7 +92,7 @@ On the left is the open song. On the right is one folder with its path, its fold
 | Nothing can be shown | The list says why: the folder is gone, its drive is out, the system does not allow it, or reading failed. If reading fails halfway, it shows nothing rather than half a folder. |
 | The top of a shared folder | Such as `\\server\music`. It shows its folders and songs even when the system cannot say what it is, as Windows does there. If the drive has gone meanwhile, the list says so. |
 | What macOS asks | Whether the app may see the Desktop, Documents, Downloads, a stick or a drive in the network. Each question gives the app's reason. It comes when somebody goes to such a place for the first time. The Songs folder itself lies in Documents, so that question comes as soon as the app looks there. |
-| What it changes | Nothing. To look into folders writes no file and changes none. The app does not note which folders somebody has looked into. |
+| What it changes | Looking into folders writes no file and changes none. A song moves only when somebody drags it, and goes away only with Delete. |
 
 ### Rules
 
@@ -968,7 +969,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 | Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The app says which, during the export and at the end: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback, but its sounds add nothing to the end of the file. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
-| Title and author | Written as tags into the MP3 and the WAV. The app writes the ID3 header of the MP3 itself, so there is only one. On Windows, Microsoft's encoder makes only the sound. Its file writer, which would [add a header of its own](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), is not used. |
+| Title, author and cover | The title and the author are written as tags into the MP3 and the WAV. The MP3 also has the picture of the song as its cover, a JPEG of 936 x 936. If it cannot be made, or if there is no space for it, the export goes on without it. The app writes the ID3 header of the MP3 itself, so there is only one. On Windows, Microsoft's encoder makes only the sound. Its file writer, which would [add a header of its own](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), is not used. |
 
 ### Length
 
