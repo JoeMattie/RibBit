@@ -593,6 +593,8 @@ grid::GridPicture GridArea::pictureNow()
     } else if (const auto* corners = workspace.openSelection()) {
         const auto showsPointer = pointed && !corners->isSecondCornerSet;
         showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
+    } else {
+        picture.redness = workspace.redness();
     }
     picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
@@ -684,6 +686,14 @@ void GridArea::selectionChanged()
     if (press && press->selectionBefore != workspace.selection())
         cancelPress();
     refresh();
+}
+
+// The frame turns red together with the notes that go, and then green again in small steps.
+void GridArea::erased()
+{
+    constexpr int millisecondsBetweenSteps = 40;
+    refresh();
+    fading.startTimer(millisecondsBetweenSteps);
 }
 
 void GridArea::modeChanged()

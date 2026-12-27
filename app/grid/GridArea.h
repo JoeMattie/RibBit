@@ -159,6 +159,7 @@ private:
 
     void shownPlaceChanged() override;
     void selectionChanged() override;
+    void erased() override;
     void playheadMoved() override { refresh(); }
     void modeChanged() override;
     void togglesChanged() override { refresh(); }
@@ -184,6 +185,11 @@ private:
         isWheelIgnored = false;
     }};
     grid::TailsOnScreen tails;
+    juce::TimedCallback fading{[this] {
+        refresh();
+        if (workspace.redness() == 0)
+            fading.stopTimer();
+    }};
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 

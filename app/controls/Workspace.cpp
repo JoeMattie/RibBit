@@ -477,7 +477,7 @@ Status Workspace::openSong(Song song)
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
-    placedCopies.clear();
+    movedSelections.clear();
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
@@ -1107,7 +1107,26 @@ int Workspace::selectedNotes() const
 void Workspace::clear()
 {
     holdTogether();
-    change(clearSlots(shownPlace(), selectedSlots));
+    const auto before = editor.snapshot();
+    if (change(clearSlots(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+        tellErased();
+}
+
+void Workspace::tellErased()
+{
+    lastErasure = {keyClock(), editor.snapshot(), shownPatterns(), selectedNow()};
+    listeners.call([](Listener& listener) { listener.erased(); });
+}
+
+float Workspace::redness() const
+{
+    using Milliseconds = std::chrono::duration<float, std::milli>;
+    constexpr Milliseconds wholeRed{200}, untilGreen{1000};
+    if (!lastErasure || lastErasure->song != editor.snapshot() || lastErasure->patterns != shownPatterns() ||
+        lastErasure->selected != selectedNow())
+        return 0;
+    const Milliseconds since = keyClock() - lastErasure->when;
+    return std::clamp((untilGreen - since) / (untilGreen - wholeRed), 0.0f, 1.0f);
 }
 
 void Workspace::cut()
@@ -1141,7 +1160,7 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const auto landing = landingOfCopyAt(topLeft);
-    const PlacedCopy::Side before = selectedNow();
+    const MovedSelection::Side before{editor.snapshot(), selectedNow()};
     const bool isSingle = block.slots.size() == 1;
     const bool isPlaced = landing
                               ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
@@ -1149,12 +1168,7 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!isPlaced || !landing)
         return;
     select(landing->to);
-    if (editor.snapshot() != before.song) {
-        if (const auto step = editor.undoStepNumber()) {
-            placedCopies.push_back({*step, before, selectedNow()});
-            std::erase_if(placedCopies, [this](const PlacedCopy& copy) { return !editor.holdsStep(copy.step); });
-        }
-    }
+    rememberSelection(before);
     if (isSingle)
         soundSlotForABeat(topLeft);
 }
@@ -1200,20 +1214,67 @@ void Workspace::placeCloneBeside(SlotDistance direction)
     cancelHalfDone();
 }
 
-/// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
+void Workspace::eraseToTheLeft()
+{
+    holdTogether();
+    finishChord();
+    if (selectedSlots.step == 0)
+        return;
+    const SlotRect column{
+        .track = selectedSlots.track, .step = selectedSlots.step - 1, .tracks = selectedSlots.tracks, .steps = 1};
+    MovedSelection::Side before{editor.snapshot(), selectedNow()};
+    const bool wasRed = redness() > 0;
+    if (!change(clearSlots(shownPlace(), column)))
+        return;
+    const Selected next{{cursorPosition.track, column.step}, column};
+    const bool hasErased = editor.snapshot() != before.song;
+    if (wasRed && !hasErased)
+        lastErasure->selected = next; // The rest of its time goes on there.
+    placeCursor(next.cursor, next.slots);
+    // Undo and Redo of what was erased before can have led here, or still lead here.
+    for (auto& moved : movedSelections) {
+        if (!moved.after.has(before.selected))
+            continue;
+        if (hasErased) {
+            before.passed = moved.after.passed;
+            before.passed.push_back(moved.after.selected);
+        } else {
+            moved.after.passed.push_back(selectedNow());
+        }
+    }
+    if (hasErased) {
+        rememberSelection(before);
+        tellErased();
+    }
+}
+
+bool Workspace::MovedSelection::Side::has(const Selected& one) const
+{
+    return selected == one || std::ranges::find(passed, one) != passed.end();
+}
+
+/// After a change that has moved the selection from there to where it is now.
+void Workspace::rememberSelection(const MovedSelection::Side& before)
+{
+    const auto step = editor.undoStepNumber();
+    if (editor.snapshot() == before.song || !step)
+        return;
+    movedSelections.push_back({*step, before, {editor.snapshot(), selectedNow()}});
+    std::erase_if(movedSelections, [this](const MovedSelection& moved) { return !editor.holdsStep(moved.step); });
+}
+
+/// When Undo or Redo has gone from one side of such a change to the other, selects what was selected there.
 /// Only the step that was undone or redone is looked for. The songs are compared by what is in them, because a
 /// wheel that is turned and turned back leaves an equal one.
-void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
+void Workspace::crossMovedSelection(const Song& left, std::size_t step, bool isUndo)
 {
-    for (const auto& copied : placedCopies) {
-        if (copied.step != step)
+    for (const auto& moved : movedSelections) {
+        if (moved.step != step)
             continue;
-        const auto& from = isUndo ? copied.after : copied.before;
-        const auto& to = isUndo ? copied.before : copied.after;
-        if (cursorPosition != from.cursor || selectedSlots != from.slots)
-            continue;
-        if (left == *from.song && editor.song() == *to.song) {
-            placeCursor(to.cursor, to.slots);
+        const auto& from = isUndo ? moved.after : moved.before;
+        const auto& to = isUndo ? moved.before : moved.after;
+        if (from.has(selectedNow()) && left == *from.song && editor.song() == *to.song) {
+            placeCursor(to.selected.cursor, to.selected.slots);
             return;
         }
     }
@@ -1285,7 +1346,7 @@ void Workspace::undoOrRedo(bool isUndo)
         holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
-        crossPlacedCopy(*left, step->number, isUndo);
+        crossMovedSelection(*left, step->number, isUndo);
         // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
         if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
             showVelocityOfNoteAtCursor();

@@ -264,6 +264,15 @@ public:
     // The selected slots
     bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
     void clear();
+    /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
+    /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    /// Undo then selects what was selected before, and Redo what was erased, unless something else has been selected
+    /// since. More calls that have found nothing to erase do not count as that.
+    void eraseToTheLeft();
+    /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
+    /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
+    float redness() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -334,6 +343,7 @@ public:
         /// has given it other patterns, but not because of a note.
         virtual void historyLedHere(bool /*hasArranged*/) {}
         virtual void selectionChanged() {}    ///< The cursor or the selection.
+        virtual void erased() {}              ///< From now on, redness() is above 0 for a moment.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
@@ -357,13 +367,20 @@ private:
         std::optional<Note> insteadOfStop; // Only when the slot holds a stop, which becomes this note.
     };
 
-    /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
-    struct PlacedCopy {
+    struct Selected {
+        SlotPosition cursor;
+        SlotRect slots;
+        bool operator==(const Selected&) const = default;
+    };
+    /// What was selected in which song, right before copySelectionTo() or eraseToTheLeft() and right after it, and the
+    /// step it made.
+    struct MovedSelection {
         std::size_t step;
         struct Side {
             std::shared_ptr<const Song> song;
-            SlotPosition cursor;
-            SlotRect slots;
+            Selected selected;
+            std::vector<Selected> passed{}; ///< Where eraseToTheLeft() has been in this song without erasing anything.
+            bool has(const Selected&) const;
         };
         Side before, after;
     };
@@ -445,8 +462,17 @@ private:
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
-    PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
-    void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
+    struct Erasure {
+        LiveEngine::Clock::time_point when;
+        std::shared_ptr<const Song> song; // As the erasure left it, so that any other change shows.
+        ShownPatterns patterns;
+        Selected selected;
+    };
+
+    Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    void tellErased();
+    void rememberSelection(const MovedSelection::Side& before);
+    void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
@@ -495,7 +521,8 @@ private:
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
-    std::deque<PlacedCopy> placedCopies;
+    std::deque<MovedSelection> movedSelections;
+    std::optional<Erasure> lastErasure;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
