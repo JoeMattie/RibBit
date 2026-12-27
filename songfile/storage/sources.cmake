@@ -27,6 +27,7 @@ set(sources
     SongsAtStart.cpp
     SpareCopies.cpp
     UsedFolders.cpp
+    VersionName.cpp
     WorkQueue.cpp)
 if(WIN32)
     list(APPEND sources WindowsDisk.cpp)
@@ -62,6 +63,7 @@ set(tests
     tests/SongsAtStartTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TestApp.cpp
+    tests/VersionNameTest.cpp
     tests/WatchedDisk.cpp)
 if(APPLE)
     list(APPEND tests tests/FirstNamesTest.cpp)

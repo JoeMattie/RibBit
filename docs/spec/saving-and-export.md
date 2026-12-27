@@ -976,6 +976,37 @@ Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en
 
 The path can be too long as well. That depends on the folder, so it counts only for the system on which the app runs: 259 letters on Windows, because [many programs stop there][ms-paths], and 1,023 bytes on a Mac.
 
+### Versions in file names
+
+**Decided** by Louie, 2026-12-27: songs whose names differ only in a version number are versions of one song, and a mode of the SONG window will show them as one entry. The part that reads the names is ready, and no window uses it yet.
+
+A number at the end of a name is a version only if a sign stands directly before it, or a letter that stands alone. It can be in brackets.
+
+| Names in a folder | They are | The next version |
+|---|---|---|
+| song v7, song v12 | One song | song v13 |
+| song_01, song_02 | One song | song_03 |
+| Song (2) | One song | Song (3) |
+| Mix 1.9 | One song | Mix 1.10 |
+| Night bus, Night bus v2 | One song. A name without a version is its first one. | Night bus v3 |
+| Sonata 1, Sonata 2 | Two songs, because a space stands before the number | Sonata 1 v2, Sonata 2 v2 |
+| Track 808, Track 909 | Two songs | Track 808 v2, Track 909 v2 |
+| Beat1, Beat2 | Two songs, because the letter belongs to a word. Only a v counts there, too, as in songv2. | Beat1 v2, Beat2 v2 |
+| Jam 2026-12-26, Jam 2026-12-27 | Two songs, because these are dates | Jam 2026-12-26 v2, Jam 2026-12-27 v2 |
+
+**These numbers are part of the name, too:**
+
+- One that is the whole name, such as 001, and one with more than nine digits.
+- A date, such as 26.12.2026, 26.12.26, 2026-12 or 20261226. Two numbers joined by `-` are one if they can be a day and a month, as in Jam 12-26. After a v they are none, as in v1-2.
+- A year from 1900 to 2099, as in Live (2025) or Summer_2026, and one such as '69.
+- A number after No., Op., Pt., Vol., Nr. or №.
+
+**The next version** has the number after the highest one in the folder, written in the same way: v12 goes on with v16 if v15 is there, and v07 with v08. Only versions with the same beginning and the same sign count. "song v2" and "song_2" are two songs. Capital letters do not matter. A name without a version gets " v2", or goes on from the versions that are there: "Mix" beside "Mix_02" goes on with "Mix_03". If there are versions with several signs, it belongs to those with a v. If the next number would be a year or a date, the whole name gets " v2".
+
+**A new song is no version.** "New song" goes on with "New song 2".
+
+**Known limit.** "Blink-182" and "Beat_120" count as versions, because nothing in the name tells them from "song-334" and "song_01".
+
 ### When something goes wrong
 
 Every message says what happened and what to do. If an export fails, an older file with the same name is kept.
@@ -1236,6 +1267,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Bringing songs over: at random | Four folders in which songs are saved, deleted and brought over in random order, with stops and failing calls. No state of a song that somebody saved gets lost, and no deleted one comes back. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
+| Versions in file names | Each name under [Versions in file names](#versions-in-file-names) is what it says there, alone and beside the others. Whichever name of a folder one asks about, the same names are one song, and the next name is free. |
 
 ## MP3 and WAV
 
