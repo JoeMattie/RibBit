@@ -1,8 +1,8 @@
 // A song is dragged onto a folder in the SONG window. The files are real, and presses go the whole way through JUCE.
 
-#include "DrivesInMemory.h"
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
+#include "shell/Picture.h"
 
 using namespace iconsequence;
 using test::contentOf;
@@ -389,4 +389,56 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
         CHECK(cut[line].getLastCharacters(6) == lines[line].getLastCharacters(6));
     }
     CHECK(cut[0].contains(dots));
+}
+
+// The drag and what is said after it, in both sizes of the window, when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of a song*"
+TEST_CASE("pictures of a song that is dragged into a folder")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    {
+        const SongsWithFolder songs;
+        for (const auto* name : {"Finished", "Live set"})
+            REQUIRE(songs.folders.songs.getChildFile(name).createDirectory().wasOk());
+        int age = 3;
+        for (const auto* name :
+             {"Night bus", "Rain on the tram", "Kitchen radio", "First try", "Slow one", "Old idea"}) {
+            const auto copy = songs.folders.songs.getChildFile(juce::String{name} + ".rib");
+            REQUIRE(songs.tram.copyFileTo(copy));
+            TwoSongs::setDaysOld(copy, age++);
+        }
+        REQUIRE(songs.tram.copyFileTo(songs.drafts.getChildFile("Night bus.rib")));
+        DragPage rig{songs};
+        const auto save = [&](const juce::String& name) {
+            rig.settle();
+            while (rig.songWindow()->songPicture().isDrawing())
+                rig.settle();
+            const auto file = name + "-" + juce::String(rig.page.getWidth()) + ".png";
+            CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
+        };
+        for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+            rig.window.setSize(size.x, size.y);
+            rig.page.setSize(size.x, size.y);
+            rig.click(rig.button("Cancel"));
+            save("drag-list");
+            rig.carry("Night bus", rig.placeOf("Drafts"));
+            save("drag-over-folder");
+            rig.release(rig.placeOf("Drafts"));
+            save("drag-name-taken");
+        }
+        rig.drop("Kitchen radio", "Drafts");
+        save("drag-moved");
+        rig.click(rig.button("Cancel"));
+        rig.window.setSize(960, 600);
+        rig.page.setSize(960, 600);
+        rig.drop("Slow one", "Drafts");
+        save("drag-moved");
+        rig.songWindow()->songBrowser().goTo(pathTo(songs.folders.songs.getChildFile("Finished")));
+        save("drag-empty-folder");
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

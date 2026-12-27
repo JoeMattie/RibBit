@@ -6,8 +6,8 @@
 
 namespace iconsequence {
 
-// Carries a song onto a folder with the mouse. Its title hangs on the pointer, and near the upper or lower edge the view
-// scrolls. Escape ends it. How the songs are drawn is not known here, so a list and icons can both use it.
+// Carries a song onto a folder with the mouse. Its title hangs on the pointer, and near the upper or lower edge the
+// view scrolls. Escape ends it. How the songs are drawn is not known here, so a list and icons can both use it.
 //
 // A finger scrolls the view, so it never carries a song.
 class SongDrag final : private juce::MouseListener, private juce::Timer {

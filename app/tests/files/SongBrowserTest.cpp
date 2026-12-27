@@ -101,8 +101,8 @@ struct Browsing {
         REQUIRE(pathTo(rig.desk.file()) == path);
     }
 
-    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open. The way up has a
-    // function of its own.
+    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open. The way up is
+    // left out.
     juce::String shown() const
     {
         juce::StringArray names;
@@ -752,4 +752,58 @@ TEST_CASE("browsing: while the drive of the open song does not answer, songs on 
         CHECK(rig.waitUntil([&] { return rig.rig.asked().contains("Move"); }, 2000));
     }
     rig.disk.letAnswer(rig.stick);
+}
+
+TEST_CASE("browsing: a song can go into each folder in sight, and into the one above unless that is the list of drives")
+{
+    Browsing rig;
+    const auto targets = [&] {
+        juce::StringArray all;
+        for (const auto& row : rig.browser.rows())
+            if (const auto folder = rig.browser.folderBehind(row); !folder.empty())
+                all.add(row.name + " " + rig.text(folder));
+        return all;
+    };
+    rig.goHome();
+    CHECK(targets() == juce::StringArray{".. " + rig.text(rig.songs.parent_path()),
+                                         "Demos " + rig.text(rig.songs / "Demos"),
+                                         "Old " + rig.text(rig.songs / "Old")});
+    rig.goTo(rig.stick);
+    CHECK(rig.showsWayUp());
+    CHECK(targets() == juce::StringArray{"Band " + rig.text(rig.stick / "Band")});
+    rig.goTo(rig.stick / "Band");
+    CHECK(targets() == juce::StringArray{".. " + rig.text(rig.stick)});
+    rig.browser.goUp();
+    rig.browser.goUp();
+    rig.settle();
+    CHECK(targets().isEmpty());
+}
+
+TEST_CASE("browsing: a move is given up when its drive does not answer, and nothing moves later on")
+{
+    Browsing rig;
+    const auto song = rig.stick / "Band/Car.rib";
+    rig.addToKeeper(song);
+    rig.disk.addFolder(rig.stick / "Band/Old");
+    rig.goTo(rig.stick / "Band");
+    const auto old = rig.browser.rows()[1];
+    REQUIRE(old.name == "Old");
+    rig.disk.stopAnswering(rig.stick);
+    rig.browser.moveSong(song, old);
+    CHECK(rig.browser.folderBehind(old).empty()); // One after the other.
+    CHECK_FALSE(rig.browser.moved());
+    REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
+    CHECK(rig.browser.moved()->song == "Car");
+    CHECK(rig.browser.moved()->folder == "Old");
+    CHECK_FALSE(rig.browser.moved()->end.renamed);
+    CHECK(rig.browser.moved()->end.reason == DiskResult::unreachable);
+    CHECK_FALSE(rig.browser.folderBehind(old).empty());
+
+    rig.disk.letAnswer(rig.stick);
+    rig.settle();
+    rig.waitUntil([] { return false; }, 50);
+    CHECK(rig.rig.keeper->files.contains(song));
+    CHECK(rig.browser.moved().has_value());
+    rig.goHome();
+    CHECK_FALSE(rig.browser.moved()); // It was about the folder before.
 }

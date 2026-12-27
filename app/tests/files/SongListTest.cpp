@@ -42,8 +42,8 @@ struct SongPage : test::QuickPage {
     juce::String openSong() const { return toText(app.editor.song().name); }
 };
 
-// The rows are the way up, "Demos", which is a folder, then "Bus", "Tram" and "Ferry". In Demos are the folder "Old" with
-// the song "First" and the songs "Bus" and "Car".
+// The rows are the way up, "Demos", which is a folder, then "Bus", "Tram" and "Ferry". In Demos are the folder "Old"
+// with the song "First" and the songs "Bus" and "Car".
 struct SongsPage : SongPage {
     SongsPage()
     {
