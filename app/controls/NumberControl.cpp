@@ -27,6 +27,12 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
             editor->setJustification(juce::Justification::centred);
             editor->selectAll();
         }
+        textBeforeTyping = number.getText();
+    };
+    // A MIDI key can change the velocity meanwhile. If another number was typed, onTextChange comes next.
+    number.onEditorHide = [this] {
+        if (number.getText() == textBeforeTyping)
+            number.setText(juce::String(current), juce::dontSendNotification);
     };
     number.onTextChange = [this] { enterText(number.getText()); };
     addAndMakeVisible(number);

@@ -196,6 +196,7 @@ bool LiveEngine::sound(int place, SlotPosition position, Touch by, std::optional
     if (!note)
         return true;
     Note tapped = *note;
+    tapped.instrument = instrumentOn(*songOnScreen, position.track, *note);
     tapped.glide = false; // A tapped note plays as a normal one.
     return inbox.send(SoundNote{position.track, tapped, steps, by});
 }
