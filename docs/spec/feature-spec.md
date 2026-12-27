@@ -1638,7 +1638,7 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 
 These steps give the colour of each point of a chip of 132 × 66. All mixing is done in the OKLab colour space.
 
-1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot. If a stop ends it, it also fills each slot up to the stop and that of the stop, as [its line](#how-long-notes-ring) runs. The line does not cross an END. A stop that ends no note fills nothing. *n* is the number of filled slots, out of 128.
+1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot. If a stop [ends it](#how-long-notes-ring), it also fills each slot up to the stop and that of the stop, however long it rings. A stop after an END ends no note from before it. A stop that ends no note fills nothing. *n* is the number of filled slots, out of 128.
 2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
 3. **Full colour of a point:** the average of all filled slots. The weight of a slot is 1 / (*d*² + 3.5²)², where *d* is the distance to its middle. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the slots, with the same weights, but to at most 3 times what it was. What the screen cannot show of it is cut off.
 4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 31)^0.7, and 1 from 32 filled slots on.
