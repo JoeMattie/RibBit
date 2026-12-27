@@ -2,8 +2,8 @@
 
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileWriter.h"
-#include "songfile/format/PulseNames.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/format/WaveNames.h"
 
 #include <algorithm>
 #include <limits>
@@ -31,6 +31,7 @@ public:
                 return false;
         for (const SettingRule& rule : rules.settings)
             sound.controls.try_emplace(rule.id, rule.whenMissing);
+        takeWidthOfWave(sound.controls, rules);
         return true;
     }
 
@@ -47,7 +48,7 @@ private:
             repaired.add(member.name);
             return true;
         }
-        const SettingRule* rule = rules.find(id);
+        const SettingRule* rule = ruleForName(id, rules);
         return rule ? readKnown(*rule, member) : readUnknown(id, member);
     }
 
@@ -69,7 +70,7 @@ private:
             newer.add(member.name);
             unknownBytes += leastBytesInSong(rule.id, value);
         }
-        sound.controls.emplace(rule.id, std::move(value));
+        sound.controls.emplace(std::string(member.name), std::move(value));
         return unknownBytes <= mostUnknownBytes;
     }
 

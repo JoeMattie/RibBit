@@ -145,9 +145,6 @@ TEST_CASE("only a width that the old waves do not have makes a file newer, in a 
         CHECK_FALSE(isNewer(sound("pulse", width)));
     CHECK(isNewer(sound("pulse", 30)));
     CHECK(isNewer(sound("pulse", 6.3)));
-    // The app may remember a width while another wave plays. Nobody hears it, and it is not saved.
-    CHECK_FALSE(isNewer(sound("saw", 30)));
-    CHECK(finishedSound(sound("saw", 30), rules).controls.at("width") == ControlValue(50.0));
 }
 
 TEST_CASE("an older release opens a song with a new width, plays the nearest old wave, and loses nothing")
