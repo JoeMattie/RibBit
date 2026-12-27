@@ -1,6 +1,7 @@
 iconsequence_app_test(controls SOURCES
     ButtonGridTest.cpp
     ChosenSoundTest.cpp
+    CarrySelectionTest.cpp
     CloneToTheRightTest.cpp
     ComputerKeysTest.cpp
     ControlsAreaTest.cpp

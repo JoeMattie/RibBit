@@ -260,6 +260,19 @@ public:
     /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
     /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
     float redness() const;
+    /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
+    /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
+    /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
+    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    void carrySelection(SlotDistance further);
+    /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
+    void dropCarried();
+    /// Puts back what has been carried since Shift went down, without a step to undo.
+    void putCarriedBack();
+    bool isCarrying() const { return carried.has_value(); }
+    /// The slots that it has left, or none when it is where it was.
+    std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -385,7 +398,7 @@ private:
     };
 
     /// Whose edits the open undo group collects. There is none while it is nobody.
-    enum class StepOf { nobody, chord, slider };
+    enum class StepOf { nobody, chord, slider, carry };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
@@ -415,7 +428,7 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !isDragging(); }
+    bool isWritingKeys() const { return writing && !isDragging() && !isCarrying(); }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -443,7 +456,19 @@ private:
         Selected selected;
     };
 
+    /// What Shift and the arrow keys move.
+    struct Carried {
+        std::shared_ptr<const Song> start;
+        Selected before;
+        int place;
+        SlotDistance distance{};
+        std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    bool pickUpSelection();
+    bool isCarriedHere() const;
+    bool carryTo(SlotDistance);
     void tellErased();
     void rememberSelection(const MovedSelection::Side& before);
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
@@ -493,6 +518,7 @@ private:
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
     std::optional<Erasure> lastErasure;
+    std::optional<Carried> carried;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     const HistoryStep* historyStep = nullptr; // See stepInHistory().

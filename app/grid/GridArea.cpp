@@ -92,6 +92,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
     cancelPress(); // In case the last release never arrived.
+    endCarrying();
     endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
@@ -559,6 +560,7 @@ grid::GridPicture GridArea::pictureNow()
         showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
     } else {
         picture.redness = workspace.redness();
+        picture.liftedFrom = workspace.carriedFrom();
     }
     picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
@@ -695,6 +697,14 @@ bool GridArea::keyPressed(const juce::KeyPress& key)
 
 bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
+    lookAtCarryingKeys(key.getModifiers());
+    if (carryingArrow && !carryingArrow->counts && key.isKeyCode(carryingArrow->code))
+        return true;
+    if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isCarrying()) {
+        workspace.putCarriedBack();
+        endCarrying();
+        return true;
+    }
     // Only the key code counts, because Shift or Ctrl may still be held from the drag.
     if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isDragging()) {
         cancelPress();
@@ -708,16 +718,55 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     // The focus stays here until the release, or a text field could get the Escape that is meant for the press.
     if (press && key.isKeyCode(juce::KeyPress::tabKey))
         return true;
+    if (const auto direction = grid::carryDirectionOf(key)) {
+        carry(key.getKeyCode(), *direction);
+        return true;
+    }
     if (workspace.isHalfDone() && !(workspace.isSelecting() && grid::isArrow(key)))
         return grid::isShortcut(key);
     return grid::handleKey(key, workspace);
 }
 
+bool GridArea::keyStateChanged(bool, juce::Component*)
+{
+    if (carryingArrow)
+        lookAtCarryingKeys(modifiersNow());
+    return false;
+}
+
+void GridArea::carry(int arrow, SlotDistance direction)
+{
+    constexpr int millisecondsBetweenLooks = 30;
+    workspace.carrySelection(direction);
+    carryingArrow = CarryingArrow{arrow};
+    carryingKeys.startTimer(millisecondsBetweenLooks);
+}
+
+// What was carried stays where it is. An arrow that is still down does nothing more until it is pressed again.
+void GridArea::endCarrying()
+{
+    workspace.dropCarried();
+    if (carryingArrow)
+        carryingArrow->counts = false;
+}
+
+void GridArea::lookAtCarryingKeys(juce::ModifierKeys held)
+{
+    if (!held.isShiftDown())
+        endCarrying();
+    if (carryingArrow && !isKeyDown(carryingArrow->code))
+        carryingArrow.reset();
+    if (!carryingArrow && !workspace.isCarrying())
+        carryingKeys.stopTimer();
+}
+
 void GridArea::globalFocusChanged(juce::Component* focused)
 {
     const auto windowHasFocus = focused && focused->getTopLevelComponent() == getTopLevelComponent();
-    if (!windowHasFocus)
-        cancelPress(); // The release may go to another window.
+    if (windowHasFocus)
+        return;
+    cancelPress(); // The release may go to another window.
+    endCarrying();
 }
 
 } // namespace iconsequence

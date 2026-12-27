@@ -52,6 +52,21 @@ bool isArrow(const juce::KeyPress& key)
     return key == Key{Key::leftKey} || key == Key{Key::rightKey} || key == Key{Key::upKey} || key == Key{Key::downKey};
 }
 
+std::optional<SlotDistance> carryDirectionOf(const juce::KeyPress& key)
+{
+    using Key = juce::KeyPress;
+    const auto isWithShift = [&key](int arrow) { return key == Key{arrow, juce::ModifierKeys::shiftModifier, 0}; };
+    if (isWithShift(Key::leftKey))
+        return SlotDistance{.steps = -1};
+    if (isWithShift(Key::rightKey))
+        return SlotDistance{.steps = 1};
+    if (isWithShift(Key::upKey))
+        return SlotDistance{.tracks = -1};
+    if (isWithShift(Key::downKey))
+        return SlotDistance{.tracks = 1};
+    return std::nullopt;
+}
+
 bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())

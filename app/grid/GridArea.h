@@ -39,6 +39,8 @@ public:
 
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
+    using juce::Component::keyStateChanged;
+    bool keyStateChanged(bool isPress, juce::Component*) override;
     void globalFocusChanged(juce::Component* focused) override;
 
     const grid::GridLayout& slotPlaces() const { return places; }
@@ -46,6 +48,10 @@ public:
     const grid::TailsOnScreen& tailsOnScreen() const { return tails; }
     PlayheadLine& playheadLine() { return line; }
     juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
+
+    // For tests, which have no real keys.
+    std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
+    std::function<juce::ModifierKeys()> modifiersNow = juce::ModifierKeys::getCurrentModifiersRealtime;
 
 private:
     // How a press begins, until it moves.
@@ -136,6 +142,9 @@ private:
     void endWheelRun();
     void dropStop(const GridPress&);
     void cancelPress();
+    void carry(int arrow, SlotDistance);
+    void endCarrying();
+    void lookAtCarryingKeys(juce::ModifierKeys);
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow();
@@ -168,6 +177,13 @@ private:
         endWheelRun();
         isWheelIgnored = false;
     }};
+    // The arrow that has moved notes with Shift, until it is up. When Shift goes up before it, its repeats do nothing.
+    struct CarryingArrow {
+        int code;
+        bool counts = true;
+    };
+    std::optional<CarryingArrow> carryingArrow;
+    juce::TimedCallback carryingKeys{[this] { lookAtCarryingKeys(modifiersNow()); }}; // Nobody tells when Shift goes up.
     grid::TailsOnScreen tails;
     juce::TimedCallback fading{[this] {
         refresh();
