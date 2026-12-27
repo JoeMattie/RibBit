@@ -202,7 +202,7 @@ JUCE 9's command-line build (CMake) [still does not support Android](https://git
 
 The risk is unchanged: notes that drift, or sound that crackles or lags on an ordinary PC. **Judgement:** JUCE's mature sound-device code makes this less likely.
 
-1. **Automatic note-timing test.** The sequencer plays into memory with no sound device. The test checks that every note starts on the exact expected sample, at several speeds and buffer sizes. It runs on Windows at GitHub for every change, and on our Mac before a change is merged and before a test build is made.
+1. **Automatic note-timing test.** The sequencer plays into memory with no sound device. The test checks that every note starts on the exact expected sample, at several speeds and buffer sizes. It runs at GitHub for every change, on Windows and on a Mac, and on our Mac before a test build is made.
 2. **Automatic export test.** An exported song must have the right length and note positions. For MP3, allow for the small gap the format adds.
 3. **Louie tries the first Windows build.** Play for 10 minutes on speakers, then headphones, while dragging, resizing and unplugging. The app shows the buffer size and JUCE's [count of sound dropouts](https://github.com/juce-framework/JUCE/blob/master/modules/juce_audio_devices/audio_io/juce_AudioDeviceManager.h), which is an estimate if the sound driver doesn't report them.
 
