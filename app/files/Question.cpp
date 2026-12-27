@@ -879,6 +879,16 @@ Question soundGotOtherName(const juce::String& name, const juce::String& newName
                    "You already have a sound called " + quoted(name) + ", and it was not replaced.");
 }
 
+Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
+{
+    // The title has only one line, which cuts a long name. So the text says again which song is lost.
+    return {.title = "Replace " + quoted(other) + " with your song " + quoted(openSong) + "?",
+            .text = ("The old " + quoted(other) + " is lost then.\n" + remark).trim(),
+            .lines = {},
+            .answers = {{"Overwrite", true}, {"Cancel"}},
+            .escape = 1};
+}
+
 Question songNotRenamed(const juce::String& title, const Error& error)
 {
     return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
