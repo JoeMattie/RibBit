@@ -8,8 +8,8 @@ namespace iconsequence {
 
 /// The computer's keyboard, for an area that wants keys wherever the focus is in its window.
 ///
-/// Text fields still get their keys first. A key that is held down goes to onDown once, however often it repeats. If its
-/// press was a shortcut or went to a text field, onDown does not get it before it has gone up and is pressed again.
+/// Text fields still get their keys first. A key that is held down goes to onDown once, however often it repeats. If
+/// its press was a shortcut or went to a text field, onDown gets it only after it has gone up and is pressed again.
 class WindowKeys final : public juce::KeyListener, private juce::ComponentListener, private juce::Timer {
 public:
     explicit WindowKeys(juce::Component& areaInTheWindow);

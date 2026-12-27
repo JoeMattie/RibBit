@@ -1,4 +1,5 @@
 #include "ShelfHotkeys.h"
+#include "../keyboard/ComputerKeyboard.h"
 #include "../options/Toggles.h"
 #include "TypedNumber.h"
 
@@ -111,7 +112,7 @@ bool ShelfHotkeys::isNumberChosen() const
 
 bool ShelfHotkeys::press(const juce::KeyPress& press)
 {
-    if (isTypingOrChoosing())
+    if (isTypingOrChoosing() || isFromNumberPad(press.getKeyCode()))
         return false;
     const auto index = buttonFor(press);
     if (!index || isForOthers(*index))
