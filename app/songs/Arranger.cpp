@@ -146,7 +146,7 @@ RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot
     }
     if (!workspace.change(copyPatternTo(*selected, slot, copyByMouse)))
         return RightClicked::nothing;
-    workspace.selectRightClickCopy(slot);
+    workspace.selectRightClickCopy(slot, *selected);
     return RightClicked::copied;
 }
 

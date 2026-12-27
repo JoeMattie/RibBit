@@ -179,7 +179,16 @@ void Workspace::selectNew(int place, std::optional<int> row)
     select(place, row, groupWasChosenLast && isInGroup(place));
 }
 
-void Workspace::selectRightClickCopy(OrderSlot slot)
+void Workspace::selectRightClickCopy(OrderSlot slot, OrderSlot source)
+{
+    const int choiceBefore = choice;
+    selectCopy(slot);
+    if (const auto step = editor.undoStepNumber())
+        placedPatterns.push_back({*step, source, slot, choiceBefore, choice});
+    std::erase_if(placedPatterns, [this](const PlacedPattern& copy) { return !editor.holdsStep(copy.step); });
+}
+
+void Workspace::selectCopy(OrderSlot slot)
 {
     const auto loop = playing ? loopedPlaces() : std::nullopt;
     const auto heldLoop = loop ? identityAt(editor.song().order, loop->first) : std::nullopt;
@@ -212,6 +221,8 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
 {
     if (!identityAt(editor.song().order, place))
         return;
+    if (shownPlace() != place || chosenRow != row)
+        choice = ++latestChoice;
     const bool isOtherRow = std::exchange(chosenRow, row) != row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
@@ -663,6 +674,23 @@ void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
     }
 }
 
+/// The same for a pattern copied by right click. Returns whether Undo has selected the source.
+bool Workspace::selectSourceOrCopy(std::size_t step)
+{
+    const auto copied = std::ranges::find(placedPatterns, step, &PlacedPattern::step);
+    if (copied == placedPatterns.end() || (choice != copied->choiceAfter && choice != copied->choiceBefore))
+        return false;
+    const bool isUndo = choice == copied->choiceAfter;
+    if (isUndo) {
+        select(copied->source.place, copied->source.row, groupWasChosenLast, loopBeforeCopy);
+        heldColumn.reset();
+    } else {
+        selectCopy(copied->copy);
+    }
+    choice = isUndo ? copied->choiceBefore : copied->choiceAfter;
+    return isUndo;
+}
+
 bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
 {
     const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
@@ -717,6 +745,8 @@ void Workspace::backToStart()
     PlayPosition start = startOfSong(editor.song());
     if (playing)
         start = firstPlayable(editor.song(), start, {}).value_or(start);
+    if (shownPlace() != start.place.value_or(0))
+        choice = ++latestChoice;
     showPlace(start.place.value_or(0));
     // A jump and not a new start, so that nothing that sounds is cut off.
     if (!playing || jump(start.place, [&] { return engine.jumpTo(start); }))
@@ -992,7 +1022,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const int before = shownPlace();
     const Column columnBefore = shownColumn();
     const auto songBefore = editor.snapshot();
-    const bool watched = watchesPlayback();
+    const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
     followSong(groupInHistory());
@@ -1051,7 +1081,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
-    listeners.call([](Listener& listener) { listener.historyLedHere(); });
+    if (!selectSourceOrCopy(change->number)) // Stop does not scroll to a source.
+        listeners.call([](Listener& listener) { listener.historyLedHere(); });
     return change;
 }
 

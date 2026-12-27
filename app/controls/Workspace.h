@@ -72,8 +72,9 @@ public:
     /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
     /// group.
     void selectNew(int place, std::optional<int> row);
-    /// Selects a copy placed by right click, leaving the current loop and what DELETE takes out as they were.
-    void selectRightClickCopy(OrderSlot);
+    /// Selects a copy that a right click has just placed, leaving the current loop and what DELETE takes out as they
+    /// were. Undo selects its source again.
+    void selectRightClickCopy(OrderSlot, OrderSlot source);
     /// Like selectInOrder(), but for a pattern that was dropped there. The screen does not stay at it.
     void selectDropped(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
@@ -274,6 +275,13 @@ private:
         Side before, after;
     };
 
+    /// The same for a copy of a pattern by right click.
+    struct PlacedPattern {
+        std::size_t step;
+        OrderSlot source, copy;
+        int choiceBefore, choiceAfter; // See choice.
+    };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void playTriedPitches();
     void forgetTriedPitches();
@@ -288,6 +296,7 @@ private:
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
+    void selectCopy(OrderSlot);
     void holdScreen(bool isHeld, bool atCopy);
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
@@ -303,6 +312,7 @@ private:
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
+    bool selectSourceOrCopy(std::size_t step);
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -335,11 +345,14 @@ private:
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
     std::optional<int> chosenRow;
+    // Each other column or slot that the person selects gets a new number. The music moves on without one.
+    int choice = 0, latestChoice = 0;
     std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<PlacedCopy> placedCopies;
+    std::deque<PlacedPattern> placedPatterns;
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
