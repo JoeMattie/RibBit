@@ -203,6 +203,38 @@ TEST_CASE("a recording has the same notes with the metronome on and off")
     }
 }
 
+TEST_CASE("a recording leaves the automation notes on their steps, and they change the sound of what is played")
+{
+    RecordingRig rig{8};
+    const AutomationNote dull{.changes = {{"instrument.1.cutoff", 400.0}}};
+    const AutomationNote muted{.changes = {{"track.1.mute", std::string{"on"}}}};
+    REQUIRE(rig.app.editor.apply(setAutomationNote(0, {0, 2}, dull)).ok());
+    REQUIRE(rig.app.editor.apply(setAutomationNote(0, {0, 4}, muted)).ok());
+    rig.deliverChanges();
+    const Automation automation = rig.app.workspace.shownAutomation();
+    REQUIRE(automation.size() == 2);
+
+    rig.play();
+    rig.goTo(2 * stepMilliseconds + 20); // On the step of an automation note.
+    rig.press(Keys::screen);
+    rig.wait(50);
+    CHECK(rig.levelOf(1) > 0.001f);
+    rig.letGo(Keys::screen);
+    rig.goTo(5 * stepMilliseconds + 20);
+    rig.press(Keys::screen);
+    rig.wait(50);
+    CHECK(rig.levelOf(1) < 0.001f);
+    rig.letGo(Keys::screen);
+    rig.goTo(7 * stepMilliseconds);
+    rig.app.workspace.togglePlay();
+
+    CHECK(rig.steps() == "..n-.n-.");
+    CHECK(rig.app.workspace.shownAutomation() == automation);
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "........");
+    CHECK(rig.app.workspace.shownAutomation() == automation);
+}
+
 TEST_CASE("a MIDI key counts from when it was hit, and with how hard")
 {
     RecordingRig rig(8);
