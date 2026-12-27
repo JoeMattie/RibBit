@@ -127,9 +127,9 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(places.song.effects[7] == Effect{NoEffect{}});
     CHECK(repairsOf(places) == Lines{"Left out: 1 effect without a valid place of its own"});
 
-    const OpenedSong isOn = opened(with(text, "\"on\": false", "\"on\": 0"));
-    CHECK(std::get<Delay>(isOn.song.effects[7]).isOn);
-    CHECK(repairsOf(isOn) == Lines{"FX 8: on"});
+    const OpenedSong switched = opened(with(text, "\"on\": false", "\"on\": 0"));
+    CHECK(std::get<Delay>(switched.song.effects[7]).isOn);
+    CHECK(repairsOf(switched) == Lines{"FX 8: on"});
 
     const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
     const OpenedSong kind = opened(with(text, kindOfLast + "\"delay\"", kindOfLast + "3"));
