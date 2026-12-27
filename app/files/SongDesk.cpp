@@ -544,7 +544,9 @@ void SongDesk::renameTo(const std::filesystem::path& newFile, const Place& now)
             putTitleBack();
             ask(questions::songNotRenamed(title(), end.error), {});
         }
-        showFilesLeft(save, [this, save] { tellAboutOldSong(save, [this] { finish(); }); });
+        auto kept = save;
+        kept.file = end.file; // The message about the old song names this one as it is called now.
+        showFilesLeft(save, [this, kept] { tellAboutOldSong(kept, [this] { finish(); }); });
     });
 }
 
