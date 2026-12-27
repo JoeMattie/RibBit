@@ -82,8 +82,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
-             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close, &path,
-             &up, &songs, &open, &cancel, &remove}) {
+             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close,
+             &path, &up, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
