@@ -130,6 +130,9 @@ TEST_CASE("what a note cannot change stays as it is while one is armed, and a me
     };
     refused([&] { rig.instrument.setDrum(true); });
     refused([&] { rig.instrument.loadNext(1); });
+    refused([&] { rig.instrument.addCopy(); });
+    refused([&] { rig.instrument.set(controlInfo(Control::chord), 2); });
+    refused([&] { rig.instrument.set(controlInfo(Control::roll), 1); });
     CHECK_FALSE(rig.instrument.saveAs("Mine", {}).ok());
     CHECK(rig.own.all().empty());
 }

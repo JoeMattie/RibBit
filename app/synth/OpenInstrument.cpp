@@ -131,7 +131,7 @@ void OpenInstrument::open(int slotNumber)
 
 void OpenInstrument::addCopy()
 {
-    if (isEmptySlot() || belongsToTrack())
+    if (isEmptySlot() || belongsToTrack() || workspace.refusesWhileArmed()) // The page shows another sound then.
         return;
     rememberPresetOf(*sound());
     const auto from = cameFrom.find({sound()->sound, sound()->name});
