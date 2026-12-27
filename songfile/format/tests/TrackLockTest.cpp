@@ -87,7 +87,7 @@ TEST_CASE("random songs with Track Lock on come back with every value the same")
         CAPTURE(round);
         const Song song = finishedSong(locked(test::randomSong(random)), rules);
         const OpenedSong again = opened(textOfSong(song));
-        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.report.repairs.empty()); // Some of these songs hold settings of a newer app, which is no repair.
         CHECK(again.song == song);
     }
 }

@@ -29,10 +29,14 @@ const fs::path second = songs / "Night loop (before lock mode) 2.rib";
 
 const SoundRules& rules = test::synthRules();
 
-/// One note on track 1, which plays this instrument.
+/// One note on track 1, which plays this instrument. The song has nine of them.
 Song songWithNote(int instrument)
 {
     Song made = makeNewSong();
+    while (made.instruments.size() < 9) {
+        made.instruments.push_back(made.instruments.front());
+        made.instruments.back().sound = Identity();
+    }
     Editor editor(made);
     REQUIRE(editor.apply(setSlot(0, {0, 0}, Note{.instrument = InstrumentNumber{instrument}})).ok());
     return finishedSong(editor.song(), rules);
