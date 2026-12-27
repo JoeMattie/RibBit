@@ -63,10 +63,19 @@ public:
         g.setColour(look::colour::warning);
         g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
         g.setFont(look::font::body());
-        g.drawFittedText(text, getLocalBounds().reduced(12, 2), juce::Justification::centredLeft, 2);
+        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, 2);
+    }
+
+    /// Whether one line holds all of the text with its letters as wide as usual.
+    bool fitsInOneLine(int width) const
+    {
+        return juce::GlyphArrangement::getStringWidth(look::font::body(), text) <=
+               static_cast<float>(width - 2 * besideText);
     }
 
 private:
+    static constexpr int besideText = 12;
+
     void mouseDown(const juce::MouseEvent&) override { hide(); }
     void timerCallback() override { hide(); }
 
@@ -222,11 +231,20 @@ void ControlsArea::refreshDragAction()
 void ControlsArea::messageToShow(const juce::String& text)
 {
     message->say(text);
+    placeMessage();
 }
 
 void ControlsArea::messageToTakeBack(const juce::String& text)
 {
     message->takeBack(text);
+}
+
+/// A short one, as after most Saves, leaves Tempo in reach. None ever covers Volume.
+void ControlsArea::placeMessage()
+{
+    const auto upToGlide = velocity.getBounds().withRight(glide.getRight());
+    const auto upToTempo = velocity.getBounds().withRight(tempo.getRight());
+    message->setBounds(message->fitsInOneLine(upToGlide.getWidth()) ? upToGlide : upToTempo);
 }
 
 void ControlsArea::paint(juce::Graphics& g)
@@ -255,7 +273,7 @@ void ControlsArea::resized()
     placeRow(bottom, {{381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
                       {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {891, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
-    message->setBounds(top.withLeft(velocity.getX()).withRight(tempo.getRight()));
+    placeMessage();
 }
 
 } // namespace iconsequence
