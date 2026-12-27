@@ -39,12 +39,13 @@ struct PlayedPage : QuickPage {
         settle();
     }
 
-    void down(int pitch)
+    /// Only a MIDI key brings a velocity of its own.
+    void down(int pitch, int velocity = 100)
     {
         if (played == Keys::onScreen)
             partOf<Piano>(page)->touch(pitch, Pitch{pitch});
         else if (played == Keys::midi)
-            midi.send("Keyboard A", keyDown(pitch));
+            midi.send("Keyboard A", keyDown(pitch, velocity));
         else {
             const auto letter = letterOf(pitch);
             lettersDown.insert(letter);

@@ -1176,7 +1176,9 @@ void Workspace::undo()
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
         crossPlacedCopy(*left, step->number, true);
-        showVelocityOfNoteAtCursor();
+        // An open chord means this step was a turn of a sound control, which changes no note.
+        if (!chord)
+            showVelocityOfNoteAtCursor();
     }
 }
 
@@ -1186,7 +1188,8 @@ void Workspace::redo()
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
         crossPlacedCopy(*left, step->number, false);
-        showVelocityOfNoteAtCursor();
+        if (!chord)
+            showVelocityOfNoteAtCursor();
     }
 }
 

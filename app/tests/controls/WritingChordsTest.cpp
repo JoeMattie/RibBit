@@ -452,6 +452,75 @@ TEST_CASE("with Vel. to all, a chord takes over the velocities of all its notes 
     CHECK(rig.cursor() == "1:2");
 }
 
+TEST_CASE("Undo and Redo of a turn of Width leave Velocity at 96 while a held chord goes on")
+{
+    struct History {
+        std::string_view name;
+        int turns;
+        const char* actions; // u Undo, r Redo
+    };
+    constexpr std::array<History, 3> histories{{
+        {"Undo", 1, "u"},
+        {"Undo and Redo", 1, "ur"},
+        {"two turns and two Undos", 2, "uu"},
+    }};
+    for (const auto& history : histories) {
+        CAPTURE(history.name);
+        WritingRig rig;
+        auto& workspace = rig.app.workspace;
+        workspace.setVelocity(Velocity(96));
+        const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
+        for (int turn = 0; turn < history.turns; ++turn) {
+            CAPTURE(turn);
+            REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber(1), "width", 30.0 - 10.0 * turn)));
+        }
+        for (const char action : std::string_view{history.actions})
+            action == 'u' ? workspace.undo() : workspace.redo();
+        CHECK(workspace.velocity() == Velocity(96));
+        rig.touch(1, 52); // E on the piano of the screen.
+        CHECK(workspace.velocity() == Velocity(96));
+        CHECK(rig.slotsOn(1) == "C-1 E-1 - -");
+        REQUIRE(rig.noteAt(0, 0) != nullptr);
+        REQUIRE(rig.noteAt(1, 0) != nullptr);
+        CHECK(rig.noteAt(0, 0)->velocity == Velocity(40));
+        CHECK(rig.noteAt(1, 0)->velocity == Velocity(96));
+        rig.lift(1);
+        workspace.letGo(held);
+    }
+}
+
+TEST_CASE("Undo of a note of a held chord and Undo of a turn without held keys still show the velocity at the cursor")
+{
+    SUBCASE("Undo of a note of the held chord")
+    {
+        WritingRig rig;
+        auto& workspace = rig.app.workspace;
+        workspace.setVelocity(Velocity(96));
+        const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
+        REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber(1), "width", 30.0)));
+        rig.touch(1, 52);
+        REQUIRE(rig.slotsOn(1) == "C-1 E-1 - -");
+        REQUIRE(workspace.velocity() == Velocity(96));
+        workspace.undo(); // The note E, so the chord ends and the cursor stays on C.
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        CHECK_FALSE(workspace.hasOpenChord());
+        CHECK(workspace.velocity() == Velocity(40));
+        rig.lift(1);
+        workspace.letGo(held);
+    }
+    SUBCASE("Undo of a turn without held keys")
+    {
+        WritingRig rig;
+        auto& workspace = rig.app.workspace;
+        workspace.setVelocity(Velocity(96));
+        rig.put(0, 0, noteWith(60, 40));
+        REQUIRE(workspace.velocity() == Velocity(96));
+        REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber(1), "width", 30.0)));
+        workspace.undo();
+        CHECK(workspace.velocity() == Velocity(40));
+    }
+}
+
 TEST_CASE("a key that cannot be written says why and leaves the chord and the cursor alone")
 {
     WritingRig rig;

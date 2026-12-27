@@ -101,6 +101,46 @@ TEST_CASE("a key joins a held chord after Undo and Redo of a turn of Width, on a
     });
 }
 
+TEST_CASE("E from a MIDI key keeps its own velocity after Undo or Redo of a turn of Width")
+{
+    struct History {
+        std::string_view name;
+        int turns;
+        const char* actions; // u Undo, r Redo
+    };
+    constexpr std::array<History, 3> histories{{
+        {"Undo", 1, "u"},
+        {"Undo and Redo", 1, "ur"},
+        {"two turns and two Undos", 2, "uu"},
+    }};
+    for (const auto& history : histories) {
+        CAPTURE(history.name);
+        TurningPage rig{Keys::midi};
+        auto& workspace = rig.app.workspace;
+        workspace.setVelocity(Velocity(96));
+        rig.down(c, 40);
+        rig.after(300);
+        for (int turn = 0; turn < history.turns; ++turn) {
+            CAPTURE(turn);
+            rig.turnWidth();
+        }
+        rig.after(300);
+        for (const char action : std::string_view{history.actions})
+            action == 'u' ? rig.undo() : rig.redo();
+        rig.down(e, 70);
+        workspace.holdTogether(); // E waits, as it came long after C.
+        rig.settle();
+        CHECK(rig.notesOn(0) == std::vector{c, e});
+        const auto& cNote = std::get<Note>(workspace.shownSlot({0, 0}));
+        const auto& eNote = std::get<Note>(workspace.shownSlot({1, 0}));
+        CHECK(cNote.velocity == Velocity(40));
+        CHECK(eNote.velocity == Velocity(70));
+        rig.up(e);
+        rig.up(c);
+        rig.after(300);
+    }
+}
+
 TEST_CASE("a melody without gaps keeps each note on its own step while Width turns, on all three kinds of keys")
 {
     forAllKeys([](TurningPage& rig) {
