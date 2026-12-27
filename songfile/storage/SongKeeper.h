@@ -116,6 +116,9 @@ public:
 
     virtual bool hasUnsavedChanges() const = 0; ///< The dot.
     virtual bool isSaving() const = 0;
+    /// Whether nobody knows yet how this save ended, which was answered with finished == false. After that, file() says
+    /// whether a Save as has worked.
+    virtual bool isStillTrying(const SaveEnd& save) const = 0;
     virtual std::filesystem::path file() const = 0; ///< Of the open song, or empty.
     virtual NextSave nextSave() const = 0;
     std::function<void()> onChange; ///< One of these has changed.
