@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <concepts>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,7 +42,8 @@ struct Looping {
         steps = static_cast<int>(rows.front().size());
         before = pattern();
     }
-    explicit Looping(Song song) : editor(std::move(song)) { editor.beginGroup(); }
+    /// Only for a real Song, because the braces of the rows could begin one, too.
+    explicit Looping(std::same_as<Song> auto song) : editor(std::move(song)) { editor.beginGroup(); }
 
     /// Goes on until the playhead has come to this many steps in all.
     void reach(std::uint32_t visit)

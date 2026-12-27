@@ -138,6 +138,21 @@ TEST_CASE("pictures of the page with the metronome on")
     rig.keepInEverySize("metronome-on");
 }
 
+TEST_CASE("pictures of the page with Record on, and while it records")
+{
+    PageWithNotes rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.setWriting(true);
+    click(*rig.page, "Record");
+    rig.keepInEverySize("record-on");
+    workspace.togglePlay();
+    rig.runSteps(5);
+    deliverMessages();
+    CHECK(workspace.cursor() == SlotPosition{3, workspace.playhead().step});
+    CHECK_FALSE(find(*rig.page, "Cut").isEnabled());
+    rig.keepInEverySize("recording");
+}
+
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
 {
     PageWithNotes rig;

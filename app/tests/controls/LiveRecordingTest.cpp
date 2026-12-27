@@ -502,7 +502,7 @@ TEST_CASE("tools for selected slots are grey while recording, so that they do no
     ControlsArea controls{rig.app};
     const auto enabled = [&] {
         juce::StringArray titles;
-        for (const char* title : {"Clear", "Clone", "Clone notes to the right", "Select between two slots",
+        for (const char* title : {"Clear", "Clone notes", "Clone notes to the right", "Select between two slots",
                                   "Transpose up a semitone", "Step forward", "Pattern break", "Stop note"})
             if (find(shelf, title).isEnabled())
                 titles.add(title);
