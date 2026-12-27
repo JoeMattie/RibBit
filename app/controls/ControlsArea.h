@@ -3,24 +3,19 @@
 #include "../mixer/MixerButton.h"
 #include "../mixer/SongVolume.h"
 #include "NumberControl.h"
-#include "PlayButton.h"
-#include "WindowKeys.h"
+#include "ToolButton.h"
 #include "Workspace.h"
 
 namespace iconsequence {
 
 struct AppContext;
 
-/// Play, the loop, tempo, shuffle, velocity, undo, the note tools for whole selections, the volume of the song and the
-/// way to the mixer. No large panel covers it, so Play is always in reach. What edits step by step is in the
-/// ButtonGrid.
+/// Velocity, glide, tempo, shuffle, the note tools for whole selections, the volume of the song and the way to the
+/// mixer. No large panel covers its upper row. Play, undo and what edits step by step are in the LeftShelf beside it.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
-
-    /// For tests, which have no real keys.
-    WindowKeys& windowKeys() { return keys; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -31,7 +26,6 @@ private:
 
     void connect(ToolButton&, std::function<void()> action);
     void connectEdit(ToolButton&, std::function<void()> action);
-    void connectPlaying();
     void connectNumbers();
     void connectNoteTools();
     void connectOptions();
@@ -49,9 +43,6 @@ private:
     AppContext& context;
     Workspace& workspace;
 
-    ToolButton toStart{Icon::toStart, "To start", "Back to start"};
-    PlayButton play;
-    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the column on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};
@@ -61,9 +52,6 @@ private:
                            "Loudness of the next note, and of the note at the cursor",
                            {Velocity::lowest, Velocity::highest, Velocity::highest}};
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
-    ToolButton undo{Icon::undo, "Undo", "Undo"};
-    ToolButton redo{Icon::redo, "Redo", "Redo"};
-
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
@@ -76,7 +64,6 @@ private:
     MixerButton mixer;
 
     std::unique_ptr<Message> message;
-    WindowKeys keys{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)
 };
