@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <variant>
 #include <vector>
 
 using namespace iconsequence;
@@ -40,6 +41,8 @@ struct Rack {
         }
         return left;
     }
+
+    Delay& delay() { return std::get<Delay>(song.effects[0]); }
 
     /// Once everything has arrived.
     float level() { return play(4 * step).back(); }
@@ -104,16 +107,21 @@ TEST_CASE("what came in before a send is turned down still comes back")
     CHECK(rack.rack.isSilent());
 }
 
-TEST_CASE("an effect that is taken out, or ended, fades in 5 ms and leaves nothing behind")
+TEST_CASE("an effect that is taken out, switched off or ended fades in 5 ms and leaves nothing behind")
 {
     Rack rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
-    bool isTakenOut = false;
+    bool isGone = false;
     SUBCASE("taken out")
     {
         rack.song.effects[0] = NoEffect{};
-        isTakenOut = true;
+        isGone = true;
+    }
+    SUBCASE("switched off")
+    {
+        rack.delay().isOn = false;
+        isGone = true;
     }
     SUBCASE("ended") { rack.rack.end(); }
     SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
@@ -125,7 +133,26 @@ TEST_CASE("an effect that is taken out, or ended, fades in 5 ms and leaves nothi
     CHECK(isAllZero({after.begin() + 250, after.end()}));
 
     const auto later = rack.play(4 * step);
-    CHECK(later.back() == doctest::Approx(isTakenOut ? 0 : 1));
+    CHECK(later.back() == doctest::Approx(isGone ? 0 : 1));
+}
+
+TEST_CASE("an effect that is switched on again has its new settings and sends at once, and no echo from before")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.delay().isOn = false;
+    rack.play(step / 2);
+    CHECK(rack.rack.isSilent());
+    rack.delay().volume = Volume{50};
+    rack.song.tracks[0].sends[0] = Volume{80};
+    rack.play(step / 2);
+    rack.delay().isOn = true;
+
+    const auto after = rack.play(2 * step);
+    CHECK(isAllZero({after.begin(), after.begin() + step}));
+    CHECK(steepest(after) < 0.01f);
+    CHECK(after[step + 300] == doctest::Approx(0.4)); // After the fade of 5 ms.
 }
 
 TEST_CASE("a sound that goes on over an end comes back without a jump at its start")
