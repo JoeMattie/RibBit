@@ -1,4 +1,3 @@
-#include "../AtGitHub.h"
 #include "RealRig.h"
 #include "files/FileThen.h"
 #include "files/SongBrowser.h"
@@ -6,6 +5,8 @@
 #include "songfile/storage/FolderWork.h"
 #include "songfile/storage/Places.h"
 #include "songfile/storage/SongFile.h"
+
+#include <iostream>
 
 // Only for Windows. There, the top of a share, such as \\server\share, is a folder that the system treats in its own
 // way, and there are four ways to write it. Nothing in it may get lost, whichever one leads there.
@@ -86,6 +87,8 @@ struct Share {
         const bool isGone = asked.state == RunState::ended && asked.exitCode != 0 && asked.output.contains("2310");
         if (!isGone)
             FAIL_CHECK("The share ", name, " is still there or could not be checked: ", outcome(asked));
+        else
+            std::cout << "Found out: the share of the test is gone again" << std::endl;
     }
     Share(const Share&) = delete;
     Share& operator=(const Share&) = delete;
@@ -179,4 +182,6 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
         CHECK_FALSE(browser.canGoUp()); // The list of drives.
         REQUIRE(shared.folder.getChildFile("Tram.rib").deleteFile());
     }
+    std::cout << "Found out: a song at the top of a real share shows, opens and is saved, with " << ways.size()
+              << " ways to write the share" << std::endl;
 }
