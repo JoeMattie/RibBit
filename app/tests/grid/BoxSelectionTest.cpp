@@ -85,15 +85,50 @@ struct DrawnGrid : BoxGrid {
         return image().getClippedImage((area * scale).getSmallestIntegerContainer());
     }
 
-    // Among the slots. The number of the track beside them is green too.
-    int pixelsOf(juce::Colour colour) const
+    struct Pixels {
+        int red = 0, green = 0;
+    };
+
+    // Among the slots. The number of the track beside them is green too. For a whole image, getPixelAt() is too slow.
+    Pixels pixels() const
     {
         const auto drawn = imageOf(grid.slotPlaces().allSlots());
-        int count = 0;
-        for (int y = 0; y < drawn.getHeight(); ++y)
-            for (int x = 0; x < drawn.getWidth(); ++x)
-                count += drawn.getPixelAt(x, y) == colour ? 1 : 0;
-        return count;
+        const juce::Image::BitmapData data{drawn, juce::Image::BitmapData::readOnly};
+        Pixels found;
+        for (int y = 0; y < data.height; ++y)
+            for (int x = 0; x < data.width; ++x) {
+                const auto colour = data.getPixelColour(x, y);
+                found.red += colour == look::colour::ribbitRed ? 1 : 0;
+                found.green += colour == look::colour::ribbitGreen ? 1 : 0;
+            }
+        return found;
+    }
+
+    static juce::Colour colourAt(juce::Point<float> point, const juce::Image& image)
+    {
+        const auto pixel = (point * scale).toInt();
+        return image.getPixelAt(pixel.x, pixel.y);
+    }
+
+    // Whether the line around the selected slots has this colour all the way. The cursor, in the first of them, has a
+    // line of its own, so that part does not count.
+    bool hasWholeEdge(juce::Colour colour) const
+    {
+        const auto drawn = image();
+        const auto places = grid.slotPlaces();
+        const auto line = places.slots(grid.shownPicture().selection).expanded(grid::outlineReach / 2);
+        const auto cursor = places.slot(grid.shownPicture().cursor).expanded(grid::outlineReach);
+        const auto fits = [&](juce::Point<float> point) {
+            return cursor.contains(point) || colourAt(point, drawn) == colour;
+        };
+        constexpr float corner = 8.0f, onePixel = 1 / scale;
+        for (auto x = line.getX() + corner; x < line.getRight() - corner; x += onePixel)
+            if (!fits({x, line.getY()}) || !fits({x, line.getBottom()}))
+                return false;
+        for (auto y = line.getY() + corner; y < line.getBottom() - corner; y += onePixel)
+            if (!fits({line.getX(), y}) || !fits({line.getRight(), y}))
+                return false;
+        return true;
     }
 
     static constexpr float scale = 2.0f;
@@ -192,15 +227,15 @@ TEST_CASE("the rule holds for a box between any two points, also outside the gri
         for (int step = 0; step < stepCount; ++step)
             steps += coversStep(step) ? 1 : 0;
 
-        bool isRight = true;
+        bool fits = true;
         for (int track = 0; track < trackCount; ++track)
             for (int step = 0; step < stepCount; ++step) {
                 const auto rowCounts = rows > 0 ? coversRow(track) : track == last.track;
                 const auto stepCounts = steps > 0 ? coversStep(step) : step == last.step;
-                isRight = isRight && selected.contains({track, step}) == (rowCounts && stepCounts);
+                fits = fits && selected.contains({track, step}) == (rowCounts && stepCounts);
             }
         CAPTURE(round);
-        CHECK(isRight);
+        CHECK(fits);
     }
 }
 
@@ -356,21 +391,33 @@ TEST_CASE("a selection box is red while it is drawn and green once the button is
     for (const auto& way : waysToDraw()) {
         CAPTURE(way.name);
         DrawnGrid t{way};
-        REQUIRE(t.pixelsOf(green) > 0);
-        CHECK(t.pixelsOf(red) == 0);
+        const auto atFirst = t.image();
+        const auto isTintedAt = [&](SlotPosition slot, juce::Colour tint) {
+            const auto middle = t.centreOf(slot);
+            return test::isTinted(t.colourAt(middle, atFirst), t.colourAt(middle, t.image()), tint);
+        };
+        const auto before = t.pixels();
+        REQUIRE(before.green > 0);
+        CHECK(before.red == 0);
 
         t.finger.press(t.at({boxStart}));
-        CHECK(t.pixelsOf(red) == 0); // It may still be a click.
+        CHECK(t.pixels().red == 0); // It may still be a click.
         for (const auto& to : {Spot{{3, 9}, 0.2f}, Spot{{5, 6}}, Spot{{1, 13}}}) {
             t.finger.dragTo(t.at(to));
-            CHECK(t.pixelsOf(red) > 0);
-            CHECK(t.pixelsOf(green) == 0);
+            const auto now = t.pixels();
+            CHECK(now.red > 0);
+            CHECK(now.green == 0);
+            CHECK(t.hasWholeEdge(red));
+            CHECK(isTintedAt(to.slot, red));
         }
 
         t.finger.release();
         CHECK(t.context.workspace.selection() == rect(1, 10, 3, 4));
-        CHECK(t.pixelsOf(red) == 0);
-        CHECK(t.pixelsOf(green) > 0);
+        const auto after = t.pixels();
+        CHECK(after.red == 0);
+        CHECK(after.green > 0);
+        CHECK(t.hasWholeEdge(green));
+        CHECK(isTintedAt({1, 13}, green));
     }
 }
 
@@ -382,7 +429,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
         const auto before = t.image();
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({{5, 6}}));
-        CHECK(t.pixelsOf(look::colour::ribbitRed) > 0);
+        CHECK(t.pixels().red > 0);
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         CHECK(test::largestDifference(t.image(), before) == 0);
         t.finger.release();
@@ -405,7 +452,7 @@ TEST_CASE("notes that move, a stop and a pitch that is dragged are not red")
         DrawnGrid t{{name, held, note}};
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({to}));
-        CHECK(t.pixelsOf(look::colour::ribbitRed) == 0);
+        CHECK(t.pixels().red == 0);
         t.finger.release();
     }
 }

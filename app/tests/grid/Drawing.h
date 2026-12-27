@@ -17,6 +17,9 @@ void redraw(juce::Image&, const grid::GridPicture&, const juce::RectangleList<in
 // The largest difference in any colour channel of any pixel, from 0 to 255.
 int largestDifference(const juce::Image&, const juce::Image&);
 
+// Whether a colour became another one because some of the tint lies over it, and nothing else.
+bool isTinted(juce::Colour before, juce::Colour after, juce::Colour tint);
+
 // The images below each other, to see one step after the other.
 juce::Image stacked(const std::vector<juce::Image>&);
 

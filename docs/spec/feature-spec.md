@@ -695,7 +695,7 @@ These cases are known, and that they stay like this is **Proposal**, too:
 | How hard a key is hit | **Decided:** that is the velocity of its note, from 1 to 127. The velocity slider does not count for it. The slider moves only when the cursor stands on the new note, because it [shows that note](#details-that-follow-from-those-decisions). |
 | On the screen | The key is green while it is held, if it is in view. The view does not go to it. The **Octave** buttons move only the view, so a MIDI key plays the same note before and after. |
 | Another program is in front | **Decided:** a key that is held ends its note, new hits do nothing until RibBit is in front again, and a hit that RibBit gets to more than one second late does nothing. Other programs can hear the same keyboard, and nobody should change a song without seeing it. |
-| A question, the SONG window, an export or a menu covers the page | A key that is held sounds until it goes up. New hits do nothing until the page is free again. |
+| A question, the SONG window, an export, a menu or the system's file window covers the page | A key that is held sounds until it goes up. New hits do nothing until the page is free again. For a menu or a file window, the last look decides whether it is still open. The target is at least 30 looks a second, and a busy screen can delay a look. So a hit just before it closes can count, and a hit after that is never lost. |
 | Unplugging | The notes of that keyboard end. Those of others go on. |
 | A keyboard that cannot be opened | **Decided:** RibBit starts all the same and says "RibBit cannot use Keyboard A. Another program may be using it." |
 
