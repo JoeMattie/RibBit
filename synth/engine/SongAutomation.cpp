@@ -25,6 +25,8 @@ using Owner = ControlName::Owner;
 
 std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const ControlValue& stored)
 {
+    if (name.oscillator > 1)
+        return std::nullopt; // The synth does not play these yet.
     const auto control = findControl(name.setting);
     const auto value = control ? valueFrom(controlInfo(*control), stored) : std::nullopt;
     if (!value)
