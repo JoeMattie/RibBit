@@ -19,10 +19,11 @@ public:
 
     const ControlInfo& control() const { return info; }
     void setButtonsInRow(int);
+    // Empty when no button is the chosen one.
+    juce::Rectangle<int> boundsOfChosen() const;
 
     void refresh();
-    // The picture of this choice looks different now.
-    void redrawPicture(int choice);
+    void redrawPictures();
     void letGo() { turn.end(); }
 
     void paintOverChildren(juce::Graphics&) override;
