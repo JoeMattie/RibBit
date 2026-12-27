@@ -34,7 +34,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
    `git rev-parse <commit>` prints all 40 characters.
 
-   Hosted machines build that commit, run every test, shared among three of them, and start the app from the unpacked zip on one more Windows machine. The folder in the zip is always `RibBit`, without the version. It holds the app and its licence texts and nothing else, so a new release can be unpacked over the one before without touching anybody's songs. Only then does the release appear. This takes about half an hour. Follow it with `gh run list --workflow release.yml`.
+   Hosted machines build that commit, run every test, shared among three of them, and start the app from the unpacked zip on one more Windows machine. The folder in the zip is always `RibBit`, without the version. It holds the app and its licence texts and nothing else, so a new release can be unpacked over the one before without touching anybody's songs. Only then does the release appear. This takes about half an hour. If a green Windows run of the last three days has already tested exactly the same files, the tests are left out here, and the page of the release run names that run, its commit and its tree. Follow it with `gh run list --workflow release.yml`.
 
    If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
 
