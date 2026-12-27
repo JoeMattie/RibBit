@@ -545,7 +545,12 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                "2:5"},
               {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
               {"the velocity of the lowest note", on([](Workspace& w) { w.setVelocity(Velocity(30)); }), "2:5", 2},
+              {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
               {"another tempo", on([](Workspace& w) { w.change(setTempo(Tempo(90))); }), "2:5", 2},
+              {"another shuffle", on([](Workspace& w) { w.change(setShuffle(Shuffle(60))); }), "2:5", 2},
+              {"a fader", on([](Workspace& w) { w.change(setTrackVolume(1, Volume(50))); }), "2:5", 2},
+              {"MUTE", on([](Workspace& w) { w.change(setMuted(1, true)); }), "2:5", 2},
+              {"SOLO", on([](Workspace& w) { w.change(setSolo(1, true)); }), "2:5", 2},
               {"Paste",
                on([](Workspace& w) {
                    w.copy();

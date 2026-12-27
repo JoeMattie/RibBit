@@ -10,7 +10,8 @@ namespace iconsequence {
 // then. So nothing is left to write when it ends, and back at its start everything is as it was.
 //
 // Whoever drags says when the turn ends. A turn by wheel or keys ends by itself, a moment after the last
-// movement or when the key comes up. Any other change of the song ends it, too. What follows is a new turn.
+// movement or when the key comes up. Any other change of the song ends it, too, but not a note that somebody plays.
+// What follows is a new turn.
 class ControlTurn final : private juce::Timer {
 public:
     ControlTurn(OpenInstrument&, const ControlInfo&);
