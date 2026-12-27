@@ -1574,6 +1574,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
+    if (shownPlace() != before)
+        endChord(); // Its next key would write into a column that is not on screen any more.
     selectSourceOrCopy(change->number);
     listeners.call([](Listener& listener) { listener.historyLedHere(); });
     return change;
