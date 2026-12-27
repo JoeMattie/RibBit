@@ -559,7 +559,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. It had all 18 waves, so the numbers of waves and of changes between them below are for those. The four pulses are [one wave](#the-width-of-a-pulse) now, Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
