@@ -60,15 +60,6 @@ bool wouldChange(const Song& song, const Command& command)
     return command.change(after) && after != song;
 }
 
-/// Puts the older velocities back where a note stands in both.
-void takeVelocities(TrackSlots& slots, const TrackSlots& before)
-{
-    for (std::size_t step = 0; step < slots.size(); ++step)
-        if (auto* note = std::get_if<Note>(&slots[step]))
-            if (const auto* then = std::get_if<Note>(&before[step]))
-                note->velocity = then->velocity;
-}
-
 /// Whether a held chord can go on from one to the other. They may differ only in what is named here, so anything else
 /// that a song has, now or later, ends the chord.
 bool haveSameNotes(const Song& before, Song after)
@@ -86,9 +77,6 @@ bool haveSameNotes(const Song& before, Song after)
         after.instruments[index].controls = before.instruments[index].controls;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
     }
-    for (std::size_t index = 0; index < after.patterns.size(); ++index)
-        for (std::size_t track = 0; track < tracksInPattern; ++track)
-            takeVelocities(after.patterns[index].slots[track], before.patterns[index].slots[track]);
     return after == before;
 }
 
@@ -1183,14 +1171,13 @@ void Workspace::redo()
 void Workspace::undoOrRedo(bool isUndo)
 {
     held.letGo(chosenPresetPress);
-    const auto left = editor.snapshot();
     if (chord)
         holdTogether(); // What waits is written first, because it came last.
-    const auto noteBefore = noteAtCursor();
+    const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
         crossPlacedCopy(*left, step->number, isUndo);
         // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
-        if (!chord || noteAtCursor() != noteBefore)
+        if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
             showVelocityOfNoteAtCursor();
     }
 }
@@ -1527,7 +1514,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
-    if (chord && !(change && haveSameNotes(*songBefore, editor.song())))
+    if (chord && !(change && (change->changesOnlyVelocity || haveSameNotes(*songBefore, editor.song()))))
         endChord();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
     const juce::ScopedValueSetter<const HistoryStep*> untilItIsShown{historyStep, change ? &*change : nullptr};

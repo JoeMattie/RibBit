@@ -41,7 +41,7 @@ Status Editor::apply(const Command& command)
     if (isUnchanged(*current, *next))
         return Done{};
 
-    Entry before{current, {command.label, command.place, nextStepNumber++}};
+    Entry before{current, {command.label, command.place, command.changesOnlyVelocity, nextStepNumber++}};
     if (!groupOpen)
         addUndoStep(std::move(before));
     else if (!groupStart)

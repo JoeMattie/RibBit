@@ -691,7 +691,7 @@ These details are **Proposal**:
 
 **Decided** on 2026-12-27: Undo and Redo of a turn let a held chord go on. A turn does not end the chord, so taking the turn back does not end it either. You hold C and E, turn Width and press Undo. Then you press G, and G joins C and E on the same step. The same goes for Redo of a turn, and for any number of them in a row. When all keys are up, the cursor moves on as after any chord.
 
-Undo or Redo of anything else ends the chord, such as Undo of a note of this chord, and so does one that finds nothing to undo or redo. Undo or Redo of a turn does not bring back a chord that is over. So the order decides what the next key does while C and E are still held:
+Undo or Redo of anything else ends the chord, such as Undo of a note of this chord (also when its key has only changed the velocity of a note that was there), and so does one that finds nothing to undo or redo. Undo or Redo of a turn does not bring back a chord that is over. So the order decides what the next key does while C and E are still held:
 
 | After C and E | What is there then | The next key |
 |---|---|---|
