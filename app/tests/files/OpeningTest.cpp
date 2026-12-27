@@ -61,6 +61,13 @@ void inEachWay(Test test)
         test(Way::close);
     }
 }
+
+// As it is in a file with this name.
+Song named(Song song, const std::string& title)
+{
+    song.name = title;
+    return song;
+}
 } // namespace
 
 TEST_CASE("New starts an empty song")
@@ -114,19 +121,19 @@ TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
     inEachWay([](Way way) {
         LeavingRig rig{way};
         rig.saveOpenSongAs("Bus");
-        REQUIRE(rig.app.workspace.change(renameSong("Night bus")));
+        rig.edit(97);
         const auto before = rig.app.editor.song();
         rig.leave();
         CHECK_FALSE(rig.hasLeft());
         constexpr juce::juce_wchar opening = 0x201c, closing = 0x201d;
-        CHECK(rig.asked() == "Save changes to " + juce::String::charToString(opening) + "Night bus" +
+        CHECK(rig.asked() == "Save changes to " + juce::String::charToString(opening) + "Bus" +
                                  juce::String::charToString(closing) + "?");
 
         SUBCASE("Save")
         {
             rig.answer("Save");
             CHECK(rig.hasLeft());
-            CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song == before);
+            CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song == named(before, "Bus"));
             CHECK(std::ranges::count(rig.keeper->events, "drop") == 0);
         }
         SUBCASE("Save, which fails")
@@ -215,7 +222,7 @@ TEST_CASE("an unchanged song whose Save as is taken while leaving asks about the
             rig.answer("Replace");
             CHECK(rig.hasLeft());
             REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
-            CHECK(rig.keeper->files.at(pathTo(wanted)).song == before);
+            CHECK(rig.keeper->files.at(pathTo(wanted)).song == named(before, "B"));
         }
         SUBCASE("Other name")
         {
@@ -227,7 +234,7 @@ TEST_CASE("an unchanged song whose Save as is taken while leaving asks about the
             rig.settle();
             CHECK(rig.hasLeft());
             REQUIRE(rig.keeper->files.contains(pathTo(other)));
-            CHECK(rig.keeper->files.at(pathTo(other)).song == before);
+            CHECK(rig.keeper->files.at(pathTo(other)).song == named(before, "C"));
         }
         SUBCASE("Cancel")
         {
@@ -261,7 +268,7 @@ TEST_CASE("an unchanged song whose Save as fails on a full drive while leaving a
             rig.answer("Try again");
             CHECK(rig.hasLeft());
             REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
-            CHECK(rig.keeper->files.at(pathTo(wanted)).song == before);
+            CHECK(rig.keeper->files.at(pathTo(wanted)).song == named(before, "B"));
         }
         SUBCASE("Other place")
         {
@@ -273,7 +280,7 @@ TEST_CASE("an unchanged song whose Save as fails on a full drive while leaving a
             rig.settle();
             CHECK(rig.hasLeft());
             REQUIRE(rig.keeper->files.contains(pathTo(other)));
-            CHECK(rig.keeper->files.at(pathTo(other)).song == before);
+            CHECK(rig.keeper->files.at(pathTo(other)).song == named(before, "C"));
         }
         SUBCASE("Cancel")
         {

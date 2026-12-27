@@ -14,6 +14,9 @@ struct AppContext;
 // and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
 // from a file, to show that song in the grid.
 //
+// The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename. The title of
+// a song without a file is a part of the song until it has one.
+//
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
 class SongWindow final : public juce::Component, public PanelWithoutTitle, private juce::ChangeListener {
 public:
@@ -44,6 +47,11 @@ private:
     void connect(Field&, int longest);
     void connectBrowser();
     void refresh();
+    juce::String typedTitle() const { return title.getText().trim(); }
+    bool hasNewTitle() const;
+    juce::String whyNotRename() const; // Empty when it can be renamed.
+    void refreshSaving();
+    void saveOrRename();
     void refreshBrowser();
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -58,6 +66,7 @@ private:
     std::array<Field, 2> fields;
 
     juce::TextButton newSong{"New"};
+    juce::File shownFile; // Whose title the field shows.
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
@@ -72,6 +81,8 @@ private:
     SongList songs;
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
+    juce::String note; // Beside Cancel: why Rename is grey.
+    juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongWindow)

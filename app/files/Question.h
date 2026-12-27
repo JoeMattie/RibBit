@@ -129,6 +129,7 @@ Question cannotWriteBesideTheApp(const AppFolders&);
 Question trouble(const KeeperTrouble&);
 // OK. For files that a save has left. Once it was read, tell the SongKeeper or the FileSaver.
 Question filesLeft(const SaveEnd&);
+Question songNotRenamed(const juce::String& title, const Error&); // It is saved under its old name.
 Question keptOldSong(const SaveEnd&); // Where the file with 8 tracks is now.
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);
