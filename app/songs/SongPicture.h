@@ -22,4 +22,8 @@ DigitShapes digitShapes();
 // is transparent. It works out all colours itself and keeps nothing, so that any thread may call it.
 juce::Image songPicture(const Song&, const SongPictureLayout&, const DigitShapes&);
 
+// The same for a picture file and for the cover of an MP3: always 936 x 936, as large and sharp as the SONG window has
+// it on a sharp screen.
+juce::Image songPictureForFile(const Song&, const DigitShapes&);
+
 } // namespace iconsequence::songs
