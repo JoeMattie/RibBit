@@ -54,6 +54,7 @@ public:
 
     // For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
+    std::function<juce::ModifierKeys()> modifiersNow = juce::ModifierKeys::getCurrentModifiersRealtime;
 
 private:
     // How a press begins, until it moves.
@@ -156,6 +157,9 @@ private:
     void endWheelRun();
     void putStop(SlotPosition);
     void cancelPress();
+    void carry(SlotDistance);
+    void endCarrying();
+    void lookAtShift(juce::ModifierKeys);
     void restHeldArrows();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
@@ -189,6 +193,8 @@ private:
         endWheelRun();
         isWheelIgnored = false;
     }};
+    // Runs from the first arrow with Shift until Shift is up, because nobody tells when that is.
+    juce::TimedCallback shiftWatch{[this] { lookAtShift(modifiersNow()); }};
     grid::TailsOnScreen tails;
     juce::TimedCallback fading{[this] {
         refresh();

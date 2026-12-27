@@ -462,6 +462,41 @@ TEST_CASE("each time that the song plays is a recording of its own")
     CHECK(rig.steps() == "........");
 }
 
+TEST_CASE("notes that Shift and an arrow key carry during a recording erase nothing on their way, and keys only sound")
+{
+    RecordingRig rig(8);
+    rig.put(0, 2, oldNote);
+    rig.put(0, 3, Stop{});
+    rig.play();
+    rig.cursorOn(1, 3);
+    rig.app.workspace.carrySelection({.steps = 1});
+    CHECK(rig.steps() == "...o....");
+    rig.app.workspace.carrySelection({.steps = 1});
+    CHECK(rig.steps() == "...-o...");
+
+    rig.goTo(10);
+    rig.touch(1, 48);
+    CHECK(rig.levelOf(1) > silent);
+    rig.goTo(300);
+    rig.lift(1);
+    CHECK(rig.steps() == "...-o...");
+
+    SUBCASE("Escape puts them back") {
+        rig.app.workspace.putCarriedBack();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+    SUBCASE("they stay, and one Undo takes back all") {
+        rig.app.workspace.dropCarried();
+        rig.goTo(630);
+        rig.touch(1, 48);
+        rig.goTo(700);
+        rig.lift(1);
+        CHECK(rig.steps() == "...-on-.");
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
 TEST_CASE("after a jump, a key from before it writes nothing more")
 {
     RecordingRig rig;

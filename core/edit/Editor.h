@@ -44,6 +44,9 @@ public:
     /// Undo in the middle takes back the changes so far. What follows is then one step of its own.
     void beginGroup();
     void endGroup();
+    /// Makes the song as it was before the first change in the open group, as if nobody had made any. Undo and redo stay
+    /// as they were, and the group goes on.
+    void takeBackGroup();
 
     /// These always say what undo() and redo() would do now, also inside a group.
     bool canUndo() const { return options.mostUndoSteps > 0 && (!undoSteps.empty() || groupChangedSong()); }

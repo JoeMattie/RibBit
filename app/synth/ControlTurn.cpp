@@ -108,6 +108,13 @@ void ControlTurn::end()
     running.reset();
 }
 
+void ControlTurn::takeBack()
+{
+    if (running && instrument.isOpen(*running->turn))
+        instrument.put(info, running->setting, running->turn.get());
+    end();
+}
+
 void ControlTurn::moveWheelBy(double movement, double step)
 {
     if (step == 0) {

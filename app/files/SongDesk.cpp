@@ -247,6 +247,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     saveWaits = false;
     savingLosesParts = read.report.losesParts;
     findFile(); // It can have come here at an earlier start.
+    ++openedSongs;
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         lastFolders.remember(songFolderSetting, fileOf(read.origin.file));

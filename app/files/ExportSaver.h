@@ -7,7 +7,8 @@
 namespace iconsequence {
 
 // Saves exports, one after the other, with a thread and a FileSaver of its own. So saving and the recovery copies go on
-// meanwhile. It also tells the person about files that an export leaves behind.
+// meanwhile. It also tells the person about files that an export leaves behind. It never writes into a file that a link
+// leads to.
 class ExportSaver final : private juce::Timer {
 public:
     // The folder is the app's private one for saves. Nothing is read or written before the first export.
@@ -26,6 +27,7 @@ private:
     void timerCallback() override;
 
     const Ask ask;
+    Disk& disk;
     FileSaver saver;           // Used on the thread of `background` only.
     BackgroundWork background; // Goes first, after it has finished everything.
 

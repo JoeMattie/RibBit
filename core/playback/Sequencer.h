@@ -44,6 +44,7 @@ enum class RingingNotes {
 ///    pattern did not stand in its slot of the song any more plays that one to the end. In rare orders of edits, such
 ///    as a pattern that is put into a second row before the mode goes off, a row can join in early or miss an edit.
 /// 3. When the column ends, every held note ends, on all tracks. The pattern that would have stopped it may be gone.
+///    A new play() is not such an end. What it does to held notes is up to its RingingNotes, as always.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {

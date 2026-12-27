@@ -279,7 +279,7 @@ std::optional<Identity> Sequencer::playingColumn() const
 void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 {
     const StartRequest start = *std::exchange(startRequest, std::nullopt);
-    wasSwitched = false; // Whoever starts ends the notes from before.
+    wasSwitched = false; // A new start is not the end of a column.
     if (!goTo(firstPlayable(song, start.from, options), song)) {
         playState = PlayState::nothingToPlay;
         if (start.ringing == RingingNotes::letGo)

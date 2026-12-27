@@ -93,7 +93,8 @@ bool LargePanel::keyPressed(const juce::KeyPress& key)
     if (key != juce::KeyPress::escapeKey)
         return false;
 
-    if (!onEscape())
+    auto* withStepBack = dynamic_cast<PanelWithStepBack*>(content.get());
+    if (!onEscape() && (withStepBack == nullptr || !withStepBack->goBack()))
         triggerAsyncUpdate();
     return true;
 }

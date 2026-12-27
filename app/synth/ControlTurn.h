@@ -20,6 +20,8 @@ public:
     // 1 is the whole range.
     void dragBy(double distance) { moveBy(distance, true); }
     void end();
+    // Ends it, and the control is as it was before.
+    void takeBack();
 
     void turnWheel(const juce::MouseWheelDetails&);
     // Returns whether it was a key for this. Up and down move by a row where the choices stand in rows.

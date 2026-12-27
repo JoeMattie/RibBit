@@ -2,6 +2,8 @@
 #include "ChordTracks.cpp"
 #include "ControlsArea.cpp"
 #include "DeliberatePress.cpp"
+#include "EscapableSlider.cpp"
+#include "EscapeWhileHeld.cpp"
 #include "HeardPlace.cpp"
 #include "HeardSteps.cpp"
 #include "HeldNotes.cpp"

@@ -32,6 +32,14 @@ void SongPictureBox::show(const Song& newSong)
     repaint();
 }
 
+void SongPictureBox::showNothing()
+{
+    song = {};
+    picture = {};
+    drawing.forget();
+    repaint();
+}
+
 std::function<juce::Image()> SongPictureBox::drawingForFile() const
 {
     constexpr int side = 936;

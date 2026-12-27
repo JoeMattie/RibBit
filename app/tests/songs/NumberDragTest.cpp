@@ -268,6 +268,23 @@ TEST_CASE("a small movement on a number copies nothing, and so does coming back 
         }
 }
 
+TEST_CASE("up and down count too for the way that a column has to go before it is copied")
+{
+    for (const auto& kind : {clone, repeat}) {
+        CAPTURE(kind.name);
+        NumberRig rig;
+        const auto start = rig.border(2).translated(-3, 0); // At the right edge of the second number
+        rig.press(kind.button, start);
+        rig.mouse.dragTo(start.translated(5, 0));
+        rig.mouse.dragTo(start.translated(2, 8));
+        CHECK_FALSE(rig.line());
+        rig.mouse.dragTo(start.translated(2, 40));
+        CHECK(rig.line() == 2);
+        rig.letGo();
+        CHECK(rig.order() == textOf(withCopies(fourColumns, {1, 1}, 2, kind.copies)));
+    }
+}
+
 TEST_CASE("the button is let go where the pointer is, also when no movement has told of it")
 {
     NumberRig rig;
@@ -322,6 +339,12 @@ TEST_CASE("on a number, the first way of the right button decides, and it stays"
     SUBCASE("to the left and then to the right, it selects")
     {
         go({-5, 0}, rig.middleOf(3));
+        CHECK(rig.order() == textOf(fourColumns));
+        CHECK(rig.app.workspace.group() == PlaceRange{2, 3});
+    }
+    SUBCASE("four units to the left are enough")
+    {
+        go({-4, 0}, rig.border(4));
         CHECK(rig.order() == textOf(fourColumns));
         CHECK(rig.app.workspace.group() == PlaceRange{2, 3});
     }

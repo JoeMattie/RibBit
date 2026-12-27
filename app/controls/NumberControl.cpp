@@ -49,12 +49,27 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
         if (onLetGo)
             onLetGo();
     };
+    slider.onTakeBack = [this](double valueBefore) {
+        const int before = juce::roundToInt(valueBefore);
+        if (onTakeBack)
+            onTakeBack(before);
+        else
+            change(before);
+    };
     addAndMakeVisible(slider);
 
     show(current);
 }
 
 void NumberControl::show(int value)
+{
+    const int before = current;
+    display(value);
+    if (current != before)
+        slider.setValueBeforeDrag(current);
+}
+
+void NumberControl::display(int value)
 {
     current = juce::jlimit(range.lowest, range.highest, value);
     slider.setValue(current, juce::dontSendNotification);
@@ -73,7 +88,7 @@ void NumberControl::enterText(const juce::String& text)
 void NumberControl::change(int newValue)
 {
     const int before = current;
-    show(newValue);
+    display(newValue);
     if (current != before && onChange)
         onChange(current);
 }
