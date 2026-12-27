@@ -153,10 +153,19 @@ const std::vector<Movement> withoutChange{
          finger.moveBy(4, 3);
          finger.release();
      }},
-    {"a notch, and the turn has ended by itself", [](KeysRig& rig) {
+    {"a notch, and the turn has ended by itself",
+     [](KeysRig& rig) {
          rig.wheel("width", 1);
          test::wait(untilTurnEnds);
-     }}};
+     }},
+    {"the same tempo again", [](KeysRig& rig) { rig.change(setTempo(rig.song().tempo)); }},
+    {"the same shuffle again", [](KeysRig& rig) { rig.change(setShuffle(rig.song().shuffle)); }},
+    {"a fader where it is", [](KeysRig& rig) { rig.change(setTrackVolume(1, rig.track().volume)); }},
+    {"the same master volume again", [](KeysRig& rig) { rig.change(setMasterVolume(rig.song().masterVolume)); }},
+    {"MUTE as it is", [](KeysRig& rig) { rig.change(setMuted(1, rig.track().mute)); }},
+    {"SOLO as it is", [](KeysRig& rig) { rig.change(setSolo(1, rig.track().solo)); }},
+    {"the same title again", [](KeysRig& rig) { rig.change(renameSong(rig.song().name)); }},
+    {"the same velocity again", [](KeysRig& rig) { rig.setVelocity(rig.velocity()); }}};
 
 /// Width stands at 30 before, so each of these changes the song once.
 const std::vector<Movement> withChange{
@@ -189,7 +198,7 @@ const Movement& changeCalled(std::string_view name)
 
 } // namespace
 
-TEST_CASE("a turn that changes nothing lets a chord go on")
+TEST_CASE("a turn or another change that changes nothing lets a chord go on, and leaves it one step to undo")
 {
     for (const auto& [name, happens] : withoutChange) {
         CAPTURE(name);
@@ -210,6 +219,22 @@ TEST_CASE("a turn that changes nothing lets a chord go on")
         CHECK(*rig.app.editor.snapshot() == *song);
         CHECK_FALSE(rig.app.editor.canUndo());
     }
+}
+
+TEST_CASE("Velocity at the number of the note that is held changes nothing, so the chord stays one step to undo")
+{
+    KeysRig rig;
+    rig.setVelocity(96);
+    const auto hit = rig.app.workspace.pressKey(Pitch{c}, Press::none, KeyTouch{.velocity = Velocity{40}});
+    REQUIRE(rig.velocity() == 96);
+    rig.setVelocity(40);
+    const auto second = rig.down(e);
+    rig.up(hit);
+    rig.up(second);
+    CHECK(rig.notesOn(0) == Notes{c, e});
+    CHECK(rig.velocitiesOn(0) == Notes{40, 40});
+    CHECK(rig.cursorStep() == 1);
+    CHECK(test::undoStepsIn(rig.app.editor) == 1);
 }
 
 TEST_CASE("a turn that changes nothing does not put the next note of a melody over the one before")
@@ -1043,8 +1068,11 @@ public:
         now.isDrum = !now.isDrum;
         finishStep();
     }
+    /// What changes nothing leaves the step of the keys open. It only ends the turn of another finger.
     void setTempo(int tempo)
     {
+        if (tempo == now.tempo)
+            return fingerUp();
         write(Writer::nobody);
         now.tempo = tempo;
         finishStep();
@@ -1053,10 +1081,12 @@ public:
     /// By a slider that is let go of at once, or by a number.
     void setVelocity(int velocity)
     {
-        write(Writer::nobody);
         nextVelocity = velocity;
-        if (now.notes[place()].front() != 0)
-            now.velocities[place()].front() = velocity;
+        const auto ofNote = now.velocities[place()].front();
+        if (ofNote == 0 || ofNote == velocity)
+            return fingerUp();
+        write(Writer::nobody);
+        now.velocities[place()].front() = velocity;
         finishStep();
         takeOverVelocities();
     }
