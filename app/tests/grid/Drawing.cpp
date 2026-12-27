@@ -19,6 +19,12 @@ void drawInto(juce::Graphics& g, const grid::GridPicture& picture, float scale)
     look::drawPanel(g, gridArea());
     paintGrid(g, grid::GridLayout{gridArea()}, picture, {.perUnit = scale, .origin = {}});
 }
+
+int largestDifference(juce::Colour one, juce::Colour other)
+{
+    return std::max({std::abs(one.getRed() - other.getRed()), std::abs(one.getGreen() - other.getGreen()),
+                     std::abs(one.getBlue() - other.getBlue())});
+}
 } // namespace
 
 juce::Image drawGrid(const grid::GridPicture& picture, float scale)
@@ -48,15 +54,25 @@ void redraw(juce::Image& image, const grid::GridPicture& picture, const juce::Re
 int largestDifference(const juce::Image& a, const juce::Image& b)
 {
     REQUIRE(a.getBounds() == b.getBounds());
+    const juce::Image::BitmapData pixelsOfA{a, juce::Image::BitmapData::readOnly},
+        pixelsOfB{b, juce::Image::BitmapData::readOnly};
     int largest = 0;
     for (int y = 0; y < a.getHeight(); ++y)
         for (int x = 0; x < a.getWidth(); ++x) {
-            const auto first = a.getPixelAt(x, y), second = b.getPixelAt(x, y);
-            largest = std::max({largest, std::abs(first.getRed() - second.getRed()),
-                                std::abs(first.getGreen() - second.getGreen()),
-                                std::abs(first.getBlue() - second.getBlue())});
+            const auto first = pixelsOfA.getPixelColour(x, y), second = pixelsOfB.getPixelColour(x, y);
+            if (first != second)
+                largest = std::max(largest, largestDifference(first, second));
         }
     return largest;
+}
+
+bool isTinted(juce::Colour before, juce::Colour after, juce::Colour tint)
+{
+    constexpr int fromRounding = 2;
+    for (float share = 0.1f; share < 1.0f; share += 0.01f)
+        if (largestDifference(after, before.interpolatedWith(tint, share)) <= fromRounding)
+            return true;
+    return false;
 }
 
 juce::Image stacked(const std::vector<juce::Image>& images)

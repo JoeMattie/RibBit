@@ -99,9 +99,6 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 KeyboardArea::~KeyboardArea()
 {
     juce::Desktop::getInstance().removeFocusChangeListener(this);
-    for (const auto& watched : watchedModals)
-        if (watched.component != nullptr)
-            watched.component->removeComponentListener(this);
     midi.removeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
@@ -259,70 +256,27 @@ bool KeyboardArea::isAway() const
 
 bool KeyboardArea::isCovered() const
 {
-    if (!panels.isPageInReach() || juce::Component::getNumCurrentlyModalComponents() > 0)
-        return true;
-    const auto* window = getPeer();
-    return window != nullptr && !window->isFocused();
+    return !panels.isPageInReach() || juce::Component::getNumCurrentlyModalComponents() > 0 || !keys.isInFront();
 }
 
 void KeyboardArea::coverClosed()
 {
     lastBlockedAt = workspace.keyClock();
-    if (seen == Seen::covered)
-        seen = Seen::none;
-}
-
-void KeyboardArea::watchModalComponents()
-{
-    std::erase_if(watchedModals, [](const auto& watched) { return watched.component == nullptr; });
-    const int count = juce::Component::getNumCurrentlyModalComponents();
-    for (int index = 0; index < count; ++index) {
-        auto* modal = juce::Component::getCurrentlyModalComponent(index);
-        if (modal == nullptr)
-            continue;
-        if (std::ranges::any_of(watchedModals, [modal](const auto& watched) {
-                return watched.component.getComponent() == modal;
-            }))
-            continue;
-        auto isClosed = std::make_shared<bool>(false);
-        watchedModals.push_back({modal, isClosed});
-        modal->addComponentListener(this);
-        juce::ModalComponentManager::getInstance()->attachCallback(
-            modal,
-            juce::ModalCallbackFunction::create(
-                [self = juce::Component::SafePointer<KeyboardArea>{this}, isClosed](int) {
-                    if (self != nullptr && !*isClosed) {
-                        *isClosed = true;
-                        self->coverClosed();
-                    }
-                }));
-    }
 }
 
 void KeyboardArea::look(WaitingKeys::Time now)
 {
-    const bool away = isAway();
-    const bool covered = !away && isCovered();
-    const auto* window = getPeer();
-    const bool unfocused = window != nullptr && !window->isFocused();
-    watchModalComponents();
-    if (away) {
+    if (isAway())
         letGoOfAll();
-    } else if (covered && unfocused) {
+    else if (!keys.isInFront())
         letGoOfNonMidi();
-    }
-    if (away || (covered && !unfocused))
-        coveredByFocus = false;
-    else if (covered && unfocused)
-        coveredByFocus = true;
-    seen = away ? Seen::away : (covered ? Seen::covered : Seen::none);
-    if (seen != Seen::none)
+    if (isAway() || isCovered())
         lastBlockedAt = now;
 }
 
 void KeyboardArea::midiKeyboardsChanged()
 {
-    constexpr int checksPerSecond = 30;
+    constexpr int checksPerSecond = 50; // JUCE's timers come some milliseconds late, and 30 have to be left.
     if (midi.hasKeyboards())
         watchForBehind.startTimerHz(checksPerSecond);
     else
@@ -341,23 +295,7 @@ bool KeyboardArea::midiHitCounts(std::chrono::microseconds age, WaitingKeys::Tim
 /// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.
 void KeyboardArea::globalFocusChanged(juce::Component*)
 {
-    const auto now = workspace.keyClock();
-    const auto* window = getPeer();
-    if ((window == nullptr || window->isFocused()) && !isAway() && coveredByFocus) {
-        coverClosed();
-        coveredByFocus = false;
-    }
-    look(now);
-}
-
-void KeyboardArea::componentVisibilityChanged(juce::Component& changed)
-{
-    for (auto& watched : watchedModals)
-        if (watched.component.getComponent() == &changed && !changed.isVisible() && !*watched.isClosed) {
-            *watched.isClosed = true;
-            coverClosed();
-            return;
-        }
+    look(workspace.keyClock());
 }
 
 void KeyboardArea::letGoOfNonMidi()

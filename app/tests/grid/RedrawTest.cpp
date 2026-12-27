@@ -188,10 +188,11 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
                         .playheadStep = std::nullopt,
                         .liftedFrom = std::nullopt};
     const auto middle = places.slot(slot).getCentre().toInt();
-    const auto brightness = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y).getBrightness(); };
-    const auto asCursorOnly = brightness();
+    const auto colour = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y); };
+    const auto asCursorOnly = colour();
     picture.isBoxBeingDrawn = true;
-    CHECK(brightness() > asCursorOnly + 0.1f);
+    CHECK(colour().getBrightness() > asCursorOnly.getBrightness() + 0.1f);
+    CHECK(test::isTinted(asCursorOnly, colour(), look::colour::ribbitRed));
 }
 
 TEST_CASE("redrawing only what changed keeps up with a selection box from its press to its end")
