@@ -261,6 +261,7 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
     };
     for (const auto& field :
          {Field{"", "Tempo number", "77"}, Field{"", "Shuffle % number", "77"}, Field{"", "Velocity number", "77"},
+          Field{"", "Volume number", "77"}, Field{"Mixer", "Volume number", "77"},
           Field{"Mixer", "Track 1 volume number", "77"}, Field{"Mixer", "Master volume number", "77"},
           Field{"Song", "Title", "Bus"}, Field{"Edit", "Save as", "Bus"}}) {
         CAPTURE(field.title);

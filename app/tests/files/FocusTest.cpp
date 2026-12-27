@@ -390,9 +390,9 @@ TEST_CASE("Tab and a screen reader go through the two rows of controls from the 
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    const juce::StringArray numbers{"Velocity number", "Tempo number", "Shuffle % number"};
-    const juce::StringArray upperRow{"Back to start",   "Play",  "Loop",         "Undo", "Redo",
-                                     "Velocity number", "Glide", "Tempo number", "Mixer"};
+    const juce::StringArray numbers{"Velocity number", "Tempo number", "Volume number", "Shuffle % number"};
+    const juce::StringArray upperRow{"Back to start",   "Play",  "Loop",         "Undo",          "Redo",
+                                     "Velocity number", "Glide", "Tempo number", "Volume number", "Mixer"};
     const juce::StringArray lowerRow{"Rotate left", "Rotate right", "Cut", "Copy", "Paste", "Shuffle % number",
                                      "Slower", "Faster", "Select track", "Select all",
                                      "Dragging moves notes and patterns", "Options"};
