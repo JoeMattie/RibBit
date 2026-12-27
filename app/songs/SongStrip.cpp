@@ -676,11 +676,10 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
 
 void SongStrip::drop(const Press& done)
 {
-    const auto landing = done.copiesOfColumns
-                             ? std::nullopt // They are new, and a new column that is chosen comes into view anyway.
-                             : identityAt(state.order, (done.from.row ? done.to : done.from).place);
+    const auto landing = identityAt(state.order, (done.from.row ? done.to : done.from).place);
     const bool isChanged = sendDrop(done);
-    // A copy that gets a column of its own is not a drop on the column that stood at the border.
+    // Copies that come in between two columns are not a drop on the column that stood there. When one of them is
+    // chosen, it comes into view anyway, because it is new.
     const bool isChosen = !done.isBetween && landing && landing == identityAt(state.order, state.shownPlace);
     if (!isChanged || !isChosen || state.keepsPlayingSectionInView)
         return;
