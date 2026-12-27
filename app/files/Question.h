@@ -70,6 +70,7 @@ juce::String exporting(const juce::String& fileName);
 juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
 Question exported(const juce::File&, const juce::String& leftOut);
+Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
 

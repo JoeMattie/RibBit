@@ -60,6 +60,8 @@ public:
     void exportProjectFile();
     // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
     void exportSound();
+    // Makes a PNG file with the name of this song file, beside it. The drawing runs on another thread.
+    void savePicture(const juce::File& song, std::function<juce::Image()> draw);
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
@@ -77,8 +79,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
-               looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || pictures.isWorking() ||
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -119,7 +121,7 @@ private:
     };
     struct NameToSuggest {
         juce::String heading;
-        juce::String folderSetting;
+        juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
         juce::File usualFolder;
         juce::String title;
         juce::String ending;
@@ -251,6 +253,7 @@ private:
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
+    ExportSaver pictures;
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;
