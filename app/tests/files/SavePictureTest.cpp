@@ -1,4 +1,5 @@
 #include "ExportRig.h"
+#include "LinkedFile.h"
 #include "SavedPicture.h"
 
 using namespace iconsequence;
@@ -98,6 +99,49 @@ TEST_CASE("Save picture asks before it replaces a file")
         CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
     }
     CHECK(rig.filesInSongs() == 1);
+}
+
+TEST_CASE("Save picture never writes into the file that a link leads to")
+{
+    PicturePage rig;
+    rig.saveOpenSongAs("Bus");
+    juce::File file;
+    SUBCASE("the song itself")
+    {
+        file = rig.song("Bus");
+    }
+    SUBCASE("another file")
+    {
+        file = rig.disk.folder.getChildFile("Elsewhere").getChildFile("Tram.rib");
+    }
+    const test::LinkedFile linked{file, rig.png};
+    if (!linked.canMakeLinks)
+        return;
+    rig.savePicture();
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText().contains("link"));
+    CHECK(linked.isAsBefore());
+    rig.answer("Other place");
+    const auto other = rig.disk.folder.getChildFile("Bus on the wall.png");
+    rig.windows->choose(other);
+    rig.settle();
+    CHECK(rig.isPictureOfTheSong(other));
+    CHECK(linked.isAsBefore());
+}
+
+TEST_CASE("a second name of the song's file is no link: the picture takes the name, and the song stays")
+{
+    PicturePage rig;
+    rig.saveOpenSongAs("Bus");
+    rig.putOnDisk(rig.song("Bus"), "The song");
+    std::error_code error;
+    std::filesystem::create_hard_link(pathTo(rig.song("Bus")), pathTo(rig.png), error);
+    REQUIRE_FALSE(error);
+    rig.savePicture();
+    CHECK(rig.asked().contains("There already is a file"));
+    rig.answer("Replace");
+    CHECK(rig.isPictureOfTheSong(rig.png));
+    CHECK(rig.song("Bus").loadFileAsString() == "The song");
 }
 
 TEST_CASE("a picture that does not fit on the drive leaves nothing behind, and can be tried again")
