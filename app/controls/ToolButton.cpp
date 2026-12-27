@@ -35,10 +35,22 @@ void ToolButton::setSignColour(juce::Colour colour)
     repaint();
 }
 
+void ToolButton::setColourWhenOn(juce::Colour colour)
+{
+    colourWhenOn = colour;
+    repaint();
+}
+
 void ToolButton::setOn(bool isOn)
 {
     setToggleable(true);
     setToggleState(isOn, juce::dontSendNotification);
+}
+
+void ToolButton::setMargins(juce::BorderSize<int> newMargins)
+{
+    margins = newMargins;
+    repaint();
 }
 
 void ToolButton::setWords(const juce::String& fullName, const juce::String& explanation)
@@ -50,19 +62,20 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
 
 std::optional<juce::Colour> ToolButton::signColourNow() const
 {
-    return isEnabled() && !getToggleState() ? signColour : std::nullopt;
+    if (!isEnabled())
+        return std::nullopt;
+    return getToggleState() ? colourWhenOn : signColour;
 }
 
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    const bool isOn = getToggleState();
-    look::drawButtonBody(g, *this, isOn ? look::colour::active : look::colour::control,
+    look::drawButtonBody(g, *this, drawnBounds(), isLit() ? look::colour::active : look::colour::control,
                          signColourNow().value_or(look::colour::outline), isHovered, isPressed);
 
     // Says "on" to anyone who cannot tell the two fills apart.
-    if (isOn) {
-        g.setColour(look::colour::textOnActive);
-        g.fillRect(getLocalBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
+    if (getToggleState()) {
+        g.setColour(signColourNow().value_or(look::colour::textOnActive));
+        g.fillRect(drawnBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
     }
 }
 
@@ -70,12 +83,11 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     paintBody(g, isHovered, isPressed);
 
-    const bool isOn = getToggleState();
     constexpr float disabledStrength = 0.4f;
-    const auto ink = isOn ? look::colour::textOnActive : look::colour::text;
+    const auto ink = isLit() ? look::colour::textOnActive : look::colour::text;
     g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
 
-    auto area = getLocalBounds().reduced(3, 4);
+    auto area = drawnBounds().reduced(3, 4);
     constexpr int labelHeight = 14;
     if (getButtonText().isNotEmpty()) {
         g.setFont(look::font::label());

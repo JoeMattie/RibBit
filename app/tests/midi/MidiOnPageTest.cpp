@@ -558,3 +558,171 @@ TEST_CASE("pictures of the line about MIDI keyboards")
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
+
+namespace {
+
+struct NumberField {
+    const char* panel;
+    const char* title;
+};
+constexpr std::array numberFields{NumberField{"", "Tempo number"}, NumberField{"", "Shuffle % number"},
+                                  NumberField{"", "Velocity number"}, NumberField{"Mixer", "Track 1 volume number"},
+                                  NumberField{"Mixer", "Master volume number"}};
+
+/// A page on which somebody has clicked a number and typed 78. The 8 is selected.
+struct TypingMidiPage : MidiPage {
+    explicit TypingMidiPage(const NumberField& field) : title(field.title)
+    {
+        if (juce::String(field.panel).isNotEmpty()) {
+            button(field.panel).onClick();
+            settle();
+        }
+        app.workspace.tapSlot({3, 1});
+        numberBefore = number().getText();
+        REQUIRE_FALSE(numberBefore.contains("78"));
+    }
+
+    void startTyping()
+    {
+        click(placeOf(number()));
+        type("78");
+        REQUIRE(number().getCurrentTextEditor() != nullptr);
+        number().getCurrentTextEditor()->setHighlightedRegion({1, 2});
+        checkField();
+    }
+    void checkField()
+    {
+        auto* editor = number().getCurrentTextEditor();
+        REQUIRE(editor != nullptr);
+        CHECK(editor->hasKeyboardFocus(false));
+        CHECK(editor->getText() == "78");
+        CHECK(editor->getHighlightedRegion() == juce::Range<int>{1, 2});
+    }
+    juce::Label& number() { return find<juce::Label>(page, title); }
+    bool isWritten() const { return noteAt(3, 1) != nullptr; }
+
+    const juce::String title;
+    juce::String numberBefore;
+};
+
+const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+
+} // namespace
+
+TEST_CASE("MIDI keys play and write while a number is typed, and the field stays as it is")
+{
+    for (const auto& field : numberFields)
+        for (const bool writes : {false, true}) {
+            TypingMidiPage rig{field};
+            CAPTURE(rig.title);
+            CAPTURE(writes);
+            rig.app.workspace.setWriting(writes);
+            rig.startTyping();
+            CHECK(rig.playsKey(60));
+            rig.checkField();
+            CHECK(rig.isWritten() == writes);
+
+            rig.type(returnKey);
+            CHECK(rig.number().getText().startsWith("78"));
+            if (writes && rig.isWritten()) {
+                CHECK(rig.pitchAt(3, 1) == Pitch(60));
+                rig.app.workspace.undo();
+                rig.settle();
+                CHECK_FALSE(rig.number().getText().startsWith("78"));
+                CHECK(rig.isWritten());
+                CHECK(rig.undoAll() == 1);
+                CHECK_FALSE(rig.isWritten());
+            }
+        }
+}
+
+TEST_CASE("after a MIDI key, Escape in a number leaves the note and the number that counts by then")
+{
+    for (const auto& field : numberFields)
+        for (const bool writes : {false, true}) {
+            TypingMidiPage rig{field};
+            CAPTURE(rig.title);
+            CAPTURE(writes);
+            rig.app.workspace.setWriting(writes);
+            rig.startTyping();
+            rig.send(keyDown(60, 90));
+            rig.letGo(60);
+            rig.checkField();
+
+            rig.type(escape);
+            REQUIRE_FALSE(rig.number().isBeingEdited());
+            CHECK(rig.isWritten() == writes);
+            const bool showsTheNote = writes && rig.title == "Velocity number"; // The cursor stands on it.
+            CHECK(rig.number().getText() == (showsTheNote ? "90" : rig.numberBefore));
+            CHECK(rig.undoAll() == (writes ? 1 : 0));
+        }
+}
+
+TEST_CASE("a MIDI key that is held before a click into a number sounds until it goes up")
+{
+    for (const auto& field : numberFields) {
+        TypingMidiPage rig{field};
+        CAPTURE(rig.title);
+        rig.hit(60);
+        rig.startTyping();
+        CHECK(rig.sounds());
+        rig.letGo(60);
+        CHECK_FALSE(rig.sounds());
+        rig.checkField();
+    }
+}
+
+TEST_CASE("a menu or a question over a number that is typed keeps MIDI keys silent")
+{
+    for (const auto& field : numberFields) {
+        TypingMidiPage rig{field};
+        CAPTURE(rig.title);
+        rig.app.workspace.setWriting(true);
+        rig.startTyping();
+        MenuOfRibBit menu;
+        SUBCASE("a menu") { menu.open(); }
+        SUBCASE("a question")
+        {
+            rig.desk.ask(questions::saveChanges("Bus"), {[] {}, [] {}, [] {}});
+            rig.settle();
+        }
+        CHECK_FALSE(rig.playsKey(60));
+        CHECK_FALSE(rig.isWritten());
+    }
+}
+
+TEST_CASE("Return in a number while a MIDI key is held keeps the note and the number apart in Undo")
+{
+    TypingMidiPage rig{numberFields.front()};
+    rig.app.workspace.setWriting(true);
+    rig.startTyping();
+    rig.hit(60);
+    rig.type(returnKey);
+    CHECK(rig.app.editor.song().tempo == Tempo{78});
+    CHECK(rig.sounds());
+    rig.letGo(60);
+    CHECK_FALSE(rig.sounds());
+
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song().tempo != Tempo{78});
+    CHECK(rig.isWritten());
+    CHECK(rig.undoAll() == 1);
+}
+
+TEST_CASE("a velocity that was opened and not typed over changes nothing, and then shows the note from a MIDI key")
+{
+    TypingMidiPage rig{{"", "Velocity number"}};
+    rig.app.workspace.setWriting(true);
+    rig.click(rig.placeOf(rig.number()));
+    REQUIRE(rig.number().isBeingEdited());
+    rig.send(keyDown(60, 90));
+    rig.letGo(60);
+    SUBCASE("Return") { rig.type(returnKey); }
+    SUBCASE("Escape") { rig.type(escape); }
+    SUBCASE("a click beside it") { rig.click(rig.placeOf(rig.button("Cut")).translated(0, -400)); }
+    REQUIRE_FALSE(rig.number().isBeingEdited());
+    REQUIRE(rig.isWritten());
+    CHECK(rig.noteAt(3, 1)->velocity == Velocity(90));
+    CHECK(rig.number().getText() == "90");
+    CHECK(rig.undoAll() == 1);
+}

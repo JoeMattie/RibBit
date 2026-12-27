@@ -4,6 +4,7 @@
 #include "../options/Toggles.h"
 #include "ChordTracks.h"
 #include "CopyStep.h"
+#include "HalfDone.h"
 #include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "KeyTouch.h"
@@ -138,7 +139,8 @@ public:
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< All tracks. The cursor stays.
-    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped.
+    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped. While isSelecting(),
+    /// this and pressStep() move its second corner instead of the cursor.
     void stepBack() { step(-1); }
     void stepForward() { step(1); }
     /// The same for a button that can be held down: the notes sound until letGo().
@@ -177,8 +179,35 @@ public:
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() does.
     void setDragging(bool);
-    /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
-    bool isDragging() const { return dragging; }
+    /// Whether something is held on the grid, or half done. Buttons outside the grid that edit, or change the selection,
+    /// do nothing while this is true.
+    bool isDragging() const { return gridIsHeld || isHalfDone(); }
+    /// Only the first of the two.
+    bool isGridHeld() const { return gridIsHeld; }
+
+    // Clone and Select. After one press they are half done, and never both. All else then waits as during a drag, and
+    // the screen stays at its column. They end without changing anything with cancelHalfDone(), with a press on the
+    // other button, and when the cursor, the selection or the column on screen changes. Neither button does anything
+    // while the grid is held.
+    bool isHalfDone() const { return halfDone.has_value(); }
+    void cancelHalfDone();
+    /// Whether a note or a stop is selected.
+    bool canClone() const;
+    /// Takes a copy of the selected slots onto the pointer. The next press puts it away.
+    void pressClone();
+    bool isCloning() const { return isHalfDone() && std::holds_alternative<CopyOnPointer>(halfDone->what); }
+    /// Opens a selection at the cursor. The next press selects its box.
+    void pressSelect();
+    bool isSelecting() const { return openSelection() != nullptr; }
+    /// Puts the second corner of the open selection there. Does nothing unless isSelecting().
+    void setSecondCorner(SlotPosition);
+    /// Moves it this far, or up to the edge of the grid.
+    void moveSecondCorner(SlotDistance);
+    /// Null unless isSelecting().
+    const OpenSelection* openSelection() const
+    {
+        return halfDone ? std::get_if<OpenSelection>(&halfDone->what) : nullptr;
+    }
 
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
@@ -227,6 +256,10 @@ public:
     /// selection stays when none of them fits. What copy() holds stays as it is.
     /// Undo then selects what was selected before, and Redo the copy, unless something else has been selected since.
     void copySelectionTo(SlotPosition topLeft);
+    /// Does copySelectionTo() right behind the selection, over what is there, also an END mark. So the next call goes
+    /// on to the right. Does nothing during a drag, or when no note or stop would fit.
+    void cloneToTheRight();
+    bool canCloneToTheRight() const;
     void transpose(int semitones);
     void rotate(int steps);      ///< Right when positive.
     void setInstrumentOfNotes(); ///< Gives every selected note the current instrument.
@@ -323,10 +356,17 @@ private:
         bool isTakenOut = false;
     };
 
+    struct HalfDoneHere {
+        HalfDone what;
+        ShownPatterns patterns;
+    };
+
     /// Whose edits the open undo group collects. There is none while it is nobody.
     enum class StepOf { nobody, chord, slider };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void beginHalfDone(HalfDone);
+    bool forgetHalfDone();
     void playTriedPitches();
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
@@ -352,7 +392,7 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !dragging; }
+    bool isWritingKeys() const { return writing && !isDragging(); }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -367,6 +407,7 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void step(int steps);
+    SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);
@@ -375,6 +416,8 @@ private:
     void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
+    std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
+    SlotPosition rightOfSelection() const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
@@ -447,7 +490,8 @@ private:
     std::uint32_t followed = 0;     // The tag of the column that was heard last, since Play.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
-    bool dragging = false;
+    bool gridIsHeld = false;
+    std::optional<HalfDoneHere> halfDone;
 
     HeldNotes held;
     ChordTracks heldKeys;

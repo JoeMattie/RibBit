@@ -85,6 +85,14 @@ struct GridWithSelectedNote : RightClickGrid {
         context.workspace.select(SlotRect::single(original));
     }
 };
+
+struct LastMessage final : Workspace::Listener {
+    explicit LastMessage(Workspace& toHear) : workspace(toHear) { workspace.addListener(this); }
+    ~LastMessage() override { workspace.removeListener(this); }
+    void messageToShow(const juce::String& text) override { shown = text; }
+    Workspace& workspace;
+    juce::String shown;
+};
 } // namespace
 
 TEST_CASE("a right click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
@@ -612,13 +620,43 @@ TEST_CASE("when a copy is refused, the selection stays")
 {
     test::TestGrid t;
     SlotGrid pattern;
-    pattern.at(original) = low; // The song does not have its instrument.
+    pattern.at(original) = high;
     t.openPattern(pattern);
-    t.context.workspace.select(SlotRect::single(original));
-    t.pressRight({5, 5});
+    constexpr SlotRect source{.track = 2, .step = 1, .tracks = 1, .steps = 2};
+    t.context.workspace.select(source);
+    t.pressRight({5, stepCount - 1});
     t.finger.release();
     CHECK(t.slots() == pattern);
-    CHECK(t.context.workspace.selection() == SlotRect::single(original));
+    CHECK(t.context.workspace.selection() == source);
+}
+
+TEST_CASE("a right click copies a single note whose instrument is missing, keeps its number, and is silent")
+{
+    const Note missing{.pitch = Pitch{60}, .instrument = InstrumentNumber{9}, .velocity = Velocity{90}, .glide = false};
+    for (const bool isPlaying : {false, true}) {
+        CAPTURE(isPlaying);
+        RightClickGrid t;
+        SlotGrid pattern;
+        pattern.at(original) = missing;
+        t.openPattern(pattern);
+        auto& workspace = t.context.workspace;
+        workspace.select(SlotRect::single(original));
+        if (isPlaying)
+            workspace.togglePlay();
+        LastMessage shown(workspace);
+        const auto before = t.slots();
+        t.rightClick({5, 5});
+        CHECK(t.slots().at({5, 5}) == Slot{missing});
+        CHECK(t.slots().at(original) == Slot{missing});
+        t.checkSelected({5, 5});
+        CHECK(shown.shown.isEmpty());
+        CHECK_FALSE(t.soundsAfter(1000));
+        CHECK(t.context.editor.canUndo());
+        workspace.undo();
+        CHECK(t.slots() == before);
+        t.checkSelected(original);
+        CHECK_FALSE(t.context.editor.canUndo());
+    }
 }
 
 TEST_CASE("once the selected note is erased, there is nothing left to copy")
