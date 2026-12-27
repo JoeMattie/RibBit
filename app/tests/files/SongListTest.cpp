@@ -23,10 +23,15 @@ struct SongPage : test::QuickPage {
         REQUIRE(songWindow() != nullptr);
     }
     SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
-    juce::Button& windowButton(const juce::String& text) { return test::PageRig::button(*songWindow(), text); }
-    juce::Button& up() { return test::find<juce::Button>(*songWindow(), "Folder above"); }
-    juce::TextEditor& path() { return test::find<juce::TextEditor>(*songWindow(), "Path"); }
-    juce::ListBox& list() { return *test::partOf<juce::ListBox>(*songWindow()); }
+    SongWindow& shownWindow()
+    {
+        REQUIRE(songWindow() != nullptr);
+        return *songWindow();
+    }
+    juce::Button& windowButton(const juce::String& text) { return test::PageRig::button(shownWindow(), text); }
+    juce::Button& up() { return test::find<juce::Button>(shownWindow(), "Folder above"); }
+    juce::TextEditor& path() { return test::find<juce::TextEditor>(shownWindow(), "Path"); }
+    juce::ListBox& list() { return *test::partOf<juce::ListBox>(shownWindow()); }
     juce::ListBoxModel& rows() { return *list().getListBoxModel(); }
     juce::Rectangle<int> areaOfRow(int row) { return page.getLocalArea(&list(), list().getRowPosition(row, true)); }
     juce::Point<int> placeOfRow(int row) { return areaOfRow(row).getCentre(); }
@@ -182,6 +187,28 @@ TEST_CASE("only the chosen song is deleted, and never a folder")
     CHECK(rig.recycled.empty());
 }
 
+TEST_CASE("Delete takes away a link to a song, and never the song that it leads to")
+{
+    SongsPage rig;
+    const auto car = rig.file("Demos/Car");
+    const auto link = rig.file("Another way to Car");
+    if (!car.createSymbolicLink(link, false))
+        return; // Windows allows it only to some people.
+    rig.realRecycleBin = [&rig](const juce::File& file) {
+        rig.recycled.push_back(file);
+        return file.deleteFile();
+    };
+    rig.refresh();
+    rig.songBrowser()->choose(pathTo(link));
+    rig.settle();
+    rig.click(rig.placeOf(rig.windowButton("Delete")));
+    CHECK(rig.asked().contains(link.getFileName()));
+    rig.answer("Delete");
+    CHECK(rig.recycled == std::vector{link});
+    CHECK_FALSE(link.exists());
+    CHECK(car.existsAsFile());
+}
+
 TEST_CASE("the open song can be neither opened nor deleted from the list, and every other one can")
 {
     SongsPage rig;
@@ -225,7 +252,7 @@ TEST_CASE("the clicks that follow a double click on a folder do nothing in the n
     rig.clickTimes(2, place);
     for (int click = 3; click <= 6; ++click) {
         CAPTURE(click);
-        CHECK(rig.path().getText() == rig.folder(next));
+        REQUIRE(rig.path().getText() == rig.folder(next));
         CHECK(rig.list().getSelectedRow() == -1);
         CHECK(rig.chosen().isEmpty());
         CHECK(rig.app.editor.song() == before);

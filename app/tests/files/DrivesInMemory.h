@@ -200,10 +200,12 @@ private:
     template <typename Work>
     std::invoke_result_t<Work> ask(const Path& path, Work work)
     {
-        if (juce::MessageManager::existsAndIsCurrentThread())
+        const auto isScreen = juce::MessageManager::existsAndIsCurrentThread();
+        if (isScreen)
             ++askedByScreen;
         std::unique_lock guard(mutex);
-        answers.wait(guard, [&] { return stateOf(real(path)) != State::waits; });
+        // The screen's thread is wrong here. Its test can only say so if it does not wait for ever.
+        answers.wait(guard, [&] { return isScreen || stateOf(real(path)) != State::waits; });
         return work();
     }
     template <typename Answer>
