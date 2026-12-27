@@ -146,7 +146,7 @@ struct MouseRig : SongRig {
     {
         const auto* mark = firstIn<songs::DropMark>(strip);
         REQUIRE(mark != nullptr);
-        return mark->isVisible() ? std::optional(mark->target()) : std::nullopt;
+        return mark->isVisible() && mark->copies() ? std::optional(mark->target()) : std::nullopt;
     }
 
     Pattern patternAt(OrderSlot slot) const
@@ -2338,7 +2338,7 @@ TEST_CASE("the outer fifth of a slot on either side counts as between two column
             rig.mouse.dragTo(rig.inSlot({place, 2}, static_cast<float>(units)));
             CHECK_FALSE(rig.marked());
             CHECK(rig.slotInView({place, 2}).isGap);
-            CHECK_FALSE(rig.slotInView({place, 2}).isLit);
+            CHECK_FALSE(rig.slotInView({place, 2}).copies);
         }
 }
 
@@ -3050,29 +3050,20 @@ TEST_CASE("Escape ends a drag wherever Tab has taken the focus meanwhile")
     rig.window.button = Mods{left};
 }
 
-TEST_CASE("what is held when the drag begins decides, and nothing later")
+TEST_CASE("what the Move/Copy button says when the drag begins decides, and nothing later")
 {
-    MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
-    const auto dragWith = [&](int atFirst, DragAction buttonAtFirst, int later, DragAction buttonLater) {
-        rig.app.workspace.setDragAction(buttonAtFirst);
-        rig.pressHolding(atFirst, framed);
+    for (const auto atFirst : {DragAction::move, DragAction::copy}) {
+        CAPTURE(static_cast<int>(atFirst));
+        MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
+        rig.app.workspace.setDragAction(atFirst);
+        rig.pressHolding(left, framed);
         rig.mouse.dragTo(rig.middleOf(framed).translated(6.0f, 0.0f));
-        rig.mouse.held = Mods{later};
-        rig.app.workspace.setDragAction(buttonLater);
+        rig.app.workspace.setDragAction(atFirst == DragAction::move ? DragAction::copy : DragAction::move);
         rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 3}));
         rig.mouse.release();
         rig.deliverChanges();
-        const auto order = rig.order();
-        rig.undo();
-        rig.mouse.held = Mods{left};
-        rig.tap(framed);
-        return order;
-    };
-    const std::string moved = "00/01 04 08/--/--/05", copied = "00/01 04/05 08/--/--/02";
-    CHECK(dragWith(withCtrl, DragAction::move, left, DragAction::move) == copied);
-    CHECK(dragWith(left, DragAction::move, withCtrl, DragAction::move) == moved);
-    CHECK(dragWith(left, DragAction::copy, left, DragAction::move) == copied);
-    CHECK(dragWith(left, DragAction::move, left, DragAction::copy) == moved);
+        CHECK(rig.order() == (atFirst == DragAction::move ? "00/01 04 08/--/--/05" : "00/01 04/05 08/--/--/02"));
+    }
 }
 
 TEST_CASE("only a plain press on the same pattern, right after a click on it, is a second press")
@@ -3082,6 +3073,7 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
         std::string what;
         std::function<void(MouseRig&)> pressIt;
         bool copies;
+        bool repeats = false;
     };
     const auto pressAfter = [](int milliseconds) {
         return [=](MouseRig& rig) {
@@ -3144,16 +3136,19 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
              rig.mouse.held = Mods{left | Mods::shiftModifier};
              rig.mouse.press(rig.middleOf(framed), 100);
          },
-         false},
+         false, true},
     };
-    for (const auto& [what, pressIt, copies] : cases) {
+    for (const auto& [what, pressIt, copies, repeats] : cases) {
         CAPTURE(what);
         MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
         pressIt(rig);
         rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 3}));
         rig.mouse.release();
         rig.deliverChanges();
-        CHECK(rig.order() == (copies ? "00/01 04/05 08/--/--/02" : "00/01 04 08/--/--/05"));
+        const auto* const expected = copies    ? "00/01 04/05 08/--/--/02"
+                                     : repeats ? "00/01 04/05 08/--/--/05"
+                                               : "00/01 04 08/--/--/05";
+        CHECK(rig.order() == expected);
     }
 }
 

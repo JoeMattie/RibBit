@@ -42,13 +42,9 @@ bool addsToSong(Action action)
 constexpr const char* emptySlot = "There is no pattern here.";
 constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
 
-// What the mouse makes of a pattern. With a new number, as CLONE does. The other choice is the same pattern again, as
-// REPEAT does.
-constexpr auto copyByMouse = CopyOfPattern::withNewNumber;
-
-Command copyTo(OrderSlot from, const CopyTarget& to)
+Command copyTo(OrderSlot from, const CopyTarget& to, CopyOfPattern kind)
 {
-    return to.isNewColumn ? copyPatternBetween(from, to.slot, copyByMouse) : copyPatternTo(from, to.slot, copyByMouse);
+    return to.isNewColumn ? copyPatternBetween(from, to.slot, kind) : copyPatternTo(from, to.slot, kind);
 }
 
 Command copiesOf(const Song& song, PlaceRange from, int place, CopyOfPattern kind)
@@ -132,14 +128,14 @@ bool Arranger::movePattern(OrderSlot from, OrderSlot to)
     return dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
 }
 
-bool Arranger::copyPattern(OrderSlot from, const CopyTarget& to)
+bool Arranger::copyPattern(OrderSlot from, const CopyTarget& to, CopyOfPattern kind)
 {
-    return dropInto(to.slot, copyTo(from, to), true);
+    return dropInto(to.slot, copyTo(from, to, kind), true);
 }
 
-bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to) const
+bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to, CopyOfPattern kind) const
 {
-    return editor.check(copyTo(from, to)).ok();
+    return editor.check(copyTo(from, to, kind)).ok();
 }
 
 bool Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
@@ -176,7 +172,7 @@ RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot
         workspace.say(needsOnePattern);
         return RightClicked::nothing;
     }
-    if (!workspace.change(copyPatternTo(*selected, slot, copyByMouse)))
+    if (!workspace.change(copyPatternTo(*selected, slot, CopyOfPattern::withNewNumber)))
         return RightClicked::nothing;
     workspace.selectRightClickCopy(slot, *selected);
     return RightClicked::copied;

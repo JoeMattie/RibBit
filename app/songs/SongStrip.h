@@ -68,9 +68,11 @@ public:
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
     // The place after the last column is possible, too, also for a right click.
     std::function<bool(OrderSlot from, OrderSlot to)> onMovePattern;
-    std::function<bool(OrderSlot from, CopyTarget to)> onCopyPattern;
+    std::function<bool(OrderSlot from, CopyTarget to, CopyOfPattern)> onCopyPattern;
     // Whether the song has room for it. Only then does the strip show that the copy would land there.
-    std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
+    std::function<bool(OrderSlot from, const CopyTarget& to, CopyOfPattern)> canCopyPattern = [](auto...) {
+        return true;
+    };
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
     // A drag with the right button over the numbers of these columns.
     std::function<void(PlaceRange)> onSelectGroup;
@@ -103,6 +105,7 @@ public:
     void resized() override;
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override; // Escape ends what the mouse has begun.
+    void modifierKeysChanged(const juce::ModifierKeys& held) override; // Also comes while the pointer stands still.
 
 private:
     class Columns;
@@ -122,6 +125,19 @@ private:
     //   rightClick: on a number it does nothing unless it becomes a drag.
     enum class PressKind { tap, secondPress, middleClick, rightClick };
 
+    // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
+    // the clone when both were down already.
+    class CopyKeys {
+    public:
+        explicit CopyKeys(const juce::ModifierKeys& keys) { update(keys); }
+        void update(const juce::ModifierKeys& keys);
+        std::optional<CopyOfPattern> asked() const;
+
+    private:
+        bool asksForClone = false, asksForRepeat = false;
+        CopyOfPattern latest = CopyOfPattern::withNewNumber;
+    };
+
     // A finger or the mouse button that is down.
     struct Press {
         juce::MouseInputSource source;
@@ -138,8 +154,10 @@ private:
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
         bool hasMoved = false;
-        DragAction action = DragAction::move; // Settled when it is lifted. Keys make no difference after that.
-        std::optional<CopyOfPattern> copiesOfColumns; // The same for a number. Empty when the column moves
+        CopyKeys keys;
+        juce::Point<float> pointer{};                  // In the window, once something is lifted
+        std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
+        std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
         // With the right button on a number, the first way decides, and it stays: to the right repeats, to the left
         // selects a group, up or down does nothing.
         std::optional<FirstDirection> firstWay;
@@ -184,7 +202,9 @@ private:
     bool isReadyToLift(const juce::MouseEvent&);
     bool isRightDragOnNumber() const { return held->button == PressButton::right && !held->from.row; }
     void dragNumberByRightButton(const juce::MouseEvent&);
-    void lift(const juce::ModifierKeys&);
+    void lift();
+    void useKeys(const juce::ModifierKeys&);
+    std::optional<CopyOfPattern> copiesNow() const;
     juce::Point<float> scrollAtEdge(const juce::MouseEvent&);
     void moveWhatIsLifted(const juce::MouseEvent&);
     ColumnFace liftedColumn() const;
@@ -192,8 +212,10 @@ private:
     void aimAtPointer(juce::Point<float> pointerInWindow);
     void aimBetweenColumns(float pointer);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
+    bool hasRoomForCopies() const;
     CopyTarget copyTarget() const;
-    void showWhereCopyLands();
+    void showWhatIsLifted();
+    void showWhereItLands();
     void finish(const Press&, const juce::MouseEvent& release);
     void tap(const Part&);
     void rightClick(const Press&, const juce::MouseEvent& release);

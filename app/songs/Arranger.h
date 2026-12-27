@@ -55,8 +55,8 @@ public:
     // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
     // the music would go there.
     bool movePattern(OrderSlot from, OrderSlot to);
-    bool copyPattern(OrderSlot from, const CopyTarget&);
-    bool canCopyPattern(OrderSlot from, const CopyTarget&) const;
+    bool copyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern);
+    bool canCopyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern) const;
 
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
