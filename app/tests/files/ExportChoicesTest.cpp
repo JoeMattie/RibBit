@@ -1,3 +1,4 @@
+#include "../PressClock.h"
 #include "ExportRig.h"
 
 using namespace iconsequence;
@@ -181,6 +182,7 @@ struct UsualDoubleClick {
 TEST_CASE("Return exports only after a rest, wherever the focus is")
 {
     const UsualDoubleClick doubleClick;
+    test::PressClock clock;
     ExportPage rig;
     rig.openWindow();
     SUBCASE("on Export")
@@ -207,9 +209,9 @@ TEST_CASE("Return exports only after a rest, wherever the focus is")
         rig.type(returnKey);
         REQUIRE(rig.box() != nullptr);
         CHECK_FALSE(rig.windows->isOpen());
-        juce::Thread::sleep(250);
+        clock.wait(250);
     }
-    rig.rest();
+    clock.wait(600);
     rig.type(returnKey);
     CHECK(rig.box() == nullptr);
     CHECK(rig.windows->isOpen());

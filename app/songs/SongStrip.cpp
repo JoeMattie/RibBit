@@ -21,10 +21,6 @@ constexpr int scrollingEdge = 24;
 constexpr int fastestScroll = 40; // Units for each repeat
 constexpr int dragRepeatMilliseconds = 16;
 
-// The wheel, a finger and a drag can leave the song anywhere. Once it has been still for a moment, it glides on.
-constexpr int stillMilliseconds = 150;
-constexpr int glideMilliseconds = 16;
-
 constexpr int rowNamesWidth = 23;
 
 // A copy that is dropped this close to where two columns meet gets one of its own between them. This is a fifth of a
@@ -116,12 +112,11 @@ private:
     juce::OwnedArray<ColumnBox> inView;
 };
 
-class SongStrip::Window final : public juce::Viewport, public juce::Timer {
+class SongStrip::Window final : public juce::Viewport {
 public:
     explicit Window(SongStrip& owner) : strip(owner) {}
 
     void visibleAreaChanged(const juce::Rectangle<int>&) override { strip.scrolled(); }
-    void timerCallback() override { strip.glideToRest(); }
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details) override
     {
         if (!event.mods.isMiddleButtonDown()) // A press on the wheel can turn it by a notch.
@@ -180,8 +175,7 @@ void SongStrip::setWidthForSong()
     if (width == columns->getWidth())
         return;
     const juce::ScopedValueSetter<bool> notThePerson{scrollsByItself, true};
-    columns->setSize(width, ColumnBox::height);
-    scrollTo(scrolling().restAfter(position(), 0)); // The end may be elsewhere now.
+    columns->setSize(width, ColumnBox::height); // The window moves it only when it lies past the new end.
 }
 
 void SongStrip::show(const StripState& next)
@@ -283,27 +277,11 @@ void SongStrip::scrolled()
     const int distance = position() - std::exchange(lastPosition, position());
     hasMovedSincePress = hasMovedSincePress || distance != 0;
     if (!scrollsByItself && distance != 0) {
-        scrollingWay = held ? 0 : distance;
         followsPlaying = state.playing && isInView(state.playing->place);
         followedBeforeCopy.reset();
         columnForStop.reset();
-        window->startTimer(stillMilliseconds);
     }
     update();
-}
-
-void SongStrip::glideToRest()
-{
-    if (held || window->isCurrentlyScrollingOnDrag())
-        return;
-    const int distance = scrolling().restAfter(position(), scrollingWay) - position();
-    if (distance == 0)
-        return window->stopTimer();
-    const int atLeastOne = distance > 0 ? 1 : -1;
-    const auto forStop = columnForStop;
-    scrollTo(position() + distance / 3 + atLeastOne);
-    columnForStop = forStop; // The glide only ends a scroll by hand, and that can have come before the copy.
-    window->startTimer(glideMilliseconds);
 }
 
 void SongStrip::turnPage(int direction)

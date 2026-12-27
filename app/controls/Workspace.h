@@ -277,7 +277,7 @@ public:
     /// False once anything but a key has changed the song, or another slider is held.
     bool isHeld(HeldSlider slider) const { return heldSlider == slider; }
     void letGoOfSlider(HeldSlider);
-    /// These show the column that changed.
+    /// These show the column that changed. A step of changeSound() lets an open chord go on, any other ends it.
     void undo();
     void redo();
 

@@ -3,6 +3,8 @@
 #include "SongRig.h"
 #include "songs/Scrolling.h"
 
+#include "core/edit/SongCommands.h"
+
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -40,14 +42,6 @@ struct Seen {
 bool isWhole(const Scrolling& song, int place, int position)
 {
     return position <= place * column && (place + 1) * column <= position + song.window;
-}
-
-bool keepsWhole(const Scrolling& song, int position, int rest)
-{
-    for (int place = position / column; place < song.places && place * column < position + song.window; ++place)
-        if (isWhole(song, place, position) && !isWhole(song, place, rest))
-            return false;
-    return true;
 }
 
 int endOf(const Scrolling& song)
@@ -141,65 +135,6 @@ TEST_CASE("the place to show is whole, with the next one when the strip follows 
         }
 }
 
-TEST_CASE("from anywhere the song goes on to the next rest in its way, and without a way it hides nothing")
-{
-    for (const int window : windows)
-        for (const int columns : {1, 2, 17, 18, 19, 40, 100}) {
-            const Scrolling song{.places = columns + 1, .window = window};
-            CAPTURE(window);
-            CAPTURE(columns);
-            bool isRight = true;
-            for (int position = 0; position <= endOf(song); ++position) {
-                const int left = song.restAfter(position, -1), right = song.restAfter(position, 1);
-                isRight = isRight && isRest(song, left) && isRest(song, right) && left <= position && position <= right;
-                for (int between = left + 1; between < right; ++between)
-                    isRight = isRight && !isRest(song, between);
-                const int nearest = song.restAfter(position, 0);
-                const bool leftKeeps = keepsWhole(song, position, left);
-                const bool rightKeeps = keepsWhole(song, position, right);
-                const int closest = leftKeeps && rightKeeps
-                                        ? (position - left < right - position ? left : right)
-                                        : (leftKeeps ? left : right);
-                isRight = isRight && (nearest == left || nearest == right) && nearest == closest;
-                for (int place = position / column; place < song.places && place * column < position + window; ++place)
-                    isRight = isRight && (!isWhole(song, place, position) || isWhole(song, place, nearest));
-            }
-            CHECK(isRight);
-        }
-}
-
-TEST_CASE("a drop with no direction glides the shortest way to a rest that keeps every whole column")
-{
-    const Scrolling longSong{.places = 41, .window = onPage};
-
-    // At 40 the rule went to 68, 28 units to the right. The rest at 29 is 11 units to the left and keeps every
-    // whole column.
-    CHECK(longSong.restAfter(40, 0) == 29);
-    CHECK(longSong.restAfter(40, -1) == 29);
-    CHECK(longSong.restAfter(40, 1) == 68);
-    CHECK(longSong.restAfter(70, -1) == 68);
-    CHECK(longSong.restAfter(70, 1) == 107);
-    CHECK(longSong.restAfter(68, 0) == 68);
-
-    // Around the start, 17 whole columns at 14 allow either rest, and at 15 the nearer one changes.
-    CHECK(longSong.restAfter(1, 0) == 0);
-    CHECK(longSong.restAfter(14, 0) == 0);
-    CHECK(longSong.restAfter(15, 0) == 29);
-    // Between 29 and 68 the nearer side changes at 49, and at 58 only the right rest keeps 18 whole columns.
-    CHECK(longSong.restAfter(48, 0) == 29);
-    CHECK(longSong.restAfter(49, 0) == 68);
-    CHECK(longSong.restAfter(57, 0) == 68);
-    CHECK(longSong.restAfter(58, 0) == 68);
-    // At the end the last rest is 877. The rest at 848 is nearer before 863.
-    CHECK(longSong.restAfter(859, 0) == 848);
-    CHECK(longSong.restAfter(862, 0) == 848);
-    CHECK(longSong.restAfter(863, 0) == 877);
-
-    // An even tie goes to the later rest, as the rule already did.
-    const Scrolling tied{.places = 41, .window = 1000};
-    CHECK(tied.restAfter(586, 0) == 599);
-}
-
 TEST_CASE("page by page every column comes by, and one of them stays each time")
 {
     for (const auto& song : allSongs(onPage)) {
@@ -220,6 +155,29 @@ TEST_CASE("page by page every column comes by, and one of them stays each time")
         }
         CHECK(isRight);
     }
+}
+
+TEST_CASE("from any place in between, an arrow button leaves no column out and stops at a rest")
+{
+    for (const int window : windows)
+        for (const int columns : {1, 2, 17, 18, 19, 40, 100}) {
+            const Scrolling song{.places = columns + 1, .window = window};
+            CAPTURE(window);
+            CAPTURE(columns);
+            bool isRight = true;
+            for (int position = 0; position <= endOf(song); ++position) {
+                int first = 0, last = song.places - 1;
+                while (!isWhole(song, first, position))
+                    ++first;
+                while (!isWhole(song, last, position))
+                    --last;
+                const int left = song.restAfterPage(position, -1), right = song.restAfterPage(position, 1);
+                isRight = isRight && isRest(song, left) && isRest(song, right) && left <= position && position <= right;
+                isRight = isRight && (first == 0 || isWhole(song, first - 1, left));
+                isRight = isRight && (last == song.places - 1 || isWhole(song, last + 1, right));
+            }
+            CHECK(isRight);
+        }
 }
 
 namespace {
@@ -253,6 +211,8 @@ struct LongSong : SongRig {
         CHECK(isAtRest());
     }
 
+    // As the wheel and a finger do.
+    void scrollByHand(int position) { test::find<juce::Viewport>(strip, "").setViewPosition(position, 0); }
     void toStart() { turnPages(-1); }
     void toEnd() { turnPages(1); }
 
@@ -285,12 +245,17 @@ TEST_CASE("a click on a column that is cut off brings it in as a whole, also whe
 {
     struct Case {
         const char* where;
-        int pages, cutOff;
+        int pages, beyond, cutOff;
     };
-    for (const auto& [where, pages, cutOff] : {Case{"at the start", 0, 18},
-                                               {"in the middle, on the left", 1, 16},
-                                               {"in the middle, on the right", 1, 35},
-                                               {"at the end", 9, 42}})
+    for (const auto& [where, pages, beyond, cutOff] : {Case{"at the start", 0, 0, 18},
+                                                       {"a little after the start, on the left", 0, 10, 0},
+                                                       {"a little after the start, on the right", 0, 10, 18},
+                                                       {"in the middle, on the left", 1, 0, 16},
+                                                       {"in the middle, on the right", 1, 0, 35},
+                                                       {"in between, on the left", 1, 15, 17},
+                                                       {"in between, on the right", 1, 15, 35},
+                                                       {"at the end", 9, 0, 42},
+                                                       {"a little before the end", 9, -10, 42}})
         for (const bool isNumber : {true, false})
             for (const bool wasShown : {true, false}) {
                 CAPTURE(where);
@@ -302,7 +267,8 @@ TEST_CASE("a click on a column that is cut off brings it in as a whole, also whe
                 rig.toStart();
                 for (int page = 0; page < pages; ++page)
                     rig.strip.turnPage(1);
-                REQUIRE(rig.isAtRest());
+                rig.scrollByHand(rig.position() + beyond);
+                REQUIRE(rig.isAtRest() == (beyond == 0));
                 REQUIRE_FALSE(rig.strip.isInView(cutOff));
                 auto* box = rig.columnInView(cutOff);
                 rig.tapVisiblePartOf(isNumber ? static_cast<juce::Component&>(box->number) : box->slots[0]);
@@ -357,26 +323,64 @@ TEST_CASE("a pattern that comes into the chosen empty slot, or leaves it, brings
     }
 }
 
-TEST_CASE("the song lies at rest however its length changes at the end, and every new column is whole")
+TEST_CASE("however the length of the song changes at the end, the chosen column is whole and the song stays inside")
 {
     LongSong rig(16);
+    const auto checkInside = [&](int place) {
+        CHECK(rig.shown() == place);
+        CHECK(rig.strip.isInView(place));
+        CHECK(rig.position() >= 0);
+        CHECK(rig.position() <= endOf(rig.scrolling()));
+    };
     rig.tap(15);
     for (int place = 16; place < 24; ++place) {
         rig.press("New");
-        rig.checkShown(place);
+        checkInside(place);
     }
     for (int place = 22; place >= 15; --place) {
         rig.undo();
-        rig.checkShown(place);
+        checkInside(place);
     }
 }
 
-TEST_CASE("another song is shown from the column that it opens with")
+TEST_CASE("the song moves only as far as it must when columns come and go out of view")
 {
     LongSong rig;
-    rig.toEnd();
-    rig.open(test::songPlaying(LongSong::numbersUpTo(70)));
-    rig.checkShown(0);
+    rig.tap(3);
+    const int inBetween = 500, end = endOf(rig.scrolling());
+    const auto change = [&rig](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        rig.deliverChanges();
+    };
+    rig.scrollByHand(inBetween);
+    change(removeFromOrder(50));
+    CHECK(rig.position() == inBetween);
+    change(addColumn(50));
+    CHECK(rig.position() == inBetween);
+
+    for (const int beforeTheEnd : {0, 5, column, column + 5}) {
+        CAPTURE(beforeTheEnd);
+        rig.scrollByHand(end - beforeTheEnd);
+        change(removeFromOrder(50));
+        CHECK(rig.position() == std::min(end - beforeTheEnd, end - column));
+        change(addColumn(50));
+        CHECK(rig.position() == std::min(end - beforeTheEnd, end - column));
+    }
+}
+
+TEST_CASE("another song is shown from the column that it opens with, wherever the one before was scrolled")
+{
+    for (const int before : {0, 10, 500, 1657}) {
+        CAPTURE(before);
+        LongSong rig;
+        rig.scrollByHand(before);
+        rig.open(test::songPlaying(LongSong::numbersUpTo(70)));
+        rig.checkShown(0);
+        CHECK(rig.position() == 0);
+        const auto seen = Seen::at(rig.scrolling(), rig.position());
+        CHECK(seen.whole == 18);
+        CHECK(seen.cutRight == 20); // Half of column 19
+    }
 }
 
 TEST_CASE("a right click far from the chosen column leaves the song where it is")
