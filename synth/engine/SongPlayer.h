@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -66,11 +67,13 @@ struct SoundNote {
     Note note;
     std::optional<int> steps;
     Touch by = {};
+    std::optional<std::uint32_t> visit = {}; ///< The one in which the song leaves the track to a key.
 };
 /// Does nothing when something else has started a note on the track since.
 struct LetGoOfNote {
     int track;
     Touch by = {};
+    std::optional<std::uint32_t> visit = {}; ///< The one that ends the note of a key. At once when it has begun.
 };
 using PlayerCommand =
     std::variant<PlayFromStep, JumpToStep, JumpToPlace, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
@@ -151,8 +154,9 @@ private:
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
         Touch by = {};
+        bool isLetGo = false; ///< It sounds on only until a step begins.
 
-        bool isHeldKey() const { return state != Sounding::nothing && !framesLeft; }
+        bool isHeldKey() const { return state != Sounding::nothing && !framesLeft && !isLetGo; }
     };
 
     void carryOutWaiting(const Song& song);

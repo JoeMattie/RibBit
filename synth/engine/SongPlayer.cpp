@@ -212,14 +212,25 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
+    if (layer != Layer::main)
+        return;
+    sequencer.keepHolding(command.track);
+    if (command.visit)
+        sequencer.leaveOut(command.track, *command.visit);
 }
 
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
-    if (note.by != command.by)
+    if (note.by != command.by || note.state == Sounding::nothing)
         return;
+    const bool waits = command.visit && *command.visit > sequencer.stepsStarted();
+    if (waits && sequencer.state() == PlayState::playing) {
+        sequencer.letGoAt(command.track, *command.visit);
+        note.isLetGo = true;
+        return;
+    }
     if (note.state == Sounding::newNote) {
         note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
     } else if (note.state == Sounding::heldNote) {

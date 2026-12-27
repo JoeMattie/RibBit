@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/edit/RecordCommands.h"
 #include "core/playback/PlayOrder.h"
 #include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
@@ -10,9 +9,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
-#include <vector>
 
 namespace iconsequence {
 
@@ -40,6 +39,9 @@ struct SoundClock {
     std::chrono::steady_clock::time_point began;
     double secondsMade = 0;
 };
+
+/// Who follows the steps that are played. Each of them gets every step.
+enum class StepReader { line, recording };
 
 /// The link between the app and the sound card.
 ///
@@ -113,20 +115,17 @@ public:
     bool soundSlot(int place, SlotPosition position);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
-    /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
-    bool keyDown(int track, const Note& note, Clock::time_point when = Clock::now());
-    bool keyUp(int track, Clock::time_point when = Clock::now());
+    ///
+    /// Live recording says to which visit of the playhead the key belongs. See StepCrossing::visit. When the visit is
+    /// still to come, the song leaves the track alone in that step, because the note sounds already. And a key that
+    /// goes up sounds until that visit begins.
+    bool keyDown(int track, const Note& note, std::optional<std::uint32_t> visit = std::nullopt);
+    bool keyUp(int track, std::optional<std::uint32_t> visit = std::nullopt);
 
     /// The same for a note that is tried out while the song is edited, but it sounds beside what the track plays and
     /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
     bool previewDown(int track, const Note& note);
     bool previewUp(int track);
-
-    /// STUB: live recording is not built yet. takeRecorded() is always empty.
-    /// While on, keys pressed during playback are collected with the slots that the playhead passes.
-    /// Call takeRecorded() on a timer and hand the result to recordSlots() in core/edit.
-    bool setRecording(bool on);
-    std::vector<RecordedSlot> takeRecorded();
 
     /// The state, column and step always belong together. See settled().
     Playhead playhead() const;
@@ -144,8 +143,9 @@ public:
     bool settled() const;
 
     /// The next step that the playhead crosses, in the order they are played, and as soon as it is worked
-    /// out. Empty when there is no new one. Call it from one place only, after soundClock().
-    std::optional<StepCrossing> nextStepCrossing() { return stepTimes.next(); }
+    /// out. Empty when there is no new one. Call it from one place only for each reader, after soundClock(). A reader
+    /// that does not look for a long time gets only the latest ones.
+    std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
     SoundClock soundClock() const;
 
     /// The loudest sound since the last call. For meters: call it from one place only.
@@ -165,6 +165,7 @@ private:
     // Screen's thread only.
     std::shared_ptr<const Song> songOnScreen;
     PlayOptions sentOptions; ///< Its group counts in songOnScreen.
+    std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
 
     std::unique_ptr<SongPlayer> player; // prepare() and process() only.
     StepTimes stepTimes;
