@@ -16,11 +16,13 @@ public:
     // to the grid if that part is gone, hidden or off by then. So do a window and a drawer. A drawer over a panel gives
     // it to the panel then.
     // Tab and Escape are for the panel wherever the focus is. Other keys do what they always do, unless it uses them.
+    // While Clone waits in the grid beside a panel, Escape ends that first.
     //
     // Shows this content under a title and a Close button, which lie over the lower row of controls. Replaces a panel
     // that is already open. The content is given 1248 x 169 units and is deleted when the panel closes. When it is
     // also a PanelTitleRow, its row stands in place of the title. When it is a PanelWithoutTitle, there is neither a
-    // title nor a Close button, and the whole lower row of controls stays usable too.
+    // title nor a Close button, and the whole lower row of controls and the first row of the button grid stay usable
+    // too.
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
     // The Close button and the Escape key do the same.

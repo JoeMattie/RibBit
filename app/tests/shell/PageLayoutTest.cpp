@@ -10,10 +10,11 @@
 using namespace iconsequence;
 
 namespace {
+// Apart from the button grid, which comes up into a corner of the controls.
 std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
-    return {a.files, a.songs, a.grid, a.controls, a.buttons, a.synth, a.keyboard};
+    return {a.files, a.songs, a.grid, a.controls, a.synth, a.keyboard};
 }
 
 // Everything on the page that draws or can be pressed and holds nothing else.
@@ -43,6 +44,34 @@ TEST_CASE("areas fill the page without touching each other or the edge")
     }
 }
 
+TEST_CASE("the button grid begins under the upper row of the controls and touches no other area")
+{
+    const auto a = layout::areaBounds();
+    constexpr int aboveUpperRow = 6, smallestGap = 4;
+    CHECK(a.buttons.getY() > a.controls.getY() + aboveUpperRow + look::size::touchTarget);
+    CHECK(a.buttons.getX() == a.controls.getX());
+    CHECK(a.buttons.getBottom() == a.keyboard.getBottom());
+    for (const auto& area : {a.files, a.songs, a.grid, a.synth, a.keyboard})
+        CHECK_FALSE(area.expanded(smallestGap).intersects(a.buttons));
+}
+
+TEST_CASE("no two buttons on the page lie on each other")
+{
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    PageView page{model};
+    std::vector<juce::Component*> parts;
+    addInnermost(parts, page);
+    std::erase_if(parts, [](auto* part) { return dynamic_cast<juce::Button*>(part) == nullptr || !part->isVisible(); });
+    CHECK(parts.size() > 40);
+    const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
+    for (std::size_t i = 0; i < parts.size(); ++i)
+        for (std::size_t j = i + 1; j < parts.size(); ++j) {
+            CAPTURE(parts[i]->getTitle());
+            CAPTURE(parts[j]->getTitle());
+            CHECK_FALSE(placeOf(*parts[i]).intersects(placeOf(*parts[j])));
+        }
+}
+
 // app/README.md promises these sizes to the people who build the areas.
 TEST_CASE("areas have the sizes their builders were promised")
 {
@@ -56,7 +85,7 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.synth.getWidth() == 912);
     CHECK(a.synth.getHeight() == 48);
     CHECK(a.buttons.getWidth() == 344);
-    CHECK(a.buttons.getHeight() == 177);
+    CHECK(a.buttons.getHeight() == 235);
     CHECK(a.songs.getWidth() == 1057);
     CHECK(a.songs.getHeight() == 106);
     CHECK(a.files.getWidth() == 202);
@@ -93,6 +122,7 @@ TEST_CASE("the title of a large panel lies right above it, over the lower row of
     CHECK(a.panelTitle.getRight() < a.largePanel.getRight());
     constexpr int aboveUpperRow = 6;
     CHECK(a.panelTitle.getY() >= a.controls.getY() + aboveUpperRow + look::size::touchTarget);
+    CHECK(a.panelTitle.contains(a.buttons.withBottom(a.largePanel.getY()))); // The first row of the button grid.
 }
 
 TEST_CASE("a large panel leaves the grid and controls in view")
@@ -102,7 +132,7 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK_FALSE(a.largePanel.intersects(a.controls));
     CHECK(a.largePanel.contains(a.keyboard));
     CHECK(a.largePanel.contains(a.synth));
-    CHECK(a.largePanel.contains(a.buttons));
+    CHECK(a.largePanel.contains(a.buttons.withTop(a.largePanel.getY())));
 }
 
 TEST_CASE("a warning about the sound covers the song's name and nothing else, in the smallest window and in others")

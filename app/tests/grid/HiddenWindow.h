@@ -4,6 +4,9 @@
 
 namespace iconsequence::test {
 
+// The class in tests/synth has this name too. With the same full name, a program that uses both would mix them up.
+inline namespace forGrid {
+
 // A window that JUCE takes for a real one, although nothing appears on the screen. Presses go the whole way through
 // JUCE here: it finds the component, gives it the focus and knows where the release belongs.
 class HiddenWindow final : public juce::Component {
@@ -17,17 +20,20 @@ public:
     }
     ~HiddenWindow() override { juce::ModifierKeys::currentModifiers = {}; }
 
-    void pressAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
+    void pressAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                 juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        point(target, localPoint, button, time);
+        point(target, localPoint, button, when, source);
     }
-    void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
+    void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        point(target, localPoint, button, time);
+        point(target, localPoint, button, when, source);
     }
-    void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
+    void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                   juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        point(target, localPoint, juce::ModifierKeys::noModifiers, when, source);
     }
     void changeKeys(int keys) // Holds only these from now on. The buttons and the pointer stay as they are.
     {
@@ -35,36 +41,37 @@ public:
         juce::ModifierKeys::currentModifiers = button;
         getPeer()->handleModifierKeysChange();
     }
-    void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
+    void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                 juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        pressAt(target, localPoint, time);
-        releaseAt(target, localPoint, time + 50);
+        pressAt(target, localPoint, when, source);
+        releaseAt(target, localPoint, when + 50, source);
     }
     void turnWheelAt(const juce::Component& target, juce::Point<float> localPoint, const juce::MouseWheelDetails& wheel,
-                     juce::int64 time)
+                     juce::int64 when)
     {
-        point(target, localPoint, juce::ModifierKeys::noModifiers, time);
-        turnWheelDuringPressAt(target, localPoint, wheel, time);
+        point(target, localPoint, juce::ModifierKeys::noModifiers, when);
+        turnWheelDuringPressAt(target, localPoint, wheel, when);
     }
     void turnWheelDuringPressAt(const juce::Component& target, juce::Point<float> localPoint,
-                                const juce::MouseWheelDetails& wheel, juce::int64 time)
+                                const juce::MouseWheelDetails& wheel, juce::int64 when)
     {
         getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, getLocalPoint(&target, localPoint),
-                                    time, wheel);
+                                    when, wheel);
     }
 
     juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier; // And the keys that are held.
 
 private:
     void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
-               juce::int64 time)
+               juce::int64 when,
+               juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
         pointer = getLocalPoint(&target, localPoint);
         // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
         juce::ModifierKeys::currentModifiers = button.withoutMouseButtons();
-        getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, pointer, buttons,
-                                    juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
-                                    time);
+        getPeer()->handleMouseEvent(source, pointer, buttons, juce::MouseInputSource::defaultPressure,
+                                    juce::MouseInputSource::defaultOrientation, when);
     }
 
     class Peer final : public juce::ComponentPeer {
@@ -118,5 +125,7 @@ private:
 
     juce::Point<float> pointer;
 };
+
+} // namespace forGrid
 
 } // namespace iconsequence::test

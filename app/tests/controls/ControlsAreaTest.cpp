@@ -78,8 +78,8 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
         }
     };
     checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Mixer"});
-    checkRow({"Rotate left", "Rotate right", "Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track",
-              "Select all", "Dragging moves notes and patterns", "Options", "Mixer"});
+    checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
+              "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
     const auto between = [&](const char* left, const char* right) {
@@ -321,8 +321,7 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Rotate left", "Rotate right",
-                              "Select track", "Select all"}) {
+    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -346,6 +345,46 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
+TEST_CASE("while Clone or Select waits, the buttons that edit or select are grey, and Loop and Play still work")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        ControlsRig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(0, 0, noteWith(60, 90));
+        rig.put(0, 1, noteWith(62));
+        workspace.undo(); // So that Undo and Redo both have something to do.
+        workspace.select(SlotRect::single({0, 0}));
+        workspace.copy();
+        rig.deliverChanges();
+        const Song before = rig.song();
+        const std::vector<const char*> edits{"Undo", "Redo",  "Glide",        "Cut",
+                                             "Copy", "Paste", "Select track", "Select all"};
+        const auto checkCanPress = [&](bool canPress) {
+            for (const auto* title : edits) {
+                CAPTURE(title);
+                CHECK(rig.canPress(title) == canPress);
+            }
+        };
+
+        checkCanPress(true);
+        (workspace.*press)();
+        CAPTURE(workspace.isCloning());
+        checkCanPress(false);
+        for (const auto* title : edits)
+            find(rig.area, title).onClick();
+        rig.press("Loop");
+        rig.press("Play");
+        rig.deliverChanges();
+        checkCanPress(false);
+        CHECK(workspace.isLooping());
+        CHECK(workspace.isPlaying());
+        CHECK(workspace.isHalfDone());
+        CHECK(rig.song() == before);
+        workspace.cancelHalfDone();
+        checkCanPress(true);
+    }
+}
+
 TEST_CASE("the space bar plays and stops, once for each press")
 {
     ControlsRig rig;
@@ -363,20 +402,13 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
-TEST_CASE("rotate and glide change the notes")
+TEST_CASE("Glide changes the note at the cursor")
 {
     ControlsRig rig;
-    for (const auto* title : {"Rotate left", "Rotate right", "Glide"})
-        CHECK_FALSE(rig.canPress(title));
+    CHECK_FALSE(rig.canPress("Glide"));
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
-        rig.press("Rotate left");
-        CHECK(rig.noteAt(0, 3));
-        rig.press("Rotate right");
-        CHECK(rig.noteAt(0, 0));
-    }
     if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);

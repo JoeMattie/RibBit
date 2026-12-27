@@ -10,7 +10,7 @@ constexpr int topMargin = 5;
 constexpr int topHeight = songs::ColumnBox::height + 2; // All rows of the song, and the edge of their panel
 constexpr int gridHeight = grid::GridLayout::wholeHeight;
 constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
-constexpr int lowerHeight = 177;    // The button grid and the piano, or a large panel
+constexpr int lowerHeight = 177;    // The piano and most of the button grid, or a large panel
 constexpr int bottomMargin = 4;
 constexpr int gapBetweenRows = 5;
 static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight + bottomMargin + 3 * gapBetweenRows ==
@@ -51,7 +51,9 @@ AreaBounds areaBounds()
     areas.largePanel = page;
     areas.panelTitle = {page.getX(), areas.controls.getBottom() - titleOverControls, titleWidth, titleHeight};
 
-    areas.buttons = page.removeFromLeft(buttonsWidth);
+    // Its first row stands beside the lower row of the controls. A panel with a title covers that row as a whole, and
+    // one without a title begins right under it.
+    areas.buttons = page.removeFromLeft(buttonsWidth).withTop(areas.panelTitle.getY());
     page.removeFromLeft(gap);
     areas.synth = takeRow(synthHeight);
     areas.keyboard = page;

@@ -6,7 +6,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 |---|---|---|
 | `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 389 |
 | `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down | 344 x 177 |
+| | The button grid: Clear, Clone, Clone →, Select, Break, Stop note, two Step buttons, two Rotate buttons and ten buttons that move notes up and down. Its first row stands in the lower left corner of `controls` | 344 x 235 |
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: the keys go to `keyboard`, and `sound` shows what came last | |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
@@ -66,9 +66,9 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and your content gets 1248 x 169 units. Escape closes it too. Only one panel is open at a time.
+It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and with it over the first row of the button grid, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first row of the button grid free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
