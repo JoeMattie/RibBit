@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -175,6 +176,28 @@ std::optional<std::string> findProblem(const Song& song)
             return "A copied place in the playing order has not got an identity of its own.";
     }
     return std::nullopt;
+}
+
+int notesThatTrackLockChanges(const Song& song)
+{
+    if (song.trackLock)
+        return 0;
+    std::map<PatternId, std::set<int>> rows;
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row)
+            if (const auto& id = column.at(row))
+                rows[*id].insert(row);
+    int notes = 0;
+    for (const auto& [id, rowsOfPattern] : rows) {
+        const Pattern& pattern = *song.findPattern(id);
+        for (int track = 0; track < tracksInPattern; ++track)
+            for (const Slot& slot : pattern.slots.at(track))
+                if (const Note* note = std::get_if<Note>(&slot))
+                    notes += std::ranges::any_of(rowsOfPattern, [&](int row) {
+                        return instrumentOfTrack(row * tracksInPattern + track) != note->instrument;
+                    });
+    }
+    return notes;
 }
 
 void storeTrackInstruments(Song& song)

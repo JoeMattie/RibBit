@@ -120,6 +120,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     endedWell.saved = true;
     auto withOldSong = endedWell;
     withOldSong.oldSong = pathOf("/Songs/Night bus (8 tracks).rib");
+    auto beforeTrackLock = withOldSong;
+    beforeTrackLock.oldSong = pathOf("/Songs/Night bus (before lock mode).rib");
+    beforeTrackLock.oldSongReason = OldSongReason::beforeTrackLock;
     const auto trouble = [&](KeeperTrouble::Kind kind) {
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
@@ -185,6 +188,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
             {"files-left-after-saving", questions::filesLeft(endedWell)},
             {"kept-old-song", questions::keptOldSong(withOldSong)},
+            {"kept-song-before-track-lock", questions::keptOldSong(beforeTrackLock)},
             {"no-room-for-copies", questions::noRoomForCopies()},
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
