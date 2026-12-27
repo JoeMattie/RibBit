@@ -469,6 +469,87 @@ TEST_CASE("stopping brings the selected copy into view")
     CHECK(rig.selected() == "4:2");
 }
 
+TEST_CASE("stopping brings the selected copy into view while a group loops")
+{
+    MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
+    constexpr int labelsWidth = 23;
+    rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+    rig.tap(OrderSlot{0, 0});
+    rig.selectGroup(0, 1);
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{3, 2});
+    REQUIRE(rig.app.workspace.group() == PlaceRange{0, 1});
+    REQUIRE(rig.strip.isInView(0));
+    REQUIRE_FALSE(rig.strip.isInView(3));
+    REQUIRE(rig.selected() == "4:3");
+    rig.app.workspace.togglePlay();
+    rig.deliverChanges();
+    CHECK(rig.strip.isInView(3));
+    CHECK(rig.selected() == "4:3");
+}
+
+TEST_CASE("stopping leaves a manually scrolled strip alone during a hold")
+{
+    MouseRig rig(Columns{{0}, {4}, {8}, {9}, {10}, {11}, {12}});
+    constexpr int labelsWidth = 23;
+    rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.rightClick(OrderSlot{3, 1});
+    REQUIRE(rig.selected() == "4:2");
+    REQUIRE(rig.app.workspace.loopedPlaces() == PlaceRange{0, 0});
+    rig.strip.turnPage(1);
+    rig.strip.turnPage(1);
+    rig.deliverChanges();
+    REQUIRE_FALSE(rig.strip.isInView(3));
+    auto& viewport = test::find<juce::Viewport>(rig.strip, "");
+    const int scrolledTo = viewport.getViewPositionX();
+    rig.app.workspace.togglePlay();
+    rig.deliverChanges();
+    CHECK(viewport.getViewPositionX() == scrolledTo);
+}
+
+TEST_CASE("stopping leaves a manually scrolled strip alone with Loop off")
+{
+    MouseRig rig(Columns{{0}, {4}, {8}, {9}, {10}, {11}, {12}});
+    constexpr int labelsWidth = 23;
+    rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.strip.turnPage(1);
+    rig.strip.turnPage(1);
+    rig.deliverChanges();
+    auto& viewport = test::find<juce::Viewport>(rig.strip, "");
+    const int scrolledTo = viewport.getViewPositionX();
+    rig.app.workspace.togglePlay();
+    rig.deliverChanges();
+    CHECK(viewport.getViewPositionX() == scrolledTo);
+}
+
+TEST_CASE("stopping leaves a manually scrolled strip alone with Loop on and no hold")
+{
+    MouseRig rig(Columns{{0}, {4}, {8}, {9}, {10}, {11}, {12}});
+    constexpr int labelsWidth = 23;
+    rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+    rig.tap(OrderSlot{0, 0});
+    rig.app.workspace.setLooping(true);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    rig.strip.turnPage(1);
+    rig.strip.turnPage(1);
+    rig.deliverChanges();
+    auto& viewport = test::find<juce::Viewport>(rig.strip, "");
+    const int scrolledTo = viewport.getViewPositionX();
+    rig.app.workspace.togglePlay();
+    rig.deliverChanges();
+    CHECK(viewport.getViewPositionX() == scrolledTo);
+}
+
 TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")
 {
     inEachRowAndSituation([](int row, const Situation& situation) {
