@@ -1310,6 +1310,7 @@ public:
     const State& state() const { return now; }
     int velocity() const { return nextVelocity; }
     int cursor() const { return step; }
+    SlotRect selection() const { return {.track = 0, .step = step, .tracks = tracksSelected, .steps = 1}; }
     bool canUndo() const { return at > 0 || now != history[at]; }
     bool canRedo() const { return at + 1 < history.size() && now == history[at]; }
 
@@ -1456,11 +1457,13 @@ private:
     {
         if (!chord)
             return;
+        if (movesOn) {
+            step = (step + 1) % stepCount;
+            tracksSelected = static_cast<int>(chord->notes.size());
+        }
         chord.reset();
         if (writer == Writer::keys)
             write(Writer::nobody);
-        if (movesOn)
-            step = (step + 1) % stepCount;
     }
 
     State now;
@@ -1468,6 +1471,7 @@ private:
     std::vector<bool> isOfKeys{false}; // Whether keys have made the step that led to each of these.
     std::size_t at = 0;
     int step = 0;
+    int tracksSelected = 1;
     int nextVelocity = 127;
     std::optional<Chord> chord;
     Writer writer = Writer::nobody;
@@ -1502,6 +1506,7 @@ TEST_CASE("random chords, turns, tempos, velocities, Undo and Redo do what a sim
             REQUIRE(rig.instrument.isDrum() == model.state().isDrum);
             REQUIRE(rig.song().tempo.value() == model.state().tempo);
             REQUIRE(rig.cursorStep() == model.cursor());
+            REQUIRE(rig.app.workspace.selection() == model.selection());
             REQUIRE(rig.app.editor.canUndo() == model.canUndo());
             REQUIRE(rig.app.editor.canRedo() == model.canRedo());
         };

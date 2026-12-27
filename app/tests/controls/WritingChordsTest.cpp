@@ -845,16 +845,8 @@ TEST_CASE("Stop note and Break while a chord is held come after it with Auto ste
             workspace.select(SlotRect::spanning({0, 4}, {tracksSelected - 1, 4}));
             rig.holdFingers(3);
             workspace.enterStop();
-            const juce::String stops = tracksSelected == 1   ? "stop - - -"
-                                       : tracksSelected == 3 ? "stop stop stop -"
-                                                             : "stop stop stop stop";
-            if (hasAutoStep) {
-                CHECK(rig.slotsOn(5) == "C-1 E-1 G-1 -");
-                CHECK(rig.slotsOn(6) == stops);
-            } else {
-                CHECK(rig.slotsOn(5) == (tracksSelected == 1 ? "stop E-1 G-1 -" : stops));
-                CHECK(rig.slotsOn(6) == "- - - -");
-            }
+            CHECK(rig.slotsOn(5) == (hasAutoStep ? "C-1 E-1 G-1 -" : "stop stop stop -")); // On all of the chord.
+            CHECK(rig.slotsOn(6) == (hasAutoStep ? "stop stop stop -" : "- - - -"));
             rig.letGoOfFingers(3);
             CHECK(rig.cursor() == (hasAutoStep ? "1:7" : "1:5"));
             CHECK(rig.undoAll() == 2);

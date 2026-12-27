@@ -227,7 +227,8 @@ public:
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
     /// Ends a whole chord: a stop on each selected track, all of them on the step of the cursor. If keys are writing
-    /// just now, the cursor moves on from their chord first, as if they had gone up. The same for enterBreak().
+    /// just now, their chord is over first, as if they had gone up. So it is selected, and all of it gets a stop. The
+    /// break of enterBreak() goes only to the track of the cursor.
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
@@ -414,7 +415,8 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
-    void moveCursorAfterEntry();
+    void selectWritten(const SlotRect&);
+    void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }

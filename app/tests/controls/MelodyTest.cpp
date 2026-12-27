@@ -687,6 +687,26 @@ TEST_CASE("with Auto step off, each note of a melody writes over the one before,
     CHECK(rig.slotsOn(1) == "C-1 C-0 - -");
 }
 
+TEST_CASE("in a melody of chords, the selection fits each chord when the next one begins, and the last when it is up")
+{
+    for (const bool hasAutoStep : {true, false}) {
+        CAPTURE(hasAutoStep);
+        MelodyRig rig(hasAutoStep);
+        const auto tall = [&](int tracks, int step) {
+            return SlotRect{.track = 0, .step = hasAutoStep ? step : 0, .tracks = tracks, .steps = 1};
+        };
+        rig.play({{48, 1000, 1540}, {52, 1005, 1545}, {55, 1010, 1550}, {53, 1500, 2030}, {57, 2000, 2500}},
+                 [&rig, &tall](int keysDown) {
+                     if (rig.clock.time_since_epoch() < std::chrono::milliseconds{1540})
+                         CHECK(rig.app.workspace.selection() == tall(1, 0));
+                     else if (rig.clock.time_since_epoch() == std::chrono::milliseconds{1550})
+                         CHECK(rig.app.workspace.selection() == tall(3, 1)); // F is held, and C, E and G are over.
+                     else if (keysDown == 0)
+                         CHECK(rig.app.workspace.selection() == tall(1, 3));
+                 });
+    }
+}
+
 TEST_CASE("a chord that is struck again while one finger is still down is two chords")
 {
     MelodyRig rig;

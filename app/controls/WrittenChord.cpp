@@ -87,6 +87,15 @@ bool WrittenChord::isWholeHeld() const
     });
 }
 
+SlotRect WrittenChord::box() const
+{
+    const SlotRect row = slotsOfChord(cursor);
+    const int tracks = std::max(size(), 1);
+    if (cursor.track + tracks > row.track + row.tracks)
+        return row; // Its notes are on the last track of the row and on the first.
+    return {.track = cursor.track, .step = cursor.step, .tracks = tracks, .steps = 1};
+}
+
 bool WrittenChord::letGo(Press key)
 {
     keys.erase(key);
