@@ -96,11 +96,6 @@ SlotPosition GridLayout::nearestSlot(juce::Point<float> point) const
     return {.track = trackAt(offset.y), .step = std::min(static_cast<int>(offset.x / slotWidth), stepCount - 1)};
 }
 
-juce::Rectangle<float> GridLayout::box(juce::Point<float> start, juce::Point<float> now) const
-{
-    return {body.getConstrainedPoint(start), body.getConstrainedPoint(now)};
-}
-
 SlotRect GridLayout::slotsInBox(juce::Point<float> start, juce::Point<float> now) const
 {
     if (body.isEmpty())

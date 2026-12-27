@@ -346,21 +346,19 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
 }
 
 // A box that starts on a filled slot holds that whole slot, so the slot is always selected.
-GridArea::BoxCorners GridArea::boxCorners(const GridPress& drag) const
+SlotRect GridArea::slotsInBox(const GridPress& drag) const
 {
     if (!drag.startsOnFilledSlot)
-        return {drag.start, drag.now};
+        return places.slotsInBox(drag.start, drag.now);
     const auto slot = places.slot(drag.from);
-    return {{std::min(slot.getX(), drag.now.x), std::min(slot.getY(), drag.now.y)},
-            {std::max(slot.getRight(), drag.now.x), std::max(slot.getBottom(), drag.now.y)}};
+    return places.slotsInBox({std::min(slot.getX(), drag.now.x), std::min(slot.getY(), drag.now.y)},
+                             {std::max(slot.getRight(), drag.now.x), std::max(slot.getBottom(), drag.now.y)});
 }
 
 void GridArea::drawSelection(const GridPress& done)
 {
-    if (done.to == done.from)
-        return;
-    const auto [start, now] = boxCorners(done);
-    workspace.select(places.slotsInBox(start, now));
+    if (done.to != done.from)
+        workspace.select(slotsInBox(done));
 }
 
 void GridArea::drop(const GridPress& done)
@@ -489,10 +487,9 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     if (press->to == press->from)
         return;
     if (press->kind == PressKind::selectionBox) {
-        const auto [start, now] = boxCorners(*press);
-        picture.selection = places.slotsInBox(start, now);
+        picture.selection = slotsInBox(*press);
         picture.cursor = topLeft(picture.selection);
-        picture.selectionBox = places.box(start, now);
+        picture.isBoxBeingDrawn = true;
         return;
     }
     const auto distance = press->distance();

@@ -46,11 +46,8 @@ public:
     // For drags that leave the grid.
     SlotPosition nearestSlot(juce::Point<float>) const;
 
-    // The exact rectangle between the two ends of a drag. It stops at the edges of the grid.
-    juce::Rectangle<float> box(juce::Point<float> start, juce::Point<float> now) const;
-
-    // The rows and steps that the box covers the middle of. If it covers the middle of no row, this is the row
-    // at `now`, and the same goes for steps. So a flat box has something in it too.
+    // The rows and steps that a box between the two ends of a drag covers the middle of. If it covers the middle of no
+    // row, this is the row at `now`, and the same goes for steps. So a flat box has something in it too.
     SlotRect slotsInBox(juce::Point<float> start, juce::Point<float> now) const;
 
 private:
