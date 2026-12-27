@@ -35,7 +35,7 @@ Slot slotOf(char letter)
 
 char letterOf(const Slot& slot)
 {
-    for (const char letter : {'.', 'x', 'E', 'a', 'b', 'c', 'd'})
+    for (const char letter : {'.', 'x', 'E', 'a', 'b', 'c', 'd', 'e'})
         if (slot == slotOf(letter))
             return letter;
     return '?';
@@ -308,6 +308,42 @@ TEST_CASE("three presses go on to the right, and Undo and Redo take the same way
         }
 }
 
+TEST_CASE("a press onto the same notes changes nothing, moves the selection on, and Undo takes back an earlier edit")
+{
+    CloneRig rig({"aa.."});
+    auto& workspace = rig.workspace;
+    REQUIRE(workspace.change(setSlot(workspace.shownPlace(), {0, 4}, Stop{})));
+    workspace.select({0, 0, 1, 1});
+    const auto before = rig.app.editor.snapshot();
+    workspace.cloneToTheRight();
+    CHECK(rig.app.editor.snapshot() == before);
+    rig.check({"aa..x"}, {0, 1, 1, 1});
+    workspace.undo();
+    rig.check({"aa.."}, {0, 1, 1, 1});
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a single note whose instrument is missing is cloned to the right with its number, silent, in one Undo")
+{
+    for (const auto& how : allWaysToPlay) {
+        CAPTURE(how.isPlaying);
+        CAPTURE(how.isLooping);
+        CloneRig rig({"e..."});
+        rig.play(how);
+        Ear ear(rig.workspace);
+        rig.workspace.select({0, 0, 1, 1});
+        CHECK(rig.workspace.canCloneToTheRight());
+        rig.workspace.cloneToTheRight();
+        rig.check({"ee.."}, {0, 1, 1, 1});
+        CHECK(ear.message.isEmpty());
+        CHECK_FALSE(rig.sounds());
+        CHECK(rig.app.editor.canUndo());
+        rig.workspace.undo();
+        rig.check({"e..."}, {0, 0, 1, 1});
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("presses go on up to the last step, and the next one is not possible")
 {
     CloneRig rig({"b" + atTheEnd("a..").substr(1)});
@@ -416,8 +452,14 @@ TEST_CASE("a song that plays also plays what was just cloned to the right")
         rig.workspace.select({0, 4, 1, 2});
         rig.workspace.cloneToTheRight();
         const auto soundsOn = [&rig](int step) { // Counted from 1.
-            while (rig.workspace.playhead().step != step - 1)
+            constexpr int blockLimit = 1000;
+            int blocks = 0;
+            while (rig.workspace.playhead().step != step - 1 && blocks < blockLimit) {
                 rig.run(1000);
+                ++blocks;
+            }
+            REQUIRE_MESSAGE(rig.workspace.playhead().step == step - 1,
+                            "expected step ", step - 1, ", saw ", rig.workspace.playhead().step);
             rig.run(2000); // A note that was let go has faded by now.
             return rig.sounds();
         };
