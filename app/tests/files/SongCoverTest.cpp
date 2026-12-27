@@ -79,6 +79,7 @@ TEST_CASE("a song without columns has no cover")
 TEST_CASE("without a cover, the MP3 is made all the same, with the title and the author")
 {
     CoverRig rig;
+    auto choices = asMp3;
     SUBCASE("it could not be made")
     {
         rig.coverMaker = [](const auto&, const auto&) { return std::vector<std::byte>{}; };
@@ -94,7 +95,16 @@ TEST_CASE("without a cover, the MP3 is made all the same, with the title and the
         rig.exportDisk.bytesFree = [=](const auto&) { return enough; };
         rig.coverMaker = [=](const auto&, const auto&) { return std::vector<std::byte>(enough); };
     }
-    rig.exportTo(rig.mp3, asMp3);
+    SUBCASE("there is space for the sound and the cover, but for nothing else")
+    {
+        choices.songEnd = SongEnd::stopAtLastStep; // So the length is known before.
+        const auto frames = mostFramesOf(tune(), {.end = choices.songEnd});
+        const auto cover = scratchBytes(frames);
+        const auto enough = cover + mp3Bytes(frames, Mp3Quality::high);
+        rig.exportDisk.bytesFree = [=](const auto&) { return enough; };
+        rig.coverMaker = [=](const auto&, const auto&) { return std::vector<std::byte>(cover); };
+    }
+    rig.exportTo(rig.mp3, choices);
     CHECK(rig.asked().contains("Exported"));
     const auto file = bytesOf(rig.mp3);
     CHECK(test::tagOf(file) == test::tagFor(tagsOf(tune())));

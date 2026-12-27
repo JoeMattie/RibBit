@@ -119,8 +119,9 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const std::opt
     auto tags = tagsOf(song);
     auto fileBytes = bytesOfFile(sound.frames(), choices);
     if (digits) {
+        constexpr int spare = 1'000'000; // The size of the sound is an estimate, and the texts are not in it.
         tags.cover = coverOf(song, *digits);
-        if (saver.whyNot(path, fileBytes + tags.cover.size())) // Then it goes without, which needs less space.
+        if (saver.whyNot(path, fileBytes + tags.cover.size() + spare)) // Then it goes without, which needs less space.
             tags.cover.clear();
         fileBytes += tags.cover.size();
     }
