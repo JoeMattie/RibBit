@@ -882,6 +882,33 @@ By the limit under [Instruments](#instruments-1), the number is black on the lig
 
 A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
 
+**Where the tail of a note ends** is **decided** by Louie (2026-12-26). The tail is how long a note rings in the pattern. So far this is only a rule: the grid still shows the line, and the [chips](#the-colours-of-a-pattern) count as before.
+
+Louie: "maybe we do just want it to show that the kick has a 4 grid decay... and just the tail at that point is very faded. and maybe we do show the tail, but for the pattern chip color calculations we dont count them below 10%."
+
+- **In the grid,** a tail ends at whatever comes first:
+  1. The sound has faded out, to 60 dB below its full loudness.
+  2. The next note on the track, glide notes included.
+  3. A stop.
+  4. A pattern break or the end of the pattern.
+- **On a chip,** a slot counts only if the note has at least 10 percent of its full loudness in the middle of that slot, rounded to its tick. The slot of the note itself always counts, and stops never count. The next note, a stop, a break and the end of the pattern cut this off too.
+- **The count is always the same** for the same pattern, on Windows and Mac, stopped and while it plays. It may differ from what is played by one slot of a note at most. More is a fault. The tails in the grid follow the same calculation, so a tail and its chip agree.
+- **Attack, Decay, Sustain, Release and Length** of the sound say how loud the note is. Velocity, Volume, the LFO, the faders, MUTE and SOLO do not count.
+- **A sound that is held at any Sustain does not end by itself** while its Length is off. With Length on, the note is let go at that time, and its Release counts. If it has faded before, that is the end.
+- **Example:** at 120 BPM, a Kick has a tail of 3.6 steps and fills 1 slot of its chip. A Cymbal has one of 20 steps and fills 7.
+
+These details of a tail are **Proposal**:
+
+| Topic | Rule |
+|---|---|
+| Full loudness | The top of the Attack, also for a note that is let go before it gets there. |
+| A slow Attack | The slots after the note do not count on the chip until it is loud enough. |
+| Shuffle | A tail ends where the playhead is at that moment. So the same sound can have tails of two lengths. |
+| Glide notes | A glide note on a held sound goes on with that sound, as loud as it is then, and its Length starts again. Any other glide note is a normal note, and so is the first note of a pattern, because what plays before it is not known. |
+| A note without an instrument | It has no tail, but it ends the one before. |
+| Notes after END | They have tails too. No tail crosses END. |
+| Rounding | The times of the sound count exactly. The loudness is read at the start of a tick, a 200th of a step. Playback begins and ends these times on a whole sample, so it can differ a little. Where a Length ends at the very moment of a glide note, the grid may show either sound. |
+
 These details are **Proposal**, for the first version:
 
 | Topic | Rule |
