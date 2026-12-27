@@ -71,6 +71,31 @@ TEST_CASE("the keys count at any moment of a drag of the box")
     CHECK(rig.order() == "--/--/02 00/01/06/07 03/04");
 }
 
+TEST_CASE("a key that is pressed at an edge of the grid copies the box as if it had been down from the start")
+{
+    for (const auto& [from, to] : {std::pair{OrderSlot{2, 2}, OrderSlot{2, 0}}, {OrderSlot{1, 1}, OrderSlot{1, 3}},
+                                   {OrderSlot{2, 2}, OrderSlot{0, 2}}, {OrderSlot{1, 1}, OrderSlot{6, 1}}})
+        for (const int key : {int{Mods::shiftModifier}, int{Mods::ctrlModifier}}) {
+            CAPTURE(to.place);
+            CAPTURE(to.row);
+            CAPTURE(key);
+            const auto orderAfter = [&, start = from, end = to](bool isDownFromTheStart) {
+                BoxRig rig;
+                rig.draw({2, 2}, {1, 1});
+                rig.press(leftButton | (isDownFromTheStart ? key : 0), rig.middleOf(start));
+                rig.mouse.dragTo(rig.middleOf(end));
+                rig.mouse.held = Mods{leftButton | key};
+                rig.strip.modifierKeysChanged(rig.mouse.held);
+                CHECK(rig.box()->look == (key == Mods::shiftModifier ? Look::repeated : Look::cloned));
+                rig.letGo();
+                return rig.order();
+            };
+            const auto wanted = orderAfter(true);
+            CHECK(wanted != asBefore);
+            CHECK(orderAfter(false) == wanted);
+        }
+}
+
 TEST_CASE("copies of a box can lie on the box itself, and between two columns they get columns of their own")
 {
     BoxRig rig;
