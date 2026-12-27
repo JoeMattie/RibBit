@@ -62,6 +62,18 @@ struct TurningPage : QuickPage {
             window.getPeer()->handleKeyUpOrDown(false);
         }
     }
+    /// Letters go all at once, as they do when Cmd comes down on a Mac.
+    void letGoOfAll(const std::vector<int>& pitches)
+    {
+        if (played == Keys::ofComputer) {
+            lettersDown.clear();
+            window.getPeer()->handleKeyUpOrDown(true);
+        } else {
+            for (const int pitch : pitches)
+                up(pitch);
+        }
+    }
+    bool isAnyKeyDown() { return partOf<Piano>(page)->hasHeldKeys() || app.workspace.hasHeldNoteOwners(); }
     void after(int milliseconds)
     {
         now += std::chrono::milliseconds{milliseconds};
@@ -255,4 +267,82 @@ TEST_CASE("Clone and Select end a held chord, also after a turn of Width, and th
                 CHECK(rig.undoAll() == (isTurned ? 2 : 1));
             });
         }
+}
+
+TEST_CASE("while Clone or Select waits over a held chord, Undo and Redo do nothing by key or button, and no key hangs")
+{
+    enum class Before { chord, turn, undoneTurn };
+    const auto check = [](TurningPage& rig, const char* title, Before before, bool isReleasedFirst) {
+        auto& workspace = rig.app.workspace;
+        std::vector keys{c, e};
+        rig.down(c);
+        rig.after(10);
+        rig.down(e);
+        rig.after(300);
+        if (before != Before::chord)
+            rig.turnWidth();
+        if (before == Before::undoneTurn)
+            rig.undo();
+        rig.click(rig.placeOf(rig.button("Close"))); // The panel covers the buttons.
+        if (before != Before::undoneTurn) { // A new note would leave nothing to redo.
+            keys.push_back(g);
+            rig.down(g);
+            REQUIRE(workspace.hasWaitingKeys());
+        }
+        REQUIRE(workspace.hasOpenChord());
+
+        rig.click(rig.placeOf(find(rig.page, title)));
+        REQUIRE(workspace.isHalfDone());
+        CHECK(rig.notesOn(0) == keys);
+        const auto song = rig.app.editor.snapshot();
+        const auto nothingChanged = [&] {
+            CHECK(rig.app.editor.snapshot() == song);
+            CHECK(workspace.isHalfDone());
+        };
+        const auto tryAll = [&] { // Looks after each one, because Redo would hide what Undo did.
+            for (const char* name : {"Undo", "Redo"}) {
+                CHECK_FALSE(rig.button(name).isEnabled());
+                rig.click(rig.placeOf(rig.button(name)));
+                nothingChanged();
+            }
+            for (const int letter : {'z', 'y'}) {
+                rig.type(juce::KeyPress{letter, command, 0});
+                nothingChanged();
+            }
+        };
+        tryAll();
+        CHECK(rig.isAnyKeyDown());
+        if (isReleasedFirst) {
+            rig.letGoOfAll(keys);
+            CHECK_FALSE(rig.isAnyKeyDown());
+            tryAll();
+        }
+        rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        CHECK_FALSE(workspace.isHalfDone());
+        if (!isReleasedFirst)
+            rig.letGoOfAll(keys);
+        CHECK_FALSE(rig.isAnyKeyDown());
+        CHECK(rig.app.editor.snapshot() == song);
+        CHECK(workspace.cursor() == SlotPosition{0, 0});
+
+        REQUIRE(rig.app.editor.canRedo() == (before == Before::undoneTurn));
+        if (before == Before::undoneTurn) {
+            rig.redo();
+            CHECK(rig.widthInSong() == 48);
+        }
+        rig.after(300);
+        rig.down(d);
+        CHECK(rig.notesOn(0).front() == d); // The keys write again.
+        rig.up(d);
+        CHECK_FALSE(rig.isAnyKeyDown());
+        CHECK(rig.undoAll() == (before == Before::chord ? 2 : before == Before::turn ? 4 : 3));
+    };
+    for (const char* title : {"Clone notes", "Select between two slots"})
+        for (const auto before : {Before::chord, Before::turn, Before::undoneTurn})
+            for (const bool isReleasedFirst : {false, true}) {
+                CAPTURE(title);
+                CAPTURE(static_cast<int>(before));
+                CAPTURE(isReleasedFirst);
+                forAllKeys([&](TurningPage& rig) { check(rig, title, before, isReleasedFirst); });
+            }
 }
