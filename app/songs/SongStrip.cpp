@@ -41,10 +41,9 @@ std::optional<int> borderAt(float x)
 }
 
 // Whether another column is on screen now, or the same one with other patterns, as after Undo or NEW in an empty slot.
+// One that only has another number now has not been chosen.
 bool showsSomethingElse(const StripState& now, const StripState& before)
 {
-    if (now.shownPlace != before.shownPlace)
-        return true;
     const auto shown = [](const StripState& strip) {
         const auto place = static_cast<size_t>(strip.shownPlace);
         return place < strip.order.size() ? &strip.order[place] : nullptr;
@@ -53,7 +52,7 @@ bool showsSomethingElse(const StripState& now, const StripState& before)
     const auto* previous = shown(before);
     if (!current || !previous)
         return current != previous;
-    return current->identity != previous->identity || *current != *previous;
+    return current->identity != previous->identity || (now.isArranged && *current != *previous);
 }
 
 // The middle of a slot counts, so that a pattern lands where most of it is.
@@ -194,8 +193,11 @@ void SongStrip::show(const StripState& next)
         return strip.playing ? std::optional(strip.playing->place) : std::nullopt;
     };
     const auto playingPlace = placeOf(state);
-    const bool personWentElsewhere = !state.keepsPlayingSectionInView && showsSomethingElse(state, before)
-                                    && state.shownPlace != playingPlace;
+    const bool wasDropped = state.shownPlace != before.shownPlace && droppedColumn &&
+                            droppedColumn == identityAt(state.order, state.shownPlace);
+    const bool personWentElsewhere = !state.keepsPlayingSectionInView &&
+                                     (wasDropped || showsSomethingElse(state, before)) &&
+                                     state.shownPlace != playingPlace;
     if (!state.staysAtSlot && !state.keepsPlayingSectionInView && state.copyStep == CopyStep::none)
         followedBeforeCopy.reset();
     if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
@@ -576,8 +578,10 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
 
 void SongStrip::drop(const Press& done)
 {
-    if (!done.from.row)
+    if (!done.from.row) {
+        const juce::ScopedValueSetter forShow{droppedColumn, identityAt(state.order, done.from.place)};
         return onMoveColumn(done.from.place, done.to.place);
+    }
     if (done.action == DragAction::copy) // Also when there is no room. The message then says why.
         onCopyPattern(slotOf(done.from), {slotOf(done.to), done.isBetween});
     else
