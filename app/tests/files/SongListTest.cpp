@@ -272,6 +272,57 @@ TEST_CASE("the open song can be neither opened nor deleted from the list, and ev
     CHECK(areButtonsOn(false));
 }
 
+TEST_CASE("while a drive takes long, the window says what it waits for, and only what works then can be pressed")
+{
+    SongsPage rig;
+    rig.desk.millisecondsUntilSaying = 30;
+    const auto& line = *test::partOf<SongWindow::WaitingText>(rig.shownWindow());
+    const auto isOn = [&rig](const juce::String& name) { return rig.windowButton(name).isEnabled(); };
+    const auto canOpenOrDelete = [&] { return isOn("Open") && isOn("Delete"); };
+    CHECK_FALSE(line.isVisible());
+
+    rig.keeper->holdsReadsBack = true;
+    rig.click(rig.placeOfRow(2));
+    CHECK(canOpenOrDelete());
+    rig.click(rig.placeOf(rig.windowButton("Open")));
+    REQUIRE(rig.waitUntil([&] { return line.isVisible(); }));
+    CHECK(line.getTitle() == "Opening Tram. Waiting for the drive."); // A screen reader says this.
+    CHECK(line.getWidth() > juce::GlyphArrangement::getStringWidth(look::font::body(), "Opening Tram."));
+    CHECK(line.getX() > rig.windowButton("Cancel").getRight());
+    CHECK(line.getRight() < rig.windowButton("Delete").getX());
+
+    for (const auto* name : {"New", "Open", "Delete"}) {
+        CAPTURE(name);
+        CHECK_FALSE(isOn(name));
+    }
+    for (const auto* name : {"Save", "Save as", "Export project file", "Export WAV or MP3", "Cancel", "Close"}) {
+        CAPTURE(name);
+        CHECK(isOn(name));
+    }
+    rig.click(rig.placeOfRow(3));
+    CHECK_FALSE(canOpenOrDelete());
+    rig.type(returnKey);
+    rig.type(deleteKey);
+    rig.clickTimes(2, rig.placeOfRow(1));
+    CHECK(rig.asked().isEmpty());
+    rig.click(rig.placeOfRow(0)); // A folder. Going there asks for no song.
+    CHECK(isOn("Open"));
+    CHECK_FALSE(isOn("Delete"));
+
+    rig.click(rig.placeOf(rig.windowButton("Cancel")));
+    CHECK_FALSE(line.isVisible());
+    CHECK(isOn("New"));
+    rig.click(rig.placeOfRow(3));
+    CHECK(canOpenOrDelete());
+    rig.keeper->letReadsGo();
+    rig.settle();
+    CHECK(rig.songWindow() != nullptr); // The song from before Cancel comes for nobody.
+    CHECK(rig.openSong() != "Tram");
+    CHECK(rig.asked().isEmpty());
+    rig.click(rig.placeOf(rig.windowButton("Open")));
+    CHECK(rig.openSong() == "Ferry");
+}
+
 TEST_CASE("the clicks that follow a double click on a folder do nothing in the next one")
 {
     SongsPage rig;

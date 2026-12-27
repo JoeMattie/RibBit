@@ -352,7 +352,7 @@ void SongBrowser::check(const ThenWithSong& then, bool isDelete)
     stopChecking();
     const auto song = fileOf(row->path);
     waiting.begin(isDelete ? questions::waitsToDelete(song) : questions::waitsToOpen(song),
-                  disk.millisecondsUntilReading);
+                  desk.millisecondsUntilSaying);
     checking.ask(
         {disk.millisecondsUntilNoAnswer},
         [&drive = disk.disk, song = row->path, leadsTo = row->leadsTo, open = desk.fileAsSeen(),
@@ -395,7 +395,7 @@ void SongBrowser::compare(const Path& row, const Checked& song, const ThenWithSo
         return decide(song.look.leads);
     const auto isHurried = song.look.isOnOtherDrive && !isDelete;
     checking.ask(
-        {isHurried ? disk.millisecondsUntilReading : disk.millisecondsUntilNoAnswer},
+        {isHurried ? desk.millisecondsUntilSaying : disk.millisecondsUntilNoAnswer},
         [&drive = disk.disk, file = song.file, open = desk.fileAsSeen()](const DriveQuestions::HasAnswered&) {
             return leadsToOpenSong(drive, file, open);
         },

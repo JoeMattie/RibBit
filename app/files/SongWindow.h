@@ -16,6 +16,22 @@ struct AppContext;
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
 class SongWindow final : public juce::Component, public PanelWithoutTitle, private juce::ChangeListener {
 public:
+    // Says beside the buttons what the app waits for, in two short lines.
+    class WaitingText final : public juce::Component {
+    public:
+        WaitingText() { setInterceptsMouseClicks(false, false); }
+        void show(const questions::WaitsForDrive*); // Null for nothing.
+        void paint(juce::Graphics&) override;
+
+    private:
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+        {
+            return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
+        }
+
+        questions::WaitsForDrive text;
+    };
+
     SongWindow(AppContext&, SongDesk&);
     ~SongWindow() override;
 
@@ -37,22 +53,6 @@ private:
         Command (*change)(std::string);
         juce::String known; // What the song and the field agreed on last.
         juce::Rectangle<int> labelBounds;
-    };
-
-    // Says beside the buttons what the app waits for, in two short lines.
-    class WaitingText final : public juce::Component {
-    public:
-        WaitingText() { setInterceptsMouseClicks(false, false); }
-        void show(const questions::WaitsForDrive*); // Null for nothing.
-        void paint(juce::Graphics&) override;
-
-    private:
-        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
-        {
-            return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
-        }
-
-        questions::WaitsForDrive text;
     };
 
     void connect(Field&, int longest);

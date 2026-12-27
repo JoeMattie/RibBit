@@ -21,6 +21,7 @@ struct Browsing {
                .millisecondsUntilReading = untilReading,
                .millisecondsUntilNoAnswer = untilNoAnswer})
     {
+        rig.desk.millisecondsUntilSaying = untilReading;
         disk.addDrive(computer);
         disk.addDrive(stick);
         disk.addSong(songs / "Bus.rib", 2);

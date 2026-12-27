@@ -361,6 +361,21 @@ TEST_CASE("a change is in the file a moment later, while the app still runs")
     CHECK(inFile(settings, "key") == "value");
 }
 
+TEST_CASE("a change can be in the file at once, for an app that may not end by itself")
+{
+    const SettingsFile settings;
+    const auto file = settings.disk.folder.getChildFile(SettingsFile::name);
+    SharedSettings copy{file};
+    copy.setValue("key", "new");
+    CHECK(inFile(settings, "key") == "nothing");
+    copy.writeNow();
+    CHECK(inFile(settings, "key") == "new");
+
+    settings.open()->setValue("key", "newer"); // By another copy, which must not lose this again.
+    copy.writeNow();
+    CHECK(inFile(settings, "key") == "newer");
+}
+
 TEST_CASE("an export that changes no choice keeps what was picked in another copy of the app")
 {
     constexpr ExportChoices forLoops{.wavQuality = WavQuality::bits24, .songEnd = SongEnd::stopAtLastStep};
