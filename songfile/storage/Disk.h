@@ -43,6 +43,14 @@ struct FileInFolder {
     bool isLink = false; ///< The name only leads to a file in another place, and changed is about that one.
 };
 
+/// One name in a folder that a person looks through.
+struct NameToShow {
+    std::string name;
+    bool isFolder = false; ///< Also when nobody can say what it is.
+    std::optional<std::filesystem::file_time_type> changed; ///< Of a file. Empty when it cannot be read.
+    bool isLink = false; ///< The name only leads to a file in another place, and changed is about that one.
+};
+
 /// Tells one content from another. It is no protection against somebody who wants to deceive us.
 struct Checksum {
     std::uint64_t size = 0;
@@ -119,6 +127,14 @@ public:
     virtual DiskResult listLinksToMissingDrives(const std::filesystem::path& folder,
                                                 std::vector<std::string>& names) = 0;
 
+    /// The folders in this one that the system does not hide, and the files whose names isWanted() takes. The system is
+    /// asked nothing about any other file, because there can be very many. Links are as for the calls above, and so is
+    /// the answer for a folder that is not there. It stops early when goOn says no, and then the answer means nothing.
+    virtual DiskResult browse(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
+                              const GoOn& goOn, std::vector<NameToShow>& found);
+    /// The top folder of each drive, also of one that does not answer. This waits for none of them.
+    virtual std::vector<std::filesystem::path> drives() { return {}; }
+
     /// Tells the drive of this folder from another one that has the same letter at another time. Empty when the system
     /// does not say, or when there is no such folder.
     virtual std::string numberOfDrive(const std::filesystem::path&) { return {}; }
@@ -167,7 +183,8 @@ bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);
 
-/// The disk of this computer.
+/// The disk of this computer. A program that puts names in order has to ask for it before its first thread starts. On a
+/// Mac, this also sets up the language for that order, which the system does not let two threads do at the same moment.
 Disk& realDisk();
 
 /// A path as UTF-8 text, and back, the same on every system. Empty when it cannot be written as text.

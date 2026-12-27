@@ -18,7 +18,8 @@ public:
     void hold(); // Until letGo().
     void letGo();
     void playShortNote(); // About a beat.
-    void hearChosenSound();
+    void hearChosenWaveform();
+    void hearChosenPreset(bool isChosenAgain = false);
 
 private:
     Note note() const;

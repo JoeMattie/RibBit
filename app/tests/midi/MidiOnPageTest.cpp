@@ -419,6 +419,39 @@ TEST_CASE("a key that is hit again in front of the SONG window ends its note, an
     CHECK(rig.undoAll() == 1);
 }
 
+TEST_CASE("a held MIDI chord goes on after a choice from the menu of a sound control")
+{
+    AppInFront front;
+    ClosingMidiPage rig;
+    rig.button("Edit").onClick();
+    rig.settle();
+    rig.goTo(ClosingMidiPage::closing - 500);
+    rig.hit(48);
+    rig.hit(52);
+    MenuOfRibBit menu;
+    menu.open();
+    rig.hit(64); // In front of the menu it does nothing.
+    rig.goTo(ClosingMidiPage::closing);
+    menu.chooseFirstLine();
+    const Song before = rig.app.editor.song();
+    CHECK(find<ControlTile>(rig.page, "Filter Type").keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    REQUIRE(rig.app.editor.song() != before);
+
+    rig.goTo(ClosingMidiPage::closing + 200);
+    rig.hit(55);
+    rig.goTo(ClosingMidiPage::closing + 400);
+    const std::vector chord{48, 52, 55};
+    for (const int number : chord)
+        rig.letGo(number);
+    for (int track = 0; track < 3; ++track) {
+        CAPTURE(track);
+        REQUIRE(rig.noteAt(track, 0) != nullptr);
+        CHECK(rig.noteAt(track, 0)->pitch == Pitch(chord.at(static_cast<std::size_t>(track))));
+    }
+    CHECK(rig.noteAt(3, 0) == nullptr);
+    CHECK(rig.undoAll() == 3);
+}
+
 TEST_CASE("a held MIDI key survives a menu or dialog, and ends when another program comes in front")
 {
     AppInFront front;
@@ -534,7 +567,8 @@ struct NumberField {
 };
 constexpr std::array numberFields{NumberField{"", "Tempo number"}, NumberField{"", "Shuffle % number"},
                                   NumberField{"", "Velocity number"}, NumberField{"Mixer", "Track 1 volume number"},
-                                  NumberField{"Mixer", "Master volume number"}};
+                                  NumberField{"Mixer", "Master volume number"}, NumberField{"", "Volume number"},
+                                  NumberField{"Mixer", "Volume number"}};
 
 /// A page on which somebody has clicked a number and typed 78. The 8 is selected.
 struct TypingMidiPage : MidiPage {

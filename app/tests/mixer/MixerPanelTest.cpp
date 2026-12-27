@@ -1,5 +1,4 @@
 #include "../AtGitHub.h"
-#include "../Messages.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 
@@ -7,25 +6,13 @@
 #include <chrono>
 #include <iostream>
 #include <limits>
-#include <thread>
 
 using namespace iconsequence;
 using mixer::VolumeFader;
 using test::FaderMouse;
 using test::MixerRig;
 using test::startVolume;
-
-namespace {
-// Lets the app's timers run for a while.
-void wait(std::chrono::milliseconds time)
-{
-    const auto end = std::chrono::steady_clock::now() + time;
-    while (std::chrono::steady_clock::now() < end) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{5});
-        test::deliverMessages();
-    }
-}
-} // namespace
+using test::wait;
 
 TEST_CASE("a new song starts with every track at its usual volume and the master at 100%")
 {

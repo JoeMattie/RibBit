@@ -80,16 +80,25 @@ void NumberControl::change(int newValue)
 
 void NumberControl::paint(juce::Graphics& g)
 {
-    g.setColour(look::colour::textQuiet);
-    g.setFont(look::font::label());
-    g.drawText(getName(), number.getBounds().withY(0).withHeight(captionHeight), juce::Justification::centred, false);
+    paintName(g, getName(), number.getBounds());
 }
 
 void NumberControl::resized()
 {
-    auto area = getLocalBounds();
-    number.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
-    slider.setBounds(area);
+    place(getLocalBounds(), number, slider);
+}
+
+void NumberControl::paintName(juce::Graphics& g, const juce::String& name, juce::Rectangle<int> placeOfNumber)
+{
+    g.setColour(look::colour::textQuiet);
+    g.setFont(look::font::label());
+    g.drawText(name, placeOfNumber.withY(0).withHeight(captionHeight), juce::Justification::centred, false);
+}
+
+void NumberControl::place(juce::Rectangle<int> area, juce::Component& numberToPlace, juce::Component& sliderToPlace)
+{
+    numberToPlace.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
+    sliderToPlace.setBounds(area);
 }
 
 } // namespace iconsequence

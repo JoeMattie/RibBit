@@ -1,10 +1,24 @@
 #pragma once
 
+#include "../Messages.h"
 #include "../controls/Rig.h"
 #include "core/playback/SilentTracks.h"
 #include "mixer/MixerPanel.h"
 
+#include <chrono>
+#include <thread>
+
 namespace iconsequence::test {
+
+// Lets the app's timers run for a while.
+inline void wait(std::chrono::milliseconds time)
+{
+    const auto end = std::chrono::steady_clock::now() + time;
+    while (std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        deliverMessages();
+    }
+}
 
 inline const int startVolume = TrackSettings{}.volume.value(); // Of every track in a new song.
 
