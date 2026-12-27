@@ -232,7 +232,7 @@ TEST_CASE("the second click may take as long as the system allows")
     VolumePage rig;
     const DoubleClickTime slow{900};
     rig.click(40);
-    wait(std::chrono::milliseconds{700});
+    waitInRealTime(700);
     rig.click(40, 700);
     rig.checkThatAllSay(100);
     rig.undo();
@@ -271,7 +271,7 @@ TEST_CASE("a click and the wheel within the time of a double-click may share one
             VolumePage rig{isMixerOpen};
             const DoubleClickTime timeout{test.doubleClickMs};
             rig.click(25);
-            wait(std::chrono::milliseconds{test.wheelAfterMs});
+            letTimeGoBy(test.wheelAfterMs);
             rig.time += test.wheelAfterMs;
             rig.turnWheel(1);
             constexpr int last = 30;
@@ -309,7 +309,7 @@ TEST_CASE("a turn of the wheel after the time of a double-click is a step of its
             VolumePage rig{isMixerOpen};
             const DoubleClickTime timeout{test.doubleClickMs};
             rig.click(25);
-            wait(std::chrono::milliseconds{test.wheelAfterMs});
+            letTimeGoBy(test.wheelAfterMs);
             rig.time += test.wheelAfterMs;
             rig.turnWheel(1);
             rig.checkThatAllSay(30);
@@ -340,7 +340,7 @@ TEST_CASE("the wheel moves Volume as far as Master, and one turn is one step to 
         for (int notch = 1; notch <= 3; ++notch)
             rig.turnWheel(-1);
         rig.checkThatAllSay(turnedDown);
-        wait(std::chrono::milliseconds{700});
+        waitInRealTime(700);
         rig.turnWheel(1);
         rig.checkThatAllSay(turnedUp);
         rig.undo();
@@ -597,7 +597,7 @@ TEST_CASE("the page may go away while a hand holds Volume")
     rig->press(60);
     rig->dragTo(40);
     rig.reset();
-    wait(std::chrono::milliseconds{700}); // Nothing of it may call after that.
+    letTimeGoBy(700); // Nothing of it may call after that.
 }
 
 TEST_CASE("a move of Volume sounds exactly like the same move of Master, also while it plays")

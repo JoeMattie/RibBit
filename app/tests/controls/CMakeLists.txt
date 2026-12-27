@@ -19,6 +19,7 @@ iconsequence_app_test(controls SOURCES
     PlacesTest.cpp
     RootAndScaleTest.cpp
     SelectionAfterChordTest.cpp
+    TimeGoesByTest.cpp
     TogglesTest.cpp
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
