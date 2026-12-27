@@ -49,6 +49,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       browsed(std::move(files.browsed)),
       savedPlaces(realDisk(), folders),
       spare(folders, files.disk),
+      pictures(folders.saves, files.disk,
+               [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -613,6 +615,31 @@ void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song
                  tell});
 }
 
+void SongDesk::savePicture(const juce::File& song, std::function<juce::Image()> draw)
+{
+    if (!isFree() || song == juce::File{})
+        return;
+    const juce::String ending = ".png";
+    const auto picture = song.withFileExtension(ending);
+    const auto write = [this, draw = std::move(draw)](const Place& place, const ThenEnd& then) {
+        const auto saveIt = [draw, place](FileSaver& saver) {
+            return savePng(saver, draw(), place.file, place.agreed);
+        };
+        pictures.save(place.file, saveIt, then);
+    };
+    const auto tell = [this](const juce::File& file) {
+        ask(questions::pictureSaved(file), {{}, [this, file] { showInFolder(file); }});
+    };
+    const NameToSuggest otherName{.heading = "Save picture",
+                                  .folderSetting = {}, // The exports go on where they were.
+                                  .usualFolder = folders.exports,
+                                  .title = song.getFileNameWithoutExtension(),
+                                  .ending = ending,
+                                  .besides = picture};
+    ++exportsRunning;
+    exportTo({picture, {}}, {otherName, write, tell}); // Without an agreement, it asks before it replaces a file.
+}
+
 juce::String SongDesk::nameForSound() const
 {
     const auto name = toText(editor.song().name).trim();
@@ -639,7 +666,8 @@ void SongDesk::exportTo(const Place& place, const Export& copy)
         return afterDeleting.push_back([this, place, copy] { exportTo(place, copy); });
     copy.write(place, [this, place, copy](const SaveEnd& end) {
         if (end.saved) {
-            lastFolders.remember(exportFolderSetting, place.file);
+            if (copy.name.folderSetting.isNotEmpty())
+                lastFolders.remember(copy.name.folderSetting, place.file);
             copy.tellThatItIsThere(place.file);
             return exportEnded();
         }
