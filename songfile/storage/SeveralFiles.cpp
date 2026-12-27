@@ -41,7 +41,7 @@ std::optional<SaveProblem> problemWithName(Disk& disk, const FileStep& step)
     // When only its capitals change, many drives find the file itself under the new name.
     const auto isItself = [&] {
         return step.newFile.parent_path() == step.file.parent_path() &&
-               isSameName(textOf(step.newFile.filename()), textOf(step.file.filename())) &&
+               isSameFileName(textOf(step.newFile.filename()), textOf(step.file.filename())) &&
                !disk.isLink(step.newFile) && disk.isSameFile(step.file, step.newFile) != false;
     };
     if (there == Found::folder || (there == Found::file && !isItself()))
