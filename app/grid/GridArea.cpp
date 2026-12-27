@@ -668,6 +668,8 @@ void GridArea::modeChanged()
     if (std::exchange(hadCopyOnPointer, hasCopy) != hasCopy) {
         if (!hasCopy)
             cancelPress(); // Or it would still place the copy that has just been put away.
+        else
+            restHeldArrows();
         updateMouseCursor();
     }
     if (!workspace.isSelecting() && cornerFinger.has_value()) {
@@ -697,9 +699,7 @@ bool GridArea::keyPressed(const juce::KeyPress& key)
 
 bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
-    lookAtCarryingKeys(key.getModifiers());
-    if (carryingArrow && !carryingArrow->counts && key.isKeyCode(carryingArrow->code))
-        return true;
+    lookAtShift(key.getModifiers());
     if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isCarrying()) {
         workspace.putCarriedBack();
         endCarrying();
@@ -718,55 +718,75 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     // The focus stays here until the release, or a text field could get the Escape that is meant for the press.
     if (press && key.isKeyCode(juce::KeyPress::tabKey))
         return true;
-    if (const auto direction = grid::carryDirectionOf(key)) {
-        carry(key.getKeyCode(), *direction);
+    const auto arrow = grid::directionOfArrow(key);
+    const auto wayToCarry = grid::directionToCarry(key);
+    if ((arrow || wayToCarry) && arrowsAtRest.contains(key.getKeyCode()))
+        return true;
+    if (wayToCarry) {
+        carry(*wayToCarry);
         return true;
     }
-    if (workspace.isHalfDone() && !(workspace.isSelecting() && grid::isArrow(key)))
+    if (arrow && workspace.isCloning()) {
+        arrowsAtRest.insert(key.getKeyCode()); // Its repeats would move the cursor away from the copy.
+        workspace.placeCloneBeside(*arrow);
+        return true;
+    }
+    if (workspace.isHalfDone() && !(workspace.isSelecting() && arrow))
         return grid::isShortcut(key);
     return grid::handleKey(key, workspace);
 }
 
-bool GridArea::keyStateChanged(bool, juce::Component*)
+bool GridArea::keyStateChanged(bool isPress, juce::Component*)
 {
-    if (carryingArrow)
-        lookAtCarryingKeys(modifiersNow());
+    if (isPress)
+        return false;
+    if (shiftWatch.isTimerRunning())
+        lookAtShift(modifiersNow());
+    std::erase_if(arrowsAtRest, [this](int code) { return !isKeyDown(code); });
     return false;
 }
 
-void GridArea::carry(int arrow, SlotDistance direction)
+void GridArea::carry(SlotDistance direction)
 {
     constexpr int millisecondsBetweenLooks = 30;
     workspace.carrySelection(direction);
-    carryingArrow = CarryingArrow{arrow};
-    carryingKeys.startTimer(millisecondsBetweenLooks);
+    shiftWatch.startTimer(millisecondsBetweenLooks);
 }
 
 // What was carried stays where it is. An arrow that is still down does nothing more until it is pressed again.
 void GridArea::endCarrying()
 {
+    if (!shiftWatch.isTimerRunning())
+        return;
+    shiftWatch.stopTimer();
     workspace.dropCarried();
-    if (carryingArrow)
-        carryingArrow->counts = false;
+    restHeldArrows();
 }
 
-void GridArea::lookAtCarryingKeys(juce::ModifierKeys held)
+void GridArea::lookAtShift(juce::ModifierKeys held)
 {
     if (!held.isShiftDown())
         endCarrying();
-    if (carryingArrow && !isKeyDown(carryingArrow->code))
-        carryingArrow.reset();
-    if (!carryingArrow && !workspace.isCarrying())
-        carryingKeys.stopTimer();
+}
+
+// JUCE does not say whether a key press is a repeat. An arrow that moves the cursor can still be down when Clone comes.
+void GridArea::restHeldArrows()
+{
+    using Key = juce::KeyPress;
+    for (const int code : {Key::upKey, Key::downKey, Key::leftKey, Key::rightKey})
+        if (isKeyDown(code))
+            arrowsAtRest.insert(code);
 }
 
 void GridArea::globalFocusChanged(juce::Component* focused)
 {
     const auto windowHasFocus = focused && focused->getTopLevelComponent() == getTopLevelComponent();
-    if (windowHasFocus)
-        return;
-    cancelPress(); // The release may go to another window.
-    endCarrying();
+    if (!windowHasFocus) {
+        cancelPress(); // The release may go to another window.
+        endCarrying();
+    }
+    if (const auto* peer = getPeer(); peer != nullptr && !peer->isFocused())
+        arrowsAtRest.clear(); // So may this one.
 }
 
 } // namespace iconsequence

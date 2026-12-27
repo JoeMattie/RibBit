@@ -1085,11 +1085,11 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 
 **Decided** by Louie, 2026-12-26: "the regular clone works by placing the cloned note onto the mouse as if they were dragging it and they need to click where to place it."
 
-> **Clone puts a copy of everything that is selected on the pointer. A click in the Note Grid places it.**
+> **Clone puts a copy of everything that is selected on the pointer. A click in the Note Grid places it. An arrow key places it right beside the original instead.**
 
 - It is a drag that copies, without a button held down. So the [red box](#dragging-notes-move-or-copy) at the target, the edges, the gaps and the one step to undo are the same as there. The "Gaps erase" toggle makes no difference.
 - Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. Escape works wherever the focus is, but closes a number that is being typed first. On a Mac, Ctrl with a click is a right click here too.
-- The copy is placed with a mouse, a pen or a finger. From the keyboard, Copy and Paste do the same, and the "Gaps erase" toggle counts for them.
+- With a mouse, a pen or a finger, the copy can go anywhere. From the keyboard, [an arrow key](#clone-and-an-arrow-key-a-copy-right-beside-the-original) places it beside the original, and Copy and Paste place one anywhere. The "Gaps erase" toggle counts for both.
 - While a finger or the mouse holds the copy on the grid, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 
 The button is in [the button grid](#the-button-grid). All of these are **Proposal**, for the first version:
@@ -1105,9 +1105,30 @@ The button is in [the button grid](#the-button-grid). All of these are **Proposa
 | The middle button, and the number of a track | Do nothing. The copy stays on the pointer. |
 | Keys and the Move/Copy button | Make no difference. It is always a copy. |
 | Hearing it | It lands without a sound, like any drop. |
-| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. [Those buttons are grey](#the-button-grid). The piano sounds, and Play works. |
+| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. [Those buttons are grey](#the-button-grid). Only an arrow key places the copy. The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Clone was pressed, and the copy goes into that one. Then the grid catches up with the song. |
 | What else ends it | Select, GROUP, choosing another column or another row in the Pattern Grid, opening another song, and opening a panel, the SONG window, a question of the app or Options. A window of the computer for choosing a file ends nothing when it is cancelled, so Clone goes on waiting. |
+
+#### Clone and an arrow key: a copy right beside the original
+
+**Decided** by Louie, 2026-12-27, about Clone: "if they press the arrow keys, it clones in that direction".
+
+> **While Clone waits, an arrow key places the copy right beside the original in that direction, and Clone is over.**
+
+It is [Clone →](#cloning-to-the-right) in four directions: what it replaces, also an END mark, the "Gaps erase" toggle, the sound of a single note, the one step to undo and what Undo and Redo select are the same as there. The other details are **Proposal**, unless a row says **Decided**:
+
+| Topic | Rule |
+|---|---|
+| Where the copy lands (**Decided**) | Up puts it as many tracks higher as the selection is high, Down as many lower, and Left and Right as many steps away as it is wide. So the two always touch and never overlap. |
+| At an edge (**Decided**) | What does not fit is left out, and is not part of the new selection. Up over track 1 leaves out the upper tracks of the copy, and Left before step 1 its first steps. Nothing goes on at the other side. |
+| When nothing fits (**Decided**) | When no note or stop would land on the grid, nothing happens, and Clone waits on. |
+| What is selected then (**Decided**) | The copy, with the cursor on its top left slot. |
+| A held arrow key (**Decided**) | Counts once, and does not move the cursor away from the copy. It works again after it was let go. |
+| An arrow key that was held already when Clone was pressed | Places nothing until it was let go and is pressed again. |
+| While a number is typed, or a fader is chosen (**Decided**) | The arrow keys belong to it, and Clone waits on. |
+| While the mouse or a finger holds the copy on the grid | The arrow keys do nothing, as in any drag. |
+| With Shift, Ctrl, Alt or Cmd | The arrow keys place nothing. |
+| Placing one more | Needs another press on Clone. Without it, the arrow keys move the cursor as always. |
 
 ### Select: everything between two slots
 

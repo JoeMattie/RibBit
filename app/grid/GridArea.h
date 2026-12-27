@@ -6,6 +6,9 @@
 #include "PitchWheel.h"
 #include "PlayheadLine.h"
 
+#include <functional>
+#include <set>
+
 namespace iconsequence {
 
 struct AppContext;
@@ -142,9 +145,10 @@ private:
     void endWheelRun();
     void dropStop(const GridPress&);
     void cancelPress();
-    void carry(int arrow, SlotDistance);
+    void carry(SlotDistance);
     void endCarrying();
-    void lookAtCarryingKeys(juce::ModifierKeys);
+    void lookAtShift(juce::ModifierKeys);
+    void restHeldArrows();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow();
@@ -177,13 +181,8 @@ private:
         endWheelRun();
         isWheelIgnored = false;
     }};
-    // The arrow that has moved notes with Shift, until it is up. When Shift goes up before it, its repeats do nothing.
-    struct CarryingArrow {
-        int code;
-        bool counts = true;
-    };
-    std::optional<CarryingArrow> carryingArrow;
-    juce::TimedCallback carryingKeys{[this] { lookAtCarryingKeys(modifiersNow()); }}; // Nobody tells when Shift goes up.
+    // Runs from the first arrow with Shift until Shift is up, because nobody tells when that is.
+    juce::TimedCallback shiftWatch{[this] { lookAtShift(modifiersNow()); }};
     grid::TailsOnScreen tails;
     juce::TimedCallback fading{[this] {
         refresh();
@@ -192,6 +191,9 @@ private:
     }};
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
+
+    // Arrows that have placed the copy of Clone, or were down before it waited. They do nothing until they go up.
+    std::set<int> arrowsAtRest;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;
