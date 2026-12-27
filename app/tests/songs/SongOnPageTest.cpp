@@ -537,12 +537,16 @@ TEST_CASE("a click on a column that the wheel has left cut off brings it in as a
 }
 
 namespace {
+constexpr int mostSteps = 2000; // To the other end of the song. A test that needs more has gone wrong.
+
 // Chooses the first pattern of this column and then scrolls away with the wheel, a little beyond that end.
 void chooseAndLeave(SongPage& rig, int place, Where where)
 {
     rig.scrollTo(place < columnCount / 2 ? Where::start : Where::end);
-    while (!rig.onPage.isInView(place))
+    for (int turns = 0; !rig.onPage.isInView(place); ++turns) {
+        REQUIRE(turns < mostSteps);
         rig.turnWheel(place < columnCount / 2 ? 1.0f : -1.0f);
+    }
     rig.click(left, rig.pointOn(OrderSlot{place, 0}));
     rig.scrollTo(where);
     rig.turnWheel(where == Where::end ? -1.0f : 1.0f);
@@ -592,8 +596,10 @@ TEST_CASE("a column that is dragged over an edge and past the chosen one stays i
         const auto edge = number.withX(end == Where::end ? static_cast<float>(rig.onPage.getWidth()) + 40.0f : -40.0f);
         rig.window.pressAt(rig.onPage, number, rig.time += 2000);
         const int way = end == Where::end ? 1 : -1;
-        for (int step = 0; rig.onPage.canTurnPage(way); ++step) // JUCE hears only of a pointer that moves.
+        for (int step = 0; rig.onPage.canTurnPage(way); ++step) { // JUCE hears only of a pointer that moves.
+            REQUIRE(step < mostSteps);
             rig.window.dragTo(rig.onPage, edge.translated(0, step % 2 == 0 ? 0.0f : 0.1f), rig.time += 16);
+        }
         const int position = rig.position();
         rig.window.releaseAt(rig.onPage, edge, rig.time += 50);
         rig.deliverAll();
@@ -635,4 +641,187 @@ TEST_CASE("a note that makes a pattern in the chosen column leaves the song wher
     rig.redo();
     REQUIRE(hasPattern());
     rig.checkStaysAt(position);
+}
+
+namespace {
+bool hasPatternIn(SongPage& rig, int row)
+{
+    return rig.app.workspace.shownColumn().at(row).has_value();
+}
+
+// A note in the empty row of the column on screen. What tells the rest of the page of it is still on its way.
+void writeIntoEmptyRow(SongPage& rig, int row)
+{
+    const auto& grid = onlyOneIn<GridArea>(rig.page);
+    const auto slot = grid.slotPlaces().slot({row * tracksInPattern, 4}).getCentre();
+    rig.window.clickAt(grid, slot, rig.time += 2000);
+    rig.deliverAll();
+    REQUIRE_FALSE(hasPatternIn(rig, row));
+    const auto& piano = test::find<Piano>(rig.page, "Piano keys");
+    const auto key = piano.getLocalBounds().toFloat().getBottomRight().translated(-5, -5);
+    rig.window.clickAt(piano, key, rig.time += 2000);
+    REQUIRE(hasPatternIn(rig, row));
+}
+
+void type(SongPage& rig, int key, int modifiers)
+{
+    auto& grid = onlyOneIn<GridArea>(rig.page);
+    REQUIRE(grid.keyPressed(juce::KeyPress{key, Mods{modifiers}, 0}, &grid));
+}
+void typeUndo(SongPage& rig)
+{
+    type(rig, 'z', Mods::commandModifier);
+}
+void typeRedo(SongPage& rig)
+{
+    type(rig, 'z', Mods::commandModifier | Mods::shiftModifier);
+}
+
+void changeTempo(SongPage& rig)
+{
+    auto& tempo = test::find<juce::Slider>(rig.page, "Tempo");
+    tempo.setValue(tempo.getValue() + 7, juce::sendNotificationSync);
+    rig.deliverAll();
+}
+
+// Drops it in a column that is cut off, but not so near the edge that the drag scrolls it in.
+template <typename Part>
+void dragIntoCutOff(SongPage& rig, juce::Point<float> from, Part target, float fromItsLeft)
+{
+    const auto to = rig.pointOn(target).withX(static_cast<float>(rig.visible(rig.part(target)).getX()) + fromItsLeft);
+    const int position = rig.position();
+    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
+    rig.window.dragTo(rig.onPage, to, rig.time += 50);
+    REQUIRE(rig.position() == position);
+    rig.window.releaseAt(rig.onPage, to, rig.time += 50);
+    rig.deliverAll();
+}
+
+constexpr int distant = 25, emptyRow = 2;
+} // namespace
+
+TEST_CASE("the column that plays is whole where a drag drops something, also after somebody has cut it off by hand")
+{
+    for (const bool isLooping : {false, true})
+        for (const bool isColumnDragged : {true, false}) {
+            CAPTURE(isLooping);
+            CAPTURE(isColumnDragged);
+            SongPage rig{usual};
+            rig.app.workspace.setLooping(isLooping);
+            rig.click(left, rig.pointOn(0));
+            rig.app.workspace.togglePlay();
+            rig.runSteps(1);
+            rig.deliverAll();
+            rig.turnWheel(0.2f);
+            REQUIRE(rig.app.workspace.playhead().place == 0);
+            REQUIRE_FALSE(rig.onPage.isInView(0));
+            const int target = rig.seen().cutOff.back();
+            REQUIRE(target > 10);
+
+            const auto number = rig.visible(rig.part(0)).toFloat();
+            if (isColumnDragged)
+                dragIntoCutOff(rig, number.getCentre().withX(number.getX() + 1), target, 2);
+            else
+                dragIntoCutOff(rig, rig.pointOn(OrderSlot{5, 0}), OrderSlot{0, emptyRow}, number.getWidth() - 2);
+            CHECK(rig.shown() == (isColumnDragged ? target : 0));
+            CHECK(hasPatternIn(rig, emptyRow) != isColumnDragged);
+            CHECK(rig.app.workspace.playhead().place == rig.shown());
+            CHECK(rig.onPage.isInView(rig.shown()));
+            if (isLooping)
+                continue;
+
+            // Somebody has scrolled away from the music, and a drop does not make the song follow it again.
+            const int position = rig.position(), nextPlace = rig.shown() + 1;
+            rig.runSteps(stepCount);
+            rig.deliverAll();
+            REQUIRE(rig.app.workspace.playhead().place == nextPlace);
+            CHECK(rig.position() == position);
+        }
+}
+
+TEST_CASE("what is refused in the strip right after a note leaves the song where it is")
+{
+    SongPage rig{usual};
+    chooseAndLeave(rig, distant, Where::start);
+    const int position = rig.position();
+    writeIntoEmptyRow(rig, emptyRow);
+    const auto before = rig.order();
+
+    SUBCASE("a right click")
+    {
+        rig.window.button = Mods{right};
+        rig.window.clickAt(rig.onPage, rig.pointOn(OrderSlot{2, 0}), rig.time += 20);
+        rig.window.button = Mods{left};
+    }
+    SUBCASE("a drag of a pattern")
+    {
+        const auto to = rig.pointOn(OrderSlot{4, emptyRow});
+        rig.window.pressAt(rig.onPage, rig.pointOn(OrderSlot{2, 0}), rig.time += 20);
+        rig.window.dragTo(rig.onPage, to, rig.time += 20);
+        rig.window.releaseAt(rig.onPage, to, rig.time += 20);
+    }
+    CHECK(rig.position() == position);
+    rig.deliverAll();
+    CHECK(rig.order() == before);
+    CHECK(rig.shown() == distant);
+    rig.checkStaysAt(position);
+}
+
+TEST_CASE("a drop that is refused leaves the chosen column cut off")
+{
+    SongPage rig{usual};
+    rig.click(left, rig.pointOn(0));
+    rig.turnWheel(0.2f);
+    REQUIRE_FALSE(rig.onPage.isInView(0));
+    const int position = rig.position();
+    writeIntoEmptyRow(rig, emptyRow);
+    const auto before = rig.order();
+
+    const auto width = static_cast<float>(rig.visible(rig.part(0)).getWidth());
+    dragIntoCutOff(rig, rig.pointOn(OrderSlot{5, 0}), OrderSlot{0, 0}, width - 2);
+    CHECK(rig.order() == before);
+    rig.checkStaysAt(position);
+}
+
+TEST_CASE("two Undos or two Redos in one go scroll only when one of them chooses something")
+{
+    SongPage rig{usual};
+    chooseAndLeave(rig, distant, Where::start);
+    const int position = rig.position();
+
+    SUBCASE("a note that has made a pattern, and the tempo")
+    {
+        writeIntoEmptyRow(rig, emptyRow);
+        rig.deliverAll();
+        changeTempo(rig);
+        rig.scrollTo(Where::start);
+        rig.turnWheel(1.0f);
+        REQUIRE(rig.position() == position);
+
+        typeUndo(rig);
+        typeUndo(rig);
+        rig.deliverAll();
+        REQUIRE_FALSE(hasPatternIn(rig, emptyRow));
+        rig.checkStaysAt(position);
+        typeRedo(rig);
+        typeRedo(rig);
+        rig.deliverAll();
+        REQUIRE(hasPatternIn(rig, emptyRow));
+        rig.checkStaysAt(position);
+    }
+    SUBCASE("another number for the chosen pattern, and the tempo")
+    {
+        const auto before = rig.order();
+        const auto& up = test::find(rig.page, "Higher pattern number");
+        rig.window.clickAt(up, up.getLocalBounds().toFloat().getCentre(), rig.time += 2000);
+        rig.deliverAll();
+        REQUIRE(rig.order() != before);
+        changeTempo(rig);
+        rig.scrollTo(Where::start);
+        typeUndo(rig);
+        typeUndo(rig);
+        rig.deliverAll();
+        REQUIRE(rig.order() == before);
+        CHECK(rig.onPage.isInView(distant));
+    }
 }
