@@ -1,6 +1,6 @@
 #include "../DoubleClickTime.h"
+#include "../HiddenWindow.h"
 #include "../PressClock.h"
-#include "../synth/HiddenWindow.h"
 
 #include <doctest/doctest.h>
 

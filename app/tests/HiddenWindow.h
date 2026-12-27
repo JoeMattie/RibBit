@@ -15,17 +15,58 @@ public:
         setVisible(true);
         addToDesktop(0);
     }
+    ~HiddenWindow() override { juce::ModifierKeys::currentModifiers = {}; }
+
+    void pressAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                 juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
+    {
+        point(target, localPoint, button, when, source);
+    }
+    void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
+    {
+        point(target, localPoint, button, when, source);
+    }
+    void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                   juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
+    {
+        point(target, localPoint, juce::ModifierKeys::noModifiers, when, source);
+    }
+    void changeKeys(int keys) // Holds only these from now on. The buttons and the pointer stay as they are.
+    {
+        button = button.withOnlyMouseButtons().withFlags(keys);
+        juce::ModifierKeys::currentModifiers = button;
+        getPeer()->handleModifierKeysChange();
+    }
+    void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 when,
+                 juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
+    {
+        pressAt(target, localPoint, when, source);
+        releaseAt(target, localPoint, when + 50, source);
+    }
+    void turnWheelAt(const juce::Component& target, juce::Point<float> localPoint, const juce::MouseWheelDetails& wheel,
+                     juce::int64 when)
+    {
+        point(target, localPoint, juce::ModifierKeys::noModifiers, when);
+        turnWheelDuringPressAt(target, localPoint, wheel, when);
+    }
+    void turnWheelDuringPressAt(const juce::Component& target, juce::Point<float> localPoint,
+                                const juce::MouseWheelDetails& wheel, juce::int64 when)
+    {
+        getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, getLocalPoint(&target, localPoint),
+                                    when, wheel);
+    }
 
     // This far from the middle of the component, at this time in milliseconds.
     void press(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {},
                juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        point(target, juce::ModifierKeys::leftButtonModifier, time, offset, source);
+        pressAt(target, fromMiddle(target, offset), time, source);
     }
     void release(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {},
                  juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
     {
-        point(target, juce::ModifierKeys::noModifiers, time, offset, source);
+        releaseAt(target, fromMiddle(target, offset), time, source);
     }
     void click(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {},
                juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
@@ -55,13 +96,22 @@ public:
     }
     void comeInFront() { isInFront = true; } // JUCE can hear of it after the click that has done it.
 
+    juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier; // And the keys that are held.
+
 private:
-    void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time, juce::Point<int> offset,
-               juce::MouseInputSource::InputSourceType source)
+    static juce::Point<float> fromMiddle(const juce::Component& target, juce::Point<int> offset)
     {
-        pointer = getLocalPoint(&target, target.getLocalBounds().getCentre() + offset).toFloat();
+        return (target.getLocalBounds().getCentre() + offset).toFloat();
+    }
+    void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
+               juce::int64 when,
+               juce::MouseInputSource::InputSourceType source = juce::MouseInputSource::InputSourceType::mouse)
+    {
+        pointer = getLocalPoint(&target, localPoint);
+        // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
+        juce::ModifierKeys::currentModifiers = button.withoutMouseButtons();
         getPeer()->handleMouseEvent(source, pointer, buttons, juce::MouseInputSource::defaultPressure,
-                                    juce::MouseInputSource::defaultOrientation, time);
+                                    juce::MouseInputSource::defaultOrientation, when);
     }
 
     class Peer final : public juce::ComponentPeer {
@@ -71,7 +121,7 @@ private:
         juce::Rectangle<int> getBounds() const override { return window.getLocalBounds() + corner; }
         juce::Point<float> localToGlobal(juce::Point<float> place) override { return place + corner.toFloat(); }
         // JUCE also asks where the real mouse is, which somebody may be using. That is far from this window, and counts
-        // as the place of the last press or release.
+        // as the place of the last event. So a double click stays one, wherever the real mouse goes in between.
         juce::Point<float> globalToLocal(juce::Point<float> place) override
         {
             const auto isOnScreen = place.x < static_cast<float>(corner.x) / 2;

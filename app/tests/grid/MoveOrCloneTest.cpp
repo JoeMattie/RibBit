@@ -2,7 +2,7 @@
 // says which: white for Move, red for Clone.
 
 #include "Drawing.h"
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>

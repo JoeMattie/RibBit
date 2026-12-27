@@ -1,6 +1,6 @@
 // A drag with the middle button clones, as one with Ctrl does. A click with it does nothing.
 
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
