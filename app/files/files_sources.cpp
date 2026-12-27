@@ -19,6 +19,7 @@
 #include "SavedPlaces.cpp"
 #include "SharedSettings.cpp"
 #include "SongBrowser.cpp"
+#include "SongCover.cpp"
 #include "SongDesk.cpp"
 #include "SongFiles.cpp"
 #include "SongList.cpp"

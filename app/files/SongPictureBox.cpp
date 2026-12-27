@@ -42,9 +42,7 @@ void SongPictureBox::showNothing()
 
 std::function<juce::Image()> SongPictureBox::drawingForFile() const
 {
-    constexpr int side = 936;
-    constexpr float pixelsInUnit = 2;
-    return [shown = song, digitsToUse = digits] { return drawn(shown, side, pixelsInUnit, digitsToUse); };
+    return [shown = song, digitsToUse = digits] { return songs::songPictureForFile(shown, digitsToUse); };
 }
 
 void SongPictureBox::paint(juce::Graphics& g)

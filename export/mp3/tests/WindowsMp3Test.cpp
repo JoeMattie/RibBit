@@ -181,12 +181,13 @@ struct Mp3 {
     std::vector<float> left;
 };
 
-Mp3 throughMp3(const std::vector<float>& sound, Mp3Quality quality)
+Mp3 throughMp3(const std::vector<float>& sound, Mp3Quality quality, const std::vector<std::byte>& cover = {})
 {
     const TemporaryFolder folder;
     RenderedSong song = store(folder, {sound, sound});
     Mp3 mp3;
-    const Status written = writeMp3(song, quality, {.title = "Title", .author = "Author"}, [&](std::span<const std::byte> more) -> Status {
+    const SongTags tags{.title = "Title", .author = "Author", .cover = cover};
+    const Status written = writeMp3(song, quality, tags, [&](std::span<const std::byte> more) -> Status {
         mp3.file.insert(mp3.file.end(), more.begin(), more.end());
         return Done{};
     });
@@ -367,6 +368,31 @@ TEST_CASE("an MP3 file has one tag, and then the sound at the chosen rate" * doc
         const double seconds = static_cast<double>(file.size() - tag) / (kilobitsPerSecond(quality) * 125);
         CHECK(seconds > 1);
         CHECK(seconds < 1.12);
+    }
+}
+
+TEST_CASE("a cover changes nothing in the sound of an MP3 file on Windows" * doctest::skip())
+{
+    if (!hasEncoder())
+        return;
+    std::vector<float> tone(sampleRate);
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.5f * sineAt(i, 440);
+    // Nothing in it may count as sound, also not what looks like the start of a frame.
+    std::vector<std::byte> cover(200'000);
+    for (std::size_t i = 0; i + 1 < cover.size(); i += 1000) {
+        cover[i] = std::byte{0xFF};
+        cover[i + 1] = std::byte{0xFB};
+    }
+    for (const Mp3Quality quality : allQualities) {
+        CAPTURE(kilobitsPerSecond(quality));
+        const Mp3 without = throughMp3(tone, quality), with = throughMp3(tone, quality, cover);
+        const std::size_t entry = 10 + 14 + cover.size();
+        REQUIRE(with.file.size() == without.file.size() + entry);
+        const std::size_t texts = (10 + 3 + 2 * 5) + (10 + 3 + 2 * 6);
+        const auto soundOf = [](const Mp3& mp3, std::size_t tag) { return std::span(mp3.file).subspan(tag); };
+        CHECK(std::ranges::equal(soundOf(with, 10 + texts + entry), soundOf(without, 10 + texts)));
+        CHECK(with.left == without.left);
     }
 }
 

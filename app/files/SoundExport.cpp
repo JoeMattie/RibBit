@@ -27,9 +27,11 @@ std::uint64_t bytesOfFile(std::int64_t frames, const ExportChoices& choices)
 }
 } // namespace
 
-SoundExport::SoundExport(const juce::File& privateFolder, Disk& usedDisk, Mp3EncoderMaker encoderMaker)
+SoundExport::SoundExport(const juce::File& privateFolder, Disk& usedDisk, Mp3EncoderMaker encoderMaker,
+                         CoverMaker coverMaker)
     : disk(usedDisk),
       makeEncoder(std::move(encoderMaker)),
+      makeCover(std::move(coverMaker)),
       exports(privateFolder, usedDisk,
               [this](Question question, auto then) { ask(std::move(question), std::move(then)); })
 {
@@ -55,10 +57,11 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
     leftOutText = questions::leftOut(leftOutTracks(*song));
     fraction = 0;
     shouldCancel = false;
+    const auto digits = choices.format == SoundFormat::mp3 ? std::optional{songs::digitShapes()} : std::nullopt;
     exports.save(
         target,
-        [this, song = std::move(song), choices, target, agreed](FileSaver& saver) {
-            return makeFile(saver, *song, choices, target, agreed);
+        [this, song = std::move(song), digits, choices, target, agreed](FileSaver& saver) {
+            return makeFile(saver, *song, digits, choices, target, agreed);
         },
         [this, then = std::move(then)](const SaveEnd& end) {
             running = false;
@@ -68,8 +71,18 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
         });
 }
 
-SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const ExportChoices& choices,
-                              const juce::File& target, const Agreed& agreed)
+// The sound counts. Nobody loses an export because of its cover.
+std::vector<std::byte> SoundExport::coverOf(const Song& song, const songs::DigitShapes& digits) const
+{
+    try {
+        return makeCover(song, digits);
+    } catch (const std::exception&) { // Such as too little memory
+        return {};
+    }
+}
+
+SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const std::optional<songs::DigitShapes>& digits,
+                              const ExportChoices& choices, const juce::File& target, const Agreed& agreed)
 {
     const JobControl job{.onProgress = [this](double done) { fraction = done; },
                          .shouldCancel = [this] { return shouldCancel.load(); }};
@@ -103,10 +116,17 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const ExportCh
         return noFile(target, soundFits() ? SaveProblem{SaveTrouble::other, why} : notEnoughSpace(scratch, soundBytes));
     }
     auto sound = std::move(rendered).value();
+    auto tags = tagsOf(song);
+    auto fileBytes = bytesOfFile(sound.frames(), choices);
+    if (digits) {
+        tags.cover = coverOf(song, *digits);
+        if (saver.whyNot(path, fileBytes + tags.cover.size())) // Then it goes without, which needs less space.
+            tags.cover.clear();
+        fileBytes += tags.cover.size();
+    }
     const auto writeFile = [&](const WriteBytes& writeBytes) {
-        return write(sound, choices, tagsOf(song), writeBytes, partOf(job, partForSound, 1));
+        return write(sound, choices, tags, writeBytes, partOf(job, partForSound, 1));
     };
-    const auto fileBytes = bytesOfFile(sound.frames(), choices);
     auto end = saver.save({.target = path,
                            .mayReplace = {.agreed = agreed},
                            .write = writeFile,
