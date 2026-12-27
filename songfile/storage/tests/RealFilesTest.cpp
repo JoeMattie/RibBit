@@ -8,6 +8,7 @@
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FileSaver.h"
 #include "songfile/storage/FolderNames.h"
+#include "songfile/storage/FolderReader.h"
 #include "songfile/storage/FolderWork.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/OwnSounds.h"
@@ -38,6 +39,10 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+
+#ifdef __APPLE__
+#include <sys/stat.h>
+#endif
 
 using namespace iconsequence;
 using test::synthRules;
@@ -1363,6 +1368,342 @@ TEST_CASE("real files: closed folders and songs are told when songs are brought 
     CHECK(homes.app.bringAll(homes.older).isComplete);
     CHECK(textIn(homes.newer.at("Band/2024/Tour.rib")) == "tour");
     CHECK(namesIn(homes.newer.at("Songs")) == Names{"My bus.rib", "Tram.rib"});
+}
+
+namespace {
+
+struct NamesHere {
+    Names folders;
+    Names songs;
+
+    bool operator==(const NamesHere&) const = default;
+};
+
+NamesHere namesFor(const FolderContents& contents)
+{
+    NamesHere names;
+    for (const fs::path& folder : contents.folders)
+        names.folders.push_back(textOf(folder.filename()));
+    for (const auto& song : contents.songs)
+        names.songs.push_back(textOf(song.file.filename()));
+    return names;
+}
+
+#ifdef _WIN32
+void runQuietly(const std::wstring& command)
+{
+    static_cast<void>(::_wsystem((command + L" > NUL").c_str()));
+}
+#endif
+
+void hide(const fs::path& folder)
+{
+#ifdef _WIN32
+    runQuietly(L"attrib +h \"" + folder.wstring() + L"\"");
+#elif defined(__APPLE__)
+    REQUIRE(::chflags(folder.c_str(), UF_HIDDEN) == 0);
+#else
+    static_cast<void>(folder);
+#endif
+}
+
+/// Whether anybody may look into the folder.
+void setOpen(const fs::path& folder, bool isOpen)
+{
+#ifdef _WIN32 // *S-1-1-0 is everyone, in every language.
+    const std::wstring change = isOpen ? L" /remove:d *S-1-1-0" : L" /deny *S-1-1-0:(RD)";
+    runQuietly(L"icacls \"" + folder.wstring() + L"\"" + change);
+#else
+    fs::permissions(folder, isOpen ? fs::perms::owner_all : fs::perms::none);
+#endif
+}
+
+/// The form in which every call of Windows takes a path of more than 259 letters.
+fs::path inLongForm(const fs::path& path)
+{
+#ifdef _WIN32
+    return LR"(\\?\)" + path.wstring();
+#else
+    return path;
+#endif
+}
+
+} // namespace
+
+TEST_CASE("real files: a person looks into a folder")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    for (const char* name : {"Set 10", "band", "Set 2", "Kept back"})
+        fs::create_directories(music / name);
+    for (const char* name : {"Bus.rib", "Tram.RIB", "Notes.txt", "Bass.bit"})
+        put(music / name, name);
+    fs::last_write_time(music / "Bus.rib", fs::last_write_time(music / "Tram.RIB") + std::chrono::seconds(5));
+    hide(music / "Kept back");
+    if constexpr (fs::path::preferred_separator == '/')
+        fs::create_directories(music / ".git");
+    const NamesHere plain{{"band", "Set 2", "Set 10"}, {"Bus.rib", "Tram.RIB"}};
+    FolderContents found = readFolder(realDisk(), music);
+    CHECK(found.state == FolderContents::State::read);
+#if defined(_WIN32) || defined(__APPLE__)
+    CHECK(namesFor(found) == plain);
+#endif
+    REQUIRE(found.songs.size() == 2);
+    CHECK(found.songs[0].file == music / "Bus.rib");
+    CHECK((found.songs[0].changed == fs::last_write_time(music / "Bus.rib")));
+    CHECK(found.songs[0].leadsTo.empty());
+
+    CHECK(namesFor(readFolder(realDisk(), music / "band")) == NamesHere{});
+    CHECK(readFolder(realDisk(), music / "band").state == FolderContents::State::read);
+    CHECK(readFolder(realDisk(), music / "Bus.rib").state == FolderContents::State::isFile);
+    CHECK(readFolder(realDisk(), music / "Gone").state == FolderContents::State::notThere);
+    CHECK(readFolder(realDisk(), awayOnDrive()).state == FolderContents::State::outOfReach);
+
+    int names = 0;
+    found = readFolder(realDisk(), music, [&] { return ++names < 3; });
+    CHECK(found.state == FolderContents::State::stopped);
+    CHECK(names <= 5); // It did not go through all of them first.
+}
+
+#ifdef _WIN32
+TEST_CASE("real files: a name that is no text is left out, and the rest of the folder shows")
+{
+    const TemporaryFolder folder;
+    const fs::path halfSong = folder.path / fs::path(L"Half \xd800.rib");
+    const fs::path halfFolder = folder.path / fs::path(L"Half \xd800");
+    std::ofstream(halfSong).put('\n');
+    fs::create_directory(halfFolder);
+    REQUIRE(fs::exists(halfSong));
+    REQUIRE(fs::exists(halfFolder));
+    put(folder.path / "Bus.rib", "bus");
+    fs::create_directory(folder.path / "Band");
+    const FolderContents found = readFolder(realDisk(), folder.path);
+    CHECK(found.state == FolderContents::State::read);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {"Bus.rib"}});
+}
+#endif
+
+TEST_CASE("real files: a person looks into a folder with links")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    fs::create_directories(music);
+    fs::create_directories(folder.path / "Elsewhere");
+    put(folder.path / "Elsewhere" / "Tram.rib", "tram");
+    if (!linkFolder(folder.path / "Elsewhere", music / "Band") ||
+        !linkFolder(folder.path / "Deleted", music / "Nothing") || !linkFolder(awayOnDrive(), music / "Away"))
+        return; // Windows allows that only to some people.
+    FolderContents found = readFolder(realDisk(), music);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {}});
+    found = readFolder(realDisk(), found.folders.at(0));
+    CHECK(namesFor(found) == NamesHere{{}, {"Tram.rib"}});
+    CHECK(folderAbove(music / "Band") == music); // Back to where the person came from.
+
+    std::error_code error;
+    fs::create_symlink(folder.path / "Elsewhere" / "Tram.rib", music / "Link.rib", error);
+    if (error)
+        return;
+    fs::create_symlink(folder.path / "Deleted.rib", music / "Nothing.rib", error);
+    fs::create_symlink(music / "Itself.rib", music / "Itself.rib", error);
+    found = readFolder(realDisk(), music);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {"Link.rib", "Itself.rib"}});
+    CHECK(found.songs.at(0).leadsTo == folder.path / "Elsewhere" / "Tram.rib");
+    CHECK(!found.songs.at(1).changed);
+}
+
+namespace {
+
+/// The real disk, which gives a folder another name as soon as its names have been read.
+class RenamedAfterBrowse final : public Disk {
+public:
+    RenamedAfterBrowse(const std::filesystem::path& to) : movedTo(to) {}
+    DiskResult browse(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
+                      const GoOn& goOn, std::vector<NameToShow>& found) override
+    {
+        const DiskResult result = realDisk().browse(folder, isWanted, goOn, found);
+        if (result == DiskResult::done) {
+            std::error_code error;
+            fs::rename(folder, movedTo, error);
+        }
+        return result;
+    }
+    fs::path resolved(const fs::path& path) override { return realDisk().resolved(path); }
+    Found look(const fs::path& path) override { return realDisk().look(path); }
+    bool canChange(const fs::path& path) override { return realDisk().canChange(path); }
+    DiskResult read(const fs::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return realDisk().read(path, mostBytes, contents);
+    }
+    DiskResult checksum(const fs::path& path, Checksum& result) override { return realDisk().checksum(path, result); }
+    std::optional<std::uint64_t> sizeOf(const fs::path& file) override { return realDisk().sizeOf(file); }
+    DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
+    {
+        return realDisk().list(folder, files);
+    }
+    DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return realDisk().listFolders(folder, names);
+    }
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return realDisk().listLinksToMissingDrives(folder, names);
+    }
+    bool canRenameSafely(const fs::path& folder) override { return realDisk().canRenameSafely(folder); }
+    std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return realDisk().freeSpace(folder); }
+    std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override
+    {
+        return realDisk().isSameFile(one, other);
+    }
+    bool isLink(const fs::path& path) override { return realDisk().isLink(path); }
+    DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
+    {
+        return realDisk().makeFile(path, file);
+    }
+    DiskResult append(const fs::path& path, std::string_view contents) override
+    {
+        return realDisk().append(path, contents);
+    }
+    DiskResult flush(const fs::path& path) override { return realDisk().flush(path); }
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return realDisk().setChanged(path, time);
+    }
+    DiskResult rename(const fs::path& from, const fs::path& to) override { return realDisk().rename(from, to); }
+    DiskResult remove(const fs::path& path) override { return realDisk().remove(path); }
+    DiskResult removeOurs(const fs::path& path, const Checksum& content) override
+    {
+        return realDisk().removeOurs(path, content);
+    }
+    DiskResult makeFolder(const fs::path& folder) override { return realDisk().makeFolder(folder); }
+    DiskResult removeEmptyFolder(const fs::path& folder) override { return realDisk().removeEmptyFolder(folder); }
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
+    {
+        return realDisk().lock(file, lock);
+    }
+
+private:
+    const fs::path movedTo;
+};
+
+} // namespace
+
+TEST_CASE("real files: a folder behind a link to a link reads, and an ordinary folder is there")
+{
+    const TemporaryFolder folder;
+    const fs::path target = folder.path / "Music";
+    const fs::path first = folder.path / "First";
+    const fs::path second = folder.path / "Second";
+    fs::create_directories(target);
+    put(target / "Bus.rib", "bus");
+    if (!linkFolder(target, first) || !linkFolder(first, second))
+        return;
+    const FolderContents throughLink = readFolder(realDisk(), second);
+    CHECK(throughLink.state == FolderContents::State::read);
+    CHECK(namesFor(throughLink) == NamesHere{{}, {"Bus.rib"}});
+    const FolderContents here = readFolder(realDisk(), target);
+    CHECK(here.state == FolderContents::State::read);
+    CHECK(namesFor(here) == NamesHere{{}, {"Bus.rib"}});
+}
+
+TEST_CASE("real files: a folder renamed after its names are read shows nothing and says it is gone")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    const fs::path moved = folder.path / "Moved";
+    fs::create_directories(music);
+    put(music / "Bus.rib", "bus");
+    RenamedAfterBrowse disk(moved);
+    const FolderContents found = readFolder(disk, music);
+    CHECK(found.state == FolderContents::State::notThere);
+    CHECK(found.folders.empty());
+    CHECK(found.songs.empty());
+    CHECK(fs::exists(moved / "Bus.rib"));
+}
+
+TEST_CASE("real files: a folder that is a link says whether its target was deleted or its drive is out")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    const fs::path target = folder.path / "Elsewhere";
+    fs::create_directories(music);
+    fs::create_directories(target / "Band");
+    const fs::path linked = music / "Linked";
+    if (!linkFolder(target, linked))
+        return;
+    FolderContents found = readFolder(realDisk(), linked);
+    CHECK(found.state == FolderContents::State::read);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {}});
+
+    fs::remove_all(target);
+    found = readFolder(realDisk(), linked);
+    CHECK(found.state == FolderContents::State::notThere);
+
+    const fs::path away = music / "Away";
+    if (!linkFolder(awayOnDrive(), away))
+        return;
+    CHECK(readFolder(realDisk(), away).state == FolderContents::State::outOfReach);
+}
+
+TEST_CASE("real files: a person looks into a folder that is closed, or that has songs which are")
+{
+    const TemporaryFolder folder;
+    const fs::path closed = folder.path / "Closed";
+    fs::create_directories(closed);
+    put(closed / "Bus.rib", "bus");
+    setOpen(closed, false);
+    std::error_code error;
+    const bool isClosed = fs::directory_iterator(closed, error) == fs::directory_iterator() && error;
+    const FolderContents found = readFolder(realDisk(), closed);
+    setOpen(closed, true);
+    if (isClosed) // Whoever may do everything on this computer can look into it.
+        CHECK(found.state == FolderContents::State::notAllowed);
+    CHECK(namesFor(readFolder(realDisk(), folder.path)) == NamesHere{{"Closed"}, {}});
+    CHECK(namesFor(readFolder(realDisk(), closed)) == NamesHere{{}, {"Bus.rib"}});
+
+    if constexpr (fs::path::preferred_separator == '/') { // Its names may be read, but nothing about them.
+        fs::permissions(closed, fs::perms::owner_read);
+        const FolderContents onlyNames = readFolder(realDisk(), closed);
+        fs::permissions(closed, fs::perms::owner_all);
+        CHECK(namesFor(onlyNames) == NamesHere{{}, {"Bus.rib"}});
+        if (isClosed)
+            CHECK(!onlyNames.songs.at(0).changed);
+    }
+}
+
+TEST_CASE("real files: a person looks into a folder with a very long path")
+{
+    const TemporaryFolder folder;
+    const fs::path first = folder.path / ("First " + std::string(200, 'x'));
+    const fs::path second = first / ("Second " + std::string(200, 'y'));
+    const fs::path song = second / "Bus.rib";
+    fs::create_directory(inLongForm(first));
+    fs::create_directory(inLongForm(second));
+    fs::create_directory(inLongForm(second / "Band"));
+    put(inLongForm(song), "bus");
+
+    CHECK(namesFor(readFolder(realDisk(), first)).folders.size() == 1);
+    const FolderContents found = readFolder(realDisk(), second);
+    CHECK(found.state == FolderContents::State::read);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {"Bus.rib"}});
+    CHECK(textIn(song) == "bus"); // What is listed can be opened, too.
+    CHECK(readFolder(realDisk(), second / "Gone").state == FolderContents::State::notThere);
+    CHECK(folderAbove(second) == first);
+    std::error_code error;
+    fs::remove_all(inLongForm(first), error);
+}
+
+TEST_CASE("real files: the drives of this computer")
+{
+    const TemporaryFolder folder;
+    const std::vector<fs::path> drives = realDisk().drives();
+    CHECK(std::ranges::find(drives, topOfDrive(folder.path)) != drives.end());
+    CHECK(std::set<fs::path>(drives.begin(), drives.end()).size() == drives.size());
+    for (const fs::path& drive : drives) {
+        CAPTURE(drive);
+        CHECK(drive.is_absolute());
+        CHECK(!textOf(drive).starts_with("/System/")); // A Mac keeps those for itself.
+        CHECK(!folderAbove(drive, drives));
+    }
 }
 
 TEST_CASE("real files: two copies of the app begin the note of a folder at the same moment")

@@ -60,6 +60,10 @@ public:
     /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
     /// still uses the disk while it closes.
     std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
+    /// Called after each call has done its work, so that a test can change the disk while another call goes on.
+    std::function<void(const std::string& kind, const std::filesystem::path& path)> afterCall;
+    /// Called with the names that listFolders() has found, because each drive lists them in an order of its own.
+    std::function<void(std::vector<std::string>& names)> arrangeFolders;
     /// Called while readPatiently() waits for a file that another program has.
     std::function<void()> whileWaiting;
 
@@ -75,6 +79,7 @@ public:
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
     std::map<std::filesystem::path, std::string> driveNumbers;
+    std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
     /// Other names that lead to a file, such as a link, or other upper and lower case. With files and folders under the
     /// name of a link, everything behind it is out together with the drive that it leads to.
@@ -85,8 +90,12 @@ public:
     std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
 
+    /// Called before resolved() looks at a link, so that a test can make it wait or fail.
+    std::function<void(const std::filesystem::path&)> beforeResolved;
     std::filesystem::path resolved(const std::filesystem::path& path) override
     {
+        if (beforeResolved)
+            beforeResolved(path);
         const auto link = links.find(path);
         return link == links.end() || leadsToMissingDrive(path) ? path : link->second;
     }
@@ -100,6 +109,7 @@ public:
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& found) override;
+    std::vector<std::filesystem::path> drives() override { return driveFolders; }
     std::string numberOfDrive(const std::filesystem::path& folder) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
