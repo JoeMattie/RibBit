@@ -1783,13 +1783,15 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 
 Louie's reason: "if the user is playing back their song and they are listening to their own melody, and then they are toggling instruments on that melody, then no, they would not want to hear the instrument playing its note, cause they want to hear it on their own melody. [...] if there is no melody to test it with in there, then might as well hear the sound when selected". And about tapping it again: "its a silent first select, but if they want to hear it by tapping it a few more times they can hear it".
 
+The playing column decides, as the song stands now with every edit: a pattern just taken out of it no longer counts, even while its old notes play to the end of the column, and one just put in counts at once. Which column is on screen does not matter.
+
 | Topic | What ours does |
 |---|---|
 | Which column | The one that is heard at the moment of the tap, with all of its patterns. The one on screen does not matter, nor does the one that comes next. |
 | Which notes count | Those with the number of the current instrument. Notes on a track that MUTE or another track's SOLO silences do not count. Neither do notes after a pattern break, because they never play. |
 | What is heard | The sound for half a second, on the cursor's track, at the pitch of the note under the cursor, or C-2 if there is none. It is silent when that track is silent, and while a note is held there, so that the held one sounds on. |
 | While the song plays | It sounds [beside the song](#details-that-follow-from-those-decisions), as a tapped note does. The song keeps every note. |
-| What ends it | The next choice, Stop, Play and opening another song. |
+| What ends it | Every new choice, even a silent one, and Play, Stop, Undo, Redo and another instrument number. Each ends the sound before with its usual short release and touches no note of the song. Opening another song also ends it. |
 | A tap on the sound that is already chosen | It changes nothing in the song and is no Undo step. |
 | A sound that was changed by hand | The list still marks it. A tap on it brings the sound of the list back, with an Undo step, so it counts as another sound. |
 | Two quick taps on another sound | The first one chooses it, and the second one is a tap on the chosen sound. That is one Undo step. |

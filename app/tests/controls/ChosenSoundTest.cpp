@@ -99,6 +99,19 @@ bool isHeardIn(const std::vector<float>& recording)
     return *std::ranges::max_element(recording) > silent;
 }
 
+float largestValue(const std::vector<float>& recording)
+{
+    float level = 0;
+    for (const float sample : recording)
+        level = std::max(level, std::abs(sample));
+    return level;
+}
+
+void append(std::vector<float>& to, const std::vector<float>& from)
+{
+    to.insert(to.end(), from.begin(), from.end());
+}
+
 /// The same song three times: without a choice, with one, and only the choice without any note of the song.
 struct SongAndChoice {
     explicit SongAndChoice(const Act& arrange)
@@ -122,8 +135,12 @@ struct SongAndChoice {
     void check(void (ChoiceRig::*hear)(), bool isHeard, int frames = 4 * Rig::framesPerStep)
     {
         (both.*hear)();
-        if (isHeard)
+        if (isHeard) {
             choice.hearPresetAgain();
+        } else {
+            choice.workspace.setInstrument(anotherOne); // Ends the sound before, silently.
+            choice.workspace.setInstrument(chosenOne);
+        }
         const auto songAlone = song.record(frames), choiceAlone = choice.record(frames), heard = both.record(frames);
         CHECK(distance(heard, songAlone, choiceAlone) < 0.00001f);
         if (isHeard)
@@ -266,6 +283,38 @@ TEST_CASE("an edit while the song plays counts at once for the next preset")
     both.check(&ChoiceRig::hearPreset, true, Rig::framesPerStep);
 }
 
+TEST_CASE("the playing column decides for a new preset before and after the end of the column")
+{
+    const auto removed = [](bool afterEnd) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.put(0, 0, quietNote(48));
+        rig.workspace.togglePlay();
+        rig.playStepByStep(1);
+        rig.apply(removeFromColumn({0, 0})); // The old pattern plays on to the end of its column.
+        if (afterEnd)
+            rig.playStepByStep(stepCount);
+        REQUIRE_FALSE(rig.workspace.hasHeldNoteOwners());
+        rig.hearPreset(); // No note of the instrument in the arrangement there any more, so heard.
+        return rig.workspace.hasHeldNoteOwners();
+    };
+    const auto putIn = [](bool afterEnd) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.workspace.togglePlay();
+        rig.playStepByStep(afterEnd ? stepCount + 1 : 1);
+        rig.put(0, 0, quietNote(48)); // The pattern is put into the playing column, so it counts at once.
+        REQUIRE_FALSE(rig.workspace.hasHeldNoteOwners());
+        rig.hearPreset(); // Silent.
+        return rig.workspace.hasHeldNoteOwners();
+    };
+    for (const bool afterEnd : {false, true}) {
+        CAPTURE(afterEnd);
+        CHECK(removed(afterEnd));
+        CHECK_FALSE(putIn(afterEnd));
+    }
+}
+
 TEST_CASE("a preset that is heard takes no note of the song, wherever it starts")
 {
     SongAndChoice song{[](ChoiceRig& rig) { // Long and short notes, glides and a stop on the cursor's track.
@@ -318,11 +367,13 @@ TEST_CASE("a preset leaves nothing ringing, whatever the song does meanwhile")
              toggle(rig);
          },
          true},
+        {"undo", [](ChoiceRig& rig) { rig.workspace.undo(); }, true},
+        {"redo", [](ChoiceRig& rig) { rig.workspace.redo(); }, true},
         {"another song", [](ChoiceRig& rig) { REQUIRE(rig.workspace.openSong(makeNewSong()).ok()); }, true},
         {"the song starts again", [](ChoiceRig& rig) { rig.playStepByStep(2 * stepCount); }},
         {"another column is shown", [](ChoiceRig& rig) { rig.workspace.showPlace(1); }},
         {"the cursor goes to another track", [](ChoiceRig& rig) { rig.workspace.tapSlot({5, 3}); }},
-        {"another instrument", [](ChoiceRig& rig) { rig.workspace.setInstrument(anotherOne); }},
+        {"another instrument", [](ChoiceRig& rig) { rig.workspace.setInstrument(anotherOne); }, true},
     };
     for (const auto& [name, act, endsItAtOnce] : events) {
         CAPTURE(name);
@@ -426,6 +477,127 @@ TEST_CASE("play ends a chosen sound that still sounds")
     REQUIRE(rig.workspace.isPlaying());
     rig.runSteps(1);
     CHECK_FALSE(rig.sounds());
+}
+
+TEST_CASE("a silent choice ends a chosen sound that still sounds, also from another track")
+{
+    constexpr int gapFrames = 4800;
+    constexpr int releaseFrames = 4800; // Longer than the fade-out of the sound.
+    const auto recording = [](bool firstIsHeard, bool movesCursor) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.put(0, 0, quietNote(48));
+        rig.workspace.togglePlay();
+        std::vector<float> all = rig.record(Rig::framesPerStep);
+        if (firstIsHeard)
+            rig.hearPresetAgain(); // The chosen sound again, on a column with notes of it.
+        append(all, rig.record(gapFrames));
+        if (movesCursor)
+            rig.workspace.select(SlotRect::single({5, 3}));
+        rig.hearPreset(); // Another sound, which is silent because the column has notes of it.
+        append(all, rig.record(4 * Rig::framesPerStep));
+        return all;
+    };
+    for (const bool movesCursor : {false, true}) {
+        CAPTURE(movesCursor);
+        const auto song = recording(false, movesCursor), both = recording(true, movesCursor);
+        REQUIRE(both.size() == song.size());
+        std::vector<float> extra(both.size());
+        std::ranges::transform(both, song, extra.begin(), std::minus{});
+        CHECK(largestValue(extra) > silent);
+        const auto secondChoice = Rig::framesPerStep + gapFrames;
+        const auto afterRelease = secondChoice + releaseFrames;
+        CHECK(std::equal(both.begin() + static_cast<std::ptrdiff_t>(afterRelease), both.end(),
+                         song.begin() + static_cast<std::ptrdiff_t>(afterRelease)));
+        const auto before = largestValue(std::vector<float>(extra.begin() + secondChoice - 240,
+                                                            extra.begin() + secondChoice));
+        const auto after = largestValue(std::vector<float>(extra.begin() + secondChoice,
+                                                           extra.begin() + secondChoice + 240));
+        CHECK(before > silent);
+        CHECK(after > 0.25f * before); // It fades out for its release instead of stopping at once.
+    }
+}
+
+TEST_CASE("three quick choices are heard, silent and heard again")
+{
+    constexpr int gapFrames = 4800;
+    constexpr int releaseFrames = 4800;
+    const auto recording = [](bool firstAndThird) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.put(0, 0, quietNote(48));
+        rig.workspace.togglePlay();
+        std::vector<float> all = rig.record(Rig::framesPerStep);
+        if (firstAndThird)
+            rig.hearPresetAgain(); // Heard.
+        append(all, rig.record(gapFrames));
+        rig.hearPreset(); // Silent, because the column has notes of the instrument.
+        append(all, rig.record(2 * gapFrames));
+        if (firstAndThird)
+            rig.hearPresetAgain(); // Heard.
+        append(all, rig.record(gapFrames));
+        append(all, rig.record(2 * Rig::framesPerStep));
+        return all;
+    };
+    const auto song = recording(false), both = recording(true);
+    REQUIRE(both.size() == song.size());
+    const auto firstChoice = Rig::framesPerStep;
+    const auto secondChoice = firstChoice + gapFrames;
+    const auto thirdChoice = secondChoice + 2 * gapFrames;
+    const auto from = [&](int frame) { return static_cast<std::ptrdiff_t>(frame); };
+    std::vector<float> firstExtra(song.size(), 0.0f);
+    for (int frame = firstChoice; frame < secondChoice; ++frame)
+        firstExtra[static_cast<std::size_t>(frame)] = both[static_cast<std::size_t>(frame)] - song[static_cast<std::size_t>(frame)];
+    CHECK(largestValue(firstExtra) > silent);
+    CHECK(std::equal(both.begin() + from(secondChoice + releaseFrames), both.begin() + from(thirdChoice),
+                     song.begin() + from(secondChoice + releaseFrames)));
+    float thirdExtra = 0;
+    for (int frame = thirdChoice; frame < std::ssize(both); ++frame)
+        thirdExtra = std::max(thirdExtra, std::abs(both[static_cast<std::size_t>(frame)] -
+                                                   song[static_cast<std::size_t>(frame)]));
+    CHECK(thirdExtra > silent);
+}
+
+TEST_CASE("a silent choice leaves a placed copy to sound for its beat")
+{
+    const auto recording = [](bool chooses) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.put(0, 4, quietNote(50)); // The column has a note of the instrument, later in the pattern.
+        rig.put(2, 15, quietNote(60)); // What the placed copy plays, after the first beat.
+        rig.workspace.select(SlotRect::single({5, 1}));
+        rig.workspace.togglePlay();
+        rig.workspace.soundSlotForABeat({2, 15});
+        if (chooses)
+            rig.hearPreset(); // Silent, and must leave the copy alone.
+        return rig.record(20000); // Less than one beat.
+    };
+    const auto copy = recording(false), withChoice = recording(true);
+    CHECK(largestValue(copy) > silent);
+    CHECK(withChoice == copy);
+}
+
+TEST_CASE("ending a chosen sound leaves a held key beside it alone")
+{
+    const auto heldWith = [](bool hearsBefore) {
+        ChoiceRig rig;
+        rig.openTwoColumnsAndInstruments();
+        rig.put(0, 0, quietNote(48));
+        rig.workspace.togglePlay();
+        if (hearsBefore)
+            rig.hearPresetAgain();
+        const Press key = rig.workspace.pressKey(Pitch(72));
+        std::vector<float> all = rig.record(480);
+        rig.hearPreset(); // Silent, and ends the chosen sound that still sounds.
+        append(all, rig.record(4 * Rig::framesPerStep));
+        rig.workspace.letGo(key);
+        append(all, rig.record(4 * Rig::framesPerStep));
+        return all;
+    };
+    const auto keyAlone = heldWith(false), both = heldWith(true);
+    REQUIRE(both.size() == keyAlone.size());
+    const auto releaseDone = 480 + 4800;
+    CHECK(std::equal(both.begin() + releaseDone, both.end(), keyAlone.begin() + releaseDone));
 }
 
 TEST_CASE("a piano key is heard after a choice, whether the song plays or not")

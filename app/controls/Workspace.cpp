@@ -19,6 +19,7 @@ namespace {
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
+constexpr Press chosenPresetPress{-1}; // A press of its own, so that ending it leaves copies, steps and taps alone.
 
 /// Where the order has the same patterns, as close to a place as possible.
 std::optional<int> placeOf(const std::vector<Column>& order, const Column& column, int near)
@@ -943,8 +944,10 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
     followedInHistory.reset();
-    if (std::exchange(currentInstrument, instrument) != instrument)
+    if (std::exchange(currentInstrument, instrument) != instrument) {
+        held.letGo(chosenPresetPress);
         tellModeChanged();
+    }
 }
 
 void Workspace::hearChosenWaveform(const Note& note)
@@ -955,9 +958,10 @@ void Workspace::hearChosenWaveform(const Note& note)
 
 void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
 {
+    held.letGo(chosenPresetPress); // Even when the new choice is silent, the one before ends with its release.
     const bool isLeftToSong = !isChosenAgain && isHeardInSong(note.instrument);
     if (!isLeftToSong && !held.isHeld(cursorPosition.track))
-        held.sound(beatPreviews, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
+        held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
 }
 
 int Workspace::selectedNotes() const
@@ -1118,6 +1122,7 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
+    held.letGo(chosenPresetPress);
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
         crossPlacedCopy(*left, step->number, true);
@@ -1127,6 +1132,7 @@ void Workspace::undo()
 
 void Workspace::redo()
 {
+    held.letGo(chosenPresetPress);
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
         crossPlacedCopy(*left, step->number, false);
@@ -1589,7 +1595,7 @@ void Workspace::tellOfRefusal()
 /// Does both or neither. The previews end first, because the song's first note could glide from one.
 bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
 {
-    const std::array previews{slotPress, stepPress, beatPreviews};
+    const std::array previews{slotPress, stepPress, chosenPresetPress, beatPreviews};
     int commandsNeeded = 1;
     for (const Press preview : previews)
         commandsNeeded += held.commandsToLetGo(preview);

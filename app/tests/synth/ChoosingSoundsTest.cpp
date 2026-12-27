@@ -93,6 +93,11 @@ Recording minus(Recording one, const Recording& other)
     return one;
 }
 
+void append(Recording& to, const Recording& from)
+{
+    to.insert(to.end(), from.begin(), from.end());
+}
+
 using Choice = std::function<void(ChoosingRig&)>;
 
 struct NamedChoice {
@@ -262,6 +267,98 @@ TEST_CASE("while the song plays, another sound is left to its audible notes, and
         }
         const auto again = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
         check(column, again, [](ChoosingRig&) {}, true);
+    }
+}
+
+TEST_CASE("a silent choice right after the chosen sound ends it, leaving the song exactly")
+{
+    constexpr int quickGap = 4800; // 100 ms, well under half a second.
+    constexpr int releaseFrames = 4800; // Longer than the 60 ms release of this sound.
+    const auto recording = [&](const NamedChoice& second, bool movesCursor, bool firstClick) {
+        ChoosingRig rig{InstrumentNumber{1}};
+        rig.play();
+        Recording all = rig.record(middleOfAStep);
+        append(all, rig.record(quickGap));
+        if (firstClick) {
+            test::press(*rig.page, "Buzz Bass"); // Already chosen, so heard each time.
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        if (movesCursor)
+            rig.app.workspace.select(SlotRect::single({5, 3}));
+        second.make(rig); // Silent, because the column has notes of instrument 1.
+        rig.settle();
+        append(all, rig.record(6 * stepFrames));
+        return all;
+    };
+    for (const auto& choice : everyOtherSound()) {
+        CAPTURE(choice.name);
+        for (const bool movesCursor : {false, true}) {
+            CAPTURE(movesCursor);
+            const auto song = recording(choice, movesCursor, false);
+            const auto both = recording(choice, movesCursor, true);
+            REQUIRE(both.size() == song.size());
+            const auto extra = minus(both, song);
+            const auto secondChoice = 2 * (middleOfAStep + 2 * quickGap);
+            const auto firstPart = Recording(extra.begin(), extra.begin() + secondChoice);
+            REQUIRE(loudest(firstPart) > 0.001f);
+            const auto window = 2 * 240; // 5 ms, stereo.
+            const Recording before(extra.begin() + secondChoice - window, extra.begin() + secondChoice);
+            const Recording after(extra.begin() + secondChoice, extra.begin() + secondChoice + window);
+            REQUIRE(loudest(before) > 0.001f);
+            CHECK(loudest(after) > 0.25f * loudest(before)); // Fades for its release, without a jump.
+            const auto afterRelease = static_cast<std::ptrdiff_t>(secondChoice + 2 * releaseFrames);
+            const Recording tailBoth(both.begin() + afterRelease, both.end());
+            const Recording tailSong(song.begin() + afterRelease, song.end());
+            CHECK(loudest(minus(tailBoth, tailSong)) < 0.00001f);
+        }
+    }
+}
+
+TEST_CASE("three quick choices through the list and both arrows are heard, silent and heard again")
+{
+    constexpr int quickGap = 4800;
+    constexpr int releaseFrames = 4800;
+    const auto recording = [&](const NamedChoice& second, bool firstAndThird) {
+        ChoosingRig rig{InstrumentNumber{1}};
+        rig.play();
+        Recording all = rig.record(middleOfAStep);
+        append(all, rig.record(quickGap));
+        if (firstAndThird) {
+            test::press(*rig.page, "Buzz Bass");
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        second.make(rig); // Silent.
+        rig.settle();
+        append(all, rig.record(2 * quickGap));
+        if (firstAndThird) {
+            const juce::String chosenName = rig.sound().name;
+            test::press(*rig.page, chosenName); // The sound that is chosen again is heard.
+            rig.settle();
+        }
+        append(all, rig.record(quickGap));
+        append(all, rig.record(3 * stepFrames));
+        return all;
+    };
+    for (const auto& choice : everyOtherSound()) {
+        CAPTURE(choice.name);
+        const auto song = recording(choice, false), both = recording(choice, true);
+        REQUIRE(both.size() == song.size());
+        const auto firstChoice = 2 * (middleOfAStep + quickGap);
+        const auto secondChoice = 2 * (middleOfAStep + 2 * quickGap);
+        const auto thirdChoice = secondChoice + 2 * 2 * quickGap;
+        const auto from = [](int frame) { return static_cast<std::ptrdiff_t>(frame); };
+        const Recording firstExtra(both.begin() + from(firstChoice), both.begin() + from(secondChoice));
+        const Recording firstSong(song.begin() + from(firstChoice), song.begin() + from(secondChoice));
+        CHECK(loudest(minus(firstExtra, firstSong)) > 0.001f);
+        const auto afterRelease = from(secondChoice + 2 * releaseFrames);
+        const Recording tailBoth(both.begin() + afterRelease, both.begin() + from(thirdChoice));
+        const Recording tailSong(song.begin() + afterRelease, song.begin() + from(thirdChoice));
+        CHECK(loudest(minus(tailBoth, tailSong)) < 0.00001f);
+        const Recording thirdExtra(both.begin() + from(thirdChoice), both.end());
+        const Recording thirdSong(song.begin() + from(thirdChoice), song.end());
+        CHECK(loudest(minus(thirdExtra, thirdSong)) > 0.001f);
     }
 }
 
