@@ -780,7 +780,7 @@ A note shows only its name, and the colour of its border tells the instruments a
 
 - **What you see:** the instrument row shows the number, the name and the colour of that instrument, and so does the synth panel. New notes get that instrument too.
 - **A glide note** counts like any other note: its own instrument, whose colour it shows.
-- **A tap on a stop** switches to the instrument of the note that it ends. That is the last note before it on its track, glide notes included. A stop ends no note when another stop or an END lies between them, or when there is no note before it.
+- **A tap on a stop** switches to the instrument of the note that it ends. That is the last note before it on its track, glide notes included, also when it has faded out before the stop. A stop ends no note when another stop on its track or an END on any track lies between them, or when there is no note before it. That holds for a second and every further END too (decided on 2026-12-27).
 - **Nothing changes** after a tap on an empty slot, a break, a stop that ends no note, or a note whose instrument the song does not have.
 - **Only a plain tap does it,** when you let go. With a key held, such as Shift, the instrument stays. It also stays after a click on one of several selected notes. Such a click selects that note alone, as always, so a second one switches. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
 - **Not while the list of sounds is open** in the synth panel, or the line for the name of a sound. Both belong to the instrument for which they were opened, so the next sound that somebody picks must not replace that of the tapped note.

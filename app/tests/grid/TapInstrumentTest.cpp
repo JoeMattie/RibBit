@@ -66,6 +66,26 @@ TEST_CASE("a tap on a stop switches to the instrument of the note that it ends")
     CHECK(t.afterTap(bassStop) == lead);
 }
 
+TEST_CASE("a tap on a stop still finds its note when that has faded out before")
+{
+    TappedGrid t;
+    REQUIRE(t.context.editor.apply(setInstrumentControl(bass, "sustain", 0)).ok());
+    REQUIRE(t.context.editor.apply(setInstrumentControl(bass, "decay", 50)).ok());
+    CHECK(t.afterTap(bassStop) == bass);
+}
+
+TEST_CASE("a tap on a stop changes nothing when a second END on any track lies between it and the note")
+{
+    for (const int trackOfTheSecond : {bassNote.track, 6}) {
+        CAPTURE(trackOfTheSecond);
+        TappedGrid t;
+        t.put({7, 2}, PatternBreak{});
+        CHECK(t.afterTap(bassStop) == bass); // Both come after the end of the pattern.
+        t.put({trackOfTheSecond, 6}, PatternBreak{});
+        CHECK(t.afterTap(bassStop) == chosen);
+    }
+}
+
 TEST_CASE("a tap on anything without an instrument of the song leaves the current one")
 {
     TappedGrid t;
