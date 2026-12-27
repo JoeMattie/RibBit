@@ -5,6 +5,7 @@
 #include "shell/Picture.h"
 #include "shell/LastInput.h"
 #include "sound/SoundSettings.h"
+#include "synth/ControlTile.h"
 
 #include <chrono>
 
@@ -198,6 +199,32 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
     rig.hit(64);
     rig.letGo(64);
     CHECK(rig.pitchAt(3, 1) == Pitch(64));
+}
+
+TEST_CASE("one hand holds a MIDI chord while the other turns Width: the chord goes on until Width really changes")
+{
+    MidiPage rig;
+    rig.app.workspace.keyClock = [] { return at(20'000); };
+    rig.app.workspace.setWriting(true);
+    rig.button("Edit").onClick();
+    rig.settle();
+    auto& width = find<ControlTile>(rig.page, "Sound Width");
+    const auto turn = [&width](int key) { CHECK(width.keyPressed(juce::KeyPress{key})); };
+    const auto pitches = [&rig] {
+        std::vector<int> all;
+        for (int track = 0; track < tracksInPattern; ++track)
+            if (const auto* note = rig.noteAt(track, 0))
+                all.push_back(note->pitch.value());
+        return all;
+    };
+    rig.hit(48);
+    turn(juce::KeyPress::upKey); // It stands at its highest.
+    rig.hit(52);
+    CHECK(pitches() == std::vector{48, 52});
+    turn(juce::KeyPress::downKey);
+    rig.hit(55); // At the cursor, as after any change of the song.
+    CHECK(pitches() == std::vector{55, 52});
+    CHECK(rig.undoAll() == 3);
 }
 
 TEST_CASE("in front of a window or a question, a held MIDI key sounds until it goes up, and new ones do nothing")

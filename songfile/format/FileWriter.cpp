@@ -4,7 +4,9 @@
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/JsonWriter.h"
+#include "songfile/format/PulseNames.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -18,7 +20,7 @@ class FileWriter {
 public:
     explicit FileWriter(const SoundRules& soundRules) : rules(soundRules) {}
 
-    void beginFile(const FileKind& kind);
+    void beginFile(const FileKind& kind, bool hasWidth);
     void writeSong(const Song& song);
     void writeSound(const Instrument& sound);
 
@@ -54,11 +56,12 @@ bool isUnknown(const SettingRule* rule, ControlValue value)
     return !rule || makeFit(*rule, value) == SettingFit::unknownChoice;
 }
 
-void FileWriter::beginFile(const FileKind& kind)
+/// A file gets the number of the newest thing in it, so that older releases open all others without a message.
+void FileWriter::beginFile(const FileKind& kind, bool hasWidth)
 {
     json.beginObject();
     text("format", kind.format);
-    whole("formatVersion", kind.version);
+    whole("formatVersion", hasWidth ? kind.version : kind.plainVersion);
     whole("oldestReader", kind.oldestReader);
     text("savedBy", std::string(neutralName) + " " ICONSEQUENCE_VERSION);
 }
@@ -204,9 +207,12 @@ void FileWriter::writeSettings(const Instrument& sound)
 {
     json.name("settings");
     json.beginObject();
+    const WaveInFile wave(sound.controls);
     std::size_t unknownBytes = 0;
     bool first = true;
     for (const auto& [id, value] : sound.controls) {
+        if (wave.leavesOut(id))
+            continue;
         const SettingRule* rule = rules.find(id);
         const bool counts = isUnknown(rule, value);
         if (counts && unknownBytes + leastBytesInSong(id, value) > mostUnknownBytes) {
@@ -215,7 +221,7 @@ void FileWriter::writeSettings(const Instrument& sound)
         }
         const std::size_t before = json.size();
         json.name(id);
-        writeSetting(rule, value, before + mostUnknownBytes);
+        writeSetting(rule, wave.valueOf(id, value), before + mostUnknownBytes);
         // The first setting has no comma before it, but leaving it out would save the one after it.
         if (counts)
             unknownBytes += json.size() - before + (first ? 1 : 0);
@@ -295,6 +301,11 @@ void FileWriter::colour(std::string_view name, const std::optional<OwnColour>& v
         text(name, colourText(*value));
 }
 
+bool hasWidth(const Instrument& sound)
+{
+    return WaveInFile(sound.controls).hasWidth();
+}
+
 bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)
 {
     Song song = makeNewSong();
@@ -319,7 +330,8 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {
     FileWriter writer(rules);
-    writer.beginFile(songFile);
+    writer.beginFile(songFile, std::ranges::any_of(song.instruments, hasWidth)
+                                   || std::ranges::any_of(song.savedSounds, hasWidth));
     writer.writeSong(song);
     return writer.finish();
 }
@@ -329,7 +341,7 @@ std::optional<std::string> writeFinishedSound(const Instrument& sound, const Sou
     if (!fitsIntoSong(sound, rules))
         return std::nullopt;
     FileWriter writer(rules);
-    writer.beginFile(soundFile);
+    writer.beginFile(soundFile, hasWidth(sound));
     writer.writeSound(sound);
     return writer.finish();
 }

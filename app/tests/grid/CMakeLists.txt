@@ -1,5 +1,4 @@
 iconsequence_app_test(grid SOURCES
-    BoxSelectionTest.cpp
     CarriedStopTest.cpp
     CopyingTest.cpp
     Drawing.cpp
@@ -10,13 +9,12 @@ iconsequence_app_test(grid SOURCES
     KeysTest.cpp
     LineInSongTest.cpp
     MiddleButtonTest.cpp
+    MoveOrCloneTest.cpp
     MovingTest.cpp
     NoteLookTest.cpp
     PictureTest.cpp
     PitchDragTest.cpp
     PlayheadLineTest.cpp
-    PlayingTest.cpp
-    RaisedNoteTest.cpp
     SecondPressTest.cpp
     RightClickBlockTest.cpp
     RightClickTest.cpp
@@ -28,9 +26,12 @@ iconsequence_app_test(grid SOURCES
     TapInstrumentTest.cpp
     TestGrid.cpp
     SLOW
+    BoxSelectionTest.cpp
     EditsBesideSongTest.cpp
     LineMotionTest.cpp
     PitchDragPlayingTest.cpp
+    PlayingTest.cpp
+    RaisedNoteTest.cpp
     RedrawTest.cpp
     SelectedPitchesPlayingTest.cpp
     WheelTest.cpp)

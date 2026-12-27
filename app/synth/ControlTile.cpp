@@ -126,7 +126,7 @@ void ControlTile::mouseDrag(const juce::MouseEvent& event)
         return;
     drag->hasMoved = true;
     drag->last = event.position;
-    turn.moveBy((movement.x - movement.y) / unitsForWholeRange());
+    turn.dragBy((movement.x - movement.y) / unitsForWholeRange());
     refresh();
 }
 

@@ -134,7 +134,9 @@ TEST_CASE("another sound in the slot counts for later notes only, and undo of it
         CAPTURE(seed);
         std::mt19937 dice(seed);
         Settings held = anySettings(dice);
-        held["length_ms"] = held["length_steps"] = "off"; // Or nothing might be left for the glide note to bend.
+        // Or nothing might be left for the glide note to bend.
+        held["length_ms"] = held["length_steps"] = "off";
+        held["sustain"] = std::max(std::get<double>(held["sustain"]), 10.0);
         const Song before = songWith({held});
         const Song turned = withControl(before, "volume", 0.7);
         const Song other = withSound(turned, anySettings(dice));

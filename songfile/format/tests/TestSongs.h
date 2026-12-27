@@ -14,11 +14,17 @@ namespace iconsequence::test {
 /// this also notices when an id that songs already hold disappears.
 const SoundRules& synthRules();
 
+/// What releases knew before the control Width: test 34 and all before it.
+SoundRules rulesBeforeWidth();
+
 /// A file in songfile/format/tests/version1, written by hand. Sample.bit is also a sound of today.
 std::string versionOneFile(std::string_view name);
 
-/// The song in songfile/format/tests/version2, not written by our own code. Songs of today have this version.
+/// The song in songfile/format/tests/version2, not written by our own code. Most songs of today have this version.
 std::string sampleSong();
+
+/// A file in songfile/format/tests/version3, made by hand: a song or a sound with a pulse of its own width.
+std::string fileWithWidth(std::string_view name);
 
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);

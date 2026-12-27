@@ -24,6 +24,7 @@ public:
     void releaseAt(juce::Point<float> point);
     void moveWithNothingPressed(juce::Point<float> point);
     void leave(); // Goes away from the component, with nothing pressed.
+    void changeKeys(int keys); // Holds only these from now on. The buttons and the pointer stay as they are.
     void turnWheel(juce::Point<float> point, const juce::MouseWheelDetails&, juce::ModifierKeys mods = {});
 
     juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Shift.

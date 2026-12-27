@@ -32,6 +32,7 @@ public:
     void tap();
     void doubleTap();
     void turnWheel(float notches);
+    void turnWheelBy(float deltaY); // One event with the movement that JUCE reports.
 
 private:
     juce::MouseEvent event(juce::ModifierKeys) const;

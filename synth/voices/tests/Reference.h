@@ -65,6 +65,7 @@ private:
     void moveLfo(double framesPerStep);
     double shape(double cycle, double middle) const;
     void moveWave();
+    void moveWidth();
     void moveOscillator(Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn);
     double nextTone(double framesPerStep);
     double nextNoise(const Wave& source);
@@ -93,6 +94,10 @@ private:
     int wave;
     double waveShare = 1;
     bool waveComesIn = false;
+    double width; ///< In percent. The one that Pulse plays, and the one that fades out under it.
+    double widthBefore;
+    double nextWidth;
+    double shareOfWidthBefore = 0;
     int subOctave;
     double subShare = 1;
     bool subComesIn = false;

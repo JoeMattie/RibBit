@@ -24,6 +24,13 @@ public:
     std::function<void()> onPress = [] {};
     std::function<void()> onRelease = [] {};
 
+    // Whether the latest press is the second one of a double click, or comes from Return that is held down.
+    bool isPressedAgain() const { return isRepeat; }
+
+    void triggerClick() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    bool keyStateChanged(bool isKeyDown) override;
+    void focusLost(FocusChangeType) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
 
@@ -35,6 +42,7 @@ private:
     std::optional<Arrow> arrow;
     juce::String explanation;
     std::optional<juce::String> reasonNot;
+    bool isReturnHeld = false, isRepeat = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongButton)
 };

@@ -102,19 +102,23 @@ TEST_CASE("Ctrl, and Option on a Mac, copy whatever the button says")
         }
 }
 
-TEST_CASE("what is held counts when the pointer first reaches another slot, and not before or after")
+TEST_CASE("Shift counts when the pointer first reaches another slot, and Ctrl when the button is let go")
 {
     constexpr int withCtrl = left | Mods::ctrlModifier, withShift = left | Mods::shiftModifier;
     enum class Result { moves, copies, selects };
     struct Case {
         int atPress, atFirstSlot, later;
-        Result result;
+        Result result, resultWithoutLater;
     };
-    for (const auto& [atPress, atFirstSlot, later, result] :
-         {Case{left, withCtrl, left, Result::copies}, Case{left, withCtrl, withShift, Result::copies},
-          Case{left, withShift, left, Result::selects}, Case{left, withShift, withCtrl, Result::selects},
-          Case{withCtrl, left, left, Result::moves}, Case{withCtrl, left, withCtrl, Result::moves},
-          Case{withShift, left, left, Result::moves}, Case{withShift, left, withShift, Result::moves}})
+    for (const auto& [atPress, atFirstSlot, later, result, resultWithoutLater] :
+         {Case{left, withCtrl, left, Result::moves, Result::copies},
+          Case{left, withCtrl, withShift, Result::moves, Result::copies},
+          Case{left, withShift, left, Result::selects, Result::selects},
+          Case{left, withShift, withCtrl, Result::selects, Result::selects},
+          Case{withCtrl, left, left, Result::moves, Result::moves},
+          Case{withCtrl, left, withCtrl, Result::copies, Result::moves},
+          Case{withShift, left, left, Result::moves, Result::moves},
+          Case{withShift, left, withShift, Result::moves, Result::moves}})
         for (const auto onlyTheReleaseSaysWhere : {false, true}) {
             CAPTURE(atPress);
             CAPTURE(atFirstSlot);
@@ -133,8 +137,9 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
             }
             t.finger.releaseAt(t.centreOf({5, 9}));
 
-            const auto selects = result == Result::selects;
-            CHECK((t.slots().at({2, 2}) == Slot{low}) == (result != Result::moves));
+            const auto expected = onlyTheReleaseSaysWhere ? resultWithoutLater : result;
+            const auto selects = expected == Result::selects;
+            CHECK((t.slots().at({2, 2}) == Slot{low}) == (expected != Result::moves));
             CHECK((t.slots().at({5, 9}) == Slot{low}) == !selects);
             CHECK(t.context.workspace.selection() ==
                   (selects ? SlotRect::spanning({2, 2}, {5, 9}) : SlotRect::single({5, 9})));

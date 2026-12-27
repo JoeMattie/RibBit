@@ -26,7 +26,7 @@ public:
     float next();
 
 private:
-    Oscillator::Source subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
+    WaveSource subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
     float nextNoise();
 
     double sampleRate = 44100;
@@ -35,6 +35,7 @@ private:
     std::size_t oscillatorCount = 1;
     std::array<Oscillator, mostChordNotes> oscillators;
     Oscillator sub;
+    Ramp shareOfOldSource;
     Ramp waveGain;
     Ramp subGain;
 
