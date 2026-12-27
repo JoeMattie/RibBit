@@ -249,12 +249,9 @@ void KeyboardArea::letGoOfMidi(int keyboard)
 /// The only place that decides what a key of a MIDI keyboard plays. Empty when it plays nothing.
 std::optional<Key> KeyboardArea::keyOfMidi(int number) const
 {
-    const auto pitch = Pitch::from(number); // 60 is middle C in both.
-    if (!pitch)
-        return std::nullopt;
-    const bool isOnlyInTopRow =
-        toggles.isOn(Toggle::twoRowKeyboard) && number > twoRowLayout.wideKeysInView(piano.firstKey()).highest.value();
-    return Key(*pitch, isOnlyInTopRow ? KeyRow::top : KeyRow::bottom);
+    if (toggles.isOn(Toggle::twoRowKeyboard))
+        return TwoRowLayout::keyOfMidi(number, piano.firstKey());
+    return Pitch::from(number); // 60 is middle C in both.
 }
 
 bool KeyboardArea::isAway() const

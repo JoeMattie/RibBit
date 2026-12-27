@@ -22,8 +22,8 @@ SaveProblem notEnoughSpace(const juce::File& place, std::uint64_t bytes)
 
 std::uint64_t bytesOfFile(std::int64_t frames, const ExportChoices& choices)
 {
-    return choices.format == SoundFormat::mp3 ? mp3Bytes(frames, choices.mp3Quality)
-                                              : wavBytes(frames, choices.wavQuality);
+    return choices.format == ExportFormat::mp3 ? mp3Bytes(frames, choices.mp3Quality)
+                                               : wavBytes(frames, choices.wavQuality);
 }
 } // namespace
 
@@ -57,7 +57,7 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
     leftOutText = questions::leftOut(leftOutTracks(*song));
     fraction = 0;
     shouldCancel = false;
-    const auto digits = choices.format == SoundFormat::mp3 ? std::optional{songs::digitShapes()} : std::nullopt;
+    const auto digits = choices.format == ExportFormat::mp3 ? std::optional{songs::digitShapes()} : std::nullopt;
     exports.save(
         target,
         [this, song = std::move(song), digits, choices, target, agreed](FileSaver& saver) {
@@ -141,7 +141,7 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const std::opt
 Status SoundExport::write(RenderedSong& sound, const ExportChoices& choices, const SongTags& tags,
                           const WriteBytes& writeBytes, const JobControl& job) const
 {
-    if (choices.format == SoundFormat::wav)
+    if (choices.format == ExportFormat::wav)
         return writeWav(sound, choices.wavQuality, tags, writeBytes, job);
     const auto encoder = makeEncoder(kilobitsPerSecond(choices.mp3Quality));
     if (!encoder)

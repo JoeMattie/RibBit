@@ -217,6 +217,7 @@ TEST_CASE("a track that an automation note opens is in the file and is not named
 
     change(song, {2, 4}, {{control, open}});
     CHECK(reason(song).empty());
+    CHECK_FALSE(whyNoNotesToExport(song));
     CHECK(leftOutTracks(song).muted.empty());
     CHECK(leftOutTracks(song).throughSolo.empty());
     const Sound file = exported(song);
@@ -240,6 +241,33 @@ TEST_CASE("an automation note that opens one track does not bring back the other
     change(song, {0, 4}, {{"instrument.1.cutoff", 500.0}, {"a.newer.name", 1.0}});
     CHECK(leftOutTracks(song).muted == std::vector{0, 1, 4});
     CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
+}
+
+TEST_CASE("an automation note opens only what it changes, so a track with another reason to be silent stays left out")
+{
+    Song song = twoColumns();
+    song.tracks[4].mute = true; // Tracks 1 and 2 are heard.
+    SUBCASE("a muted track gets only a volume")
+    {
+        song.tracks[1].mute = true;
+        change(song, {0, 4}, {{"track.2.volume", 80.0}, {"track.5.volume", 80.0}});
+        CHECK(leftOutTracks(song).muted == std::vector{1, 4});
+    }
+    SUBCASE("while another track is on solo, MUTE goes off")
+    {
+        song.tracks[0].solo = true;
+        change(song, {0, 4}, {{"track.5.mute", "off"}});
+        CHECK(leftOutTracks(song).muted.empty());
+        CHECK(leftOutTracks(song).throughSolo == std::vector{1, 4});
+    }
+    SUBCASE("SOLO goes off, and the track is muted")
+    {
+        song.tracks[0].solo = true;
+        change(song, {0, 4}, {{"track.1.solo", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    CHECK(startsWith(exported(song), playback(song)));
 }
 
 TEST_CASE("with one pattern in two rows, a file sounds the same with Track Lock on and after switching it off")
