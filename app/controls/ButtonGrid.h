@@ -38,7 +38,7 @@ private:
     ToolButton clone{
         Icon::clone, "Clone", "Clone notes",
         "Puts a copy of the selected notes on the pointer. Click where it should go. Its empty slots erase "
-        "nothing. Escape puts it away"};
+        "nothing there. Or press an arrow key to place it right beside the notes. Escape puts it away"};
     ToolButton cloneToTheRight;
     ToolButton select{Icon::selectBetween, "Select", "Select between two slots",
                       "Press it, click another slot or go there with Step, and press it again. Escape cancels"};

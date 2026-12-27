@@ -1048,10 +1048,12 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced = pasteAt(topLeft, block);
+    const bool isPlaced = landing
+                              ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
+                              : pasteAt(topLeft, block);
     if (!isPlaced || !landing)
         return;
-    select(*landing);
+    select(landing->to);
     if (editor.snapshot() != before.song) {
         if (const auto step = editor.undoStepNumber()) {
             placedCopies.push_back({*step, before, selectedNow()});
@@ -1062,32 +1064,45 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
         soundSlotForABeat(topLeft);
 }
 
-/// The slots that a copy of the selection would take with its top left here. Empty when no note or stop of it fits.
-std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
+/// Where a copy of the selection lands with its top left here, which can also be above the grid or to the left of it.
+/// Empty when no note or stop of it fits.
+std::optional<Workspace::Landing> Workspace::landingOfCopyAt(SlotPosition topLeft) const
 {
-    if (!isInGrid(topLeft))
+    const SlotPosition first{std::max(topLeft.track, 0), std::max(topLeft.step, 0)};
+    const SlotPosition last{topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1};
+    if (!isInGrid(first) || last.track < 0 || last.step < 0)
         return std::nullopt;
-    const SlotRect landing =
-        SlotRect::spanning(topLeft, {topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1});
-    const SlotBlock fitting =
-        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landing.tracks, landing.steps});
-    return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
+    const SlotRect to = SlotRect::spanning(first, last);
+    const SlotRect from{selectedSlots.track + first.track - topLeft.track,
+                        selectedSlots.step + first.step - topLeft.step, to.tracks, to.steps};
+    return holdsNoteOrStop(copySlots(shownSlots(), from)) ? std::optional(Landing{from, to}) : std::nullopt;
 }
 
-SlotPosition Workspace::rightOfSelection() const
+/// The top left of a copy that touches the selection on this side.
+SlotPosition Workspace::besideSelection(SlotDistance direction) const
 {
-    return {selectedSlots.track, selectedSlots.step + selectedSlots.steps};
+    return {selectedSlots.track + direction.tracks * selectedSlots.tracks,
+            selectedSlots.step + direction.steps * selectedSlots.steps};
 }
 
 bool Workspace::canCloneToTheRight() const
 {
-    return !isDragging() && landingOfCopyAt(rightOfSelection());
+    return !isDragging() && landingOfCopyAt(besideSelection({.steps = 1}));
 }
 
 void Workspace::cloneToTheRight()
 {
     if (canCloneToTheRight())
-        copySelectionTo(rightOfSelection());
+        copySelectionTo(besideSelection({.steps = 1}));
+}
+
+void Workspace::placeCloneBeside(SlotDistance direction)
+{
+    const SlotPosition topLeft = besideSelection(direction);
+    if (!isCloning() || gridIsHeld || !landingOfCopyAt(topLeft))
+        return;
+    copySelectionTo(topLeft); // First, because the screen can go on to another column when Clone ends.
+    cancelHalfDone();
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
