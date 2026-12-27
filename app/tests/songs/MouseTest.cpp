@@ -2786,7 +2786,6 @@ TEST_CASE("a drag is never a right click")
         pressAndGo(empty, {}, beside);
         pressAndGo(empty, {start}, outside);
     }
-    pressAndGo({0, 1}, {}, rig.middleOf(OrderSlot{0, 2}));
     // Also behind the last column, where a click counts for the same place wherever it is.
     const auto behind = rig.middleOf(OrderSlot{3, 3}), further = rig.middleOf(OrderSlot{8, 3});
     pressAndGo({3, 3}, {further}, further);

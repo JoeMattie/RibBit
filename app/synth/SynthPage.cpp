@@ -207,11 +207,15 @@ void SynthPage::refresh()
     const auto number = instrument.number();
     const auto* sound = instrument.sound();
     const auto identity = sound != nullptr ? std::optional{sound->sound} : std::nullopt;
-    const auto numberChanged = std::exchange(numberOnPage, number) != number;
+    const auto numberBefore = std::exchange(numberOnPage, number);
+    const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
     if (numberChanged) {
         title->showNaming(false);
         isChoosingForNew = false;
+        // The cursor has gone to another track, and the next sound was not meant for that one.
+        if (numberBefore && instrument.belongsToTrack())
+            wanted = Shows::controls;
     }
     // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
     // try others.

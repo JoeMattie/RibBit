@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/EscapeWhileHeld.h"
 #include "ControlTurn.h"
 #include "TextField.h"
 
@@ -8,7 +9,8 @@ namespace iconsequence {
 // One control as a box with its name, its value and a bar that shows how far it is turned.
 //
 // Drag anywhere in it, turn the wheel or use the arrow keys. A tap types a value or opens the list of
-// choices, and switches a control that has only two. A double tap goes back to the preset's value.
+// choices, and switches a control that has only two. A double tap goes back to the preset's value. Escape takes back a
+// drag, and what the hand still does then counts no more until the next press.
 class ControlTile final : public juce::Component,
                           public juce::SettableTooltipClient,
                           private juce::TextEditor::Listener,
@@ -62,6 +64,7 @@ private:
         bool operator==(const Shown&) const = default;
     };
 
+    void takeBackDrag();
     void tap();
     bool followsTap(int press) const;
     void openChoices();
@@ -81,6 +84,7 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     std::optional<Drag> drag;
+    EscapeWhileHeld escape{*this, [this] { takeBackDrag(); }};
     std::optional<Shown> shown;
     std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::SoundAt> typingSound;

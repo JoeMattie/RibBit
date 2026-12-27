@@ -1,5 +1,6 @@
 #include "FilesArea.h"
 #include "ExportBox.h"
+#include "UnsavedDot.h"
 
 namespace iconsequence {
 
@@ -12,8 +13,6 @@ constexpr int titleHeight = 18;
 constexpr int buttonHeight = 26;
 constexpr int spaceBelow = 5;
 constexpr int gapBetweenButtons = 4;
-constexpr float dotSize = 10.0f;
-constexpr int dotWidth = 18;
 
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
@@ -56,11 +55,8 @@ public:
     void paint(juce::Graphics& g) override
     {
         auto area = getLocalBounds();
-        if (hasDot) {
-            const auto dot = area.removeFromLeft(dotWidth).toFloat().withTrimmedRight(dotWidth - dotSize);
-            g.setColour(look::colour::warning);
-            g.fillEllipse(dot.withSizeKeepingCentre(dotSize, dotSize));
-        }
+        if (hasDot)
+            area = drawUnsavedDot(g, area);
         g.setColour(look::colour::textQuiet);
         g.setFont(look::font::label());
         const auto noteWidth = juce::GlyphArrangement::getStringWidthInt(g.getCurrentFont(), note);
@@ -85,7 +81,7 @@ FilesArea::FilesArea(AppContext& appContext)
     song.keyNow = [] { return "Esc"; };
     save.keyNow = [] { return withCommandKey("S"); };
     song.onClick = [this] { openSongWindow(); };
-    save.onClick = [this] { desk.save(); };
+    save.onClick = [this] { saveSong(); };
     keys.onDown = [this](const juce::KeyPress& key) { return useShortcut(key); };
 
     addAndMakeVisible(*title);
@@ -135,6 +131,13 @@ void FilesArea::chooseSong()
         songWindow->focusSongs();
 }
 
+// Beside another song in the SONG window, nobody should take it for a way to save over that one.
+void FilesArea::saveSong()
+{
+    if (songWindow == nullptr || songWindow->canSave())
+        desk.save();
+}
+
 bool FilesArea::useShortcut(const juce::KeyPress& key)
 {
     if (isForOpen(key)) {
@@ -142,7 +145,9 @@ bool FilesArea::useShortcut(const juce::KeyPress& key)
         return true;
     }
     const auto action = actionOf(key);
-    if (action != nullptr)
+    if (action == &SongDesk::save)
+        saveSong();
+    else if (action != nullptr)
         (desk.*action)();
     return action != nullptr;
 }

@@ -106,6 +106,101 @@ TEST_CASE("the frame of what Backspace and Delete erase is red at once, and gree
     }
 }
 
+namespace {
+
+/// A grid with a note at the third step of track 2, which is selected, and with keys that the test holds down.
+struct ShiftGrid : TestGrid {
+    ShiftGrid()
+    {
+        put(at, note);
+        tap(at);
+        grid.isKeyDown = [this](int key) { return key == arrow; };
+        grid.modifiersNow = [this] { return juce::ModifierKeys{isShiftDown ? juce::ModifierKeys::shiftModifier : 0}; };
+    }
+    /// The first press, or one of its repeats.
+    void hold(int key)
+    {
+        arrow = key;
+        type(KeyPress{key, isShiftDown ? juce::ModifierKeys::shiftModifier : 0, 0});
+    }
+    void letGoOfArrow()
+    {
+        arrow = 0;
+        grid.keyStateChanged(false, nullptr);
+    }
+    void letGoOfShift()
+    {
+        isShiftDown = false;
+        grid.keyStateChanged(false, nullptr);
+    }
+    bool isNoteAt(SlotPosition slot) const { return slots().at(slot) == Slot{note}; }
+    SlotPosition cursor() const { return context.workspace.cursor(); }
+
+    static constexpr SlotPosition at{1, 2};
+    int arrow = 0;
+    bool isShiftDown = true;
+};
+
+} // namespace
+
+TEST_CASE("Shift with an arrow moves the note, also while the arrow is held, and Undo brings it back in one step")
+{
+    ShiftGrid t;
+    for (int repeat = 0; repeat < 4; ++repeat)
+        t.hold(KeyPress::rightKey);
+    t.hold(KeyPress::downKey);
+    CHECK(t.isNoteAt({2, 6}));
+    CHECK_FALSE(t.isNoteAt(t.at));
+    CHECK(t.grid.shownPicture().selection == SlotRect::single({2, 6}));
+    CHECK(t.grid.shownPicture().liftedFrom == SlotRect::single(t.at));
+    t.letGoOfArrow();
+    CHECK(t.context.workspace.isCarrying());
+    t.letGoOfShift();
+    CHECK_FALSE(t.context.workspace.isCarrying());
+    CHECK_FALSE(t.grid.shownPicture().liftedFrom.has_value());
+    t.type(withCommand('z'));
+    CHECK(t.isNoteAt(t.at));
+    CHECK(t.cursor() == t.at);
+}
+
+TEST_CASE("when Shift goes up first, or Escape comes, a held arrow does nothing until it is pressed again")
+{
+    for (const bool isEscape : {false, true}) {
+        CAPTURE(isEscape);
+        ShiftGrid t;
+        t.hold(KeyPress::rightKey);
+        isEscape ? t.type(KeyPress{KeyPress::escapeKey, juce::ModifierKeys::shiftModifier, 0}) : t.letGoOfShift();
+        const SlotPosition place{1, isEscape ? 2 : 3};
+        for (int repeat = 0; repeat < 3; ++repeat)
+            t.hold(KeyPress::rightKey);
+        CHECK(t.isNoteAt(place));
+        CHECK(t.cursor() == place);
+        CHECK(t.context.editor.canUndo());
+        t.letGoOfArrow();
+        t.isShiftDown = false;
+        t.hold(KeyPress::rightKey);
+        CHECK(t.isNoteAt(place));
+        CHECK(t.cursor() == SlotPosition{1, place.step + 1});
+    }
+}
+
+TEST_CASE("the grid also finds out by itself that Shift is up, and a press with the mouse ends the move")
+{
+    ShiftGrid t;
+    t.hold(KeyPress::rightKey);
+    t.isShiftDown = false;
+    CHECK(waitUntil([&t] { return !t.context.workspace.isCarrying(); }));
+
+    t.letGoOfArrow();
+    t.isShiftDown = true;
+    t.hold(KeyPress::downKey);
+    REQUIRE(t.context.workspace.isCarrying());
+    t.tap({5, 5});
+    CHECK_FALSE(t.context.workspace.isCarrying());
+    CHECK(t.isNoteAt({2, 3}));
+    CHECK(t.cursor() == SlotPosition{5, 5});
+}
+
 TEST_CASE("select all, copy and cut")
 {
     TestGrid t;

@@ -16,13 +16,13 @@ constexpr std::string_view placesUnderFirstRow = "12345"
                                                  "ZXCVB";
 static_assert(inRow + placesUnderFirstRow.size() == ShelfHotkeys::count);
 
-constexpr int rowOf(int index)
+constexpr int shelfRowOf(int index)
 {
     return index / inRow;
 }
 constexpr bool isDigit(int index)
 {
-    return rowOf(index) == 1;
+    return shelfRowOf(index) == 1;
 }
 constexpr bool isStep(int index)
 {
@@ -30,7 +30,7 @@ constexpr bool isStep(int index)
 }
 constexpr bool isInRowsOfPiano(int index)
 {
-    return rowOf(index) >= 3;
+    return shelfRowOf(index) >= 3;
 }
 
 /// A number, a text or a list takes every key, also those that it has no use for.

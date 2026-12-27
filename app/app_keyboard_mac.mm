@@ -34,7 +34,8 @@ constexpr std::array<std::pair<char, int>, 32> keyCodes{{
 /// A European keyboard has one key more, and there the number of the US key belongs to the one beside the left Shift.
 int keyLeftOfOne()
 {
-    return KBGetLayoutType(LMGetKbdType()) == kKeyboardISO ? kVK_ISO_Section : kVK_ANSI_Grave;
+    constexpr int european = kVK_ISO_Section, others = kVK_ANSI_Grave;
+    return KBGetLayoutType(LMGetKbdType()) == kKeyboardISO ? european : others;
 }
 
 std::optional<int> keyCodeAt(char place)

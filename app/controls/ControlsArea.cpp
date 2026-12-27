@@ -180,6 +180,10 @@ void ControlsArea::connectNumbers()
         else
             workspace.setVelocity(Velocity::clamped(value), velocity.heldSlider());
     };
+    velocity.onTakeBack = [this](int valueBefore) {
+        if (!workspace.isDragging())
+            workspace.takeBackVelocity(Velocity::clamped(valueBefore), velocity.heldSlider());
+    };
     for (auto* number : {&tempo, &shuffle, &velocity}) {
         number->onLetGo = [this, number] { workspace.letGoOfSlider(number); };
         addAndMakeVisible(number);

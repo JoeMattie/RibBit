@@ -59,6 +59,7 @@ struct DeskRig {
     // Does all that waits, on every thread.
     void settle();
     virtual SongBrowser* songBrowser() { return browser.get(); } // If one is there, this waits for it too.
+    virtual bool isWindowWorking() { return songBrowser() != nullptr && songBrowser()->isWorking(); }
 
     // What the SONG window would show, by name, such as "Bus, Old/, Tram". It goes on following the desk.
     void browse();

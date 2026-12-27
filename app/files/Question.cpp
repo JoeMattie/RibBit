@@ -307,6 +307,19 @@ Question saveChanges(const juce::String& title)
             .escape = 2};
 }
 
+Question switchTrackLockOn(int changedNotes)
+{
+    const auto count = juce::String{changedNotes} + (changedNotes == 1 ? " note." : " notes.");
+    const auto changes = changedNotes == 0
+                             ? juce::String{"No note in the song changes its instrument."}
+                             : "The instruments that your notes have now will be lost. This changes " + count;
+    return {.title = "Switch on Instrument Track Lock Mode?",
+            .text = "Track 1 will play instrument 1, track 2 instrument 2, and so on up to 16. " + changes,
+            .lines = {},
+            .answers = {{"Switch on", changedNotes > 0}, {"Cancel"}},
+            .escape = 1};
+}
+
 Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen)
 {
     return {.title = "You are about to lose changes in " + quoted(title) + ".",
@@ -813,6 +826,12 @@ Question trouble(const KeeperTrouble& trouble)
 
 Question keptOldSong(const SaveEnd& end)
 {
+    if (end.oldSongReason == OldSongReason::beforeTrackLock)
+        // Also true after Save as over another song, which the mode has not touched.
+        return message(quoted(nameOf(end.file)) + " is saved, and the old song is kept.",
+                       "Instrument Track Lock Mode changes the instruments of notes. The song that was in this file "
+                       "before is beside it as " +
+                           quoted(nameOf(end.oldSong)) + ", with the instruments that its notes had.");
     return message(quoted(nameOf(end.file)) + " has " + juce::String{trackCount} + " tracks now.",
                    "Older versions of RibBit cannot open it any more. The song as it was, with 8 tracks, is beside it "
                    "as " +

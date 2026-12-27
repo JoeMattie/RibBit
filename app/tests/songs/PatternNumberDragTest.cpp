@@ -113,6 +113,34 @@ TEST_CASE("coming back to the first number, or Escape, changes nothing and takes
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("when the release is the first that tells of a way, it decides like a drag and takes nothing out")
+{
+    struct Way {
+        juce::Point<float> way;
+        const char* order;
+    };
+    constexpr float slot = songs::SlotBox::width;
+    for (const auto& [way, order] :
+         {Way{{0, -8}, "00/01 04/06 08/--/09"}, Way{{0, 8}, "00/01 04/04 08/--/09"},
+          Way{{0, 200}, "00/01 04/00 08/--/09"}, // Outside its slot, too
+          Way{{8, 0}, "00/01 04/05 08/--/09"}, Way{{slot, 0}, "00/01 04/05 08/05/09"},
+          Way{{-8, 0}, "00/01 04/05 08/--/09"}, Way{{3, -3}, "00/01 04 08/--/09"}}) { // The last one is a click.
+        CAPTURE(way.x);
+        CAPTURE(way.y);
+        DragRig rig;
+        rig.press();
+        rig.mouse.releaseAt(rig.start + way);
+        rig.deliverChanges();
+        CHECK(rig.order() == order);
+    }
+    DragRig rig; // On a Mac, a click with Ctrl is a right click, too.
+    rig.mouse.held = Mods{left | Mods::ctrlModifier};
+    rig.mouse.press(rig.middleOf(from));
+    rig.mouse.releaseAt(rig.middleOf(from).translated(0, -8));
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04/05 08/--/09");
+}
+
 TEST_CASE("the first way of a right drag decides, and it stays")
 {
     DragRig rig;

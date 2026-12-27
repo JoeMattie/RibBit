@@ -1,0 +1,60 @@
+# Play and loop a song
+
+This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md).
+
+## Start and stop playback
+
+1. Click **To start** to rewind to the beginning.
+2. Click **Play** in the upper control row.
+3. Click **Stop**, which replaces **Play** while the song runs.
+
+The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Sound settings**, or **About** is open.
+
+**Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song.
+
+Stop lets sounding notes fade out with their own **Release**. A new **Play** cuts off the previous sound and starts from the chosen step.
+
+## Loop a column or a group
+
+Click **Loop** in the upper control row to turn looping on and off.
+
+- With **Loop** off, the song plays every column from left to right and returns to the first column after the last one.
+- With **Loop** on and no group selected, the column on screen repeats. **NEW**, **CLONE**, and **REPEAT** bring a new column to the screen, so the loop follows that column after the current column ends.
+- With **Loop** on and a group selected, the columns in the group repeat. The bar over the group numbers ends with repeat signs on the looped column.
+- If the column or group contains a column with a pattern break on step 1, playback skips that column. If no column in the playing order can play, playback stops or does not start and RibBit says why.
+
+To loop a group of columns, select the group with **GROUP**, then turn **Loop** on. Clicking a pattern or column number inside the group keeps the group looping. Clicking outside the group ends the group and loops the tapped column.
+
+## Jump to a pattern or a step
+
+Click a pattern or the number of a column while the song plays. Playback moves there when the current step ends. It keeps its place in the pattern: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable column. Notes that are already sounding carry on.
+
+Turn on **Tap jumps** behind **Options** to jump by clicking a slot in the **Note Grid** during playback. Clicking a slot makes playback jump to that step of the pattern on screen. If that pattern has a pattern break on that step or earlier, on any track, there is no jump and playback carries on in order. The rest of the click still selects the slot and moves the cursor. Tapping a slot during playback does not jump when **Tap jumps** is off.
+
+Clicking an empty slot while the song plays selects it and shows its column without moving playback. The screen stays there until something fills the slot, you click a pattern or column number, you use **To start**, **Stop** and **Play**, **Paste clone** or **Paste repeat**, a click in the **Note Grid** with **Tap jumps** on moves the playhead, or Undo or Redo shows another column. With **Loop** on and no group, a click on an empty slot in another column moves the music there when the playing column ends. **NEW** can fill the selected empty slot. The group clicks after **GROUP** do not count as clicks that make the screen follow the music again.
+
+## Change tempo and shuffle
+
+**Tempo** is in the upper control row. It runs from 40 to 280 beats per minute and starts at 120. Drag the slider, click to jump to a value, use the mouse wheel, or click the number to type one. A double click returns it to 120. **Slower** and **Faster** are in the lower control row and change the tempo by one beat per minute. Tempo belongs to the song.
+
+**Shuffle %** is in the lower control row. It runs from 0 to 100 and starts at 0. Drag the slider, click to jump, use the mouse wheel, or click the number to type a value. A double click returns it to 0. Shuffle moves every second step later in proportion to the value. At 100% an even step comes half a step late. Shuffle belongs to the song.
+
+**Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action appears over the upper control row. A short message ends at **Glide**, so **Tempo** stays readable. A longer message covers **Tempo** for a few seconds. **Volume** is never covered. Click the message to dismiss it.
+
+## Choose the playhead style
+
+Behind **Options**, the **Playhead** button cycles through three styles:
+
+1. **Line**: a thin vertical line across all tracks. It moves smoothly with the tempo and crosses a step in exactly one step's time. It accounts for the sound delay.
+2. **Box**: a box around the whole column, moving one step at a time.
+3. **Dash**: a short dash above track 1, moving one step at a time.
+
+The line is the default. The app remembers your choice. The style changes at once, including during playback. The playhead is hidden while a column other than the playing column is on screen.
+
+## Edit during playback
+
+Most edits can be made while the song plays. Notes and breaks are heard when the playhead reaches them. Notes that are changed while sounding keep playing until the next note, stop, or **Length** end.
+
+Changes to the song's order or patterns are shown at once in the **Pattern Grid** and take effect for the sound when the current column ends. A pattern put into an empty row of the playing column joins at once, at the step that plays. A pattern taken out of the playing column keeps playing to the end of the column.
+
+[Back to the RibBit manual](../manual.md)

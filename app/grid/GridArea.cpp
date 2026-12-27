@@ -92,6 +92,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
     cancelPress(); // In case the last release never arrived.
+    endCarrying();
     endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
@@ -638,6 +639,7 @@ grid::GridPicture GridArea::pictureNow()
         showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
     } else {
         picture.redness = workspace.redness();
+        picture.liftedFrom = workspace.carriedFrom();
     }
     picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
@@ -782,6 +784,12 @@ bool GridArea::keyPressed(const juce::KeyPress& key)
 
 bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
+    lookAtShift(key.getModifiers());
+    if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isCarrying()) {
+        workspace.putCarriedBack();
+        endCarrying();
+        return true;
+    }
     // Only the key code counts, because Shift or Ctrl may still be held from the drag.
     if (key.isKeyCode(juce::KeyPress::escapeKey) && workspace.isDragging()) {
         cancelPress();
@@ -796,8 +804,13 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     if (press && key.isKeyCode(juce::KeyPress::tabKey))
         return true;
     const auto arrow = grid::directionOfArrow(key);
-    if (arrow && arrowsAtRest.contains(key.getKeyCode()))
+    const auto wayToCarry = grid::directionToCarry(key);
+    if ((arrow || wayToCarry) && arrowsAtRest.contains(key.getKeyCode()))
         return true;
+    if (wayToCarry && !workspace.isDragging()) {
+        carry(*wayToCarry);
+        return true;
+    }
     if (arrow && workspace.isCloning()) {
         arrowsAtRest.insert(key.getKeyCode()); // Its repeats would move the cursor away from the copy.
         workspace.placeCloneBeside(*arrow);
@@ -810,9 +823,35 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 
 bool GridArea::keyStateChanged(bool isPress, juce::Component*)
 {
-    if (!isPress)
-        std::erase_if(arrowsAtRest, [this](int code) { return !isKeyDown(code); });
+    if (isPress)
+        return false;
+    if (shiftWatch.isTimerRunning())
+        lookAtShift(modifiersNow());
+    std::erase_if(arrowsAtRest, [this](int code) { return !isKeyDown(code); });
     return false;
+}
+
+void GridArea::carry(SlotDistance direction)
+{
+    constexpr int millisecondsBetweenLooks = 30;
+    workspace.carrySelection(direction);
+    shiftWatch.startTimer(millisecondsBetweenLooks);
+}
+
+// What was carried stays where it is. An arrow that is still down does nothing more until it is pressed again.
+void GridArea::endCarrying()
+{
+    if (!shiftWatch.isTimerRunning())
+        return;
+    shiftWatch.stopTimer();
+    workspace.dropCarried();
+    restHeldArrows();
+}
+
+void GridArea::lookAtShift(juce::ModifierKeys held)
+{
+    if (!held.isShiftDown())
+        endCarrying();
 }
 
 // JUCE does not say whether a key press is a repeat. An arrow that moves the cursor can still be down when Clone comes.
@@ -827,8 +866,10 @@ void GridArea::restHeldArrows()
 void GridArea::globalFocusChanged(juce::Component* focused)
 {
     const auto windowHasFocus = focused && focused->getTopLevelComponent() == getTopLevelComponent();
-    if (!windowHasFocus)
+    if (!windowHasFocus) {
         cancelPress(); // The release may go to another window.
+        endCarrying();
+    }
     if (const auto* peer = getPeer(); peer != nullptr && !peer->isFocused())
         arrowsAtRest.clear(); // So may this one.
 }

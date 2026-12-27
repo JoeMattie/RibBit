@@ -4,8 +4,8 @@
   find_tested_run.py <owner/repository> <tree>
 
 Git gives the same files the same tree, whatever their commit is. GitHub's list of runs names only the commit. So
-build.yml notes the tree that it built and tested in a file called Tested-<tree>, and this looks for that file. It takes
-a run on main and one that somebody started by hand, on whatever branch.
+build.yml notes the tree that it built and tested in a file called Tested-<tree>, and this looks for that file.
+Somebody started such a run by hand, on whatever branch.
 
 It prints what it found, for the page of the run. Only for a run that it accepts, it also writes tested_in=<link> to
 the file in GITHUB_OUTPUT. In every other case, also when GitHub does not answer, the release tests everything itself.

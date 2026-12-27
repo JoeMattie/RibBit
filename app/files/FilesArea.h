@@ -43,6 +43,7 @@ private:
     void showQuestion();
     void openSongWindow();
     void chooseSong();
+    void saveSong();
     bool useShortcut(const juce::KeyPress&);
     void changeListenerCallback(juce::ChangeBroadcaster*) override
     {

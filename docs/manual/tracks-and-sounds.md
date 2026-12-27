@@ -1,0 +1,43 @@
+# Tracks, sounds, and mixing
+
+This page explains how tracks, instruments, and volumes relate. For the steps to mix, see [Mix tracks](mixing.md). For the steps to edit a sound, see [Choose and shape a sound](sounds.md).
+
+## Tracks and instruments are separate
+
+A track is a row in the **Note Grid**. Each pattern has 4 tracks, and the four rows of a column give 16 tracks. A track plays one note at a time.
+
+An instrument is a sound with a number from 1 to 99. Any note on any track can use any instrument. You can put Kick on track 1, a bass on track 5, and the same lead on tracks 9 and 13. Two tracks can play the same instrument at once without cutting each other off. A new song starts with instrument 1 loaded with the starting sound.
+
+Changing an instrument's sound changes every note that uses that instrument. To change only some notes, use **Copy** beside the instrument row to make a new instrument, choose the new instrument for the notes with **Set notes**, and edit that instrument.
+
+## Three volume stages
+
+Sound passes through three stages:
+
+1. **Instrument volume and pan**. These belong to the sound. They follow the instrument to every track that plays it. **Volume** and **Pan** are in the Synth panel.
+2. **Track volume**. The **Mixer** fader belongs to the track. It affects every instrument played on that track. Each track also has **MUTE** and **SOLO**.
+3. **Master volume**. This is the volume of the whole song. **Volume** in the upper control row and **Master** in the **Mixer** are the same setting in two places.
+
+An export follows all three stages, including instrument volume and pan, track faders, **MUTE**, **SOLO**, and master volume. To listen more quietly while you work without changing the exported file, use the volume of your computer.
+
+## Velocity and volume
+
+**Velocity** belongs to a note. It sets how loud that note starts, from 1 to 127. A MIDI key sets its note's velocity from how hard you hit the key. Velocity also changes the height of a note in the **Note Grid**, so you can see the difference between loud and soft notes.
+
+Volume belongs to a sound, a track, or the song, not to a note. Changing a volume changes the loudness after the note starts. **MUTE** and **SOLO** change only what you hear. They do not remove notes or change tails and pattern chips.
+
+## MUTE, SOLO, and silence
+
+**MUTE** silences its track. While any track is on **SOLO**, only tracks that are on **SOLO** and not muted can be heard. A muted track is silent even when it is also on **SOLO**. Tracks that are silent are marked with a crossed-out loudspeaker sign in the **Note Grid** and in the **Mixer**. A track with no sign is not silenced by **MUTE** or **SOLO**, even when its fader is at 0.
+
+Tracks keep playing while muted, so a track returns in time when you unmute it. Track volume changes fade in and out without clicks.
+
+## Limiter
+
+The master output always goes through a limiter in playback and export. It keeps peaks below full scale and turns down a loud mix instead of clipping it. There is no limiter button. A loud song does not show an error.
+
+## Note tails and chips
+
+Pattern chips and note tails show the sound as it comes from the pattern and the sound's envelope, **Length**, tempo, and shuffle. They do not change with velocity, instrument volume, track volume, master volume, **MUTE**, **SOLO**, filter, or LFO. See [Notes, stops, and tails](notes-and-sound.md#tails-and-pattern-colours).
+
+[Back to the RibBit manual](../manual.md)

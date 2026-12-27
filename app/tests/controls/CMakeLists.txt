@@ -1,5 +1,6 @@
 iconsequence_app_test(controls SOURCES
     ChosenSoundTest.cpp
+    CarrySelectionTest.cpp
     CloneBesideTest.cpp
     CloneToTheRightTest.cpp
     ComputerKeysTest.cpp
@@ -20,6 +21,7 @@ iconsequence_app_test(controls SOURCES
     SelectionAfterChordTest.cpp
     ShelfHotkeysTest.cpp
     TogglesTest.cpp
+    TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
