@@ -4,6 +4,7 @@
 #include "core/playback/Timing.h"
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/AutomationRig.h"
+#include "synth/instruments/OldChords.h"
 
 #include <doctest/doctest.h>
 
@@ -104,6 +105,69 @@ TEST_CASE("a change of an oscillator that is off does nothing, nor one that give
                                                          {"instrument.2.oscillator.4.volume", 0.1},
                                                          {"instrument.2.oscillator.2.sound_volume", 0.1}};
     CHECK(isSame(played(automated, 26 * framesInStep), played(song, 26 * framesInStep)));
+}
+
+namespace {
+
+/// Its second sound is a chord from before there were oscillators. It is heard on track 2, in the top row.
+Song songWithOldChord(const std::string& chord)
+{
+    Song song = ringingSong();
+    song.instruments[1].controls["chord"] = chord;
+    song.instruments[1].controls["volume"] = 0.8;
+    return song;
+}
+
+float largestGap(const std::vector<float>& one, const std::vector<float>& other)
+{
+    REQUIRE(one.size() == other.size());
+    float largest = 0;
+    for (std::size_t index = 0; index < one.size(); ++index)
+        largest = std::max(largest, std::abs(one[index] - other[index]));
+    return largest;
+}
+
+} // namespace
+
+TEST_CASE("an old chord that becomes oscillators sounds as before, also with every change of an automation note")
+{
+    constexpr int frames = 21 * framesInStep;
+    for (const auto& [chord, owner] : std::vector<std::pair<std::string, std::string>>{
+             {"major", "instrument.2."}, {"minor_7", "own_instrument.2."}}) {
+        const Song song = songWithOldChord(chord);
+        for (const ControlInfo& info : controlTable()) {
+            const std::string name = owner + std::string(info.id);
+            if (!ControlName::from(name))
+                continue;
+            CAPTURE(chord);
+            CAPTURE(name);
+            Song automated = song;
+            automated.patterns[0].automation[{3, 16}].changes = {
+                {name, info.control == Control::tune       ? ControlValue(-5.0)
+                       : info.control == Control::subLevel ? ControlValue(45.0)
+                       : info.control == Control::waveform ? ControlValue("pulse")
+                                                           : anotherValue(info, song.instruments[1])},
+                {"instrument.1.pan", 20.0}};
+            const Song converted = withOscillatorsForChords(automated);
+            CHECK(converted.instruments[1].controls.at("chord") == ControlValue("off"));
+            // Volume and Sub get to their new values in a few ms, and there the two may differ a little.
+            const float allowed = info.control == Control::subLevel ? 0.01f : 0.0005f;
+            CHECK(largestGap(played(converted, frames), played(automated, frames)) < allowed);
+        }
+    }
+}
+
+TEST_CASE("an old chord that becomes oscillators slides as before to an automation note with Glide")
+{
+    constexpr int frames = 19 * framesInStep;
+    for (const auto& [setting, value] : Settings{{"tune", -5.0}, {"cutoff", 700.0}, {"volume", 0.3}, {"pan", -60.0}}) {
+        CAPTURE(setting);
+        Song song = songWithOldChord("major");
+        song.patterns[0].automation[{3, 16}] = {.changes = {{"instrument.2." + setting, value}}, .glide = true};
+        const Song converted = withOscillatorsForChords(song);
+        REQUIRE(converted.instruments[1].controls.at("chord") == ControlValue("off"));
+        CHECK(largestGap(played(converted, frames), played(song, frames)) < 0.0005f);
+    }
 }
 
 TEST_CASE("automation that changes nothing here gives the same samples as none")

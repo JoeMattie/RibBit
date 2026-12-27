@@ -131,6 +131,8 @@ std::optional<Error> SongReader::read()
         return tooBigToOpen(songFile);
     if (!readPatterns(patterns))
         return tooBigToOpen(songFile);
+    if (rules.bringSongUpToDate)
+        song = rules.bringSongUpToDate(std::move(song));
     notes.add("The file", file);
     return std::nullopt;
 }

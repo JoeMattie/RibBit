@@ -50,6 +50,7 @@ TEST_CASE("every control in the real table is on the page and changes its own se
         CAPTURE(info.id);
         if (info.hidden) {
             CHECK(rig.tile(info.id) == nullptr);
+            CHECK(rig.choices(info.id) == nullptr);
             continue;
         }
         if (info.shownWhen) {

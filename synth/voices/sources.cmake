@@ -23,6 +23,7 @@ set(tests
     tests/GlideTest.cpp
     tests/LengthTest.cpp
     tests/Measure.cpp
+    tests/OldChordsTest.cpp
     tests/OscillatorTest.cpp
     tests/Reference.cpp
     tests/SettingsTest.cpp

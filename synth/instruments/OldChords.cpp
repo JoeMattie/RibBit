@@ -1,0 +1,238 @@
+#include "synth/instruments/OldChords.h"
+
+#include "synth/instruments/Chords.h"
+#include "synth/instruments/ControlTable.h"
+
+#include <algorithm>
+#include <bitset>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace iconsequence {
+
+namespace {
+
+/// Nothing when only a newer version can use it.
+std::optional<double> valueIn(const ControlValues& settings, Control control)
+{
+    const ControlInfo& info = controlInfo(control);
+    const auto stored = settings.find(std::string(info.id));
+    return stored == settings.end() ? info.defaultValue : valueFrom(info, stored->second);
+}
+
+void put(ControlValues& settings, Control control, double value)
+{
+    const ControlInfo& info = controlInfo(control);
+    settings[std::string(info.id)] = toStore(info, value);
+}
+
+/// The levels with which the same chord comes from oscillators of their own. The sub plays only once, with the first.
+struct Levels {
+    double firstVolume;
+    double otherVolume;
+    double sub; ///< In percent.
+};
+
+/// All notes and the sub share the loudness of one, and in an oscillator of its own each shares it only with its sub.
+Levels levelsFor(double volume, double sub, std::size_t notes)
+{
+    const double each = std::sqrt(static_cast<double>(notes));
+    const double share = sub / 100;
+    const double shareOfOne = share * each;
+    const double wave = volume / (each * std::sqrt(1 + share * share));
+    return {wave * std::sqrt(1 + shareOfOne * shareOfOne), wave, 100 * shareOfOne};
+}
+
+/// Noise makes no chord.
+bool canMakeChord(double wave)
+{
+    return waveOf(static_cast<Waveform>(static_cast<int>(wave))).table.has_value();
+}
+
+/// A chord that oscillators can take over.
+struct OldChord {
+    std::span<const int> notes;
+    double tune;
+    double volume;
+    double sub;
+};
+
+/// The levels of its oscillators, or nothing when the sub would go over its limit.
+std::optional<Levels> levelsOf(const OldChord& chord, double volume, double sub)
+{
+    const Levels levels = levelsFor(volume, sub, chord.notes.size());
+    return levels.sub > controlInfo(Control::subLevel).highest ? std::nullopt : std::optional(levels);
+}
+
+bool fits(const OldChord& chord, double tune)
+{
+    return tune + std::ranges::max(chord.notes) <= controlInfo(Control::tune).highest;
+}
+
+/// Empty for a sound without one, and for one that has to stay as it is.
+std::optional<OldChord> chordToReplace(const Instrument& sound)
+{
+    const auto kind = valueIn(sound.controls, Control::chord);
+    const auto roll = valueIn(sound.controls, Control::roll);
+    const auto wave = valueIn(sound.controls, Control::waveform);
+    if (!kind || !roll || !wave || *kind == 0 || *roll != 0 || hasOtherOscillators(sound) || !canMakeChord(*wave))
+        return std::nullopt;
+    const OldChord chord{.notes = chordNotes(static_cast<Chord>(static_cast<int>(*kind))),
+                         .tune = valueIn(sound.controls, Control::tune).value_or(0),
+                         .volume = valueIn(sound.controls, Control::volume).value_or(1),
+                         .sub = valueIn(sound.controls, Control::subLevel).value_or(0)};
+    return fits(chord, chord.tune) && levelsOf(chord, chord.volume, chord.sub) ? std::optional(chord) : std::nullopt;
+}
+
+bool changesSound(const ControlChanges& changes, const ControlName& sound)
+{
+    const std::string start = sound.text();
+    const auto first = changes.lower_bound(start);
+    return first != changes.end() && first->first.starts_with(start);
+}
+
+/// The changes of an automation note, with those of the other oscillators beside the ones that it makes in this sound.
+/// Empty when they cannot follow. When one note changes only Volume and another one only Sub, the other of the two counts
+/// as the sound itself has it.
+std::optional<ControlChanges> forAllOscillators(const ControlChanges& changes, const ControlName& sound,
+                                                const OldChord& chord)
+{
+    ControlChanges all = changes;
+    const auto put = [&](Control control, std::size_t note, const ControlValue& value) {
+        ControlName name = sound;
+        name.setting = controlInfo(control).id;
+        name.oscillator = static_cast<int>(note) + 1;
+        all[name.text()] = value;
+    };
+    std::optional<double> volume;
+    std::optional<double> sub;
+    const std::string start = sound.text();
+    for (auto change = changes.lower_bound(start); change != changes.end() && change->first.starts_with(start); ++change) {
+        const auto name = ControlName::from(change->first);
+        const auto control = name && name->oscillator == 1 ? findControl(name->setting) : std::nullopt;
+        if (!control || controlInfo(*control).ofWholeSound)
+            continue;
+        const auto value = valueFrom(controlInfo(*control), change->second);
+        if (control == Control::volume)
+            volume = value;
+        else if (control == Control::subLevel)
+            sub = value;
+        else if (value && ((control == Control::waveform && !canMakeChord(*value))
+                           || (control == Control::tune && !fits(chord, *value))))
+            return std::nullopt;
+        else
+            for (std::size_t note = 1; note < chord.notes.size(); ++note)
+                put(*control, note,
+                    value && control == Control::tune ? ControlValue(*value + chord.notes[note]) : change->second);
+    }
+    if (!volume && !sub)
+        return all;
+    const auto levels = levelsOf(chord, volume.value_or(chord.volume), sub.value_or(chord.sub));
+    if (!levels)
+        return std::nullopt;
+    if (sub)
+        put(Control::subLevel, 0, levels->sub);
+    put(Control::volume, 0, levels->firstVolume);
+    for (std::size_t note = 1; note < chord.notes.size(); ++note)
+        put(Control::volume, note, levels->otherVolume);
+    return all;
+}
+
+/// The rows in which a pattern stands.
+std::bitset<rowCount> rowsOf(const Song& song, PatternId pattern)
+{
+    std::bitset<rowCount> rows;
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row)
+            if (column.at(row) == pattern)
+                rows.set(static_cast<std::size_t>(row));
+    return rows;
+}
+
+/// Lets all automation notes change the other oscillators of this instrument too. If one of them cannot, nothing changes.
+bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
+{
+    const int row = (instrument - 1) / tracksInPattern;
+    const ControlName byNumber{ControlName::Owner::instrument, instrument, {}};
+    const ControlName byTrack = byNumber.ownOf(row);
+    std::vector<std::pair<AutomationNote*, ControlChanges>> next;
+    std::size_t total = 0;
+    for (Pattern& pattern : song.patterns) {
+        if (pattern.automation.empty())
+            continue;
+        const std::bitset<rowCount> rows = row < rowCount ? rowsOf(song, pattern.id) : std::bitset<rowCount>();
+        const bool isInRow = row < rowCount && rows.test(static_cast<std::size_t>(row));
+        for (auto& [position, note] : pattern.automation) {
+            const bool byItsTrack = isInRow && changesSound(note.changes, byTrack);
+            if (!byItsTrack && !changesSound(note.changes, byNumber)) {
+                total += note.changes.size();
+                continue;
+            }
+            if (byItsTrack && rows.count() > 1)
+                return false; // In another row, the same names belong to another sound.
+            auto changes = forAllOscillators(note.changes, byNumber, chord);
+            if (changes && byItsTrack)
+                changes = forAllOscillators(*changes, byTrack, chord);
+            if (!changes || changes->size() > static_cast<std::size_t>(mostChangesInNote))
+                return false;
+            total += changes->size();
+            next.emplace_back(&note, std::move(*changes));
+        }
+    }
+    if (total > static_cast<std::size_t>(mostAutomationChanges))
+        return false;
+    for (auto& [note, changes] : next)
+        note->changes = std::move(changes);
+    return true;
+}
+
+} // namespace
+
+Instrument withOscillatorsForChord(Instrument sound)
+{
+    ControlValues& settings = sound.controls;
+    if (const auto wave = valueIn(settings, Control::waveform);
+        wave && !canMakeChord(*wave) && valueIn(settings, Control::roll) == 0.0 && !hasOtherOscillators(sound)
+        && valueIn(settings, Control::chord).value_or(0) != 0) {
+        put(settings, Control::chord, 0);
+        return sound;
+    }
+    const auto chord = chordToReplace(sound);
+    if (!chord)
+        return sound;
+
+    const Levels levels = *levelsOf(*chord, chord->volume, chord->sub);
+    put(settings, Control::chord, 0);
+    ControlValues other = settingsOfOneOscillator(settings);
+    other[std::string(oscillatorSwitch)] = std::string(oscillatorIsOn);
+    put(other, Control::subLevel, 0);
+    put(other, Control::volume, levels.otherVolume);
+    for (std::size_t note = 1; note < chord->notes.size(); ++note) {
+        put(other, Control::tune, chord->tune + chord->notes[note]);
+        put(other, Control::waveStart, 100 * static_cast<double>(note) / mostChordNotes); // As the chord did.
+        sound.otherOscillators[note - 1] = other;
+    }
+    put(settings, Control::subLevel, levels.sub);
+    put(settings, Control::volume, levels.firstVolume);
+    return sound;
+}
+
+Song withOscillatorsForChords(Song song)
+{
+    for (std::size_t index = 0; index < song.instruments.size(); ++index) {
+        Instrument& sound = song.instruments[index];
+        const auto chord = chordToReplace(sound);
+        if (!chord || letAutomationFollow(song, static_cast<int>(index) + 1, *chord))
+            sound = withOscillatorsForChord(std::move(sound));
+    }
+    for (Instrument& sound : song.savedSounds)
+        sound = withOscillatorsForChord(std::move(sound));
+    return song;
+}
+
+} // namespace iconsequence

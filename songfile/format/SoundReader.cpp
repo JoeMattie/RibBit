@@ -282,6 +282,8 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
     auto read = readSound(fields, "The sound", "Instrument", rules, notes);
     if (!read)
         return tooBigToOpen(soundFile);
+    if (rules.bringSoundUpToDate)
+        read = rules.bringSoundUpToDate(std::move(*read));
     Instrument sound = finishedSound(std::move(*read), rules);
     notes.add("The file", file);
     notes.add("The sound", fields);
