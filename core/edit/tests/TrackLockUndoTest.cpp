@@ -42,7 +42,7 @@ ColumnText written(const Song& song, int place)
 
 } // namespace
 
-TEST_CASE("after Undo past a Track Lock switch the column goes on as it was last heard, and then the restored song plays")
+TEST_CASE("after Undo past a Track Lock switch the column goes on as last heard, and then the restored song plays")
 {
     for (const TrackLockUndoCase& undoCase : trackLockUndoCases()) {
         for (const bool inOneBlock : {true, false}) {
@@ -62,7 +62,8 @@ TEST_CASE("after Undo past a Track Lock switch the column goes on as it was last
                 for (const NoteEvent& event : events) {
                     REQUIRE(event.frame == 0);
                     const auto* start = std::get_if<NoteStart>(&event.action);
-                    heard.at(half / (2 * stepCount)) += lineOf(half / 2 % stepCount, event.track, start ? &start->note : nullptr);
+                    const Note* note = start ? &start->note : nullptr;
+                    heard.at(half / (2 * stepCount)) += lineOf(half / 2 % stepCount, event.track, note);
                 }
             });
             if (!(undoCase.isKnownLimit && inOneBlock))

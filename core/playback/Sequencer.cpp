@@ -141,18 +141,8 @@ void Sequencer::followEdits(const Song& song)
     groupIsNew = false;
     noteJump(song);
 
-    if (!(song.trackLockSwitch > columnSwitch)) {
-        const bool pastSwitch = song.trackLockSwitch.value < columnSwitch;
-        takeMode(song);
-        if (pastSwitch) {
-            playingPatterns = {};
-            playingSlots = {};
-            for (int row = 0; row < rowCount; ++row)
-                startPattern(row, song);
-        } else {
-            followPatterns(song);
-        }
-    }
+    if (song.trackLockSwitch == columnSwitch)
+        followPatterns(song);
     showPosition();
 }
 
@@ -160,12 +150,6 @@ void Sequencer::noteJump(const Song& song)
 {
     if (const auto request = std::exchange(jumpRequest, std::nullopt))
         waitingJump = Jump{placeAt(song, request->place.value_or(-1)), request->step};
-}
-
-void Sequencer::takeMode(const Song& song)
-{
-    columnSwitch = song.trackLockSwitch;
-    playsByTracks = song.trackLock;
 }
 
 void Sequencer::followPatterns(const Song& song)
@@ -310,7 +294,8 @@ bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& so
     playingPlace = placeAt(song, position->place.value_or(-1));
     playingPatterns = {};
     playingSlots = {};
-    takeMode(song);
+    columnSwitch = song.trackLockSwitch;
+    playsByTracks = song.trackLock;
     for (int row = 0; row < rowCount; ++row)
         startPattern(row, song);
     current.step = position->step;

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <random>
@@ -338,6 +339,17 @@ Song songWithSharedPatterns(Dice& dice)
     return song;
 }
 
+/// A note, or a stop when there is none, that comes after this many samples.
+std::string eventText(int frame, int track, int step, const Note* note)
+{
+    const std::string text = std::to_string(frame) + " track " + std::to_string(track);
+    if (!note)
+        return text;
+    return text + " step " + std::to_string(step) + " pitch " + std::to_string(note->pitch.value()) + " instrument "
+        + std::to_string(note->instrument.value()) + " velocity " + std::to_string(note->velocity.value())
+        + (note->glide ? " glide" : "");
+}
+
 /// Everything that a sequencer says while it plays this many samples, one string for each event.
 std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames)
 {
@@ -345,13 +357,27 @@ std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames
     sequencer.render(song, frames, events);
     std::vector<std::string> heard;
     for (const NoteEvent& event : events) {
-        std::string& text = heard.emplace_back(std::to_string(event.frame) + " track " + std::to_string(event.track));
-        if (const auto* start = std::get_if<NoteStart>(&event.action))
-            text += " step " + std::to_string(start->step) + " pitch " + std::to_string(start->note.pitch.value())
-                + " instrument " + std::to_string(start->note.instrument.value()) + " velocity "
-                + std::to_string(start->note.velocity.value()) + (start->note.glide ? " glide" : "");
+        const auto* start = std::get_if<NoteStart>(&event.action);
+        heard.push_back(eventText(event.frame, event.track, start ? start->step : 0, start ? &start->note : nullptr));
     }
     return heard;
+}
+
+/// The same for one step of a grid that begins after this many samples.
+std::vector<std::string> written(const SlotGrid& grid, int step, int frame)
+{
+    std::vector<std::string> texts;
+    for (int track = 0; track < trackCount; ++track)
+        if (const Slot& slot = grid.at({track, step}); !isEmpty(slot))
+            texts.push_back(eventText(frame, track, step, std::get_if<Note>(&slot)));
+    return texts;
+}
+
+bool keepsTempoAndShuffle(const Command& command, const Song& song)
+{
+    Song after = song;
+    static_cast<void>(command.change(after));
+    return after.tempo == song.tempo && after.shuffle == song.shuffle;
 }
 
 int rowsHolding(const Song& song, PatternId id)
@@ -781,4 +807,77 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
         }
     }
     CHECK(eventsHeard > 100'000);
+}
+
+TEST_CASE("with Track Lock switches, edits and Undo in any order, a column goes on as last heard, then the song plays as it is")
+{
+    constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second.
+    constexpr int halfStep = stepFrames / 2;
+    int nextColumns = 0;
+    int stepsBehind = 0; // After Undo went back past the switch that the column began with.
+    for (unsigned seed = 0; seed < 100; ++seed) {
+        CAPTURE(seed);
+        Dice dice{seed};
+        Editor editor{songWithSharedPatterns(dice)};
+        if (dice.oneIn(2))
+            REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        Sequencer played{48000};
+        played.play({dice.between(0, 2), 0});
+        hear(played, editor.song(), halfStep);
+
+        // A sequencer for each column, which only gets the songs that have the switch the column began with.
+        std::optional<Sequencer> column;
+        std::shared_ptr<const Song> lastHeard;
+        SlotGrid begun;
+        bool isEdited = false;
+        const auto beginColumn = [&] {
+            const int place = played.position().place.value();
+            lastHeard = editor.snapshot();
+            begun = slotsOf(*lastHeard, lastHeard->order.at(static_cast<std::size_t>(place)));
+            isEdited = false;
+            column.emplace(48000);
+            column->play({place, 0});
+            hear(*column, *lastHeard, halfStep);
+        };
+        beginColumn();
+        for (int turn = 0; turn < 200; ++turn) {
+            CAPTURE(turn);
+            for (int edit = dice.oneIn(3) ? dice.between(1, 5) : 0; edit > 0; --edit) {
+                const int kind = dice.between(0, 5);
+                if (kind < 2) {
+                    editor.undo();
+                } else if (kind == 2) {
+                    editor.redo();
+                } else if (kind == 3) {
+                    REQUIRE(editor.apply(editor.song().trackLock ? switchTrackLockOff() : switchTrackLockOn({})).ok());
+                } else if (const Command any = anyEdit(dice, editor.song()); keepsTempoAndShuffle(any, editor.song())) {
+                    static_cast<void>(editor.apply(any));
+                }
+            }
+            const auto& now = editor.song().trackLockSwitch.value;
+            const auto& atStart = lastHeard->trackLockSwitch.value;
+            stepsBehind += now < atStart ? 1 : 0;
+            if (now == atStart) {
+                isEdited = isEdited || !isSame(editor.song(), *lastHeard);
+                lastHeard = editor.snapshot();
+            }
+
+            const auto heard = hear(played, editor.song(), stepFrames);
+            const auto expected = hear(*column, *lastHeard, stepFrames);
+            if (played.state() != PlayState::playing)
+                break; // An edit left nothing that can play.
+            const bool hasEnded = column->state() != PlayState::playing || column->position().step == 0;
+            REQUIRE((played.position().step == 0) == hasEnded);
+            if (hasEnded) {
+                beginColumn();
+                ++nextColumns;
+            } else {
+                REQUIRE(heard == expected);
+            }
+            if (!isEdited)
+                REQUIRE(heard == written(begun, played.position().step, halfStep));
+        }
+    }
+    CHECK(nextColumns > 300);
+    CHECK(stepsBehind > 300);
 }

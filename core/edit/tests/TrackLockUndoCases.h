@@ -17,8 +17,8 @@
 
 namespace iconsequence {
 
-/// Undo that goes back past a switch of Instrument Track Lock Mode while a column plays. The sequencer's test listens to
-/// the notes of these cases, and the synth's test to their sound. Places and steps count from 0.
+/// Undo that goes back past a switch of Instrument Track Lock Mode while a column plays. A test in core looks at the notes
+/// of these cases, and one in synth listens to their sound. Places and steps count from 0.
 struct TrackLockUndoCase {
     std::string name;
     Song song;
@@ -117,7 +117,8 @@ inline Song orderSong()
 /// Two rows share a pattern, in two columns.
 inline Song sharedPatternSong(int instruments = trackCount)
 {
-    return song({withTrack(pattern(0, {}), 0, note(60))}, {column({{0, 0}, {2, 0}}), column({{0, 0}, {2, 0}})}, instruments);
+    return song({withTrack(pattern(0, {}), 0, note(60))},
+        {column({{0, 0}, {2, 0}}), column({{0, 0}, {2, 0}})}, instruments);
 }
 
 } // namespace undo_cases
@@ -142,6 +143,10 @@ inline std::vector<TrackLockUndoCase> trackLockUndoCases()
         {.name = "another pattern in a column that stays, with the mode on first and then off",
             .song = heldNoteSong(2, 4),
             .before = {on, replace, off},
+            .nextPlace = 1},
+        {.name = "a note written into the column before the switch",
+            .song = heldNoteSong(2, 4),
+            .before = {setSlot(0, {1, 12}, note(55)), on},
             .nextPlace = 1},
         {.name = "another pattern, with a held note that has no stop", .song = orderSong(), .before = {replace, on}},
         {.name = "a column put in, with a held note that has no stop",

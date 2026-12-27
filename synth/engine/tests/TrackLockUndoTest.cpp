@@ -16,7 +16,7 @@ namespace {
 
 constexpr int halfStep = 3000; // At 120 BPM and 48,000 samples a second.
 
-/// The instrument of the note that each track holds, or 0. The note ends with the next one on its track, with a stop, and
+/// The instrument of the note that each track holds, or 0. A note ends with the next one on its track, with a stop and
 /// when its instrument is gone.
 class HeldNotes {
 public:
@@ -74,8 +74,8 @@ TEST_CASE("after Undo past a Track Lock switch no note sounds longer than in the
                 const int step = half / 2;
                 const Song& song = editor.song();
                 if (half % 2 == 0) {
-                    const bool isNext = step >= stepCount;
-                    held.playStep(isNext ? slotsOf(song, song.order.at(undoCase.nextPlace)) : begun, step % stepCount, song);
+                    const SlotGrid next = slotsOf(song, song.order.at(undoCase.nextPlace));
+                    held.playStep(step < stepCount ? begun : next, step % stepCount, song);
                     levelsOf(halfStep);
                     return;
                 }

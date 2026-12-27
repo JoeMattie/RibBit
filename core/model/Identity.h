@@ -33,7 +33,6 @@ struct Uncompared {
 
     friend bool operator==(const Uncompared&, const Uncompared&) { return true; }
     friend bool operator==(const Uncompared& one, const T& other) { return one.value == other; }
-    friend bool operator>(const Uncompared& one, const T& other) { return one.value > other; }
 
     Uncompared& operator=(const T& newValue)
     {

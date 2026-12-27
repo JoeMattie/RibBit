@@ -29,14 +29,15 @@ enum class RingingNotes {
 /// Turns a song into note events. It knows nothing of sound cards or clocks: each render() call moves
 /// it on by one block, so it runs live or as fast as the computer can.
 ///
-/// The song may be edited between blocks. Tempo, shuffle and notes take effect as they come, and so do breaks.
-/// A column plays to its end as it was when its mode was last switched, and a switch of the mode, and anything changed
-/// after it, counts from the next column on. If an Undo goes back past a switch of the mode, the playing column may
-/// finish as it began or go on from the restored song, and from the next column on the restored song plays. A note of
-/// an instrument that no longer exists stays silent, also for the rest of the playing column. Edits to the playing
-/// order count when the column that plays has ended. Until then its patterns play on, even if they were taken out of
-/// the song. Two things count at once: a pattern that comes into an empty slot of the column joins in, and one that
-/// began empty in such a slot goes when Undo takes it out of the song.
+/// The song may be edited between blocks. Tempo, shuffle, notes and breaks take effect as they come.
+/// Edits to the playing order count when the column that plays has ended. Until then its patterns play on,
+/// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
+/// column joins in, and one that began empty in such a slot goes when Undo takes it out of the song.
+///
+/// A switch of Song::trackLock counts from the next column on, and so do the notes, the breaks and the order changed
+/// after it. The column that plays goes on as it was last heard. Undo and Redo that go past a switch count as one, too.
+/// The instruments are always those of the song. So a note whose instrument is gone stays silent for the rest of the
+/// column, and one whose instrument was missing sounds once the switch has added it.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -129,7 +130,6 @@ private:
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
-    void takeMode(const Song& song);
     void followPatterns(const Song& song);
     void followPattern(int row, const Song& song);
     bool wasUndone(int row, const Song& song) const;
