@@ -188,15 +188,32 @@ TEST_CASE("versions: every name in a folder belongs to one song, whichever name 
                        "Mix_3",         "Mix-3",          "Night bus", "Sonata 1", "Sonata 2",  "Beat1",    "Beat2",
                        "Night bus v2",  "Jam 2026-12-26", "Track 808", "New song", "New song 2", "New song 2 v2",
                        "New song v2",   "Jam 2026-12-27", "Track 909", "",         "v2",        "v3",       "_4"};
+    const auto isNewSongNumber = [](const std::string& text) {
+        const std::string small = withSmallLetters(text);
+        if (small == "new song")
+            return true;
+        constexpr std::string_view start = "new song ";
+        if (!small.starts_with(start))
+            return false;
+        const std::string_view digits = std::string_view(small).substr(start.size());
+        return !digits.empty() && std::ranges::all_of(digits, [](char letter) { return letter >= '0' && letter <= '9'; });
+    };
     for (const std::string& name : folder) {
-        const Names versions = versionOf(name, folder).versions;
+        const VersionName found = versionOf(name, folder);
+        const Names versions = found.versions;
         CAPTURE(name);
         CHECK(std::ranges::count(versions, name) == 1);
         for (const std::string& each : versions) {
             CAPTURE(each);
             CHECK(versionOf(each, folder).versions == versions);
         }
-        CHECK(std::ranges::count(folder, versionOf(name, folder).next) == 0);
+        CHECK(std::ranges::count(folder, found.next) == 0);
+        Names withNext = folder;
+        withNext.push_back(found.next);
+        if (!isNewSongNumber(name)) {
+            CAPTURE(found.next);
+            CHECK(versionOf(found.next, withNext).song == found.song);
+        }
     }
 }
 

@@ -827,3 +827,20 @@ TEST_CASE("rename: another program replaces the file right before it gets its ne
     REQUIRE(rig.left.size() == 1);
     CHECK(rig.left[0].original == oldName);
 }
+
+TEST_CASE("rename: the file under its new name cannot be read right after the rename")
+{
+    Rig rig;
+    rig.leaveUnsaved("B");
+    rig.disk.failEvery("read", "Night bus", DiskResult::inUse);
+    const RenameEnd end = rig.app->renameFile(newName);
+    CHECK(end.renamed);
+    CHECK(end.file == newName);
+    CHECK(!end.content.has_value());
+    CHECK(rig.keeper().file() == newName);
+    CHECK(songIn(rig.disk, newName) == "A");
+    rig.disk.repair();
+    CHECK(rig.app->save(newName).trouble == SaveTrouble::nameIsTaken);
+    CHECK(songIn(rig.disk, newName) == "A");
+    CHECK(rig.dot());
+}
