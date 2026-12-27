@@ -316,6 +316,16 @@ RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const 
     auto problem = whyNotRename(from, to, content);
     if (!problem && rightBefore && !rightBefore(from, to))
         problem = {SaveTrouble::other, cannotStart(DiskResult::failed)};
+    if (!problem) {
+        const Content there = contentOf(from);
+        if (there.kind == Content::Kind::notReadable)
+            problem = cannotRename(there.trouble);
+        else if (there.kind != Content::Kind::file)
+            problem = {SaveTrouble::other, {ErrorKind::cannotWrite, "The song's file is not there any more."}};
+        else if (!there.is(content))
+            problem = {SaveTrouble::other,
+                       {ErrorKind::cannotWrite, "The song's file has been changed by something else."}};
+    }
     if (problem) {
         end.trouble = problem->trouble;
         end.error = std::move(problem->error);
@@ -329,10 +339,33 @@ RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const 
         const auto [trouble, error] = moved == DiskResult::taken ? nameTaken({}) : cannotRename(moved);
         end.trouble = trouble;
         end.error = error;
-    } else if (moved != DiskResult::taken) {
+        return end;
+    }
+    if (moved != DiskResult::taken) {
         end.file = to;
         end.home = homeThenOf(disk, to);
     }
+    const Content there = contentOf(end.file);
+    if (there.kind == Content::Kind::notReadable) {
+        end.content.reset();
+        return end;
+    }
+    if (there.is(content))
+        return end;
+    const fs::path foundAt = end.file;
+    end.renamed = false;
+    end.file = from;
+    end.home = end.homeBefore;
+    end.trouble = SaveTrouble::other;
+    if (there.kind == Content::Kind::nothing) {
+        end.error = {ErrorKind::cannotWrite, "The song's file is not there any more."};
+        return end;
+    }
+    const bool putBack = foundAt != from && disk.rename(foundAt, from) == DiskResult::done;
+    end.error = {ErrorKind::cannotWrite,
+                 putBack ? "The song's file has been changed by something else."
+                         : "The song's file has been changed by something else. That file stays under the new name, " +
+                               textOf(to) + "."};
     return end;
 }
 

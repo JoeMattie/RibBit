@@ -55,10 +55,11 @@ struct OwnFile {
         namesBefore.clear();
     }
 
-    void rename(const fs::path& newFile)
+    void rename(const fs::path& newFile, const std::optional<Checksum>& newContent)
     {
         namesBefore.push_back(std::exchange(file, newFile));
         ++renames;
+        content = newContent;
     }
 
     /// The person chose Save or Rename for this file before the screen had heard of all renames. By now, the file can
@@ -812,7 +813,7 @@ void FileSongKeeper::renameFile(const fs::path& newFile, std::function<void(cons
         const fs::path before = own.file;
         const RenameEnd end = renameSong(parts.disk, request, own);
         if (end.renamed)
-            own.rename(end.file);
+            own.rename(end.file, end.content);
         post([this, before, end, then] {
             --savesRunning;
             if (end.renamed) {

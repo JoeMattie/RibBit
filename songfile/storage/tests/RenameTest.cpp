@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -791,5 +792,38 @@ TEST_CASE("rename: a copy of the song before that could not be deleted stays wit
     rig.killAndStart();
     REQUIRE(rig.left.size() == 1);
     CHECK(songIn(rig.disk, rig.left[0].copy) == "B");
+    CHECK(rig.left[0].original == oldName);
+}
+
+TEST_CASE("rename: another program replaces the file right before it gets its new name")
+{
+    Rig rig;
+    rig.leaveUnsaved("B");
+    bool isOldNameTaken = false;
+    SUBCASE("and the old name is free again") {}
+    SUBCASE("and the old name is taken again") { isOldNameTaken = true; }
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename" && !rig.disk.has(newName))
+            rig.disk.put(oldName, "theirs");
+    };
+    rig.disk.afterCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename" && rig.disk.has(newName) && std::exchange(isOldNameTaken, false)) {
+            rig.disk.beforeCall = {};
+            rig.disk.put(oldName, "a third one");
+        }
+    };
+    const RenameEnd end = rig.app->renameFile(newName);
+    rig.disk.beforeCall = rig.disk.afterCall = {};
+    CHECK(!end.renamed);
+    CHECK(end.file == oldName);
+    CHECK(rig.keeper().file() == oldName);
+    CHECK(!end.error.message.empty());
+    const auto atOldName = rig.disk.at(oldName);
+    const auto atNewName = rig.disk.at(newName);
+    CHECK((atOldName == "theirs" || atNewName == "theirs")); // It is never lost.
+    CHECK((atOldName == "theirs" ? !atNewName : atOldName == "a third one"));
+    CHECK(rig.app->save(oldName).trouble == SaveTrouble::nameIsTaken); // And never taken for ours.
+    rig.killAndStart();
+    REQUIRE(rig.left.size() == 1);
     CHECK(rig.left[0].original == oldName);
 }
