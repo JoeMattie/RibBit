@@ -5,6 +5,11 @@
 
 namespace iconsequence {
 
+juce::String SoundFolder::shownName() const
+{
+    return kind == Kind::defaults ? "Defaults" : shownFolderName(name);
+}
+
 PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
 {
 }
@@ -14,8 +19,25 @@ std::vector<PresetList::Entry> PresetList::all() const
     std::vector<Entry> entries;
     for (const auto& preset : builtInPresets)
         entries.push_back({&preset.sound, preset.purpose, false, {}, false});
-    for (const auto& own : ownPresets.all())
-        entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
+    for (const auto& folder : ownPresets.folders())
+        for (const auto& own : ownPresets.all())
+            if (own.folder == folder)
+                entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
+    return entries;
+}
+
+std::vector<SoundFolder> PresetList::folders() const
+{
+    std::vector<SoundFolder> all{SoundFolder{}};
+    for (auto& name : ownPresets.folders())
+        all.push_back({SoundFolder::Kind::own, std::move(name)});
+    return all;
+}
+
+std::vector<PresetList::Entry> PresetList::soundsIn(const SoundFolder& folder) const
+{
+    auto entries = all();
+    std::erase_if(entries, [&](const Entry& entry) { return entry.place() != folder; });
     return entries;
 }
 

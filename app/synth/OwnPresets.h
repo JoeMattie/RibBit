@@ -14,8 +14,11 @@ namespace iconsequence {
 // Which of the person's own sounds. Two folders may each have a sound with the same name.
 struct OwnPresetId {
     std::string name;
-    std::string folder = {}; // Empty for the only folder there is so far.
+    std::string folder = {}; // What it is called on the disk. Empty for Custom 1.
 };
+
+// What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
+juce::String shownFolderName(const std::string& folder);
 
 // The case of the letters in a name does not count, because it does not count on most disks.
 bool isSameName(const std::string&, const std::string&);
@@ -42,6 +45,8 @@ public:
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
+    // In the order to show them. Custom 1 is always there and comes first.
+    virtual std::vector<std::string> folders() const = 0;
 
     // Keeps a new sound. Refused when one in that folder has its name.
     virtual Status save(OwnPreset) = 0;
@@ -68,6 +73,7 @@ juce::String nextFreeName(const juce::String& name, const std::function<bool(con
 class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }
+    std::vector<std::string> folders() const override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;

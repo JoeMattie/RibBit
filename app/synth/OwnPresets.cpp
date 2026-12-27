@@ -2,6 +2,7 @@
 #include "ToText.h"
 
 #include <algorithm>
+#include <set>
 #include <utility>
 
 namespace iconsequence {
@@ -27,6 +28,11 @@ Error noSuchSound()
 
 } // namespace
 
+juce::String shownFolderName(const std::string& folder)
+{
+    return folder.empty() ? "Custom 1" : toText(folder);
+}
+
 bool isSameName(const std::string& a, const std::string& b)
 {
     return toText(a).equalsIgnoreCase(toText(b));
@@ -50,6 +56,18 @@ juce::String nextFreeName(const juce::String& name, const std::function<bool(con
         if (!isTaken(candidate))
             return candidate;
     }
+}
+
+std::vector<std::string> OwnPresetsInMemory::folders() const
+{
+    std::set<std::string> names{std::string{}};
+    for (const auto& preset : presets)
+        names.insert(preset.folder);
+    std::vector<std::string> sorted{names.begin(), names.end()};
+    std::ranges::stable_sort(sorted, [](const std::string& a, const std::string& b) {
+        return toText(a).compareNatural(toText(b)) < 0;
+    });
+    return sorted;
 }
 
 Status OwnPresetsInMemory::save(OwnPreset preset)

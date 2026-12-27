@@ -6,7 +6,8 @@
 
 namespace iconsequence {
 
-// Every sound to choose from: the built-in ones, and the person's own beside them.
+// Every sound to choose from: a list of folders, and beside it the sounds in the chosen one. It opens the folder of the
+// sound that is in use, and again whenever that is another one.
 //
 // A tap puts the sound into the open instrument, and plays it for a moment. While the song plays notes of that
 // instrument, those let the new sound be heard, and only another tap plays it. The list stays open to try another.
@@ -24,9 +25,16 @@ public:
     void resized() override;
 
 private:
-    class SoundButton;
     class Shelf;
+    class FolderButton;
+    class SoundButton;
 
+    // One of the person's own sounds by its number, and a built-in one by its name.
+    using WhichSound = std::pair<OwnPresetNumber, std::string>;
+
+    void open(const SoundFolder&);
+    void showFolders();
+    void showSounds(const std::optional<WhichSound>& inUse);
     std::optional<OwnPresetId> ownSoundInUse() const;
     void deleteOwn();
     // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
@@ -41,7 +49,10 @@ private:
     juce::TextButton remove;
     DeliberatePress deleting{remove};
     std::optional<OwnPresetId> soundToDelete; // While the question is open.
-    std::unique_ptr<Shelf> builtIn, own;
+    SoundFolder chosen;
+    std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
+    std::optional<WhichSound> lastInUse;
+    std::unique_ptr<Shelf> folders, sounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
 };

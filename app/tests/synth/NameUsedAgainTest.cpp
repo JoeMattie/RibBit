@@ -30,7 +30,7 @@ struct AlfaRig : SynthRig {
 
     void choose(const char* name)
     {
-        test::press(*page, name);
+        pressInList(name);
         settle();
     }
 

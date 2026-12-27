@@ -237,7 +237,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     {
         REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
         rig.page->show(SynthPage::Shows::sounds);
-        test::press(*rig.page, "Mine");
+        rig.pressInList("Mine");
         test::press(*rig.page, "Rename");
         test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
     }

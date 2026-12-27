@@ -279,16 +279,15 @@ bool OpenInstrument::differsFromPreset() const
     return !haveSameSettings(*sound(), *from->sound);
 }
 
-bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& folder) const
+bool OpenInstrument::hasAlready(const Instrument& chosen, OwnPresetNumber from) const
 {
-    const auto from = preset();
-    return from && *from->sound == chosen && from->folder == folder && sound()->name == chosen.name &&
-           !differsFromPreset();
+    const auto now = preset();
+    return now && *now->sound == chosen && now->number == from && sound()->name == chosen.name && !differsFromPreset();
 }
 
-void OpenInstrument::load(const Instrument& preset, const std::string& folder)
+void OpenInstrument::load(const Instrument& preset, OwnPresetNumber from)
 {
-    if (hasAlready(preset, folder)) // Or else there would be an Undo step in which nothing changes.
+    if (hasAlready(preset, from)) // Or else there would be an Undo step in which nothing changes.
         return;
 
     auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
@@ -300,22 +299,18 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
     if (!isEmptySlot())
         rememberPresetOf(*sound()); // Undo can bring it back when its name stands for another sound.
     if (workspace.change(command)) {
-        const auto sameName = allPresets.allNamed(preset.name);
-        const auto chosen = std::ranges::find(sameName, folder, &PresetList::Entry::folder);
-        remember(chosen != sameName.end() ? chosen->number : 0);
-        tellIfNewer(preset, folder);
+        remember(isDeleted(from) ? 0 : from);
+        tellIfNewer(from);
     }
     emptySlotIsOpen = isEmptySlot();
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
-void OpenInstrument::tellIfNewer(const Instrument& loaded, const std::string& folder)
+void OpenInstrument::tellIfNewer(OwnPresetNumber loaded)
 {
-    const auto entries = allPresets.allNamed(loaded.name);
-    const auto entry = std::ranges::find_if(entries, [&](const PresetList::Entry& candidate) {
-        return candidate.folder == folder && *candidate.sound == loaded;
-    });
-    if (entry == entries.end() || !entry->isNewer)
+    const auto& own = allPresets.own().all();
+    const auto found = std::ranges::find(own, loaded, &OwnPreset::number);
+    if (found == own.end() || !found->report.newer)
         return;
     toldIsNewer = soundHere();
     workspace.say(newerSoundMessage());
@@ -333,7 +328,7 @@ void OpenInstrument::loadNext(int direction)
     // Without a preset to go on from, forwards starts at the first one and backwards at the last.
     const auto from = found != entries.end() ? static_cast<int>(found - entries.begin()) : (direction > 0 ? -1 : 0);
     const auto& next = entries[static_cast<size_t>(juce::negativeAwareModulo(from + direction, count))];
-    load(*next.sound, next.folder);
+    load(*next.sound, next.number);
 }
 
 void OpenInstrument::remember(OwnPresetNumber from)

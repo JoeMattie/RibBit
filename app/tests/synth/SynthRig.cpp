@@ -298,6 +298,14 @@ SynthPage& SynthRig::openPage(SynthPage::Shows shows)
     return *page;
 }
 
+void SynthRig::pressInList(const juce::String& name)
+{
+    const auto sounds = presets.allNamed(name.toStdString());
+    REQUIRE(sounds.size() == 1);
+    press(*page, sounds.front().place().shownName());
+    press(*page, name);
+}
+
 void SynthRig::settle()
 {
     deliverChanges();

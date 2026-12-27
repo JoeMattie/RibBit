@@ -61,6 +61,8 @@ struct SynthRig : Rig {
 
     SynthPage& openPage(SynthPage::Shows = SynthPage::Shows::controls);
     void closePage() { page.reset(); }
+    // Opens the folder of the sound with this name in the list, and presses the sound.
+    void pressInList(const juce::String& name);
 
     // Delivers the messages that the app would get from its message loop.
     void settle();

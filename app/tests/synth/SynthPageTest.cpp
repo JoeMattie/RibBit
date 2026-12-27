@@ -94,7 +94,7 @@ TEST_CASE("the list loads a sound and stays open for another")
     test::press(*rig.page, "Thud");
     rig.settle();
     CHECK(rig.sound() == test::smallPresets()[2].sound);
-    test::press(*rig.page, "Mine");
+    rig.pressInList("Mine");
     rig.settle();
     CHECK(rig.sound() == rig.own.all()[0].sound);
     CHECK(rig.app.editor.song().instruments.size() == 1);
@@ -110,7 +110,7 @@ TEST_CASE("own presets that arrive while the page is open appear in the list")
     REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
-    test::press(*rig.page, "Mine");
+    rig.pressInList("Mine");
     CHECK(rig.valueOf("tune") == 5);
 }
 
@@ -340,7 +340,7 @@ TEST_CASE("choosing the sound that is there already is no step for Undo, and Red
         chosen = "Mine";
     }
     const auto choose = [&] {
-        test::press(*rig.page, chosen);
+        rig.pressInList(chosen);
         rig.settle();
     };
     choose();
@@ -371,7 +371,7 @@ TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
     SynthRig rig;
     REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
-    test::press(*rig.page, "Mine");
+    rig.pressInList("Mine");
     rig.settle();
     test::press(*rig.page, "Delete");
     CHECK(rig.own.all().size() == 1);
@@ -389,7 +389,7 @@ struct TwoOwnSounds : SynthRig {
         for (const auto* name : {"A", "B"})
             REQUIRE(own.save({{.name = name, .isDrum = false, .controls = {}}}).ok());
         openPage(SynthPage::Shows::sounds);
-        test::press(*page, "A");
+        pressInList("A");
         settle();
     }
 
@@ -912,7 +912,7 @@ TEST_CASE("save as right after an undo that takes the copy away works on the ins
     SynthRig rig;
     REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
-    test::press(*rig.page, "Mine");
+    rig.pressInList("Mine");
     rig.settle();
     test::press(rig.page->titleRow(), "Copy");
     rig.app.workspace.undo();
@@ -936,7 +936,7 @@ TEST_CASE("rename right after an undo that takes the copy away works on the inst
     SynthRig rig;
     REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
-    test::press(*rig.page, "Mine");
+    rig.pressInList("Mine");
     rig.settle();
     test::press(rig.page->titleRow(), "Copy");
     auto& field = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");

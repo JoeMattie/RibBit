@@ -23,6 +23,7 @@ public:
     ~OwnPresetsOnDisk() override;
 
     const std::vector<OwnPreset>& all() const override { return list.all(); }
+    std::vector<std::string> folders() const override { return list.folders(); }
     // These are refused until the list has been read, which takes a moment after the start.
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;

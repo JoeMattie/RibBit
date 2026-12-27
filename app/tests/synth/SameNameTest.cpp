@@ -1,6 +1,6 @@
 #include "SynthRig.h"
 
-// Two folders may each have a sound with the same name, although the app has only one folder so far.
+// Two folders may each have a sound with the same name.
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -20,15 +20,6 @@ OwnPresetNumber numberIn(const OwnPresetsInMemory& own, const std::string& folde
     return 0;
 }
 
-void collectButtons(juce::Component& parent, const juce::String& text, std::vector<juce::Button*>& found)
-{
-    for (auto* child : parent.getChildren()) {
-        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == text)
-            found.push_back(button);
-        collectButtons(*child, text, found);
-    }
-}
-
 // The list of sounds, with a "Bass" in the folder Soft (tune 1) and another one in the folder Hard (tune 2).
 struct TwoBasses : SynthRig {
     TwoBasses()
@@ -41,11 +32,8 @@ struct TwoBasses : SynthRig {
 
     juce::Button& inList(const std::string& folder)
     {
-        std::vector<juce::Button*> buttons;
-        for (auto* child : page->getChildren())
-            collectButtons(*child, "Bass", buttons);
-        REQUIRE(buttons.size() == 2);
-        return *buttons[folder == "Soft" ? 0 : 1];
+        test::press(*page, folder);
+        return test::buttonNamed(*page, "Bass");
     }
 
     void choose(const std::string& folder)
@@ -192,7 +180,7 @@ TEST_CASE("the arrows visit both sounds with one name, also when they are the sa
     TwoBasses rig;
     REQUIRE(rig.own.replace(numberIn(rig.own, "Hard"), {bass(1), "Hard"}).ok());
     rig.instrument.load(test::smallPresets().back().sound);
-    for (const auto* folder : {"Soft", "Hard"}) {
+    for (const auto* folder : {"Hard", "Soft"}) { // As the folders stand in the list.
         rig.instrument.loadNext(1);
         CHECK(rig.sound().name == "Bass");
         CHECK(rig.folderInUse() == folder);
