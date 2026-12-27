@@ -50,7 +50,8 @@ private:
     double (*const before)() = SongsArea::millisecondsNow;
 };
 
-// Lets timers go until one portion of the chips has been drawn, and says whether one came.
+// Lets timers go until a portion of the chips has been drawn, and says whether one came. On a slow computer JUCE calls
+// a timer again at once, so there can be a few of them.
 bool nextPortion(int milliseconds = 5000)
 {
     const int before = chipClockCalls;
@@ -917,25 +918,46 @@ TEST_CASE("a control put back just before its rest is not shown from the turn be
     CHECK(looksLike(chip(), fresh.slotInView({1, 0}).fill));
 }
 
+namespace {
+std::vector<juce::FillType> chipsOf(SongRig& rig, int columns)
+{
+    std::vector<juce::FillType> all;
+    for (int place = 0; place < columns; ++place)
+        for (int row = 0; row < rowCount; ++row)
+            all.push_back(rig.slotInView({place, row}).fill);
+    return all;
+}
+
+// How many chips have changed. They must be the first ones.
+int changedSince(const std::vector<juce::FillType>& before, const std::vector<juce::FillType>& now)
+{
+    std::ptrdiff_t changed = 0;
+    for (size_t i = 0; i < before.size(); ++i)
+        changed += now[i] != before[i];
+    CHECK(std::equal(before.begin() + changed, before.end(), now.begin() + changed));
+    return static_cast<int>(changed);
+}
+} // namespace
+
 TEST_CASE("chips wait in portions while the playhead moves and a click counts, and the timer stops")
 {
     ChipClock clock{10.0}; // One chip in each portion.
     SongRig rig(chipSong(6));
     const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
-    const auto old = fill({5, 3}), first = fill({0, 0}), second = fill({0, 1});
+    const auto old = fill({5, 3});
+    const auto before = chipsOf(rig, 6);
     rig.app.workspace.togglePlay();
     rig.runSteps(1);
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
 
-    REQUIRE(nextPortion()); // One chip, the first in view
-    CHECK(fill({0, 0}) != first);
-    CHECK(fill({0, 1}) == second);
+    REQUIRE(nextPortion());
+    CHECK(changedSince(before, chipsOf(rig, 6)) == chipClockCalls / 2); // Asked at its start and after its one chip
     CHECK(fill({5, 3}) == old);
 
-    const auto before = rig.app.workspace.playhead();
+    const auto playhead = rig.app.workspace.playhead();
     rig.runSteps(1);
-    CHECK(rig.app.workspace.playhead() != before);
+    CHECK(rig.app.workspace.playhead() != playhead);
     rig.tap(OrderSlot{2, 1});
     CHECK(rig.selected() == "3:2");
     CHECK(fill({5, 3}) == old); // Still waiting while the click counted.
@@ -960,22 +982,14 @@ TEST_CASE("a portion of the chips ends before one that does not fit any more, bu
     for (const auto& [each, chips] : {Portion{1.0, 7}, {2.0, 3}, {3.0, 2}, {4.0, 1}, {50.0, 1}}) {
         CAPTURE(each);
         ChipClock clock{each};
-        SongRig rig(chipSong(6));
-        const auto fills = [&rig] {
-            std::vector<juce::FillType> all;
-            for (int place = 0; place < 6; ++place)
-                for (int row = 0; row < rowCount; ++row)
-                    all.push_back(rig.slotInView({place, row}).fill);
-            return all;
-        };
-        const auto old = fills();
+        SongRig rig(chipSong(18));
+        const auto before = chipsOf(rig, 18);
         REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
         rig.deliverChanges();
         REQUIRE(nextPortion());
-        CHECK(chipClockCalls == 1 + chips);
-        const auto now = fills();
-        for (size_t i = 0; i < old.size(); ++i)
-            CHECK((now[i] != old[i]) == (i < static_cast<size_t>(chips)));
+        const int portions = chipClockCalls / (1 + chips);
+        CHECK(chipClockCalls == portions * (1 + chips));
+        CHECK(changedSince(before, chipsOf(rig, 18)) == portions * chips);
     }
 }
 
@@ -1010,8 +1024,8 @@ TEST_CASE("a strip scrolled while chips wait ends with every chip fresh and noth
     const auto old = fill({12, 2});
     REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", 9000.0)));
     rig.deliverChanges();
-    for (int portion = 0; portion < 5; ++portion)
-        CHECK(nextPortion());
+    while (chipClockCalls < 5 * (1 + 2)) // Five portions, or a few more
+        REQUIRE(nextPortion());
     CHECK(fill({12, 2}) == old);
     rig.strip.turnPage(1);
     int portions = 0;
