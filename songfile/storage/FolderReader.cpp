@@ -22,6 +22,12 @@ State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
     if (result == DiskResult::notAllowed)
         return State::notAllowed;
     const Found there = disk.look(folder);
+    if (disk.isLink(folder) && leadsToNothing(folder, result)) {
+        std::vector<std::string> missing;
+        const bool isOut = disk.listLinksToMissingDrives(folder.parent_path(), missing) == DiskResult::done &&
+                           std::ranges::find(missing, textOf(folder.filename())) != missing.end();
+        return isOut ? State::outOfReach : State::notThere;
+    }
     if (there == Found::file)
         return State::isFile;
     if (there == Found::folder) // On Windows, an empty drive has nothing to list, not even itself.

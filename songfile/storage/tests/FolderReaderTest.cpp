@@ -257,6 +257,20 @@ TEST_CASE("a folder: whoever cannot see into it learns why")
     CHECK(stateOf(stick / "Songs") == State::outOfReach);
 }
 
+TEST_CASE("a folder: a link to a deleted folder is gone, and a link to a drive that is out is out of reach")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.folders.insert(songs / "Elsewhere");
+    disk.links[songs / "Linked"] = songs / "Elsewhere";
+    disk.folders.erase(songs / "Elsewhere");
+    CHECK(readFolder(disk, songs / "Linked").state == State::notThere);
+
+    disk.links[songs / "Away"] = stick / "Away";
+    disk.removedDrives = {stick};
+    CHECK(readFolder(disk, songs / "Away").state == State::outOfReach);
+}
+
 TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked")
 {
     const auto above = [](const char* folder) {

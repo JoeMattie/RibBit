@@ -61,6 +61,13 @@ bool leadsToNothing(const fs::directory_entry& entry, DiskResult whyUnknown)
 
 } // namespace
 
+bool leadsToNothing(const fs::path& path, DiskResult whyUnknown)
+{
+    std::error_code ignored;
+    return whyUnknown == DiskResult::missing || fs::status(path, ignored).type() == fs::file_type::not_found ||
+           (isLinkToNothing(fs::directory_entry(path, ignored)) && isOnMissingDrive(path));
+}
+
 fs::path topOfDrive(const fs::path& path)
 {
     const fs::path inside = path.relative_path();

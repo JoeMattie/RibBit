@@ -1493,6 +1493,30 @@ TEST_CASE("real files: a person looks into a folder with links")
     CHECK(!found.songs.at(1).changed);
 }
 
+TEST_CASE("real files: a folder that is a link says whether its target was deleted or its drive is out")
+{
+    const TemporaryFolder folder;
+    const fs::path music = folder.path / "Music";
+    const fs::path target = folder.path / "Elsewhere";
+    fs::create_directories(music);
+    fs::create_directories(target / "Band");
+    const fs::path linked = music / "Linked";
+    if (!linkFolder(target, linked))
+        return;
+    FolderContents found = readFolder(realDisk(), linked);
+    CHECK(found.state == FolderContents::State::read);
+    CHECK(namesFor(found) == NamesHere{{"Band"}, {}});
+
+    fs::remove_all(target);
+    found = readFolder(realDisk(), linked);
+    CHECK(found.state == FolderContents::State::notThere);
+
+    const fs::path away = music / "Away";
+    if (!linkFolder(awayOnDrive(), away))
+        return;
+    CHECK(readFolder(realDisk(), away).state == FolderContents::State::outOfReach);
+}
+
 TEST_CASE("real files: a person looks into a folder that is closed, or that has songs which are")
 {
     const TemporaryFolder folder;

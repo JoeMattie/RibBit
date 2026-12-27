@@ -28,6 +28,9 @@ DiskResult listFolderNames(const std::filesystem::path& folder, std::vector<std:
 using IsHidden = bool (*)(const std::filesystem::directory_entry& folder);
 DiskResult browseFolder(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
                         const GoOn& goOn, std::vector<NameToShow>& found, ResultOfError resultOf, IsHidden isHidden);
+/// Whether this name leads to nothing at all, and not to a file or folder that is there. A link to nothing leads to
+/// nothing even when the system cannot tell what it is.
+bool leadsToNothing(const std::filesystem::path& path, DiskResult whyUnknown);
 DiskResult namesOfLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& names,
                                        ResultOfError resultOf);
 /// The folder that is only there as long as the drive is. No disk is asked.
