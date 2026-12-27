@@ -148,8 +148,8 @@ public:
     /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
     /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
     /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
-    /// the cursor moves on if that toggle is on. After any other edit but changeSound(), a move of the cursor or a new
-    /// selection, the next key begins a new chord.
+    /// the cursor moves on if that toggle is on. After any other edit that touches notes, a move of the cursor or a
+    /// new selection, the next key begins a new chord.
     /// A key that comes while others are held may be the next note of a melody instead, which WaitingKeys decides. So it
     /// is heard at once, but only written when that is known, a moment later at most. Then it begins the next chord, or
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
@@ -235,16 +235,15 @@ public:
     /// Makes one edit, or tells the listeners why it cannot be made. Every edit that can happen while a slider
     /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
     /// it is held is one step, up to an edit from anywhere else.
+    /// While an edit touches no note, such as the tempo or a control of an instrument, an open chord goes on, and a key
+    /// that waits still waits. The notes before the edit and the notes after it are then undo steps of their own.
     bool change(const Command&, HeldSlider = nullptr);
-    /// The same for a control of an instrument. It touches no slot, so an open chord goes on, and a key that waits still
-    /// waits. The notes before it, the change and the notes after it are undo steps of their own.
-    bool changeSound(const Command&, HeldSlider = nullptr);
     /// Call it when a slider is held, already before its first change.
     void hold(HeldSlider);
     /// False once anything but a key has changed the song, or another slider is held.
     bool isHeld(HeldSlider slider) const { return heldSlider == slider; }
     void letGoOfSlider(HeldSlider);
-    /// These show the column that changed. A step of changeSound() lets an open chord go on, any other ends it.
+    /// These show the column that changed. A step that touches no note lets an open chord go on, any other ends it.
     void undo();
     void redo();
 
