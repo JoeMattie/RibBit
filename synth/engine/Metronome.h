@@ -38,7 +38,9 @@ private:
     std::uint32_t stepsHeard = 0; ///< As Sequencer::stepsStarted() counts.
     std::int64_t nextStep = 0;    ///< Where in the part the step ends that plays at its start.
 
-    float level = 0; ///< Of the click that sounds. 0 when there is none.
+    float level = 0;  ///< Of the click that sounds. 0 when there is none.
+    float last = 0;   ///< The sample before the next one.
+    float offset = 0; ///< Lets a click begin where the one that it cuts off was, so that the sound does not jump.
     double turns = 0;
     double turnsPerFrame = 0;
 

@@ -181,6 +181,28 @@ TEST_CASE("each kind of keys writes a note where it is heard, and a stop where i
         }
 }
 
+TEST_CASE("a recording has the same notes with the metronome on and off")
+{
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        const auto recordedWith = [keys](bool isMetronomeOn) {
+            RecordingRig rig(8);
+            rig.app.workspace.setMetronomeOn(isMetronomeOn);
+            rig.play();
+            for (const auto& [pressed, letGo] : {std::pair{5, 180}, {490, 700}, {1610, 1700}}) {
+                rig.goTo(pressed);
+                rig.press(keys);
+                rig.goTo(letGo);
+                rig.letGo(keys);
+            }
+            rig.goTo(3000);
+            CHECK(rig.steps() == "n-..nn-.");
+            return rig.app.workspace.shownSlots().slots;
+        };
+        CHECK(recordedWith(true) == recordedWith(false));
+    }
+}
+
 TEST_CASE("a MIDI key counts from when it was hit, and with how hard")
 {
     RecordingRig rig(8);

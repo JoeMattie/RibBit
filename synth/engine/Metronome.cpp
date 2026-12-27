@@ -51,6 +51,7 @@ void Metronome::hearStep(const Sequencer& sequencer, int frame) noexcept
     if (!on || sequencer.state() != PlayState::playing || step % stepsPerBeat != 0)
         return;
     ringUntil(frame);
+    offset = last / loudness;
     level = loudness;
     turns = 0;
     turnsPerFrame = (step == 0 ? hertzOnFirstStep : hertz) / sampleRate;
@@ -60,8 +61,8 @@ void Metronome::ringUntil(int frame) noexcept
 {
     isHeard = isHeard || (level > 0 && framesMade < frame);
     for (; framesMade < frame; ++framesMade) {
-        samples[static_cast<std::size_t>(framesMade)] =
-            level * static_cast<float>(std::sin(2 * std::numbers::pi * turns));
+        last = level * (offset + static_cast<float>(std::sin(2 * std::numbers::pi * turns)));
+        samples[static_cast<std::size_t>(framesMade)] = last;
         turns += turnsPerFrame;
         level = level > silence ? level * fading : 0;
     }

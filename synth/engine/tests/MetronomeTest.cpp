@@ -68,8 +68,8 @@ struct Rig {
     /// high one crosses zero more often.
     std::vector<Click> clicks() const
     {
-        constexpr int silentBefore = 100;        // At the highest tempo, there are 170 between two clicks.
-        constexpr int measured = 960;            // 20 ms.
+        constexpr int silentBefore = 100; // At the highest tempo, there are 170 between two clicks.
+        const int measured = static_cast<int>(std::lround(0.02 * rate));
         constexpr int crossingsBetweenBoth = 56; // 48 at 1,200 and 64 at 1,600 Hz.
         std::vector<Click> found;
         int silent = silentBefore;
@@ -100,7 +100,16 @@ struct Rig {
         return due;
     }
 
+    /// The sound device goes over to this many samples a second. What was heard before is forgotten.
+    void changeRate(double newRate)
+    {
+        rate = newRate;
+        engine.prepare(rate, blockFrames);
+        heard.clear();
+    }
+
     int blockFrames;
+    double rate = sampleRate;
     Editor editor;
     LiveEngine engine;
     std::vector<float> heard;
@@ -282,16 +291,50 @@ TEST_CASE("the metronome changes nothing in the song's own sound, and no track s
     CHECK(levels.left > 0.1f); // The meter of the whole song shows it, as it shows everything that is heard.
 }
 
-TEST_CASE("the metronome stays on when the sound device changes its sample rate")
+TEST_CASE("the metronome stays on and in its place when the sound device changes its sample rate")
 {
-    Rig rig;
-    rig.engine.setMetronome(true);
-    rig.engine.play({0, 0});
-    rig.hear(5 * stepFrames);
-    rig.engine.prepare(sampleRate / 2, 480);
-    rig.heard.clear();
-    rig.hear(10 * stepFrames);
-    CHECK(rig.loudest() > 0.1f);
+    for (const double newRate : {24000.0, 44100.0, 96000.0}) {
+        CAPTURE(newRate);
+        const int newStepFrames = static_cast<int>(std::lround(newRate / 8));
+        Rig rig;
+        rig.engine.setMetronome(true);
+        rig.engine.play({0, 0});
+        rig.hear(30 * stepFrames + stepFrames / 2); // Into step 31, which starts again at the new rate.
+        rig.changeRate(newRate);
+        rig.hear(12 * newStepFrames);
+        const std::vector<Click> clicks = rig.clicks();
+        REQUIRE(clicks.size() == 3);
+        for (int beat = 0; beat < 3; ++beat) {
+            const Click& click = clicks[static_cast<std::size_t>(beat)];
+            CHECK(std::abs(click.frame - std::lround((2 + 4 * beat) * newRate / 8)) <= 1);
+            CHECK(click.isHigh == (beat == 0));
+        }
+    }
+}
+
+TEST_CASE("a click that cuts off another one begins without a jump in the sound")
+{
+    const auto steepest = [](const std::vector<float>& sound) {
+        float most = 0;
+        for (std::size_t frame = 1; frame < sound.size(); ++frame)
+            most = std::max(most, std::abs(sound[frame] - sound[frame - 1]));
+        return most;
+    };
+    Rig alone;
+    alone.engine.setMetronome(true);
+    alone.engine.play({0, 0});
+    alone.hear(stepFrames);
+    for (const int between : {7, 100, 200, 333, 1000}) { // 4 ms are 200.
+        CAPTURE(between);
+        Rig rig;
+        rig.engine.setMetronome(true);
+        rig.engine.play({0, 0});
+        rig.hear(between);
+        rig.engine.play({0, 0});
+        rig.hear(stepFrames);
+        CHECK(steepest(rig.heard) < 1.05f * steepest(alone.heard));
+        CHECK(rig.heard.back() == 0.0f);
+    }
 }
 
 TEST_CASE("the metronome allocates nothing on the sound thread")
