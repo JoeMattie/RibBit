@@ -80,9 +80,9 @@ Question openedWithReport(const juce::String& fileName, const ReadReport&);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
-Question deleteSong(const juce::String& fileName, bool isOpen, bool hasSpareCopy,
-                    const juce::String& folderToName = {});
+Question deleteSong(const juce::String& fileName, bool hasSpareCopy);
 // OK
+Question songIsGone(const juce::String& fileName);
 Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);

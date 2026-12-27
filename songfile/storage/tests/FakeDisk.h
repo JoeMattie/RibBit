@@ -86,6 +86,8 @@ public:
     std::map<std::filesystem::path, std::filesystem::path> links;
     /// As on Windows, a folder that nobody may look at counts as a link.
     std::set<std::filesystem::path> notJudged;
+    /// Names for which look() gives no kind, as Windows does at the root of a network share.
+    std::set<std::filesystem::path> lookSaysNothing;
     /// As on Windows and on most Macs, "bus" is the same name as "Bus" there.
     std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
@@ -154,7 +156,7 @@ private:
     bool isReachable(const std::filesystem::path& folder) const;
     std::filesystem::path nameOf(int identity) const;
     /// The path as it is spelled on the disk, if something is there.
-    std::filesystem::path there(const std::filesystem::path& path) const;
+    std::filesystem::path there(const std::filesystem::path& asked) const;
 
     int callCount = 0;
     std::vector<std::string> history;

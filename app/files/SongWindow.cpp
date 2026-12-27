@@ -4,29 +4,38 @@
 namespace iconsequence {
 
 namespace {
-constexpr int songSideWidth = 520;
-constexpr int gapBetweenSides = 32;
-constexpr int fieldLabelWidth = 84;
-constexpr int commentHeight = 160;
-constexpr int commentLineHeight = 24;
-constexpr int listHeadingHeight = 28;
-constexpr int listButtonWidth = 136;
+constexpr int songSideWidth = 476;
+constexpr int gapBetweenSides = 24;
+constexpr int fieldLabelWidth = 64;
+constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
+constexpr int commentLineHeight = 40;
+constexpr int closeButtonWidth = 72; // As in every other window.
+constexpr int listButtonWidth = 116;
+constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
+constexpr int textIndent = 9;
+
+void setOneLine(juce::TextEditor& field)
+{
+    field.setJustification(juce::Justification::centredLeft);
+    field.setIndents(textIndent, 0);
+}
 } // namespace
 
 SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     : context(appContext),
       desk(songDesk),
-      finder(appContext.songFinder),
+      browser(songDesk),
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
               {"Author", author, &Song::author, setAuthor, {}, {}},
               {"Comment", comment, &Song::comment, setComment, {}, {}}}},
-      songs(songDesk, appContext.songFinder)
+      songs(browser)
 {
     setTitle("Song");
-    title.setJustification(juce::Justification::centredLeft);
-    author.setJustification(juce::Justification::centredLeft);
+    setOneLine(title);
+    setOneLine(author);
     comment.setMultiLine(true);
     comment.setReturnKeyStartsNewLine(true);
+    comment.setIndents(textIndent, textIndent + 2); // The first line stands beside the label.
     connect(fields[0], longestSongName);
     connect(fields[1], longestAuthor);
     connect(fields[2], longestComment);
@@ -41,39 +50,48 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
     exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
+    connectBrowser();
 
-    open.onClick = [this] {
-        if (const auto song = songs.chosen())
-            desk.open(*song);
-    };
-    openOther.onClick = [this] { desk.chooseAndOpen(); };
-    remove.onClick = [this] {
-        if (const auto song = songs.chosen())
-            desk.deleteSong(*song, songs.folderOfChosen());
-    };
-    openOther.setTooltip("Opens a song from anywhere else");
-    songs.onOpen = open.onClick;
-    songs.onDelete = remove.onClick;
-    songs.onChoose = [this] { refreshButtons(); };
-
-    for (auto* component :
-         std::initializer_list<juce::Component*>{&title, &author, &comment, &newSong, &save, &saveAs, &exportFile,
-                                                 &exportSound, &songs, &open, &openOther, &remove})
+    int order = 1; // For the Tab key. By their places, it would jump between the two sides.
+    for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &newSong, &save, &saveAs,
+                                                                   &exportFile, &exportSound, &comment, &close, &path,
+                                                                   &up, &songs, &open, &cancel, &remove}) {
+        component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
+    }
+    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound})
+        look::setMarginsAboveAndBelow(*button, marginOfRow);
     desk.changes.addChangeListener(this);
-    finder.changes.addChangeListener(this);
+    browser.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
-    desk.lookForSongs();
+    browser.goHome();
     refresh();
 }
 
 SongWindow::~SongWindow()
 {
     context.songChanges.removeChangeListener(this);
-    finder.changes.removeChangeListener(this);
+    browser.changes.removeChangeListener(this);
     desk.changes.removeChangeListener(this);
     for (const auto& field : fields)
         context.workspace.letGoOfSlider(&field.editor);
+}
+
+void SongWindow::connectBrowser()
+{
+    close.onClick = [this] { closeLater(); };
+    setOneLine(path);
+    path.setTextToShowWhenEmpty("Drives", look::colour::textQuiet);
+    path.setTooltip("The folder that is shown. Type or paste another one and press Return.");
+    path.setSelectAllWhenFocused(true);
+    path.setEscapeAndReturnKeysConsumed(false); // Escape closes the window.
+    path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
+    path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
+    up.onClick = [this] { browser.goUp(); };
+    open.onClick = [this] { browser.openChosen(); };
+    cancel.onClick = [this] { browser.goHome(); };
+    remove.onClick = [this] { browser.deleteChosen(); };
+    cancel.setTooltip("Goes back to the open song and its folder");
 }
 
 void SongWindow::connect(Field& field, int longest)
@@ -90,11 +108,20 @@ void SongWindow::connect(Field& field, int longest)
     field.editor.onFocusLost = [this, &field] { context.workspace.letGoOfSlider(&field.editor); };
 }
 
-void SongWindow::changeListenerCallback(juce::ChangeBroadcaster*)
+// The button that was pressed goes with the window, so it has to be finished with the click.
+void SongWindow::closeLater()
+{
+    juce::MessageManager::callAsync([&panels = context.panels, window = SafePointer{this}] {
+        if (window != nullptr)
+            panels.closePanel();
+    });
+}
+
+void SongWindow::changeListenerCallback(juce::ChangeBroadcaster* source)
 {
     if (desk.filesOpened() != filesOpenedBefore)
         return context.panels.closePanel(); // Deletes this.
-    refresh();
+    source == &browser.changes ? refreshBrowser() : refresh();
 }
 
 void SongWindow::refresh()
@@ -105,14 +132,27 @@ void SongWindow::refresh()
         if (std::exchange(field.known, text) != text && field.editor.getText() != text)
             field.editor.setText(text, false);
     }
-    songs.refresh();
-    repaint();
 }
 
-void SongWindow::refreshButtons()
+void SongWindow::refreshBrowser()
 {
-    open.setEnabled(songs.chosen().has_value());
-    remove.setEnabled(songs.chosen().has_value());
+    songs.refresh();
+    const auto* chosen = browser.chosen();
+    const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
+    open.setEnabled(isOther);
+    remove.setEnabled(isOther && chosen->kind == SongBrowser::Row::Kind::song);
+    up.setEnabled(browser.canGoUp());
+    if (std::exchange(visit, browser.visits()) != browser.visits()) {
+        path.setText(browser.pathText(), false);
+        path.moveCaretToEnd(); // Of a long path, the end says more.
+    }
+}
+
+void SongWindow::mouseDown(const juce::MouseEvent& event)
+{
+    for (const auto& field : fields)
+        if (field.editor.getBounds().getUnion(field.labelBounds).expanded(0, marginOfRow).contains(event.getPosition()))
+            field.editor.grabKeyboardFocus();
 }
 
 void SongWindow::paint(juce::Graphics& g)
@@ -123,49 +163,52 @@ void SongWindow::paint(juce::Graphics& g)
         g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
-    g.drawText("Your songs, newest first", listHeading, juce::Justification::centredLeft);
+    g.drawText("Song", heading, juce::Justification::centredLeft);
 }
 
 void SongWindow::resized()
 {
+    constexpr auto gap = look::size::gap;
+    constexpr auto touchTarget = look::size::touchTarget;
     auto area = getLocalBounds();
     auto side = area.removeFromLeft(songSideWidth);
     area.removeFromLeft(gapBetweenSides);
 
-    const auto placeField = [&side](Field& field, int height) {
-        auto row = side.removeFromTop(height);
-        const auto labelHeight = field.editor.isMultiLine() ? commentLineHeight : height; // Beside the first line.
-        field.labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(labelHeight);
+    const auto placeField = [](Field& field, juce::Rectangle<int> row) {
+        field.labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(commentLineHeight);
         field.editor.setBounds(row);
-        side.removeFromTop(look::size::gap);
     };
-    placeField(fields[0], look::size::touchTarget);
-    placeField(fields[1], look::size::touchTarget);
-    placeField(fields[2], commentHeight);
-    side.removeFromTop(look::size::gap);
-
     const auto placeRow = [&side](std::initializer_list<juce::Component*> buttons) {
-        auto row = side.removeFromTop(look::size::touchTarget);
-        const auto count = static_cast<int>(buttons.size());
-        const auto width = (row.getWidth() - (count - 1) * look::size::gap) / count;
-        for (auto* button : buttons) {
-            button->setBounds(row.removeFromLeft(width));
-            row.removeFromLeft(look::size::gap);
+        auto row = side.removeFromTop(drawnRowHeight).expanded(0, marginOfRow);
+        side.removeFromTop(gap);
+        for (auto left = static_cast<int>(buttons.size()); auto* button : buttons) {
+            button->setBounds(row.removeFromLeft((row.getWidth() - (left - 1) * gap + left / 2) / left));
+            row.removeFromLeft(gap);
+            --left;
         }
-        side.removeFromTop(look::size::gap);
     };
-    placeRow({&newSong, &save, &saveAs});
-    placeRow({&exportFile});
-    placeRow({&exportSound}); // MIDI goes beside it.
-
-    listHeading = area.removeFromTop(listHeadingHeight);
-    auto buttons = area.removeFromBottom(look::size::touchTarget);
-    for (auto* button : {&open, &openOther}) {
-        button->setBounds(buttons.removeFromLeft(listButtonWidth));
-        buttons.removeFromLeft(look::size::gap);
+    for (auto* field : {&fields[0], &fields[1]}) {
+        placeField(*field, side.removeFromTop(drawnRowHeight));
+        side.removeFromTop(gap);
     }
+    placeRow({&newSong, &save, &saveAs});
+    placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
+    placeField(fields[2], side);
+
+    heading = area.removeFromTop(touchTarget);
+    close.setBounds(heading.removeFromRight(closeButtonWidth));
+    area.removeFromTop(gap);
+    auto pathRow = area.removeFromTop(touchTarget);
+    up.setBounds(pathRow.removeFromRight(touchTarget));
+    path.setBounds(pathRow.withTrimmedRight(gap));
+    area.removeFromTop(gap);
+    auto buttons = area.removeFromBottom(touchTarget);
     remove.setBounds(buttons.removeFromRight(listButtonWidth));
-    area.removeFromBottom(look::size::gap);
+    for (auto* button : {&open, &cancel}) {
+        button->setBounds(buttons.removeFromLeft(listButtonWidth));
+        buttons.removeFromLeft(gap);
+    }
+    area.removeFromBottom(gap);
     songs.setBounds(area);
 }
 

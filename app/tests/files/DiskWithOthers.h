@@ -77,6 +77,12 @@ public:
         const auto answer = insteadOfListLinks ? insteadOfListLinks(folder, names) : std::nullopt;
         return answer ? *answer : asOnWindows(real.listLinksToMissingDrives(folder, names));
     }
+    DiskResult browse(const Path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn& goOn,
+                      std::vector<NameToShow>& found) override
+    {
+        return real.browse(folder, isWanted, goOn, found);
+    }
+    std::vector<Path> drives() override { return real.drives(); }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
     {

@@ -36,12 +36,6 @@ State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
     return isDeleted(disk, folder) ? State::notThere : State::outOfReach;
 }
 
-/// "C:\Songs\" is the same folder as "C:\Songs".
-fs::path withoutSeparatorAtEnd(const fs::path& folder)
-{
-    return folder.has_relative_path() && !folder.has_filename() ? folder.parent_path() : folder;
-}
-
 } // namespace
 
 FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
@@ -76,7 +70,10 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
     }
     if (goOn && !goOn()) // A slow drive would hold up the next try of this folder.
         return {.state = State::stopped, .folders = {}, .songs = {}};
-    if (disk.look(folder) != Found::folder) // It went away meanwhile, and with it the rest of its names.
+    const Found there = disk.look(folder);
+    // Not every system can say what the top of a shared folder is, although it lists it.
+    const bool isStillThere = there == Found::folder || (there == Found::nothing && isTopOfDrive(folder));
+    if (!isStillThere) // It went away meanwhile, and with it the rest of its names.
         return {.state = whyNotRead(disk, folder, DiskResult::missing), .folders = {}, .songs = {}};
     std::ranges::stable_sort(contents.songs, std::ranges::greater{}, &FolderContents::SongHere::changed);
     return contents;

@@ -35,6 +35,9 @@ DiskResult namesOfLinksToMissingDrives(const std::filesystem::path& folder, std:
                                        ResultOfError resultOf);
 /// The folder that is only there as long as the drive is. No disk is asked.
 std::filesystem::path topOfDrive(const std::filesystem::path& path);
+bool isTopOfDrive(const std::filesystem::path& folder);
+/// "C:\Songs\" is the same folder as "C:\Songs".
+std::filesystem::path withoutSeparatorAtEnd(const std::filesystem::path& folder);
 /// Whether the drive that this path is on is not there now.
 bool isDriveOut(const std::filesystem::path& path);
 DiskResult setTimeOfChange(const std::filesystem::path& file, std::filesystem::file_time_type time, ResultOfError resultOf);

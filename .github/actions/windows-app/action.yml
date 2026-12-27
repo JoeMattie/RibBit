@@ -1,7 +1,8 @@
 name: Windows app
 description: >
-  Builds and tests the Windows app from the commit that is checked out, with its submodules. Leaves the
-  folder for people in out/RibBit and a picture of the app in out/RibBit-on-Windows.png.
+  Builds the Windows app and its tests from the commit that is checked out, with its submodules. Leaves the
+  folder for people in out/RibBit, a picture of the app in out/RibBit-on-Windows.png, and the tests, which have
+  not run yet, in build/app-release.
 
 inputs:
   version:
@@ -41,20 +42,6 @@ runs:
     - name: Build
       shell: pwsh
       run: cmake --build --preset app-release -- -k 0
-
-    # The limit stops a test that hangs, so that it does not use paid minutes. It is not there to find slow ones: on a
-    # slow machine a good test needed 44 seconds. One that comes near 60 should be split. A test with a TIMEOUT of its
-    # own keeps that.
-    - name: Test
-      shell: pwsh
-      run: ctest --preset app-release --timeout 120
-
-    # ctest prints what a test says only when it fails.
-    - name: Say what the tests found out about this computer
-      shell: pwsh
-      run: >
-        Select-String -Path build/app-release/Testing/Temporary/LastTest.log -Pattern '^Found out: '
-        | ForEach-Object Line
 
     - name: Pack
       shell: pwsh

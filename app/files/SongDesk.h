@@ -7,7 +7,6 @@
 #include "Question.h"
 #include "SavedPlaces.h"
 #include "SongFiles.h"
-#include "SongFolders.h"
 #include "SpareSongs.h"
 
 #include <deque>
@@ -50,15 +49,11 @@ public:
     // Songs from another folder can still come, and the app has been looking for them for longer than a second.
     bool isLookingForOldSongs() const { return looksForLong; }
     juce::File songsFolder() const { return folders.songs; }
-    bool isSongsFolderBesideTheApp() const;
-    // Those besides Songs in which somebody has saved or opened a song. The one that was used last comes first.
-    const std::vector<std::filesystem::path>& foldersWithSongs() const { return songFolders.newestFirst(); }
-    // Whoever shows the songs has to look for them again.
-    std::function<void()> songsMayHaveChanged = [] {};
-    void lookForSongs();
+    // One more each time that this may have changed a file of the person. Whoever shows a folder reads it again then.
+    int filesChanged() const { return changedFiles; }
+    const BrowsedDisk& diskToBrowse() const { return browsed; }
 
     void newSong();
-    void chooseAndOpen();
     void open(const juce::File&); // Waits until a question that is open has been answered.
     void save();
     void saveAs();
@@ -67,7 +62,7 @@ public:
     void exportSound();
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
-    void deleteSong(const juce::File&, const juce::String& folderToName = {}); // The question names that folder, too.
+    void deleteSong(const juce::File&);
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
@@ -82,8 +77,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || songFolders.isWorking() || sound->isWorking() ||
-               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
+               looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -195,6 +190,8 @@ private:
     void stopPlaying();
     juce::String nameForSound() const;
     void changed() { changes.sendChangeMessage(); }
+    void filesMayHaveChanged();
+    bool isSongsFolderBesideTheApp() const;
     void timerCallback() override;
 
     Editor& editor;
@@ -205,6 +202,7 @@ private:
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
     const std::function<void()> tidyUp;
+    const BrowsedDisk browsed;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -223,6 +221,7 @@ private:
     std::optional<juce::File> waitingToOpen;
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
+    int changedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
     bool lookingForLeftCopies = false; // Until the keeper answers its first look for recovery copies.
@@ -235,7 +234,6 @@ private:
     bool looksForLong = false;
 
     // Last, so that they go first. No answer arrives after that.
-    SongFolders songFolders;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;

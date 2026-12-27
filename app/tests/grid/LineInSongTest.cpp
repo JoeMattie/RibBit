@@ -119,7 +119,6 @@ private:
     SoundOutput sound{engineSource};
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
-    SongFinder songFinder{realDisk(), {}};
     OwnPresetsInMemory ownPresets;
     AppContext context{.editor = editor,
                        .engine = engine,
@@ -133,7 +132,6 @@ private:
                        .settings = settings,
                        .panels = *this,
                        .desk = desk,
-                       .songFinder = songFinder,
                        .ownPresets = ownPresets};
     GridArea grid{context};
 };

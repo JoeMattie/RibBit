@@ -1,6 +1,5 @@
 #include "FilesArea.h"
 #include "ExportBox.h"
-#include "SongWindow.h"
 
 namespace iconsequence {
 
@@ -23,17 +22,21 @@ const juce::String shortcutKey =
     "Ctrl+";
 #endif
 
+constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
+
+bool isForOpen(const juce::KeyPress& key)
+{
+    return key == juce::KeyPress{'o', command, 0};
+}
+
 using Action = void (SongDesk::*)();
 
-// Null when this key is no shortcut.
+// Null when this key is no shortcut for the desk.
 Action actionOf(const juce::KeyPress& key)
 {
     using juce::KeyPress;
-    constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
     if (key == KeyPress{'n', command, 0})
         return &SongDesk::newSong;
-    if (key == KeyPress{'o', command, 0})
-        return &SongDesk::chooseAndOpen;
     if (key == KeyPress{'s', command, 0})
         return &SongDesk::save;
     if (key == KeyPress{'s', command | juce::ModifierKeys::shiftModifier, 0})
@@ -86,7 +89,7 @@ FilesArea::FilesArea(AppContext& appContext)
     setTitle("Files");
     song.setTooltip("Title, author and comment, your songs, New and Open");
     save.setTooltip("Saves the song (" + shortcutKey + "S)");
-    song.onClick = [this] { context.panels.openWindow("Song", std::make_unique<SongWindow>(context, desk)); };
+    song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { desk.save(); };
     keys.onDown = [this](const juce::KeyPress& key) { return useShortcut(key); };
 
@@ -117,11 +120,32 @@ juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
 
 bool FilesArea::isShortcut(const juce::KeyPress& key)
 {
-    return actionOf(key) != nullptr;
+    return isForOpen(key) || actionOf(key) != nullptr;
+}
+
+void FilesArea::openSongWindow()
+{
+    auto window = std::make_unique<SongWindow>(context, desk);
+    songWindow = window.get();
+    context.panels.openWindow("Song", std::move(window));
+}
+
+void FilesArea::chooseSong()
+{
+    if (desk.runningExport() != nullptr) // Its progress is in front of everything.
+        return;
+    if (songWindow == nullptr)
+        openSongWindow();
+    if (songWindow != nullptr) // Some pages in tests have no windows.
+        songWindow->focusSongs();
 }
 
 bool FilesArea::useShortcut(const juce::KeyPress& key)
 {
+    if (isForOpen(key)) {
+        chooseSong();
+        return true;
+    }
     const auto action = actionOf(key);
     if (action != nullptr)
         (desk.*action)();

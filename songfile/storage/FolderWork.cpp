@@ -102,6 +102,17 @@ fs::path topOfDrive(const fs::path& path)
     return isInVolumes && ++name != inside.end() ? path.root_path() / "Volumes" / *name : path.root_path();
 }
 
+fs::path withoutSeparatorAtEnd(const fs::path& folder)
+{
+    return folder.has_relative_path() && !folder.has_filename() ? folder.parent_path() : folder;
+}
+
+bool isTopOfDrive(const fs::path& folder)
+{
+    const fs::path here = folder.lexically_normal();
+    return withoutSeparatorAtEnd(here) == withoutSeparatorAtEnd(topOfDrive(here));
+}
+
 bool isDriveOut(const fs::path& path)
 {
     std::error_code error;
