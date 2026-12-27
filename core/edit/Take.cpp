@@ -36,7 +36,7 @@ void Take::follow(int track, const StepVisit& visit)
     if (!key)
         return;
     if (!key->written) {
-        if (visit.number != key->from || !writeNote(track, visit))
+        if (visit.number != key->from || !canTakeNote(track, visit) || !writeNote(track, visit))
             key.reset();
         return;
     }
@@ -148,7 +148,7 @@ bool Take::canTakeNote(int track, const StepVisit& visit) const
 bool Take::writeNote(int track, const StepVisit& visit)
 {
     auto& key = keys.at(static_cast<std::size_t>(track));
-    if (!canTakeNote(track, visit) || !write(track, visit, key->note))
+    if (!write(track, visit, key->note))
         return false;
     key->written = placeOf(track, visit);
     newNotes.push_back(*key->written);
