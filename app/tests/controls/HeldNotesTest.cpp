@@ -1,3 +1,4 @@
+#include "../TimeGoesBy.h"
 #include "KeyboardRig.h"
 
 #include "controls/LeftShelf.h"
@@ -17,9 +18,9 @@ struct HeldRig : Rig {
         return sounds();
     }
 
-    /// Makes a beat 300 ms long, and waits for longer than that.
+    /// Makes a beat 300 ms long, and lets more time than that go by.
     void playAt200() { REQUIRE(app.editor.apply(setTempo(Tempo(200))).ok()); }
-    static void waitForABeat() { waitForTimers(400); }
+    static void letABeatGoBy() { letTimeGoBy(400); }
 
     Workspace& workspace = app.workspace;
 };
@@ -262,7 +263,7 @@ TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
     rig.workspace.letGo(key);
     rig.waitForTimers();
     CHECK(rig.soundsAfter(1));
-    rig.waitForABeat();
+    rig.letABeatGoBy();
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
@@ -273,9 +274,9 @@ TEST_CASE("at half speed a step sounds for a beat that is twice as long")
     rig.put(0, 1, noteWith(60));
     rig.workspace.setHalfSpeed(true);
     rig.workspace.stepForward();
-    rig.waitForABeat();
+    rig.letABeatGoBy();
     CHECK(rig.soundsAfter(1));
-    rig.waitForABeat();
+    rig.letABeatGoBy();
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
@@ -302,7 +303,7 @@ TEST_CASE("the end of a step's beat does not end a key held since on its track")
     rig.workspace.setWriting(false);
     rig.workspace.stepForward();
     const Press key = rig.workspace.pressKey(Pitch(72));
-    rig.waitForABeat();
+    rig.letABeatGoBy();
     CHECK(rig.soundsAfter(8));
     rig.workspace.letGo(key);
     CHECK_FALSE(rig.soundsAfter(1));
@@ -342,7 +343,7 @@ TEST_CASE("a key that takes over a preview on its pitch leaves no owner when the
     rig.notes.letGo(second);
     CHECK_FALSE(rig.notes.isHeld(0));
     CHECK_FALSE(rig.soundsAfterRelease());
-    Rig::waitForTimers(600);
+    letTimeGoBy(600);
     CHECK_FALSE(rig.notes.isHeld(0));
     CHECK_FALSE(rig.soundsAfterRelease());
 }
@@ -355,7 +356,7 @@ TEST_CASE("a key that has taken over a preview sounds on past its time and ends 
     const Press key = rig.notes.newPress();
     rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
     rig.notes.sound(key, 0, c, Layer::main, std::nullopt, true);
-    Rig::waitForTimers(600);
+    letTimeGoBy(600);
     CHECK(rig.notes.isHeld(0));
     CHECK(rig.sounds());
     rig.notes.letGo(key);
@@ -371,7 +372,7 @@ TEST_CASE("a preview on a pitch that a key holds does not end the key, and the k
     const Press preview = rig.notes.newPress();
     rig.notes.sound(key, 0, c, Layer::main);
     rig.notes.sound(preview, 0, c, Layer::main, std::chrono::milliseconds(500));
-    Rig::waitForTimers(600);
+    letTimeGoBy(600);
     CHECK(rig.notes.isHeld(0));
     CHECK(rig.sounds());
     rig.notes.letGo(key);
@@ -390,7 +391,7 @@ TEST_CASE("a preview on the pitch a key holds leaves nothing when the key goes u
     rig.notes.letGo(key);
     CHECK_FALSE(rig.notes.isHeld(0));
     CHECK_FALSE(rig.soundsAfterRelease());
-    Rig::waitForTimers(600);
+    letTimeGoBy(600);
     CHECK_FALSE(rig.soundsAfterRelease());
 }
 
@@ -404,7 +405,7 @@ TEST_CASE("a copy on the pitch a key holds sounds for its beat after the key goe
     rig.notes.sound(copy, 0, c, Layer::main, std::chrono::milliseconds(500), false, true);
     rig.notes.letGo(key);
     CHECK(rig.soundsAfterRelease());
-    Rig::waitForTimers(600);
+    letTimeGoBy(600);
     CHECK_FALSE(rig.notes.isHeld(0));
     CHECK_FALSE(rig.soundsAfterRelease());
 }
@@ -415,7 +416,7 @@ TEST_CASE("a preview alone still ends by itself")
     const Press preview = rig.notes.newPress();
     rig.notes.sound(preview, 0, noteWith(48), Layer::main, std::chrono::milliseconds(500));
     CHECK(rig.sounds());
-    Rig::waitForTimers(600);
+    waitInRealTime(600); // The one test of this time limit on a real clock.
     CHECK_FALSE(rig.notes.isHeld(0));
     CHECK_FALSE(rig.soundsAfterRelease());
 }
