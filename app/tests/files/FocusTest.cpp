@@ -393,9 +393,8 @@ TEST_CASE("Tab and a screen reader go through the two rows of controls from the 
     const juce::StringArray numbers{"Velocity number", "Tempo number", "Shuffle % number"};
     const juce::StringArray upperRow{"Back to start",   "Play",  "Loop",         "Undo", "Redo",
                                      "Velocity number", "Glide", "Tempo number", "Mixer"};
-    const juce::StringArray lowerRow{"Rotate left", "Rotate right", "Cut", "Copy", "Paste", "Shuffle % number",
-                                     "Slower", "Faster", "Select track", "Select all",
-                                     "Dragging moves notes and patterns", "Options"};
+    const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Shuffle % number", "Slower", "Faster",
+                                     "Select track", "Select all", "Dragging moves notes and patterns", "Options"};
     juce::StringArray order{upperRow};
     order.addArray(lowerRow);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();

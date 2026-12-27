@@ -36,6 +36,7 @@ private:
     void pressGroup();
     void tap(int place, std::optional<int> row);
     std::optional<int> firstOfNewGroup() const;
+    bool canTapStrip() const;
     bool canUseStrip() const;
     Selected selectedNow() const;
 

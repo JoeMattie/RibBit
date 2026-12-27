@@ -177,3 +177,33 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
     rig.keepInEverySize("clear-greyed-out");
 }
+
+TEST_CASE("pictures of the page while several steps are selected, so that Rotate can be pressed")
+{
+    PageWithNotes rig;
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    for (const auto& [step, pitch] : {std::pair{8, 60}, {10, 64}, {12, 67}, {14, 72}}) {
+        rig.put(12, step, noteWith(pitch - 12));
+        rig.put(13, step, noteWith(pitch));
+    }
+    rig.app.workspace.select({12, 8, 2, 8});
+    deliverMessages();
+    for (const char* name :
+         {"Clone notes", "Clone notes to the right", "Select between two slots", "Rotate left", "Rotate right"})
+        CHECK(find(*rig.page, name).isEnabled());
+    rig.keepInEverySize("steps-selected");
+    pressText(*rig.page, "Mixer");
+    rig.keepInEverySize("steps-selected-mixer-open");
+    pressText(*rig.page, "Edit");
+    rig.keepInEverySize("steps-selected-synth-open");
+    pressText(*rig.page, "Close");
+
+    rig.app.workspace.pressSelect();
+    rig.app.workspace.moveSecondCorner({.tracks = 1, .steps = 7});
+    deliverMessages();
+    rig.keepInEverySize("select-waits");
+    rig.app.workspace.pressClone();
+    deliverMessages();
+    CHECK(rig.app.workspace.isCloning());
+    rig.keepInEverySize("clone-waits");
+}

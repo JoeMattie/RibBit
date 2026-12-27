@@ -64,10 +64,6 @@ private:
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
-    ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
-                          "Moves the selected steps one left. The first comes back at the end"};
-    ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
-                           "Moves the selected steps one right. The last comes back at the start"};
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.

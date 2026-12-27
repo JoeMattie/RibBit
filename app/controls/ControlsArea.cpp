@@ -165,8 +165,6 @@ void ControlsArea::connectNoteTools()
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
-    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
-    connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
     connect(dragAction, [this] {
@@ -198,16 +196,15 @@ void ControlsArea::refresh()
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
-    glide.setEnabled(note.has_value());
+    const bool canEdit = !workspace.isHalfDone();
+    glide.setEnabled(canEdit && note);
     glide.setOn(note && note->glide);
 
-    undo.setEnabled(context.editor.canUndo());
-    redo.setEnabled(context.editor.canRedo());
-    paste.setEnabled(workspace.canPaste());
-
-    const bool canRotate = workspace.selection().steps > 1;
-    rotateLeft.setEnabled(canRotate);
-    rotateRight.setEnabled(canRotate);
+    undo.setEnabled(canEdit && context.editor.canUndo());
+    redo.setEnabled(canEdit && context.editor.canRedo());
+    paste.setEnabled(canEdit && workspace.canPaste());
+    for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
+        button->setEnabled(canEdit);
 }
 
 void ControlsArea::refreshDragAction()
@@ -232,7 +229,11 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
 
 void ControlsArea::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    // The button grid comes up into the lower left corner.
+    const auto areas = layout::areaBounds();
+    const auto corner = areas.buttons - areas.controls.getPosition();
+    look::drawPanel(g, getLocalBounds().withBottom(corner.getY()));
+    look::drawPanel(g, getLocalBounds().withLeft(corner.getRight() + look::size::gap));
 }
 
 void ControlsArea::resized()
@@ -248,8 +249,8 @@ void ControlsArea::resized()
     placeRow(top, {{8, {{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}}},
                    {354, {{&velocity, 240}, {&glide, button}}},
                    {669, {{&tempo, 200}}}});
-    placeRow(bottom, {{8, {{&rotateLeft, button}, {&rotateRight, button}}},
-                      {381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
+    // The button grid stands to the left of this row.
+    placeRow(bottom, {{381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
                       {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {891, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     message->setBounds(top.withLeft(velocity.getX()).withRight(tempo.getRight()));

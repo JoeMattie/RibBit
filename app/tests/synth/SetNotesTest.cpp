@@ -301,6 +301,27 @@ TEST_CASE("Set notes is no step for Undo when the notes have the instrument alre
     });
 }
 
+TEST_CASE("Set notes is grey while Clone or Select waits, and changes nothing")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        inBothPlaces([&](SetNotesRig& rig, juce::Component& row) {
+            auto& button = test::buttonNamed(row, setNotes);
+            const auto before = rig.editor.snapshot();
+            CHECK(button.isEnabled());
+            (rig.workspace.*press)();
+            REQUIRE(rig.workspace.isHalfDone());
+            CHECK_FALSE(button.isEnabled());
+            rig.workspace.setInstrument(InstrumentNumber{2});
+            rig.settle();
+            CHECK_FALSE(button.isEnabled());
+            button.onClick();
+            CHECK(rig.editor.snapshot() == before);
+            rig.workspace.cancelHalfDone();
+            CHECK(button.isEnabled());
+        });
+    }
+}
+
 TEST_CASE("Set notes is grey while no note is selected")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
