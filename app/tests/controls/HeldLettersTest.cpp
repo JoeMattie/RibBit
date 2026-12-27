@@ -34,7 +34,7 @@ TEST_CASE("the repeats of a held letter under another name end it, and play noth
         rig.heldForSystem.insert('Z'); // The name of the same key now. Y stays held for the system.
         rig.repeat('Z');
         CHECK_FALSE(rig.sounds());
-        CHECK(rig.range().getDescription() == view); // On the piano, Z changes the octave.
+        CHECK(rig.range().getDescription() == view);
 
         rig.letGoOf('Z');
         rig.press('D');

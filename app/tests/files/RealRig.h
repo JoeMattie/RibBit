@@ -3,6 +3,7 @@
 #include "DeskRig.h"
 #include "files/LastFolders.h"
 #include "files/Paths.h"
+#include "files/SongWindow.h"
 #include "files/SynthRules.h"
 
 namespace iconsequence::test {
@@ -16,6 +17,7 @@ struct RealRig {
     {
         if (prepareSpare)
             prepareSpare(spareDisk);
+        app.settings.setValue(SongWindow::asListSetting, true); // The gallery has tests of its own.
         constexpr int longEnoughForASlowComputer = 60'000;
         desk.millisecondsForSongs = longEnoughForASlowComputer;
         model.songDesk().start();
