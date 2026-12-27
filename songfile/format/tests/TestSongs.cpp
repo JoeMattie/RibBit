@@ -152,7 +152,8 @@ void addRandomEffects(Dice& dice, Song& song)
                                      .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                                      .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                                      .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
-                                     .volume = Volume(dice.from(0, 100))}};
+                                     .volume = Volume(dice.from(0, 100)),
+                                     .isOn = dice.oneIn(2)}};
     for (TrackSettings& track : song.tracks)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
