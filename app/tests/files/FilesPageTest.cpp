@@ -465,6 +465,7 @@ TEST_CASE("everything else in the SONG window leaves it open")
     }
     SUBCASE("Export project file")
     {
+        rig.click(rig.placeOf("Cancel")); // Beside a song that is selected, it is grey.
         rig.click(rig.placeOf("Export project file"));
         rig.windows->choose(rig.folders.exports.getChildFile("Bus.rib"));
         rig.settle();
@@ -472,6 +473,7 @@ TEST_CASE("everything else in the SONG window leaves it open")
     }
     SUBCASE("Export WAV or MP3, with nothing to export yet")
     {
+        rig.click(rig.placeOf("Cancel")); // Beside a song that is selected, it is grey.
         rig.click(rig.placeOf("Export WAV or MP3"));
         rig.answer("OK");
     }
