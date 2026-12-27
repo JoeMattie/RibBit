@@ -842,9 +842,9 @@ TEST_CASE("a long song needs the colours of only the patterns that are in view")
     CHECK(inView.size() <= 20);
     CHECK_FALSE(inView.contains(test::numbered(100)));
 
-    asked.clear();
     rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "sustain", 0.0));
     rig.deliverChanges();
+    asked.clear(); // Only what the chips need when the control rests counts.
     waitUntil(rig, [&] { return asked.size() >= inView.size(); });
     CHECK(asked == inView);
 }

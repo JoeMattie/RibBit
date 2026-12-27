@@ -911,7 +911,7 @@ These details of a tail are **Proposal**:
 | A slow Attack | The slots after the note do not count on the chip until it is loud enough. |
 | Shuffle | A tail ends where the playhead is at that moment. So the same sound can have tails of two lengths. |
 | Glide notes | A glide note on a held sound goes on with that sound, as loud as it is then, and its Length starts again. Any other glide note is a normal note, and so is the first note of a pattern, because what plays before it is not known. |
-| A note without an instrument | It has no tail, but it ends the one before. |
+| A note without an instrument | It has no tail, but it ends the one before. A glide note on a held sound is the exception: it goes on with that sound. |
 | The ends in the grid | 2 before the tile of the next note, at the tile of a stop, and with the last tile before an END or before the end of the grid. |
 | Notes after END | They have tails too, as dim as the notes there. No tail crosses END. |
 | MUTE and SOLO | The tails on a silent track look as always, like its notes. |
