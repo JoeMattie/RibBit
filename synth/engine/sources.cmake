@@ -8,6 +8,7 @@ set(sources
 set(tests
     tests/CommandOrderTest.cpp
     tests/EffectsTest.cpp
+    tests/HalfSpeedTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
     tests/MetronomeTest.cpp

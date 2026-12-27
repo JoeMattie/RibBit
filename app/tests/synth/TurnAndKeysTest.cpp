@@ -163,7 +163,7 @@ const std::vector<Movement> withoutChange{
     {"a notch, and the turn has ended by itself",
      [](KeysRig& rig) {
          rig.wheel("width", 1);
-         test::wait(untilTurnEnds);
+         test::letTimeGoBy(untilTurnEnds);
      }},
     {"the same tempo again", [](KeysRig& rig) { rig.change(setTempo(rig.song().tempo)); }},
     {"the same shuffle again", [](KeysRig& rig) { rig.change(setShuffle(rig.song().shuffle)); }},
@@ -230,7 +230,7 @@ TEST_CASE("a turn or another change that changes nothing lets a chord go on, and
         rig.up(first);
         rig.up(second);
         CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1}); // Or the next note would replace this one.
-        test::wait(untilTurnEnds);
+        test::letTimeGoBy(untilTurnEnds);
         CHECK_FALSE(rig.app.workspace.hasOpenUndoGroup());
         rig.app.workspace.undo();
         CHECK(*rig.app.editor.snapshot() == *song);

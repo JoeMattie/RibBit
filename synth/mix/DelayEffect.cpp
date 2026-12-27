@@ -17,7 +17,8 @@ constexpr float nearlyNothing = 1e-15f;  // Even smaller numbers would take some
 
 int longestTime(double sampleRate)
 {
-    return static_cast<int>(std::ceil(EchoSteps::highest * framesPerStep(Tempo{Tempo::lowest}, sampleRate)));
+    const double longestStep = 2 * framesPerStep(Tempo{Tempo::lowest}, sampleRate); // At half speed.
+    return static_cast<int>(std::ceil(EchoSteps::highest * longestStep));
 }
 
 float shareOf(int percent)

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 using namespace iconsequence;
@@ -62,6 +63,78 @@ TEST_CASE("timing does not drift")
     const auto starts = noteStarts(song, 4096, 66150001);
     REQUIRE(starts.size() > 9700);
     CHECK(starts[9700] == 66150000);
+}
+
+TEST_CASE("at half speed every step lasts exactly twice as long, at any tempo and shuffle")
+{
+    for (const int tempo : {40, 97, 120, 280})
+        for (const int shuffle : {0, 37, 100})
+            for (const int blockSize : {64, 511, 60000}) {
+                CAPTURE(tempo);
+                CAPTURE(shuffle);
+                CAPTURE(blockSize);
+                Song song = songWithNoteOnEveryStep();
+                song.tempo = Tempo{tempo};
+                song.shuffle = Shuffle{shuffle};
+                Sequencer sequencer(44100);
+                sequencer.setHalfSpeed(true);
+                sequencer.play(startOfSong(song));
+                std::vector<NoteEvent> events;
+                const double stepLength = 2 * framesPerStep(song.tempo, 44100);
+                int step = 0, wrong = 0;
+                for (std::int64_t blockStart = 0; step < 2 * stepCount; blockStart += blockSize) {
+                    events.clear();
+                    sequencer.render(song, blockSize, events);
+                    for (const NoteEvent& event : events) {
+                        const auto atFullSpeed = exactFrame(
+                            static_cast<double>(stepStartTick(step++, song.shuffle)), song.tempo, 44100);
+                        wrong += blockStart + event.frame != std::llround(2 * atFullSpeed);
+                        wrong += std::get<NoteStart>(event.action).framesPerStep != stepLength;
+                    }
+                }
+                CHECK(wrong == 0);
+            }
+}
+
+TEST_CASE("half speed in the middle of a step counts from where the music has got to")
+{
+    const Song song = songWithNoteOnEveryStep();
+    Sequencer sequencer(48000);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 9000, events); // One and a half steps of 6000 samples.
+    events.clear();
+    sequencer.setHalfSpeed(true);
+    CHECK(sequencer.framesLeftInStep(song) == 6000);
+    sequencer.render(song, 9000, events); // The other half takes twice as long.
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].frame == 6000);
+    CHECK(std::get<NoteStart>(events[0].action).step == 2);
+
+    events.clear();
+    sequencer.setHalfSpeed(false); // After a quarter of step 3.
+    sequencer.render(song, 4501, events);
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].frame == 4500);
+    CHECK(std::get<NoteStart>(events[0].action).step == 3);
+}
+
+TEST_CASE("however often half speed is switched, no step is left out or played twice")
+{
+    const Song song = songWithNoteOnEveryStep();
+    std::mt19937 dice(415);
+    Sequencer sequencer(44100);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    for (int block = 0; block < 20000; ++block) {
+        sequencer.setHalfSpeed(dice() % 2 == 0);
+        sequencer.render(song, static_cast<int>(1 + dice() % 700), events);
+    }
+    REQUIRE(events.size() > 800);
+    int wrong = 0;
+    for (std::size_t index = 0; index < events.size(); ++index)
+        wrong += std::get<NoteStart>(events[index].action).step != static_cast<int>(index % stepCount);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("a tempo change is heard from where the music has got to")

@@ -175,14 +175,14 @@ TEST_CASE("it is silent once the last echo is over, and not in the gap before an
     CHECK(loudest(echoesOf(effect, delay, std::vector<float>(20 * step)).left) == 0.0f);
 }
 
-TEST_CASE("the longest time at the slowest tempo fits, at every sample rate")
+TEST_CASE("the longest time at the slowest tempo fits at half speed, too, at every sample rate")
 {
     const Delay longest{.left = EchoSteps{16}, .right = EchoSteps{16}, .repeats = Repeats{0}, .highCut = wideOpen};
     for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
         CAPTURE(rate);
         DelayEffect effect(rate);
-        const int due = static_cast<int>(6 * rate);
-        const auto echoes = echoesOf(effect, longest, click(due + 100), 0.375 * rate).left;
+        const int due = static_cast<int>(12 * rate);
+        const auto echoes = echoesOf(effect, longest, click(due + 100), 0.75 * rate).left;
         CHECK(loudest(std::span(echoes).first(static_cast<std::size_t>(due))) == 0.0f);
         CHECK(echoes[static_cast<std::size_t>(due)] > 0.1f);
     }
