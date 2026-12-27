@@ -41,10 +41,11 @@ void SliderBox::mouseDown(const juce::MouseEvent& event)
 void SliderBox::mouseDrag(const juce::MouseEvent& event)
 {
     const auto moved = event.position - event.mouseDownPosition;
-    if (!isMoving && moved.getDistanceFromOrigin() < tapSlip)
+    const auto distance = moved.getDistanceFromOrigin();
+    if (!isMoving && distance < tapSlip)
         return;
     if (!std::exchange(isMoving, true))
-        slipped = moved; // Begins where it stands, without a jump.
+        slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
     MixerSlider::mouseDrag(event.withNewPosition(event.position - slipped));
 }
 
