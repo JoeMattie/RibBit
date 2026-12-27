@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
+#include "files/SongWindow.h"
 
 namespace iconsequence::test {
 
@@ -53,6 +54,7 @@ DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppF
     : folders(otherFolders.value_or(disk.appFolders())),
       ownModel(std::make_unique<AppModel>(std::move(settings), files(browsed)))
 {
+    app.settings.setValue(SongWindow::asListSetting, true); // The gallery has tests of its own.
     settle();
     keeper->events.clear();
 }
@@ -66,8 +68,9 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
     return {.folders = folders,
             .disk = spareDisk,
             .keeper = std::move(newKeeper),
-            .sound = std::make_unique<SoundExport>(folders.saves, exportDisk,
-                                                   [this](int rate) { return mp3EncoderMaker(rate); }),
+            .sound = std::make_unique<SoundExport>(
+                folders.saves, exportDisk, [this](int rate) { return mp3EncoderMaker(rate); },
+                [this](const auto& song, const auto& digits) { return coverMaker(song, digits); }),
             .windows = std::move(newWindows),
             .showInFolder = [this](const juce::File& file) { shownInFolder.push_back(file); },
             .moveToRecycleBin =
@@ -111,7 +114,8 @@ juce::String DeskRig::shown()
     REQUIRE(songBrowser() != nullptr);
     juce::StringArray names;
     for (const auto& row : songBrowser()->rows())
-        names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
+        if (row.kind != SongBrowser::Row::Kind::above)
+            names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
     names.sort(false);
     return names.joinIntoString(", ");
 }

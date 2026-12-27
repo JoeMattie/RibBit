@@ -67,16 +67,6 @@ void drawCircleOfC(juce::Graphics& g, juce::Point<float> centre, float size = ci
     g.drawEllipse(circle.reduced(edge / 2), edge);
 }
 
-/// Looks like a key of the computer, so that nobody takes its letter for the name of a note.
-void drawComputerKey(juce::Graphics& g, const juce::String& letter, juce::Rectangle<float> area)
-{
-    constexpr float width = 14.0f;
-    constexpr float height = 13.0f;
-    const auto cap = area.withSizeKeepingCentre(width, height);
-    g.drawRoundedRectangle(cap, 3.0f, 1.0f);
-    g.drawText(letter, cap, juce::Justification::centred, false);
-}
-
 void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, const RootAndScale& scale,
                   const KeyState& state)
 {

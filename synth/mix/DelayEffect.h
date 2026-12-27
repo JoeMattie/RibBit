@@ -52,7 +52,7 @@ private:
 
     SmoothGain repeats;
     SmoothGain volume;
-    float brightness = 1;
+    SmoothGain brightness;
     float dampened = 0;
 };
 

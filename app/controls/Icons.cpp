@@ -25,6 +25,10 @@ Drawing drawingOf(Icon icon)
     case Icon::loop:
         return {.lines = "M4 12 V10 A4 4 0 0 1 8 6 H19 M16 3 L19 6 L16 9 "
                          "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
+    case Icon::record:
+        return {.solid = "M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 Z"};
+    case Icon::metronome:
+        return {.lines = "M8.5 3 H14.5 L19 21 H4 Z M5.5 16 H17.5 M11.5 16 L20 5"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::undo:
@@ -117,14 +121,16 @@ Drawing drawingOf(Icon icon)
     case Icon::about:
         return {.lines = "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M12 11 V16.5",
                 .solid = "M10.6 7.5 A1.4 1.4 0 1 0 13.4 7.5 A1.4 1.4 0 1 0 10.6 7.5 Z"};
-    case Icon::up:
-        return {.lines = "M12 16.5 V7.5 M8 11.5 L12 7.5 L16 11.5"};
     case Icon::folder:
         return {.solid = "M2 3 H8.5 L11 6 H22 A2 2 0 0 1 24 8 V19.5 A2 2 0 0 1 22 21.5 H2 A2 2 0 0 1 0 19.5 V5 "
                          "A2 2 0 0 1 2 3 Z"};
     case Icon::drive:
         return {.lines = "M3 7 H21 A2 2 0 0 1 23 9 V16 A2 2 0 0 1 21 18 H3 A2 2 0 0 1 1 16 V9 A2 2 0 0 1 3 7 Z",
                 .solid = "M16 11 H19.5 V14 H16 Z"};
+    case Icon::song:
+        return {.lines = "M9 18 V6 L20 4 V16",
+                .solid = "M4 18 A2.5 2.5 0 1 0 9 18 A2.5 2.5 0 1 0 4 18 Z "
+                         "M15 16 A2.5 2.5 0 1 0 20 16 A2.5 2.5 0 1 0 15 16 Z"};
     }
     return {};
 }

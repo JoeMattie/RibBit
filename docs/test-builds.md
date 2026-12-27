@@ -14,15 +14,9 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
 ## Cut a release
 
-1. **Choose the commit.** This is the release candidate. It is on a branch on GitHub, and all its tests pass on our Mac too, because the release run tests on Windows only. Check the commit out and run:
+1. **Choose the commit.** This is the release candidate. It is on a branch on GitHub. Before a release, it needs two results for exactly the commit that ships: a full hosted Windows run, and the complete Mac test suite. A green run of **Mac tests** at GitHub counts as the complete Mac suite when its page names exactly this commit: `gh workflow run mac.yml --ref <branch>`. That hosted Mac run may be reused for the release and need not be repeated on a local Mac. The release run in step 4 is separate: it builds the Windows app, checks that it starts, and publishes the release.
 
-   ```sh
-   cmake --preset app && cmake --build --preset app && ctest --preset app
-   ```
-
-   Instead of these three commands, a green run of **Mac tests** at GitHub counts too, if its page names exactly this commit: `gh workflow run mac.yml --ref <branch>`.
-
-   Then run the memory check, with the preset `memory-check` in all three commands, and the planted faults.
+   The memory check, with the preset `memory-check` in all three commands, and the planted faults run at night on the newest `main`. They do not hold up a release.
 
 2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
 
@@ -54,6 +48,8 @@ Every change that testers can see gets a release of its own, as soon as it is re
    app/mac/make_app.sh --release 0.1.0-test.2
    ```
 
+   Set `ICONSEQUENCE_NOTARY_PROFILE` to the name of the login for Apple's check first. The script then signs the app, and Apple checks it. If that does not work, it says NOT SIGNED FOR OTHER MACS with the reason, and the zip has the local signature. Run it again with `--replace` when the reason is gone.
+
    This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/RibBit Test Builds`. It does not run the tests again.
 
    It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone: it is deleted before the new one is uploaded. If that upload fails, the release has no Mac zip until you run the command again.
@@ -72,9 +68,7 @@ Never move a release's tag, and never delete it to use the version again. Tester
 
 ### Why the Mac zip is not for testers yet
 
-A browser marks what it downloads. By default, macOS does not simply open a marked app that is not signed with a Developer ID and notarized by Apple. It warns that it cannot check the app, in words that depend on the version of macOS. Our app has neither, so expect this on every Mac, also on the one that made the app.
-
-The app is not damaged, and downloading it again does not help. Before we can hand it out for Macs, it needs [a Developer ID signature and notarization](https://support.apple.com/en-us/102445), and for those we need an Apple developer account. Please don't ask testers to get around the warning: it protects them, and they cannot know that this file is harmless. Until then, the Mac zip only keeps both halves of a build together.
+The Mac zip is signed with a Developer ID and checked by Apple. Nobody has opened a copy downloaded from the release page yet, so its first launch from a download is still unconfirmed. Until that is confirmed, the Mac zip is not for testers and only keeps both halves of a build together. Please don't ask testers to work around any warning they see.
 
 ## Without a release
 

@@ -9,6 +9,8 @@ enum class Icon {
     stop,
     toStart,
     loop,
+    record,
+    metronome,
     // Editing
     undo,
     redo,
@@ -52,9 +54,9 @@ enum class Icon {
     soundSettings,
     about,
     // Songs
-    up,
     folder,
-    drive
+    drive,
+    song
 };
 
 /// Draws a picture in the middle of an area, in the colour that is set.

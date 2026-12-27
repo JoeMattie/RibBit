@@ -1,4 +1,5 @@
 // Every .cpp in this folder is listed here and nowhere else.
+#include "AveragedSoundClock.cpp"
 #include "GridArea.cpp"
 #include "GridKeys.cpp"
 #include "GridLayout.cpp"

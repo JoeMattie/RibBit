@@ -874,7 +874,8 @@ TEST_CASE("a new song has a delay in FX 1 that no track sends to")
 {
     const Song song = makeNewSong();
     CHECK(song.effects[0] == Effect{Delay{}});
-    CHECK(std::all_of(song.effects.begin() + 1, song.effects.end(), [](const Effect& effect) { return effect == Effect{NoEffect{}}; }));
+    CHECK(std::all_of(song.effects.begin() + 1, song.effects.end(),
+        [](const Effect& effect) { return effect == Effect{NoEffect{}}; }));
     CHECK(std::ranges::all_of(song.tracks, [](const TrackSettings& track) { return track.sends == noSends; }));
 }
 

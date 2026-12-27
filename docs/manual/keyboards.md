@@ -43,7 +43,7 @@ With **Computer** on and the Keytar shown:
 
 With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. The colouring changes only the colours. Every key still plays and writes its own note. The piano is unchanged.
 
-![The RibBit main window from 0.1.0-test.48 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. Pattern chips, note tails, stops, controls, the four-row button grid, and the selected pattern are shown for the test song Pond at midnight.](../images/two-rows.png)
+![The RibBit main window from 0.1.0-test.50 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. The five-row left shelf is at the bottom left, the controls are to its right, and pattern chips, note tails, stops, the instrument row Lead, and the selected pattern are shown for the test song Pond at midnight.](../images/two-rows.png)
 
 ## Hold several keys and write chords
 
@@ -66,7 +66,7 @@ With **Write** on, keys held together write a chord on the step of the first key
 - One chord is one undo step. Undo removes the chord and restores everything it replaced.
 - The cursor stays on the lowest note while the keys are held. With **Auto step** on, the cursor moves one step when the last key goes up or the next chord begins.
 
-> **Not in test 48.** On `main`, when the keys go up, the selection becomes as tall as the chord that was played, on the tracks of its pattern row. With **Auto step** on, the selection is on the next step, so **Stop note** ends all notes of the chord. Without **Auto step**, the pitch buttons, **Copy**, **Cut**, and **Delete** work on the whole chord. **Stop note** while the keys are held works the same as after they go up. A larger manual selection is replaced to fit what the keys played. **Step** and **Break** after a chord use the track of its lowest note.
+When the keys go up, the selection becomes as tall as the chord that was played, on the tracks of its pattern row. With **Auto step** on, the selection is on the next step, so **Stop note** ends all notes of the chord. Without **Auto step**, the pitch buttons, **Copy**, **Cut**, and **Delete** work on the whole chord. **Stop note** while the keys are held works the same as after they go up. A larger manual selection is replaced to fit what the keys played. **Step** and **Break** after a chord use the track of its lowest note. A chord that goes round in its row, such as one on tracks 3, 4 and 1, selects all 4 tracks; **Stop note** and **Delete** then also replace what is on track 2, and **Undo** brings it back.
 
 ### What ends a chord
 
@@ -75,8 +75,8 @@ Moving the cursor, changing the selection, pressing in the **Note Grid**, **Clon
 These changes do not end the chord:
 
 - The controls of the Synth panel, **Tempo**, **Shuffle %**, **Volume**, a track fader in the **Mixer**, **MUTE**, and **SOLO**.
-- A change of **Velocity**. On `main`, **Velocity** changes the note at the cursor, or every selected note with **Vel. to all**, and the keys pressed afterward get that velocity. In test 48, changing **Velocity** while a key was down ended the chord, and so did Undo or Redo of it.
-- Undo and Redo of any of these changes. On `main`, the chord goes on too. If Undo or Redo brings another column on screen, the chord always ends. While you hold a chord on `main`, **Velocity** follows Undo and Redo only when they change the note at the cursor. In test 48, with **Auto step** on, undoing a turned control while holding a MIDI chord made **Velocity** jump to the hardest hit of the lowest key, and the next on-screen key got that velocity. On `main`, that no longer happens.
+- A change of **Velocity**. **Velocity** changes the note at the cursor, or every selected note with **Vel. to all**, and the keys pressed afterward get that velocity.
+- Undo and Redo of any of these changes. The chord goes on too. If Undo or Redo brings another column on screen, the chord always ends. While you hold a chord, **Velocity** follows Undo and Redo only when they change the note at the cursor.
 
 Undo of notes written by the chord ends the chord and takes out what the keys wrote, or only the last part of it. The keys sound on, and the next key begins a new chord at the cursor. If other notes of the chord are left, the new one takes the place of the lowest, and one more Undo restores it.
 

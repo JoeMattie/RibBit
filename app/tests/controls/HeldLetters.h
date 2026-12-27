@@ -35,6 +35,7 @@ struct HeldLetters : ChosenKeyboard, KeyboardRig {
         app.toggles.setComputerKeysPlayNotes(true);
         app.workspace.setWriting(false);
         area.windowKeys().isKeyDown = [this](int letter) { return heldForSystem.contains(letter); };
+        area.windowKeys().isRepeat = [this] { return isRepeating; };
     }
 
     void press(int letter)
@@ -63,6 +64,7 @@ struct HeldLetters : ChosenKeyboard, KeyboardRig {
     }
 
     std::set<int> heldForSystem;
+    bool isRepeating = false; ///< What the system says about every key press from now on.
     HiddenWindow window{area};
 };
 

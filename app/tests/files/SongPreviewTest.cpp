@@ -357,7 +357,8 @@ TEST_CASE("Escape goes back to the open song first, and closes the window the ne
     }
     SUBCASE("from another folder")
     {
-        rig.click(test::find<juce::Button>(*rig.songWindow(), "Folder above"));
+        rig.songWindow()->songBrowser().goUp();
+        rig.settle();
         REQUIRE(rig.names() != "Demos, Tram, [Bus]*");
         rig.type(escape);
     }

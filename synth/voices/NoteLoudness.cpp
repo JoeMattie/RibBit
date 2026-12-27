@@ -42,10 +42,21 @@ NoteLoudness::NoteLoudness(const InstrumentSound& sound, double msPerStep)
 
 float NoteLoudness::at(double ms) const
 {
+    return levelAt(ms, 1);
+}
+
+float NoteLoudness::heightAt(double ms) const
+{
+    return levelAt(ms, 0.5);
+}
+
+float NoteLoudness::levelAt(double ms, double powerOfFalls) const
+{
     const double held = std::min(ms, letGo);
     const double rise = std::min(1.0, held / attack);
-    const double fall = leftAfter((held - attack) / decay);
-    return static_cast<float>(rise * (sustain + (1 - sustain) * fall) * leftAfter((ms - letGo) / release));
+    const double fall = leftAfter(powerOfFalls * (held - attack) / decay);
+    const double fade = leftAfter(powerOfFalls * (ms - letGo) / release);
+    return static_cast<float>(rise * (sustain + (1 - sustain) * fall) * fade);
 }
 
 bool NoteLoudness::isHeldAt(double ms) const

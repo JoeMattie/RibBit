@@ -11,9 +11,7 @@ RibBit keeps recovery copies of unsaved work and, on Windows, spare copies of sa
 
 While a song has unsaved changes, RibBit writes a recovery copy on this computer, usually at most about 10 seconds behind. It waits about five seconds after a change before writing a copy, and a slow drive can take longer. If recovery copies cannot be written, for example because the disk is full, RibBit warns once and keeps trying. Copies can then be further behind until one is written again. Recovery needs a completed copy. If RibBit stops before the first copy is finished, a new song has nothing to recover.
 
-If the app stops before you save and a completed copy is there, the next start offers to recover that song, delete the copy, or leave it for later. A recovered song opens with the unsaved dot, and its first **Save** offers **Save as** before it replaces the original file, or the copy of that file if it was brought over.
-
-> **In test 48, wait after Save as on a slow drive.** After a recovery, the first save uses Save as. Do not save again until the message starts with "Saved" and the new name, such as "Saved Night bus.rib". If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was.
+If the app stops before you save and a completed copy is there, the next start offers to recover that song, delete the copy, or leave it for later. A recovered song opens with the unsaved dot, and its first **Save** offers **Save as** before it replaces the original file, or the copy of that file if it was brought over. A recovery copy also remembers whether **Instrument Track Lock Mode** was switched since the last Save.
 
 If a drive stops answering while RibBit opens or deletes a song on it, **Save**, **Open**, and closing RibBit wait until it answers. If you have to force RibBit to close, press **Recover** at the next start.
 

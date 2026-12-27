@@ -52,7 +52,8 @@ Levels Mixer::mix(const Song& song,
     double stepFrames,
     const TrackBlocks& tracks,
     const TrackBlocks& earlier,
-    StereoBlock out)
+    StereoBlock out,
+    std::span<const float> click)
 {
     const auto follow = [this](SmoothGain& gain, float wanted) {
         if (isFirstMix)
@@ -79,6 +80,10 @@ Levels Mixer::mix(const Song& song,
         }
     }
     effects.addTo(out, tracks, song, stepFrames);
+    for (std::size_t frame = 0; frame < click.size(); ++frame) {
+        out.left[frame] += click[frame];
+        out.right[frame] += click[frame];
+    }
     follow(masterGain, shareOf(song.masterVolume));
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
