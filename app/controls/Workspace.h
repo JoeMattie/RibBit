@@ -266,7 +266,8 @@ public:
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
-    /// its new velocities, and a key that waits keeps its own. See change() about the slider.
+    /// its new velocities, and a key that waits keeps its own. While cursorFollows(), it is only for the next note. See
+    /// change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
@@ -285,7 +286,8 @@ public:
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
 
     // The selected slots
-    bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
+    /// Whether at least one of them holds a note that was chosen, see cursorFollows().
+    bool isNoteSelected() const { return !cursorFollows() && selectedNotes() > 0; }
     void clear();
     /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
     /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
@@ -366,6 +368,9 @@ public:
     PlayPosition playhead() const;
     /// Whether the playhead lies in the column on screen.
     bool isPlayheadShown() const;
+    /// Whether the cursor goes along its row with the playhead, as it does while recording. It only passes the notes
+    /// there, and nobody has chosen them. So the tools for selected slots have to wait.
+    bool cursorFollows() const { return isRecording() && isPlayheadShown(); }
 
     /// Shows the person a short message, such as why something did not happen.
     void say(const juce::String&);
@@ -542,6 +547,7 @@ private:
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);

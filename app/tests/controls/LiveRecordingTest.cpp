@@ -1,5 +1,8 @@
 #include "../midi/MidiRig.h"
 
+#include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
+
 #include <array>
 #include <chrono>
 #include <string>
@@ -177,7 +180,6 @@ TEST_CASE("each kind of keys writes a note where it is heard, and a stop where i
             CHECK(rig.steps() == example.expected);
             const int step = static_cast<int>(std::string(example.expected).find('n'));
             CHECK(rig.noteAt(0, step)->pitch == Pitch{48});
-            CHECK(rig.cursor() == "1:1");
         }
 }
 
@@ -368,6 +370,139 @@ TEST_CASE("a key belongs to the row of the cursor, and one on another row lets g
     rig.lift(2);
     CHECK(rig.steps(1) == "n-......");
     CHECK(rig.steps(3) == ".n.-....");
+}
+
+TEST_CASE("while recording, the cursor goes along its row with the playhead")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    workspace.select(SlotRect::wholeTrack(0));
+    rig.play();
+    rig.goTo(10);
+    CHECK(rig.cursor() == "1:1");
+    CHECK(workspace.selection() == SlotRect::single({0, 0}));
+    rig.goTo(260);
+    CHECK(rig.cursor() == "1:3");
+    rig.cursorOn(3, 8);
+    rig.goTo(385);
+    CHECK(rig.cursor() == "3:4");
+    CHECK(workspace.selection() == SlotRect::single({2, 3}));
+    rig.goTo(1010); // The pattern begins again.
+    CHECK(rig.cursor() == "3:1");
+
+    SUBCASE("until the music stops")
+    {
+        workspace.togglePlay();
+    }
+    SUBCASE("until Record is off")
+    {
+        workspace.setRecordOn(false);
+    }
+    SUBCASE("until Write is off")
+    {
+        workspace.setWriting(false);
+    }
+    rig.goTo(1300);
+    CHECK(rig.cursor() == "3:1");
+}
+
+TEST_CASE("the cursor follows with the sound that comes out of the speakers")
+{
+    DelayedRig rig(0.2);
+    rig.goTo(310); // Step 3 is made, and step 1 is heard.
+    CHECK(rig.workspace.cursor() == SlotPosition{0, 0});
+    rig.goTo(340);
+    CHECK(rig.workspace.cursor() == SlotPosition{0, 1});
+}
+
+TEST_CASE("the cursor waits while something is dragged, and while the screen shows a pattern that does not play")
+{
+    RecordingRig rig(8);
+    rig.openTwoColumns();
+    auto& workspace = rig.app.workspace;
+    rig.cursorOn(1, 1);
+    workspace.setRecordOn(true);
+    rig.play();
+    rig.goTo(10);
+
+    SUBCASE("a drag")
+    {
+        workspace.setDragging(true);
+        rig.goTo(260);
+        CHECK(rig.cursor() == "1:1");
+        workspace.setDragging(false);
+        CHECK(rig.cursor() == "1:3");
+    }
+    SUBCASE("another pattern")
+    {
+        workspace.turnTo(1);
+        rig.goTo(260);
+        CHECK_FALSE(workspace.cursorFollows());
+        CHECK(rig.cursor() == "1:1");
+        rig.cursorOn(3, 5);
+        rig.goTo(385);
+        CHECK(rig.cursor() == "3:5");
+    }
+}
+
+TEST_CASE("while recording, Velocity is for the next key and not for the notes that the cursor passes")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 2, oldNote);
+    rig.put(1, 2, oldNote);
+    rig.play();
+    rig.goTo(260);
+    REQUIRE(workspace.noteAtCursor() == oldNote);
+    workspace.setVelocity(Velocity{40});
+    workspace.setVelocity(Velocity{50});
+    CHECK(rig.app.editor.song() == rig.before);
+
+    workspace.select(SlotRect::single({1, 2})); // As the arrow keys do.
+    CHECK(workspace.velocity() == Velocity{50});
+    rig.goTo(510);
+    rig.touch(1, 48);
+    rig.goTo(640);
+    rig.lift(1);
+    CHECK(rig.steps(2) == "..o.n-..");
+    CHECK(rig.noteAt(1, 4)->velocity == Velocity{50});
+
+    rig.cursorOn(1, 3); // A tap still shows the velocity of its note.
+    CHECK(workspace.velocity() == oldNote.velocity);
+}
+
+TEST_CASE("tools for selected slots are grey while recording, so that they do not flicker with the notes on the way")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 0, oldNote);
+    LeftShelf shelf{rig.app};
+    ControlsArea controls{rig.app};
+    const auto enabled = [&] {
+        juce::StringArray titles;
+        for (const char* title : {"Clear", "Clone", "Clone notes to the right", "Select between two slots",
+                                  "Transpose up a semitone", "Step forward", "Pattern break", "Stop note"})
+            if (find(shelf, title).isEnabled())
+                titles.add(title);
+        for (const char* title : {"Glide", "Cut", "Copy", "Select track", "Select all"})
+            if (find(controls, title).isEnabled())
+                titles.add(title);
+        return titles;
+    };
+    const auto all = enabled();
+    CHECK(all.size() == 13);
+    CHECK(workspace.isNoteSelected());
+
+    rig.play();
+    for (const int at : {10, 130, 1010}) {
+        CAPTURE(at);
+        rig.goTo(at);
+        CHECK(enabled() == juce::StringArray{"Pattern break", "Stop note"});
+        CHECK_FALSE(workspace.isNoteSelected()); // For Set notes.
+    }
+    workspace.setRecordOn(false);
+    CHECK(enabled() == all);
+    CHECK(workspace.isNoteSelected());
 }
 
 TEST_CASE("a key is heard while it is held as if nothing were written, and later passes play what was recorded")

@@ -497,7 +497,7 @@ void Workspace::tapSlot(SlotPosition position, bool isPlain)
     const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
-    showVelocityOfNoteAtCursor();
+    showVelocityOf(noteAtCursor());
     if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral && !isInstrumentKept())
         switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
@@ -935,7 +935,7 @@ void Workspace::setDragging(bool isDragging)
 
 bool Workspace::canClone() const
 {
-    return holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
+    return !cursorFollows() && holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
 }
 
 void Workspace::pressClone()
@@ -1278,7 +1278,8 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
+    if (!cursorFollows())
+        changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
@@ -1435,7 +1436,7 @@ SlotPosition Workspace::besideSelection(SlotDistance direction) const
 
 bool Workspace::canCloneToTheRight() const
 {
-    return !isDragging() && landingOfCopyAt(besideSelection({.steps = 1}));
+    return !isDragging() && !cursorFollows() && landingOfCopyAt(besideSelection({.steps = 1}));
 }
 
 void Workspace::cloneToTheRight()
@@ -1893,6 +1894,10 @@ void Workspace::followTo(const Playhead& now)
     const bool screenLeads = looping && !group();
     if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtSlot() && !loopBeforeCopy)
         showPlace(*place);
+    if (cursorFollows()) {
+        const SlotPosition there{cursorPosition.track, now.position.step};
+        placeCursor(there, SlotRect::single(there));
+    }
 }
 
 void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
@@ -1941,7 +1946,12 @@ void Workspace::shiftSelection(SlotDistance distance)
 
 void Workspace::showVelocityOfNoteAtCursor()
 {
-    const auto note = noteAtCursor();
+    if (!cursorFollows())
+        showVelocityOf(noteAtCursor());
+}
+
+void Workspace::showVelocityOf(const std::optional<Note>& note)
+{
     if (note && std::exchange(nextVelocity, note->velocity) != note->velocity)
         tellModeChanged();
 }
