@@ -67,6 +67,10 @@ Question savingLosesParts();
 
 // OK
 Question nothingToExport(const Error& why);
+// Try again, OK
+Question exportFolderIsGone(const juce::File& chosen, const juce::File& usual);
+// Other folder, Cancel
+Question folderNotUsed(const juce::File&, const juce::String& why);
 // Export, Cancel
 Question exportSong(const ExportOffer&);
 // The title of the box while an export runs.

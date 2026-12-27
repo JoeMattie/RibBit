@@ -93,6 +93,11 @@ public:
     {
         then(std::nullopt);
     }
+    void chooseFolder(const juce::String&, const juce::File&,
+                      std::function<void(std::optional<juce::File>)> then) override
+    {
+        then(std::nullopt);
+    }
 };
 
 } // namespace
