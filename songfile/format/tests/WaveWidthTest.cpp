@@ -142,6 +142,9 @@ TEST_CASE("Hiss and Clap have no width: what the app remembers for them is not i
         CHECK_FALSE(has(text, "width\""));
         CHECK(settingOf(opened(text).song, "width") == ControlValue(50.0));
         CHECK(finishedSound(sound(wave, 20), rules).controls.at("width") == ControlValue(50.0));
+        const std::string file = soundToText(sound(wave, 20), rules).value();
+        CHECK(has(file, version(1)));
+        CHECK(file == soundToText(sound(wave, 50), rules).value());
     }
 }
 
@@ -225,6 +228,37 @@ TEST_CASE("a damaged width of a wave is repaired")
         const OpenedSong song = openedSine("\"sine_width\": " + width);
         CHECK(settingOf(song.song, "width") == ControlValue(expected));
         CHECK(song.report.repairs.kept() == std::vector<std::string>{"Instrument 1: sine_width"});
+    }
+}
+
+TEST_CASE("a width that the wave does not use says nothing, however wrong it is")
+{
+    std::vector<std::string> waves{"pulse", "hiss", "clap"};
+    waves.insert(waves.end(), wavesWithOwnName.begin(), wavesWithOwnName.end());
+    for (const std::string& wave : waves) {
+        const std::string song = songToText(songOf(wave, 50), rules).value();
+        const std::string file = soundToText(sound(wave, 50), rules).value();
+        const std::string inFile = "\"waveform\": \"" + (wave == "pulse" ? "square" : wave) + '"';
+        for (const std::string name : {"width", "sine_width", "metal_width", "hiss_width", "clap_width"}) {
+            const bool hasWidth = wave != "hiss" && wave != "clap";
+            if (hasWidth && name == (wave == "pulse" ? "width" : wave + "_width"))
+                continue;
+            for (const std::string value : {"20", "50", "80", "-3", "1e999", "\"wide\"", "null", "[20]", "{\"a\": 1}"}) {
+                CAPTURE(wave);
+                CAPTURE(name);
+                CAPTURE(value);
+                const std::string setting = '"' + name + "\": " + value;
+                const std::string before = setting + ", " + inFile;
+                for (const std::string& both : {before, inFile + ", " + setting, setting + ", " + before}) {
+                    const OpenedSong asSong = opened(with(song, inFile, both));
+                    CHECK_FALSE(asSong.report.keepOriginal());
+                    CHECK(songToText(asSong.song, rules).value() == song);
+                    const OpenedSound asSound = soundFromText(with(file, inFile, both), rules).value();
+                    CHECK_FALSE(asSound.report.keepOriginal());
+                    CHECK(soundToText(asSound.sound, rules).value() == file);
+                }
+            }
+        }
     }
 }
 
