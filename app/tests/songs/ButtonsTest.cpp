@@ -1417,10 +1417,10 @@ TEST_CASE("what was copied is gone once Track Lock is switched, because its note
         rig.deliverChanges();
     };
     const auto copyGroup = [&rig] {
-        rig.selectGroup(0, 1);
         rig.press("Copy group");
         REQUIRE_FALSE(rig.isGreyedOut("Paste group as repeats"));
     };
+    rig.selectGroup(0, 1); // It stays selected.
     copyGroup();
     switchTo(switchTrackLockOn(makeNewSong().instruments.front()));
     CHECK(rig.isGreyedOut("Paste group as repeats"));

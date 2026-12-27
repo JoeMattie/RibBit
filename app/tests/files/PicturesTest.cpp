@@ -222,8 +222,13 @@ bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
     return true;
 }
 
-const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
-                                        "Delete",  "Cancel export", "Delete the copies"};
+const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",           "Close anyway",
+                                        "Delete",  "Cancel export", "Delete the copies", "Switch on"};
+
+bool losesSomething(const juce::String& question, const juce::String& answer)
+{
+    return answersThatLose.contains(answer) && question != "switch-track-lock-on-without-a-change";
+}
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")
@@ -242,7 +247,8 @@ TEST_CASE("no question makes it easy to lose something")
 TEST_CASE("Return and Escape never pick an answer that loses something")
 {
     struct Asked {
-        explicit Asked(const Question& toAsk) : question(toAsk), box(toAsk), window(sized(box))
+        Asked(const juce::String& itsName, const Question& toAsk)
+            : name(itsName), question(toAsk), box(toAsk), window(sized(box))
         {
             box.onAnswer = [this](int answer) { given = answer; };
         }
@@ -252,6 +258,7 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
             return toSize;
         }
 
+        const juce::String name;
         const Question question;
         QuestionBox box;
         std::optional<int> given;
@@ -262,7 +269,7 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
         CAPTURE(key);
         std::vector<std::unique_ptr<Asked>> asked;
         for (const auto& [name, question] : questions)
-            asked.push_back(std::make_unique<Asked>(question));
+            asked.push_back(std::make_unique<Asked>(name, question));
         juce::Thread::sleep(600); // They have to have been there for half a second.
         for (const auto& one : asked) {
             CAPTURE(one->question.title);
@@ -271,7 +278,7 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
             one->window.getPeer()->handleKeyPress(juce::KeyPress{key});
             test::deliverMessages();
             REQUIRE(one->given);
-            CHECK_FALSE(answersThatLose.contains(one->question.answers[static_cast<size_t>(*one->given)].label));
+            CHECK_FALSE(losesSomething(one->name, one->question.answers[static_cast<size_t>(*one->given)].label));
             if (key == juce::KeyPress::escapeKey)
                 CHECK(*one->given == one->question.escape);
         }
@@ -418,7 +425,7 @@ TEST_CASE("every answer that loses something has a warning, no other has one, an
             CAPTURE(answer.label);
             auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             const auto points = test::pointsUnlikeUsual(button);
-            if (answersThatLose.contains(answer.label)) {
+            if (losesSomething(name, answer.label)) {
                 CHECK(points > 100);
                 found.addIfNotAlreadyThere(answer.label);
             } else

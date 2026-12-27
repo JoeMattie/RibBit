@@ -3,6 +3,8 @@
 #include "core/edit/TrackLockCommands.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <set>
 
 namespace iconsequence {
 
@@ -17,6 +19,17 @@ bool hasNotes(const Song& song)
     });
 }
 
+/// Not all patterns, because a copy can take the number of an empty one that stands nowhere.
+std::size_t countInOrder(const Song& song)
+{
+    std::set<PatternId> found;
+    for (const Column& column : song.order)
+        for (const auto& pattern : column.patterns)
+            if (pattern)
+                found.insert(*pattern);
+    return found.size();
+}
+
 void switchOn(Workspace& workspace)
 {
     workspace.change(switchTrackLockOn(makeNewSong().instruments.front()));
@@ -24,10 +37,10 @@ void switchOn(Workspace& workspace)
 
 void switchOff(Workspace& workspace, const Editor& editor)
 {
-    const auto before = editor.song().patterns.size();
+    const auto before = countInOrder(editor.song());
     if (!workspace.change(switchTrackLockOff()))
         return;
-    if (const auto copies = static_cast<int>(editor.song().patterns.size() - before); copies > 0)
+    if (const auto copies = static_cast<int>(countInOrder(editor.song()) - before); copies > 0)
         workspace.say(juce::String{copies} + (copies == 1 ? " pattern was" : " patterns were") +
                       " copied, so that each row keeps its instruments.");
 }
