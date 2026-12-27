@@ -96,7 +96,7 @@ TEST_CASE("an oscillator that is off shows what it would start with, and nothing
     CHECK(rig.tile("glide_time")->isEnabled());
 
     Pointer{*rig.tile("tune")}.turnWheel(2);
-    Pointer{*rig.choices("waveform")}.turnWheel(2);
+    CHECK(rig.choices("waveform")->keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
     CHECK(rig.sound().controls == first);
     CHECK_FALSE(hasOtherOscillators(rig.sound()));
     CHECK(test::undoStepsIn(rig.app.editor) == steps);

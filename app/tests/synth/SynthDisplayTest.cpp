@@ -104,10 +104,31 @@ TEST_CASE("the list scrolls to a wave that is chosen, and stays where somebody s
     rig.set(Control::volume, -6);
     CHECK(rig.isInView("Sine"));
 
-    Pointer{*rig.choices("waveform")}.turnWheel(-1);
+    CHECK(rig.choices("waveform")->keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
     rig.settle();
     CHECK(rig.valueOf("waveform") == static_cast<double>(Waveform::hiss));
     CHECK(rig.isInView("Hiss"));
+}
+
+TEST_CASE("the wheel over the waves scrolls their list, and the sound stays as it is")
+{
+    DisplayRig rig;
+    rig.choose(Waveform::triangle);
+    const auto before = rig.sound();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    const auto turnOver = [&](const juce::String& wave, float notches) {
+        Pointer{test::buttonNamed(*rig.page, "Wave " + wave)}.turnWheel(notches);
+        rig.settle();
+    };
+    turnOver("Sine", -1);
+    CHECK(rig.waveList().getViewPositionY() > 0);
+    turnOver("Organ", -10);
+    CHECK(rig.isInView("Clap"));
+    CHECK_FALSE(rig.isInView("Sine"));
+    turnOver("Clap", 10);
+    CHECK(rig.isInView("Sine"));
+    CHECK(rig.sound() == before);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
 }
 
 TEST_CASE("the display follows the wave, and Width in the middle of a drag, and nothing else")

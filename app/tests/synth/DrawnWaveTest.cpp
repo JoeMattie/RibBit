@@ -113,7 +113,7 @@ TEST_CASE("while an automation note is armed, the choice of a wave goes into the
     }
 }
 
-TEST_CASE("the wheel and the keys go as far as the last wave that there is, and back at once")
+TEST_CASE("the arrow keys go as far as the last wave that there is, and back at once")
 {
     for (const bool hasDrawn : {false, true}) {
         CAPTURE(hasDrawn);
