@@ -505,9 +505,10 @@ void Workspace::showSide(PatternSide side)
 
 void Workspace::turnOver(PatternSide side)
 {
+    if (side == sideInView)
+        return; // Such as after Undo of a velocity, and the chord that is held goes on.
     closeChord();
-    if (std::exchange(sideInView, side) == side)
-        return;
+    sideInView = side;
     const bool wasArmed = forgetArmed();
     beginOrEndTake();
     lastErasure.reset();
