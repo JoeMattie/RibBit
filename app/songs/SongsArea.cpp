@@ -7,6 +7,7 @@ namespace iconsequence {
 namespace {
 constexpr int buttonsWidth = 305;
 constexpr int gapBetweenPanels = 5;
+constexpr int millisecondsUntilTheSoundsRest = 150;
 
 juce::String namesOf(const PlaceRange& range, const juce::String& between)
 {
@@ -269,7 +270,8 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
-    pictures.show(context.editor.snapshot());
+    if (pictures.show(context.editor.snapshot()))
+        soundsRest.startTimer(millisecondsUntilTheSoundsRest);
     strip.show(stripState());
 }
 

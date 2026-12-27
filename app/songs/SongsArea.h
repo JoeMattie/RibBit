@@ -68,6 +68,11 @@ private:
     std::optional<Selected> heldForNumberUp;
 
     patterns::PatternPictures pictures;
+    juce::TimedCallback soundsRest{[this] {
+        soundsRest.stopTimer();
+        pictures.soundsRest();
+        refreshStrip();
+    }};
     songs::SongStrip strip;
     juce::Rectangle<int> stripPanel, buttonsPanel;
     SongButton addNew{"NEW", "New", {}};

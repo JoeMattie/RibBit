@@ -1,7 +1,9 @@
 #include "SongRig.h"
 
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SongCommands.h"
 
+#include <chrono>
 #include <map>
 #include <set>
 #include <utility>
@@ -183,6 +185,47 @@ TEST_CASE("a chip changes at once with a held note, a paste, undo and redo, also
     rig.redo();
     rig.redo();
     CHECK(looksLike(shown(), pasted));
+}
+
+TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and not while it goes on")
+{
+    auto song = test::songPlaying({0, 1});
+    song.instruments.front().controls = {{"sustain", 0.0}, {"decay", 300.0}};
+    SongRig rig(song);
+    SUBCASE("while the song plays")
+    {
+        rig.app.workspace.togglePlay();
+        rig.runSteps(1);
+    }
+    SUBCASE("while it stands still") {}
+
+    const auto shown = [](SongRig& songs) { return songs.slotInView({1, 0}).fill; };
+    const auto turn = [&rig](double decay) {
+        REQUIRE(rig.app.workspace.changeSound(setInstrumentControl(InstrumentNumber{1}, "decay", decay)));
+        rig.deliverChanges();
+    };
+    const auto before = shown(rig);
+    using Clock = std::chrono::steady_clock;
+    bool goesOn = true; // On a busy computer, the wait between two movements can be so long that it is a rest.
+    for (int movement = 1; movement <= 8 && goesOn; ++movement) {
+        const auto last = Clock::now();
+        turn(1000.0 * movement);
+        rig.waitForTimers(40);
+        rig.runSteps(1);
+        goesOn = Clock::now() - last < std::chrono::milliseconds{150};
+        if (goesOn)
+            CHECK(shown(rig) == before);
+    }
+    turn(9000.0);
+    rig.waitForTimers(200);
+    const auto after = shown(rig);
+    CHECK_FALSE(looksLike(after, before));
+    SongRig opened(rig.app.editor.song());
+    CHECK(looksLike(after, shown(opened)));
+
+    rig.app.workspace.change(setSlot(1, {0, 1}, Note{.pitch = Pitch{100}})); // A note does not wait.
+    rig.deliverChanges();
+    CHECK_FALSE(looksLike(shown(rig), after));
 }
 
 TEST_CASE("a pattern without notes is grey, and so is one that was just made")
@@ -699,9 +742,16 @@ TEST_CASE("a long song needs the colours of only the patterns that are in view")
         return juce::Image{};
     };
     rig.open(test::songPlaying(longSong(mostOrderEntries))); // Each of its patterns is another one.
-    CHECK(asked.size() >= 19);
-    CHECK(asked.size() <= 20);
-    CHECK_FALSE(asked.contains(test::numbered(100)));
+    const auto inView = asked;
+    CHECK(inView.size() >= 19);
+    CHECK(inView.size() <= 20);
+    CHECK_FALSE(inView.contains(test::numbered(100)));
+
+    asked.clear();
+    rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "sustain", 0.0));
+    rig.deliverChanges();
+    rig.waitForTimers(200);
+    CHECK(asked == inView);
 }
 
 TEST_CASE("18 whole columns are in view, and the arrows scroll the strip and are greyed out at the ends")
