@@ -496,6 +496,22 @@ TEST_CASE(
         saveGoesOn();
         CHECK(rig.app.editor.song() == makeNewSong());
     }
+    SUBCASE("New, and then Quit")
+    {
+        rig.desk.newSong();
+        rig.quit();
+        saveGoesOn();
+        CHECK(rig.hasEnded);
+        CHECK(rig.openTitle() == "Bus");
+    }
+    SUBCASE("Quit, and then New")
+    {
+        rig.quit();
+        rig.desk.newSong();
+        saveGoesOn();
+        CHECK_FALSE(rig.hasWindowGone);
+        CHECK(rig.app.editor.song() == makeNewSong());
+    }
     SUBCASE("Open, New and then Open")
     {
         rig.desk.open(rig.song("Tram"));

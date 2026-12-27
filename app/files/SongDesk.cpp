@@ -174,6 +174,7 @@ bool SongDesk::comesAfterLook(const Then& again)
     if (looksForSong == 0 || !hasNothingToAsk())
         return false;
     afterLookForSong = again;
+    afterAnyLook = nullptr;
     return true;
 }
 
@@ -360,6 +361,7 @@ bool SongDesk::isStillAgreed(const Leaving& leaving)
 void SongDesk::close(std::function<void()> then)
 {
     if (filesToLookInto > 0 && hasNothingToAsk()) { // Also for an export: it has not begun, so nobody could cancel it.
+        afterLookForSong = nullptr;
         afterAnyLook = [this, then] {
             if (questions.empty())
                 close(then);
