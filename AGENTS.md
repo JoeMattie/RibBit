@@ -66,7 +66,8 @@ Change only the files that your task gives you. Ask the coordinator for a change
 
 **Before a merge.** A review has found nothing that must be fixed, and the tests for what you changed have passed on this Mac. A test that really fails always blocks.
 
-- **Memory check and planted faults.** They run for changes to storage or the sound engine, and once for each release candidate. A planted fault is a mistake put into the code on purpose, to see that a test notices it.
+- **Planted faults.** They run for changes to storage or the sound engine, and once for each release candidate. A planted fault is a mistake put into the code on purpose, to see that a test notices it.
+- **The memory check** runs at night on the newest `main`. Neither a pull request nor a release candidate gets one of its own.
 
 **Runs at GitHub.** Neither a pull request nor a merge starts one. All tests run for a release. Before a merge, the Windows run (`gh workflow run build.yml --ref <branch>`) and the Mac run (`mac.yml`) are started by hand only for:
 

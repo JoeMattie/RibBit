@@ -60,6 +60,12 @@ std::optional<SlotDistance> directionOfArrow(const juce::KeyPress& key)
     return std::nullopt;
 }
 
+std::optional<SlotDistance> directionToCarry(const juce::KeyPress& key)
+{
+    const bool isShiftAlone = key.getModifiers() == juce::ModifierKeys{juce::ModifierKeys::shiftModifier};
+    return isShiftAlone ? directionOfArrow(juce::KeyPress{key.getKeyCode()}) : std::nullopt;
+}
+
 bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())

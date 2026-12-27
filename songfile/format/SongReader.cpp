@@ -186,12 +186,14 @@ void SongReader::readColumn(JsonValue source)
 
 void SongReader::readSongFields(JsonValue source)
 {
-    FieldReader fields(source, {"title", "author", "comment", "tempo", "shuffle"});
+    FieldReader fields(source, {"title", "author", "comment", "tempo", "shuffle", "instrumentTrackLock"});
     song.name = fields.text("title", longestSongName, "New song");
     song.author = fields.text("author", longestAuthor, "");
     song.comment = fields.text("comment", longestComment, "");
     song.tempo = fields.bounded("tempo", song.tempo);
     song.shuffle = fields.bounded("shuffle", song.shuffle);
+    if (fields.has("instrumentTrackLock"))
+        song.trackLock = fields.flag("instrumentTrackLock", false);
     notes.add("The song", fields);
 }
 
@@ -262,10 +264,11 @@ bool SongReader::readInstruments()
     return true;
 }
 
-/// Puts the instruments in a row. A gap gets the starting sound, and so does a song without any instrument.
+/// Puts the instruments in a row. A gap gets the starting sound, and so does a song without any instrument. In
+/// Instrument Track Lock Mode, each track needs one.
 void SongReader::fillInstruments(std::map<int, Instrument> found, bool listMissing)
 {
-    const int highest = found.empty() ? 1 : found.rbegin()->first;
+    const int highest = std::max(song.trackLock ? trackCount : 1, found.empty() ? 1 : found.rbegin()->first);
     for (int number = 1; number <= highest; ++number) {
         if (const auto instrument = found.find(number); instrument != found.end()) {
             song.instruments.push_back(std::move(instrument->second));

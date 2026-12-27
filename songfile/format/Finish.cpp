@@ -81,6 +81,7 @@ Song finishedSong(Song song, const SoundRules& rules)
     for (Instrument& sound : song.savedSounds)
         sound = finishedSound(std::move(sound), rules);
     finishPatterns(song);
+    storeTrackInstruments(song); // Another program can have written other numbers. They would not count anyway.
     return song;
 }
 

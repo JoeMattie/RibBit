@@ -16,6 +16,7 @@ using Copies = std::optional<CopyOfPattern>;
 namespace {
 constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier;
 constexpr int none = 0, ctrl = Mods::ctrlModifier, shift = Mods::shiftModifier, both = ctrl | shift;
+[[maybe_unused]] constexpr int option = Mods::altModifier; // Clones only on a Mac.
 constexpr auto moves = std::nullopt;
 constexpr auto clones = CopyOfPattern::withNewNumber, repeats = CopyOfPattern::withSameNumber;
 constexpr OrderSlot from{1, 1}, to{2, 3};
@@ -104,6 +105,12 @@ TEST_CASE("Ctrl clones and Shift repeats, at any moment of a drag, and the last 
              {"Shift after Ctrl, and Ctrl let go", {ctrl, both, shift}, repeats},
              {"both, and Ctrl let go", {both, shift}, repeats},
              {"one after the other", {none, ctrl, none, shift, none}, moves},
+#if JUCE_MAC
+             {"Option after Ctrl and Shift", {ctrl, both, both | option}, clones},
+             {"Ctrl after Option and Shift", {option, option | shift, both | option}, clones},
+             {"Shift after Ctrl and Option", {ctrl, ctrl | option, both | option}, repeats},
+             {"Shift after both, and one of them let go", {ctrl | option, both | option, both}, repeats},
+#endif
          })
         for (const bool rests : {true, false}) {
             CAPTURE(way.name);

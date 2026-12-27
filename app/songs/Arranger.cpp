@@ -302,7 +302,7 @@ void Arranger::rememberBlock(const PatternBlock& block)
     const auto& order = editor.song().order;
     std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
     blocks.push_back({order, block});
-    if (blocks.size() > EditorOptions{}.mostUndoSteps)
+    if (blocks.size() > EditorOptions{}.mostUndoSteps + 1) // One before each step that can be undone, and the last one.
         blocks.pop_front();
 }
 
