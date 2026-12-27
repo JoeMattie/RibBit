@@ -21,6 +21,7 @@ public:
         setTooltip(explanation);
         setRange(0, highest, 1);
         setTextValueSuffix(unit);
+        setWantsKeyboardFocus(true); // Tab goes to it. JUCE's own sliders take no keys.
         setMouseClickGrabsKeyboardFocus(false);
         setRepaintsOnMouseActivity(true);
         constexpr bool controlKeyChangesSpeed = false;
@@ -49,6 +50,11 @@ public:
         mouseDrag(event); // The last movement can arrive with the release alone.
         EscapableSlider::mouseUp(event);
         onLetGo();
+    }
+    void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
+    {
+        if (!wheel.isInertial) // Or else it would go on after the fingers have left the trackpad.
+            EscapableSlider::mouseWheelMove(event, wheel);
     }
     void enablementChanged() override { setAlpha(isEnabled() ? 1.0f : 0.5f); }
 
@@ -203,6 +209,14 @@ void ColourPicker::endTurn()
 {
     stopTimer();
     turn.reset();
+}
+
+void ColourPicker::timerCallback()
+{
+    const std::array arrows{juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::upKey,
+                            juce::KeyPress::downKey};
+    if (std::ranges::none_of(arrows, isKeyDown))
+        endTurn();
 }
 
 void ColourPicker::choose(std::optional<juce::Colour> wanted)
