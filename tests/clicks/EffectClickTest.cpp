@@ -55,12 +55,12 @@ Change turnDelay(const std::function<void(Delay&)>& change)
 
 /// The loudest sample above 8 kHz, in dBFS, when this happens while a sine is held and its echoes sound. Each change
 /// comes a little later in every run, so at other places in the wave.
-double worstClick(const Change& change, int pitch)
+double worstClick(const Song& song, const Change& change, int pitch)
 {
     double worst = 0;
     const int runs = IS_THREAD_CHECK ? 1 : 6;
     for (int run = 0; run < runs; ++run) {
-        Tape tape(songWithEchoes());
+        Tape tape(song);
         tape.player.sound(0, {.pitch = Pitch{pitch}});
         tape.record(tape.framesIn(5 * stepSeconds) + 17 * run);
         const auto from = static_cast<std::size_t>(tape.length() - tape.framesIn(0.005));
@@ -138,6 +138,60 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         for (const int pitch : {60, 108}) {
             CAPTURE(each.name);
             CAPTURE(pitch);
-            CHECK(worstClick(each.change, pitch) < limit);
+            CHECK(worstClick(songWithEchoes(), each.change, pitch) < limit);
+        }
+}
+
+TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects[0] = room;
+    const auto turn = [&](const std::function<void(Reverb&)>& change) {
+        return edit([=](Song& edited) {
+            Reverb reverb = room;
+            change(reverb);
+            edited.effects[0] = reverb;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"send to 0", edit([](Song& edited) { edited.tracks[0].sends[0] = Volume{0}; })},
+        {"put in", edit([&](Song& edited) {
+             edited.effects[1] = room;
+             edited.tracks[0].sends[1] = Volume{100};
+         })},
+        {"longer", turn([](Reverb& reverb) { reverb.length = ReverbLength{5000}; })},
+        {"shorter", turn([](Reverb& reverb) { reverb.length = ReverbLength{200}; })},
+        {"gap", turn([](Reverb& reverb) { reverb.gap = ReverbGap{100}; })},
+        {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
+        {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
+        {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
+        {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](Reverb&) {})(tape);
+         }},
+        {"a delay instead", edit([](Song& edited) { edited.effects[0] = usual; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song", [&](Tape& tape) {
+             Song other = song;
+             other.identity = Identity();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+        {"a length that is dragged", [&](Tape& tape) {
+             for (const int milliseconds : {1600, 2000, 2700, 4000, 3100, 900, 300}) {
+                 turn([=](Reverb& reverb) { reverb.length = ReverbLength{milliseconds}; })(tape);
+                 tape.recordSeconds(0.011);
+             }
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
         }
 }

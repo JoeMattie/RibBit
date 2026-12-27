@@ -124,6 +124,13 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left == dry.left);
     song.effects[0] = Delay{.repeats = Repeats{80}, .volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
+
+    song.effects[0] = Reverb{.volume = Volume{0}};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Reverb{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Reverb{.volume = Volume{1}};
+    CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }
 
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")

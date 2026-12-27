@@ -185,3 +185,42 @@ TEST_CASE("another song starts with its sends in place, and a changed song moves
     CHECK(changed[step + 480] == doctest::Approx(1).epsilon(0.05)); // Halfway through 20 ms.
     CHECK(steepest(changed) < 0.01f);
 }
+
+TEST_CASE("a reverb in the rack sounds for the tracks that send to it, and takes the place of a delay without its echoes")
+{
+    Rack rack;
+    rack.song.effects[2] = Reverb{.length = ReverbLength{400}};
+    CHECK(isAllZero(rack.play(2 * step)));
+    rack.song.tracks[0].sends[2] = Volume{100};
+    CHECK_FALSE(isAllZero(rack.play(2 * step)));
+    CHECK_FALSE(rack.rack.isSilent());
+    CHECK_FALSE(isAllZero(rack.play(step, false)));
+    rack.play(12 * step, false);
+    CHECK(rack.rack.isSilent());
+
+    rack.song.effects[2] = NoEffect{};
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.song.effects[0] = Reverb{.length = ReverbLength{400}, .gap = ReverbGap{250}};
+    const auto after = rack.play(step, false);
+    CHECK(after[0] > 0.9f);
+    CHECK(isAllZero({after.begin() + 250, after.end()}));
+    CHECK(rack.rack.isSilent());
+}
+
+TEST_CASE("a reverb that is taken out, off, or ended fades in 5 ms and leaves nothing behind")
+{
+    Rack rack;
+    rack.song.effects[0] = Reverb{.lowCut = LowCut{LowCut::lowest}};
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.play(step);
+    SUBCASE("taken out") { rack.song.effects[0] = NoEffect{}; }
+    SUBCASE("off") { rack.song.effects[0] = Reverb{.isOn = false}; }
+    SUBCASE("a delay instead") { rack.song.effects[0] = oneStep; }
+    SUBCASE("ended") { rack.rack.end(1); }
+    SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
+    const auto after = rack.play(step - 100, false);
+    CHECK_FALSE(isAllZero({after.begin(), after.begin() + 100}));
+    CHECK(isAllZero({after.begin() + 250, after.end()}));
+    CHECK(rack.rack.isSilent());
+}

@@ -50,6 +50,13 @@ Song shortNoteInLastBlock()
     return song;
 }
 
+Song withReverb(Song song, int milliseconds)
+{
+    song.effects[0] = Reverb{.length = ReverbLength{milliseconds}};
+    song.tracks[0].sends[0] = Volume{80};
+    return song;
+}
+
 /// The echoes end within the longest tail with up to 60 % repeats.
 Song withEchoes(Song song, int repeats)
 {
@@ -247,6 +254,16 @@ TEST_CASE("a render waits for the last echo, and has every sample of playback")
     const auto echoes = static_cast<int>(renderedLeft(song, 48000).size() - renderedLeft(dry, 48000).size());
     CHECK(echoes > 5 * 12000); // Four steps are 12,000 samples, and an echo of 30 % is 100 dB down after ten.
     CHECK(echoes < 11 * 12000);
+}
+
+TEST_CASE("a render waits for the end of the longest reverb, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    const Song song = withReverb(dry, ReverbLength::highest);
+    checkEndMatchesPlayback(song, 48000);
+    const auto tail = static_cast<int>(renderedLeft(song, 48000).size() - renderedLeft(dry, 48000).size());
+    CHECK(tail > 4 * 48000);
+    CHECK(tail < 10 * 48000);
 }
 
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")

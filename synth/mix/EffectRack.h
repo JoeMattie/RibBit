@@ -2,6 +2,7 @@
 
 #include "core/model/Song.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -41,13 +42,20 @@ public:
 
 private:
     struct Place {
-        explicit Place(double sampleRate) : delay(sampleRate) {}
+        explicit Place(double sampleRate) : delay(sampleRate), reverb(sampleRate) {}
+
+        void addTo(StereoBlock out, StereoBlock in, double stepFrames);
+        /// Goes on without any new sound for as long as `out` is, and then ends.
+        void addLastTo(StereoBlock out, StereoBlock nothing);
+        bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
 
         std::array<SmoothGain, trackCount> sends;
         /// For all that comes in. After an end, what sounds at that moment must not come in with a jump.
         SmoothGain entrance;
         Effect effect; ///< None while the one of the song is off.
+        // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
+        ReverbEffect reverb;
     };
 
     void follow(Place& place, const Effect& wanted);
