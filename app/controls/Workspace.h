@@ -260,9 +260,10 @@ public:
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     void setGlideAtCursor(bool);
-    /// The current instrument, which new notes get.
+    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
     InstrumentNumber instrument() const { return currentInstrument; }
-    void setInstrument(InstrumentNumber); ///< Silent.
+    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging().
+    void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
     /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
     void hearChosenWaveform(const Note&);
@@ -531,7 +532,9 @@ private:
     Press holdNote(int track, const Note&);
     Layer layerBesideSong() const;
     bool isHeardInSong(InstrumentNumber) const;
-    const Note* noteAt(SlotPosition) const;
+    std::optional<Note> noteAt(SlotPosition) const;
+    void goToTrackOf(InstrumentNumber);
+    bool followTrackOfCursor();
     bool hasSoundFor(const Note&);
     void sayNothingToPlay();
     void sayEngineIsBehind();

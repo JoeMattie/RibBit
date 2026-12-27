@@ -20,7 +20,6 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | Left arrow, Right arrow | Move the cursor one step left or right on the same track. It wraps at steps 1 and 32. |
 | Up arrow, Down arrow | Move the cursor one track up or down. It stops at track 1 and track 16. |
 | Delete | Clear the selected slots. |
-| Backspace | On `main`, erase the step to the left of the selection and select it. Not in test 48. Does nothing for a whole track or the whole pattern, or at step 1. |
 | Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, and paste the selection. |
 | Ctrl+A | Select all 16 tracks of the pattern. |
 | Ctrl+Z | Undo. |
@@ -28,23 +27,23 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | Escape | Cancel a drag or selection box, put away **Clone**, end **Select**, or end typing in a number field. |
 | Tab, Shift+Tab | Move keyboard focus. See [Keys in open windows](#keys-in-open-windows). |
 
-While **Select** waits, the arrow keys and **Step** move the second corner and stop at the edges of the **Note Grid**. While **Clone** waits, the arrow keys move the cursor. On `main`, they place the copy beside the original instead. See [Clone a selection with Clone](copy-notes.md#clone-a-selection-with-clone).
+While **Select** waits, the arrow keys and **Step** move the second corner and stop at the edges of the **Note Grid**. While **Clone** waits, they place the copy beside the original. See [Clone a selection with Clone](copy-notes.md#clone-a-selection-with-clone).
 
 ## Pattern Grid keys and drags
 
 | Action | Result |
 | --- | --- |
 | Drag a pattern with the left button | Move it to an empty slot, swap it with another pattern, or give it a new column. |
-| Ctrl or Option with a left drag of a pattern | Copy the pattern instead of moving it. Ctrl on `main` also switches a drag at any time. |
-| Shift with a left drag of a pattern on `main` | Repeat the pattern instead of cloning it. The key held when you release decides. |
+| Ctrl or Option with a left drag of a pattern | Copy the pattern instead of moving it. Ctrl can switch a drag at any time. |
+| Shift with a left drag of a pattern | Repeat the pattern instead of cloning it. The key held when you release decides. |
 | Drag with the middle button | Copy the pattern to the drop place. |
 | Drag a column number with the left button | Move the whole column. |
-| Drag a column number with the middle button on `main` | Clone the column with new pattern numbers. |
-| Drag a column number right with the right button on `main` | Repeat the column with the same pattern numbers. |
-| Drag a column number left with the right button on `main` | Select a group from that column to the column under the pointer. |
+| Drag a column number with the middle button | Clone the column with new pattern numbers. |
+| Drag a column number right with the right button | Repeat the column with the same pattern numbers. |
+| Drag a column number left with the right button | Select a group from that column to the column under the pointer. |
 | Right-click an empty slot | Place a copy of the chosen pattern there and select it. |
 | Right-click a filled pattern | Take that pattern out of its slot. |
-| Wheel over the column numbers on `main` | Choose the previous or next column. The music follows when the wheel rests. |
+| Wheel over the column numbers | Choose the previous or next column. The music follows when the wheel rests. |
 | Escape | End a drag without a change. |
 
 ## Mouse gestures in the Note Grid
@@ -60,9 +59,10 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Right-drag up or down on a note | Change its pitch. Hold Shift for octaves. |
 | Right-drag right on a note | Carry a stop to the slot where you release. |
 | Right-drag left on a note, stop, or **END** | Draw a selection box that includes the starting slot. |
-| Right-drag a stop or **END** mark in another direction | Copy the stop or **END** mark. On `main`, right-drag up or down on a stop turns it into a note. |
+| Right-drag up or down on a stop | Turn the stop into a note. |
+| Right-drag an **END** mark in another direction, or a stop to the right | Copy the **END** mark or stop. |
 | Wheel over a note | Change its pitch by a semitone per notch, or by an octave with Shift. |
-| Double-click an empty slot on `main` | Place a stop there when the second click is released. Not in test 48. |
+| Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
 | Ctrl with a click on a Mac | Counts as a right click here and in the **Pattern Grid**. |
 

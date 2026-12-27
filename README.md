@@ -9,9 +9,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 
 **RibBit is early and may have bugs.** Test builds save songs and your own sounds.
 
-**Download:** [RibBit 0.1.0-test.48 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.48), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet.
-
-**In test 48, wait after Save as on a slow drive.** Do not save again until the message starts with "Saved" and the new name, such as "Saved Night bus.rib". On `main`, Save waits during Save as and goes into the new file.
+**Download:** [RibBit 0.1.0-test.49 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.49), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
 ![RibBit main window showing the grids and controls.](docs/images/main-window.png)
 
@@ -19,7 +17,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 
 ## What it can do
 
-- **Patterns and songs:** Write 4-track, 32-step patterns and arrange four rows of 16 tracks. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
+- **Patterns and songs:** Write 4-track, 32-step patterns and play four of them together, 16 tracks in all. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
 - **Notes and keyboards:** Enter and edit notes with the piano, Keytar, computer, or MIDI keyboard. See [Write and edit notes](docs/manual/write-notes.md), [Move, copy, and change notes](docs/manual/copy-notes.md), and [Set up sound and MIDI keyboards](docs/manual/sound-and-midi.md).
 - **Sounds and mixing:** Choose from 21 sounds and edit the synth in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks and master in [Mix tracks](docs/manual/mixing.md).
 - **Playback, files, and recovery:** Play and loop in [Play and loop a song](docs/manual/playback.md). Save and export songs in [Save, open, and export songs](docs/manual/saving.md) and recover work in [Recover unsaved or missing songs](docs/manual/recovery.md).
@@ -29,7 +27,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. The newest is the one to try. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the newest release's notes on what is new, missing, and wrong.
-2. Under **Assets**, download **Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.49-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it somewhere such as `Music`. Do not run it from inside the zip.
 5. Open the RibBit folder and start RibBit.
@@ -41,7 +39,7 @@ If RibBit read a song outside its folder only in part, Save, Save as, and Export
 
 Windows may warn that the app is unsigned. Download only from that Releases page. Report security holes privately, as [SECURITY.md](SECURITY.md) says, not in a public issue.
 
-macOS does not open an unsigned, un-notarized download. [Builds for testers](docs/test-builds.md) explains this and how a release is made.
+The Mac zip is signed with a Developer ID and checked by Apple. A downloaded copy has not been opened yet, so the Mac zip is not for testers until that is confirmed. [Builds for testers](docs/test-builds.md) explains this and how a release is made.
 
 **Windows 10 is not tested automatically.** Hosted builds test on Windows Server 2022. Please [report](../../issues) what you see, with the version and commit from **About**.
 

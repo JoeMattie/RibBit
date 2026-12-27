@@ -1,6 +1,7 @@
 #include "SongBrowser.h"
 #include "Paths.h"
 #include "TypedPath.h"
+#include "songfile/storage/FileNames.h"
 
 namespace iconsequence {
 
@@ -289,6 +290,13 @@ void SongBrowser::markOpenSong(std::vector<Path> rows)
     if (followsOpenSong && !chooseFirst([](const Row& row) { return row.leadsTo.empty(); }))
         chooseFirst([](const Row&) { return true; });
     changes.sendChangeMessage();
+}
+
+bool SongBrowser::hasOtherSong(const juce::String& name) const
+{
+    return !openFile.empty() && folder == openFile.parent_path() && std::ranges::any_of(all, [&](const Row& row) {
+        return row.kind == Row::Kind::song && !isOpenSong(row) && isSameName(row.name.toStdString(), name.toStdString());
+    });
 }
 
 // The chosen row
