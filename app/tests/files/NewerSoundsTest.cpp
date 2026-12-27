@@ -101,7 +101,15 @@ struct NewerSoundsRig {
     {
         CHECK(app->box() == nullptr);
         const auto& shown = test::find<juce::Component>(app->window, "Message");
-        return shown.isVisible() ? shown.getDescription() : juce::String{};
+        if (!shown.isVisible())
+            return {};
+        for (const auto* control : shown.getParentComponent()->getChildren()) {
+            const auto name = control->getTitle().isNotEmpty() ? control->getTitle() : control->getName();
+            CAPTURE(name);
+            if (control != &shown && !juce::StringArray{"Velocity", "Glide", "Tempo"}.contains(name))
+                CHECK_FALSE(control->getBounds().intersects(shown.getBounds()));
+        }
+        return shown.getDescription();
     }
 
     test::TemporaryFolder disk;
