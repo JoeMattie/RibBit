@@ -279,6 +279,17 @@ juce::String nameTracks(const std::vector<int>& tracks)
     return last == 0 ? "track " + numbers[0]
                      : "tracks " + numbers.joinIntoString(", ", 0, last) + " and " + numbers[last];
 }
+
+Question isInFolder(const juce::String& whatWasDone, const juce::File& file, const juce::String& more)
+{
+    const auto folder = file.getParentDirectory();
+    return {.title = whatWasDone + quoted(file.getFileName()) + ".",
+            .text = "It is in the folder " + quoted(folder.isRoot() ? folder.getFullPathName() : folder.getFileName()) +
+                    "." + (more.isEmpty() ? more : "\n" + more),
+            .lines = {},
+            .answers = {{"OK"}, {"Show in folder"}},
+            .escape = 0};
+}
 } // namespace
 
 juce::String quoted(const juce::String& text)
@@ -293,6 +304,15 @@ Question saveChanges(const juce::String& title)
             .text = "If you don't save, what you changed since the last save is lost.",
             .lines = {},
             .answers = {{"Save"}, {"Don't save", true}, {"Cancel"}},
+            .escape = 2};
+}
+
+Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen)
+{
+    return {.title = "You are about to lose changes in " + quoted(title) + ".",
+            .text = "Save them before opening " + quoted(songToOpen) + "?",
+            .lines = {},
+            .answers = {{"Save and open"}, {"Lose changes", true}, {"Cancel"}},
             .escape = 2};
 }
 
@@ -421,13 +441,12 @@ juce::String leftOut(const LeftOutTracks& tracks)
 
 Question exported(const juce::File& file, const juce::String& leftOut)
 {
-    const auto folder = file.getParentDirectory();
-    return {.title = "Exported " + quoted(file.getFileName()) + ".",
-            .text = "It is in the folder " + quoted(folder.isRoot() ? folder.getFullPathName() : folder.getFileName()) +
-                    "." + (leftOut.isEmpty() ? leftOut : "\n" + leftOut),
-            .lines = {},
-            .answers = {{"OK"}, {"Show in folder"}},
-            .escape = 0};
+    return isInFolder("Exported ", file, leftOut);
+}
+
+Question pictureSaved(const juce::File& file)
+{
+    return isInFolder("Saved ", file, {});
 }
 
 Question exportStillRuns(const juce::String& fileName)

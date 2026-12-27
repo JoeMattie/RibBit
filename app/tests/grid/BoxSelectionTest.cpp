@@ -438,7 +438,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
     }
 }
 
-TEST_CASE("notes that move, a stop and a pitch that is dragged are not red")
+TEST_CASE("notes that move, a stop, a pitch and an eraser that is dragged are not red")
 {
     struct Drag {
         std::string name;
@@ -446,7 +446,8 @@ TEST_CASE("notes that move, a stop and a pitch that is dragged are not red")
         SlotPosition to;
     };
     for (const auto& [name, held, to] : {Drag{"notes", Mods::leftButtonModifier, {5, 14}},
-                                         Drag{"a stop", Mods::rightButtonModifier, {3, 14}},
+                                         Drag{"a stop", Mods::middleButtonModifier, {3, 14}},
+                                         Drag{"an eraser", Mods::rightButtonModifier, {3, 14}},
                                          Drag{"a pitch", Mods::rightButtonModifier, {1, 10}}}) {
         CAPTURE(name);
         DrawnGrid t{{name, held, note}};

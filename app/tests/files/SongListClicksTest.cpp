@@ -32,7 +32,7 @@ struct RealPage : test::RealRig {
         return songWindow != nullptr ? test::partOf<juce::ListBox>(*songWindow) : nullptr;
     }
     QuestionBox* box() { return test::partOf<QuestionBox>(page); }
-    bool isAsking() { return box() != nullptr && box()->getTitle().startsWith("Save changes"); }
+    bool isAsking() { return box() != nullptr && box()->getTitle().startsWith("You are about to lose changes"); }
 
     juce::Point<int> placeOf(const juce::Component& part) const
     {
@@ -134,15 +134,15 @@ TEST_CASE("a triple click in the song list never answers whether to save the ope
     RealPage rig{disk.appFolders(), size};
     const auto rowsInView = rig.list()->getHeight() / rig.list()->getRowHeight();
     REQUIRE(rowsInView >= 7);
-    const auto dontSave = test::placeInListUnder("Don't save", rig.page, rig.desk).x;
+    const auto loseChanges = test::placeInListUnder("Lose changes", rig.page, rig.desk).x;
     const auto cancel = test::placeInListUnder("Cancel", rig.page, rig.desk).x;
     const auto besideQuestion = rig.page.getLocalArea(rig.list(), rig.list()->getLocalBounds()).getRight() - 40;
     for (int row = 0; row < rowsInView; ++row) {
         if (rig.list()->getListBoxModel()->getNameForRow(row).endsWith("open now")) // It does not open again.
             continue;
         CAPTURE(row);
-        for (const auto place : {rig.placeInRow(row, dontSave), rig.placeInRow(row, cancel),
-                                 rig.placeInRow(row, dontSave, 2), rig.placeInRow(row, besideQuestion)}) {
+        for (const auto place : {rig.placeInRow(row, loseChanges), rig.placeInRow(row, cancel),
+                                 rig.placeInRow(row, loseChanges, 2), rig.placeInRow(row, besideQuestion)}) {
             CAPTURE(place.toString());
             rig.click(place);
             rig.click(place, 150);
@@ -161,13 +161,13 @@ TEST_CASE("four or five clicks in the song list never answer whether to save the
     const test::TemporaryFolder disk;
     RealPage rig{disk.appFolders(), {1280, 800}};
     juce::MouseEvent::setDoubleClickTimeout(test::ClickRun::doubleClick);
-    const auto dontSave = test::placeInListUnder("Don't save", rig.page, rig.desk);
-    const auto rowUnder = rig.list()->getRowContainingPosition(1, rig.list()->getLocalPoint(&rig.page, dontSave).y);
+    const auto loseChanges = test::placeInListUnder("Lose changes", rig.page, rig.desk);
+    const auto rowUnder = rig.list()->getRowContainingPosition(1, rig.list()->getLocalPoint(&rig.page, loseChanges).y);
     for (int row = rowUnder - 1; row <= rowUnder + 1; ++row) {
         CAPTURE(row);
         for (const int pause : {60, 150, 350, 400}) { // The clicks with the last two go on for more than a second.
             CAPTURE(pause);
-            for (int tries = 1; !rig.clickFiveTimes(rig.placeInRow(row, dontSave.x), pause); ++tries) {
+            for (int tries = 1; !rig.clickFiveTimes(rig.placeInRow(row, loseChanges.x), pause); ++tries) {
                 REQUIRE(tries < 10);
                 if (rig.box() != nullptr)
                     rig.cancelQuestion();
@@ -226,7 +226,7 @@ TEST_CASE("Return that comes in the moment in which the question appears does no
     const test::TemporaryFolder disk;
     RealPage rig{disk.appFolders(), {1280, 800}};
     rig.click(rig.page.getLocalPoint(rig.list(), rig.list()->getRowPosition(5, true).getCentre()));
-    SUBCASE("Save changes?")
+    SUBCASE("the warning about unsaved changes")
     {
         second.isWaiting = true;
         rig.press(juce::KeyPress::returnKey);

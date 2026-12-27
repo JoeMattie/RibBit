@@ -37,12 +37,14 @@ public:
     // The group that DELETE takes out now: the group while it was chosen last, otherwise nothing.
     std::optional<PlaceRange> deleteGroup() const;
 
-    // Does it, or says why not. What a button does while it is held down is one step to undo.
+    // Does it, or says why not. What a button does while it is held down is one step to undo. CLONE and REPEAT put
+    // copies of a box to its right, into the empty rectangle there or into new columns, so the box never holds a
+    // pattern that was not in it before.
     void perform(Action, HeldSlider heldButton = nullptr);
     // Whether the last change has taken out a copy that a right click had just made, so its source is selected now.
     bool hasTakenOutCopy() const { return tookOutCopy; }
 
-    // These four say whether they have changed the song.
+    // These three say whether they have changed the song.
     // A column was dragged by its number to another place.
     bool moveColumn(int from, int to);
 
@@ -54,9 +56,22 @@ public:
     // A pattern, or a copy of it, was dragged to another slot. The place after the last column is allowed, too. It is
     // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
     // the music would go there.
-    bool movePattern(OrderSlot from, OrderSlot to);
-    bool copyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern);
-    bool canCopyPattern(OrderSlot from, const CopyTarget&, CopyOfPattern) const;
+    bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
+    bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
+
+    // The box around several patterns, which DELETE takes out. Any other change of the song than a drag of the box ends
+    // it, and Undo of that brings it back. One around nothing is none.
+    void selectBlock(std::optional<PatternBlock>);
+    std::optional<PatternBlock> block() const;
+    // Moves or copies its patterns. The box is around them at their new place then. What is on screen stays there.
+    bool dropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>);
+    bool canDropBlock(const PatternBlock&, const DropTarget&, std::optional<CopyOfPattern>) const;
+
+    // The slot plays this pattern from now on, and is selected as after a drop.
+    bool changeNumber(OrderSlot, PatternId);
+
+    // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
+    bool addPatternIn(OrderSlot);
 
     // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
@@ -76,18 +91,27 @@ private:
     Result<Plan> plan(Action) const;
     Result<Plan> planForSlot(Action, OrderSlot) const;
     Result<Plan> planForColumn(Action) const;
+    Result<Plan> planForBlock(Action, const PatternBlock&) const;
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
-    bool dropInto(OrderSlot landing, const Command&, bool isNew);
+    void selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew);
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
+    void rememberBlock(const PatternBlock&);
+    DropTarget rightOf(const PatternBlock&) const;
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     CopiedColumns copied; // As they were when Copy was pressed
     bool tookOutCopy = false;
+
+    struct BlockInOrder {
+        std::vector<Column> order;
+        PatternBlock block;
+    };
+    std::deque<BlockInOrder> blocks; // The one box, where it was in each song since it was drawn, for Undo and Redo
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };

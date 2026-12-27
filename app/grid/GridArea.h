@@ -61,10 +61,10 @@ private:
     //   another slot.
     //   secondPress: on a note that was just clicked. It always copies.
     //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag.
-    //   middleClick: does nothing unless it becomes a drag, which always copies.
-    //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox. In any other direction
-    //   it becomes a pitch or a carriedStop on a note, and a block that copies on a stop or a break. But up or down
-    //   it becomes a pitch on a stop as well, which is a note from then on.
+    //   middleClick: does nothing unless it becomes a drag. That is a carriedStop on a note or a stop, and copies a
+    //   break.
+    //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox, and to the right an
+    //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied.
     // A drag then stays what it is, also when it comes back.
     enum class PressKind {
         tap,
@@ -76,7 +76,8 @@ private:
         selectionBox,
         block,
         pitch,
-        carriedStop
+        carriedStop,
+        eraser
     };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
@@ -102,6 +103,7 @@ private:
 
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
         std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
+        std::optional<int> erasedTo{};              // The last step that the eraser has emptied, once it has.
 
         DragAction action() const { return dragActionWith(button, held, actionWithoutKeys); }
         bool isTap() const;
@@ -109,6 +111,7 @@ private:
         bool onlyShakes(juce::Point<float> point) const;
         bool drawsBoxToTheLeft() const;
         SlotDistance distance() const;
+        SlotRect erasedSlots() const;
     };
 
     struct Click {
@@ -136,6 +139,8 @@ private:
     void beginDrag();
     void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
     void turnStopIntoNote(juce::Point<float>);
+    void eraseUpTo(float x);
+    void letGoOfEraser(const GridPress&);
     SlotRect slotsMovingWith(SlotPosition) const;
     std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);
@@ -159,6 +164,7 @@ private:
 
     void shownPlaceChanged() override;
     void selectionChanged() override;
+    void erased() override;
     void playheadMoved() override { refresh(); }
     void modeChanged() override;
     void togglesChanged() override { refresh(); }
@@ -184,6 +190,11 @@ private:
         isWheelIgnored = false;
     }};
     grid::TailsOnScreen tails;
+    juce::TimedCallback fading{[this] {
+        refresh();
+        if (workspace.redness() == 0)
+            fading.stopTimer();
+    }};
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 

@@ -1,4 +1,5 @@
 #include "ExportRig.h"
+#include "LinkedFile.h"
 #include "PageRig.h"
 #include "export/render/SongRender.h"
 #include "files/DriveName.h"
@@ -377,6 +378,33 @@ TEST_CASE("a name that the system has not asked about is asked about before the 
         CHECK(rig.wav.getSiblingFile("Other.wav").existsAsFile());
         CHECK(rig.wav.loadFileAsString() == "An older export");
     }
+}
+
+TEST_CASE("an export never writes into the file that a link leads to")
+{
+    ExportRig rig;
+    const auto song = rig.folders.songs.getChildFile("Bus.rib");
+    bool hasSystemAsked = true;
+    SUBCASE("after the system has asked whether to replace it") {}
+    SUBCASE("before anybody has asked")
+    {
+        hasSystemAsked = false;
+    }
+    const test::LinkedFile linked{song, rig.wav};
+    if (!linked.canMakeLinks)
+        return;
+    std::atomic<int> filesMade = 0;
+    rig.exportDisk.beforeMakeFile = [&](const auto&) { ++filesMade; };
+    rig.exportTo(rig.wav, hasSystemAsked);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText().contains("link"));
+    CHECK(filesMade == 0); // Said before the long work.
+    CHECK(linked.isAsBefore());
+    rig.answer("Other place");
+    rig.windows->choose(rig.wav.getSiblingFile("Other.wav"));
+    rig.settle();
+    CHECK(readWav(rig.wav.getSiblingFile("Other.wav")).sound.getNumSamples() > 44100);
+    CHECK(linked.isAsBefore());
 }
 
 TEST_CASE("a file that changed after the person agreed to replace it is asked about again")

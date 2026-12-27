@@ -78,17 +78,14 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
             end = place.getRight();
         }
     };
-    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Volume",
-              "Mixer"});
+    checkRow({"Velocity", "Glide", "Tempo", "Volume", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
               "Dragging moves notes and patterns", "Options", "Mixer"});
-    CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
+    CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
 
     const auto between = [&](const char* left, const char* right) {
         return placeOf(left).withLeft(placeOf(left).getRight()).withRight(placeOf(right).getX());
     };
-    CHECK(between("Loop", "Undo").getWidth() == between("Play", "Loop").getWidth());
-    CHECK(between("Undo", "Redo").getWidth() == between("Play", "Loop").getWidth());
 
     const auto& slider = find<juce::Slider>(rig.area, "Tempo");
     const auto underTempo = rig.area.getLocalArea(&slider, slider.getLocalBounds());
@@ -96,8 +93,7 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
     CHECK(placeOf("Faster").getRight() <= underTempo.getRight());
 
     const auto areas = layout::areaBounds();
-    const auto rightOfButtonGrid = areas.buttons.getRight() + look::size::gap - areas.controls.getX();
-    CHECK(placeOf("Cut").getX() >= rightOfButtonGrid);
+    CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
     for (const juce::String part : {"", " number"}) // As large as Velocity, and in its box in the same place.
         CHECK(find<juce::Component>(rig.area, "Volume" + part).getBounds() ==
@@ -240,54 +236,6 @@ TEST_CASE("a message from before the page has its size, as at the start of the a
     }
 }
 
-TEST_CASE("Play lights up and turns into Stop")
-{
-    ControlsRig rig;
-    rig.press("Play");
-    CHECK(rig.app.workspace.isPlaying());
-    auto& stop = find(rig.area, "Stop");
-    CHECK(stop.getToggleState());
-    CHECK(pointsIn(stop, look::colour::textOnActive) > 100); // The square of Stop has no colour of its own.
-    CHECK(pointsIn(stop, look::colour::active) > stop.getWidth() * stop.getHeight() / 2);
-    CHECK(edgeOf(stop) == look::colour::outline); // As on every lit button.
-    rig.runSteps(3);
-    rig.press("Stop");
-    CHECK_FALSE(rig.app.workspace.isPlaying());
-    CHECK_FALSE(find(rig.area, "Play").getToggleState());
-}
-
-TEST_CASE("the triangle and the edge of Play are green, and nothing else on the button has a colour")
-{
-    ControlsRig rig;
-    checkSignAndEdge(find(rig.area, "Play"), look::colour::ribbitGreen, find(rig.area, "Back to start"));
-}
-
-TEST_CASE("the ring that shows where the keyboard is takes the place of the green edge of Play")
-{
-    ControlsRig rig;
-    HiddenWindow window{rig.area};
-    auto& play = find(rig.area, "Play");
-    play.grabKeyboardFocus();
-    REQUIRE(play.hasKeyboardFocus(false));
-    CHECK(edgeOf(play) == look::colour::focus);
-}
-
-TEST_CASE("back to start and loop do their jobs")
-{
-    ControlsRig rig;
-    rig.app.workspace.togglePlay();
-    rig.runSteps(3);
-    rig.app.workspace.togglePlay();
-    REQUIRE(rig.app.workspace.playhead().step != 0);
-    rig.press("Back to start");
-    CHECK(rig.app.workspace.playhead().step == 0);
-    rig.press("Loop");
-    CHECK(rig.isLit("Loop"));
-    CHECK(rig.app.workspace.isLooping());
-    rig.press("Loop");
-    CHECK_FALSE(rig.app.workspace.isLooping());
-}
-
 TEST_CASE("tempo stays between 40 and 280, however it is changed")
 {
     ControlsRig rig;
@@ -393,21 +341,6 @@ TEST_CASE("the velocity number follows the tapped note and changes it, from 1 to
     CHECK(rig.noteAt(0, 2)->velocity == Velocity(127));
 }
 
-TEST_CASE("undo and redo can be pressed only when there is something to bring back")
-{
-    ControlsRig rig;
-    CHECK_FALSE(rig.canPress("Undo"));
-    CHECK_FALSE(rig.canPress("Redo"));
-    rig.app.workspace.enterStop();
-    rig.deliverChanges();
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
-    rig.press("Undo");
-    CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
-    CHECK_FALSE(rig.canPress("Undo"));
-    rig.press("Redo");
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
-}
-
 TEST_CASE("the selection and clipboard buttons do their jobs")
 {
     ControlsRig rig;
@@ -441,24 +374,20 @@ TEST_CASE("one button switches dragging between move and copy")
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
 
-TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and Loop and Play still work")
+TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing")
 {
     ControlsRig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(0, 0, noteWith(60, 90));
     workspace.tapSlot({0, 0});
     workspace.copy();
-    workspace.undo();
-    workspace.redo();
-    rig.put(0, 1, noteWith(62));
-    workspace.undo(); // So that Undo and Redo both have something to do.
     workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
     rig.deliverChanges();
     const Song before = rig.song();
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
+    for (const auto* title : {"Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -470,32 +399,22 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     workspace.letGo(workspace.pressKey(Pitch(72)));
     CHECK(rig.song() == before);
 
-    rig.press("Loop");
-    CHECK(workspace.isLooping());
-    rig.press("Play");
-    CHECK(workspace.isPlaying());
-    rig.press("Stop");
-    CHECK_FALSE(workspace.isPlaying());
-
     workspace.setDragging(false);
     rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
-TEST_CASE("while Clone or Select waits, the buttons that edit or select are grey, and Loop and Play still work")
+TEST_CASE("while Clone or Select waits, the controls that edit or select are grey")
 {
     for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
         ControlsRig rig;
         Workspace& workspace = rig.app.workspace;
         rig.put(0, 0, noteWith(60, 90));
-        rig.put(0, 1, noteWith(62));
-        workspace.undo(); // So that Undo and Redo both have something to do.
         workspace.select(SlotRect::single({0, 0}));
         workspace.copy();
         rig.deliverChanges();
         const Song before = rig.song();
-        const std::vector<const char*> edits{"Undo", "Redo",  "Glide",        "Cut",
-                                             "Copy", "Paste", "Select track", "Select all"};
+        const std::vector<const char*> edits{"Glide", "Cut", "Copy", "Paste", "Select track", "Select all"};
         const auto checkCanPress = [&](bool canPress) {
             for (const auto* title : edits) {
                 CAPTURE(title);
@@ -509,34 +428,13 @@ TEST_CASE("while Clone or Select waits, the buttons that edit or select are grey
         checkCanPress(false);
         for (const auto* title : edits)
             find(rig.area, title).onClick();
-        rig.press("Loop");
-        rig.press("Play");
         rig.deliverChanges();
         checkCanPress(false);
-        CHECK(workspace.isLooping());
-        CHECK(workspace.isPlaying());
         CHECK(workspace.isHalfDone());
         CHECK(rig.song() == before);
         workspace.cancelHalfDone();
         checkCanPress(true);
     }
-}
-
-TEST_CASE("the space bar plays and stops, once for each press")
-{
-    ControlsRig rig;
-    WindowKeys& keys = rig.area.windowKeys();
-    bool isHeld = true;
-    keys.isKeyDown = [&](int) { return isHeld; };
-    const juce::KeyPress space(juce::KeyPress::spaceKey, {}, ' ');
-    CHECK(keys.keyPressed(space, nullptr));
-    CHECK(keys.keyPressed(space, nullptr)); // The computer repeats a held key.
-    CHECK(rig.app.workspace.isPlaying());
-    isHeld = false;
-    keys.keyStateChanged(false, nullptr);
-    CHECK(keys.keyPressed(space, nullptr));
-    CHECK_FALSE(rig.app.workspace.isPlaying());
-    CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
 TEST_CASE("Glide changes the note at the cursor")

@@ -245,7 +245,7 @@ DropMark::DropMark()
     setAccessible(false);
 }
 
-void DropMark::show(const CopyTarget& target, std::optional<CopyOfPattern> copies)
+void DropMark::show(const DropTarget& target, std::optional<CopyOfPattern> copies)
 {
     show(Face{.target = target, .copies = copies});
 }
@@ -283,10 +283,47 @@ void DropMark::paint(juce::Graphics& g)
     };
     drawLine(look::colour::page, 5.0f);
     drawLine(colour, 3.0f);
+    if (!shown.copies)
+        return;
     const auto top = static_cast<float>(NumberBox::height + shown.target.slot.row * SlotBox::height);
     const auto height = static_cast<float>(shown.isForColumns ? rowCount * SlotBox::height : SlotBox::height);
     const juce::Rectangle besideIt{std::max(border - signSize / 2, firstInSight), top, signSize, height};
     paintSign(g, besideIt.withSizeKeepingCentre(signSize, signSize), DropSign::copy, colour);
+}
+
+BlockFrame::BlockFrame()
+{
+    setInterceptsMouseClicks(false, false);
+}
+
+void BlockFrame::show(const PatternBlock& block, Look look)
+{
+    if (std::exchange(shownLook, look) != look)
+        repaint();
+    shown = block;
+    setBounds(block.places.first * SlotBox::width, NumberBox::height + block.firstRow * SlotBox::height,
+              (block.places.last - block.places.first + 1) * SlotBox::width,
+              (block.lastRow - block.firstRow + 1) * SlotBox::height);
+}
+
+void BlockFrame::paint(juce::Graphics& g)
+{
+    const auto colour = [this] {
+        switch (shownLook) {
+        case Look::drawn:
+            return look::colour::ribbitRed;
+        case Look::done:
+            return look::colour::active;
+        case Look::moved:
+            return colourOf(std::nullopt);
+        case Look::cloned:
+            return colourOf(CopyOfPattern::withNewNumber);
+        case Look::repeated:
+            break;
+        }
+        return colourOf(CopyOfPattern::withSameNumber);
+    };
+    paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour());
 }
 
 ColumnBox::ColumnBox()

@@ -28,7 +28,7 @@ A free, open-source pattern sequencer with a built-in synthesizer for Windows an
 - **Export:** export a song as WAV (16 or 24 bits) or, on Windows, MP3; a Mac cannot make MP3 files yet.
 - **Look:** notes show pitch with their fill, instrument with their border and velocity with their height; 99 instrument colours, a tail behind each note in the note's colour shows how long it rings and how it fades, and all stops are grey; notes and stops are drawn as small raised keys. With a long **Release**, a sound can still be heard for a moment after a stop or the next note, where its tail has ended already. **Play** has a green outline and **Clear** a red one, and solid black lines separate the four patterns of tracks in the Note Grid. The title bar of the window shows the version, such as RibBit 0.1.0-test.48.
 
-This is a short overview. The [RibBit manual](docs/manual.md) lists everything that works now in detail and is kept up to date.
+This is a short overview. The [RibBit manual](docs/manual.md) is organised by task, with a guided [first song tutorial](docs/manual/first-song.md), how-to guides, and controls and shortcut references.
 
 ## What is coming (not built yet)
 
@@ -91,7 +91,7 @@ On a Mac with Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to
 
 ## Where to read more
 
-- [RibBit manual](docs/manual.md): everything that works now, in detail.
+- [RibBit manual](docs/manual.md): task-based help, references, and explanations. If RibBit is new to you, start with [Build your first song](docs/manual/first-song.md).
 - [Feature spec](docs/spec/feature-spec.md): what RibBit must do.
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Stack and licence decision](docs/decisions/stack-and-licence.md): why JUCE and Apache-2.0.

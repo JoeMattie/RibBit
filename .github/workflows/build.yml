@@ -1,15 +1,10 @@
-# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts.
-# release.yml uses the same jobs for the commit of a release. mac.yml runs the tests on a Mac.
+# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts. It is
+# part of release.yml, for the commit of a release. Otherwise it is started by hand, for the newest commit of a branch:
+#   gh workflow run build.yml --ref <branch>
+# Pull requests and merges do not start it. mac.yml runs the tests on a Mac.
 name: Build
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-  # A Windows build of exactly one commit, as testers get it. A run for a pull request builds the merge
-  # with the branch it goes into, which is another commit than the one its page names.
-  #   git push origin <commit>:refs/heads/windows-build/<name>
-  push:
-    branches: ['windows-build/**']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -25,11 +20,6 @@ on:
       tested_in:
         description: The run that has already tested exactly these files. Empty means that the tests run here.
         type: string
-
-# A newer push makes the run for the older one pointless. All releases run on main, so each has its version here.
-concurrency:
-  group: build-${{ inputs.version || github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

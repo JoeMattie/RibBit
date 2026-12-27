@@ -29,7 +29,7 @@ class FakeGitHub:
     def add(self, number):
         self.runs[number] = {
             "run": {"path": ".github/workflows/build.yml", "status": "completed", "conclusion": "success",
-                    "repository": HOME, "head_repository": HOME, "html_url": LINK.format(number)},
+                    "head_sha": COMMIT, "repository": HOME, "head_repository": HOME, "html_url": LINK.format(number)},
             "jobs": {name: "success" for name in find_tested_run.PARTS},
             "note": {"commit": COMMIT, "tree": TREE, "tests": 95}}
         return self.runs[number]
@@ -88,6 +88,10 @@ class FindTestedRun(unittest.TestCase):
     def test_a_run_that_built_another_tree_than_the_name_of_its_file_says(self):
         self.seven["note"]["tree"] = OTHER_TREE
         self.refuses(f"it built the tree {OTHER_TREE}")
+
+    def test_a_run_that_built_another_commit_than_the_one_it_belongs_to(self):
+        self.seven["run"]["head_sha"] = "d" * 40
+        self.refuses(f"it built {COMMIT}, but GitHub names {'d' * 40}")
 
     def test_a_red_run(self):
         self.seven["run"]["conclusion"] = "failure"

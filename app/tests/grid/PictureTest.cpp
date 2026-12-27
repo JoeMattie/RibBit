@@ -136,7 +136,7 @@ TEST_CASE("pictures of a stop that is carried out of a note: before it, just bef
 {
     test::TestGrid t;
     t.openBusyPattern();
-    t.pressRight({4, 16});
+    t.pressMiddle({4, 16});
     std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
     t.finger.dragTo(t.centreOf({4, 20}));
     images.push_back(drawGrid(t.grid.shownPicture()));

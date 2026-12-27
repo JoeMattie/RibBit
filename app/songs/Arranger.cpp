@@ -41,10 +41,87 @@ bool addsToSong(Action action)
 // The same words wherever they are needed.
 constexpr const char* emptySlot = "There is no pattern here.";
 constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
+constexpr const char* endBoxFirst = "There is a box around patterns. Tap a pattern to end it.";
 
-Command copyTo(OrderSlot from, const CopyTarget& to, CopyOfPattern kind)
+// Undo also brings back the same columns.
+bool isSameOrder(const std::vector<Column>& one, const std::vector<Column>& other)
 {
-    return to.isNewColumn ? copyPatternBetween(from, to.slot, kind) : copyPatternTo(from, to.slot, kind);
+    return one == other && areSamePlaces(one, other);
+}
+
+// What CLONE and REPEAT make.
+std::optional<CopyOfPattern> copiesOf(Action action)
+{
+    if (action == Action::clone)
+        return CopyOfPattern::withNewNumber;
+    return action == Action::repeat ? std::optional(CopyOfPattern::withSameNumber) : std::nullopt;
+}
+
+bool isPaste(Action action)
+{
+    return action == Action::pasteClones || action == Action::pasteRepeats;
+}
+
+// From the last column to the first, because a column goes with its last pattern.
+Command takeOut(std::vector<OrderSlot> patterns)
+{
+    return {"Remove from song", std::nullopt, [patterns = std::move(patterns)](Song& song) -> Status {
+                for (const auto slot : patterns)
+                    if (auto done = removeFromColumn(slot).change(song); !done)
+                        return done;
+                return Done{};
+            }};
+}
+
+Command move(const PatternBlock& from, const DropTarget& to)
+{
+    return {"Move patterns", std::nullopt, [=](Song& song) -> Status {
+                song.order = moveBlock(std::move(song.order), from, to).order;
+                return Done{};
+            }};
+}
+
+// A pattern that is in the box twice becomes one new pattern.
+Command copy(const PatternBlock& from, const DropTarget& to, CopyOfPattern kind)
+{
+    return {"Copy patterns", std::nullopt, [=](Song& song) -> Status {
+                auto columns = columnsOf(song.order, from);
+                if (kind == CopyOfPattern::withNewNumber) { // Behind the last column first, to get their numbers.
+                    const auto end = song.order.size();
+                    auto group = copyPlaces(song, from.places.first, sizeOf(from.places));
+                    group.columns = columns;
+                    const auto paste = pasteAsCopies(std::move(group), static_cast<int>(end));
+                    if (auto done = paste.change(song); !done)
+                        return done;
+                    columns.assign(song.order.begin() + static_cast<std::ptrdiff_t>(end), song.order.end());
+                    song.order.resize(end);
+                }
+                song.order = dropBlock(std::move(song.order), from, columns, to).order;
+                return Done{};
+            }};
+}
+
+Command dropAt(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies)
+{
+    return copies ? copy(from, to, *copies) : move(from, to);
+}
+
+Command dropAt(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies)
+{
+    if (!copies)
+        return to.isNewColumn ? move(blockBetween(from, from), to) : movePattern(from, to.slot);
+    return to.isNewColumn ? copyPatternBetween(from, to.slot, *copies) : copyPatternTo(from, to.slot, *copies);
+}
+
+// When the last pattern of a column leaves it, the column goes, and the later ones move up.
+OrderSlot slotAfterDrop(const Song& before, OrderSlot from, const DropTarget& to, bool isCopy)
+{
+    if (isCopy)
+        return to.slot;
+    if (!to.isNewColumn)
+        return slotAfterMove(before, from, to.slot);
+    const bool columnGoes = isAlone(before.order, from) && from.place < to.slot.place;
+    return {to.slot.place - (columnGoes ? 1 : 0), to.slot.row};
 }
 
 Command copiesOf(const Song& song, PlaceRange from, int place, CopyOfPattern kind)
@@ -77,6 +154,10 @@ void Arranger::perform(Action action, HeldSlider heldButton)
 {
     if (action == Action::copyGroup)
         return rememberGroup();
+    if (const auto box = block(); box && copiesOf(action)) {
+        dropBlock(*box, rightOf(*box), copiesOf(action)); // The Workspace says why when it does not fit.
+        return;
+    }
     if (const auto planned = plan(action))
         carryOut(planned.value(), heldButton, addsToSong(action));
     else
@@ -123,26 +204,32 @@ bool Arranger::canCopyColumns(PlaceRange from, int place, CopyOfPattern kind) co
     return editor.check(copiesOf(editor.song(), from, place, kind)).ok();
 }
 
-bool Arranger::movePattern(OrderSlot from, OrderSlot to)
+bool Arranger::canDropPattern(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies) const
 {
-    return dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
+    return editor.check(dropAt(from, to, copies)).ok();
 }
 
-bool Arranger::copyPattern(OrderSlot from, const CopyTarget& to, CopyOfPattern kind)
+bool Arranger::dropPattern(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
-    return dropInto(to.slot, copyTo(from, to, kind), true);
+    const auto landing = slotAfterDrop(editor.song(), from, to, copies.has_value());
+    const auto shownBefore = workspace.shownColumn().identity;
+    if (!workspace.change(dropAt(from, to, copies)))
+        return false;
+    selectAfterDrop(landing, shownBefore, copies.has_value());
+    return true;
 }
 
-bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to, CopyOfPattern kind) const
-{
-    return editor.check(copyTo(from, to, kind)).ok();
-}
-
-bool Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
+bool Arranger::changeNumber(OrderSlot slot, PatternId pattern)
 {
     const auto shownBefore = workspace.shownColumn().identity;
-    if (!workspace.change(command))
+    if (!workspace.change(setInOrder(slot, pattern)))
         return false;
+    selectAfterDrop(slot, shownBefore, false);
+    return true;
+}
+
+void Arranger::selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew)
+{
     const auto kept = placeKeptByLoop(shownBefore);
     if (kept && *kept != landing.place)
         workspace.selectInOrder(*kept, workspace.selectedRow());
@@ -150,7 +237,6 @@ bool Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
         workspace.selectNew(landing.place, landing.row);
     else
         workspace.selectDropped(landing);
-    return true;
 }
 
 // Where the column on screen is now, if the music would follow the screen to another one. Then the screen stays there.
@@ -158,6 +244,19 @@ std::optional<int> Arranger::placeKeptByLoop(Identity shownBefore) const
 {
     const bool musicFollowsScreen = workspace.isPlaying() && workspace.isLooping() && !workspace.group();
     return musicFollowsScreen ? findPlace(editor.song().order, shownBefore) : std::nullopt;
+}
+
+bool Arranger::addPatternIn(OrderSlot slot)
+{
+    const Command add{"Add pattern", std::nullopt, [slot](Song& song) -> Status {
+                          if (slot.place == std::ssize(song.order))
+                              song.order.emplace_back();
+                          return iconsequence::addPatternIn(slot).change(song);
+                      }};
+    if (!workspace.change(add))
+        return false;
+    workspace.selectNew(slot.place, slot.row);
+    return true;
 }
 
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
@@ -191,14 +290,92 @@ void Arranger::songChanged()
         copied = {};
 }
 
+void Arranger::selectBlock(std::optional<PatternBlock> block)
+{
+    blocks.clear();
+    if (block && !patternsIn(editor.song().order, *block).empty())
+        rememberBlock(*block);
+}
+
+void Arranger::rememberBlock(const PatternBlock& block)
+{
+    const auto& order = editor.song().order;
+    std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
+    blocks.push_back({order, block});
+    if (blocks.size() > EditorOptions{}.mostUndoSteps)
+        blocks.pop_front();
+}
+
+std::optional<PatternBlock> Arranger::block() const
+{
+    const auto now = std::ranges::find_if(
+        blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, editor.song().order); });
+    return now != blocks.end() ? std::optional(now->block) : std::nullopt;
+}
+
+bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies) const
+{
+    return editor.check(dropAt(from, to, copies)).ok();
+}
+
+bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies)
+{
+    const auto& order = editor.song().order;
+    const auto landed = copies ? songs::dropBlock(order, from, columnsOf(order, from), to) : moveBlock(order, from, to);
+    const auto shownBefore = workspace.shownColumn().identity;
+    const int distance = workspace.shownPlace() - from.places.first;
+    if (!workspace.change(dropAt(from, to, copies)))
+        return false;
+    rememberBlock(landed.block);
+    // Its column has gone when all its patterns have moved to another one.
+    const auto& [first, last] = landed.block.places;
+    const int place = findPlace(editor.song().order, shownBefore).value_or(std::clamp(first + distance, first, last));
+    if (place != workspace.shownPlace())
+        workspace.selectInOrder(place, workspace.selectedRow());
+    return true;
+}
+
+DropTarget Arranger::rightOf(const PatternBlock& box) const
+{
+    const int width = sizeOf(box.places);
+    const int first = box.places.first + width;
+    bool isTaken = false;
+    for (int place = first; place < first + width && !isTaken; ++place)
+        for (int row = box.firstRow; row <= box.lastRow && !isTaken; ++row)
+            isTaken = patternIn({place, row}).has_value();
+    return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
+}
+
+Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock& box) const
+{
+    const int shown = workspace.shownPlace();
+    if (const auto copies = copiesOf(action))
+        return Plan{dropAt(box, rightOf(box), copies), shown};
+    if (action != Action::remove)
+        return cannot(endBoxFirst);
+    const auto& order = editor.song().order;
+    int gone = 0, goneBefore = 0;
+    for (int place = box.places.first; place <= box.places.last; ++place) {
+        const auto& column = order.at(static_cast<std::size_t>(place));
+        bool goes = true;
+        for (int row = 0; row < rowCount; ++row)
+            goes = goes && (!column.at(row) || box.contains({place, row}));
+        gone += goes ? 1 : 0;
+        goneBefore += goes && place < shown ? 1 : 0;
+    }
+    const int lastPlace = static_cast<int>(order.size()) - gone - 1;
+    return Plan{.command = takeOut(patternsIn(order, box)), .shownPlace = std::min(shown - goneBefore, lastPlace)};
+}
+
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
+    if (const auto box = block(); box && !isPaste(action))
+        return planForBlock(action, *box);
     if (action == Action::remove)
         if (const auto group = deleteGroup())
             return planToRemove(*group);
     const auto slot = workspace.selectedSlot();
-    const bool isPaste = action == Action::pasteClones || action == Action::pasteRepeats;
-    return slot && !isPaste ? planForSlot(action, *slot) : planForColumn(action);
+    return slot && !isPaste(action) ? planForSlot(action, *slot) : planForColumn(action);
 }
 
 Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) const
@@ -206,7 +383,7 @@ Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) cons
     const auto pattern = patternIn(slot);
     const int next = slot.place + 1;
     if (action == Action::addNew)
-        return pattern ? Plan{addPatternAfter(slot), next} : Plan{addPatternIn(slot), slot.place};
+        return pattern ? Plan{addPatternAfter(slot), next} : Plan{iconsequence::addPatternIn(slot), slot.place};
     if (!pattern)
         return cannot(emptySlot);
 

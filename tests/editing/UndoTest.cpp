@@ -28,15 +28,15 @@ void apply(Editor& editor, const Command& command)
 
 } // namespace
 
-TEST_CASE("the last 100 changes can be undone, and no more")
+TEST_CASE("the last 200 changes can be undone, and no more")
 {
     Editor editor;
     std::vector<Song> songs{editor.song()};
-    for (int change = 0; change < 105; ++change) {
-        apply(editor, setTempo(Tempo{121 + change}));
+    for (int change = 0; change < 205; ++change) {
+        apply(editor, setTempo(Tempo{41 + change}));
         songs.push_back(editor.song());
     }
-    for (int back = 104; back >= 5; --back) {
+    for (int back = 204; back >= 5; --back) {
         REQUIRE(editor.canUndo());
         REQUIRE(editor.undo().has_value());
         CHECK(editor.song() == songs[back]);
@@ -44,7 +44,7 @@ TEST_CASE("the last 100 changes can be undone, and no more")
     CHECK_FALSE(editor.canUndo());
     CHECK_FALSE(editor.undo().has_value());
     CHECK(editor.song() == songs[5]);
-    for (int forward = 6; forward <= 105; ++forward) {
+    for (int forward = 6; forward <= 205; ++forward) {
         REQUIRE(editor.redo().has_value());
         CHECK(editor.song() == songs[forward]);
     }
