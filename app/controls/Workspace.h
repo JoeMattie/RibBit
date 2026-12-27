@@ -148,8 +148,8 @@ public:
     /// left, the key is silent, and this returns Press::none. ChordTracks says which tracks there are.
     /// While writing is on, it also writes the note, unless something is dragged on the grid. All keys that are held
     /// together write on one step, in the order of their pitches. They are one undo step. When the last one goes up,
-    /// the cursor moves on if that toggle is on. After any other edit that touches notes, a move of the cursor or a
-    /// new selection, the next key begins a new chord.
+    /// the cursor moves on if that toggle is on. After any other edit that touches more of a note than its velocity, a
+    /// move of the cursor or a new selection, the next key begins a new chord.
     /// A key that comes while others are held may be the next note of a melody instead, which WaitingKeys decides. So it
     /// is heard at once, but only written when that is known, a moment later at most. Then it begins the next chord, or
     /// is one more note of this one. When all tracks are taken, it cannot be heard before that either.
@@ -204,8 +204,8 @@ public:
     std::optional<Note> noteAtCursor() const;
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
-    /// Also changes the note at the cursor, or every selected note when that toggle is on.
-    /// See change() about the slider.
+    /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
+    /// its new velocities, and a key that waits keeps its own. See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
@@ -243,7 +243,8 @@ public:
     /// False once anything but a key has changed the song, or another slider is held.
     bool isHeld(HeldSlider slider) const { return heldSlider == slider; }
     void letGoOfSlider(HeldSlider);
-    /// These show the column that changed. A step that touches no note lets an open chord go on, any other ends it.
+    /// These show the column that changed. A step that touches no note or only velocities lets an open chord go on, any
+    /// other ends it.
     void undo();
     void redo();
 
@@ -347,6 +348,7 @@ private:
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownPosition() const { return {shownPlace(), 0}; }
+    bool changeDuringChord(const Command&, HeldSlider);
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();

@@ -57,6 +57,15 @@ bool wouldChange(const Song& song, const Command& command)
     return command.change(after) && after != song;
 }
 
+/// Puts the older velocities back where a note stands in both.
+void takeVelocities(TrackSlots& slots, const TrackSlots& before)
+{
+    for (std::size_t step = 0; step < slots.size(); ++step)
+        if (auto* note = std::get_if<Note>(&slots[step]))
+            if (const auto* then = std::get_if<Note>(&before[step]))
+                note->velocity = then->velocity;
+}
+
 /// Whether a held chord can go on from one to the other. They may differ only in what is named here, so anything else
 /// that a song has, now or later, ends the chord.
 bool haveSameNotes(const Song& before, Song after)
@@ -74,6 +83,9 @@ bool haveSameNotes(const Song& before, Song after)
         after.instruments[index].controls = before.instruments[index].controls;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
     }
+    for (std::size_t index = 0; index < after.patterns.size(); ++index)
+        for (std::size_t track = 0; track < tracksInPattern; ++track)
+            takeVelocities(after.patterns[index].slots[track], before.patterns[index].slots[track]);
     return after == before;
 }
 
@@ -616,6 +628,7 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (beginsChord)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
     WrittenChord next = *chord;
+    next.takeVelocitiesFrom(editor.song()); // The slider, Undo or Redo can have changed them.
     std::optional<int> track;
     if (key.isDown)
         track = next.press(key.press, key.note, slidFrom, heldKeys);
@@ -849,11 +862,10 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
-    holdTogether();
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    change(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
+    changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
@@ -1133,6 +1145,12 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 {
     if (chord && touchesNotes(editor.song(), command))
         closeChord();
+    return changeDuringChord(command, slider);
+}
+
+/// An open chord goes on, because it takes over what this changes.
+bool Workspace::changeDuringChord(const Command& command, HeldSlider slider)
+{
     hold(slider);
     collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
