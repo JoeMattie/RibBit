@@ -604,18 +604,20 @@ void Workspace::settleWaitingKeys()
         settleSoon.stopTimer();
 }
 
-/// Ends the undo group of the chord, and nothing else.
+/// Ends the undo group of the chord. That of a slider which is held already begins.
 void Workspace::endChord()
 {
     editor.endGroup();
     chord.reset();
+    if (groupedSlider)
+        editor.beginGroup();
 }
 
 /// No other key can join the chord, and what comes next is another undo step.
 void Workspace::closeChord()
 {
     if (chord)
-        groupEditsOf(nullptr);
+        groupEditsOf(groupedSlider);
 }
 
 /// The same, and the cursor moves on, as after any note.
@@ -1004,10 +1006,18 @@ void Workspace::takeBack(const juce::String& message)
     listeners.call([&](Listener& listener) { listener.messageToTakeBack(message); });
 }
 
+void Workspace::hold(HeldSlider slider)
+{
+    if (chord)
+        groupedSlider = slider;
+    else
+        groupEditsOf(slider);
+}
+
 void Workspace::letGoOfSlider(HeldSlider slider)
 {
     if (groupedSlider == slider)
-        groupEditsOf(nullptr);
+        hold(nullptr);
 }
 
 /// Ends the undo group of a chord, too, and with it the chord.

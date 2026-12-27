@@ -54,7 +54,8 @@ public:
     // may turn two controls at the same time, and share one. Null in the empty slot.
     class Turn;
     std::shared_ptr<const Turn> beginTurn(bool byFinger);
-    // False for good after any other change of the song, such as Undo, and while another sound is open.
+    // False for good after any other change of the song, such as Undo, and while another sound is open. Before the first
+    // change, notes may still join the open chord.
     bool isOpen(const Turn&) const;
     // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
