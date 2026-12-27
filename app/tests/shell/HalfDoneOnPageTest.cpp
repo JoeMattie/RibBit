@@ -158,6 +158,7 @@ struct VelocityPage : PageWithButtons {
 struct VelocityChange {
     std::string name;
     std::function<void(VelocityPage&)> happens;
+    bool isArrow = false; // It places the copy of Clone when Velocity does not take it.
 };
 const std::vector<VelocityChange> velocityChanges{
     {"a turn of the wheel",
@@ -184,7 +185,8 @@ const std::vector<VelocityChange> velocityChanges{
          rig.type(juce::KeyPress::leftKey);
          rig.slider().giveAwayKeyboardFocus();
          rig.slider().setWantsKeyboardFocus(false);
-     }},
+     },
+     true},
     {"a typed number",
      [](auto& rig) {
          rig.clickAt(rig.number(), rig.number().getLocalBounds().toFloat().getCentre());
@@ -291,8 +293,11 @@ TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it 
             rig.checkCanUse(false);
             rig.openNumberByScreenReader();
             CHECK_FALSE(rig.number().isBeingEdited());
+            juce::Component::unfocusAllComponents(); // Return would press the button that has just been clicked.
             for (const auto& change : velocityChanges) {
                 CAPTURE(change.name);
+                if (change.isArrow && rig.workspace.isCloning())
+                    continue;
                 change.happens(rig);
                 CHECK_FALSE(rig.number().isBeingEdited());
                 CHECK(rig.app.editor.song() == rig.song);
@@ -348,6 +353,77 @@ TEST_CASE("MUTE also works while a number is typed in the mixer and Clone waits,
     CHECK(rig.app.editor.song().tracks[2].volume == Volume{4});
     CHECK(rig.app.editor.song().tracks[4].mute);
     CHECK(rig.workspace.isCloning());
+}
+
+TEST_CASE("an arrow places the copy of Clone, but not while a number is typed or a fader of the mixer is chosen")
+{
+    constexpr SlotPosition beside{start.track, start.step + 1};
+    const auto check = [&](PageWithButtons& rig, bool isPlaced) {
+        const auto slots = rig.workspace.shownSlots();
+        CHECK((slots.at(beside) == slots.at(start)) == isPlaced);
+        CHECK(rig.workspace.isCloning() != isPlaced);
+        CHECK(rig.workspace.selection() == SlotRect::single(isPlaced ? beside : start));
+    };
+    SUBCASE("after a click on Clone")
+    {
+        PageWithButtons rig;
+        rig.clickButton(cloneTitle);
+        rig.type(juce::KeyPress::rightKey);
+        check(rig, true);
+    }
+    SUBCASE("after Return on Clone")
+    {
+        PageWithButtons rig;
+        rig.pressWithReturn(cloneTitle);
+        rig.type(juce::KeyPress::rightKey);
+        check(rig, true);
+    }
+    SUBCASE("on Velocity, which is grey and does not take the key")
+    {
+        VelocityPage rig;
+        rig.clickButton(cloneTitle);
+        rig.slider().setWantsKeyboardFocus(true);
+        rig.slider().grabKeyboardFocus();
+        rig.type(juce::KeyPress::rightKey);
+        check(rig, true);
+        rig.checkThatItSays(rig.usual);
+    }
+    SUBCASE("while the Mixer is open")
+    {
+        PageWithButtons rig;
+        rig.clickButton("Mixer");
+        rig.clickButton(cloneTitle);
+        rig.type(juce::KeyPress::rightKey);
+        check(rig, true);
+        CHECK(rig.isPanelOpen());
+    }
+    SUBCASE("with a fader chosen, which moves instead")
+    {
+        PageWithButtons rig;
+        rig.clickButton("Mixer");
+        rig.clickButton(cloneTitle);
+        auto& fader = find<juce::Slider>(rig.page, "Track 3 volume");
+        fader.grabKeyboardFocus();
+        REQUIRE(fader.hasKeyboardFocus(false));
+        const auto before = fader.getValue();
+        rig.type(juce::KeyPress::rightKey);
+        CHECK(fader.getValue() > before);
+        check(rig, false);
+    }
+    SUBCASE("with a number being typed, where the arrow goes through the digits")
+    {
+        PageWithButtons rig;
+        rig.clickButton("Mixer");
+        rig.clickButton(cloneTitle);
+        auto& number = find<juce::Label>(rig.page, "Track 3 volume number");
+        rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
+        REQUIRE(number.isBeingEdited());
+        for (const int key :
+             {juce::KeyPress::rightKey, juce::KeyPress::leftKey, juce::KeyPress::upKey, juce::KeyPress::downKey})
+            rig.type(key);
+        CHECK(number.isBeingEdited());
+        check(rig, false);
+    }
 }
 
 TEST_CASE("Tab passes Velocity while Clone or Select waits")

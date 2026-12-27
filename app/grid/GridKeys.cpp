@@ -46,10 +46,18 @@ bool isShortcut(const juce::KeyPress& key)
     return std::ranges::find(shortcuts(), key, &Shortcut::key) != shortcuts().end();
 }
 
-bool isArrow(const juce::KeyPress& key)
+std::optional<SlotDistance> directionOfArrow(const juce::KeyPress& key)
 {
     using Key = juce::KeyPress;
-    return key == Key{Key::leftKey} || key == Key{Key::rightKey} || key == Key{Key::upKey} || key == Key{Key::downKey};
+    if (key == Key{Key::upKey})
+        return SlotDistance{.tracks = -1};
+    if (key == Key{Key::downKey})
+        return SlotDistance{.tracks = 1};
+    if (key == Key{Key::leftKey})
+        return SlotDistance{.steps = -1};
+    if (key == Key{Key::rightKey})
+        return SlotDistance{.steps = 1};
+    return std::nullopt;
 }
 
 bool handleKey(const juce::KeyPress& key, Workspace& workspace)

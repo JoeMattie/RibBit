@@ -196,6 +196,10 @@ public:
     /// Takes a copy of the selected slots onto the pointer. The next press puts it away.
     void pressClone();
     bool isCloning() const { return isHalfDone() && std::holds_alternative<CopyOnPointer>(halfDone->what); }
+    /// Places the copy right beside the selection, one track or step in this direction being its whole height or width.
+    /// The rest is as in cloneToTheRight(), and Clone is over. Goes on waiting when no note or stop would fit. Does
+    /// nothing unless isCloning(), or while the grid is held.
+    void placeCloneBeside(SlotDistance direction);
     /// Opens a selection at the cursor. The next press selects its box.
     void pressSelect();
     bool isSelecting() const { return openSelection() != nullptr; }
@@ -379,6 +383,11 @@ private:
         bool isTakenOut = false;
     };
 
+    /// The part of the selection that a copy of it brings onto the grid, and the slots that it takes there.
+    struct Landing {
+        SlotRect from, to;
+    };
+
     struct HalfDoneHere {
         HalfDone what;
         ShownPatterns patterns;
@@ -449,8 +458,8 @@ private:
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
-    std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
-    SlotPosition rightOfSelection() const;
+    std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
+    SlotPosition besideSelection(SlotDistance direction) const;
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
