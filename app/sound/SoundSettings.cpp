@@ -6,7 +6,6 @@ namespace iconsequence {
 namespace {
 constexpr int refreshesPerSecond = 2; // Dropouts and delay change without a message.
 constexpr int labelHeight = 20;
-constexpr int midiHeight = 15; // All that the panel has left.
 constexpr int deviceWidth = 440;
 constexpr int bufferWidth = 320;
 constexpr int settingsButtonWidth = 160;
@@ -27,8 +26,7 @@ void showItems(juce::ComboBox& menu, const juce::StringArray& texts, int chosenI
 }
 } // namespace
 
-SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
-    : sound(output), midi(midiKeyboards), overload(output)
+SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(output)
 {
     const auto prepareLabel = [this](juce::Label& label, const juce::String& text) {
         label.setText(text, juce::dontSendNotification);
@@ -38,9 +36,6 @@ SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
     };
     prepareLabel(deviceLabel, "Play through");
     prepareLabel(bufferLabel, "Buffer: smaller answers faster, larger is safer");
-    prepareLabel(keyboardsLabel, "MIDI keyboard");
-    prepareLabel(midiStatus, {});
-    midiStatus.setTitle("MIDI keyboard");
     device.setTitle("Play through");
     buffer.setTitle("Buffer");
     status.setFont(look::font::body());
@@ -68,19 +63,16 @@ SoundSettings::SoundSettings(SoundOutput& output, MidiKeyboards& midiKeyboards)
     addAndMakeVisible(device);
     addAndMakeVisible(buffer);
     addChildComponent(lowLatency);
-    addAndMakeVisible(keyboards);
     addAndMakeVisible(resetDropouts);
     addAndMakeVisible(status);
     addChildComponent(overload);
     sound.addChangeListener(this);
-    midi.addListener(this);
     startTimerHz(refreshesPerSecond);
     refresh();
 }
 
 SoundSettings::~SoundSettings()
 {
-    midi.removeListener(this);
     sound.removeChangeListener(this);
 }
 
@@ -97,23 +89,13 @@ void SoundSettings::resized()
     };
     place(deviceLabel, device, deviceWidth);
     place(bufferLabel, buffer, bufferWidth);
-    if (lowLatency.isVisible()) {
-        labels.removeFromLeft(settingsButtonWidth + look::size::gap);
-        lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
-        controls.removeFromLeft(look::size::gap);
-    }
-    keyboardsLabel.setBounds(labels);
-    const auto border = keyboardsLabel.getBorderSize(); // So that both texts begin at the same place.
-    keyboards.setBounds(controls.withHeight(MidiKeyboardField::height)
-                            .withTrimmedLeft(border.getLeft())
-                            .withTrimmedRight(border.getRight()));
+    lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
 
     area.removeFromTop(2 * look::size::gap);
     auto lastRow = area.removeFromTop(look::size::touchTarget);
     resetDropouts.setBounds(lastRow.removeFromRight(settingsButtonWidth));
     status.setBounds(lastRow);
     overload.setBounds(area.removeFromTop(OverloadLine::height).withTrimmedLeft(status.getBorderSize().getLeft()));
-    midiStatus.setBounds(area.removeFromTop(midiHeight));
 }
 
 void SoundSettings::choose(const std::function<void(SoundChoice&)>& change)
@@ -135,13 +117,6 @@ void SoundSettings::refresh()
     const auto needsAttention = now.problem.isNotEmpty() || now.dropouts > 0;
     status.setColour(juce::Label::textColourId, needsAttention ? look::colour::warning : look::colour::text);
     status.setText(describe(now), juce::dontSendNotification);
-    showMidi();
-}
-
-void SoundSettings::showMidi()
-{
-    midiStatus.setText(midi.status(), juce::dontSendNotification);
-    keyboards.show(midi.names());
 }
 
 void SoundSettings::showDevices()

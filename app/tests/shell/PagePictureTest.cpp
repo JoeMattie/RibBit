@@ -118,8 +118,10 @@ TEST_CASE("pictures of the page to check by eye")
     keepWith("waveform", "saw", "playing-synth-open-saw");
     keepWith("waveform", "hiss", "playing-synth-open-hiss");
     click(*rig.page, "Options");
-    pressText(*rig.page, "Sound settings");
-    rig.keepInEverySize("playing-sound-settings-open");
+    pressText(*rig.page, "Settings");
+    rig.keepInEverySize("playing-settings-open");
+    pressText(*rig.page, "MIDI");
+    rig.keepInEverySize("playing-settings-midi");
     click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
