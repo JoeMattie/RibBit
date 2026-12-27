@@ -1,0 +1,230 @@
+#include "core/edit/AutomationCommands.h"
+#include "core/edit/Editor.h"
+#include "tests/support/Songs.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+AutomationNote changing(const std::string& control, double value, bool glide = false)
+{
+    return {.changes = {{control, value}}, .glide = glide};
+}
+
+/// Its first column has a pattern in each row, with a note on its front that no command here may touch.
+Song songWithNotes(bool isTrackLocked = false)
+{
+    Song song = makeNewSong();
+    song.trackLock = isTrackLocked;
+    while (isTrackLocked && song.instruments.size() < trackCount)
+        song.instruments.emplace_back(song.instruments.front()).sound = Identity();
+    for (int pattern = 0; pattern < rowCount; ++pattern)
+        song.patterns[static_cast<std::size_t>(pattern)].at({1, 5}) = Note{.pitch = Pitch{60 + pattern}};
+    return song;
+}
+
+Automation backOf(const Editor& editor, int place = 0)
+{
+    return automationOf(editor.song(), editor.song().order.at(static_cast<std::size_t>(place)));
+}
+
+/// What a pattern itself holds, with the names as they are saved.
+const Automation& stored(const Editor& editor, int pattern)
+{
+    return editor.song().findPattern(patternWithNumber(pattern))->automation;
+}
+
+void checkFrontsAreAsIn(const Song& before, const Editor& editor)
+{
+    CHECK(slotsOf(editor.song(), editor.song().order.front()) == slotsOf(before, before.order.front()));
+}
+
+void checkRefused(Editor& editor, const Command& command)
+{
+    const auto before = editor.snapshot();
+    const Status status = editor.apply(command);
+    REQUIRE_FALSE(status.ok());
+    CHECK_FALSE(status.error().message.empty());
+    CHECK(editor.snapshot() == before);
+}
+
+} // namespace
+
+TEST_CASE("an automation note is put on the back of the pattern in its row, and Undo takes it away")
+{
+    const Song before = songWithNotes();
+    Editor editor(before);
+    const AutomationNote note = changing("instrument.1.cutoff", 400);
+    REQUIRE(editor.apply(setAutomationNote(0, {6, 5}, note)).ok());
+    CHECK(backOf(editor) == Automation{{{6, 5}, note}});
+    CHECK(stored(editor, 1) == Automation{{{2, 5}, note}});
+    checkFrontsAreAsIn(before, editor);
+
+    const AutomationNote other = changing("master.volume", 10, true);
+    REQUIRE(editor.apply(setAutomationNote(0, {6, 5}, other)).ok());
+    CHECK(backOf(editor) == Automation{{{6, 5}, other}});
+    REQUIRE(editor.undo());
+    REQUIRE(editor.undo());
+    CHECK(editor.song() == before);
+}
+
+TEST_CASE("in an empty slot of the song, the first automation note puts a new pattern")
+{
+    Song song = songWithNotes();
+    song.order.front().at(2).reset();
+    const Song before = song;
+    Editor editor(song);
+    REQUIRE(editor.apply(clearAutomation(0, SlotRect::wholeGrid())).ok());
+    CHECK_FALSE(editor.canUndo());
+    REQUIRE(editor.apply(setAutomationNote(0, {9, 0}, {})).ok());
+    CHECK(editor.song().order.front().at(2).has_value());
+    CHECK(backOf(editor) == Automation{{{9, 0}, {}}});
+    REQUIRE(editor.undo());
+    CHECK(editor.song() == before);
+}
+
+TEST_CASE("clear, cut, copy and paste work on the back and leave the front alone")
+{
+    const Song before = songWithNotes();
+    Editor editor(before);
+    const AutomationNote one = changing("instrument.1.cutoff", 400);
+    const AutomationNote two = changing("track.2.volume", 50, true);
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 5}, one)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {4, 7}, two)).ok());
+    const SlotRect both{.track = 0, .step = 5, .tracks = 5, .steps = 3};
+    const AutomationBlock block = copyAutomation(backOf(editor), both);
+    CHECK(block.notes == Automation{{{0, 0}, one}, {{4, 2}, two}});
+
+    REQUIRE(editor.apply(cutAutomation(0, both)).ok());
+    CHECK(backOf(editor).empty());
+    REQUIRE(editor.apply(setAutomationNote(0, {8, 20}, one)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {9, 21}, one)).ok());
+
+    SUBCASE("gaps erase")
+    {
+        REQUIRE(editor.apply(pasteAutomation(0, {8, 20}, block)).ok());
+        CHECK(backOf(editor) == Automation{{{8, 20}, one}, {{12, 22}, two}});
+    }
+    SUBCASE("gaps keep")
+    {
+        REQUIRE(editor.apply(pasteAutomation(0, {8, 20}, block, {.gaps = Gaps::keep})).ok());
+        CHECK(backOf(editor) == Automation{{{8, 20}, one}, {{9, 21}, one}, {{12, 22}, two}});
+    }
+    SUBCASE("what falls off the grid is dropped")
+    {
+        REQUIRE(editor.apply(pasteAutomation(0, {13, 31}, block)).ok());
+        CHECK(backOf(editor) == Automation{{{8, 20}, one}, {{9, 21}, one}, {{13, 31}, one}});
+    }
+    checkFrontsAreAsIn(before, editor);
+}
+
+TEST_CASE("dragging moves or copies automation notes, as far as the grid allows, and keeps what lies in their gaps")
+{
+    Editor editor(songWithNotes());
+    const AutomationNote one = changing("instrument.1.cutoff", 400);
+    const AutomationNote two = changing("instrument.1.cutoff", 900);
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 0}, one)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {1, 1}, two)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 9}, two)).ok());
+    const SlotRect block{.track = 0, .step = 0, .tracks = 2, .steps = 2};
+    SUBCASE("move")
+    {
+        REQUIRE(editor.apply(moveAutomation(0, block, {.tracks = 0, .steps = 8})).ok());
+        CHECK(backOf(editor) == Automation{{{0, 8}, one}, {{0, 9}, two}, {{1, 9}, two}});
+    }
+    SUBCASE("copy")
+    {
+        REQUIRE(editor.apply(copyAutomation(0, block, {.tracks = 1, .steps = 1})).ok());
+        CHECK(backOf(editor) == Automation{{{0, 0}, one}, {{1, 1}, one}, {{2, 2}, two}, {{0, 9}, two}});
+    }
+    SUBCASE("up to the edge")
+    {
+        REQUIRE(editor.apply(moveAutomation(0, block, {.tracks = 99, .steps = 99})).ok());
+        CHECK(backOf(editor) == Automation{{{0, 9}, two}, {{14, 30}, one}, {{15, 31}, two}});
+    }
+}
+
+TEST_CASE("rotate and Glide change the automation notes in the rectangle")
+{
+    Editor editor(songWithNotes());
+    const AutomationNote one = changing("master.volume", 10);
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 4}, one)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 7}, one)).ok());
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 8}, one)).ok());
+    const SlotRect four{.track = 0, .step = 4, .tracks = 1, .steps = 4};
+    REQUIRE(editor.apply(rotateAutomation(0, four, 1)).ok());
+    CHECK(backOf(editor) == Automation{{{0, 4}, one}, {{0, 5}, one}, {{0, 8}, one}});
+    REQUIRE(editor.apply(rotateAutomation(0, four, -6)).ok());
+    CHECK(backOf(editor) == Automation{{{0, 6}, one}, {{0, 7}, one}, {{0, 8}, one}});
+
+    REQUIRE(editor.apply(setGlideOfAutomation(0, four, true)).ok());
+    const AutomationNote sliding = changing("master.volume", 10, true);
+    CHECK(backOf(editor) == Automation{{{0, 6}, sliding}, {{0, 7}, sliding}, {{0, 8}, one}});
+}
+
+TEST_CASE("in Track Lock, controls of the pattern's own tracks get own names, and others keep their numbers")
+{
+    const AutomationNote note{.changes = {{"instrument.6.cutoff", 400.0}, {"track.8.mute", "on"},
+                                  {"instrument.9.cutoff", 500.0}, {"track.4.volume", 20.0}, {"master.volume", 30.0},
+                                  {"something.newer", 1.0}}};
+    for (const bool isTrackLocked : {false, true}) {
+        CAPTURE(isTrackLocked);
+        Editor editor(songWithNotes(isTrackLocked));
+        REQUIRE(editor.apply(setAutomationNote(0, {4, 0}, note)).ok());
+        const AutomationNote own{.changes = {{"own_instrument.2.cutoff", 400.0}, {"own_track.4.mute", "on"},
+                                     {"instrument.9.cutoff", 500.0}, {"track.4.volume", 20.0}, {"master.volume", 30.0},
+                                     {"something.newer", 1.0}}};
+        CHECK(stored(editor, 1) == Automation{{{0, 0}, isTrackLocked ? own : note}});
+        CHECK(backOf(editor) == Automation{{{4, 0}, note}});
+
+        // In another row it still changes the same controls.
+        REQUIRE(editor.apply(moveAutomation(0, SlotRect::single({4, 0}), {.tracks = -4, .steps = 1})).ok());
+        CHECK(backOf(editor) == Automation{{{0, 1}, note}});
+        CHECK(stored(editor, 0).at({0, 1}).changes.contains(isTrackLocked ? "own_track.4.volume" : "track.4.volume"));
+        CHECK(stored(editor, 0).at({0, 1}).changes.contains("instrument.6.cutoff"));
+    }
+}
+
+TEST_CASE("when a note has the number and the own name of the same control, the own one counts and the other goes")
+{
+    Song song = songWithNotes(true);
+    song.patterns[1].automation[{0, 0}].changes = {{"instrument.6.cutoff", 100.0}, {"own_instrument.2.cutoff", 700.0}};
+    Editor editor(song);
+    CHECK(backOf(editor) == Automation{{{4, 0}, changing("instrument.6.cutoff", 700)}});
+    REQUIRE(editor.apply(setGlideOfAutomation(0, SlotRect::single({4, 0}), true)).ok());
+    CHECK(stored(editor, 1) == Automation{{{0, 0}, changing("own_instrument.2.cutoff", 700, true)}});
+}
+
+TEST_CASE("a pattern that stands in two rows gets each change once, and shows in each row what it changes there")
+{
+    Song song = songWithNotes(true);
+    song.order.front().at(1) = song.order.front().at(0);
+    Editor editor(song);
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 3}, changing("instrument.2.cutoff", 400))).ok());
+    CHECK(stored(editor, 0) == Automation{{{0, 3}, changing("own_instrument.2.cutoff", 400)}});
+    CHECK(backOf(editor) == Automation{{{0, 3}, changing("instrument.2.cutoff", 400)},
+                                {{4, 3}, changing("instrument.6.cutoff", 400)}});
+
+    REQUIRE(editor.apply(moveAutomation(0, SlotRect::single({4, 3}), {.tracks = 0, .steps = 2})).ok());
+    CHECK(stored(editor, 0) == Automation{{{0, 5}, changing("own_instrument.2.cutoff", 400)}});
+}
+
+TEST_CASE("nothing is done outside the grid, in a column that has gone, or with nothing copied")
+{
+    Editor editor(songWithNotes());
+    const SlotRect outside{.track = 15, .step = 31, .tracks = 2, .steps = 1};
+    checkRefused(editor, setAutomationNote(0, {16, 0}, {}));
+    checkRefused(editor, setAutomationNote(1, {0, 0}, {}));
+    checkRefused(editor, clearAutomation(0, outside));
+    checkRefused(editor, cutAutomation(-1, SlotRect::wholeGrid()));
+    checkRefused(editor, moveAutomation(0, outside, {.tracks = -1}));
+    checkRefused(editor, rotateAutomation(0, outside, 1));
+    checkRefused(editor, setGlideOfAutomation(0, outside, true));
+    checkRefused(editor, pasteAutomation(0, {0, 0}, {}));
+    checkRefused(editor, pasteAutomation(0, {0, 32}, {.tracks = 1, .steps = 1}));
+}
