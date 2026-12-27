@@ -233,16 +233,15 @@ TEST_CASE("held keys sound together while they are written, each on its track, a
         CHECK(rig.tracksHeard() == "1 2 3 4");
         CHECK(rig.keysDown() == "C-1 E-1 G-1 B-1");
 
-        rig.lift(2); // Its note stays, so there is no room for a fifth either.
-        rig.lift(5);
-        rig.touch(5, 62);
+        rig.lift(2);
         CHECK(rig.tracksHeard() == "1 3 4");
         CHECK(rig.keysDown() == "C-1 G-1 B-1");
-        CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
         rig.lift(1);
         CHECK(rig.tracksHeard() == "3 4");
         rig.letGoOfFingers(5);
         CHECK(rig.tracksHeard() == "");
+        CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 B-1");
+        CHECK(rig.notesWritten() == 4);
         CHECK(rig.cursor() == "1:2");
         CHECK(ear.message.isEmpty());
     }

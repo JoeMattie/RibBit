@@ -426,3 +426,19 @@ TEST_CASE("a key on the pitch and track of a sound that is tried out ends it whe
         CHECK_FALSE(rig.soundsAfter(1));
     }
 }
+
+TEST_CASE("a key on the pitch and track of a step that sounds for its beat ends it when it goes up")
+{
+    for (const bool isWriting : {true, false}) {
+        CAPTURE(isWriting);
+        HeldRig rig;
+        rig.app.toggles.set(Toggle::hearStep, true);
+        rig.put(0, 1, noteWith(60));
+        rig.workspace.setWriting(isWriting);
+        rig.workspace.stepForward();
+        const Press key = rig.workspace.pressKey(Pitch(60));
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(key);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
+}

@@ -66,6 +66,13 @@ void Piano::lift(int finger)
     fingers.erase(finger);
 }
 
+void Piano::silence(int finger)
+{
+    if (const auto down = fingers.find(finger); down != fingers.end())
+        down->second.holds = std::nullopt;
+    repaint();
+}
+
 void Piano::letGoOfAll()
 {
     for (auto& [finger, now] : fingers)
@@ -88,6 +95,11 @@ void Piano::mouseDrag(const juce::MouseEvent& event)
 void Piano::mouseUp(const juce::MouseEvent& event)
 {
     lift(fingerOf(event));
+}
+
+bool Piano::hasHeldKeys() const
+{
+    return std::ranges::any_of(fingers, [](const auto& finger) { return finger.second.holds.has_value(); });
 }
 
 KeyState Piano::stateOf(Key key) const

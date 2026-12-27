@@ -593,7 +593,7 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 | When | Whether **Write** is on or off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
 | Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
 | How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
-| One key too many | It is silent and does not go down on the screen. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. |
+| One key too many | It is silent and does not go down on the screen, or comes up again there after a moment. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. The one exception is [the next note of a melody](#a-melody-without-gaps). |
 | Letting go of a key | It ends the note of that key only. |
 | Sliding from key to key | The finger or the mouse stays on its track. |
 | The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
@@ -616,10 +616,10 @@ These details are **Proposal**:
 |---|---|
 | Which step | All keys that are held together write on the step of the first one, in the pattern that was on screen then, also when the music shows another pattern in the meantime. |
 | Which tracks | The notes lie **by pitch**, whichever key came first: the lowest on the track of the cursor, the others on the next tracks of the same pattern row. After the last track of the row comes the first. So the same chord always looks the same. |
-| How long a chord lasts | Until all of its keys are up. Somebody who holds C and taps E and then G has all three in the chord. |
-| How many | 4 notes, one for each track of the row. A fifth key is silent, does not go down on the screen and writes nothing, also when some of the 4 keys are up again. |
+| How long a chord lasts | Until all of its keys are up, or [the next note or chord begins](#a-melody-without-gaps). Somebody who holds C and taps E and then G has all three in the chord. |
+| How many | 4 notes, one for each track of the row. While all 4 keys are held, a fifth one is silent and writes nothing, and it does not stay down on the screen. When one of the 4 keys is up already, a fifth key begins the next chord at once. |
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
-| The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up**. This is the same for a single key. |
+| The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up** or the next note or chord begins. This is the same for a single key. |
 | Undo | One chord is one step, and Undo gives back everything that it replaced. |
 | Instrument and velocity | Each note gets those that are set when its key goes down. [A key whose number has no instrument](#holding-several-keys) does nothing. |
 
@@ -632,7 +632,25 @@ These details are **Proposal**:
 - **Any other change of the song** does the same, such as the velocity slider or Paste.
 - **Undo while keys are held** takes out all that they have written. They sound on, and the next key begins a new chord there.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
-- **Two keys that overlap,** as in fast playing, are a chord too, so both notes are on one step.
+
+#### A melody without gaps
+
+**Proposal:** in fast playing, a key often goes down a moment before the last one goes up. It is then the next note, and not one more note of a chord.
+
+| Topic | What ours does |
+|---|---|
+| The rule | A held key goes up, and a newer key is down that came **at most 100 ms** before that. If it also came **more than 50 ms** after the press before it, it is the next note. |
+| What happens then | The chord ends without the newer key, as if its last key had gone up: the cursor moves on once, if it [moves on after each note](#toggles-and-edit-buttons). The newer key begins the next chord there, with an Undo step of its own. Keys of the older chord that are still down for a moment do not count any more. When the cursor does not move on, the newer key writes over the older one, as single keys do. |
+| A chord right after a chord | Keys that come at most 50 ms after each other stay together. So 3 keys that go down while 3 others go up are two chords with 3 notes each. |
+| What stays a chord | Keys that go down together, however quickly they go up again. Keys that are tapped one after the other while another one is held. Keys that are added one by one and held. |
+| What can be heard | The newer key sounds at once, on the next track that no key holds, and goes on there whatever it turns out to be. |
+| What can be seen | A key that comes while others are held stands in the grid as soon as it is clear where it belongs, after about 0.13 seconds at most. So the song never has it on the wrong step, and nothing on the other tracks is replaced for a moment. |
+
+These cases are known, and that they stay like this is **Proposal**, too:
+
+- **When 4 keys are held,** the first key of the next chord finds no free track. It begins to sound when the first of the 4 goes up, so it is late by as long as the keys overlap. This is the same with **Write** off.
+- **A chord that is rolled slowly and let go quickly** is torn: when its last key comes more than 50 ms after the one before, and the first key goes up at most 100 ms later, the last note is on the next step.
+- **Keys that overlap for longer than 100 ms** are a chord.
 
 ### Toggles and edit buttons
 
@@ -640,7 +658,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Toggle | Default | When on | When off | In the first grid build? |
 |---|---|---|---|---|
-| Move the cursor on after each note | Off | The cursor moves 1 step right after a note or a stop is typed. After a note, that is when its key is up, and after [a chord](#writing-a-chord) when all keys are up. | It stays put. | Yes |
+| Move the cursor on after each note | Off | The cursor moves 1 step right after a note or a stop is typed. After a note, that is when its key is up, and after [a chord](#writing-a-chord) when all keys are up, or earlier when [the next note begins](#a-melody-without-gaps). | It stays put. | Yes |
 | Pasted gaps erase what is underneath | On | Empty slots in the copied block empty the slots they land on. | Empty slots in the block change nothing. | Yes |
 | Play from the start of the pattern | On | Play starts at step 1 of the pattern on screen. | Play carries on from where it stopped. | Yes |
 | Hear a note when you tap it | On | Tapping a slot with a note plays that note. | Tapping is silent. | Yes |

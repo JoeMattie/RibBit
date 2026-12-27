@@ -20,6 +20,8 @@ public:
     /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
     /// another layout than before.
     bool setLayout(const KeyLayout&);
+    bool hasLayout(const KeyLayout& wanted) const { return layout == &wanted; }
+    bool hasHeldKeys() const;
 
     Pitch firstKey() const { return first; }
     /// Starts at the note nearest to this pitch, which may lie outside the range.
@@ -34,6 +36,8 @@ public:
     void touch(int finger, std::optional<Key>);
     /// The finger goes up.
     void lift(int finger);
+    /// The key under this finger does not sound after all. It comes up, and the finger stays silent until it goes up.
+    void silence(int finger);
     /// Ends every key that is held. A finger that is still down stays silent until it goes up, wherever it slides.
     void letGoOfAll();
 

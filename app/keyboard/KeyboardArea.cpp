@@ -144,7 +144,7 @@ bool KeyboardArea::noticeKeyboard()
     if (std::exchange(knownKeyboard, now) == now)
         return false;
     // The system never says that a held letter went up when its key has another letter by then.
-    if (keys.letGoOfAll())
+    if (letGoOfLetters())
         isWaitingForRelease = true;
     showLetters();
     return true;
@@ -158,8 +158,11 @@ void KeyboardArea::modeChanged()
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
-    if (piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout))
-        keys.letGoOfAll(); // Or a letter that is still held would keep its shortcuts from others.
+    const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;
+    if (!piano.hasLayout(wanted) && piano.hasHeldKeys())
+        workspace.holdTogether(); // Another layout lets go of all keys.
+    if (piano.setLayout(wanted))
+        letGoOfLetters(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
     if (twoRowLayout.setScale(chosen)) {
@@ -181,7 +184,7 @@ void KeyboardArea::togglesChanged()
         startTimer(everySecond);
     } else {
         stopTimer();
-        keys.letGoOfAll();
+        letGoOfLetters();
     }
 }
 
@@ -192,10 +195,30 @@ void KeyboardArea::globalFocusChanged(juce::Component*)
         letGoOfAll();
 }
 
+/// Returns whether one was held.
+bool KeyboardArea::letGoOfLetters()
+{
+    if (!keys.hasHeld())
+        return false;
+    workspace.holdTogether();
+    return keys.letGoOfAll();
+}
+
 void KeyboardArea::letGoOfAll()
 {
-    keys.letGoOfAll();
+    if (keys.hasHeld() || piano.hasHeldKeys())
+        workspace.holdTogether();
+    letGoOfLetters();
     piano.letGoOfAll();
+}
+
+void KeyboardArea::keyStaysSilent(Press press)
+{
+    for (auto& [finger, held] : fingers)
+        if (held.press == press) {
+            held = {};
+            piano.silence(finger);
+        }
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
