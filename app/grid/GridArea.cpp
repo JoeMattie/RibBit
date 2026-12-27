@@ -722,7 +722,7 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     const auto wayToCarry = grid::directionToCarry(key);
     if ((arrow || wayToCarry) && arrowsAtRest.contains(key.getKeyCode()))
         return true;
-    if (wayToCarry) {
+    if (wayToCarry && !workspace.isDragging()) {
         carry(*wayToCarry);
         return true;
     }
