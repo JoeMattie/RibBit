@@ -494,17 +494,19 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 ### The two rows of controls
 
-**Decided** by Louie: the places of Play, Tempo and Pattern break (2026-12-25), and of Undo and Redo (2026-12-26). The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
+**Decided** by Louie, who drew both rows on 2026-12-26. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
 
 | | From left to right |
 |---|---|
-| **Upper row** | To start, Play, Loop, Undo, Redo; a free place; Shuffle; Velocity, Glide; a free place |
-| **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
+| **Upper row** | To start, Play, Loop, Undo, Redo; Velocity, Glide; Tempo; a free place |
+| **Lower row** | Rotate left, Rotate right; a free place; Cut, Copy, Paste; Shuffle, Slower, Faster; Track, All, Move/Copy, Options |
 
 - **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle and the outline of Play are the green of the frog (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has, and its outline is grey like that of every lit button.
 - **Undo and Redo always stand directly to the right of Loop.** They work while the synth panel, the mixer, Sound settings or About is open, too.
-- **The two free places** are between Redo and Shuffle, and between Glide and Mixer. What comes there is not decided.
+- **Slower and Faster** stand under the slider of Tempo.
+- **The free place in the upper row** is for a Volume slider as wide as that of Velocity. What it controls is not decided, so nothing is shown there yet.
+- **Cut begins to the right of [the button grid](#the-button-grid),** which lies under this row. Rotate left and Rotate right stand above the button grid until they move into it (**Decided** by Louie, 2026-12-26, not built yet).
 
 ### The button grid
 
@@ -1022,7 +1024,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button. That the button is at the right end of [the lower row of controls](#the-two-rows-of-controls) is a **Proposal**. The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button. The button is at the right end of [the lower row of controls](#the-two-rows-of-controls), where Louie drew it (2026-12-26). The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: the last row | **Sound settings** and **About**, as two wide buttons under the toggles. Each closes the drawer and opens its panel. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. When it closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, or asks a question, such as Replace, the keyboard is in the panel that is open, or in the grid without one. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |

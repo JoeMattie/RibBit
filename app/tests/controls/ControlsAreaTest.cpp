@@ -56,8 +56,7 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE(
-    "the controls stand in two rows, with Play beside To start, Undo and Redo after Loop, and Options beside the Mixer")
+TEST_CASE("the controls stand in two rows, in the order and beside the free places that Louie drew")
 {
     ControlsRig rig;
     const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
@@ -78,8 +77,8 @@ TEST_CASE(
             end = place.getRight();
         }
     };
-    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Shuffle %", "Velocity", "Glide", "Mixer"});
-    checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
+    checkRow({"Back to start", "Play", "Loop", "Undo", "Redo", "Velocity", "Glide", "Tempo", "Mixer"});
+    checkRow({"Rotate left", "Rotate right", "Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track",
               "Select all", "Dragging moves notes and patterns", "Options", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
 
@@ -89,12 +88,19 @@ TEST_CASE(
     CHECK(between("Loop", "Undo").getWidth() == between("Play", "Loop").getWidth());
     CHECK(between("Undo", "Redo").getWidth() == between("Play", "Loop").getWidth());
 
-    const auto widthOfBoth = placeOf("Redo").getRight() - placeOf("Undo").getX();
-    for (const auto& freePlace : {between("Redo", "Shuffle %"), between("Glide", "Mixer")}) {
-        CHECK(freePlace.getWidth() >= widthOfBoth);
-        for (const auto* child : rig.area.getChildren())
-            CHECK_FALSE(child->getBounds().intersects(freePlace));
-    }
+    const auto& slider = find<juce::Slider>(rig.area, "Tempo");
+    const auto underTempo = rig.area.getLocalArea(&slider, slider.getLocalBounds());
+    CHECK(placeOf("Slower").getX() >= underTempo.getX());
+    CHECK(placeOf("Faster").getRight() <= underTempo.getRight());
+
+    const auto areas = layout::areaBounds();
+    const auto rightOfButtonGrid = areas.buttons.getRight() + look::size::gap - areas.controls.getX();
+    CHECK(placeOf("Cut").getX() >= rightOfButtonGrid);
+
+    const auto roomForVolume = between("Tempo", "Mixer");
+    CHECK(roomForVolume.getWidth() >= placeOf("Velocity").getWidth() + 2 * look::size::gap);
+    for (const auto* child : rig.area.getChildren())
+        CHECK_FALSE(child->getBounds().intersects(roomForVolume));
 }
 
 TEST_CASE("Play lights up and turns into Stop")

@@ -380,27 +380,44 @@ TEST_CASE("Shift+Tab goes back from the grid when nothing has the keyboard")
     CHECK(rig.focused() == juce::KeyboardFocusTraverser{}.getPreviousComponent(partOf<GridArea>(rig.page)));
 }
 
-TEST_CASE("Tab and a screen reader come to Undo and Redo right after Loop")
+TEST_CASE("Tab and a screen reader go through the two rows of controls from the left, first the upper one")
 {
     FocusPage rig;
     for (const int step : {0, 1})
         rig.put(0, step, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
-    rig.app.workspace.undo(); // So that neither of them is grey.
+    rig.app.workspace.undo();
+    rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+    rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    rig.button("Loop").grabKeyboardFocus();
-    for (const auto* next : {"Undo", "Redo"}) {
+    const juce::StringArray numbers{"Velocity number", "Tempo number", "Shuffle % number"};
+    const juce::StringArray upperRow{"Back to start",   "Play",  "Loop",         "Undo", "Redo",
+                                     "Velocity number", "Glide", "Tempo number", "Mixer"};
+    const juce::StringArray lowerRow{"Rotate left", "Rotate right", "Cut", "Copy", "Paste", "Shuffle % number",
+                                     "Slower", "Faster", "Select track", "Select all",
+                                     "Dragging moves notes and patterns", "Options"};
+    juce::StringArray order{upperRow};
+    order.addArray(lowerRow);
+    partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    for (const auto& next : order) {
+        CAPTURE(next);
         rig.type(tab);
         REQUIRE(rig.focused() != nullptr);
-        CHECK(rig.focused()->getTitle() == next);
+        CHECK(rig.isTypingNumber() == numbers.contains(next));
+        CHECK((rig.isTypingNumber() ? rig.focused()->getParentComponent() : rig.focused())->getTitle() == next);
     }
 
     auto& controls = *partOf<ControlsArea>(rig.page);
-    const auto heard = controls.createFocusTraverser()->getAllComponents(&controls);
-    const auto loop = std::ranges::find(heard, &rig.button("Loop"));
-    REQUIRE(std::distance(loop, heard.end()) > 2);
-    CHECK(loop[1]->getTitle() == "Undo");
-    CHECK(loop[2]->getTitle() == "Redo");
+    juce::StringArray heard, expected;
+    for (const auto* part : controls.createFocusTraverser()->getAllComponents(&controls))
+        if (part->isAccessible() && part->getTitle().isNotEmpty())
+            heard.add(part->getTitle());
+    for (const auto& next : order) {
+        if (numbers.contains(next)) // Tab leaves out the slider beside it.
+            expected.add(next.upToLastOccurrenceOf(" number", false, false));
+        expected.add(next);
+    }
+    CHECK(heard.joinIntoString(", ") == expected.joinIntoString(", "));
 }
 
 TEST_CASE("when a button goes grey while it has the keyboard, Tab goes on from the grid")
