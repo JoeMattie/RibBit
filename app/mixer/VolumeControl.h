@@ -5,6 +5,16 @@
 
 namespace iconsequence::mixer {
 
+// The names and values that a song and its automation notes have for these.
+inline ControlName masterVolume()
+{
+    return {.owner = ControlName::Owner::master, .number = 0, .setting = "volume"};
+}
+inline ControlValue toStore(Volume volume)
+{
+    return static_cast<double>(volume.value());
+}
+
 // A slider for a volume, and the amount in digits, which can also be typed.
 //
 // It is one strip of the mixer unless a subclass lays it out in another way: a fader, and to its right a label above

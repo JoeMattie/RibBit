@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace iconsequence {
@@ -31,11 +32,9 @@ std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const 
     const auto value = control ? valueFrom(controlInfo(*control), stored) : std::nullopt;
     if (!value)
         return std::nullopt;
-    const std::size_t number =
-        static_cast<std::size_t>(name.number - 1) * controlCount + static_cast<std::size_t>(*control);
     const std::size_t perRow = name.owner == Owner::ownInstrument ? tracksInPattern * controlCount : 0;
-    return PreparedChange{
-        static_cast<std::uint16_t>(number), static_cast<std::uint16_t>(perRow), static_cast<float>(*value)};
+    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), static_cast<std::uint16_t>(perRow),
+        static_cast<float>(*value)};
 }
 
 std::optional<float> volumeFrom(const ControlValue& stored)
@@ -55,19 +54,12 @@ std::optional<float> switchFrom(const ControlValue& stored)
 
 std::optional<PreparedChange> changeOfTrack(const ControlName& name, const ControlValue& stored)
 {
-    using automated::TrackControl;
-    const bool isVolume = name.setting == "volume";
-    if (!isVolume && name.setting != "mute" && name.setting != "solo")
+    const auto number = automated::numberOf(name);
+    const auto value = name.setting == "volume" ? volumeFrom(stored) : switchFrom(stored);
+    if (!number || !value)
         return std::nullopt;
-    const auto value = isVolume ? volumeFrom(stored) : switchFrom(stored);
-    if (!value)
-        return std::nullopt;
-    const TrackControl control =
-        isVolume ? TrackControl::volume : name.setting == "mute" ? TrackControl::mute : TrackControl::solo;
-    const std::size_t number = automated::firstOfTracks
-        + static_cast<std::size_t>(name.number - 1) * automated::controlsOfTrack + static_cast<std::size_t>(control);
     const std::size_t perRow = name.owner == Owner::ownTrack ? tracksInPattern * automated::controlsOfTrack : 0;
-    return PreparedChange{static_cast<std::uint16_t>(number), static_cast<std::uint16_t>(perRow), *value};
+    return PreparedChange{static_cast<std::uint16_t>(*number), static_cast<std::uint16_t>(perRow), *value};
 }
 
 /// Empty for a control or a value that only a newer app has. The song keeps it, and whoever opened it was told.
@@ -137,6 +129,22 @@ std::pair<Waveform, float> waveAndWidth(const InstrumentSound& sound)
 }
 
 } // namespace
+
+std::optional<std::size_t> automated::numberOf(const ControlName& name)
+{
+    const std::size_t owner = static_cast<std::size_t>(name.number) - 1;
+    if (name.owner == Owner::master)
+        return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
+    if (name.owner == Owner::instrument || name.owner == Owner::ownInstrument) {
+        const auto control = findControl(name.setting);
+        return control ? std::optional(owner * controlCount + static_cast<std::size_t>(*control)) : std::nullopt;
+    }
+    constexpr std::array<std::string_view, controlsOfTrack> settings{"volume", "mute", "solo"}; // As TrackControl.
+    const auto setting = std::ranges::find(settings, name.setting);
+    if (setting == settings.end())
+        return std::nullopt;
+    return firstOfTracks + owner * controlsOfTrack + static_cast<std::size_t>(setting - settings.begin());
+}
 
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds)
 {

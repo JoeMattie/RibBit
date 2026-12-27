@@ -136,6 +136,12 @@ public:
     /// Puts an automation note there that changes nothing yet, unless there is one, and selects it. Only on the back.
     void putAutomationNote(SlotPosition);
 
+    /// Moves a control of the song by hand. See change() about the slider.
+    bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
+    /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
+    /// another one be heard, this brings back the one of the song.
+    void keepByHand(const ControlName&);
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }

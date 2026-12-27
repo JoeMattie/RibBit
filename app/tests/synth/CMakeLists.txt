@@ -5,6 +5,7 @@ iconsequence_app_test(synth SOURCES
     ControlsTest.cpp
     FineTuneTest.cpp
     HoldToHearTest.cpp
+    MovedByHandTest.cpp
     NameUsedAgainTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp

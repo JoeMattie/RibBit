@@ -30,6 +30,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->onDragStart = [this] { onGrab(); };
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };
+    slider->onSetAgain = [this] { onType(slider->volume()); };
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
