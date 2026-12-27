@@ -83,7 +83,7 @@ public:
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || songFolders.isWorking() || sound->isWorking() ||
-               spare.isWorking() || looksForFile > 0;
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -225,6 +225,7 @@ private:
     int openedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
+    bool lookingForLeftCopies = false; // Until the keeper answers its first look for recovery copies.
     bool isPuttingSong = false;
     bool savingLosesParts = false;
     int looksForFile = 0;
