@@ -36,8 +36,8 @@ public:
 class SynthPage::TitleRow final : public juce::Component {
 public:
     TitleRow(OpenInstrument& openInstrument, Workspace& workspace, NotePreview& notePreview)
-        : naming(openInstrument.presets(), "Name of the sound"),
-          folderNaming(openInstrument.presets(), "Name of the folder"),
+        : naming(openInstrument.presets(), NameEntry::Names::sounds),
+          folderNaming(openInstrument.presets(), NameEntry::Names::folders),
           instrument(openInstrument),
           picker(openInstrument, workspace),
           hold(notePreview)

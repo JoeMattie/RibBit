@@ -9,7 +9,9 @@ namespace iconsequence {
 // A line to type a name for a sound or a folder, with a button to agree and one to go back.
 class NameEntry final : public juce::Component {
 public:
-    NameEntry(const PresetList&, const juce::String& whatItAsksFor);
+    enum class Names { sounds, folders };
+
+    NameEntry(const PresetList&, Names);
 
     // Says what went wrong, or nothing when the name was taken. `toReplace` is the sound with this name in the folder,
     // when the line has warned about it, or 0 for a new sound.
@@ -42,7 +44,7 @@ private:
 
     const PresetList& presets;
     OwnPresetId start; // The name that the line began with, and the folder.
-    Purpose purpose = Purpose::newSound;
+    Purpose purpose;
     OwnPresetNumber toReplace = 0; // When there is one, Return does nothing. It takes a click on Replace.
     Accept acceptName;
     TextField name;

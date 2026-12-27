@@ -11,8 +11,10 @@ constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
 } // namespace
 
-NameEntry::NameEntry(const PresetList& allPresets, const juce::String& whatItAsksFor)
-    : presets(allPresets), name(whatItAsksFor)
+NameEntry::NameEntry(const PresetList& allPresets, Names names)
+    : presets(allPresets),
+      purpose(names == Names::folders ? Purpose::newFolder : Purpose::newSound),
+      name(names == Names::folders ? "Name of the folder" : "Name of the sound")
 {
     name.setJustification(juce::Justification::centredLeft);
     name.setInputRestrictions(PresetList::longestName);
