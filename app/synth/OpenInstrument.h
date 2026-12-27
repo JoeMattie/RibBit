@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PresetList.h"
+#include "WaveShape.h"
 
 namespace iconsequence {
 
@@ -75,6 +76,10 @@ public:
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
     double valueIn(int oscillator, const ControlInfo&) const;
+    // All that the controls show of this oscillator, by id. Nothing in the empty slot.
+    const ControlValues& settingsIn(int oscillator) const;
+    WaveLook waveIn(int oscillator) const;
+    juce::String nameOfWave(int oscillator) const;
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
@@ -105,6 +110,10 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
+    // How many choices of a list the open oscillator has. The last wave is a drawn one, and there is none until somebody
+    // has drawn it.
+    int choicesNow(const ControlInfo&) const;
+    juce::String nameOfChoice(const ControlInfo&, int choice) const;
     // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;
     bool isDrum() const;

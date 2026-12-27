@@ -19,6 +19,7 @@ public:
 
     const ControlInfo& control() const { return info; }
     void setButtonsInRow(int);
+    int buttonCount() const { return shownButtons; }
     // Empty when no button is the chosen one.
     juce::Rectangle<int> boundsOfChosen() const;
 
@@ -45,6 +46,7 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     int inRow = 1;
+    int shownButtons = 0; // Those of choices that the open oscillator has.
     bool isInNote = false; // The armed automation note chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;

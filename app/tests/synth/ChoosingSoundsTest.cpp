@@ -734,7 +734,7 @@ TEST_CASE("nothing sounds when somebody does not choose a waveform")
         {"a knob", [](ChoosingRig& rig) { Pointer{*rig.tile("cutoff")}.turnWheel(3); }},
         {"an arrow key at the last waveform",
          [](ChoosingRig& rig) {
-             rig.instrument.set(controlInfo(Control::waveform), controlInfo(Control::waveform).highest);
+             rig.instrument.set(controlInfo(Control::waveform), static_cast<double>(Waveform::clap)); // It has no drawn one.
              CHECK(rig.waveforms().keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
          }},
         {"less than a notch of the wheel", [](ChoosingRig& rig) { Pointer{rig.waveforms()}.turnWheel(0.3f); }},

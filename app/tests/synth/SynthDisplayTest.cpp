@@ -78,12 +78,16 @@ TEST_CASE("the display stands beside the waves, and six of the waves are in view
     CHECK(display.getWidth() > 180);
 
     int inView = 0;
+    int visible = 0;
     for (auto* button : waves.getChildren()) {
+        if (!button->isVisible())
+            continue;
+        ++visible;
         CHECK(button->getWidth() >= look::size::touchTarget);
         CHECK(button->getHeight() >= look::size::touchTarget - 4); // Less the gap between them.
         inView += rig.waveList().getViewArea().contains(button->getBounds()) ? 1 : 0;
     }
-    CHECK(waves.getNumChildComponents() == 15);
+    CHECK(visible == 15);
     CHECK(inView == 6);
 }
 
@@ -178,7 +182,7 @@ TEST_CASE("the first half of a wave takes as much of its picture as Width says")
         for (const auto width : {50.0, 30.0, 12.5, 5.0}) {
             CAPTURE(static_cast<int>(wave));
             CAPTURE(width);
-            const auto shape = waveShape(wave, width, area);
+            const auto shape = waveShape({wave, width}, area);
             CHECK(std::abs(endOfFirstHalf(shape, area) - width / 100) < 0.01);
             CHECK(shape.silence == doctest::Approx(area.getCentreY()).epsilon(0.01));
         }
@@ -192,10 +196,10 @@ TEST_CASE("every wave stays inside its picture at every width, and noise looks t
             CAPTURE(wave);
             CAPTURE(width);
             const auto waveform = static_cast<Waveform>(wave);
-            const auto line = waveShape(waveform, width, area).line;
+            const auto line = waveShape({waveform, width}, area).line;
             CHECK(area.expanded(0.01f).contains(line.getBounds()));
             CHECK(line.getBounds().getHeight() == doctest::Approx(area.getHeight()));
-            const auto isAsAt50 = line == waveShape(waveform, 50, area).line;
+            const auto isAsAt50 = line == waveShape({waveform, 50}, area).line;
             CHECK(isAsAt50 == (width == 50 || !hasWidth(waveform)));
         }
 }

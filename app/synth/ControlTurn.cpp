@@ -55,7 +55,8 @@ void ControlTurn::moveTo(double position, bool isDrag)
     // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
     if (!isDrag || stepDistance() == 0) {
         const auto first = -running->toStepAbove;
-        const auto last = 1 + running->toStepBelow;
+        const auto lastPlace = info.scale == ControlScale::choice ? (instrument.choicesNow(info) - 1) * stepDistance() : 1;
+        const auto last = lastPlace + running->toStepBelow;
         position = std::clamp(position, first, last);
         if (position == first || position == last)
             running->wheel.reset();
