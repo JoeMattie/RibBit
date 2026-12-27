@@ -20,6 +20,7 @@
 #include "SharedSettings.cpp"
 #include "SharpSquare.cpp"
 #include "SongBrowser.cpp"
+#include "SongCover.cpp"
 #include "SongDesk.cpp"
 #include "SongEntries.cpp"
 #include "SongFiles.cpp"

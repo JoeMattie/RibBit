@@ -68,6 +68,24 @@ void addAsUtf16(Bytes& bytes, std::string_view text)
     }
 }
 
+void addEntry(Bytes& entries, std::string_view name, const Bytes& content)
+{
+    addText(entries, name);
+    addSize(entries, content.size(), 8);
+    entries.insert(entries.end(), 2, std::byte{0});
+    entries.insert(entries.end(), content.begin(), content.end());
+}
+
+void addCover(Bytes& entries, const Bytes& jpeg)
+{
+    constexpr std::byte end{0}, latinLetters{0}, frontCover{3};
+    Bytes content{latinLetters};
+    addText(content, "image/jpeg");
+    content.insert(content.end(), {end, frontCover, end}); // The last one ends a description, which is empty.
+    content.insert(content.end(), jpeg.begin(), jpeg.end());
+    addEntry(entries, "APIC", content);
+}
+
 } // namespace
 
 std::vector<std::byte> makeId3Tag(const SongTags& tags)
@@ -77,11 +95,10 @@ std::vector<std::byte> makeId3Tag(const SongTags& tags)
         if (!text->empty()) {
             Bytes content{std::byte{1}, std::byte{0xFF}, std::byte{0xFE}}; // UTF-16, with the lowest byte first.
             addAsUtf16(content, *text);
-            addText(entries, name);
-            addSize(entries, content.size(), 8);
-            entries.insert(entries.end(), 2, std::byte{0});
-            entries.insert(entries.end(), content.begin(), content.end());
+            addEntry(entries, name, content);
         }
+    if (!tags.cover.empty())
+        addCover(entries, tags.cover);
     if (entries.empty())
         return {};
 
