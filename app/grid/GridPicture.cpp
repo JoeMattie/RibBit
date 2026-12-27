@@ -53,15 +53,6 @@ void addPlayhead(juce::RectangleList<int>& areas, const GridLayout& layout, cons
 }
 } // namespace
 
-juce::Rectangle<float> copySign(const GridLayout& layout, const SlotRect& landingPlace)
-{
-    constexpr float size = 18.0f;
-    const auto roomToStickOut = layout.allSlots().withTop(layout.header(0).getY());
-    return juce::Rectangle<float>{size, size}
-        .withCentre(layout.slots(landingPlace).getTopRight())
-        .constrainedWithin(roomToStickOut);
-}
-
 juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPicture& before, const GridPicture& after)
 {
     juce::RectangleList<int> areas;
@@ -87,8 +78,6 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
             addArea(areas, layout.slots(picture->selection));
             if (picture->liftedFrom)
                 addArea(areas, layout.slots(*picture->liftedFrom));
-            if (picture->landsAsCopy)
-                addArea(areas, copySign(layout, picture->selection));
         }
 
     if (before.playheadStep != after.playheadStep || before.playheadStyle != after.playheadStyle) {
