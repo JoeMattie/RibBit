@@ -33,7 +33,7 @@ using Effect = std::variant<NoEffect, Delay>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it, and is heard like an empty place.
-inline bool isOn(const Effect& effect)
+inline bool isSwitchedOn(const Effect& effect)
 {
     return std::visit([](const auto& kind) { return kind.isOn; }, effect);
 }

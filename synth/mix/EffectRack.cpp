@@ -60,7 +60,7 @@ void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const Song& so
 
 void EffectRack::follow(Place& place, const Song& song, std::size_t number)
 {
-    const Effect effect = isOn(song.effects[number]) ? song.effects[number] : NoEffect{};
+    const Effect effect = isSwitchedOn(song.effects[number]) ? song.effects[number] : NoEffect{};
     if (isFirstBlock) {
         place.entrance.jumpTo(1);
     } else if (effect.index() != place.effect.index()) {
