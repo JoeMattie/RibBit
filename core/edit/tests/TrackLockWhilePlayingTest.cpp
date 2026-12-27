@@ -281,6 +281,18 @@ TEST_CASE("a row whose copy somebody took out of the song plays it as last heard
         session.render(stepCount - 7);
         CHECK(session.pitchesOn(8).empty());
     }
+    SUBCASE("the same in one block, with an edit of the pattern above")
+    {
+        session.change(clearSlots(0, SlotRect::wholeTrack(8)));
+        session.change(removeFromColumn({0, 2}));
+        session.change(addPatternIn({0, 1}));
+        session.change(switchTrackLockOn({}));
+        session.changePitch(0, 9, 72);
+        session.render(stepCount - 5);
+        CHECK(session.pitchesOn(8) == std::vector<int>(stepCount - 5, 60));
+        CHECK(session.pitchesOn(0) == middleCsWith(72, 4, stepCount - 5));
+        return;
+    }
     SUBCASE("deleted")
     {
         session.changePitch(8, 8, 72);

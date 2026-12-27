@@ -32,7 +32,7 @@ public:
     Song of(const Song& song)
     {
         for (const Pattern& pattern : song.patterns) {
-            numbers.try_emplace(pattern.identity, shownNumber(pattern.id));
+            known.try_emplace(pattern.identity, Known{shownNumber(pattern.id), pattern.beganEmpty});
             if (pattern.split)
                 splits.try_emplace(pattern.identity, *pattern.split);
         }
@@ -79,12 +79,17 @@ private:
         Pattern own = pattern;
         own.split.reset();
         own.identity = belongs ? originOf(pattern.identity) : pattern.identity;
-        const int number = numbers.at(own.identity) + (belongs ? 0 : mostPatterns);
+        own.beganEmpty = known.at(own.identity).beganEmpty;
+        const int number = known.at(own.identity).number + (belongs ? 0 : mostPatterns);
         own.id = patternWithNumber(rowCount * number + row);
         return own;
     }
 
-    std::map<Identity, int> numbers;
+    struct Known {
+        int number;
+        bool beganEmpty;
+    };
+    std::map<Identity, Known> known;
     std::map<Identity, PatternSplit> splits;
 };
 
@@ -560,6 +565,30 @@ inline std::vector<TrackLockCase> splitCases(const Command& on, const Command& o
             .before = {on, off},
             .during = {{1, {UndoOne{}, UndoOne{}, on, removeFromOrder(0), setSlot(1, {8, 8}, Stop{})}}},
             .haveEnded = {0, 8, 12}},
+        {.name = "the same, and a new pattern gets the number of the copy",
+            .song = song({pattern(0, {{{0, 0}, note(60)}}), pattern(1, {})},
+                {column({{0, 0}, {2, 0}, {3, 0}}), column({{0, 1}}), column({{0, 0}, {2, 0}, {3, 0}})}),
+            .before = {on},
+            .during = {{1, {off}},
+                {2, {UndoOne{}, removeFromOrder(0), addPatternIn({0, 1}), setSlot(1, {8, 8}, Stop{})}}},
+            .haveEnded = {0, 8, 12}},
+        {.name = "off and on undone, then on again, a new pattern with the number of the copy, and a stop",
+            .song = held,
+            .before = {on},
+            .during = {{1, {off}}, {2, {UndoOne{}, UndoOne{}, on, addPatternIn({1, 1}), stopBelow}}},
+            .haveEnded = {0, 8, 12}},
+        {.name = "off, a stop in a lower row, then somebody puts the shared pattern back there, and on",
+            .song = held,
+            .before = {on},
+            .during = {{1, {off, stopBelow, setInOrder({0, 2}, patternWithNumber(0))}}, {2, {on}}},
+            .goOn = {0, 12},
+            .haveEnded = {8}},
+        {.name = "a pattern put into two rows before Play, then off, and all of it undone",
+            .song = thenNothing({{{0, 0}, note(60)}}),
+            .before = {on, addPatternIn({0, 1}), setInOrder({0, 3}, patternWithNumber(2)), setSlot(0, {4, 8}, note(64))},
+            .during = {{1, {off}}, {2, times(4, UndoOne{})}},
+            .goOn = {0},
+            .haveEnded = {4, 12}},
         {.name = "a pattern put in and taken out with Undo while its column plays, then off: a copy gets its number",
             .song = held,
             .before = {on},
