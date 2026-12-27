@@ -37,8 +37,12 @@ jobs:
     name: Check the request
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # For the search among the runs.
     outputs:
       commit: ${{ steps.request.outputs.commit }}
+      tested_in: ${{ steps.search.outputs.tested_in }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,15 +85,29 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "Version $VERSION, from commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
 
+      # Without an answer from here, everything is tested.
+      - name: Look for a run that has already tested these files
+        id: search
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/find_tested_run.py "$GITHUB_REPOSITORY" "$(git rev-parse "$COMMIT^{tree}")" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build and test
     needs: request
-    # With the commit's own way to build and pack the app. It fails unless every test ran exactly once and none failed.
+    # With the commit's own way to build and pack the app. It fails unless every test ran exactly once and none failed,
+    # here or in the run that was found.
     uses: ./.github/workflows/build.yml
     with:
       commit: ${{ needs.request.outputs.commit }}
       version: ${{ inputs.version }}
       zip: RibBit-${{ inputs.version }}-Windows.zip # The same as ZIP above, which GitHub does not know here.
+      tested_in: ${{ needs.request.outputs.tested_in }}
 
   check:
     name: Start it on another machine

@@ -22,6 +22,9 @@ on:
       zip:
         description: The name of the zip that people download
         type: string
+      tested_in:
+        description: The run that has already tested exactly these files. Empty means that the tests run here.
+        type: string
 
 # A newer push makes the run for the older one pointless. All releases run on main, so each has its version here.
 concurrency:
@@ -43,6 +46,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
+      tree: ${{ steps.commit.outputs.tree }}
       python: ${{ steps.tests.outputs.python }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,10 +61,11 @@ jobs:
         run: |
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           echo "Built from commit $commit. The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Test the script that shares the tests
-        run: python .github/scripts/share_tests_test.py
+      - name: Test the scripts of these jobs
+        run: python -m unittest discover --start-directory .github/scripts --pattern "*_test.py"
 
       - uses: ./.github/actions/windows-app
         with:
@@ -119,6 +124,7 @@ jobs:
   tests:
     name: Tests ${{ matrix.machine }} of 3
     needs: build
+    if: ${{ !inputs.tested_in }}
     runs-on: windows-2022
     timeout-minutes: 20
     strategy:
@@ -190,12 +196,14 @@ jobs:
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !inputs.tested_in }}
         with:
           pattern: Tests-*
           merge-multiple: true
           path: tests
 
       - name: Check that every test of the build ran exactly once
+        if: ${{ !inputs.tested_in }}
         run: |
           python3 .github/scripts/share_tests.py check tests | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ ${{ needs.tests.result }} != success ]]; then
@@ -222,4 +230,21 @@ jobs:
           path: out/RibBit-on-Windows.png
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
+
+      # For find_tested_run.py, so that a release does not test the same files again. Not kept for long, because
+      # GitHub changes its compiler now and then.
+      - name: Note which files were tested
+        if: ${{ !inputs.tested_in }}
+        run: >
+          jq '{commit: "${{ needs.build.outputs.commit }}", tree: "${{ needs.build.outputs.tree }}",
+          tests: (.tests | length)}' tests/tests.json | tee tested.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.tested_in }}
+        with:
+          name: Tested-${{ needs.build.outputs.tree }}
+          path: tested.json
+          if-no-files-found: error
+          retention-days: 3
           overwrite: true
