@@ -91,27 +91,62 @@ std::vector<double> clapBursts(int spikes)
         heights[static_cast<size_t>(spike)] *= std::pow(1 - static_cast<double>(spike % burstLength) / burstLength, 2);
     return heights;
 }
+
+std::vector<double> pulseHeights(int points)
+{
+    std::vector<double> heights(static_cast<size_t>(points), 1);
+    std::fill(heights.begin() + points / 2, heights.end(), -1);
+    return heights;
+}
+
+// Of the wave at 50%.
+std::vector<double> heightsOf(const Wave& wave, int points)
+{
+    switch (wave.kind) {
+    case Wave::Kind::table:
+        return oneCycle(wave, points);
+    case Wave::Kind::pulse:
+        return pulseHeights(points);
+    case Wave::Kind::crunch:
+        return crunchSteps(points);
+    case Wave::Kind::hiss:
+        return randomHeights(points);
+    case Wave::Kind::clap:
+        return clapBursts(points);
+    }
+    return {};
+}
+
+double widthAsPart(Waveform waveform, double width)
+{
+    return hasWidth(waveform) ? width / 100 : 0.5;
+}
 } // namespace
 
 WaveShape waveShape(Waveform waveform, double width, juce::Rectangle<float> area)
 {
-    const auto part = hasWidth(waveform) ? width / 100 : 0.5;
+    const auto part = widthAsPart(waveform, width);
+    const auto& wave = waveOf(waveform);
+    if (wave.kind == Wave::Kind::pulse)
+        return pulse(area, part);
     const auto points = std::max(fewestPoints, juce::roundToInt(area.getWidth()));
     const auto spikes = std::max(fewestSpikes, juce::roundToInt(area.getWidth() / 3));
-    const auto& wave = waveOf(waveform);
-    switch (wave.kind) {
-    case Wave::Kind::table:
-        return curve(area, oneCycle(wave, points), part);
-    case Wave::Kind::pulse:
-        return pulse(area, part);
-    case Wave::Kind::crunch:
-        return curve(area, crunchSteps(points), part);
-    case Wave::Kind::hiss:
-        return curve(area, randomHeights(spikes), part);
-    case Wave::Kind::clap:
-        return curve(area, clapBursts(spikes), part);
+    return curve(area, heightsOf(wave, hasWidth(waveform) ? points : spikes), part);
+}
+
+std::vector<juce::Point<float>> waveCorners(Waveform waveform, double width, int points)
+{
+    const auto heights = heightsOf(waveOf(waveform), points);
+    double highest = 0;
+    for (const auto height : heights)
+        highest = std::max(highest, std::abs(height));
+    std::vector<juce::Point<float>> corners;
+    for (size_t index = 0; index < heights.size(); ++index) {
+        const auto inWave = static_cast<double>(index) / static_cast<double>(heights.size() - 1);
+        corners.emplace_back(static_cast<float>(placed(inWave, widthAsPart(waveform, width))),
+                             static_cast<float>(heights[index] / highest));
     }
-    return {};
+    return corners;
 }
 
 } // namespace iconsequence

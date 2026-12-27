@@ -68,6 +68,7 @@ public:
     // Not in the empty slot, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;
     bool isDrum() const;
+    double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);
 
     // Presets. An instrument belongs to the one it came from, whatever that is called by now. A song does not say

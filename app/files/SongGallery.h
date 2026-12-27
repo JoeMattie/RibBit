@@ -1,12 +1,13 @@
 #pragma once
 
+#include "SongDrag.h"
 #include "SongEntries.h"
 #include "SongIcons.h"
 
 namespace iconsequence {
 
 // The rows of the browser as icons, four beside each other. A song shows the picture of its chips, as its file was last
-// saved. Clicks and keys do the same as in the list.
+// saved. Clicks, keys and dragging do the same as in the list.
 class SongGallery final : public juce::Component {
 public:
     SongGallery(SongBrowser&, Disk&);
@@ -39,6 +40,8 @@ private:
     int size() const { return static_cast<int>(rows.size()); }
     const Row* rowAt(int entry) const;
     int chosenEntry() const; // -1 when none is.
+    std::optional<SongDrag::Song> songOn(const juce::MouseEvent&) const;
+    std::filesystem::path folderAt(juce::Point<int> placeInView) const;
     std::pair<int, int> entriesInView() const; // The first one, and the one after the last.
     std::vector<Row> songsToDraw() const;
 
@@ -59,6 +62,7 @@ private:
     std::unique_ptr<Board> board;
     std::vector<std::unique_ptr<Entry>> entries; // Only for what is in view.
     std::unique_ptr<View> view;
+    SongDrag drag;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongGallery)
 };

@@ -7,8 +7,8 @@ endif()
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
-    HomeFolderTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp SmallPartsTest.cpp
-    SongBrowserTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
+    HomeFolderTest.cpp MoveSongTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
+    SmallPartsTest.cpp SongBrowserTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportChoicesTest.cpp ExportMp3Test.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp
@@ -16,7 +16,7 @@ iconsequence_app_test(files SOURCES
     StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
     BringingOverTest.cpp SongListTest.cpp SaveKeepsOthersTest.cpp SharedSettingsTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp RecoveryTest.cpp SongPreviewTest.cpp SelectedPictureTest.cpp
-    SavePictureTest.cpp SongGalleryTest.cpp TrackLockTest.cpp
+    SavePictureTest.cpp SongGalleryTest.cpp TrackLockTest.cpp DragSongTest.cpp
     ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
     SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
