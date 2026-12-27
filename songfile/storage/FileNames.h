@@ -40,6 +40,9 @@ bool isPathTooLong(const std::filesystem::path& path);
 /// The order of Explorer and Finder: "bus" is beside "Bus", and "Set 2" comes before "Set 10".
 bool isNameBefore(std::string_view one, std::string_view other);
 
+/// The system's order of two valid UTF-8 names, ignoring capitals and accents and comparing numbers.
+int compareNamesForOrder(std::string_view one, std::string_view other);
+
 /// Whether a file with this name should be one of these.
 bool isNamedLike(const FileKind& kind, std::string_view fileName);
 

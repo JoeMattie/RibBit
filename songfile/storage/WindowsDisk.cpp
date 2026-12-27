@@ -1,4 +1,5 @@
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderWork.h"
 #include "songfile/storage/Patience.h"
 
@@ -427,6 +428,37 @@ private:
 };
 
 } // namespace
+
+int compareNamesForOrder(std::string_view one, std::string_view other)
+{
+    const auto toWide = [](std::string_view text) {
+        if (text.empty())
+            return std::wstring();
+        const int size = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
+                                               nullptr, 0);
+        if (size <= 0)
+            return std::wstring();
+        std::wstring wide(static_cast<std::size_t>(size), L'\0');
+        ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), wide.data(),
+                              size);
+        return wide;
+    };
+    std::wstring left = toWide(one);
+    std::wstring right = toWide(other);
+    const auto withoutMarks = [](std::wstring& text) {
+        std::erase_if(text, [](wchar_t letter) { return letter >= 0x0300 && letter <= 0x036f; });
+    };
+    withoutMarks(left);
+    withoutMarks(right);
+    const int result = ::CompareStringEx(L"en-US", LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC | SORT_DIGITSASNUMBERS,
+                                         left.data(), static_cast<int>(left.size()), right.data(),
+                                         static_cast<int>(right.size()), nullptr, nullptr, 0);
+    if (result == 0) {
+        const int order = one.compare(other);
+        return order < 0 ? -1 : order > 0 ? 1 : 0;
+    }
+    return result - CSTR_EQUAL;
+}
 
 Disk& realDisk()
 {

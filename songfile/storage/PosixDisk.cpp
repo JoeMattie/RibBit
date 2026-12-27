@@ -1,4 +1,5 @@
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderWork.h"
 
 #include <cerrno>
@@ -7,6 +8,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
 #include <sys/attr.h>
 #include <sys/mount.h>
 #endif
@@ -495,6 +497,46 @@ public:
 };
 
 } // namespace
+
+int compareNamesForOrder(std::string_view one, std::string_view other)
+{
+#ifdef __APPLE__
+    const auto make = [](std::string_view text) {
+        return CFStringCreateWithBytes(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(text.data()),
+                                       static_cast<CFIndex>(text.size()), kCFStringEncodingUTF8, false);
+    };
+    CFStringRef left = make(one);
+    CFStringRef right = make(other);
+    int order = 0;
+    if (left && right) {
+        static const struct FixedLocale {
+            CFLocaleRef locale;
+            FixedLocale() : locale(CFLocaleCreate(kCFAllocatorDefault, CFSTR("en_US"))) {}
+            ~FixedLocale()
+            {
+                if (locale)
+                    CFRelease(locale);
+            }
+        } fixed;
+        const CFRange whole = CFRangeMake(0, CFStringGetLength(left));
+        const CFOptionFlags options =
+            kCFCompareCaseInsensitive | kCFCompareDiacriticInsensitive | kCFCompareNumerically;
+        const CFComparisonResult result = CFStringCompareWithOptionsAndLocale(left, right, whole, options, fixed.locale);
+        order = result == kCFCompareLessThan ? -1 : result == kCFCompareGreaterThan ? 1 : 0;
+    } else {
+        const int result = one.compare(other);
+        order = result < 0 ? -1 : result > 0 ? 1 : 0;
+    }
+    if (left)
+        CFRelease(left);
+    if (right)
+        CFRelease(right);
+    return order;
+#else
+    const int result = one.compare(other);
+    return result < 0 ? -1 : result > 0 ? 1 : 0;
+#endif
+}
 
 Disk& realDisk()
 {

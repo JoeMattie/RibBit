@@ -33,6 +33,9 @@ if(WIN32)
 else()
     list(APPEND sources PosixDisk.cpp)
 endif()
+if(APPLE)
+    set(libraries "-framework CoreFoundation")
+endif()
 set(tests
     tests/BringOverTest.cpp
     tests/FakeDisk.cpp
