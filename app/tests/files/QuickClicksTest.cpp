@@ -279,6 +279,35 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
             return toText(song.instruments.front().name);
         return test::find<juce::Label>(rig.page, field.title).getText();
     };
+    // False when this machine was too slow. Then these were two single clicks for the app.
+    const auto clickTwice = [](QuickPage& rig, juce::Point<int> place, int gap) {
+        const auto before = now();
+        rig.click(place);
+        rig.wait(gap);
+        rig.click(place, gap);
+        return now() - before < test::ClickRun::doubleClick;
+    };
+    const auto typeInto = [&](const Field& field, int gap) {
+        QuickPage rig;
+        juce::MouseEvent::setDoubleClickTimeout(test::ClickRun::doubleClick);
+        if (juce::String(field.panel).isNotEmpty()) {
+            rig.button(field.panel).onClick();
+            rig.settle();
+        }
+        REQUIRE_FALSE(usedBy(rig, field).contains(field.typed));
+        const auto isButton = juce::String(field.title) == "Save as"; // The line for the name comes up in its place.
+        const auto place =
+            rig.placeOf(isButton ? rig.button(field.title) : test::find<juce::Component>(rig.page, field.title));
+        if (!clickTwice(rig, place, gap))
+            return false;
+        rig.wait(20);
+        rig.type(field.typed);
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        for (int more = 0; more < 2000 && !usedBy(rig, field).contains(field.typed); ++more)
+            rig.waitInRealTime(5); // A sound is written to the disk first.
+        CHECK(usedBy(rig, field).contains(field.typed));
+        return true;
+    };
     for (const auto& field :
          {Field{"", "Tempo number", "77"}, Field{"", "Shuffle % number", "77"}, Field{"", "Velocity number", "77"},
           Field{"", "Volume number", "77"}, Field{"Mixer", "Volume number", "77"},
@@ -287,26 +316,8 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
         CAPTURE(field.title);
         for (const int gap : {60, 150, 300, 450}) {
             CAPTURE(gap);
-            QuickPage rig;
-            juce::MouseEvent::setDoubleClickTimeout(500);
-            if (juce::String(field.panel).isNotEmpty()) {
-                rig.button(field.panel).onClick();
-                rig.settle();
-            }
-            REQUIRE_FALSE(usedBy(rig, field).contains(field.typed));
-            const auto isButton =
-                juce::String(field.title) == "Save as"; // The line for the name comes up in its place.
-            const auto place =
-                rig.placeOf(isButton ? rig.button(field.title) : test::find<juce::Component>(rig.page, field.title));
-            rig.click(place);
-            rig.wait(gap);
-            rig.click(place, gap);
-            rig.wait(20);
-            rig.type(field.typed);
-            rig.type(juce::KeyPress{juce::KeyPress::returnKey});
-            for (int more = 0; more < 100 && !usedBy(rig, field).contains(field.typed); ++more)
-                rig.waitInRealTime(5); // A sound is written to the disk first.
-            CHECK(usedBy(rig, field).contains(field.typed));
+            for (int tries = 1; !typeInto(field, gap); ++tries)
+                REQUIRE(tries < 10);
         }
     }
 }

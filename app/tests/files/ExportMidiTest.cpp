@@ -357,37 +357,43 @@ TEST_CASE("the end names the tracks that are left out, and says when FL Studio m
     CHECK(endFor(song) == "Left out: track 1 (muted).\nIt has 17 tracks. FL Studio may join some of them.");
 }
 
-TEST_CASE("an export as MIDI that cannot be saved says why, keeps the older file, and can be tried again")
+TEST_CASE("an export as MIDI that cannot be saved says why, and keeps the older file")
+{
+    struct Failure {
+        DiskResult result;
+        const char* why;
+    };
+    for (const auto& failure : {Failure{DiskResult::full, "Not enough space on this drive."},
+                                Failure{DiskResult::notAllowed, "Saving here is not allowed."},
+                                Failure{DiskResult::failed, "The file could not be written."}}) {
+        CAPTURE(juce::String(failure.why));
+        MidiRig rig;
+        DeskRig::putOnDisk(rig.midi, "Another tune");
+        // MIDI goes the same way as pictures, and not through the disk for exports as sound.
+        rig.spareDisk.insteadOfMakeFile = [result = failure.result,
+                                           exports = pathTo(rig.folders.exports)](const auto& path) {
+            return path.parent_path() == exports ? std::optional{result} : std::nullopt;
+        };
+        rig.exportTo(rig.midi, asMidi);
+        CHECK(rig.asked().contains("was not saved"));
+        CHECK(rig.askedText().startsWith(failure.why));
+        CHECK(rig.midi.loadFileAsString() == "Another tune");
+        CHECK(rig.filesIn(rig.folders.exports) == 1);
+        CHECK(rig.scratchFiles() == 0);
+    }
+}
+
+TEST_CASE("after a full drive, an export as MIDI can be tried again, go to another place or be cancelled")
 {
     MidiRig rig;
-    DeskRig::putOnDisk(rig.midi, "Another tune");
-    juce::String why;
-    SUBCASE("the drive is full")
-    {
-        rig.exportDisk.bytesFree = [](const auto&) { return 10; };
-        why = "Not enough space on ";
-    }
-    SUBCASE("the drive gets full while the file is written")
-    {
-        rig.exportDisk.writesUntilFull = 0;
-        why = "Not enough space on ";
-    }
-    SUBCASE("the drive takes no file")
-    {
-        rig.exportDisk.insteadOfMakeFile = [](const auto&) { return DiskResult::failed; };
-    }
+    rig.spareDisk.writesUntilFull = 0;
     rig.exportTo(rig.midi, asMidi);
-    CHECK(rig.asked().contains("was not saved"));
-    CHECK(rig.askedText().startsWith(why));
-    CHECK(rig.midi.loadFileAsString() == "Another tune");
-    CHECK(rig.filesIn(rig.folders.exports) == 1);
-    CHECK(rig.scratchFiles() == 0);
-
-    SUBCASE("Try again, once it works")
+    REQUIRE(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().startsWith("There is no space left on the drive"));
+    CHECK_FALSE(rig.midi.existsAsFile());
+    rig.spareDisk.writesUntilFull.reset();
+    SUBCASE("Try again")
     {
-        rig.exportDisk.bytesFree = nullptr;
-        rig.exportDisk.writesUntilFull.reset();
-        rig.exportDisk.insteadOfMakeFile = nullptr;
         rig.answer("Try again");
         CHECK(rig.asked().contains("Exported"));
         CHECK(readByJuce(rig.midi)[0] == "Night bus:");
@@ -395,13 +401,20 @@ TEST_CASE("an export as MIDI that cannot be saved says why, keeps the older file
     SUBCASE("Other place")
     {
         rig.answer("Other place");
-        CHECK(rig.windows->isOpen());
+        REQUIRE(rig.windows->isOpen());
         CHECK(rig.windows->heading == "Export MIDI");
+        const auto other = rig.folders.exports.getChildFile("Other.mid");
+        rig.windows->choose(other);
+        rig.settle();
+        CHECK(rig.asked().contains("Exported"));
+        CHECK(readByJuce(other)[0] == "Night bus:");
+        CHECK_FALSE(rig.midi.existsAsFile());
     }
     SUBCASE("Cancel")
     {
         rig.answer("Cancel");
         CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.midi.existsAsFile());
     }
 }
 
