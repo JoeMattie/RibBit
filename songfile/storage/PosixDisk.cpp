@@ -497,6 +497,17 @@ public:
 };
 
 #ifdef __APPLE__
+/// The language for the order of names. The first call of this kind in a program makes a Mac fill a list of all languages,
+/// and nothing protects that list. Two threads that did so at the same moment ended the program. So this asks only once.
+LocaleRef english()
+{
+    static const LocaleRef found = [] {
+        LocaleRef language = nullptr;
+        return LocaleRefFromLocaleString("en_US", &language) == noErr ? language : nullptr;
+    }();
+    return found;
+}
+
 /// Makes the keys for the order of names. Each thread has its own. Apple does not say whether two may share one, and
 /// a thread can still be reading a folder when the program ends and frees what belongs to all.
 struct NameSorter {
@@ -506,9 +517,8 @@ struct NameSorter {
         constexpr UCCollateOptions likeFinder = kUCCollateComposeInsensitiveMask | kUCCollateWidthInsensitiveMask |
                                                 kUCCollateCaseInsensitiveMask | kUCCollateDigitsOverrideMask |
                                                 kUCCollateDigitsAsNumberMask | kUCCollatePunctuationSignificantMask;
-        LocaleRef english = nullptr;
-        if (LocaleRefFromLocaleString("en_US", &english) != noErr ||
-            UCCreateCollator(english, 0, likeFinder, &collator) != noErr)
+        // Without a language, Apple would take that of the user.
+        if (!english() || UCCreateCollator(english(), 0, likeFinder, &collator) != noErr)
             collator = nullptr; // Then no name gets a key, and all go by their bytes.
     }
     NameSorter(const NameSorter&) = delete;
@@ -568,6 +578,11 @@ int NamePlace::compare(const Key& one, const Key& other)
 
 Disk& realDisk()
 {
+#ifdef __APPLE__
+    // An app asks for the disk on the screen's thread, before a thread of ours can read a folder. So the system's own
+    // work on the screen's thread cannot ask for its first language at the same moment.
+    static_cast<void>(english());
+#endif
     static PosixDisk disk;
     return disk;
 }
