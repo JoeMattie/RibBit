@@ -43,6 +43,7 @@ std::shared_ptr<const NoteTails> TailsOnScreen::of(const SlotGrid& slotsNow, std
     song = std::move(songNow);
     slots = slotsNow;
 
+    ++times;
     auto now = tailsIn(slots, sounds, song->tempo, song->shuffle);
     if (!tails || now != *tails)
         tails = std::make_shared<const NoteTails>(std::move(now));
@@ -66,33 +67,48 @@ juce::Rectangle<float> tailBounds(const GridLayout& layout, int track, const Tai
     return juce::Rectangle<float>::leftTopRightBottom(start, middle - thickness / 2, end, middle + thickness / 2);
 }
 
-// One rectangle for all neighbouring columns of pixels that look the same.
-void drawTail(juce::Graphics& g, const GridLayout& layout, int track, const NoteTail& note, const Pixels& pixels)
+// How much of each pixel in a row or a column lies between two edges.
+float shareOf(int pixel, float from, float to)
 {
-    const auto bounds = tailBounds(layout, track, note.tail);
-    const auto shown = bounds.getIntersection(g.getClipBounds().toFloat());
-    if (shown.isEmpty())
-        return;
-    const auto colour = look::noteFill(note.pitch);
-    const auto columnAt = [&](float x) { return pixels.origin.x + x * pixels.perUnit; };
-    const auto leftOf = [&](float column) { return (column - pixels.origin.x) / pixels.perUnit; };
-    const auto last = std::nextafter(note.tail.end, 0.0); // The gap before a stop comes after the end.
-    const auto opacityOf = [&](float column) {
-        const auto place = std::min(placeAt(leftOf(column + 0.5f), layout), last);
-        return colour.withAlpha(tailStrength * note.tail.loudnessAt(place)).getAlpha();
-    };
+    const auto left = static_cast<float>(pixel);
+    return std::max(0.0f, std::min(left + 1, to) - std::max(left, from));
+}
 
-    const auto end = std::ceil(columnAt(shown.getRight()));
-    for (auto column = std::floor(columnAt(shown.getX())); column < end;) {
-        const auto first = column;
-        const auto opacity = opacityOf(first);
-        do
-            ++column;
-        while (column < end && opacityOf(column) == opacity);
-        g.setColour(colour.withAlpha(opacity));
-        g.fillRect(bounds.withLeft(std::max(leftOf(first), bounds.getX()))
-                       .withRight(std::min(leftOf(column), bounds.getRight())));
+// One picture for the whole track. A tail that fades has another opacity in every column of pixels. As rectangles they
+// would be thousands of commands for each picture of the window, which macOS and Windows are slow with.
+void drawTails(juce::Graphics& g, const GridLayout& layout, int track, const std::vector<NoteTail>& notes,
+               const Pixels& pixels)
+{
+    const auto toPixels = juce::AffineTransform::scale(pixels.perUnit).translated(pixels.origin);
+    const auto clip = g.getClipBounds().toFloat();
+    juce::Rectangle<float> all;
+    for (const auto& note : notes)
+        all = all.getUnion(tailBounds(layout, track, note.tail).getIntersection(clip));
+    if (all.isEmpty())
+        return;
+
+    const auto area = all.transformedBy(toPixels).getSmallestIntegerContainer();
+    juce::Image picture{juce::Image::ARGB, area.getWidth(), area.getHeight(), true};
+    {
+        const juce::Image::BitmapData data{picture, juce::Image::BitmapData::writeOnly};
+        for (const auto& note : notes) {
+            const auto tail = tailBounds(layout, track, note.tail).transformedBy(toPixels);
+            const auto colour = look::noteFill(note.pitch);
+            const auto last = std::nextafter(note.tail.end, 0.0); // The gap before a stop comes after the end.
+            const auto columns = tail.getSmallestIntegerContainer().getIntersection(area);
+            for (int x = columns.getX(); x < columns.getRight(); ++x) {
+                const auto middle = (static_cast<float>(x) + 0.5f - pixels.origin.x) / pixels.perUnit;
+                const auto loudness = note.tail.loudnessAt(std::min(placeAt(middle, layout), last));
+                const auto opacity = tailStrength * loudness * shareOf(x, tail.getX(), tail.getRight());
+                for (int y = columns.getY(); y < columns.getBottom(); ++y)
+                    data.setPixelColour(x - area.getX(), y - area.getY(),
+                                        colour.withAlpha(opacity * shareOf(y, tail.getY(), tail.getBottom())));
+            }
+        }
     }
+    g.setOpacity(1.0f); // Or that of the last colour counts here too.
+    g.drawImageTransformed(
+        picture, juce::AffineTransform::translation(area.getPosition().toFloat()).followedBy(toPixels.inverted()));
 }
 
 } // namespace iconsequence::grid

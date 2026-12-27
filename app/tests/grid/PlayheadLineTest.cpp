@@ -398,6 +398,22 @@ TEST_CASE("moving the line draws two narrow strips again and nothing else")
     CHECK(redrawn.areas.isEmpty());
 }
 
+TEST_CASE("the tails are not worked out again while the song plays")
+{
+    for (const auto style : everyStyle) {
+        CAPTURE(static_cast<int>(style));
+        Playing t;
+        t.context.toggles.setPlayheadStyle(style);
+        t.play();
+        t.hear(0.5 * stepSeconds);
+        const auto before = t.grid.tailsOnScreen().timesWorkedOut();
+        REQUIRE(before > 0);
+        for (int step = 0; step < 6; ++step)
+            t.hear(stepSeconds);
+        CHECK(t.grid.tailsOnScreen().timesWorkedOut() == before);
+    }
+}
+
 TEST_CASE("drawing only the two strips looks the same as drawing everything")
 {
     Playing t;
@@ -471,10 +487,12 @@ TEST_CASE("how long one picture of the fullest pattern takes while the song play
                 if (redrawn.areas.isEmpty())
                     continue; // The box and the dash only move with a new step.
                 const auto start = milliseconds();
-                juce::Graphics g{image};
-                g.addTransform(juce::AffineTransform::scale(scale));
-                g.reduceClipRegion(redrawn.areas);
-                t.grid.paintEntireComponent(g, true);
+                {
+                    juce::Graphics g{image}; // On Windows the drawing is only done when this ends.
+                    g.addTransform(juce::AffineTransform::scale(scale));
+                    g.reduceClipRegion(redrawn.areas);
+                    t.grid.paintEntireComponent(g, true);
+                }
                 times.push_back(milliseconds() - start);
             }
             REQUIRE(times.size() > 20);

@@ -34,17 +34,20 @@ public:
     // Works them out only when the notes or the song have changed. The pointer stays the same as long as the tails do.
     std::shared_ptr<const NoteTails> of(const SlotGrid&, std::shared_ptr<const Song>);
 
+    int timesWorkedOut() const { return times; } // So that a test notices when this happens more often than needed.
+
 private:
     std::shared_ptr<const Song> song;
     std::vector<InstrumentSound> sounds;
     SlotGrid slots;
     std::shared_ptr<const NoteTails> tails;
+    int times = 0;
 };
 
 // From under the key of the note to where the tail ends. Empty when it does not come out on the other side.
 juce::Rectangle<float> tailBounds(const GridLayout&, int track, const Tail&);
 
-// Draw the notes and stops after it.
-void drawTail(juce::Graphics&, const GridLayout&, int track, const NoteTail&, const Pixels&);
+// All tails of a track. Draw the notes and stops after them.
+void drawTails(juce::Graphics&, const GridLayout&, int track, const std::vector<NoteTail>&, const Pixels&);
 
 } // namespace iconsequence::grid

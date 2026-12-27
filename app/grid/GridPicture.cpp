@@ -17,23 +17,26 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
                 addArea(areas, layout.slot({track, step}));
 }
 
-// One note can change how its whole tail looks, and that of the note before it.
+// One note can change how its whole tail looks, and that of the note before it. A turn of a control can change all of
+// them. They are one area together, because macOS goes through all that it draws again for each area.
 void addChangedTails(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
                      const GridPicture& after)
 {
     if (before.tails == after.tails)
         return;
+    juce::Rectangle<float> all;
     const auto addThoseMissingIn = [&](const NoteTails& others, const NoteTails& tails) {
         for (int track = 0; track < trackCount; ++track) {
             const auto index = static_cast<size_t>(track);
             for (const auto& note : tails[index])
-                if (const auto bounds = tailBounds(layout, track, note.tail);
-                    !bounds.isEmpty() && std::ranges::find(others[index], note) == others[index].end())
-                    addArea(areas, bounds);
+                if (std::ranges::find(others[index], note) == others[index].end())
+                    all = all.getUnion(tailBounds(layout, track, note.tail));
         }
     };
     addThoseMissingIn(*after.tails, *before.tails);
     addThoseMissingIn(*before.tails, *after.tails);
+    if (!all.isEmpty())
+        addArea(areas, all);
 }
 
 // Moving the end of the pattern dims or brightens every step in between.
