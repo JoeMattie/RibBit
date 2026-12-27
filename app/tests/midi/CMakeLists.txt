@@ -7,6 +7,7 @@ iconsequence_app_test(midi
         MidiKeyboardsTest.cpp
         MidiKeysTest.cpp
         MidiOnPageTest.cpp
+        MixOnPageTest.cpp
         TurnOnPageTest.cpp
     SLOW
         SystemMidiTest.cpp) # Not slow, but this way everybody sees when it was left out.
