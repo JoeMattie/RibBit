@@ -37,9 +37,9 @@ EchoLine::EchoLine(double sampleRate)
 void EchoLine::follow(const Settings& settings)
 {
     wantedTime = std::clamp(settings.frames, 1, length);
-    brightness = settings.brightness;
     repeats.moveTo(settings.repeats, fadeFrames);
     volume.moveTo(settings.volume, fadeFrames);
+    brightness.moveTo(settings.brightness, fadeFrames);
     if (isSilent())
         arrive();
 }
@@ -47,7 +47,7 @@ void EchoLine::follow(const Settings& settings)
 void EchoLine::addTo(std::span<float> out, std::span<const float> in)
 {
     for (std::size_t frame = 0; frame < out.size(); ++frame) {
-        if (isSilent() && std::abs(brightness * in[frame]) < silence)
+        if (isSilent() && std::abs(brightness.now() * in[frame]) < silence)
             continue;
         const float echo = next(in[frame]);
         out[frame] += volume.next() * echo;
@@ -68,6 +68,7 @@ void EchoLine::arrive()
     fadeLeft = 0;
     repeats.arrive();
     volume.arrive();
+    brightness.arrive();
 }
 
 float EchoLine::next(float sound)
@@ -85,7 +86,7 @@ float EchoLine::next(float sound)
         reach = std::max(time, timeBefore);
     }
 
-    dampened += brightness * (sound + repeats.next() * echo - dampened);
+    dampened += brightness.next() * (sound + repeats.next() * echo - dampened);
     if (std::abs(dampened) < nearlyNothing)
         dampened = 0;
     line[static_cast<std::size_t>(writeAt)] = dampened;

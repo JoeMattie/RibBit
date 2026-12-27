@@ -120,14 +120,19 @@ TEST_CASE("High cut takes more of the high tones away with every echo, and hardl
     const auto leftOf = [&](double hertz) {
         DelayEffect effect(sampleRate);
         const auto echoes = echoesOf(effect, delay, tone(hertz, 4 * step, step / 2)).left;
-        return std::pair(loudestInStep(echoes, 1), loudestInStep(echoes, 2) / loudestInStep(echoes, 1));
+        // Not from the start of the tone, which is louder for a moment.
+        const auto held = [&](int steps) {
+            return loudest(std::span(echoes).subspan(static_cast<std::size_t>(steps) * step + 1000, 1000));
+        };
+        return std::pair(held(1), held(2) / held(1));
     };
     const auto [low, lowNext] = leftOf(100);
     CHECK(low > 0.98f);
     CHECK(lowNext > 0.88f);
     const auto [high, highNext] = leftOf(8000);
-    CHECK(high < 0.35f);
-    CHECK(highNext < 0.35f);
+    CHECK(high < 0.26f);
+    CHECK(highNext < 0.26f);
+    CHECK(leftOf(2000).first == doctest::Approx(0.71).epsilon(0.01)); // 3 dB less, as with every such filter.
 }
 
 TEST_CASE("the highest Repeats with a loud sound that never ends stays within bounds, and dies away after it")
