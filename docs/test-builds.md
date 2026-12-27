@@ -34,7 +34,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
    `git rev-parse <commit>` prints all 40 characters.
 
-   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. The folder in the zip is always `RibBit`, without the version. It holds the app and its licence texts and nothing else, so a new release can be unpacked over the one before without touching anybody's songs. Only then does the release appear. This takes 10 to 25 minutes. Follow it with `gh run list --workflow release.yml`.
+   Hosted machines build that commit, run every test, shared among three of them, and start the app from the unpacked zip on one more Windows machine. The folder in the zip is always `RibBit`, without the version. It holds the app and its licence texts and nothing else, so a new release can be unpacked over the one before without touching anybody's songs. Only then does the release appear. This takes about half an hour. Follow it with `gh run list --workflow release.yml`.
 
    If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
 
@@ -42,7 +42,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
    - The commit is not on a branch here, or you gave fewer than 40 characters of it.
    - No branch has the commit's workflow files any more, so GitHub would refuse the tag. The page gives the command that solves this.
    - The notes are empty.
-   - The commit is from before this way of making releases, so it has no `.github/actions/windows-app` or no `app/standalone/check_zip.py`.
+   - The commit is from before this way of making releases, so it has no `.github/scripts/share_tests.py`. Join `main` into its branch.
    - It does not build, or a test fails.
    - The zip is not right: it holds more than the app and its licence texts, such as a song, or the app does not start from it, or shows another version or commit.
 
@@ -86,4 +86,4 @@ If the release run is not available, hand out a single run instead:
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
 
-3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **RibBit-Windows.zip**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.
+3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **RibBit-Windows.zip**, which is there only when every test passed and is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.

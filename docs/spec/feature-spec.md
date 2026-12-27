@@ -1643,8 +1643,8 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
 | A song that is longer than the strip | It opens with 18 whole columns, the first one at the left edge, and half of column 19, which shows that there is more to scroll to (**Decided**). Where the arrow buttons and the music stop, 18 columns are whole as well. At the end, the free place behind the last column is whole at the right edge. In between, a quarter of a column shows on either side (**our choice**). |
-| Scrolling | Sideways, with the two arrow buttons, the wheel or a finger. A drag to the edge scrolls, too. **Decided** by Louie, 2026-12-27: the Pattern Grid stays exactly where the wheel, a finger or a drag leaves it, also with a column cut off on either side. It never lines itself up afterwards. After a drag, only the column that the drop chooses comes into view as a whole. When the song gets shorter, the Pattern Grid moves only if it would lie past the end. The column with the green frame can get another number because others before it come, go or move, or a new pattern because of a note. Nobody has chosen it then, so the Pattern Grid stays where it is, also after Undo and Redo of that. |
-| What always shows as a whole | The column that was chosen, also by a click on its cut half, and the one that NEW, CLONE, REPEAT, a Paste, Undo or Redo leads to, but [Undo of a copy by right click](#the-mouse-in-the-song) scrolls nothing. While the song plays, the column that is heard, together with the next one. Once one scrolls it out of view, the song stays where it is until another column is chosen. While the screen [stays at an empty slot or at a copy](#playing), the song does not follow the music. |
+| Scrolling | Sideways, with the two arrow buttons, the wheel or a finger. A drag to the edge scrolls, too. **Decided** by Louie, 2026-12-27: the Pattern Grid stays exactly where the wheel, a finger or a drag leaves it, also with a column cut off on either side. It never lines itself up afterwards. After a drag, only the column that the drop chooses comes into view as a whole. When the song gets shorter, the Pattern Grid moves only if it would lie past the end. The column with the green frame can get another number because others before it come, go or move, or a new pattern because of a note. Nobody has chosen it then, so the Pattern Grid stays where it is, also after Undo and Redo of that. It also stays when Undo or Redo takes back or repeats a drag of the column with the green frame itself. |
+| What always shows as a whole | The column that was chosen, also by a click on its cut half, and the one that NEW, CLONE, REPEAT, a Paste, Undo or Redo leads to. Two things scroll nothing: [Undo of a copy by right click](#the-mouse-in-the-song), and Undo or Redo of a drag of the column with the green frame itself. While the song plays, the column that is heard, together with the next one. Once one scrolls it out of view, the song stays where it is until another column is chosen. While the screen [stays at an empty slot or at a copy](#playing), the song does not follow the music. |
 | A column that is cut off | It takes clicks and drags like any other. |
 | The second press of a left double click | It does nothing when the Pattern Grid has scrolled since the first press, because another slot may lie under the pointer. |
 | After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
@@ -1681,6 +1681,21 @@ The tempo, the shuffle, and the Attack, Decay, Sustain, Release and Length of a 
 Nothing moves in the gradient while the song plays. It follows from the notes, their sounds, the tempo and the shuffle, so it is not saved and not an undo step.
 
 Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts off what rings in this one, but changes nothing on the chip, because a pattern looks the same in every column. When Undo changes a control or the tempo, the chips wait for 0.15 seconds as well. When a note changes while a control turns, its chip shows the note at once, but with the sounds as they were before the turn.
+
+### The picture of a song
+
+**Decided by Louie, 2026-12-27,** from pictures. A whole song is also one square picture, made of the chips of the Pattern Grid. Nothing in the app shows it yet. It is meant for the SONG window, for a picture file and for the cover of an MP3.
+
+| What | Rule |
+|---|---|
+| What it shows | Always every column. The song is cut into blocks of the four rows, all with the same number of columns, one block under the other. |
+| Columns in a block | As many as give the largest chips in the shape of the Pattern Grid. Louie: "it would calculate a closer size to split the columns at to get a more full fill". When two numbers give equally large chips, the one that fills the square better counts. 8 columns give 4 across and 2 blocks, 24 give 8 and 3, 60 give 12 and 5, 150 give 19 and 8, 500 give 34 and 15. |
+| Filling the square | The chips are stretched by up to 15 percent, across or down. A few short songs still leave a strip free. It gets black chips of the same size, cut at the edge, and the song stays in the middle. |
+| An empty place | A black chip (`#101114`) in the shape of the others, without a number and with a softer line of light: 18 percent white, where the others have 50. The places after the last column have the same. Everything between the chips is black. Louie: "lets fill the empty spaces with black beads,but still give the bead look even in empty spaces basically, so it doesnt look like gaps, but just a dark color in those areas". The Pattern Grid keeps its greys. |
+| A pattern without notes | It is no empty place, and keeps its grey chip and its number. |
+| Small chips | The number and the line of light go away when a slot is less than 11 units of the page high. In a picture of 468 units that is from 251 columns on, in one of 156 units from 28 columns on. |
+
+It is drawn from the song when it is needed. It is not saved with the song and is no undo step.
 
 ### What plays next
 
