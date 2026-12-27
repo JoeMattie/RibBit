@@ -1,3 +1,5 @@
+#include "../about/Build.h"
+
 namespace iconsequence {
 
 namespace {
@@ -9,7 +11,7 @@ juce::BorderSize<int> frameOf(const juce::Component& window)
 } // namespace
 
 MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
-    : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME, look::colour::page, allButtons)
+    : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME " " + thisBuild().version, look::colour::page, allButtons)
 {
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);

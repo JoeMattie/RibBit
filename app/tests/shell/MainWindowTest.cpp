@@ -1,15 +1,34 @@
-#include "app.h"
+#include "../Messages.h"
+#include "about/Build.h"
 
 #include <doctest/doctest.h>
+
+#include <array>
 
 using namespace iconsequence;
 
 // The windows are never shown, so the tests do not get in anyone's way.
-TEST_CASE("the window has the name of the app in its title")
+TEST_CASE("the title of the window is the name of the app and the version that About shows")
 {
     const MainWindow window{std::make_unique<juce::Component>()};
-    CHECK(window.getName() == "RibBit");
+    const juce::String name = "RibBit ", title = window.getName();
+    CAPTURE(title);
+    REQUIRE(title.startsWith(name));
+    const auto version = title.substring(name.length());
+    CHECK(version.isNotEmpty());
+    CHECK(describe(thisBuild()).startsWith("Version " + version + ","));
 }
+
+#if JUCE_WINDOWS
+TEST_CASE("Windows has the title that the page asks for")
+{
+    const MainWindow window{std::make_unique<juce::Component>()};
+    REQUIRE(window.getPeer() != nullptr);
+    std::array<wchar_t, 100> shown{};
+    GetWindowTextW(static_cast<HWND>(window.getWindowHandle()), shown.data(), static_cast<int>(shown.size()));
+    CHECK(juce::String(shown.data()) == window.getName());
+}
+#endif
 
 TEST_CASE("the window takes the keyboard itself, or nobody would hear that another window comes in front")
 {
