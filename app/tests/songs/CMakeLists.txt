@@ -1,4 +1,5 @@
 iconsequence_app_test(songs SOURCES
+    BoxMoveTest.cpp
     BoxTest.cpp
     ButtonsTest.cpp
     ChipTimeTest.cpp

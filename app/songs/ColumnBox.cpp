@@ -296,9 +296,9 @@ BlockFrame::BlockFrame()
     setInterceptsMouseClicks(false, false);
 }
 
-void BlockFrame::show(const PatternBlock& block, bool isDone)
+void BlockFrame::show(const PatternBlock& block, Look look)
 {
-    if (std::exchange(isGreen, isDone) != isDone)
+    if (std::exchange(shownLook, look) != look)
         repaint();
     shown = block;
     setBounds(block.places.first * SlotBox::width, NumberBox::height + block.firstRow * SlotBox::height,
@@ -308,7 +308,10 @@ void BlockFrame::show(const PatternBlock& block, bool isDone)
 
 void BlockFrame::paint(juce::Graphics& g)
 {
-    paintFrame(g, getLocalBounds().toFloat(), 3.0f, isGreen ? look::colour::active : look::colour::ribbitRed);
+    const auto colour = shownLook == Look::drawn  ? look::colour::ribbitRed
+                        : shownLook == Look::done ? look::colour::active
+                                                  : colourOf(std::nullopt);
+    paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour);
 }
 
 ColumnBox::ColumnBox()

@@ -43,6 +43,12 @@ constexpr const char* emptySlot = "There is no pattern here.";
 constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
 constexpr const char* endBoxFirst = "There is a box around patterns. Tap a pattern to end it.";
 
+// Undo also brings back the same columns.
+bool isSameOrder(const std::vector<Column>& one, const std::vector<Column>& other)
+{
+    return one == other && areSamePlaces(one, other);
+}
+
 bool isPaste(Action action)
 {
     return action == Action::pasteClones || action == Action::pasteRepeats;
@@ -59,22 +65,18 @@ Command takeOut(std::vector<OrderSlot> patterns)
             }};
 }
 
-// The pattern leaves its slot and gets a column of its own that comes in there.
-Command movePatternBetween(OrderSlot from, OrderSlot to)
+Command move(const PatternBlock& from, const DropTarget& to)
 {
-    return {"Move pattern", std::nullopt, [=](Song& song) -> Status {
-                const auto copy = copyPatternBetween(from, to, CopyOfPattern::withSameNumber);
-                if (const Status status = copy.change(song); !status)
-                    return status;
-                const int columnsBefore = to.place <= from.place ? 1 : 0;
-                return removeFromColumn({from.place + columnsBefore, from.row}).change(song);
+    return {"Move patterns", std::nullopt, [=](Song& song) -> Status {
+                song.order = moveBlock(std::move(song.order), from, to).order;
+                return Done{};
             }};
 }
 
 Command dropAt(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
     if (!copies)
-        return to.isNewColumn ? movePatternBetween(from, to.slot) : movePattern(from, to.slot);
+        return to.isNewColumn ? move(blockBetween(from, from), to) : movePattern(from, to.slot);
     return to.isNewColumn ? copyPatternBetween(from, to.slot, *copies) : copyPatternTo(from, to.slot, *copies);
 }
 
@@ -253,16 +255,46 @@ void Arranger::songChanged()
 
 void Arranger::selectBlock(std::optional<PatternBlock> block)
 {
+    blocks.clear();
+    if (block && !patternsIn(editor.song().order, *block).empty())
+        rememberBlock(*block);
+}
+
+void Arranger::rememberBlock(const PatternBlock& block)
+{
     const auto& order = editor.song().order;
-    selectedBlock = block && !patternsIn(order, *block).empty() ? block : std::nullopt;
-    orderOfBlock = selectedBlock ? order : std::vector<Column>{};
+    std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
+    blocks.push_back({order, block});
+    if (blocks.size() > EditorOptions{}.mostUndoSteps)
+        blocks.pop_front();
 }
 
 std::optional<PatternBlock> Arranger::block() const
 {
-    const auto& order = editor.song().order;
-    const bool isSameSong = selectedBlock && orderOfBlock == order && areSamePlaces(orderOfBlock, order);
-    return isSameSong ? selectedBlock : std::nullopt;
+    const auto now = std::ranges::find_if(
+        blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, editor.song().order); });
+    return now != blocks.end() ? std::optional(now->block) : std::nullopt;
+}
+
+bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to) const
+{
+    return editor.check(move(from, to)).ok();
+}
+
+bool Arranger::dropBlock(const PatternBlock& from, const DropTarget& to)
+{
+    const auto landed = moveBlock(editor.song().order, from, to).block;
+    const auto shownBefore = workspace.shownColumn().identity;
+    const int distance = workspace.shownPlace() - from.places.first;
+    if (!workspace.change(move(from, to)))
+        return false;
+    rememberBlock(landed);
+    // Its column has gone when all its patterns have moved to another one.
+    const auto wentAlong = std::clamp(landed.places.first + distance, landed.places.first, landed.places.last);
+    const int place = findPlace(editor.song().order, shownBefore).value_or(wentAlong);
+    if (place != workspace.shownPlace())
+        workspace.selectInOrder(place, workspace.selectedRow());
+    return true;
 }
 
 Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock& box) const

@@ -57,10 +57,13 @@ public:
     bool dropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>);
     bool canDropPattern(OrderSlot from, const DropTarget&, std::optional<CopyOfPattern>) const;
 
-    // The box around several patterns, which DELETE takes out. Any change of the song ends it, and Undo of that brings
-    // it back. One around nothing is none.
+    // The box around several patterns, which DELETE takes out. Any other change of the song than a drag of the box ends
+    // it, and Undo of that brings it back. One around nothing is none.
     void selectBlock(std::optional<PatternBlock>);
     std::optional<PatternBlock> block() const;
+    // Moves its patterns, and the box with them. What is on screen stays there.
+    bool dropBlock(const PatternBlock&, const DropTarget&);
+    bool canDropBlock(const PatternBlock&, const DropTarget&) const;
 
     // The slot plays this pattern from now on, and is selected as after a drop.
     bool changeNumber(OrderSlot, PatternId);
@@ -94,13 +97,18 @@ private:
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
+    void rememberBlock(const PatternBlock&);
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     CopiedColumns copied; // As they were when Copy was pressed
     bool tookOutCopy = false;
-    std::optional<PatternBlock> selectedBlock;
-    std::vector<Column> orderOfBlock; // The song in which it was selected
+
+    struct BlockInOrder {
+        std::vector<Column> order;
+        PatternBlock block;
+    };
+    std::deque<BlockInOrder> blocks; // The one box, where it was in each song since it was drawn, for Undo and Redo
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };

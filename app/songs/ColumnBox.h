@@ -130,20 +130,23 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
 
-// The box around several patterns: red while it is drawn, and green when it is done.
+// The box around several patterns: red while it is drawn, green when it is done, and white where it lands when it is
+// moved.
 class BlockFrame final : public juce::Component {
 public:
+    enum class Look { drawn, done, moved };
+
     BlockFrame();
 
-    void show(const PatternBlock&, bool isDone);
+    void show(const PatternBlock&, Look);
     const PatternBlock& block() const { return shown; }
-    bool isDone() const { return isGreen; }
+    Look look() const { return shownLook; }
 
     void paint(juce::Graphics&) override;
 
 private:
     PatternBlock shown;
-    bool isGreen = false;
+    Look shownLook = Look::done;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockFrame)
 };
