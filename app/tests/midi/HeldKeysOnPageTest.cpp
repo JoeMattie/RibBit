@@ -35,10 +35,11 @@ juce::KeyPress keyAt(char place, int modifiers = 0)
     return {key.keyCode, modifiers, text};
 }
 
-/// Two notes are selected, so that every letter of the shelf has something to do.
+/// Write is on. Two notes are selected, so that every letter of the shelf has something to do.
 struct HeldKeysPage : QuickPage {
     HeldKeysPage(Letters letters, bool reportsLikeMac) : isMac(reportsLikeMac)
     {
+        app.workspace.setWriting(true);
         use(letters);
         selectNotesOn(1);
         app.workspace.copy();
@@ -106,7 +107,9 @@ struct HeldKeysPage : QuickPage {
         press(key);
         const bool changes = songNow() != before, plays = sounds();
         letGo();
-        return inUse.playNotes ? plays == isInRowsOfPiano(key) && !changes : changes == isInRowsOfShelf(key) && !plays;
+        const bool shouldPlay = inUse.playNotes && isInRowsOfPiano(key);
+        const bool shouldPressButton = !inUse.playNotes && isInRowsOfShelf(key);
+        return plays == shouldPlay && changes == (shouldPlay || shouldPressButton); // What plays is written, too.
     }
 
 private:
