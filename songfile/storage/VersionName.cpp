@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <tuple>
 
@@ -181,6 +183,14 @@ Parts partsOf(std::string_view name)
     return {.song = without(before, *sign), .sign = *sign, .digits = digits, .end = end};
 }
 
+/// A name without a version belongs to those with v. If there are none, to those with the highest number.
+std::string_view signForFirst(const std::vector<Parts>& ofSong)
+{
+    const auto worth = [](const Parts& each) { return std::tuple(each.isWithV(), each.number(), each.sign); };
+    const auto best = std::ranges::max_element(ofSong, {}, worth);
+    return best == ofSong.end() || !best->hasVersion() ? usualSign : best->sign;
+}
+
 /// The names in one folder, so that each is taken apart only once.
 class Folder {
 public:
@@ -242,14 +252,6 @@ public:
     }
 
 private:
-    /// A name without a version belongs to those with v. If there are none, to those with the highest number.
-    static std::string_view signForFirst(const std::vector<Parts>& ofSong)
-    {
-        const auto worth = [](const Parts& each) { return std::tuple(each.isWithV(), each.number(), each.sign); };
-        const auto best = std::ranges::max_element(ofSong, {}, worth);
-        return best == ofSong.end() || !best->hasVersion() ? usualSign : best->sign;
-    }
-
     bool has(const std::string& name) const
     {
         return std::ranges::any_of(names, [&](const std::string& each) { return isSameName(each, name); });
@@ -258,6 +260,53 @@ private:
     const std::vector<std::string>& names;
     std::vector<Parts> all;
 };
+
+using Places = std::vector<std::size_t>;
+
+bool isAscii(std::string_view text)
+{
+    return std::ranges::all_of(text, [](char letter) { return static_cast<unsigned char>(letter) < 0x80; });
+}
+
+/// The places of the names with the same song before the version, whatever sign follows. Small letters find nearly all
+/// of them. Only names with other letters than A to Z ask the system, because that takes much longer.
+std::vector<Places> placesBySong(const std::vector<Parts>& names)
+{
+    std::vector<Places> songs;
+    std::map<std::string, std::size_t> known;
+    for (std::size_t place = 0; place < names.size(); ++place) {
+        const std::string_view song = names[place].song;
+        const auto [entry, isNew] = known.try_emplace(withSmallLetters(song), songs.size());
+        if (isNew) {
+            const auto isOneOf = [&, onlyAscii = isAscii(song)](const Places& others) {
+                const std::string_view other = names[others.front()].song;
+                return !(onlyAscii && isAscii(other)) && isSameName(other, song);
+            };
+            const auto found = std::ranges::find_if(songs, isOneOf);
+            entry->second = static_cast<std::size_t>(found - songs.begin());
+            if (found == songs.end())
+                songs.emplace_back();
+        }
+        songs[entry->second].push_back(place);
+    }
+    return songs;
+}
+
+/// The same places again, but those with different signs apart.
+std::vector<Places> placesBySign(const std::vector<Parts>& names, const Places& ofSong)
+{
+    std::vector<Parts> parts;
+    for (const std::size_t place : ofSong)
+        parts.push_back(names[place]);
+    const std::string_view signOfFirst = signForFirst(parts);
+    std::map<std::string, Places> bySign;
+    for (const std::size_t place : ofSong)
+        bySign[withSmallLetters(names[place].hasVersion() ? names[place].sign : signOfFirst)].push_back(place);
+    std::vector<Places> all;
+    for (auto& [sign, places] : bySign)
+        all.push_back(std::move(places));
+    return all;
+}
 
 } // namespace
 
@@ -277,6 +326,30 @@ VersionName versionOf(std::string_view name, const std::vector<std::string>& nam
     if (!isSameName(partsOf(version.next).song, own.song))
         version.next = folder.nextFreeVersion(name);
     return version;
+}
+
+std::vector<SongWithVersions> songsWithVersions(const std::vector<SongInFolder>& files)
+{
+    std::vector<Parts> names;
+    for (const SongInFolder& file : files)
+        names.push_back(partsOf(file.name));
+    const auto age = [&](std::size_t place) {
+        const Parts& name = names[place];
+        const std::uint32_t number = name.hasVersion() ? name.number() : 1;
+        return std::tuple(number, files[place].changed, name.hasVersion(), name.digits);
+    };
+    std::vector<SongWithVersions> songs;
+    for (const Places& ofSong : placesBySong(names)) {
+        std::vector<Places> bySign = placesBySign(names, ofSong);
+        for (Places& versions : bySign) {
+            std::ranges::sort(versions, {}, age);
+            const std::size_t newest = versions.back();
+            const bool isClear = bySign.size() == 1 && !names[newest].song.empty();
+            songs.push_back({isClear ? std::string(names[newest].song) : files[newest].name, std::move(versions)});
+        }
+    }
+    std::ranges::sort(songs, {}, &SongWithVersions::newest);
+    return songs;
 }
 
 } // namespace iconsequence
