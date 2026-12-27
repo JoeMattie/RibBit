@@ -26,12 +26,23 @@ struct CopyFacts {
     bool keepOriginal = false;      ///< That file is newer or was damaged, and must stay as it is.
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
-    /// Only in the record of a rename: until then, the original had this name. As long as something has it, that is it.
+    /// Only in the record of a rename: until then, the file had this name. As long as something has it, that is it. The
+    /// record names the original, the protected file or both, whichever this file is for the song.
     std::filesystem::path renamedFrom = {};
     std::uint64_t songBegan = 0;  ///< The highest number so far when this song was opened.
+    /// Only in the record of a rename: the song was recovered, so the copies from before it began are its own, too.
+    bool isRecovered = false;
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
     /// What was written, so that a spoilt copy can be told. Filled in by write().
     std::optional<Checksum> content = {};
+};
+
+/// What a file that gets another name is for its song.
+struct FileOfSong {
+    std::uint64_t songBegan = 0; ///< As in CopyFacts.
+    bool isRecovered = false;    ///< The song was, and nobody has saved it since then.
+    bool isOriginal = true;
+    bool isProtected = false;
 };
 
 struct RecoveryCopy {
@@ -50,6 +61,7 @@ struct NotedSave {
     bool saved = false;
     bool finished = true;
     bool isRename = false; ///< It counts for the copies from before it as well.
+    std::filesystem::path protectedFile = {}; ///< Only for the rename of that file. Then `file` can be empty.
 };
 
 /// The recovery copies of the song in one running copy of the app, and the notes about its saves.
@@ -90,9 +102,9 @@ public:
     /// is there, also those from before. So they do even if the app is stopped right after the file has got its name.
     /// Takes a number like a save, and one more. Says whether that is on the disk. Without it, do not rename the file.
     bool willBeRenamed(std::uint64_t rename, const std::filesystem::path& from, const std::filesystem::path& to,
-                       std::uint64_t songBegan);
+                       const FileOfSong& which);
     /// It has the new name, and another file may get the old one.
-    void renamed(std::uint64_t rename, const std::filesystem::path& to, std::uint64_t songBegan);
+    void renamed(std::uint64_t rename, const std::filesystem::path& to, const FileOfSong& which);
     /// It has kept its name.
     void notRenamed(std::uint64_t rename);
 

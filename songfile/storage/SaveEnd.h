@@ -25,6 +25,7 @@ enum class SaveTrouble {
 struct SaveProblem {
     SaveTrouble trouble;
     Error error; ///< For the person.
+    std::optional<DiskResult> reason = {}; ///< When the disk said no, or would have. Without it, only error says why.
 };
 
 /// How a save ended, now or before the app was started.
@@ -62,8 +63,9 @@ struct RenameEnd {
     std::filesystem::path file;   ///< Its whole path now, as the drive has it.
     SaveTrouble trouble = SaveTrouble::none; ///< When it was not renamed. nameIsTaken means the new name.
     Error error{ErrorKind::cannotWrite, ""}; ///< The same, for the person.
+    std::optional<DiskResult> reason = {};   ///< The same, as in SaveProblem.
 
-    std::optional<Checksum> content; ///< What is in the file.
+    std::optional<Checksum> content; ///< What is in the file, if that was read.
     HomeThen homeBefore;             ///< Where the file was until then, and where it is now.
     HomeThen home;
 };
