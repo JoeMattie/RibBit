@@ -1,6 +1,7 @@
 #include "SongRig.h"
 #include "look/Look.h"
 #include "patterns/PatternGradient.h"
+#include "songs/Chip.h"
 #include "songs/ColumnBox.h"
 #include "songs/SongPicture.h"
 
@@ -246,6 +247,54 @@ TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Gr
             CHECK(most <= 1); // A place further right rounds some colours the other way.
         }
     }
+}
+
+TEST_CASE("each chip of a song picture has a darker edge on all sides, also in the longest song")
+{
+    // All chips are alike, so that only their shape makes a difference.
+    auto alike = [](int columns) {
+        auto song = test::songWithColumns(std::vector<test::ColumnNumbers>(static_cast<size_t>(columns), {0, 0, 0, 0}));
+        fill(song.patterns.front(), pitchOf(0));
+        return song;
+    };
+    struct Case {
+        int columns, side;
+        float pixelsInUnit;
+        float mostAcross, mostDown; // How bright the edge may be, as a share of the chip
+    };
+    for (const auto& [columns, side, pixelsInUnit, mostAcross, mostDown] :
+         {Case{500, 156, 1, 0.75f, 0.75f}, Case{500, 312, 2, 0.6f, 0.5f}, Case{300, 156, 1, 0.75f, 0.75f},
+          Case{60, 156, 1, 0.6f, 0.5f}, Case{28, 312, 2, 0.5f, 0.5f}}) {
+        CAPTURE(columns);
+        CAPTURE(side);
+        const auto layout = songPictureLayout(columns, side, pixelsInUnit);
+        REQUIRE_FALSE(layout.hasDetails);
+        const auto picture = songPicture(alike(columns), layout, digitShapes());
+        const auto brightnessAt = [&](int x, int y) { return picture.getPixelAt(x, y).getBrightness(); };
+        for (int place = 0; place < columns; ++place)
+            for (int row = 0; row < rowCount; ++row) {
+                const auto slot = slotAt(layout, place % layout.across, place / layout.across * rowCount + row);
+                const auto x = slot.getX() + slot.getWidth() / 2, y = slot.getY() + (slot.getHeight() - 1) / 2;
+                const auto inside = brightnessAt(x, y);
+                REQUIRE(brightnessAt(slot.getRight() - 1, y) < mostAcross * inside);
+                REQUIRE(brightnessAt(x, slot.getBottom() - 1) < mostDown * inside);
+                // The other two edges are those of the chips beside it and above it.
+                if (slot.getX() > 0)
+                    REQUIRE(brightnessAt(slot.getX() - 1, y) < mostAcross * inside);
+                if (slot.getY() > 0)
+                    REQUIRE(brightnessAt(x, slot.getY() - 1) < mostDown * inside);
+            }
+    }
+}
+
+TEST_CASE("the gap and the corners of a small chip grow with it")
+{
+    const juce::Rectangle slot{10, 20, 9, 5};
+    const auto large = songs::SmallChips{9.18f, 5.2f}.chipIn(slot), small = songs::SmallChips{4.59f, 2.6f}.chipIn(slot);
+    CHECK(large.getPosition() == slot.toFloat().getPosition());
+    CHECK(slot.toFloat().getRight() - large.getRight() == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(slot.toFloat().getBottom() - large.getBottom() == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(slot.toFloat().getRight() - small.getRight() == doctest::Approx(0.3).epsilon(0.01));
 }
 
 TEST_CASE("a song picture is the same each time, also when two other threads draw it at once")

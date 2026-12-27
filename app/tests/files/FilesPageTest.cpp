@@ -117,8 +117,7 @@ TEST_CASE("each button in the SONG window does what it says")
     }
 }
 
-TEST_CASE("title, author and comment are typed into the song, each in one undo "
-          "step")
+TEST_CASE("title and author are typed into the song, each in one undo step")
 {
     PageRig rig;
     auto& window = rig.openSongWindow();
@@ -133,11 +132,6 @@ TEST_CASE("title, author and comment are typed into the song, each in one undo "
     {
         field = "Author";
         text = &Song::author;
-    }
-    SUBCASE("comment")
-    {
-        field = "Comment";
-        text = &Song::comment;
     }
     auto& editor = test::find<juce::TextEditor>(window, field);
     const auto before = rig.app.editor.song().*text;

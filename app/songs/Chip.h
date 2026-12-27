@@ -8,10 +8,25 @@ inline constexpr float chipCorner = 3.5f;
 
 // The thin line of light along the lower edge of a chip: how white it is.
 namespace chipline {
-inline constexpr float usual = 0.5f, onEmptyPlace = 0.18f, none = 0;
+inline constexpr float usual = 0.5f, onEmptyPlace = 0.18f;
 }
 
 // Draws the chip of a pattern, in the Pattern Grid and in the picture of a song.
 void paintChip(juce::Graphics&, juce::Rectangle<float> area, const juce::FillType&, float line = chipline::usual);
+
+// Chips that are too small for that and for a number. They are softer, so that each can still be told from the next,
+// also when a whole slot has only 5 x 3 pixels. All lengths are in real pixels.
+class SmallChips {
+public:
+    SmallChips(float slotWidth, float slotHeight);
+
+    // Without the dark gap at the right and at the bottom, which can be less than a pixel.
+    juce::Rectangle<float> chipIn(juce::Rectangle<int> slot) const;
+    void paint(juce::Graphics&, juce::Rectangle<float> area, const juce::FillType&) const;
+
+private:
+    float gap, corner;
+    float top = 0, bottom = 0; // How much lighter and darker the chip is there
+};
 
 } // namespace iconsequence::songs

@@ -45,7 +45,13 @@ struct PictureRig : PageRig {
     {
         page().setSize(size.x, size.y);
         settle();
-        CHECK(savePicture(page(), pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png")).wasOk());
+        const auto file = pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png");
+        CHECK(savePicture(page(), file).wasOk());
+        if (songWindow() == nullptr || !songWindow()->songPicture().isDrawing())
+            return;
+        while (songWindow()->songPicture().isDrawing())
+            settle();
+        CHECK(savePicture(page(), file).wasOk()); // Once more, with the picture of the song
     }
 
     void saveBothSizes(const juce::String& name)
@@ -503,7 +509,6 @@ void savePicturesOfFolders()
     rig.desk.open(rig.song("Night bus"));
     rig.settle();
     REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
-    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     rig.openSongWindow();
     auto& browser = *rig.songBrowser();
     rig.saveBothSizes("window-songs");
@@ -561,7 +566,6 @@ TEST_CASE("pictures of the files area")
     rig.desk.open(rig.song("Night bus"));
     rig.settle();
     REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
-    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     rig.openSongWindow();
 
     auto longSong = rig.app.editor.song();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Places.h"
+#include "core/edit/SongCommands.h"
 
 namespace iconsequence::songs {
 
@@ -45,6 +46,7 @@ struct ColumnFace {
     NumberFace number;
     std::array<SlotFace, rowCount> slots;
     bool isLifted = false; // The column that is being dragged
+    std::optional<CopyOfPattern> copies; // What it will be, if it is a copy
 
     friend bool operator==(const ColumnFace&, const ColumnFace&) = default;
 };
@@ -100,18 +102,24 @@ private:
 };
 
 // Shows above everything else where a copy lands: a frame around the slot, or a line where two columns meet, with a
-// plus in the row.
+// plus in the row. For whole columns the plus is half way down.
 class DropMark final : public juce::Component {
 public:
     DropMark();
 
     void show(const CopyTarget&);
+    void showColumns(int place, CopyOfPattern kind); // They come in at this place.
     const CopyTarget& target() const { return shown; }
+    // Empty for a single pattern.
+    std::optional<CopyOfPattern> columns() const { return kindOfColumns; }
 
     void paint(juce::Graphics&) override;
 
 private:
+    void show(const CopyTarget&, std::optional<CopyOfPattern> columns);
+
     CopyTarget shown;
+    std::optional<CopyOfPattern> kindOfColumns;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
@@ -134,6 +142,7 @@ public:
 
 private:
     bool isLifted = false;
+    std::optional<CopyOfPattern> copies;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ColumnBox)
 };

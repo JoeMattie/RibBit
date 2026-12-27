@@ -61,13 +61,18 @@ public:
 
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
-    // These three say whether they have changed the song.
+    // These four say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
+    // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
+    std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
     // The place after the last column is possible, too, also for a right click.
     std::function<bool(OrderSlot from, OrderSlot to)> onMovePattern;
     std::function<bool(OrderSlot from, CopyTarget to)> onCopyPattern;
     // Whether the song has room for it. Only then does the strip show that the copy would land there.
     std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
+    std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
+    // A drag with the right button over the numbers of these columns.
+    std::function<void(PlaceRange)> onSelectGroup;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
@@ -108,9 +113,10 @@ private:
         friend bool operator==(const Part&, const Part&) = default;
     };
 
-    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button.
-    //   secondPress: on what was just tapped. It always copies.
-    //   middleClick: on a pattern. Does nothing unless it becomes a drag, which always copies.
+    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button on a pattern.
+    //   secondPress: on what was just tapped. A pattern is always copied then.
+    //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
+    //   rightClick: on a number it does nothing unless it becomes a drag.
     enum class PressKind { tap, secondPress, middleClick, rightClick };
 
     // A finger or the mouse button that is down.
@@ -120,7 +126,7 @@ private:
         PressKind kind;
         Part from;
         Part to;
-        bool isBetween = false; // A copy gets a column of its own there. Not for what is moved.
+        bool isBetween = false; // A copy gets a column of its own there, or comes in as one. Not for what is moved.
         bool hasRoom = true;    // For a copy, in the song
         std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
@@ -130,8 +136,14 @@ private:
         bool isLifted = false;
         bool hasMoved = false;
         DragAction action = DragAction::move; // Settled when it is lifted. Keys make no difference after that.
+        std::optional<CopyOfPattern> copiesOfColumns; // The same for a number. Empty when the column moves
+        // With the right button on a number, the first way decides, and it stays: to the right repeats, to the left
+        // selects a group, up or down does nothing.
+        std::optional<FirstDirection> firstWay;
 
         bool changesNothing() const { return to == from && !isBetween; }
+        bool drawsGroup() const { return firstWay == FirstDirection::left; }
+        PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };
 
     // The last press, if it was a tap and nothing has changed since.
@@ -159,9 +171,15 @@ private:
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
+    bool isRightDragOnNumber() const { return held->button == PressButton::right && !held->from.row; }
+    void dragNumberByRightButton(const juce::MouseEvent&);
     void lift(const juce::ModifierKeys&);
+    juce::Point<float> scrollAtEdge(const juce::MouseEvent&);
     void moveWhatIsLifted(const juce::MouseEvent&);
+    ColumnFace liftedColumn() const;
+    PlaceRange columnsToCopy(int place) const;
     void aimAtPointer(juce::Point<float> pointerInWindow);
+    void aimBetweenColumns(float pointer);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
     CopyTarget copyTarget() const;
     void showWhereCopyLands();

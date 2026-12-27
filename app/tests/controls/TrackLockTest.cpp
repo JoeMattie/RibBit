@@ -140,6 +140,16 @@ TEST_CASE("with Track Lock, a pattern in two rows has the instrument of the row 
     }
 }
 
+TEST_CASE("with Track Lock, a stop that becomes a note gets the instrument of its track, wherever the cursor is")
+{
+    LockedRig rig;
+    rig.put(6, 3, Stop{});
+    REQUIRE(rig.instrument() == 1);
+    const auto note = rig.workspace.noteInsteadOfStop({6, 3});
+    REQUIRE(note);
+    CHECK(note->instrument == InstrumentNumber{7});
+}
+
 TEST_CASE("with Track Lock, a key that is written sounds as the song will play it")
 {
     LockedRig rig;
