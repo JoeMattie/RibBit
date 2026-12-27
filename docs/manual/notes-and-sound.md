@@ -1,0 +1,72 @@
+# Notes, stops, and tails
+
+This page explains what a note holds, how a note ends, and what the **Note Grid** draws. For the steps to enter or edit notes, see [Write and edit notes](write-notes.md).
+
+![A close-up of the Note Grid from 0.1.0-test.48: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
+
+## What a note stores
+
+A note stores four values:
+
+| Value | Range and default | Meaning |
+| --- | --- | --- |
+| Pitch | C-0 to C-7. A new note gets the pitch of the key you press. | The note's height and fill colour. |
+| Instrument | 1 to 99. A new note gets the current instrument. | The sound that plays the note. |
+| Velocity | 1 to 127. A new note gets the **Velocity** slider value. | How loud the note starts. |
+| Glide | Off by default. | Whether the note slides from the note before it on the same track. |
+
+A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set notes** and transpose leave them alone.
+
+## How a note is shown
+
+The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has its own colour. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
+
+A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it.
+
+Because some instrument colours look alike or are hard to tell apart with colour vision differences, click a note to see its instrument number in the instrument row. The **Tap instr.** switch controls whether that click changes the current instrument.
+
+## How long a note rings
+
+A note starts on its step. It keeps ringing until the first of these events on the same track:
+
+- The next note.
+- A stop.
+- The end of the sound, if its envelope fades to silence.
+- The end of the sound's **Length** time, if **Length** is on.
+- The end of the pattern, after which it can carry into the next column.
+
+Tracks are independent. A note on another track does not stop it.
+
+There are no hold marks. A stop ends a note and starts the sound's **Release** fade. If nothing ends the note earlier, it rings until its sound fades out or its **Length** ends. Cutting, clearing, or undoing a note while it sounds lets the current sound ring until the next note, stop, or **Length** end.
+
+### Length and Release
+
+Each sound has a **Length** control under **Envelope**. **Length** is off by default. When it is on, each note of that sound ends by itself after the set time, in milliseconds or in steps when **Length sync** is on. A stop still ends the note earlier. The next note also ends it, unless the next note is a glide note on a still-held sound. A **Release** fade can continue after the note ends.
+
+A long **Release** can stay audible for a moment after a stop or the next note. The tail in the **Note Grid** may end before you stop hearing the sound.
+
+### Glide notes
+
+A glide note does not end the note before it. Instead, the sounding note slides to the new pitch over the **Glide** time of the sound that is already playing. The sound keeps its own instrument, even if the glide note names another instrument. The glide note's **Length** time starts again.
+
+A glide note with nothing sounding before it plays as a normal note with its own instrument. A stop, an earlier **Length** end, or a sound that has already ended leaves nothing to glide from.
+
+## Tails and pattern colours
+
+Each note has a tail that runs behind it for as long as the note rings. The tail has the fill colour of the note. Its strength matches how loud the note is at that moment: it grows during **Attack**, fades during **Decay**, stays at **Sustain**, and falls after release. The next note, a stop, a pattern break, or the end of the pattern cuts the tail off. Stops are always grey.
+
+The tails update while you turn **Attack**, **Decay**, **Sustain**, **Release**, **Length**, **Tempo**, or **Shuffle %**, including during playback. With **Length** off, **Release** does not change a tail because the release only starts at a stop or the next note. Velocity, **Volume**, the filter, the LFO, track faders, **MUTE**, and **SOLO** do not change the tail. Tails are not saved and are not undo steps.
+
+Each pattern chip in the **Pattern Grid** shows the colours of its notes. A pattern without notes is grey. As more slots are filled, the chip becomes brighter. A note fills its own slot and the following slots where it still rings at 10 percent of its full loudness or more. A short drum hit fills one slot, and a long note can fill a whole pattern. Stops fill nothing. A pattern gets its full colours from 26 filled slots on.
+
+Changes to notes and pitch update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip.
+
+## Audio previews
+
+Pressing a note in the **Note Grid** plays it if **Hear tap** is on. It sounds for as long as you hold the slot, or until its **Length** ends. With **Hear tap** off, tapping a note is silent. While the song plays, the tap sounds beside the song and does not take notes away from it. A muted track silences taps on that track, and **SOLO** on another track also silences them unless this track is also on **SOLO**.
+
+Pressing a key on the piano or **Keytar** rows or a MIDI keyboard does more. It plays on the track of the cursor, or on its own track when several keys are held, and it can end a note of the song on that track until the song's next note or stop.
+
+**Step** plays the notes on the step it moves to when **Hear step** is on and the song is stopped. Moving with **Step** during playback is silent.
+
+[Back to the RibBit manual](../manual.md)
