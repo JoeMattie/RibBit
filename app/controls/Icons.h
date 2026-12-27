@@ -49,7 +49,11 @@ enum class Icon {
     playheadDash,
     // Panels
     soundSettings,
-    about
+    about,
+    // Songs
+    up,
+    folder,
+    drive
 };
 
 /// Draws a picture in the middle of an area, in the colour that is set.
