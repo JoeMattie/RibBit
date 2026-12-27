@@ -3,9 +3,9 @@
 
   find_tested_run.py <owner/repository> <tree>
 
-Git gives the same files the same tree, whatever their commit is. GitHub's list of runs does not help: a run for a pull
-request builds the merge with main, and the list names another commit. So build.yml notes the tree that it built and
-tested in a file called Tested-<tree>, and this looks for that file.
+Git gives the same files the same tree, whatever their commit is. GitHub's list of runs names only the commit. So
+build.yml notes the tree that it built and tested in a file called Tested-<tree>, and this looks for that file. It takes
+a run on main and one that somebody started by hand, on whatever branch.
 
 It prints what it found, for the page of the run. Only for a run that it accepts, it also writes tested_in=<link> to
 the file in GITHUB_OUTPUT. In every other case, also when GitHub does not answer, the release tests everything itself.
@@ -42,6 +42,8 @@ def accept(run, jobs, note, tree):
     results = {job["name"]: job["conclusion"] for job in jobs["jobs"]}
     expect(PARTS <= set(results), f"it has no part called {', '.join(sorted(PARTS - set(results)))}")
     expect(set(results.values()) == {"success"}, "not every part was a success")
+    # A run for a pull request built a merge that is on no branch.
+    expect(note["commit"] == run["head_sha"], f"it built {note['commit']}, but GitHub names {run['head_sha']}")
     expect(note["tree"] == tree, f"it built the tree {note['tree']}")
     expect(note["tests"] > 0, "it ran no test")
 

@@ -64,7 +64,12 @@ Change only the files that your task gives you. Ask the coordinator for a change
 
 **Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Test here first, and leave `.github/` to its owner.
 
-**Before a merge.** All tests are green at GitHub on Windows, and the tests for what you changed have passed on this Mac. A test that really fails always blocks.
+**Before a merge.** A review has found nothing that must be fixed, and the tests for what you changed have passed on this Mac. A test that really fails always blocks. A pull request starts no run at GitHub.
 
-- **All tests on a Mac.** GitHub runs them on `main` after merges, for the newest state only, and no merge waits for that. The page of each run names the commit it tested. A green run of exactly the commit that ships counts as the complete Mac run of the release candidate. Without one, that run is still to do before the release.
+- **Code for Windows only** cannot be tested here. Its author starts the Windows run by hand before the merge, with `gh workflow run build.yml --ref <branch>`.
+- **From outside.** After the review, the Windows and the Mac run (`mac.yml`) are started by hand, for a branch here with that commit. Never do that if it changes something in `.github/`: from a branch here, such a change could give itself the right to change this repository.
 - **Memory check and planted faults.** They run for changes to storage or the sound engine, and once for each release candidate. A planted fault is a mistake put into the code on purpose, to see that a test notices it.
+
+**After a merge.** Both runs test `main`, only its newest state, and not after changes of documents only.
+
+**Before a release.** Windows is green for exactly the files that ship, which the release run checks itself. All tests have passed on a Mac too: a green Mac run at GitHub of exactly the commit that ships counts, and its page names the commit. Without one, run them all here.

@@ -1,7 +1,7 @@
-# Runs all tests on a Mac with Apple silicon: on main after merges, and by hand for any branch:
+# Runs all tests on a Mac with Apple silicon: on main after merges, and by hand for any branch here:
 #   gh workflow run mac.yml --ref <branch>
-# Pull requests do not start it, because GitHub does not always have a Mac free. After 15 minutes without one the run
-# fails, and has tested nothing.
+# Pull requests do not start it. It is a workflow of its own because GitHub does not always have a Mac free. After 15
+# minutes without one the run fails, and has tested nothing.
 name: Mac tests
 
 on:
@@ -10,7 +10,7 @@ on:
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
-# Merges can come faster than a run takes, so a merge must not stop the one that is running, or none would finish. Of the
+# Merges can come faster than a run takes, so a merge must not stop the one that is going, or none would finish. Of the
 # waiting ones, GitHub keeps only the newest. Runs by hand wait apart from these, so that no merge takes their place.
 concurrency:
   group: mac-${{ github.event_name }}-${{ github.ref }}
