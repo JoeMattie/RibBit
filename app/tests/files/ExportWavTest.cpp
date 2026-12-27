@@ -174,10 +174,12 @@ TEST_CASE("the music plays until the export starts, and then stops")
     }
     SUBCASE("the export starts")
     {
-        rig.windows->choose(rig.wav, false); // Without a file there, it starts at once.
-        CHECK(rig.desk.runningExport() != nullptr);
-        CHECK_FALSE(rig.app.workspace.isPlaying());
+        rig.windows->choose(rig.wav, false);
+        CHECK(rig.app.workspace.isPlaying()); // The app still looks whether the drive answers.
+        rig.waitUntil([&] { return !rig.app.workspace.isPlaying(); });
         rig.settle();
+        CHECK(rig.wav.existsAsFile());
+        CHECK_FALSE(rig.app.workspace.isPlaying());
     }
 }
 

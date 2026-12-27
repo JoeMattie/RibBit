@@ -145,15 +145,36 @@ void SongDesk::filesMayHaveChanged()
 
 // One thing at a time
 
-// Save, the exports and closing do not wait for the drive of another song.
+bool SongDesk::NameToSuggest::isForExport() const
+{
+    return folderSetting == exportFolderSetting;
+}
+
+// Nothing on the screen or on its way there wants an answer first.
+bool SongDesk::hasNothingToAsk() const
+{
+    return (!isBusy || isReading) && !isChoosingFile && questions.empty();
+}
+
+// Save, the exports and closing do not wait for the drive of another song, nor for the one of an export.
 bool SongDesk::canSave() const
 {
-    return (!isBusy || isReading) && !isChoosingFile && filesToLookInto == 0 && questions.empty();
+    return hasNothingToAsk() && looksForSong == 0;
 }
 
 bool SongDesk::isFree() const
 {
     return canSave() && !isBusy && !deleting.isWaiting() && !goesNow;
+}
+
+// While the app looks at the place that somebody has chosen for the open song, what they press comes right after that.
+// The last one counts. If there is a question by then, nothing comes.
+bool SongDesk::comesAfterLook(const Then& again)
+{
+    if (looksForSong == 0 || !hasNothingToAsk())
+        return false;
+    afterLookForSong = again;
+    return true;
 }
 
 void SongDesk::finish()
@@ -201,6 +222,8 @@ void SongDesk::answer(int index)
 
 void SongDesk::newSong()
 {
+    if (comesAfterLook([this] { newSong(); }))
+        return;
     if (!isFree())
         return;
     isBusy = true;
@@ -217,6 +240,8 @@ void SongDesk::open(const juce::File& song)
             ask(questions::notOpenedNow(song), {});
         return;
     }
+    if (comesAfterLook([this, song] { open(song); }))
+        return;
     if (!isFree()) { // The last one counts.
         waitingToOpen = isOnItsWay ? std::nullopt : std::optional{song};
         return;
@@ -334,6 +359,15 @@ bool SongDesk::isStillAgreed(const Leaving& leaving)
 
 void SongDesk::close(std::function<void()> then)
 {
+    if (filesToLookInto > 0 && hasNothingToAsk()) { // Also for an export: it has not begun, so nobody could cancel it.
+        afterAnyLook = [this, then] {
+            if (questions.empty())
+                close(then);
+            else
+                afterAllAnswers = [this, then] { close(then); };
+        };
+        return;
+    }
     if (!canSave())
         return;
     letGo();
@@ -393,7 +427,7 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
         return;
     }
     if (filesToLookInto > 0) {
-        afterLookInto = [this, leaving, close] { closeAtLast(leaving, close); };
+        afterAnyLook = [this, leaving, close] { closeAtLast(leaving, close); };
         return;
     }
     if (exportsRunning > 0) {
@@ -463,6 +497,8 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 
 void SongDesk::save()
 {
+    if (comesAfterLook([this] { save(); }))
+        return;
     if (!canSave())
         return;
     ++savesBegun;
@@ -471,6 +507,8 @@ void SongDesk::save()
 
 void SongDesk::saveAs()
 {
+    if (comesAfterLook([this] { saveAs(); }))
+        return;
     if (!canSave())
         return;
     ++savesBegun;
@@ -519,13 +557,11 @@ void SongDesk::tellCouldNotReplace(const ThenIfSaved& then)
 
 void SongDesk::settleFile(const std::function<void(bool)>& then)
 {
-    ++filesToLookInto;
+    beginLook(false);
     const auto once = [this, then, mustAnswer = std::make_shared<bool>(true)](bool isKnown) {
         if (!std::exchange(*mustAnswer, false))
             return;
-        --filesToLookInto;
-        then(isKnown);
-        finishLook();
+        endLook(false, [then, isKnown] { then(isKnown); });
     };
     spare.whenNoSongsCome([this, once] { findFile(once); });
     juce::Timer::callAfterDelay(millisecondsForSongs, [once, stillThere = std::weak_ptr<bool>{alive}] {
@@ -651,6 +687,8 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
 
 void SongDesk::exportProjectFile()
 {
+    if (comesAfterLook([this] { exportProjectFile(); }))
+        return;
     if (!canSave())
         return;
     const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
@@ -673,6 +711,8 @@ void SongDesk::exportProjectFile()
 
 void SongDesk::exportSound()
 {
+    if (comesAfterLook([this] { exportSound(); }))
+        return;
     if (!canSave() || sound->isRunning())
         return;
     const auto song = editor.snapshot();
@@ -730,7 +770,7 @@ void SongDesk::choosePlaceFor(const Export& copy)
 
 void SongDesk::exportTo(const Place& place, const Export& copy)
 {
-    const Instead instead{[this, copy] { choosePlaceFor(copy); }, [this] { exportEnded(); }};
+    const Instead instead{[this, copy] { choosePlaceFor(copy); }, [this] { exportEnded(); }, true};
     const auto ended = [this, place, copy, instead](const SaveEnd& end) {
         if (end.saved) {
             lastFolders.remember(exportFolderSetting, place.file);
@@ -741,7 +781,8 @@ void SongDesk::exportTo(const Place& place, const Export& copy)
                             .place = place,
                             .again = [this, copy](const Place& now) { exportTo(now, copy); },
                             .elsewhere = instead.elsewhere,
-                            .cancel = instead.cancel});
+                            .cancel = instead.cancel,
+                            .isForExport = true});
     };
     unlessItIsDeleted(place, [place, copy, ended] { copy.write(place, ended); }, instead);
 }
@@ -774,7 +815,7 @@ void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadabl
             return failed.again(now);
         askAboutReplacing(now, [again = failed.again, now] { again(now); }, failed.elsewhere, failed.cancel);
     };
-    lookInto(failed.place.file, askNow, {failed.elsewhere, failed.cancel});
+    lookInto(failed.place.file, askNow, {failed.elsewhere, failed.cancel, failed.isForExport});
 }
 
 void SongDesk::askAfterFailedSave(const FailedSave& failed)
@@ -842,7 +883,7 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
                 [this, name, then, mayReplace = chosen->mayReplace](const Place& place) {
                     mayReplace ? chooseWithPlace(name, then, place) : then(Place{place.file, {}});
                 },
-                {[this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }});
+                {[this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }, name.isForExport()});
         openWaiting();
     };
     places.ask(
@@ -866,7 +907,8 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
 void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then,
                                const Place& place, bool afterUnreadable)
 {
-    const Instead instead{[this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }};
+    const Instead instead{[this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); },
+                          name.isForExport()};
     const auto tryAgain = [this, name, then, instead, file = place.file] {
         lookInto(file, [this, name, then](const Place& now) { chooseWithPlace(name, then, now, true); }, instead);
     };
@@ -883,7 +925,7 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
         Agreed agreed;
         bool isThere = false;
     };
-    ++filesToLookInto;
+    beginLook(instead.isForExport);
     places.ask(
         {millisecondsForPlace, millisecondsForContents},
         [&disk = chosenDisk, path = pathTo(file)](const DriveQuestions::HasAnswered& hasAnswered) {
@@ -892,12 +934,12 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
             return Looked{contentNow(disk, path), found == Found::file};
         },
         [this, file, then = std::move(then), instead](const std::optional<Looked>& found) {
-            --filesToLookInto;
-            if (found)
-                then({file, found->agreed, found->isThere});
-            else
-                ask(questions::driveDoesNotAnswer(), {instead.elsewhere, instead.cancel});
-            finishLook();
+            endLook(instead.isForExport, [&] {
+                if (found)
+                    then({file, found->agreed, found->isThere});
+                else
+                    ask(questions::driveDoesNotAnswer(), {instead.elsewhere, instead.cancel});
+            });
         });
 }
 
@@ -905,29 +947,40 @@ void SongDesk::unlessItIsDeleted(const Place& place, const Then& then, const Ins
 {
     if (!goesNow)
         return then();
-    ++filesToLookInto;
+    beginLook(instead.isForExport);
     places.ask(
         {millisecondsForPlace},
         [&disk = chosenDisk, path = pathTo(place.file), song = *goesNow](const DriveQuestions::HasAnswered&) {
             return takesPlaceOf(disk, path, song);
         },
         [this, then, instead](const std::optional<std::optional<bool>>& answer) {
-            --filesToLookInto;
-            const auto isIt = answer.value_or(std::nullopt);
-            if (!isIt)
-                ask(questions::driveDoesNotAnswer(), {instead.elsewhere, instead.cancel});
-            else if (*isIt && goesNow)
-                ask(questions::isBeingDeleted(fileOf(goesNow->place)), {instead.elsewhere, instead.cancel});
-            else
-                then();
-            finishLook();
+            endLook(instead.isForExport, [&] {
+                const auto isIt = answer.value_or(std::nullopt);
+                if (!isIt)
+                    ask(questions::driveDoesNotAnswer(), {instead.elsewhere, instead.cancel});
+                else if (*isIt && goesNow)
+                    ask(questions::isBeingDeleted(fileOf(goesNow->place)), {instead.elsewhere, instead.cancel});
+                else
+                    then();
+            });
         });
 }
 
-void SongDesk::finishLook()
+void SongDesk::beginLook(bool isForExport)
 {
-    if (filesToLookInto == 0 && afterLookInto)
-        std::exchange(afterLookInto, nullptr)();
+    ++filesToLookInto;
+    looksForSong += isForExport ? 0 : 1;
+}
+
+void SongDesk::endLook(bool isForExport, const Then& goOn)
+{
+    --filesToLookInto;
+    looksForSong -= isForExport ? 0 : 1;
+    goOn();
+    if (looksForSong == 0 && afterLookForSong)
+        std::exchange(afterLookForSong, nullptr)();
+    if (filesToLookInto == 0 && afterAnyLook)
+        std::exchange(afterAnyLook, nullptr)();
     openWaiting();
 }
 
@@ -935,6 +988,8 @@ void SongDesk::finishLook()
 
 void SongDesk::deleteSong(const juce::File& song)
 {
+    if (comesAfterLook([this, song] { deleteSong(song); }))
+        return;
     if (!isFree())
         return;
     struct Looked {

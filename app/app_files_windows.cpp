@@ -211,7 +211,7 @@ void keepEmptyDrivesQuiet()
     SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
 }
 
-bool moveToRecycleBin(const std::filesystem::path& file)
+bool letSystemRecycle(const std::filesystem::path& file)
 {
     std::error_code error;
     if (std::filesystem::exists(file, error))

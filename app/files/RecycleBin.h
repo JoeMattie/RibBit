@@ -11,6 +11,11 @@ namespace iconsequence {
 //
 // It can take a while, so it does not belong on the screen's thread. Windows has a file of its own for this:
 // app_files_windows.cpp.
+//
+// A link that leads nowhere is removed instead: neither system puts one there, and nothing is in it.
 bool moveToRecycleBin(const std::filesystem::path&);
+
+// What each system does, for the function above.
+bool letSystemRecycle(const std::filesystem::path&);
 
 } // namespace iconsequence

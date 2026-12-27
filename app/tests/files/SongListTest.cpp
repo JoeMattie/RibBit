@@ -282,6 +282,7 @@ TEST_CASE("while a drive takes long, the window says what it waits for, and only
     CHECK_FALSE(line.isVisible());
 
     rig.keeper->holdsReadsBack = true;
+    rig.isDriveSilent = true;
     rig.click(rig.placeOfRow(2));
     CHECK(canOpenOrDelete());
     rig.click(rig.placeOf(rig.windowButton("Open")));
@@ -315,6 +316,7 @@ TEST_CASE("while a drive takes long, the window says what it waits for, and only
     rig.click(rig.placeOfRow(3));
     CHECK(canOpenOrDelete());
     rig.keeper->letReadsGo();
+    rig.isDriveSilent = false;
     rig.settle();
     CHECK(rig.songWindow() != nullptr); // The song from before Cancel comes for nobody.
     CHECK(rig.openSong() != "Tram");

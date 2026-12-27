@@ -465,6 +465,169 @@ TEST_CASE("a place that does not answer is refused after a while, and nothing is
     }
 }
 
+TEST_CASE(
+    "what is pressed while the app looks at the place for Save as comes right after the save, and the last one counts")
+{
+    WithStick rig;
+    rig.desk.saveAs();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.drive.stopAnswering(rig.stickPath);
+    const auto wanted = rig.stick.getChildFile("Bus 2.rib");
+    const auto busBefore = rig.keeper->files.at(pathTo(rig.song("Bus"))).song;
+    rig.windows->choose(wanted, false);
+    REQUIRE(rig.waitUntil([&] { return rig.drive.isAsked(); }));
+    const auto saveGoesOn = [&] {
+        rig.goOnFor(moment);
+        CHECK(rig.keeper->allSaves.empty());
+        rig.drive.letAnswer();
+        rig.settle();
+        CHECK(rig.keeper->files.contains(pathTo(wanted)));
+    };
+    SUBCASE("Quit")
+    {
+        rig.quit();
+        saveGoesOn();
+        CHECK(rig.hasEnded);
+        CHECK(rig.keeper->allSaves.size() == 1);
+    }
+    SUBCASE("New")
+    {
+        rig.desk.newSong();
+        saveGoesOn();
+        CHECK(rig.app.editor.song() == makeNewSong());
+    }
+    SUBCASE("Open, New and then Open")
+    {
+        rig.desk.open(rig.song("Tram"));
+        rig.desk.newSong();
+        rig.desk.open(rig.song("Tram"));
+        saveGoesOn();
+        CHECK(rig.openTitle() == "Tram");
+    }
+    SUBCASE("Open, and then New")
+    {
+        rig.desk.open(rig.song("Tram"));
+        rig.desk.newSong();
+        saveGoesOn();
+        CHECK(rig.app.editor.song() == makeNewSong());
+    }
+    SUBCASE("Save: never into the old file")
+    {
+        rig.edit(144);
+        rig.desk.save();
+        saveGoesOn();
+        CHECK(rig.desk.file() == wanted);
+        CHECK(rig.keeper->files.at(pathTo(wanted)).song.tempo == Tempo{144});
+        CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song == busBefore);
+    }
+    SUBCASE("Save as")
+    {
+        rig.desk.saveAs();
+        saveGoesOn();
+        REQUIRE(rig.windows->isOpen());
+        CHECK(rig.windows->startedAt.getParentDirectory() == rig.stick);
+        rig.windows->cancel();
+    }
+    SUBCASE("Export project file")
+    {
+        rig.desk.exportProjectFile();
+        saveGoesOn();
+        REQUIRE(rig.windows->isOpen());
+        CHECK(rig.windows->heading.contains("Export"));
+        rig.windows->cancel();
+    }
+    SUBCASE("Delete")
+    {
+        rig.desk.deleteSong(rig.nightBus);
+        saveGoesOn();
+        CHECK(rig.asked().contains("Move"));
+    }
+    CHECK(rig.recycled.empty());
+}
+
+TEST_CASE("nothing comes after a look at the place for Save as that ends in a question, except Quit")
+{
+    WithStick rig;
+    rig.desk.millisecondsForPlace = 150;
+    rig.desk.saveAs();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.drive.stopAnswering(rig.stickPath);
+    rig.windows->choose(rig.stick.getChildFile("Bus 2.rib"), false);
+    const auto cancel = [&] {
+        REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+        CHECK(rig.asked() == "This drive does not answer.");
+        CHECK_FALSE(rig.hasWindowGone);
+        rig.desk.answer(1);
+        rig.goOnFor(moment);
+    };
+    SUBCASE("Save")
+    {
+        rig.desk.save();
+        cancel();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.keeper->allSaves.empty()); // The person wanted another file than the old one.
+    }
+    SUBCASE("New")
+    {
+        rig.desk.newSong();
+        cancel();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.app.editor.song().tempo == Tempo{133});
+    }
+    SUBCASE("Quit")
+    {
+        rig.quit();
+        cancel();
+        CHECK(rig.asked().contains("Save changes"));
+        rig.answer("Don't save");
+        CHECK(rig.hasEnded);
+    }
+}
+
+TEST_CASE(
+    "while the app looks at the place for an export, everything else goes on at once, and Quit waits for the file")
+{
+    WithStick rig;
+    rig.desk.exportProjectFile();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.drive.stopAnswering(rig.stickPath);
+    const auto wanted = rig.stick.getChildFile("For the band.rib");
+    rig.windows->choose(wanted, false);
+    REQUIRE(rig.waitUntil([&] { return rig.drive.isAsked(); }));
+    const auto exportEnds = [&] {
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+        rig.drive.letAnswer();
+        rig.settle();
+        REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
+        CHECK(rig.keeper->files.at(pathTo(wanted)).song.tempo == Tempo{133});
+    };
+    rig.edit(144);
+    SUBCASE("Save")
+    {
+        rig.desk.save();
+        CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+        CHECK(rig.desk.file() == rig.song("Bus"));
+        exportEnds();
+    }
+    SUBCASE("Open")
+    {
+        rig.desk.open(rig.song("Tram"));
+        REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
+        rig.desk.answer(1); // Don't save.
+        CHECK(rig.waitUntil([&] { return rig.openTitle() == "Tram"; }));
+        exportEnds();
+    }
+    SUBCASE("Quit")
+    {
+        rig.quit();
+        rig.goOnFor(moment);
+        CHECK_FALSE(rig.hasWindowGone);
+        exportEnds();
+        rig.answer("Don't save");
+        CHECK(rig.hasEnded);
+    }
+}
+
 TEST_CASE("a drive that has answered may take longer to read what is there, but not for ever")
 {
     WithStick rig;
@@ -611,6 +774,7 @@ TEST_CASE("Cancel counts until the recovery copies of the open song go")
     CHECK(rig.keeper->writesCopies);
 
     // Nothing of it is left behind.
+    rig.keeper->holdsSavesBack = false;
     rig.edit(155);
     rig.desk.save();
     rig.settle();

@@ -19,6 +19,7 @@ struct FileThen {
     std::optional<Checksum> content; // Not of a file that is only in the cloud: it would have to come from there first.
     std::optional<std::uint64_t> size;
     std::optional<std::filesystem::file_time_type> changed;
+    std::filesystem::path leadsTo; // Of a link. Empty for a file, and when nobody can follow the link.
 };
 
 FileThen fileNow(Disk&, const std::vector<std::filesystem::path>& homes, const std::filesystem::path& file);

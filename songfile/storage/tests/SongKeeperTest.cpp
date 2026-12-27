@@ -954,7 +954,7 @@ TEST_CASE("Save as worked, and its record cannot be written at the next start: t
 TEST_CASE("the app keeps in mind on which drive the open song is and what is in its file, for when that drive is silent")
 {
     Rig rig;
-    rig.disk.driveNumbers = {{stick, "7"}, {song.root_path(), "1"}};
+    rig.disk.driveNumbers = {{stick, "7"}, {desktop, "1"}};
     const auto isSeen = [&](const fs::path& file, const std::string& drive) {
         const SeenFile seen = rig.keeper().fileAsSeen();
         Checksum now;

@@ -84,6 +84,8 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
 
 void DeskRig::settle()
 {
+    if (isDriveSilent)
+        return goOnFor(20);
     constexpr int longestWait = 5000;
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);

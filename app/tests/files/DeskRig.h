@@ -59,6 +59,7 @@ struct DeskRig {
 
     // Does all that waits, on every thread.
     void settle();
+    bool isDriveSilent = false; // Then this never settles, and it only goes on for a moment.
     virtual SongBrowser* songBrowser() { return browser.get(); } // If one is there, this waits for it too.
     // For what a drive that does not answer keeps from settling.
     template <typename Test>

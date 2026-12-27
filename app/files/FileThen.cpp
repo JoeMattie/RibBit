@@ -17,7 +17,8 @@ std::optional<std::filesystem::file_time_type> dateOf(Disk& disk, const std::fil
 }
 
 // That it could not be read both times is no yes: another file of the same size may be there now. Without the content,
-// the size and the date have to be known both times.
+// the size and the date have to be known both times. A link goes alone, so it is enough that it leads to the same
+// place.
 IsItStillThere compare(const FileThen& now, const FileThen& then)
 {
     if (now.content && then.content)
@@ -25,6 +26,8 @@ IsItStillThere compare(const FileThen& now, const FileThen& then)
     if ((now.size && then.size && *now.size != *then.size) ||
         (now.changed && then.changed && *now.changed != *then.changed))
         return IsItStillThere::anotherOne;
+    if (!now.leadsTo.empty() && now.leadsTo == then.leadsTo)
+        return IsItStillThere::yes;
     const auto isKnown = now.size && then.size && now.changed && then.changed;
     return isKnown ? IsItStillThere::yes : IsItStillThere::nobodyKnows;
 }
@@ -61,6 +64,9 @@ FileThen fileNow(Disk& disk, const std::vector<std::filesystem::path>& homes, co
     now.home = homeNow(disk, now.homeFolder, file);
     if (!disk.isOnlyInCloud(file))
         now.content = contentNow(disk, file);
+    if (disk.isLink(file))
+        if (auto there = disk.resolved(file); there != file && there != now.place)
+            now.leadsTo = std::move(there);
     if (!now.content) { // Its size and date have to do.
         now.size = disk.sizeOf(file);
         now.changed = dateOf(disk, file);

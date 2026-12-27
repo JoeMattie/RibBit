@@ -137,6 +137,7 @@ private:
         std::function<void(const Place&)> again;
         Then elsewhere;
         Then cancel;
+        bool isForExport = false;
     };
     struct NameToSuggest {
         juce::String heading;
@@ -145,6 +146,8 @@ private:
         juce::String title;
         juce::String ending;
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
+
+        bool isForExport() const;
     };
     // What the person has agreed to: this song goes, as it was then. If they save after that, they have to be asked again.
     struct Leaving {
@@ -156,6 +159,7 @@ private:
     struct Instead {
         Then elsewhere;
         Then cancel;
+        bool isForExport = false; // Then only closing the app waits for the look at that place.
     };
     // It writes the song as it was when they asked for the export. By then, another one can be open.
     struct Export {
@@ -164,10 +168,12 @@ private:
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
+    bool hasNothingToAsk() const;
     bool canSave() const;
     bool isFree() const;
     void finish();
     void openWaiting();
+    bool comesAfterLook(const Then& again);
 
     void replaceSong(const Source&);
     void readSong(const juce::File&, const GiveSong&);
@@ -217,7 +223,8 @@ private:
     // Nobody may save over a song that is just being deleted, or the new one would go with it.
     void unlessItIsDeleted(const Place&, const Then&, const Instead&);
 
-    void finishLook();
+    void beginLook(bool isForExport);
+    void endLook(bool isForExport, const Then& goOn);
 
     void deleteAsAsked(const juce::File& song);
     void finishDeleting();
@@ -248,7 +255,8 @@ private:
     Then afterAllAnswers;
     Then afterExports;
     Then afterFailedSaves;
-    Then afterLookInto;
+    Then afterLookForSong;
+    Then afterAnyLook;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isReading = false;      // A song that somebody opens. Its drive can take long.
@@ -258,6 +266,7 @@ private:
     bool isFindingName = false;  // For that window.
     std::optional<FileThen> goesNow; // The song that is being deleted, until the keeper knows that it is gone.
     int filesToLookInto = 0;
+    int looksForSong = 0; // Those that are not for an export.
     int exportsRunning = 0;
     int failedSavesBeingAnswered = 0;
     Then afterDeleting;

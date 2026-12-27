@@ -1,5 +1,6 @@
 #include "TwoCopies.h"
 #include "files/FileThen.h"
+#include "files/RecycleBin.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/SaveNote.h"
 
@@ -429,6 +430,59 @@ TEST_CASE("Delete: a song that nobody can read, neither at the question nor at t
         REQUIRE(bus.setLastModificationTime(date));
         CHECK(isItStillThere(disk, pathTo(bus), then) == IsItStillThere::nobodyKnows);
     }
+}
+
+TEST_CASE("Delete: a link whose song has gone is the same one as long as it leads to the same place")
+{
+    TemporaryFolder folder;
+    const auto bus = folder.folder.getChildFile("Bus.rib");
+    const auto link = folder.folder.getChildFile("Another way to Bus.rib");
+    DeskRig::putOnDisk(bus, "bus");
+    if (!bus.createSymbolicLink(link, false)) {
+        MESSAGE("Not tested, because this computer does not let the test make a link");
+        return;
+    }
+    const auto look = [&] { return fileNow(realDisk(), {}, pathTo(link)); };
+    SUBCASE("it went after the question")
+    {
+        const auto then = look();
+        REQUIRE(bus.deleteFile());
+        CHECK(isItStillThere(realDisk(), pathTo(link), then) == IsItStillThere::yes);
+    }
+    SUBCASE("it was gone before the question")
+    {
+        REQUIRE(bus.deleteFile());
+        CHECK(isItStillThere(realDisk(), pathTo(link), look()) == IsItStillThere::yes);
+    }
+    SUBCASE("by now, the link leads somewhere else")
+    {
+        const auto then = look();
+        REQUIRE(bus.deleteFile());
+        REQUIRE(link.deleteFile());
+        REQUIRE(folder.folder.getChildFile("Tram.rib").createSymbolicLink(link, false));
+        CHECK(isItStillThere(realDisk(), pathTo(link), then) == IsItStillThere::nobodyKnows);
+    }
+    SUBCASE("by now, there is a file instead of the link")
+    {
+        const auto then = look();
+        REQUIRE(bus.deleteFile());
+        REQUIRE(link.deleteFile());
+        DeskRig::putOnDisk(link, "car");
+        CHECK(isItStillThere(realDisk(), pathTo(link), then) == IsItStillThere::anotherOne);
+    }
+}
+
+TEST_CASE("Delete: a link that leads nowhere is removed, because no system puts it into its Recycle Bin")
+{
+    TemporaryFolder folder;
+    const auto link = folder.folder.getChildFile("Another way to Bus.rib");
+    if (!folder.folder.getChildFile("Bus.rib").createSymbolicLink(link, false)) {
+        MESSAGE("Not tested, because this computer does not let the test make a link");
+        return;
+    }
+    CHECK(moveToRecycleBin(pathTo(link)));
+    CHECK(realDisk().look(pathTo(link)) == Found::nothing);
+    CHECK(moveToRecycleBin(pathTo(link))); // Gone already.
 }
 
 } // namespace iconsequence::test

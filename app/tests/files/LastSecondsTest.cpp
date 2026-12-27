@@ -229,6 +229,7 @@ TEST_CASE("the app closes while the drive of a song that somebody opens says not
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
     const auto onStick = disk.folder.getChildFile("Stick/Tram.rib");
+    REQUIRE(onStick.getParentDirectory().createDirectory().wasOk());
     {
         RealRig first{folders};
         first.saveIn(onStick);
