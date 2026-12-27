@@ -457,7 +457,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, 2 or 3. It is 3 only with [a pulse of its own width](#the-width-of-a-pulse-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 4. It is 3 only with a pulse of its own width, and 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file). [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
@@ -532,7 +532,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
-- **`width`** is a number from 5 to 50, and `waveform` has four names for a pulse. [See below](#the-width-of-a-pulse-in-a-file).
+- **The width of a wave** is a number from 5 to 50. Its name depends on the wave, and `waveform` has four names for a pulse. [See below](#the-width-of-a-wave-in-a-file).
 
 When file and app do not match:
 
@@ -544,9 +544,32 @@ When file and app do not match:
 | The value is outside the range | Uses the nearest allowed value. | Yes, as a repair |
 | The value is of the wrong kind | Uses the "value when missing". | Yes, as a repair |
 
-#### The width of a pulse in a file
+#### The width of a wave in a file
 
-Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-pulse). A file still names one of these four, so that the older releases can play it:
+**At 50%,** a file says nothing about [Width](synth-proposal.md#the-width-of-a-wave). It is the same file as before there was one. That is also so for noise, whatever the app still remembers.
+
+**Every wave but Pulse** has a name of its own for any other width, which is its id and `_width`:
+
+| `waveform` | Setting |
+|---|---|
+| `sine` | `sine_width` |
+| `triangle` | `triangle_width` |
+| `stair_triangle` | `stair_triangle_width` |
+| `saw` | `saw_width` |
+| `stair_saw` | `stair_saw_width` |
+| `bump` | `bump_width` |
+| `organ` | `organ_width` |
+| `chime` | `chime_width` |
+| `voice` | `voice_width` |
+| `tear` | `tear_width` |
+| `metal` | `metal_width` |
+
+- **Only then the file gets the new [version number](#versions-of-the-files):** 4 for a song, 3 for a sound. An older release plays the wave at 50%, says that the file is newer, keeps the setting, and asks for a new name at the first Save.
+- **Why not `width`:** releases from 2026-12-26 on drop a `width` that stands beside another wave than a pulse. They would lose it at the next Save, without a word.
+- **When reading, only the setting of the chosen wave counts.** If somebody has chosen another wave in an older release, that wave has 50%, and the setting of the wave before is dropped.
+- **`crunch_width`** is free for later. Crunch has no Width yet, so the app reads it as a setting that it does not know.
+
+**Pulse** is older than that. Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-wave). A file still names one of these four, so that the older releases can play it:
 
 | `waveform` | Width |
 |---|---|
@@ -556,9 +579,9 @@ Releases before 2026-12-26 had four waves where there is now [Pulse with a Width
 | `pulse_6` | 6.25 |
 
 - **One of these four widths:** the file has the name, and no `width`. So it is the same file as before.
-- **Any other width:** the file has the name of the nearest of the four, of the wider one in the middle between two, and the exact number in `width`. Only then it gets the new [version number](#versions-of-the-files): 3 for a song, 2 for a sound. An older release plays the nearest wave, says that the file is newer, keeps `width`, and asks for a new name at the first Save.
+- **Any other width:** the file has the name of the nearest of the four, of the wider one in the middle between two, and the exact number in `width`. Then its [version number](#versions-of-the-files) is 3 for a song and 2 for a sound. An older release plays the nearest wave, says that the file is newer, keeps `width`, and asks for a new name at the first Save.
 - **When reading, the name wins.** `width` counts only if `waveform` is the nearest of the four to it. If it is not, somebody has chosen another wave in an older release, and Width is what the name says.
-- **With another wave,** such as Saw, the file has no `width`, whatever the app still remembers.
+- **With another wave,** the file has no `width`.
 - **`pulse`** is the id inside the app. The app never writes it, but reads it with the `width` beside it.
 - **The four names stay known for good,** and never get another meaning.
 
@@ -684,7 +707,7 @@ It uses only the top row. It plays pattern 00 twice, cut to 11 steps by the brea
 
 ### Writing rules
 
-- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, `colour`, when there is none, and `width`, when the [name of the wave](#the-width-of-a-pulse-in-a-file) says it.
+- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, `colour`, when there is none, and the [width of a wave](#the-width-of-a-wave-in-a-file), when the name of the wave says it or it is 50%.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
 - Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
@@ -699,7 +722,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | File ending | `.bit` (**Decided**) |
 | Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder |
 | `format` | `pattern-sound` |
-| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with [a pulse of its own width](#the-width-of-a-pulse-in-a-file), and `oldestReader` is 1. |
+| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, or 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), and `oldestReader` is 1. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
@@ -762,13 +785,15 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 |---|---|---|---|
 | Song | 1 | – | 1 |
 | | 2 | 16 tracks, in rows of 4 | 2 |
-| | 3 | A [pulse of its own width](#the-width-of-a-pulse-in-a-file) | 2 |
+| | 3 | A [pulse of its own width](#the-width-of-a-wave-in-a-file) | 2 |
+| | 4 | Any other wave of its own width | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
+| | 3 | Any other wave of its own width | 1 |
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a pulse of its own width is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
