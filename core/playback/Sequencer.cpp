@@ -118,7 +118,7 @@ std::int64_t Sequencer::framesLeftInStep(const Song& song) const
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
     const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;
-    constexpr std::size_t releases = 2;
+    constexpr std::size_t releases = 3; // One of them at the end of a column in which Track Lock was switched.
     return (steps + releases) * trackCount;
 }
 
@@ -141,7 +141,7 @@ void Sequencer::followEdits(const Song& song)
     groupIsNew = false;
     noteJump(song);
 
-    followTrackLock(song);
+    followSwitch(song);
     followPatterns(song);
     showPosition();
 }
@@ -152,32 +152,30 @@ void Sequencer::noteJump(const Song& song)
         waitingJump = Jump{placeAt(song, request->place.value_or(-1)), request->step};
 }
 
-/// Switching Track Lock off gives a row a copy of its pattern when that stands in a row above, too, and Undo takes the
-/// copy away. The row goes on with what it has now, if the notes are the same. If not, somebody has changed the order
-/// in this column. Then the row plays to the end as if the lock were still on, because its pattern may have got the
-/// instruments of another row.
-void Sequencer::followTrackLock(const Song& song)
+/// Notices that Track Lock was switched since the last block, and takes each row over to the pattern that the switch
+/// gave it.
+void Sequencer::followSwitch(const Song& song)
 {
-    if (std::exchange(trackLock, song.trackLock) == song.trackLock)
+    if (song.trackLockSwitch == followedSwitch)
         return;
-    for (int row = 0; row < rowCount; ++row) {
-        const auto index = static_cast<std::size_t>(row);
-        const Pattern* pattern = patternInOrder(row, song);
-        if (pattern && holdsNotesOf(row, *pattern))
+    followedSwitch = song.trackLockSwitch;
+    if (!std::exchange(wasSwitched, true))
+        heardSlots = playingSlots;
+    for (int row = 0; row < rowCount; ++row)
+        if (rowsInPlace.test(static_cast<std::size_t>(row)))
             startPattern(row, song);
-        const auto& playing = playingPatterns[index];
-        const bool isInOrder = pattern ? playing && playing->identity == pattern->identity : !playing;
-        staysLocked[index] = !song.trackLock && !isInOrder;
-    }
 }
 
 void Sequencer::followPatterns(const Song& song)
 {
     for (int row = 0; row < rowCount; ++row) {
         const auto index = static_cast<std::size_t>(row);
+        const auto& playing = playingPatterns[index];
         followPattern(row, song);
-        if (!playingPatterns[index] && !staysLocked[index] && !isPlayingElsewhere(row, song))
+        if (!playing && !isPlayingElsewhere(row, song))
             startPattern(row, song);
+        const Pattern* pattern = patternInOrder(row, song);
+        rowsInPlace.set(index, playing && pattern && pattern->identity == playing->identity);
     }
 }
 
@@ -218,23 +216,6 @@ const Pattern* Sequencer::patternInOrder(int row, const Song& song) const
     return id ? song.findPattern(*id) : nullptr;
 }
 
-/// Whether this row plays the same as the pattern, apart from the instruments.
-bool Sequencer::holdsNotesOf(int row, const Pattern& pattern) const
-{
-    for (int track = 0; track < tracksInPattern; ++track) {
-        for (int step = 0; step < stepCount; ++step) {
-            Slot here = playingSlots.at({row * tracksInPattern + track, step});
-            const Slot& there = pattern.at({track, step});
-            const auto* other = std::get_if<Note>(&there);
-            if (auto* note = std::get_if<Note>(&here); note && other)
-                note->instrument = other->instrument;
-            if (here != there)
-                return false;
-        }
-    }
-    return true;
-}
-
 /// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there.
 bool Sequencer::isPlayingElsewhere(int row, const Song& song) const
 {
@@ -252,6 +233,7 @@ void Sequencer::startPattern(int row, const Song& song)
         return;
     playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity, pattern->beganEmpty};
     playingSlots.setRow(row, *pattern);
+    rowsInPlace.set(static_cast<std::size_t>(row));
 }
 
 void Sequencer::showPosition()
@@ -269,6 +251,7 @@ std::optional<Identity> Sequencer::playingColumn() const
 void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 {
     const StartRequest start = *std::exchange(startRequest, std::nullopt);
+    wasSwitched = false; // Whoever starts ends the notes from before.
     if (!goTo(firstPlayable(song, start.from, options), song)) {
         playState = PlayState::nothingToPlay;
         if (start.ringing == RingingNotes::letGo)
@@ -328,10 +311,11 @@ bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& so
 {
     if (!position)
         return false;
+    endsHeldNotes = std::exchange(wasSwitched, false);
     playingPlace = placeAt(song, position->place.value_or(-1));
     playingPatterns = {};
     playingSlots = {};
-    staysLocked = {};
+    playsByTracks = song.trackLock;
     for (int row = 0; row < rowCount; ++row)
         startPattern(row, song);
     current.step = position->step;
@@ -356,15 +340,27 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
     const double stepLength = framesPerStep(song.tempo, sampleRate);
     for (int track = 0; track < trackCount; ++track) {
         const Slot& slot = playingSlots.at({track, current.step});
+        if (std::holds_alternative<Stop>(slot) || endsHeldNotes)
+            events.push_back({frame, track, NoteRelease{}});
         if (const auto* note = std::get_if<Note>(&slot)) {
             NoteStart start{*note, stepLength, current.step, stepsLate};
-            if (song.trackLock || staysLocked[static_cast<std::size_t>(rowOf(track))])
-                start.note.instrument = instrumentOfTrack(track);
+            start.note.instrument = instrumentInColumn(song, track, *note);
             events.push_back({frame, track, start});
-        } else if (std::holds_alternative<Stop>(slot)) {
-            events.push_back({frame, track, NoteRelease{}});
         }
     }
+    endsHeldNotes = false;
+}
+
+/// The instrument that a note of this step plays, by the mode that the column began with. A switch writes other
+/// instruments into the notes, so after one each slot that had a note keeps the instrument of that one. A note that is
+/// rotated, dragged or pasted onto such a slot plays it too, until the column ends.
+InstrumentNumber Sequencer::instrumentInColumn(const Song& song, int track, const Note& note) const
+{
+    if (playsByTracks)
+        return instrumentOfTrack(track);
+    if (const auto* heard = std::get_if<Note>(&heardSlots.at({track, current.step})); wasSwitched && heard)
+        return heard->instrument;
+    return instrumentOn(song, track, note);
 }
 
 void Sequencer::end(PlayState reason, int frame, std::vector<NoteEvent>& events)

@@ -27,7 +27,6 @@ using Lane = TestApp::Lane;
 
 const fs::path desktop = fs::path("/") / "desktop";
 const fs::path stick = fs::path("/") / "stick";
-const std::vector<fs::path> places{desktop / "Song.rib", stick / "Song.rib"};
 const fs::path exported = desktop / "Export.rib";
 const std::string theirs = "a file that somebody else made";
 const std::string spoilt = "not what was written";
@@ -36,8 +35,10 @@ const std::string spoilt = "not what was written";
 /// that it can be compared with what the next start finds.
 class Person {
 public:
-    explicit Person(unsigned seed) : random(seed)
+    explicit Person(unsigned seed, bool alsoRenames = false) : random(seed), renames(alsoRenames)
     {
+        if (renames)
+            places.push_back(desktop / "Night Song.rib");
         disk.folders = {fs::path("/"), desktop, stick, fs::path("/") / "private"};
         disk.put(desktop / "Letter.txt", theirs);
         failing = chance(50);
@@ -158,35 +159,84 @@ private:
     {
         if (!asCopy)
             lastSave[current] = time;
-        const fs::path file = asCopy ? exported : places[random() % 2];
+        const fs::path file = asCopy ? exported : places[random() % places.size()];
         const Agreed agreed = chance(80) ? app->agree(file) : Agreed();
         const bool mustGetName = !asCopy && isFree(file, agreed);
         std::erase_if(theirExports, [&](const std::string& text) { return checksumOf(text) == agreed; });
         note(std::string(asCopy ? "export " : "save ") + current + " in " + textOf(file.parent_path()));
-        if (!asCopy)
+        if (!asCopy) {
             beingSaved.insert(file);
+            ++savesChosen;
+        }
         const auto then = [this, asCopy, mustGetName, file, state = current](const SaveEnd& end) {
-            note(end.saved ? "saved" : "not saved");
             require(!mustGetName || end.trouble != SaveTrouble::nameIsTaken, "nobody took the name, but the app says so");
-            hear(end);
-            if (!asCopy)
-                beingSaved.erase(beingSaved.find(file));
-            if (asCopy || (end.finished && !end.saved))
-                return;
-            if (end.saved) {
-                inFile.clear();
-                untouched.clear();
-                ownFiles.clear();
+            if (asCopy) {
+                note(end.saved ? "saved" : "not saved");
+                hear(end);
+            } else {
+                hearOwnSave(file, state, end);
             }
-            inFile.insert(state); // Or it may turn out later that it is.
-            ownFiles.insert(file);
-            if (state == current)
-                timeAllWasSafe = time;
         };
         if (asCopy)
             app->keeper->saveCopy(app->keeper->songToExport(), file, agreed, then);
         else
             app->keeper->save(file, agreed, then);
+    }
+
+    void hearOwnSave(const fs::path& file, const std::string& state, const SaveEnd& end)
+    {
+        note(end.saved ? "saved" : "not saved");
+        hear(end);
+        beingSaved.erase(beingSaved.find(file));
+        if (end.finished && !end.saved)
+            return;
+        if (end.saved) {
+            inFile.clear();
+            untouched.clear();
+            ownFiles.clear();
+        }
+        inFile.insert(state); // Or it may turn out later that it is.
+        ownFiles.insert(whereIs(end.file)); // It can have been renamed since then.
+        if (state == current)
+            timeAllWasSafe = time;
+    }
+
+    void rename()
+    {
+        const fs::path from = app->keeper->file();
+        const fs::path to = places[random() % places.size()];
+        if (from.empty()) // First, the song needs a file.
+            return save(false);
+        const bool mustWork = !failing && from != to && disk.has(from) && !disk.has(to) && isFree(from, {}) &&
+                              app->keeper->nextSave() == NextSave::goesAhead;
+        const auto hearRename = [this, mustWork, before = savesChosen](const RenameEnd& end) {
+            note(end.renamed ? "renamed" : "not renamed");
+            const bool hasOtherFile = savesChosen != before; // The person chose Save as between the two steps.
+            require(end.renamed || !mustWork || hasOtherFile, "nothing was in the way of a rename, but the app says so");
+            require(app->keeper->file() == end.file || !end.renamed, "the song has not followed its file");
+        };
+        if (chance(50)) {
+            note("rename " + textOf(from) + " to " + textOf(to));
+            app->keeper->renameFile(to, hearRename);
+            return;
+        }
+        note("save " + current + " and rename " + textOf(from) + " to " + textOf(to));
+        lastSave[current] = time;
+        beingSaved.insert(from);
+        app->keeper->rename(to, chance(80) ? app->agree(from) : Agreed(),
+                            [this, from, hearRename, state = current](const SaveEnd& save, const RenameEnd& end) {
+                                hearOwnSave(from, state, save);
+                                if (save.saved)
+                                    hearRename(end);
+                            });
+    }
+
+    /// The app hears of a rename a little later than the disk.
+    fs::path whereIs(fs::path file) const
+    {
+        for (std::size_t most = places.size(); most > 0 && !disk.has(file) && movedTo.contains(file); --most)
+            file = movedTo.at(file);
+        return file;
     }
 
     /// Whether nothing stands in the way of a save that starts now, if the disk works.
@@ -204,7 +254,7 @@ private:
     /// Without a dot, the person closes the song without a question.
     void checkDot()
     {
-        const fs::path file = app->keeper->file();
+        const fs::path file = whereIs(app->keeper->file());
         require(app->keeper->hasUnsavedChanges() || file.empty() || songIn(disk, file) == current,
                 "there is no dot, but the file holds another song");
     }
@@ -324,6 +374,8 @@ private:
         spoilNewCopy(kind, path);
         rememberCopies();
         rememberPlaces();
+        if (kind == "rename")
+            newestTarget = path;
         const bool isSong = path.extension() == ".rib" || path.extension() == ".song"; // A recovery copy, too.
         if (diesBetweenRenames && kind == "rename" && isSong && !disk.has(path))
             throw Stopped{};
@@ -347,6 +399,8 @@ private:
 
     void act()
     {
+        if (renames && chance(15))
+            return rename();
         const int what = upTo(100);
         if (what <= 25)
             edit();
@@ -412,8 +466,26 @@ private:
         }
     }
 
+    /// After a call that gave a file this name. No save does that with a file that was in one of the places.
+    void followRename(const fs::path& to)
+    {
+        const auto isMoved = [&](const auto& held) {
+            return held.first != to && !disk.has(held.first) && disk.at(to) == held.second;
+        };
+        const auto held = std::ranges::find_if(lastHeld, isMoved);
+        if (std::ranges::find(places, to) == places.end() || held == lastHeld.end())
+            return;
+        const fs::path from = held->first;
+        movedTo[from] = to;
+        movedTo.erase(to);
+        lastHeld.erase(held);
+        if (ownFiles.erase(from) > 0 || beingSaved.contains(from)) // From now on, its recovery copy is for the new name.
+            ownFiles.insert(to);
+    }
+
     void rememberPlaces()
     {
+        followRename(std::exchange(newestTarget, {}));
         for (const fs::path& place : places)
             if (const auto held = disk.at(place))
                 lastHeld[place] = *held;
@@ -441,9 +513,9 @@ private:
     void checkWhatIsLeft()
     {
         const bool dot = app->keeper->hasUnsavedChanges();
-        const fs::path file = app->keeper->file();
         rememberCopies();
         rememberPlaces();
+        const fs::path file = whereIs(app->keeper->file());
         hearTroubles();
         lookIfUntouched();
         const auto copy = dot && timeOfCopy > timeAllWasSafe ? newestCopy : std::nullopt;
@@ -494,6 +566,7 @@ private:
         isDeleting = false;
         overwritten.clear();
         lastHeld.clear();
+        movedTo.clear();
     }
 
     /// Somebody goes on, although the app does not know yet how its earlier saves ended, and is killed again.
@@ -589,6 +662,8 @@ private:
     }
 
     std::mt19937 random;
+    const bool renames;
+    std::vector<fs::path> places{desktop / "Song.rib", stick / "Song.rib"};
     FakeDisk disk;
     std::optional<TestApp> app;
     bool failing = false;
@@ -604,6 +679,9 @@ private:
     std::set<fs::path> ownFiles;             ///< What the song's own file can be, as far as somebody can know.
     std::multiset<fs::path> beingSaved;      ///< Where Save has been chosen and no answer has come yet.
     std::map<fs::path, std::string> lastHeld; ///< The newest content of each of the places.
+    std::map<fs::path, fs::path> movedTo;     ///< Since the last start, by the old names.
+    fs::path newestTarget;                    ///< Of a rename in the call before this one.
+    int savesChosen = 0;
     fs::path newestRenamed;                  ///< The copy that got its name in the call before this one.
     bool hasGivenUp = false;                 ///< Then a file can stay where a save has put it aside.
     bool isDeleting = false;                 ///< The dot is not right yet.
@@ -621,9 +699,7 @@ private:
     std::vector<LeftCopy> left;
 };
 
-} // namespace
-
-TEST_CASE("killed at random: no work is lost, and nothing is offered without a dot")
+void checkPersons(bool alsoRename)
 {
     const auto first = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_FIRST", 1));
     const auto runs = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_RUNS", 200));
@@ -633,11 +709,23 @@ TEST_CASE("killed at random: no work is lost, and nothing is offered without a d
         if (showsProgress) // Before the run, so that the last number is the one that a crash came from.
             std::fprintf(stderr, "%u ", seed);
         std::fflush(stderr);
-        Person person(seed);
+        Person person(seed, alsoRename);
         person.live();
         CAPTURE(seed);
         CAPTURE(person.story);
         CHECK(!person.failed);
         wrong += person.failed ? 1 : 0;
     }
+}
+
+} // namespace
+
+TEST_CASE("killed at random: no work is lost, and nothing is offered without a dot")
+{
+    checkPersons(false);
+}
+
+TEST_CASE("killed at random: also when the person renames the song")
+{
+    checkPersons(true);
 }

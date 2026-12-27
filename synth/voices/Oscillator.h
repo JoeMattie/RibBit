@@ -17,8 +17,7 @@ public:
     /// once, in the place where it would be if the note had started with it.
     void beginTick(const WaveSource& newSource, double pitch, double loudness, int frames);
 
-    /// The same, but the new source fades in over the old one, which next() mixes. The tables of both must have the
-    /// same layers, as those of all pulses do.
+    /// The same, but the new source fades in over the old one, which next() mixes.
     void beginTick(
         const WaveSource& newSource, const WaveSource& sourceBefore, double pitch, double loudness, int frames);
 
@@ -30,28 +29,27 @@ private:
     struct Reader {
         WaveSource source;
         const WaveLayer* layer = nullptr;
-        const WaveLayer* layerBefore = nullptr;
 
-        float at(double place, float shareOfOther) const;
+        // When the pitch needs another layer, the one before fades out during the tick.
+        const WaveLayer* layerBefore = nullptr;
+        Ramp shareOfBefore;
+
+        void jumpTo(const WaveSource& newSource, double pitch);
+        void chooseLayer(double highestPitch, int frames);
+        float next(double place);
     };
 
     void jumpTo(const WaveSource& newSource, double pitch, double loudness);
-    void chooseLayer(double highestPitch, int frames);
-    void useLayers(Reader& reader) const;
+    void moveTo(const WaveSource& newSource, double pitch, double loudness, int frames);
     float mixedAt(double place, float shareOfOldSource);
 
     Reader playing;
-    Reader leaving; ///< The source that fades out under it.
+    Reader leaving; ///< The source that fades out under it. Empty without one, because its table may be gone.
     double cycle = 0; ///< The place in time, counted in cycles of the note. Starts again after a few.
     Ramp speed;
     Ramp level;
     bool isSilent = true;
     bool readsOneLayer = false; ///< As nearly always. That way is kept short.
-
-    // When the pitch needs another layer, the one before fades out during the tick.
-    std::size_t layer = 0;
-    std::size_t layerBefore = 0;
-    Ramp shareOfBefore;
 };
 
 } // namespace iconsequence

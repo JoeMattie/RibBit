@@ -102,7 +102,7 @@ constexpr std::array<ControlChoice, 7> rolls{{
 }};
 
 /// Whole percents, and the two widths between them that many old game machines had.
-constexpr auto pulseWidths = [] {
+constexpr auto widths = [] {
     std::array<double, 48> stops{};
     std::size_t next = 0;
     for (int percent = 5; percent <= 50; ++percent) {
@@ -114,7 +114,7 @@ constexpr auto pulseWidths = [] {
     }
     return stops;
 }();
-static_assert(pulseWidths.back() == 50);
+static_assert(widths.back() == 50);
 
 constexpr std::string_view off = "off";
 
@@ -156,10 +156,10 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "How long a glide note takes to slide.",
      .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
-     .explanation = "How much of its cycle the pulse is high. 50% is a square wave, and less sounds thinner.",
-     .unit = "%", .lowest = pulseWidths.front(), .highest = pulseWidths.back(), .defaultValue = 50,
-     .scale = ControlScale::stops, .shownWhen = ShownWhen{Control::waveform, placeOf(Waveform::pulse)},
-     .stops = pulseWidths},
+     .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
+                    "thinner. Hiss and Clap have none.",
+     .unit = "%", .lowest = widths.front(), .highest = widths.back(), .defaultValue = 50,
+     .scale = ControlScale::stops, .stops = widths},
 
     {.control = Control::filterType, .id = "filter_type", .name = "Type", .group = "Filter",
      .explanation = "What the filter lets through: Low is darker, High is thinner, Band is both.",
@@ -372,9 +372,9 @@ InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrumen
         if (const auto control = findControl(id))
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
-    waveToPlay = &waveOf(choice<Waveform>(Control::waveform));
-    if (waveToPlay->kind == Wave::Kind::pulse)
-        pulseToPlay = pulseOf(static_cast<double>((*this)[Control::width]));
+    const auto waveform = choice<Waveform>(Control::waveform);
+    waveToPlay = &waveOf(waveform);
+    toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
 }
 
 double InstrumentSound::chosenAmount(Control control) const

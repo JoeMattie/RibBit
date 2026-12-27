@@ -1,0 +1,3 @@
+# Files with a width of another wave than Pulse
+
+A song of format version 4 and a sound of format version 3. These versions brought [a width of their own for all waves](../../../../docs/spec/saving-and-export.md#the-width-of-a-wave-in-a-file). The song is the one of [version 3](../version3/README.md), where Chime now has a width of 12.5% beside the pulse of 30%. The sound is the one of [version 1](../version1/README.md) with a Voice of 7.25%. Both were made by hand, not by our own code. The rules of the other folders count here too: every later version must open these files and get the same song and sound.

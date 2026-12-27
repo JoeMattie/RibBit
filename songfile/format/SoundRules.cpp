@@ -59,6 +59,11 @@ std::optional<std::string> findProblem(const SoundRules& rules)
         if (!fits(rule, rule.startingValue) || !fits(rule, rule.whenMissing))
             return "A default of \"" + rule.id + "\" is not allowed by its own range or choices.";
     }
+    const SettingRule* waves = rules.find("waveform");
+    for (const auto* list : {&rules.wavesWithWidth, &rules.wavesWithoutWidth})
+        for (const std::string& wave : *list)
+            if (!rules.find("width") || !waves || std::ranges::find(waves->choices, wave) == waves->choices.end())
+                return "There is no wave \"" + wave + "\" to have a width.";
     return std::nullopt;
 }
 

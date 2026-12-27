@@ -36,8 +36,8 @@ void Motion::start(const Note& note, const InstrumentSound& sound, RandomStream 
 
     nextWave = &sound.wave();
     waveChoice.jumpTo(nextWave);
-    nextPulse = sound.pulse();
-    pulse.jumpTo(nextPulse);
+    nextSource = sound.source();
+    sources.jumpTo(nextSource);
     subOctave.jumpTo(controls.choice<int>(Control::subOctave));
     for (std::size_t type = 0; type < filterTypes; ++type)
         typeShares[type] = isChosen(type) ? 1 : 0;
@@ -53,8 +53,7 @@ void Motion::aimAt(const InstrumentSound& sound, double framesPerStep)
 {
     controls.aimAt(sound);
     nextWave = &sound.wave();
-    if (nextWave->kind == Wave::Kind::pulse) // Otherwise a pulse that fades out keeps its width.
-        nextPulse = sound.pulse();
+    nextSource = sound.source();
     lfo.aimAt(controls, framesPerStep);
     glide.setSpeed(1 / (controls[Control::glideTime] * framesPerStep));
     sweep.setSpeed(1000 / (controls[Control::sweepTime] * sampleRate));
@@ -68,7 +67,7 @@ int Motion::framesInNextTick() const
         glide.framesUntilEnd(),
         lfo.framesUntilJump(),
         waveChoice.framesUntilTurn(nextWave, swapStep),
-        pulse.framesUntilEnd(nextPulse, 1 / (widthSeconds * sampleRate)),
+        sources.framesUntilEnd(wantedSource(), 1 / (widthSeconds * sampleRate)),
         subOctave.framesUntilTurn(controls.choice<int>(Control::subOctave), swapStep),
         subPitch.framesUntilFaded(sampleRate),
     });
@@ -90,9 +89,9 @@ void Motion::moveOn(int frames)
     const double swapStep = frames / (swapSeconds * sampleRate);
     const bool waveComesIn = waveChoice.follow(nextWave, swapStep);
     if (waveComesIn)
-        pulse.jumpTo(nextPulse);
-    else if (wave().kind == Wave::Kind::pulse)
-        pulse.follow(nextPulse, frames / (widthSeconds * sampleRate));
+        sources.jumpTo(nextSource);
+    else
+        sources.follow(wantedSource(), frames / (widthSeconds * sampleRate));
     const bool subComesIn = subOctave.follow(controls.choice<int>(Control::subOctave), swapStep);
     for (std::size_t type = 0; type < filterTypes; ++type)
         typeShares[type] = stepped(typeShares[type], isChosen(type) ? 1 : 0, frames / (typeSeconds * sampleRate));
@@ -132,13 +131,6 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
 bool Motion::isChosen(std::size_t filterType) const
 {
     return filterType == controls.choice<std::size_t>(Control::filterType);
-}
-
-WaveSource Motion::sourceFor(const WaveSource& ofPulse) const
-{
-    if (wave().kind == Wave::Kind::pulse)
-        return ofPulse;
-    return {wave().table ? &*wave().table : nullptr, wave().loopsPerCycle};
 }
 
 double Motion::loopsOfSub() const

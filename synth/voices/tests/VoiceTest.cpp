@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -574,16 +576,60 @@ TEST_CASE("voices allocate no memory while they play")
     CHECK(allocationsOnThisThread() == before);
 }
 
-TEST_CASE("a pulse allocates no memory while its width changes")
+TEST_CASE("a voice allocates and frees no memory while its width changes")
 {
-    Recorder recorder;
-    recorder.left.reserve(100000);
-    recorder.right.reserve(100000);
-    recorder.start(noteOf(60));
-    for (const double width : {25.0, 30.0, 6.25, 41.7}) {
-        recorder.set(1, {{"width", width}});
-        const std::size_t before = allocationsOnThisThread();
-        recorder.record(700);
-        CHECK(allocationsOnThisThread() == before);
+    for (const char* wave : {"pulse", "organ", "metal"}) {
+        CAPTURE(wave);
+        Recorder recorder({{{"waveform", wave}}});
+        recorder.left.reserve(100000);
+        recorder.right.reserve(100000);
+        recorder.start(noteOf(60));
+        const auto recordQuietly = [&](int frames) {
+            const std::size_t allocated = allocationsOnThisThread();
+            const std::size_t freed = releasesOnThisThread();
+            recorder.record(frames);
+            CHECK(allocationsOnThisThread() == allocated);
+            CHECK(releasesOnThisThread() == freed);
+        };
+        for (const double width : {25.0, 30.0, 6.25, 41.7}) {
+            recorder.set(1, {{"waveform", wave}, {"width", width}});
+            recordQuietly(700);
+        }
+        recorder.release();
+        recordQuietly(20000);
+        CHECK(recorder.isSilent());
     }
+}
+
+TEST_CASE("a voice holds the tables that it plays, also when its settings have moved on, and none when it has ended")
+{
+    std::vector<std::weak_ptr<const WaveTable>> tables;
+    const auto forgetUnused = [] { // As other sounds do that the screen asks for.
+        for (int width = 0; width <= static_cast<int>(unusedTablesKept); ++width)
+            sourceOf(Waveform::saw, 10 + width);
+        sourceOf(Waveform::saw, 50);
+    };
+    const auto alive = [&] { return std::ranges::count_if(tables, [](const auto& table) { return !table.expired(); }); };
+    std::ptrdiff_t most = 0;
+    Recorder recorder({{{"waveform", "organ"}, {"width", 44.0}}});
+    recorder.start(noteOf(60));
+    recorder.record(1000);
+    for (int width = 5; width < 30; ++width) {
+        recorder.set(1, {{"waveform", "organ"}, {"width", width}});
+        tables.push_back(sourceOf(Waveform::organ, width).table);
+        recorder.record(width % 3 == 0 ? 700 : 100); // A fade takes 441 samples.
+        forgetUnused();
+        const auto now = alive();
+        CHECK(now >= 1);
+        CHECK(now <= 4); // In the instrument, and in the voice: what waits, what fades in and what fades out.
+        most = std::max(most, now);
+    }
+    CHECK(most >= 3); // So some of them were changes in the middle of a fade.
+    recorder.set(1, {{"waveform", "saw"}, {"width", 50.0}});
+    recorder.record(1000);
+    recorder.release();
+    recorder.record(20000);
+    REQUIRE(recorder.isSilent());
+    forgetUnused();
+    CHECK(alive() == 0);
 }

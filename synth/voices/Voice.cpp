@@ -17,6 +17,7 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
 {
     playing = note.instrument;
     settings = sound;
+    tablesOfBefore = {};
     active = true;
     leftSong = false;
     fader = 1;
@@ -24,7 +25,7 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
     output = 0;
     held.start(stepsLate);
 
-    now.start(note, settings, RandomStream(2 * seed + 1));
+    now.start(note, *settings, RandomStream(2 * seed + 1));
     tone.start(now, RandomStream(2 * seed));
     filter.start(now.filterShares(), now.cutoff(), now.playedControls()[Control::resonance] / 100);
     envelope.start(now.playedControls());
@@ -42,25 +43,29 @@ void Voice::glideTo(const Note& note, double stepsLate)
 
 void Voice::release()
 {
-    active = active && envelope.hasBegun();
+    if (active && !envelope.hasBegun())
+        end();
     envelope.release();
 }
 
 void Voice::cutOff()
 {
-    active = active && envelope.hasBegun();
+    if (active && !envelope.hasBegun())
+        end();
     envelope.cutOff();
 }
 
 void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
 {
-    if (leftSong)
+    if (!active || leftSong)
         return;
-    const bool settingsChange = inSlot && inSlot->identity() == settings.identity() && *inSlot != settings;
+    const bool settingsChange = inSlot && inSlot->identity() == settings->identity() && *inSlot != *settings;
     if (settingsChange || stepLength != framesPerStep)
         endTick();
-    if (settingsChange)
+    if (settingsChange) {
+        holdSoundingTables();
         settings = *inSlot;
+    }
     stepLength = framesPerStep;
     held.setStepLength(framesPerStep);
 }
@@ -74,7 +79,7 @@ void Voice::leaveSong(float faderOfTrack)
 
 void Voice::addTo(StereoBlock out)
 {
-    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(settings) : HeldTime::forever;
+    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(*settings) : HeldTime::forever;
     held.moveOn(out.frames());
     for (int frame = 0; frame < out.frames() && active; ++frame) {
         if (frame == timeIsOver)
@@ -91,6 +96,26 @@ void Voice::addTo(StereoBlock out)
         output = std::abs(left) + std::abs(right);
         active = !envelope.isFinished();
     }
+    if (!active)
+        end();
+}
+
+void Voice::end()
+{
+    active = false;
+    settings.reset();
+    tablesOfBefore = {};
+}
+
+void Voice::holdSoundingTables()
+{
+    const auto holdOn = [&](const WaveTable* table) {
+        for (const auto& own : {settings->heldTable(), tablesOfBefore[0], tablesOfBefore[1]})
+            if (own.get() == table)
+                return own;
+        return std::shared_ptr<const WaveTable>(); // One that lasts as long as the program.
+    };
+    tablesOfBefore = {holdOn(now.source().table), holdOn(now.sourceBefore().table)};
 }
 
 void Voice::endTick()
@@ -105,7 +130,7 @@ void Voice::endTick()
 
 void Voice::beginTick()
 {
-    now.aimAt(settings, stepLength);
+    now.aimAt(*settings, stepLength);
     const int frames = framesInTick = framesLeftInTick = now.framesInNextTick();
     atTickStart = now;
     now.moveOn(frames);

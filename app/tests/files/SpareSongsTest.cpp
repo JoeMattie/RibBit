@@ -1,6 +1,7 @@
 #include "DiskWithOthers.h"
 #include "RealRig.h"
 #include "TwoCopies.h"
+#include "songfile/storage/FolderNote.h"
 
 namespace iconsequence::test {
 
@@ -634,6 +635,197 @@ TEST_CASE("spare songs: after several saves that could not be kept, the copy of 
     while (spare.isWorking())
         deliverMessages();
     CHECK(copies.kept() == juce::StringArray{"bus with a door"});
+}
+
+namespace {
+// The app's own part about spare copies, without a window. The files are real ones.
+struct Renaming {
+    juce::File song(const juce::String& name) const { return copies.newer.getChildFile(name + ".rib"); }
+    HomeThen thenAt(const juce::File& file, const juce::File& home) const
+    {
+        return homeNow(realDisk(), pathTo(home), pathTo(file));
+    }
+    void wait()
+    {
+        while (spare->isWorking())
+            deliverMessages();
+    }
+    SaveEnd save(const juce::File& file, const juce::String& contents)
+    {
+        SaveEnd end;
+        end.saved = true;
+        end.file = pathTo(file);
+        if (Checksum last; realDisk().checksum(end.file, last) == DiskResult::done)
+            end.replaced = last;
+        DeskRig::putOnDisk(file, contents);
+        end.content = checksumOf(contents.toStdString());
+        end.home = thenAt(file, copies.newer);
+        return end;
+    }
+    RenameEnd rename(const juce::File& from, const juce::File& to, const juce::File& newHome)
+    {
+        RenameEnd end;
+        end.before = pathTo(from);
+        end.homeBefore = thenAt(from, copies.newer);
+        Checksum content;
+        REQUIRE(realDisk().checksum(end.before, content) == DiskResult::done);
+        end.content = content;
+        REQUIRE(to.getParentDirectory().createDirectory());
+        end.renamed = realDisk().rename(end.before, pathTo(to)) == DiskResult::done;
+        REQUIRE(end.renamed);
+        end.file = pathTo(to);
+        end.home = thenAt(to, newHome);
+        return end;
+    }
+    RenameEnd rename(const juce::File& from, const juce::File& to) { return rename(from, to, copies.newer); }
+    // The names of the copies that are not put aside.
+    juce::StringArray namesOfCopies() const
+    {
+        juce::StringArray names;
+        const auto kept = copies.in(copies.newer).spareSongs.getChildFile("kept");
+        for (const auto& file : kept.findChildFiles(juce::File::findFiles, true, "*.rib"))
+            names.add(file.getFileNameWithoutExtension() + ": " + file.loadFileAsString());
+        names.sort(false);
+        return names;
+    }
+
+    TwoCopies copies;
+    std::unique_ptr<SpareSongs> spare = std::make_unique<SpareSongs>(copies.in(copies.newer));
+};
+} // namespace
+
+TEST_CASE("spare songs: the copy of a song that was renamed in the app gets its new name, too")
+{
+    Renaming rig;
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    REQUIRE(rig.namesOfCopies() == juce::StringArray{"Bus: bus"});
+    auto newFile = rig.song("Songs/Late bus");
+    juce::StringArray expected{"Late bus: bus with a roof"};
+    SUBCASE("another name")
+    {
+        const auto save = rig.save(song, "bus with a roof");
+        rig.spare->renamed(rig.rename(song, newFile), save);
+    }
+    SUBCASE("only other capitals")
+    {
+        newFile = rig.song("Songs/BUS");
+        expected = {"BUS: bus with a roof"};
+        const auto save = rig.save(song, "bus with a roof");
+        rig.spare->renamed(rig.rename(song, newFile), save);
+    }
+    SUBCASE("only other capitals, and nothing else is new")
+    {
+        newFile = rig.song("Songs/BUS");
+        expected = {"BUS: bus"};
+        rig.spare->renamed(rig.rename(song, newFile));
+    }
+    SUBCASE("another folder, without a save")
+    {
+        newFile = rig.song("Songs/Band/Bus");
+        expected = {"Bus: bus"};
+        rig.spare->renamed(rig.rename(song, newFile));
+    }
+    SUBCASE("the save has made a copy of a song with 8 tracks")
+    {
+        auto save = rig.save(song, "bus with a roof");
+        const auto oldSong = rig.song("Songs/Bus (8 tracks)");
+        DeskRig::putOnDisk(oldSong, "bus");
+        save.oldSong = pathTo(oldSong);
+        expected = {"Bus (8 tracks): bus", "Late bus: bus with a roof"};
+        rig.spare->renamed(rig.rename(song, newFile), save);
+    }
+    SUBCASE("another copy of the app is at work, and the song is saved again before that one is done")
+    {
+        std::unique_ptr<FolderLock> anotherApp;
+        const auto folder = rig.copies.in(rig.copies.newer).spareSongs;
+        REQUIRE(realDisk().lock(pathTo(folder) / "lock", anotherApp) == DiskResult::done);
+        const auto save = rig.save(song, "bus with a roof");
+        rig.spare->renamed(rig.rename(song, newFile), save);
+        rig.wait();
+        REQUIRE(rig.namesOfCopies() == juce::StringArray{"Bus: bus"});
+        anotherApp.reset();
+        rig.spare->saved(rig.save(newFile, "bus with a door"));
+        expected = {"Late bus: bus with a door"};
+    }
+    SUBCASE("another copy of the app is at work, and a song that is gone by now had the new name")
+    {
+        std::unique_ptr<FolderLock> anotherApp;
+        const auto folder = rig.copies.in(rig.copies.newer).spareSongs;
+        REQUIRE(realDisk().lock(pathTo(folder) / "lock", anotherApp) == DiskResult::done);
+        rig.spare->saved(rig.save(newFile, "tram"));
+        rig.wait();
+        REQUIRE(newFile.deleteFile());
+        const auto save = rig.save(song, "bus with a roof");
+        rig.spare->renamed(rig.rename(song, newFile), save);
+        rig.wait();
+        anotherApp.reset();
+        rig.spare->tryAgain();
+    }
+    rig.wait();
+    CHECK(rig.namesOfCopies() == expected);
+    CHECK(rig.copies.songsPutAside().isEmpty());
+    rig.spare.reset();
+    const Started next{rig.copies};
+    CHECK(next.asked().isEmpty());
+    CHECK(rig.namesOfCopies() == expected);
+}
+
+TEST_CASE("spare songs: a song is renamed twice while another copy of the app is at work, and nobody is asked about it")
+{
+    Renaming rig;
+    auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(rig.copies.in(rig.copies.newer).spareSongs) / "lock", anotherApp) ==
+            DiskResult::done);
+    for (const auto* name : {"Songs/Late bus", "Songs/Last bus"}) {
+        const auto save = rig.save(song, name);
+        rig.spare->renamed(rig.rename(song, rig.song(name)), save);
+        rig.wait();
+        song = rig.song(name);
+    }
+    rig.spare->tryAgain(); // In vain.
+    rig.wait();
+    anotherApp.reset();
+    rig.spare->tryAgain();
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Last bus: Songs/Last bus"});
+    rig.spare.reset();
+    CHECK(Started{rig.copies}.asked().isEmpty());
+}
+
+TEST_CASE("spare songs: a song that has left the app's folder under another name counts as deleted there")
+{
+    Renaming rig;
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    const auto end = rig.rename(song, rig.copies.disk.folder.getChildFile("Elsewhere/Bus.rib"), {});
+    rig.spare->renamed(end);
+    rig.wait();
+    CHECK(rig.namesOfCopies().isEmpty());
+    CHECK(rig.copies.songsPutAside() == juce::StringArray{"bus"});
+    rig.spare.reset();
+    CHECK(Started{rig.copies}.asked().isEmpty());
+}
+
+TEST_CASE("spare songs: a song moves into the folder of another copy of the app, and its copy is kept there")
+{
+    Renaming rig;
+    rig.copies.saveInOlder("Tram", "tram");
+    const auto song = rig.song("Songs/Bus");
+    rig.spare->saved(rig.save(song, "bus"));
+    rig.wait();
+    const auto newFile = rig.copies.older.getChildFile("Songs/Bus.rib");
+    rig.spare->renamed(rig.rename(song, newFile, rig.copies.older));
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Bus: bus", "Tram: tram"});
+    rig.spare.reset();
+    rig.copies.deleteOlder();
+    CHECK(Started{rig.copies}.asked() == "Bring back 2 songs?");
 }
 
 TEST_CASE("spare songs: a copy cannot be written, and the song is saved all the same, without a word about the copy")

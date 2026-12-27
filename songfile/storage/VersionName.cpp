@@ -1,0 +1,273 @@
+#include "songfile/storage/VersionName.h"
+
+#include "songfile/storage/FileNames.h"
+#include "songfile/storage/NumberedName.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <optional>
+#include <tuple>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr std::size_t mostDigits = 9;
+constexpr std::string_view usualSign = " v";
+
+/// A song that never got a title. The next one is another song and no version of it.
+constexpr std::string_view newSong = "new song";
+constexpr NumberedName numberedNewSong{"new song ", ""};
+
+/// "Song (02)" is the song "Song", the sign " (", the digits "02" and the end ")".
+struct Parts {
+    std::string_view song;
+    std::string_view sign = {};
+    std::string_view digits = {}; ///< Empty when the name has no version.
+    std::string_view end = {};
+
+    std::uint32_t number() const
+    {
+        std::uint32_t value = 0;
+        std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        return value;
+    }
+    std::string whole() const { return std::string(song) + std::string(sign) + std::string(digits) + std::string(end); }
+    bool hasVersion() const { return !digits.empty(); }
+    bool isWithV() const { return sign.ends_with('v') || sign.ends_with('V'); }
+};
+
+bool isDigit(char letter)
+{
+    return letter >= '0' && letter <= '9';
+}
+
+/// Everything beyond ASCII counts as a letter.
+bool isLetter(char letter)
+{
+    return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || static_cast<unsigned char>(letter) >= 0x80;
+}
+
+char smallLetter(char letter)
+{
+    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+}
+
+/// Capitals do not matter. This is asked for every name in a folder, so it makes no new text.
+bool isSame(std::string_view one, std::string_view other)
+{
+    return std::ranges::equal(one, other, {}, smallLetter, smallLetter);
+}
+
+std::string_view without(std::string_view text, std::string_view end)
+{
+    return text.substr(0, text.size() - end.size());
+}
+
+std::string_view digitsAtEnd(std::string_view text)
+{
+    const auto count = std::find_if_not(text.rbegin(), text.rend(), isDigit) - text.rbegin();
+    return text.substr(text.size() - static_cast<std::size_t>(count));
+}
+
+/// Whether this can be that part of a date. No month and no day has more than two digits.
+bool isBetween(std::string_view digits, int first, int last)
+{
+    int value = 0;
+    const auto read = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+    return read.ec == std::errc{} && value >= first && value <= last;
+}
+
+bool isYear(std::string_view digits)
+{
+    return digits.size() == 4 && isBetween(digits, 1900, 2099);
+}
+
+bool isMonth(std::string_view digits)
+{
+    return digits.size() <= 2 && isBetween(digits, 1, 12);
+}
+
+bool isDay(std::string_view digits)
+{
+    return digits.size() <= 2 && isBetween(digits, 1, 31);
+}
+
+bool isDayAndMonth(std::string_view one, std::string_view other)
+{
+    return (isDay(one) && isMonth(other)) || (isMonth(one) && isDay(other));
+}
+
+/// before ends with the sign that joins these digits to the numbers of the date. After a v they are no date: "v1-2".
+bool endsDate(std::string_view before, std::string_view digits)
+{
+    if (digits.size() == 8 && isYear(digits.substr(0, 4)) && isMonth(digits.substr(4, 2)) && isDay(digits.substr(6)))
+        return true;
+    if (before.empty() || std::string_view("-._").find(before.back()) == std::string_view::npos)
+        return false;
+    const char sign = before.back();
+    before.remove_suffix(1);
+    const std::string_view second = digitsAtEnd(before);
+    before = without(before, second);
+    std::string_view first;
+    if (before.ends_with(sign)) {
+        before.remove_suffix(1);
+        first = digitsAtEnd(before);
+        before = without(before, first);
+    }
+    if (before.ends_with('v') || before.ends_with('V'))
+        return false;
+    const bool isWhole = (isYear(first) && isMonth(second) && isDay(digits)) ||
+                         (first.size() == 2 && second.size() == 2 && digits.size() == 2 && isDayAndMonth(first, second));
+    const bool isShort =
+        sign == '-' && ((isYear(second) && digits.size() == 2 && isMonth(digits)) || isDayAndMonth(second, digits));
+    return isWhole || isShort;
+}
+
+/// As in "Symphony No.5" or "Summer of '69".
+bool isAfterShortWord(std::string_view before)
+{
+    constexpr std::array<std::string_view, 8> words{"no.", "op.", "pt.", "vol.", "nr.", "№", "'", "’"};
+    return std::ranges::any_of(words, [&](std::string_view word) {
+        if (before.size() < word.size() || !isSame(before.substr(before.size() - word.size()), word))
+            return false;
+        return before.size() == word.size() || !isLetter(before[before.size() - word.size() - 1]);
+    });
+}
+
+/// The sign at the end of what stands before the number. Nothing when the number belongs to the name.
+std::optional<std::string_view> signAtEnd(std::string_view before)
+{
+    if (before.empty() || before.ends_with(' '))
+        return std::nullopt;
+    std::string_view song = before;
+    if (isLetter(before.back())) {
+        do
+            song.remove_suffix(1);
+        while (!song.empty() && (static_cast<unsigned char>(before[song.size()]) & 0xc0) == 0x80);
+        const bool isAlone = song.empty() || !(isLetter(song.back()) || isDigit(song.back()));
+        if (!isAlone && !isSame(before.substr(song.size()), "v"))
+            return std::nullopt;
+        if (!song.empty() && std::string_view(".([{").find(song.back()) != std::string_view::npos)
+            song.remove_suffix(1);
+    } else {
+        song.remove_suffix(1);
+    }
+    const std::size_t last = song.find_last_not_of(" _-");
+    song = song.substr(0, last == std::string_view::npos ? 0 : last + 1);
+    return before.substr(song.size());
+}
+
+Parts partsOf(std::string_view name)
+{
+    constexpr std::array<std::string_view, 3> brackets{"()", "[]", "{}"};
+    const Parts whole{.song = name};
+    std::string_view before = name;
+    std::string_view end;
+    const auto closed = std::ranges::find_if(brackets, [&](std::string_view pair) { return name.ends_with(pair[1]); });
+    if (closed != brackets.end()) {
+        end = name.substr(name.size() - 1);
+        before.remove_suffix(1);
+    }
+    const std::string_view digits = digitsAtEnd(before);
+    before = without(before, digits);
+    if (digits.empty() || digits.size() > mostDigits || isYear(digits) || endsDate(before, digits) ||
+        isAfterShortWord(before))
+        return whole;
+    const auto sign = signAtEnd(before);
+    if (!sign || (!end.empty() && sign->find((*closed)[0]) == std::string_view::npos))
+        return whole;
+    return {.song = without(before, *sign), .sign = *sign, .digits = digits, .end = end};
+}
+
+/// The names in one folder, so that each is taken apart only once.
+class Folder {
+public:
+    explicit Folder(const std::vector<std::string>& itsNames) : names(itsNames)
+    {
+        for (const std::string& name : names)
+            all.push_back(partsOf(name));
+    }
+
+    /// The versions that a name with these parts goes on from, the oldest first.
+    std::vector<Parts> versionsOf(const Parts& own) const
+    {
+        std::vector<Parts> ofSong;
+        std::ranges::copy_if(all, std::back_inserter(ofSong), [&](const Parts& each) { return isSame(each.song, own.song); });
+        const std::string_view signOfFirst = signForFirst(ofSong);
+        const auto signOf = [&](const Parts& each) { return each.hasVersion() ? each.sign : signOfFirst; };
+        std::erase_if(ofSong, [&](const Parts& each) { return !isSame(signOf(each), signOf(own)); });
+        std::ranges::sort(ofSong, {}, [](const Parts& each) { return std::tuple(each.number(), each.song, each.digits); });
+        return ofSong;
+    }
+
+    std::string nextOf(const Parts& own) const
+    {
+        const std::vector<Parts> versions = versionsOf(own);
+        const Parts& last = versions.empty() ? own : versions.back();
+        const Parts& written = own.hasVersion() ? own : last;
+        const std::string_view sign = written.hasVersion() ? written.sign : usualSign;
+        std::uint32_t number = written.hasVersion() ? std::max(own.number(), last.number()) : 1;
+        std::string next;
+        do {
+            std::string digits = std::to_string(++number);
+            if (digits.size() < written.digits.size())
+                digits.insert(0, written.digits.size() - digits.size(), '0');
+            next = std::string(own.song) + std::string(sign) + digits + std::string(written.end);
+        } while (has(next));
+        return next;
+    }
+
+    std::string nextNewSong(std::string_view name, std::uint64_t number) const
+    {
+        for (const std::string& each : names)
+            number = std::max(number, numberOfNewSong(each).value_or(0));
+        return std::string(name.substr(0, newSong.size())) + " " + std::to_string(number + 1);
+    }
+
+    static std::optional<std::uint64_t> numberOfNewSong(std::string_view name)
+    {
+        const std::string small = withSmallLetters(name);
+        return small == newSong ? 1 : numberedNewSong.numberIn(small);
+    }
+
+private:
+    /// A name without a version belongs to those with v. If there are none, to those with the highest number.
+    static std::string_view signForFirst(const std::vector<Parts>& ofSong)
+    {
+        const auto worth = [](const Parts& each) { return std::tuple(each.isWithV(), each.number(), each.sign); };
+        const auto best = std::ranges::max_element(ofSong, {}, worth);
+        return best == ofSong.end() || !best->hasVersion() ? usualSign : best->sign;
+    }
+
+    bool has(const std::string& name) const
+    {
+        return std::ranges::any_of(names, [&](const std::string& each) { return isSame(each, name); });
+    }
+
+    const std::vector<std::string>& names;
+    std::vector<Parts> all;
+};
+
+} // namespace
+
+VersionName versionOf(std::string_view name, const std::vector<std::string>& namesInFolder)
+{
+    const Folder folder(namesInFolder);
+    const Parts own = partsOf(name);
+    VersionName version{.song = std::string(own.song), .sign = std::string(own.sign), .number = own.number()};
+    for (const Parts& each : folder.versionsOf(own))
+        version.versions.push_back(each.whole());
+    if (const auto number = Folder::numberOfNewSong(name)) {
+        version.next = folder.nextNewSong(name, *number);
+        return version;
+    }
+    version.next = folder.nextOf(own);
+    // The next number can be a year, for example. Then nobody could tell any more that it is a version.
+    if (own.hasVersion() && !isSame(partsOf(version.next).song, own.song))
+        version.next = folder.nextOf({.song = name});
+    return version;
+}
+
+} // namespace iconsequence

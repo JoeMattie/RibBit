@@ -8,10 +8,10 @@ set(sources
     JsonTree.cpp
     JsonWriter.cpp
     OldSongs.cpp
-    PulseNames.cpp
     SongReader.cpp
     SoundReader.cpp
-    SoundRules.cpp)
+    SoundRules.cpp
+    WaveNames.cpp)
 set(tests
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
@@ -27,5 +27,6 @@ set(tests
     tests/RoundTripTest.cpp
     tests/SavedSoundsTest.cpp
     tests/TestSongs.cpp
-    tests/VersionOneTest.cpp)
+    tests/VersionOneTest.cpp
+    tests/WaveWidthTest.cpp)
 set(libraries yyjson)

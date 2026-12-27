@@ -10,7 +10,10 @@
 #include "synth/voices/Ramp.h"
 #include "synth/voices/Tone.h"
 
+#include <array>
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 namespace iconsequence {
 
@@ -59,11 +62,18 @@ public:
 private:
     void beginTick();
 
+    /// It has died away. It holds no wave table any more, so that those can be let go.
+    void end();
+
+    /// Holds the tables that sound now, until the settings change again.
+    void holdSoundingTables();
+
     /// Ends the tick here, before its time, because the notes, the settings or the tempo have changed.
     void endTick();
 
     InstrumentNumber playing{1};
-    InstrumentSound settings;
+    std::optional<InstrumentSound> settings;                         ///< Only while it is active.
+    std::array<std::shared_ptr<const WaveTable>, 2> tablesOfBefore; ///< Of older settings, which may still fade out.
     bool active = false;
     bool leftSong = false;
     float fader = 1;       ///< Stays 1 until the voice has left its song.

@@ -19,6 +19,10 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
         for (const auto& choice : info.choices)
             rule.choices.emplace_back(choice.id);
         rules.settings.push_back(std::move(rule));
+        if (info.control == Control::waveform)
+            for (std::size_t index = 0; index < info.choices.size(); ++index)
+                (hasWidth(static_cast<Waveform>(index)) ? rules.wavesWithWidth : rules.wavesWithoutWidth)
+                    .emplace_back(info.choices[index].id);
     }
     return rules;
 }

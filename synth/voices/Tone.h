@@ -27,7 +27,8 @@ public:
 
 private:
     WaveSource subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
-    float nextNoise();
+    float nextNoise(float shareOfOld);
+    float crunchAt(double width) const;
 
     double sampleRate = 44100;
     const WaveTable* subTable = nullptr;
@@ -43,6 +44,8 @@ private:
     RandomStream noise;
     Ramp notePitch;
     double cyclesSoFar = 0;
+    double crunchWidth = 0.5;
+    double crunchWidthBefore = 0.5; ///< Of the one that fades out under it.
     std::uint64_t samplesSoFar = 0;
 };
 

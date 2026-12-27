@@ -1,5 +1,6 @@
 #include "SynthRig.h"
 #include "files/SynthRules.h"
+#include "synth/ToText.h"
 #include "songfile/format/SoundText.h"
 
 #include <array>
@@ -88,7 +89,7 @@ TEST_CASE("there are 15 waves, and Pulse stands where Square was, after Stair Sa
     CHECK(test::buttonNamed(*rig.page, "Wave Pulse").getToggleState());
 }
 
-TEST_CASE("Width stands beside Glide while the wave is Pulse, and not with another one")
+TEST_CASE("Width stands beside Glide with every wave, and is grey for Hiss and Clap")
 {
     WidthRig rig;
     const auto glide = rig.tile("glide_time")->getBounds();
@@ -98,15 +99,76 @@ TEST_CASE("Width stands beside Glide while the wave is Pulse, and not with anoth
     CHECK(beside.getX() > glide.getRight());
     CHECK(beside.getX() - glide.getRight() < 10);
 
-    const auto tune = rig.tile("tune")->getBounds();
-    rig.chooseWave("Saw");
-    CHECK(rig.tile("width") == nullptr);
-    CHECK(rig.tile("glide_time")->getRight() == beside.getRight()); // It takes the room.
-    CHECK(rig.tile("tune")->getBounds() == tune);
+    for (const auto& wave : controlInfo(Control::waveform).choices) {
+        CAPTURE(wave.id);
+        rig.chooseWave(toText(wave.name));
+        const std::set<std::string_view> noise{"hiss", "clap"};
+        CHECK(rig.knob().isEnabled() == !noise.contains(wave.id));
+        CHECK((rig.knob().getAlpha() < 1) == noise.contains(wave.id));
+        CHECK(rig.knob().getBounds() == beside);
+        CHECK(rig.tile("glide_time")->getBounds() == glide);
+        CHECK(rig.tile("glide_time")->isEnabled());
+    }
+}
 
-    rig.chooseWave("Pulse");
-    CHECK(rig.knob().getBounds() == beside);
-    CHECK(rig.tile("glide_time")->getBounds() == glide);
+TEST_CASE("a grey Width shows its value, and nothing that somebody does to it changes the song")
+{
+    WidthRig rig;
+    rig.setWidth(20);
+    rig.chooseWave("Hiss");
+    REQUIRE_FALSE(rig.knob().isEnabled());
+    const auto song = rig.app.editor.snapshot();
+
+    Pointer pointer{rig.knob()};
+    pointer.press();
+    pointer.moveBy(-40, 0);
+    pointer.release();
+    pointer.turnWheel(1);
+    pointer.doubleTap();
+    test::wait(400);
+    CHECK_FALSE(rig.knob().isTyping());
+    CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
+    CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{'7', juce::ModifierKeys{}, '7'}));
+    const auto handler = rig.knob().createAccessibilityHandler();
+    auto& forScreenReaders = *handler->getValueInterface();
+    CHECK(forScreenReaders.isReadOnly());
+    CHECK(forScreenReaders.getCurrentValue() == 20);
+    forScreenReaders.setValue(30);
+    rig.settle();
+    CHECK(rig.app.editor.snapshot() == song);
+
+    rig.chooseWave("Saw");
+    CHECK(rig.knob().isEnabled());
+    CHECK(rig.value() == 20);
+    rig.type("30");
+    CHECK(rig.value() == 30);
+}
+
+TEST_CASE("a turn of Width and a number that somebody types end when noise is chosen")
+{
+    WidthRig rig;
+    rig.setWidth(20);
+    SUBCASE("a drag")
+    {
+        Pointer pointer{rig.knob()};
+        pointer.press();
+        pointer.moveBy(-10, 0);
+        const auto dragged = rig.value();
+        CHECK(dragged < 20);
+        rig.instrument.set(controlInfo(Control::waveform), static_cast<double>(Waveform::clap));
+        rig.settle();
+        pointer.moveBy(-10, 0);
+        pointer.release();
+        CHECK(rig.value() == dragged);
+    }
+    SUBCASE("typing")
+    {
+        rig.knob().startTyping("3");
+        rig.instrument.set(controlInfo(Control::waveform), static_cast<double>(Waveform::clap));
+        rig.settle();
+        CHECK_FALSE(rig.knob().isTyping());
+        CHECK(rig.value() == 20);
+    }
 }
 
 TEST_CASE("Width is dragged, turned, stepped and typed, a double tap brings 50% back, and each is one undo step")
@@ -203,28 +265,61 @@ TEST_CASE("the picture of Pulse follows Width during a drag, and the other pictu
     CHECK(isSamePicture(rig.pictureOf("Pulse"), square));
 }
 
-TEST_CASE("Width comes back with Pulse, and does not count as a change of a sound with another wave")
+TEST_CASE("Width stays when another wave is chosen, and Undo takes back only the wave")
 {
     WidthRig rig;
-    const auto isBuzz = [](const Preset& preset) { return preset.sound.name == "Buzz Bass"; };
-    rig.instrument.load(std::ranges::find_if(builtInPresets(), isBuzz)->sound);
-    rig.settle();
-    REQUIRE(rig.tile("width") == nullptr);
-    rig.chooseWave("Pulse");
     rig.type("30");
-    CHECK(rig.shownSoundName() == "Buzz Bass (changed)");
-    rig.chooseWave("Saw");
-    CHECK(rig.shownSoundName() == "Buzz Bass");
-    rig.chooseWave("Pulse");
-    CHECK(rig.value() == 30);
+    for (const auto* wave : {"Sine", "Metal", "Hiss", "Organ"}) {
+        CAPTURE(wave);
+        const auto steps = test::undoStepsIn(rig.app.editor);
+        const auto before = rig.valueOf("waveform");
+        rig.chooseWave(wave);
+        CHECK(rig.value() == 30);
+        CHECK(test::undoStepsIn(rig.app.editor) == steps + 1);
+        rig.undo();
+        CHECK(rig.valueOf("waveform") == before);
+        CHECK(rig.value() == 30);
+        rig.app.workspace.redo();
+        rig.settle();
+    }
 }
 
-TEST_CASE("a sound is saved with its Width and comes back with it, and nothing needs repair")
+TEST_CASE("Width counts as a change of a sound, but not where its wave is noise")
+{
+    WidthRig rig;
+    const auto load = [&](std::string_view name) {
+        const auto isWanted = [&](const Preset& preset) { return preset.sound.name == name; };
+        rig.instrument.load(std::ranges::find_if(builtInPresets(), isWanted)->sound);
+        rig.settle();
+        return toText(name);
+    };
+    const auto saw = load("Buzz Bass");
+    REQUIRE(rig.valueOf("waveform") == static_cast<double>(Waveform::saw));
+    CHECK(rig.shownSoundName() == saw);
+    rig.type("30");
+    CHECK(rig.shownSoundName() == saw + " (changed)");
+    rig.type("50");
+    CHECK(rig.shownSoundName() == saw);
+
+    const auto isNoise = [](const Preset& preset) {
+        const auto wave = preset.sound.controls.find("waveform");
+        return wave != preset.sound.controls.end() && wave->second == ControlValue("hiss");
+    };
+    const auto hiss = load(std::ranges::find_if(builtInPresets(), isNoise)->sound.name);
+    rig.setWidth(30);
+    CHECK(rig.shownSoundName() == hiss);
+}
+
+TEST_CASE("a sound of any wave is saved with its Width and comes back with it, and nothing needs repair")
 {
     const auto rules = soundRulesOf(controlTable());
-    for (const auto width : {5.0, 6.25, 12.5, 25.0, 37.4, 50.0}) {
+    const std::array widths{5.0, 6.25, 12.5, 25.0, 37.4, 50.0};
+    for (int wave = 0; wave < static_cast<int>(Waveform::count); ++wave) {
+        const auto width = widths[static_cast<std::size_t>(wave) % widths.size()];
+        CAPTURE(wave);
         CAPTURE(width);
         WidthRig rig;
+        rig.instrument.set(controlInfo(Control::waveform), wave);
         rig.instrument.set(controlInfo(Control::width), width);
         const auto text = soundToText(rig.sound(), rules);
         REQUIRE(text.ok());
@@ -235,8 +330,8 @@ TEST_CASE("a sound is saved with its Width and comes back with it, and nothing n
         WidthRig later;
         later.instrument.load(opened.value().sound);
         later.settle();
-        CHECK(later.value() == width);
-        CHECK(later.valueOf("waveform") == static_cast<double>(Waveform::pulse));
+        CHECK(later.value() == (hasWidth(static_cast<Waveform>(wave)) ? width : 50));
+        CHECK(later.valueOf("waveform") == wave);
     }
 }
 

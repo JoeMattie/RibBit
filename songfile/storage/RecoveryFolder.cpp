@@ -71,6 +71,8 @@ std::string textOfFacts(const CopyFacts& facts, Places& places)
     json.name("title");
     json.text(validText(facts.title));
     addFile(json, "original", facts.original, places);
+    if (!facts.renamedFrom.empty())
+        addFile(json, "renamedFrom", facts.renamedFrom, places);
     json.name("keepOriginal");
     json.flag(facts.keepOriginal);
     if (!facts.protectedFile.empty())
@@ -100,6 +102,7 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
 {
     CopyFacts facts;
     FileInFacts original;
+    FileInFacts renamedFrom;
     FileInFacts protectedFile;
     JsonProblem problem{};
     const auto tree = JsonTree::read(text, problem);
@@ -110,6 +113,7 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
         if (member.name == "title")
             facts.title = member.value.text().value_or("");
         static_cast<void>(readFile(member, "original", original));
+        static_cast<void>(readFile(member, "renamedFrom", renamedFrom));
         if (member.name == "keepOriginal")
             facts.keepOriginal = member.value.flag().value_or(false);
         hasProtectedFile = readFile(member, "protectedFile", protectedFile) || hasProtectedFile;
@@ -123,6 +127,7 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
             facts.content = Checksum::fromText(member.value.text().value_or(""));
     }
     facts.original = original.now(places, {});
+    facts.renamedFrom = renamedFrom.now(places, {});
     facts.protectedFile = protectedFile.now(places, protectedFile.path);
     // Facts written before the file that must stay was kept apart have only the suggested file.
     if (facts.keepOriginal && !hasProtectedFile && !facts.originalUnknown && facts.protectedFile.empty())
@@ -225,17 +230,37 @@ bool RecoveryFolder::drop(std::uint64_t newest)
 
 bool RecoveryFolder::saved(std::uint64_t save, const fs::path& file)
 {
-    CopyFacts itsFile;
-    itsFile.original = file;
-    const fs::path record = fileOf(Kind::savedFile, save);
-    // It may be there from a try that was cut short.
-    const bool isNoted =
-        isGone(disk.remove(record)) && writeNewFile(disk, record, textOfFacts(itsFile, places)) == DiskResult::done;
+    const bool isNoted = noteFile(save, {.original = file});
     const bool areDropped = drop(save);
     const std::lock_guard guard(mutex);
     if (isNoted && areGone(0, save)) // A copy of a closed song may still need the older ones.
         removeSavedFiles(save);
     return areDropped && isNoted;
+}
+
+bool RecoveryFolder::noteFile(std::uint64_t number, const CopyFacts& itsFile)
+{
+    const fs::path record = fileOf(Kind::savedFile, number);
+    // It may be there from a try that was cut short.
+    return isGone(disk.remove(record)) &&
+           writeNewFile(disk, record, textOfFacts(itsFile, places)) == DiskResult::done;
+}
+
+bool RecoveryFolder::willBeRenamed(std::uint64_t rename, const fs::path& from, const fs::path& to)
+{
+    return noteFile(rename, {.original = to, .renamedFrom = from});
+}
+
+/// The later record counts. If it cannot be written, the first one is still right as long as nothing gets the old name.
+void RecoveryFolder::renamed(std::uint64_t rename, const fs::path& to)
+{
+    if (noteFile(rename + 1, {.original = to, .renamedFrom = to}))
+        notRenamed(rename);
+}
+
+void RecoveryFolder::notRenamed(std::uint64_t rename)
+{
+    static_cast<void>(disk.remove(fileOf(Kind::savedFile, rename)));
 }
 
 void RecoveryFolder::removeSavedFiles(std::uint64_t before)
@@ -364,11 +389,22 @@ CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedS
     if (!records)
         facts->original.clear(); // Better none than one that may belong to an older state.
     for (const std::uint64_t save : records.value_or(std::set<std::uint64_t>{})) {
-        const auto record = readFacts(Kind::savedFile, save);
-        saves[save] = {.copyNumber = save, .file = record ? record->original : fs::path{}, .saved = true};
+        std::string text;
+        const bool isRead = disk.read(fileOf(Kind::savedFile, save), longestFacts, text) == DiskResult::done;
+        const auto whole = factsFromText(text, places);
+        // The app was stopped while it wrote this. A save tells it again, and of a rename there is another record.
+        if (isRead && !whole)
+            continue;
+        const CopyFacts record = whole.value_or(CopyFacts{});
+        const bool isRename = !record.renamedFrom.empty();
+        const bool hasOldName = isRename && disk.look(record.renamedFrom) != Found::nothing;
+        saves[save] = {.copyNumber = save,
+                       .file = hasOldName ? record.renamedFrom : record.original,
+                       .saved = true,
+                       .isRename = isRename};
     }
     for (const auto& [save, said] : saves) {
-        if (!(save > facts->songBegan && save < number))
+        if (save <= facts->songBegan || (save >= number && !said.isRename))
             continue;
         if (said.saved) {
             facts->original = said.file;

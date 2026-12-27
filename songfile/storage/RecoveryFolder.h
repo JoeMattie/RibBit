@@ -26,6 +26,8 @@ struct CopyFacts {
     bool keepOriginal = false;      ///< That file is newer or was damaged, and must stay as it is.
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    /// Only in the record of a rename: until then, the original had this name. As long as something has it, that is it.
+    std::filesystem::path renamedFrom = {};
     std::uint64_t songBegan = 0;  ///< The highest number so far when this song was opened.
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
     /// What was written, so that a spoilt copy can be told. Filled in by write().
@@ -47,6 +49,7 @@ struct NotedSave {
     std::filesystem::path file; ///< The file the save wrote. Empty when its note could not be read.
     bool saved = false;
     bool finished = true;
+    bool isRename = false; ///< It counts for the copies from before it as well.
 };
 
 /// The recovery copies of the song in one running copy of the app, and the notes about its saves.
@@ -83,6 +86,15 @@ public:
     /// knew how the save would end. Says whether all of that is on the disk. Call it again if not.
     bool saved(std::uint64_t save, const std::filesystem::path& file);
 
+    /// The song's file is about to get another name. From now on, all copies of the song belong to whichever of the two
+    /// is there, also those from before. So they do even if the app is stopped right after the file has got its name.
+    /// Takes a number like a save, and one more. Says whether that is on the disk. Without it, do not rename the file.
+    bool willBeRenamed(std::uint64_t rename, const std::filesystem::path& from, const std::filesystem::path& to);
+    /// It has the new name, and another file may get the old one.
+    void renamed(std::uint64_t rename, const std::filesystem::path& to);
+    /// It has kept its name.
+    void notRenamed(std::uint64_t rename);
+
     /// The song of the copies up to this number has been closed. drop() does not wait for them any more. Says whether
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
@@ -99,6 +111,8 @@ public:
 
 private:
     enum class Kind { song, facts, unfinished, savedFile };
+
+    bool noteFile(std::uint64_t number, const CopyFacts& itsFile);
 
     static const NumberedName& nameOf(Kind kind);
     std::optional<std::set<std::uint64_t>> numbersOf(Kind kind) const;

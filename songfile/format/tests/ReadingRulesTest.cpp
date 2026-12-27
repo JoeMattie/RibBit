@@ -151,7 +151,7 @@ TEST_CASE("a missing field gets its default, which is a repair unless the file i
         const OpenedSong song = opened(text);
         CHECK(field.get(song.song) == field.fallback);
         CHECK(song.report.repairs.count() == 1);
-        for (const char* newer : {"\"formatVersion\":3", "\"formatVersion\":4"})
+        for (const char* newer : {"\"formatVersion\":3", "\"formatVersion\":99"})
             CHECK(opened(with(text, "\"formatVersion\":2", newer)).report.repairs.count() == 1);
     }
 
@@ -439,7 +439,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
     CHECK(same.report.repairs.count() == 1);
     CHECK(same.report.losesParts);
     CHECK_FALSE(same.report.newer);
-    const OpenedSong newer = opened(with(text, "\"formatVersion\":2", "\"formatVersion\":4"));
+    const OpenedSong newer = opened(with(text, "\"formatVersion\":2", "\"formatVersion\":99"));
     CHECK(newer.report.repairs.empty());
     CHECK(newer.report.losesParts);
     CHECK(newer.report.newer);
@@ -449,7 +449,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
 TEST_CASE("something new in every note is one line for the pattern")
 {
     std::string text = with(plain, "\"glide\":true}", R"("glide":true,"chance":5},{"track":1,"step":1,"type":"stop","chance":5})");
-    text = with(text, "\"formatVersion\":2", "\"formatVersion\":4");
+    text = with(text, "\"formatVersion\":2", "\"formatVersion\":99");
     const OpenedSong song = opened(text);
     CHECK(song.report.newerParts.kept() == std::vector<std::string>{"Pattern 00: chance"});
     CHECK(song.report.losesParts);
@@ -518,9 +518,9 @@ TEST_CASE("everything a newer synth wrote is reported, kept and written back")
 
 TEST_CASE("a newer file opens when it says that this app can read it")
 {
-    const std::string newer = with(plain, "\"formatVersion\":2", "\"formatVersion\":4");
+    const std::string newer = with(plain, "\"formatVersion\":2", "\"formatVersion\":99");
     CHECK(opened(newer).report.newer);
-    for (const std::string& text : {with(newer, "\"oldestReader\":2", "\"oldestReader\":4"),
+    for (const std::string& text : {with(newer, "\"oldestReader\":2", "\"oldestReader\":99"),
                                     with(newer, "\"oldestReader\":2,", ""),
                                     with(newer, "\"oldestReader\":2", "\"oldestReader\":1e999")}) {
         const auto refused = read(text);

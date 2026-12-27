@@ -531,10 +531,11 @@ DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
             return DiskResult::unreachable;
         if (!files.contains(from))
             return DiskResult::missing;
-        if (files.contains(to) || folders.contains(to))
+        const bool isItself = from == to; // Only its capitals change.
+        if (!isItself && (files.contains(to) || folders.contains(to)))
             return DiskResult::taken;
         auto file = files.extract(from);
-        file.key() = to;
+        file.key() = isItself ? to.parent_path() / askedTo.filename() : to;
         files.insert(std::move(file));
         return DiskResult::done;
     });

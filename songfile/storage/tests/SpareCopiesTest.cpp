@@ -84,6 +84,21 @@ struct Rig {
         put(home, name, contents);
         return app.keep(home.at(name), last ? std::optional(checksumOf(*last)) : std::nullopt, checksumOf(contents));
     }
+    /// Rename in the app saves the song first. The copies have not heard of any of it yet. Returns what was in it.
+    std::optional<Checksum> renameOnDisk(const HomeOfSongs& home, const std::string& from, const std::string& to,
+                                         const std::string& contents)
+    {
+        const Checksum last = checksumOf(*disk.at(home.at(from)));
+        disk.takeAway(home.at(from));
+        put(home, to, contents);
+        return last;
+    }
+    bool rename(SpareCopies& app, const HomeOfSongs& home, const std::string& from, const std::string& to,
+                const std::string& contents)
+    {
+        const auto last = renameOnDisk(home, from, to, contents);
+        return app.renamed(home.at(from), home.at(to), last, checksumOf(contents));
+    }
     /// As in the list of songs in the app.
     bool deleteInApp(const HomeOfSongs& home, const std::string& name)
     {
@@ -1273,6 +1288,204 @@ TEST_CASE("spare copies: only a save in the app says that nobody wants the old s
         rig.deleteFolder(older.folder);
         CHECK(rig.askedAt(newer) == (isInApp ? Names{} : Names{"Songs/A.rib"}));
     }
+}
+
+TEST_CASE("spare copies: a song gets another name in the app, and its copy follows")
+{
+    for (const std::string to : {"Songs/Late bus.rib", "Songs/Band/Bus.rib", "Late bus.rib"})
+        for (const std::string contents : {"bus", "bus with a roof"})
+            for (const bool isOnlySong : {true, false})
+                for (const bool isJustStarted : {true, false}) {
+                    CAPTURE(to);
+                    CAPTURE(contents);
+                    CAPTURE(isOnlySong);
+                    CAPTURE(isJustStarted);
+                    Rig rig;
+                    SpareCopies runs = rig.app(older);
+                    CHECK(rig.save(runs, older, "Songs/Bus.rib", "bus"));
+                    Songs all{{to, contents}};
+                    if (!isOnlySong)
+                        for (const std::string name : {"Songs/Car.rib", "Songs/Tram.rib"}) {
+                            CHECK(rig.save(runs, older, name, name));
+                            all[name] = name;
+                        }
+                    SpareCopies started = rig.app(older);
+                    CHECK(rig.rename(isJustStarted ? started : runs, older, "Songs/Bus.rib", to, contents));
+                    CHECK(rig.copies().size() == all.size());
+                    CHECK(rig.askedAt(older).empty());
+                    rig.app(older).tidy();
+                    CHECK(rig.copies().size() == all.size());
+
+                    rig.deleteFolder(older.folder);
+                    CHECK(rig.bringAllBack(newer).empty());
+                    CHECK(rig.songsIn(newer.folder) == all);
+                }
+}
+
+TEST_CASE("spare copies: a song is renamed again and again, and no old state stays among the copies")
+{
+    Rig rig;
+    rig.isOnRemovableDrive = [](const fs::path&) { return true; };
+    SpareCopies app = rig.app(onStick); // On a drive without a number, only the app itself knows its own copies.
+    CHECK(rig.save(app, onStick, "Songs/Bus 0.rib", "state 0"));
+    for (int turn = 1; turn <= 5; ++turn) {
+        const auto name = [](int number) { return "Songs/Bus " + std::to_string(number) + ".rib"; };
+        CHECK(rig.rename(app, onStick, name(turn - 1), name(turn), "state " + std::to_string(turn)));
+        CHECK(rig.copies() == Names{"state " + std::to_string(turn)});
+    }
+}
+
+TEST_CASE("spare copies: another song has the old name before the copies hear that the first one was renamed")
+{
+    for (const bool isInOrder : {true, false})
+        for (const std::string others : {"car", "bus"}) { // Also one with the same content.
+            CAPTURE(isInOrder);
+            CAPTURE(others);
+            Rig rig;
+            SpareCopies app = rig.app(older);
+            CHECK(rig.save(app, older, "Songs/Bus.rib", "bus"));
+            const auto last = rig.renameOnDisk(older, "Songs/Bus.rib", "Songs/Late bus.rib", "bus with a roof");
+            rig.put(older, "Songs/Bus.rib", others);
+            const auto hearOfRename = [&] {
+                CHECK(app.renamed(older.at("Songs/Bus.rib"), older.at("Songs/Late bus.rib"), last,
+                                  checksumOf("bus with a roof")));
+            };
+            if (isInOrder)
+                hearOfRename();
+            CHECK(app.keep(older.at("Songs/Bus.rib"), {}, checksumOf(others)));
+            if (!isInOrder)
+                hearOfRename();
+            CHECK(rig.askedAt(older).empty());
+            const Songs all{{"Songs/Bus.rib", others}, {"Songs/Late bus.rib", "bus with a roof"}};
+            CHECK(rig.songsIn(older.folder) == all);
+            rig.deleteFolder(older.folder);
+            CHECK(rig.bringAllBack(newer).empty());
+            CHECK(rig.songsIn(newer.folder) == all);
+        }
+}
+
+TEST_CASE("spare copies: a song gets the name of one that somebody has deleted in Explorer, and that copy is put aside")
+{
+    for (const std::string lost : {"tram", "bus"}) { // Also one that is the same.
+        CAPTURE(lost);
+        Rig rig;
+        SpareCopies app = rig.app(older);
+        for (const std::string name : {"Songs/Bus.rib", "Songs/Tram.rib", "Songs/Car.rib", "Songs/Bike.rib"})
+            CHECK(rig.save(app, older, name, name == "Songs/Bus.rib" ? "bus" : name == "Songs/Tram.rib" ? lost : name));
+        rig.disk.takeAway(older.at("Songs/Tram.rib"));
+        CHECK(rig.rename(app, older, "Songs/Bus.rib", "Songs/Tram.rib", "bus with a roof"));
+        CHECK(rig.copies(spare / "missing") == (lost == "tram" ? Names{"tram"} : Names{}));
+        CHECK(rig.askedAt(older).empty());
+        rig.deleteFolder(older.folder);
+        rig.bringAllBack(newer);
+        CHECK(rig.songsIn(newer.folder)["Songs/Tram.rib"] == "bus with a roof");
+    }
+}
+
+TEST_CASE("spare copies: the stick is another one by the time that the copies hear of the rename")
+{
+    Rig rig;
+    rig.disk.driveNumbers["/e"] = "first stick";
+    rig.disk.restart();
+    SpareCopies app = rig.app(onStick);
+    CHECK(rig.save(app, onStick, "Songs/Bus.rib", "bus"));
+    const HomeThen then{markOf(rig.disk, onStick.folder), "first stick"};
+    const auto last = rig.renameOnDisk(onStick, "Songs/Bus.rib", "Songs/Late bus.rib", "bus with a roof");
+    rig.disk.driveNumbers["/e"] = "second stick";
+    const auto hear = [&] {
+        return app.renamed(onStick.at("Songs/Bus.rib"), onStick.at("Songs/Late bus.rib"), last,
+                           checksumOf("bus with a roof"), then);
+    };
+    const Songs before = rig.songsIn(spare);
+    CHECK(!hear());
+    CHECK(rig.songsIn(spare) == before);
+    rig.disk.driveNumbers["/e"] = "first stick";
+    CHECK(hear());
+    CHECK(rig.copies() == Names{"bus with a roof"});
+}
+
+TEST_CASE("spare copies: the copy of a save is half in its place when the song is renamed")
+{
+    const std::string from = "Songs/Bus.rib";
+    const std::string to = "Songs/Late bus.rib";
+    Rig ready;
+    for (const std::string name : {"Songs/Car.rib", "Songs/Tram.rib", from.c_str(), to.c_str()})
+        CHECK(ready.save(older, name, name));
+    for (const std::string& saved : {from, to}) { // The other song goes after that.
+        const auto save = [&](Rig& rig, SpareCopies& app, const std::function<void()>& prepare) {
+            app.start();
+            rig.disk.restart();
+            prepare();
+            return rig.save(app, older, saved, "a new state");
+        };
+        Rig whole = ready;
+        SpareCopies wholeApp = whole.app(older);
+        CHECK(save(whole, wholeApp, [] {}));
+        for (int call = 1; call <= whole.disk.calls(); ++call) {
+            CAPTURE(saved);
+            CAPTURE(whole.disk.call(call));
+            Rig rig = ready;
+            SpareCopies app = rig.app(older);
+            save(rig, app, [&] { rig.disk.failFrom(call, DiskResult::inUse); });
+            rig.disk.repair();
+            rig.disk.takeAway(older.at(to));
+            CHECK(rig.rename(app, older, from, to, "bus with a roof"));
+            for (const fs::path& file : rig.disk.filesIn(spare / "kept"))
+                CHECK((Rig::isSong(file) || file.filename() == "about-this-folder.txt"));
+            CHECK(rig.askedAt(older).empty());
+            CHECK(rig.songsIn(spare / "kept" / markOf(rig.disk, older.folder)) == rig.songsIn(older.folder));
+        }
+    }
+}
+
+TEST_CASE("spare copies: the app cannot read its list of home folders when a song is renamed, so no copy changes")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    SpareCopies app = rig.app(older);
+    const Songs before = rig.songsIn(spare);
+    rig.disk.failEvery("read", "homes", DiskResult::inUse);
+    CHECK(!rig.rename(app, older, "Songs/Bus.rib", "Songs/Late bus.rib", "bus with a roof"));
+    CHECK(rig.songsIn(spare) == before);
+    rig.disk.repair();
+    CHECK(app.renamed(older.at("Songs/Bus.rib"), older.at("Songs/Late bus.rib"), checksumOf("bus"),
+                      checksumOf("bus with a roof")));
+    CHECK(rig.copies() == Names{"bus with a roof"});
+}
+
+TEST_CASE("spare copies: a song gets another name, and the app is stopped or a call fails anywhere")
+{
+    const std::string from = "Songs/Bus.rib";
+    const std::string to = "Songs/Late bus.rib";
+    Rig ready;
+    for (const std::string name : {"Songs/Car.rib", from.c_str(), to.c_str()})
+        CHECK(ready.save(older, name, name));
+    ready.disk.takeAway(older.at(to)); // Another song had this name.
+    const auto last = ready.renameOnDisk(older, from, to, "bus with a roof");
+    const Songs songs = ready.songsIn(older.folder);
+    const fs::path kept = spare / "kept" / markOf(ready.disk, older.folder);
+    ready.disk.restart();
+    const auto hear = [&](Rig& rig) {
+        SpareCopies app = rig.app(older);
+        return app.renamed(older.at(from), older.at(to), last, checksumOf("bus with a roof"));
+    };
+    const auto then = [&](Rig& rig) {
+        const auto hasCopyOf = [&](const std::string& contents) { // Perhaps with an ending more.
+            return std::ranges::any_of(rig.disk.filesIn(spare),
+                                       [&](const fs::path& file) { return rig.disk.at(file) == contents; });
+        };
+        CHECK(hasCopyOf("Songs/Car.rib"));
+        CHECK(hasCopyOf(to));
+        CHECK((hasCopyOf(from) || hasCopyOf("bus with a roof")));
+        CHECK(hear(rig)); // The app tries again.
+        CHECK(rig.songsIn(kept) == songs);
+        CHECK(rig.copies(spare / "missing") == Names{to});
+        CHECK(rig.copies(spare / "lost").empty());
+        CHECK(rig.songsIn(older.folder) == songs);
+    };
+    const auto work = [&](Rig& rig) { static_cast<void>(hear(rig)); };
+    withTroubleAtEachCall(ready, work, then);
+    withOneFailure(ready, work, then);
 }
 
 TEST_CASE("spare copies: to save in the folder of another copy of the app does not count as going back to it")
