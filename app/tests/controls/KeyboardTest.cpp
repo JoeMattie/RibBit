@@ -146,11 +146,11 @@ TEST_CASE("the keyboard's buttons are named, explained, large enough to tap and 
 TEST_CASE("the computer's keys play notes only when switched on")
 {
     KeyboardRig rig;
-    CHECK_FALSE(rig.type('a'));
+    CHECK_FALSE(rig.type('z'));
     CHECK_FALSE(rig.app.editor.canUndo());
 
     click(rig.area, "Computer keys");
-    CHECK(rig.type('a')); // The first C on screen.
+    CHECK(rig.type('z')); // The first C on screen.
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
     rig.runSteps(8);
     CHECK(rig.run(1000) > silent);
@@ -158,32 +158,33 @@ TEST_CASE("the computer's keys play notes only when switched on")
     rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 
-    CHECK(rig.type('w'));
+    CHECK(rig.type('s'));
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(49));
     rig.letGo();
-    CHECK(rig.type(';'));
+    CHECK(rig.type('/'));
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(64));
     rig.letGo();
 }
 
-TEST_CASE("Z and X change the octave, and shortcuts are left to others")
+TEST_CASE("[ and ] change the octave, also with Computer off, and shortcuts are left to others")
 {
     KeyboardRig rig;
-    click(rig.area, "Computer keys");
-    CHECK(rig.type('x'));
-    rig.letGo();
-    CHECK(rig.type('a'));
-    CHECK(rig.noteAt(0, 0)->pitch == Pitch(60));
-    rig.letGo();
-    CHECK(rig.type('z'));
-    rig.letGo();
-    CHECK(rig.type('a'));
-    CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
-    rig.letGo();
+    for (const bool isOn : {false, true}) {
+        CAPTURE(isOn);
+        rig.app.toggles.setComputerKeysPlayNotes(isOn);
+        for (const auto& [key, view] : {std::pair{']', "C-2 to B-3"}, std::pair{'[', "C-1 to B-2"},
+                                        std::pair{'[', "C-0 to B-1"}, std::pair{']', "C-1 to B-2"}}) {
+            CHECK(rig.type(key));
+            CHECK(rig.type(key)); // It repeats while it is held.
+            CHECK(rig.range().getDescription() == view);
+            rig.letGo();
+        }
+    }
+    CHECK_FALSE(rig.app.editor.canUndo());
 
     const juce::KeyPress copy('c', juce::ModifierKeys::commandModifier, 0);
-    const juce::KeyPress selectAll('a', juce::ModifierKeys::commandModifier, 0);
+    const juce::KeyPress octaveWithShift(']', juce::ModifierKeys::shiftModifier, 0);
     CHECK_FALSE(rig.area.windowKeys().keyPressed(copy, nullptr));
-    CHECK_FALSE(rig.area.windowKeys().keyPressed(selectAll, nullptr));
+    CHECK_FALSE(rig.area.windowKeys().keyPressed(octaveWithShift, nullptr));
     CHECK_FALSE(rig.type('q'));
 }

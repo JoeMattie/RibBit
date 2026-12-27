@@ -1,9 +1,15 @@
+if(APPLE)
+    set(tests_for_this_system AccentKeysMacTest.mm)
+endif()
 iconsequence_app_test(shell SOURCES
+    AccentKeysTest.cpp
     ComputerKeysOnPageTest.cpp
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
+    HotkeysOnPageTest.cpp
+    KeyGuideTest.cpp
     LargePanelTest.cpp
     LaunchOptionsTest.cpp
     LeftShelfOnPageTest.cpp
@@ -12,4 +18,5 @@ iconsequence_app_test(shell SOURCES
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
-    WindowSizeTest.cpp)
+    WindowSizeTest.cpp
+    ${tests_for_this_system})

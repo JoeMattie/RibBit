@@ -207,17 +207,24 @@ private:
         const fs::path to = places[random() % places.size()];
         if (from.empty()) // First, the song needs a file.
             return save(false);
+        const bool isMove = states % 2 == 0 && chance(50);
         const bool mustWork = !failing && from != to && disk.has(from) && !disk.has(to) && isFree(from, {}) &&
                               app->keeper->nextSave() == NextSave::goesAhead;
-        const auto hearRename = [this, mustWork, before = savesChosen](const RenameEnd& end) {
+        const bool isSaving = !beingSaved.empty();
+        const auto hearRename = [this, isMove, isSaving, mustWork, before = savesChosen](const RenameEnd& end) {
             note(end.renamed ? "renamed" : "not renamed");
             const bool hasOtherFile = savesChosen != before; // The person chose Save as between the two steps.
             require(end.renamed || !mustWork || hasOtherFile, "nothing was in the way of a rename, but the app says so");
-            require(app->keeper->file() == end.file || !end.renamed, "the song has not followed its file");
+            // A move is about the file. By then, the song can have got another one from Save as.
+            const bool mustFollow = end.renamed && !(isMove && (isSaving || hasOtherFile));
+            require(app->keeper->file() == end.file || !mustFollow, "the song has not followed its file");
         };
-        if (chance(50)) {
-            note("rename " + textOf(from) + " to " + textOf(to));
-            app->keeper->renameFile(to, hearRename);
+        if (isMove || chance(50)) {
+            note((isMove ? "move " : "rename ") + textOf(from) + " to " + textOf(to));
+            if (isMove)
+                app->keeper->moveFile(from, to, hearRename);
+            else
+                app->keeper->renameFile(to, hearRename);
             return;
         }
         note("save " + current + " and rename " + textOf(from) + " to " + textOf(to));

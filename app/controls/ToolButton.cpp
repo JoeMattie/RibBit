@@ -66,6 +66,12 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
     setMouseClickGrabsKeyboardFocus(false);
 }
 
+juce::String ToolButton::getTooltip()
+{
+    const auto key = keyNow();
+    return Button::getTooltip() + (key.isEmpty() ? juce::String{} : " (" + key + ")");
+}
+
 std::optional<juce::Colour> ToolButton::signColourNow() const
 {
     if (!isEnabled())

@@ -174,6 +174,14 @@ public:
         return *answer;
     }
 
+    RenameEnd move(const fs::path& file, const fs::path& newFile)
+    {
+        std::optional<RenameEnd> answer;
+        keeper->moveFile(file, newFile, [&](const RenameEnd& end) { answer = end; });
+        REQUIRE(workUntil([&] { return answer.has_value(); }));
+        return *answer;
+    }
+
     SaveEnd saveCopy(const fs::path& file, Agreed agreed = {})
     {
         std::optional<SaveEnd> answer;
@@ -553,6 +561,162 @@ TEST_CASE("real files: a song that another program has open gets its new name on
     CHECK(app.rename(songs / "Late bus.rib").renamed);
     CHECK(namesIn(songs) == Names{"Late bus.rib"});
 }
+
+/// The song A is open and saved as Bus.rib, and a folder is beside it.
+struct MoveRig {
+    MoveRig()
+    {
+        fs::create_directories(drafts);
+        app.keeper->songChanged(songNamed("A"));
+        REQUIRE(app.save(songs / "Bus.rib").saved);
+        app.keeper->songChanged(songNamed("B")); // Not saved.
+        contents = textIn(songs / "Bus.rib");
+    }
+
+    /// The song is whole, and in this folder only.
+    void checkOnlyIn(const fs::path& place)
+    {
+        CHECK(textIn(place / "Bus.rib") == contents);
+        CHECK(fs::exists(songs / "Bus.rib") == (place == songs));
+        CHECK(fs::exists(drafts / "Bus.rib") == (place == drafts));
+        CHECK(app.keeper->file() == place / "Bus.rib");
+        CHECK(app.keeper->hasUnsavedChanges());
+    }
+
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    const fs::path drafts = songs / "Drafts";
+    std::string contents;
+    RealApp app{folder.path / "private"};
+};
+
+TEST_CASE("real files: a song is moved with its date and its rights")
+{
+    MoveRig rig;
+    const fs::path other = rig.songs / pathOf("Größe 😀.rib");
+    put(other, "another song");
+    const auto changed = fs::last_write_time(other) - std::chrono::hours(100);
+    fs::last_write_time(other, changed);
+    fs::permissions(other, fs::perms::owner_read, fs::perm_options::replace);
+    const auto rights = fs::status(other).permissions();
+    const RenameEnd end = rig.app.move(other, rig.drafts / other.filename());
+    CHECK(end.renamed);
+    CHECK(end.content == checksumOf("another song"));
+    CHECK(namesIn(rig.drafts) == Names{textOf(other.filename())});
+    CHECK(textIn(end.file) == "another song");
+    CHECK((fs::last_write_time(end.file) == changed));
+    CHECK((fs::status(end.file).permissions() == rights));
+    fs::permissions(end.file, fs::perms::owner_all, fs::perm_options::replace); // Windows deletes no read-only file.
+    rig.checkOnlyIn(rig.songs);
+
+    CHECK(rig.app.move(rig.songs / "Bus.rib", rig.drafts / "Bus.rib").renamed);
+    rig.checkOnlyIn(rig.drafts);
+    CHECK(rig.app.save(rig.app.keeper->file()).saved);
+    CHECK(namesIn(rig.songs) == Names{"Drafts"});
+    CHECK(openSongFile(realDisk(), rig.drafts / "Bus.rib", synthRules()).value().song.name == "B");
+}
+
+TEST_CASE("real files: a moved song replaces nothing, also not with other capitals")
+{
+    MoveRig rig;
+    std::string theirs = "Bus.rib";
+    SUBCASE("the same name") {}
+    SUBCASE("other capitals")
+    {
+        theirs = "bUS.rib";
+        put(rig.drafts / theirs, "");
+        if (!fs::exists(rig.drafts / "Bus.rib")) // Not on every drive.
+            return;
+    }
+    put(rig.drafts / theirs, "theirs");
+    CHECK(rig.app.move(rig.songs / "Bus.rib", rig.drafts / "Bus.rib").reason == DiskResult::taken);
+    CHECK(namesIn(rig.drafts) == Names{theirs});
+    CHECK(textIn(rig.drafts / theirs) == "theirs");
+    CHECK(textIn(rig.songs / "Bus.rib") == rig.contents);
+}
+
+TEST_CASE("real files: the open song is moved, whatever path leads to it")
+{
+    MoveRig rig;
+    fs::path chosen = rig.songs / "Bus.rib";
+    SUBCASE("through a folder that is a link")
+    {
+        chosen = rig.folder.path / "Link" / "Bus.rib";
+        if (!linkFolder(rig.songs, chosen.parent_path()))
+            return;
+    }
+    SUBCASE("with other capitals")
+    {
+        chosen = rig.songs / "bUS.rib";
+        if (!fs::exists(chosen))
+            return;
+    }
+    CHECK(rig.app.move(chosen, rig.drafts / "Bus.rib").renamed);
+    rig.checkOnlyIn(rig.drafts);
+}
+
+TEST_CASE("real files: a link to the open song stays, and a second name of its file goes alone")
+{
+    MoveRig rig;
+    const fs::path name = rig.songs / "Second.rib";
+    std::error_code error;
+    bool isLink = false;
+    SUBCASE("a link")
+    {
+        isLink = true;
+        fs::create_symlink(rig.songs / "Bus.rib", name, error); // Windows allows that only to some people.
+    }
+    SUBCASE("a second name") { fs::create_hard_link(rig.songs / "Bus.rib", name, error); }
+    if (error)
+        return;
+    const RenameEnd end = rig.app.move(name, rig.drafts / "Second.rib");
+    CHECK(end.renamed == !isLink);
+    CHECK(namesIn(rig.drafts) == (isLink ? Names{} : Names{"Second.rib"}));
+    rig.checkOnlyIn(rig.songs);
+}
+
+TEST_CASE("real files: a song that another program has open is moved on a Mac, and stays on Windows")
+{
+    MoveRig rig;
+    const bool isMac = fs::path::preferred_separator == '/';
+    std::ifstream other(rig.songs / "Bus.rib", std::ios::binary);
+    REQUIRE(other.is_open());
+    const RenameEnd end = rig.app.move(rig.songs / "Bus.rib", rig.drafts / "Bus.rib");
+    CHECK(end.renamed == isMac);
+    CHECK(end.reason == (isMac ? std::nullopt : std::optional(DiskResult::inUse)));
+    rig.checkOnlyIn(isMac ? rig.drafts : rig.songs);
+    other.close();
+    if (!isMac)
+        CHECK(rig.app.move(rig.songs / "Bus.rib", rig.drafts / "Bus.rib").renamed);
+    rig.checkOnlyIn(rig.drafts);
+}
+
+#ifndef _WIN32 // On Windows, a folder has another kind of rights.
+TEST_CASE("real files: a song does not leave a folder that nobody may change, and does not come into one")
+{
+    MoveRig rig;
+    const fs::path closed = [&] {
+        fs::path chosen = rig.songs;
+        SUBCASE("out of it") {}
+        SUBCASE("into it") { chosen = rig.drafts; }
+        return chosen;
+    }();
+    fs::permissions(closed, fs::perms::owner_write, fs::perm_options::remove);
+    const RenameEnd end = rig.app.move(rig.songs / "Bus.rib", rig.drafts / "Bus.rib");
+    fs::permissions(closed, fs::perms::owner_write, fs::perm_options::add);
+    CHECK(end.reason == DiskResult::notAllowed);
+    rig.checkOnlyIn(rig.songs);
+}
+#endif
+
+#ifdef __APPLE__ // Every Mac has a second drive in this place, and nobody can write there.
+TEST_CASE("real files: a song is not moved to another drive")
+{
+    MoveRig rig;
+    CHECK(rig.app.move(rig.songs / "Bus.rib", fs::path("/usr/share/Bus.rib")).reason == DiskResult::otherDrive);
+    rig.checkOnlyIn(rig.songs);
+}
+#endif
 
 TEST_CASE("real files: the original of a repaired song stays, whatever name leads to it")
 {

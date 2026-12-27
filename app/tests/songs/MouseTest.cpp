@@ -211,6 +211,7 @@ struct PageRig : SongRig {
     void type(int key)
     {
         window.getPeer()->handleKeyPress(KeyPress{key});
+        window.getPeer()->handleKeyUpOrDown(false);
         deliverAll();
     }
     void deliverAll()
