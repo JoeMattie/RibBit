@@ -16,6 +16,7 @@ struct Turn {
     ControlValue from;
     ControlValue to;
     Settings others = {};
+    double sampleRate = 44100;
 };
 
 /// Turns a control of the first instrument.

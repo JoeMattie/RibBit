@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -24,9 +25,32 @@ namespace {
 constexpr double limit = -50;
 constexpr double limitAsLevel = 0.003; // The same limit, as the spec gives it for these comparisons.
 
-const std::vector<std::string> waves{"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse 50", "pulse 25",
-    "pulse 12.5", "pulse 6.25", "bump", "organ", "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"};
-constexpr std::size_t wavesWithPitch = 15; ///< They come first. The others are noise, which leaves no gap.
+/// With their widths, because a width stays when another wave is chosen.
+const std::vector<std::string> waves{"sine 50", "triangle 50", "stair_triangle 50", "saw 50", "stair_saw 50", "pulse 50",
+    "pulse 25", "pulse 12.5", "pulse 6.25", "bump 50", "organ 50", "chime 50", "voice 50", "tear 50", "metal 50",
+    "sine 5", "triangle 20", "stair_triangle 12.5", "saw 5", "stair_saw 30", "bump 10", "organ 20", "chime 5",
+    "voice 10", "tear 25", "metal 20", "crunch", "hiss", "clap"};
+constexpr std::size_t wavesWithPitch = 26; ///< They come first. The others are noise, which leaves no gap.
+
+/// Those with a table of its own for each width.
+const std::vector<std::string> bentWaves{
+    "sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ", "chime", "voice", "tear", "metal"};
+
+double rateOf(std::size_t turn)
+{
+    return turn % 2 == 0 ? 44100 : 48000;
+}
+
+bool isMetal(const std::string& wave)
+{
+    return wave.starts_with("metal");
+}
+
+/// A note with a gap at 6,279 Hz. Metal has half the pitch of its note.
+int pitchWithGap(const std::string& wave)
+{
+    return isMetal(wave) ? 120 : 108; // C-7 or C-6.
+}
 
 constexpr int change = 11025; // The recordings change something after 250 ms, or a few samples later.
 
@@ -36,7 +60,7 @@ std::vector<float> recordTurn(const Turn& turn, const ControlValue& from, const 
 {
     Settings settings = turn.others;
     put(settings, turn.control, from);
-    Tape tape(songWith({settings}));
+    Tape tape(songWith({settings}), turn.sampleRate);
     tape.player.sound(0, {.pitch = Pitch{pitch}});
     tape.record(change + framesLater);
     setControl(turn.control, to)(tape);
@@ -45,9 +69,9 @@ std::vector<float> recordTurn(const Turn& turn, const ControlValue& from, const 
     return tape.left;
 }
 
-double loudestAbove8kHz(const std::vector<float>& sound, int from, int until)
+double loudestAbove8kHz(const std::vector<float>& sound, int from, int until, double sampleRate = 44100)
 {
-    const std::vector<double> rest = above8kHz(sound, 44100);
+    const std::vector<double> rest = above8kHz(sound, sampleRate);
     double loudest = 0;
     for (int frame = from; frame < until; ++frame)
         loudest = std::max(loudest, std::abs(rest[static_cast<std::size_t>(frame)]));
@@ -55,25 +79,27 @@ double loudestAbove8kHz(const std::vector<float>& sound, int from, int until)
 }
 
 /// In the 50 ms after the change.
-double loudestAfterIt(const std::vector<float>& sound, int framesLater = 0)
+double loudestAfterIt(const std::vector<float>& sound, int framesLater = 0, double sampleRate = 44100)
 {
-    return loudestAbove8kHz(sound, change + framesLater, change + framesLater + 2205);
+    const int from = change + framesLater;
+    return loudestAbove8kHz(sound, from, from + static_cast<int>(sampleRate / 20), sampleRate);
 }
 
 /// For sounds that have something above 8 kHz of their own. They are compared with the old setting all the
 /// way and with the new one all the way.
 void checkAgainstBothSettings(const Turn& turn)
 {
-    constexpr int settled = change + 4410; // 100 ms later.
+    const int settled = change + static_cast<int>(turn.sampleRate / 10); // 100 ms later.
+    const auto loudest = [&](const std::vector<float>& sound) { return loudestAfterIt(sound, 0, turn.sampleRate); };
     const std::vector<float> before = recordTurn(turn, turn.from, turn.from);
     const std::vector<float> after = recordTurn(turn, turn.to, turn.to);
     const std::vector<float> turned = recordTurn(turn, turn.from, turn.to);
     CHECK(std::equal(turned.begin(), turned.begin() + change, before.begin()));
 
-    CHECK(loudestAfterIt(turned) < std::max(loudestAfterIt(before), loudestAfterIt(after)) + limitAsLevel);
+    CHECK(loudest(turned) < std::max(loudest(before), loudest(after)) + limitAsLevel);
 
     double difference = 0;
-    for (std::size_t frame = settled; frame < turned.size(); ++frame)
+    for (auto frame = static_cast<std::size_t>(settled); frame < turned.size(); ++frame)
         difference = std::max(difference, std::abs(double{turned[frame]} - after[frame]));
     CHECK(difference < 0.0000316); // -90 dBFS.
 }
@@ -83,7 +109,7 @@ void checkAgainstBothSettings(const Turn& turn)
 TEST_CASE("another Wave, Type or Sub comes in without a click, and then sounds as if it had always been there")
 {
     std::vector<Turn> turns;
-    for (std::size_t index = 0; index < waves.size(); ++index) // The test of all 306 changes runs by hand.
+    for (std::size_t index = 0; index < waves.size(); ++index) // The test of all 812 changes runs by hand.
         turns.push_back({"waveform", waves[index], waves[(index + 5) % waves.size()]});
     for (const std::string wave : {"saw", "hiss"})
         for (const std::string type : {"band", "high"}) {
@@ -114,7 +140,7 @@ double clickInGap(const Turn& turn, int pitch, double hertz, double width, int r
         for (int run = 0; run < runs; ++run) {
             Settings settings = turn.others;
             put(settings, turn.control, from);
-            Tape tape(songWith({settings}));
+            Tape tape(songWith({settings}), turn.sampleRate);
             tape.player.sound(0, {.pitch = Pitch{pitch}});
             tape.record(tape.framesIn(0.1) + 17 * run);
             const int turnedAt = tape.length();
@@ -153,57 +179,108 @@ std::vector<double> widthsOfDrag(double from, double to)
     return widths;
 }
 
-/// A held pulse whose Width is dragged from the change on. `stepsLater` moves the steps to other places in the wave.
-std::vector<float> recordDrag(const std::vector<double>& widths, int pitch, int framesLater)
+/// A held note whose Width is dragged from the change on. `stepsLater` moves the steps to other places in the wave.
+std::vector<float> recordDrag(
+    const std::string& wave, const std::vector<double>& widths, int pitch, int framesLater, double sampleRate)
 {
-    Tape tape(songWith({withWave("pulse", {{"width", widths.back()}})}));
+    Tape tape(songWith({withWave(wave, {{"width", widths.back()}})}), sampleRate);
     tape.player.sound(0, {.pitch = Pitch{pitch}});
     tape.record(change + framesLater);
     for (const double width : widths) {
         setControl("width", width)(tape);
-        tape.record(441 + framesLater % 5);
+        tape.record(tape.framesIn(0.01) + framesLater % 5);
     }
     tape.recordSeconds(0.1);
     return tape.left;
 }
 
+using Widths = std::pair<double, double>;
+
+constexpr std::array jumps{Widths{50, 25}, Widths{50, 6.25}, Widths{50, 5}, Widths{50, 49}, Widths{37, 12.5},
+    Widths{30, 31}, Widths{5, 41.7}};
+constexpr std::array drags{Widths{50, 5}, Widths{50, 30}, Widths{14, 5}};
+
+void checkJump(const std::string& wave, const Widths& widths, double sampleRate)
+{
+    for (const auto& [from, to] : {widths, Widths{widths.second, widths.first}}) {
+        CAPTURE(wave);
+        CAPTURE(from);
+        CAPTURE(to);
+        CAPTURE(sampleRate);
+        const Turn turn{"width", from, to, withWave(wave), sampleRate};
+        checkAgainstBothSettings(turn);
+        CHECK(clickInGap(turn, pitchWithGap(wave), 6279, 700) < limit);
+        if (!isMetal(wave))
+            CHECK(clickInGap(turn, 120, 12558, 700) < limit); // C-7
+    }
+}
+
+void checkDrag(const std::string& wave, const Widths& range, double sampleRate, int runs)
+{
+    CAPTURE(wave);
+    CAPTURE(range.first);
+    CAPTURE(range.second);
+    CAPTURE(sampleRate);
+    const std::vector<double> widths = widthsOfDrag(range.first, range.second);
+    const int until = change + static_cast<int>(static_cast<double>(widths.size()) * sampleRate / 100);
+    double held = 0;
+    for (const double width : widths) {
+        const Turn turn{"width", width, width, withWave(wave), sampleRate};
+        held = std::max(held, loudestAbove8kHz(recordTurn(turn, turn.from, turn.to), change, until, sampleRate));
+    }
+    for (int run = 0; run < runs; ++run) {
+        CAPTURE(run);
+        const std::vector<float> low = recordDrag(wave, widths, 60, 17 * run, sampleRate);
+        CHECK(loudestAbove8kHz(low, change, until, sampleRate) < held + limitAsLevel);
+        const std::vector<float> high = recordDrag(wave, widths, pitchWithGap(wave), 17 * run, sampleRate);
+        const std::vector<double> gap = levelsNear(high, 6279, 700, sampleRate);
+        CHECK(decibels(*std::max_element(gap.begin() + change - 221, gap.begin() + until)) < limit);
+    }
+}
+
 } // namespace
 
-TEST_CASE("a jump of Width does not click, and then the pulse sounds as if it had always been that wide")
+TEST_CASE("a jump of Width does not click, and then the wave sounds as if it had always been that wide")
 {
-    for (const auto& [from, to] : {std::pair(50.0, 25.0), std::pair(50.0, 6.25), std::pair(50.0, 5.0),
-             std::pair(50.0, 49.0), std::pair(37.0, 12.5), std::pair(30.0, 31.0), std::pair(5.0, 41.7)})
-        for (const auto& [start, end] : {std::pair(from, to), std::pair(to, from)}) {
-            CAPTURE(start);
-            CAPTURE(end);
-            const Turn turn{"width", start, end, withWave("pulse")};
-            checkAgainstBothSettings(turn);
-            CHECK(clickInGap(turn, 108, 6279, 700) < limit); // C-6
-            CHECK(clickInGap(turn, 120, 12558, 700) < limit); // C-7
-        }
+    for (const Widths& widths : jumps)
+        checkJump("pulse", widths, 44100);
+    for (std::size_t wave = 0; wave < bentWaves.size(); ++wave) // The test of all jumps runs by hand.
+        checkJump(bentWaves[wave], jumps[(wave + 2) % jumps.size()], rateOf(wave));
 }
 
 TEST_CASE("Width does not click while a hand drags it")
 {
-    for (const auto& [from, to] : {std::pair(50.0, 5.0), std::pair(50.0, 30.0), std::pair(14.0, 5.0)}) {
-        CAPTURE(from);
-        CAPTURE(to);
-        const std::vector<double> widths = widthsOfDrag(from, to);
-        const int until = change + static_cast<int>(widths.size()) * 441;
-        double held = 0;
-        for (const double width : widths) {
-            const Turn turn{"width", width, width, withWave("pulse")};
-            held = std::max(held, loudestAbove8kHz(recordTurn(turn, turn.from, turn.to), change, until));
+    for (const Widths& range : drags)
+        checkDrag("pulse", range, 44100, 8);
+    for (std::size_t wave = 0; wave < bentWaves.size(); ++wave)
+        checkDrag(bentWaves[wave], drags[wave % drags.size()], rateOf(wave + 1), 1);
+}
+
+namespace {
+
+void checkWidthsOn(std::size_t firstWave, std::size_t lastWave)
+{
+    for (std::size_t wave = firstWave; wave <= lastWave; ++wave)
+        for (const double sampleRate : {44100.0, 48000.0}) {
+            for (const Widths& widths : jumps)
+                checkJump(bentWaves[wave], widths, sampleRate);
+            for (const Widths& range : drags)
+                checkDrag(bentWaves[wave], range, sampleRate, 8);
         }
-        for (int run = 0; run < 8; ++run) {
-            CAPTURE(run);
-            const std::vector<float> low = recordDrag(widths, 60, 17 * run);
-            CHECK(loudestAbove8kHz(low, change, until) < held + limitAsLevel);
-            const std::vector<float> high = recordDrag(widths, 108, 17 * run);
-            const std::vector<double> gap = levelsNear(high, 6279, 700, 44100);
-            CHECK(decibels(*std::max_element(gap.begin() + change - 221, gap.begin() + until)) < limit);
-        }
-    }
+}
+
+} // namespace
+
+// Run them by hand after a change to the waves or to how a width fades, in a release build:
+// clicks_tests --no-skip -tc="Width does not click on any*"
+TEST_CASE("Width does not click on any wave: Sine to Stair Saw" * doctest::skip())
+{
+    checkWidthsOn(0, 4);
+}
+
+TEST_CASE("Width does not click on any wave: Bump to Metal" * doctest::skip())
+{
+    checkWidthsOn(5, 10);
 }
 
 // All changes that the spec names. Run it by hand after a change to the waves, in a release build:
@@ -219,8 +296,7 @@ TEST_CASE("no change from one wave to another clicks, among all of them" * docte
             checkAgainstBothSettings({"waveform", waves[from], waves[to]});
             if (from > to || from >= wavesWithPitch || to >= wavesWithPitch)
                 continue; // In the gap, the way back is tried together with the way there.
-            const bool hasMetal = waves[from] == "metal" || waves[to] == "metal"; // It has half the pitch of the note.
-            const int pitch = hasMetal ? 120 : 108;
+            const int pitch = std::max(pitchWithGap(waves[from]), pitchWithGap(waves[to]));
             CHECK(clickInGap({"waveform", waves[from], waves[to]}, pitch, 6279, 700, 24) < limit);
         }
 }
@@ -339,7 +415,7 @@ void checkTuneOn(std::size_t firstWave, std::size_t lastWave)
 
 // Run them by hand after a change to the waves or to how the pitch moves, in a release build:
 // clicks_tests --no-skip -tc="Tune does not click on any*"
-// That takes some minutes. They are three so that they can run side by side.
+// That takes some minutes. They are five so that they can run side by side.
 TEST_CASE("Tune does not click on any wave: Sine to Stair Saw" * doctest::skip())
 {
     checkTuneOn(0, 4);
@@ -353,4 +429,14 @@ TEST_CASE("Tune does not click on any wave: Pulse to Bump" * doctest::skip())
 TEST_CASE("Tune does not click on any wave: Organ to Metal" * doctest::skip())
 {
     checkTuneOn(10, 14);
+}
+
+TEST_CASE("Tune does not click on any wave: narrow, Sine to Stair Saw" * doctest::skip())
+{
+    checkTuneOn(15, 19);
+}
+
+TEST_CASE("Tune does not click on any wave: narrow, Bump to Metal" * doctest::skip())
+{
+    checkTuneOn(20, 25);
 }

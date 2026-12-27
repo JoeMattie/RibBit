@@ -105,13 +105,13 @@ TEST_CASE("a sound plays its wave as wide as Width says, and noise has no width"
         const auto waveform = static_cast<Waveform>(index);
         const std::string id{controlInfo(Control::waveform).choices[index].id};
         CAPTURE(id);
-        CHECK((sound(id, 30).source() != sound(id, 50).source()) == hasWidth(waveform));
+        const bool isNoise = waveform == Waveform::crunch || waveform == Waveform::hiss || waveform == Waveform::clap;
+        CHECK(hasWidth(waveform) == !isNoise);
+        CHECK((sound(id, 30).source() != sound(id, 50).source()) == !isNoise);
         CHECK(sound(id, 30).source() == sound(id, 30).source());
         CHECK(sound(id, 50).source().table == (waveOf(waveform).table ? &*waveOf(waveform).table : nullptr));
         CHECK(sound(id, 50).heldTable() == nullptr);
     }
-    for (const Waveform noise : {Waveform::crunch, Waveform::hiss, Waveform::clap})
-        CHECK_FALSE(hasWidth(noise));
 }
 
 TEST_CASE("every choice of a list has its own id")
