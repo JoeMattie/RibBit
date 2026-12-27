@@ -218,6 +218,7 @@ private:
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
+    int savesAsRunning = 0;
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterDeleting;
     std::optional<juce::File> waitingToOpen;
