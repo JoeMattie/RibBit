@@ -54,6 +54,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
+    wasInFront = keys.isInFront();
 
     piano.onTouch = [this](int finger, auto key, const auto& touch) { return play(finger, key, touch); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
@@ -206,15 +207,19 @@ void KeyboardArea::togglesChanged()
 /// was hit, and when: the screen can be busy for a moment before it hears of it.
 void KeyboardArea::midiCame(int keyboard, const juce::MidiMessage& message, std::chrono::microseconds age)
 {
+    const auto now = workspace.keyClock();
+    observeFront(now);
     if (message.isAllNotesOff() || message.isAllSoundOff())
         return letGoOfMidi(keyboard);
     if (!message.isNoteOnOrOff())
         return;
     const int number = message.getNoteNumber();
     const int finger = fingerOfMidi(keyboard, message.getChannel(), number);
-    const auto when = workspace.keyClock() - age;
+    const auto when = now - age;
     piano.lift(finger, {.when = when}); // Also before a new hit, in case nobody said that it went up.
     if (!message.isNoteOn() || !keys.isInFront() || !panels.isPageInReach())
+        return;
+    if (cameBackAt && when < *cameBackAt)
         return;
     if (const auto key = keyOfMidi(number)) {
         constexpr int checksPerSecond = 30;
@@ -247,10 +252,21 @@ std::optional<Key> KeyboardArea::keyOfMidi(int number) const
     return Key(*pitch, isOnlyInTopRow ? KeyRow::top : KeyRow::bottom);
 }
 
+void KeyboardArea::observeFront(WaitingKeys::Time now)
+{
+    const bool inFront = keys.isInFront();
+    if (inFront == wasInFront)
+        return;
+    wasInFront = inFront;
+    if (inFront)
+        cameBackAt = now;
+    else
+        letGoOfAll();
+}
+
 void KeyboardArea::letGoWhenBehind()
 {
-    if (!keys.isInFront())
-        letGoOfAll();
+    observeFront(workspace.keyClock());
     const auto isHeldByMidi = [](const auto& one) {
         return one.first >= firstMidiFinger && one.second.press != Press::none;
     };
@@ -261,8 +277,7 @@ void KeyboardArea::letGoWhenBehind()
 /// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.
 void KeyboardArea::globalFocusChanged(juce::Component*)
 {
-    if (const auto* window = getPeer(); window != nullptr && !window->isFocused())
-        letGoOfAll();
+    observeFront(workspace.keyClock());
 }
 
 /// Returns whether one was held.

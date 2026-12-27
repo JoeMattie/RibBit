@@ -1,6 +1,7 @@
 #include "MidiKeyboards.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace iconsequence {
@@ -22,10 +23,14 @@ bool isTicking(const juce::MidiMessage& message)
 }
 
 /// A message brings the time at which it came. One without a time, or with an impossible one, counts as new.
+/// A 32-bit counter of milliseconds starts again every 2^32 ms, as the Core MIDI time stamps on a Mac do.
 std::chrono::microseconds ageOf(const juce::MidiMessage& message, double nowInSeconds)
 {
     constexpr double longest = 10;
-    const double age = nowInSeconds - message.getTimeStamp();
+    constexpr double wrap = 4294967296.0 * 0.001;
+    double age = std::fmod(nowInSeconds - message.getTimeStamp(), wrap);
+    if (age < 0)
+        age += wrap;
     const std::chrono::duration<double> seconds{age > 0 && age < longest ? age : 0};
     return std::chrono::duration_cast<std::chrono::microseconds>(seconds);
 }

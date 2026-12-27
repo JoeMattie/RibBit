@@ -54,6 +54,7 @@ private:
     void letGoOfMidi(int keyboard);
     std::optional<Key> keyOfMidi(int number) const;
     void globalFocusChanged(juce::Component*) override;
+    void observeFront(WaitingKeys::Time now);
     void letGoWhenBehind();
     bool letGoOfLetters();
     void letGoOfAll();
@@ -72,6 +73,10 @@ private:
         std::optional<Key> key; ///< Only when it sounds.
     };
     std::map<int, HeldKey> fingers;
+    /// When RibBit came back to the front, if it had been behind. Hits before this do not count.
+    std::optional<WaitingKeys::Time> cameBackAt;
+    /// What the window was last seen to be, so that a return to the front stands out.
+    bool wasInFront = true;
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;
     Piano piano{pianoLayout};
