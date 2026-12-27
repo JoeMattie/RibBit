@@ -3,13 +3,16 @@
 #include "ExportRig.h"
 #include "PageRig.h"
 
+#include <atomic>
+#include <memory>
+
 using namespace iconsequence;
 using test::PageRig;
 
 namespace {
 using ExportPageRig = test::Exporting<PageRig>;
 
-// About twelve seconds. The first pattern has no notes, so that nothing but the click can be heard in it.
+// The first pattern has no notes, so that nothing but the click can be heard in it.
 Song beginningWithoutNotes()
 {
     auto song = test::tune();
@@ -23,20 +26,37 @@ Song beginningWithoutNotes()
 
 struct Exported {
     std::vector<char> file;
-    float loudestClick = 0; // While the export ran.
+    float loudestClick = 0;
 };
 
-Exported exportWhilePlayingOn(ExportPageRig& rig, const ExportChoices& choices)
+// An export stops the song, but Play works while it runs. So the export waits before it works out its sound, until the
+// first part of the song has been played. Then a click sounds during it, however fast the computer is.
+Exported exportWith(ExportPageRig& rig, const ExportChoices& choices, bool playsMeanwhile)
 {
-    Exported result;
+    struct Gate {
+        std::atomic<bool> isReached = false;
+        juce::WaitableEvent mayGo{true};
+    };
+    const auto gate = std::make_shared<Gate>(); // The export's thread can need it for longer than this.
+    rig.exportDisk.bytesFree = [gate](const auto&) {
+        gate->isReached = true;
+        gate->mayGo.wait(20'000);
+        return std::uint64_t{1'000'000'000};
+    };
     rig.askForName(choices);
     rig.windows->choose(rig.wav);
-    rig.waitUntil([&] { return rig.desk.runningExport() != nullptr; });
+    rig.waitUntil([&] { return gate->isReached.load(); });
+
+    REQUIRE(rig.desk.runningExport() != nullptr);
+    if (playsMeanwhile)
+        rig.app.workspace.togglePlay();
+    CHECK(rig.app.workspace.isPlaying() == playsMeanwhile);
+    Exported result;
+    constexpr double partOfAClick = 0.02;
+    result.loudestClick = rig.hear(partOfAClick);
+    gate->mayGo.signal();
     rig.waitUntil([&] {
-        const bool isRunning = rig.desk.runningExport() != nullptr;
-        const float loudest = rig.hear(0.02);
-        if (isRunning && rig.app.engine.playhead().position.place == 0)
-            result.loudestClick = std::max(result.loudestClick, loudest);
+        rig.hear(partOfAClick);
         return rig.asked().contains("Exported");
     });
     rig.settle();
@@ -50,15 +70,13 @@ TEST_CASE("an exported file is the same, byte for byte, with the metronome off, 
     for (const auto& choices :
          {ExportChoices{.wavQuality = WavQuality::bits16}, ExportChoices{.wavQuality = WavQuality::bits24},
           ExportChoices{.format = SoundFormat::mp3}}) {
-        const auto exportedWith = [&choices](bool isOn, bool isPlaying) {
+        const auto exportedWith = [&choices](bool isOn, bool playsMeanwhile) {
             ExportPageRig rig{beginningWithoutNotes()};
             if (isOn)
                 rig.press(rig.page(), "Metro");
             CHECK(rig.app.workspace.isMetronomeOn() == isOn);
-            if (isPlaying)
-                rig.app.workspace.togglePlay();
-            const auto result = exportWhilePlayingOn(rig, choices);
-            CHECK((result.loudestClick > 0.1f) == (isOn && isPlaying));
+            const auto result = exportWith(rig, choices, playsMeanwhile);
+            CHECK((result.loudestClick > 0.1f) == (isOn && playsMeanwhile));
             return result.file;
         };
         const auto without = exportedWith(false, false);
