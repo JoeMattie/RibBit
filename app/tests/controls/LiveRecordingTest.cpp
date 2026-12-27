@@ -381,7 +381,8 @@ TEST_CASE("a key is heard while it is held as if nothing were written, and later
 
 TEST_CASE("without Record, Write or playback, keys do what they always did")
 {
-    SUBCASE("Record is off") {
+    SUBCASE("Record is off")
+    {
         RecordingRig rig(8, false);
         rig.play();
         rig.goTo(300);
@@ -391,7 +392,8 @@ TEST_CASE("without Record, Write or playback, keys do what they always did")
         CHECK(rig.steps() == "n.......");
         CHECK(rig.cursor() == "1:2");
     }
-    SUBCASE("Write is off") {
+    SUBCASE("Write is off")
+    {
         RecordingRig rig(8);
         rig.app.workspace.setWriting(false);
         rig.play();
@@ -402,7 +404,8 @@ TEST_CASE("without Record, Write or playback, keys do what they always did")
         CHECK(rig.steps() == "........");
         CHECK_FALSE(rig.app.editor.groupChangedSong());
     }
-    SUBCASE("nothing plays") {
+    SUBCASE("nothing plays")
+    {
         RecordingRig rig(8);
         rig.touch(1, 48);
         rig.lift(1);
@@ -481,11 +484,13 @@ TEST_CASE("notes that Shift and an arrow key carry during a recording erase noth
     rig.lift(1);
     CHECK(rig.steps() == "...-o...");
 
-    SUBCASE("Escape puts them back") {
+    SUBCASE("Escape puts them back")
+    {
         rig.app.workspace.putCarriedBack();
         CHECK(rig.app.editor.song() == rig.before);
     }
-    SUBCASE("they stay, and one Undo takes back all") {
+    SUBCASE("they stay, and one Undo takes back all")
+    {
         rig.app.workspace.dropCarried();
         rig.goTo(630);
         rig.touch(1, 48);
