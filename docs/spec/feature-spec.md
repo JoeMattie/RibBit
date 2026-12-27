@@ -538,7 +538,7 @@ These details are **Proposal**, unless a row says **Decided**:
 | Held keys | Their [chord](#writing-a-chord) ends first, as a step of its own for Undo. The cursor does not move on after it. |
 | Hearing it | A single note sounds for a beat, also while the song plays. A stop or several slots make no sound. This is the same as with a right click. |
 | While the song plays | It copies what is selected in the column on screen, within that column. |
-| Undo | One press is one step. Undo also selects what was selected before, and Redo selects the copy again. Neither does so when something else has been selected since. |
+| Undo | Each press that changes the pattern is one step. A press onto the same notes only moves the selection on. Undo also selects what was selected before, and Redo selects the copy again. Neither does so when something else has been selected since. |
 | What the Copy command holds | Is kept. |
 
 ### Two rows of keys
