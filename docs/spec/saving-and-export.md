@@ -385,8 +385,8 @@ A file that is damaged does not replace a good copy. If it is damaged right afte
 |---|---|
 | Save the song again | The copy of the new state takes the place of the one that this save has replaced. If another program has changed the file right after the save, that copy stays too. |
 | Delete a song or an own sound | The copy from this home folder goes into `missing`. If other home folders had the same song, their copies stay. The app does not offer those from folders that were used before this one. If the song is in the folder of another copy of the app, which [the list](#the-list-of-songs) shows once somebody has used it from here, the copy from that folder goes into `missing`. This does not count as going back to that folder, and the app can still offer the same song from any other one, because it can be a song that somebody works with here. |
-| Rename a song | Its copy gets the new name as well, and then the new state as after a save. If the song has left the home folder, its copy goes into `missing`. No window does that yet. |
 | Rename an own sound | The sound gets a new copy. The one with the old name goes into `missing`. |
+| Rename a song | Its copy gets the new name as well, and then the new state as after a save. If the song has left the home folder, its copy goes into `missing`. No window does that yet. |
 | Answer **Delete the copies** | Those that the question has shown go. |
 
 In every other case, too, a copy is only put aside into `missing`, such as when another folder or another drive is in the same place. So a song can be there twice, but none is missing. Only when two copies are equal, and the app has read both a moment before, does one of them go.
