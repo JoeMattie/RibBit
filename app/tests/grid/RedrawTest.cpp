@@ -1,3 +1,4 @@
+#include "../AtGitHub.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
@@ -187,10 +188,11 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
                         .playheadStep = std::nullopt,
                         .liftedFrom = std::nullopt};
     const auto middle = places.slot(slot).getCentre().toInt();
-    const auto brightness = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y).getBrightness(); };
-    const auto asCursorOnly = brightness();
+    const auto colour = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y); };
+    const auto asCursorOnly = colour();
     picture.isBoxBeingDrawn = true;
-    CHECK(brightness() > asCursorOnly + 0.1f);
+    CHECK(colour().getBrightness() > asCursorOnly.getBrightness() + 0.1f);
+    CHECK(test::isTinted(asCursorOnly, colour(), look::colour::ribbitRed));
 }
 
 TEST_CASE("redrawing only what changed keeps up with a selection box from its press to its end")
@@ -227,6 +229,68 @@ TEST_CASE("redrawing only what changed keeps up with a selection box from its pr
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         checkRedraw();
     }
+}
+
+TEST_CASE("redrawing only what changed keeps up with a drag that changes between Move and Clone")
+{
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
+        for (const auto& selected : {SlotRect::single({3, 6}), SlotRect::spanning({3, 6}, {5, 10})}) {
+            test::TestGrid t;
+            t.openBusyPattern();
+            t.context.workspace.select(selected);
+            auto before = t.grid.shownPicture();
+            auto image = test::drawGrid(before, scale);
+            const auto checkRedraw = [&] {
+                CAPTURE(scale);
+                CAPTURE(selected.tracks);
+                const auto after = t.grid.shownPicture();
+                test::redrawChanges(image, before, after, scale);
+                CHECK(test::largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+                before = after;
+            };
+
+            t.finger.press(t.centreOf({3, 6}));
+            for (const auto to : {SlotPosition{3, 7}, SlotPosition{0, 31}}) { // Beside its own place, and in a corner.
+                t.finger.dragTo(t.centreOf(to));
+                checkRedraw();
+                for (const int keys : {juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::noModifiers}) {
+                    t.finger.changeKeys(keys);
+                    checkRedraw();
+                }
+            }
+            t.finger.release();
+            checkRedraw();
+        }
+}
+
+TEST_CASE("redrawing only what changed keeps up with a copy on the pointer")
+{
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
+        for (const auto& selected : {SlotRect::single({3, 6}), SlotRect::spanning({3, 6}, {5, 10})}) {
+            CAPTURE(scale);
+            CAPTURE(selected.tracks);
+            test::TestGrid t;
+            t.openBusyPattern();
+            t.context.workspace.select(selected);
+            auto before = t.grid.shownPicture();
+            auto image = test::drawGrid(before, scale);
+            const auto checkRedraw = [&] {
+                const auto after = t.grid.shownPicture();
+                test::redrawChanges(image, before, after, scale);
+                CHECK(test::largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+                before = after;
+            };
+
+            t.context.workspace.pressClone();
+            for (const auto to : {SlotPosition{3, 6}, SlotPosition{3, 7}, SlotPosition{0, 31}}) {
+                t.finger.moveWithNothingPressed(t.centreOf(to));
+                checkRedraw();
+            }
+            t.finger.leave();
+            checkRedraw();
+            t.tap({9, 12});
+            checkRedraw();
+        }
 }
 
 TEST_CASE("a pointer that moves on inside a slot draws nothing again while a box is drawn")
@@ -323,7 +387,6 @@ TEST_CASE("drawing keeps up with playback")
     constexpr float scale = 2.0f;
     constexpr int rounds = 5;
     constexpr double oneScreenRefresh = 1000.0 / 60.0;
-    const auto isAtGitHub = juce::SystemStats::getEnvironmentVariable("GITHUB_ACTIONS", {}).isNotEmpty();
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     for (const auto style : everyStyle) {
@@ -351,7 +414,7 @@ TEST_CASE("drawing keeps up with playback")
         test::drawGrid(picture, scale);
         MESSAGE("playhead style ", static_cast<int>(style), ": ", bestRound, " ms for each step, slowest ", slowestStep,
                 " ms, whole grid ", milliseconds() - start, " ms");
-        if (isAtGitHub)
+        if (test::isAtGitHub())
             std::cout << "Found out: one step takes " << bestRound << " ms to draw, with no limit here" << std::endl;
         else
             CHECK(bestRound < oneScreenRefresh);

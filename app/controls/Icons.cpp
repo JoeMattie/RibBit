@@ -41,6 +41,12 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M9 4 V20", .solid = "M14 3 H19 V21 H14 Z"};
     case Icon::clear:
         return {.lines = "M6 6 L18 18 M18 6 L6 18"};
+    case Icon::clone: // On the pointer.
+        return {.lines = "M12 11 L21.5 14.5 L17 17 L14.5 21.5 Z", .solid = "M2 3 H11 V10 H2 Z"};
+    case Icon::cloneToTheRight:
+        return {.lines = "M14.5 7 H22 V17 H14.5 Z", .solid = "M1 6 H10 V18 H1 Z"}; // Its word has the arrow.
+    case Icon::selectBetween:
+        return {.lines = "M3 8 V3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16", .solid = "M8 8 H16 V16 H8 Z"};
     case Icon::cut:
         return {.lines = "M8 8 L20 20 M8 16 L20 4 M3 6 A3 3 0 1 0 9 6 A3 3 0 1 0 3 6 "
                          "M3 18 A3 3 0 1 0 9 18 A3 3 0 1 0 3 18"};

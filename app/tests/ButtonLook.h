@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Contrast.h"
+#include "controls/ToolButton.h"
 
 #include <doctest/doctest.h>
 
@@ -31,13 +32,21 @@ inline int pointsUnlikeUsual(juce::TextButton& button)
     return found;
 }
 
-// How many points of a button have this colour. Edges of a shape are mixed with what is behind them and do not count.
-inline int pointsIn(juce::Button& button, juce::Colour colour)
+// The part of a button that can be seen. A finger can hit more than that.
+inline juce::Image pictureOf(juce::Button& button)
 {
     look::AppLookAndFeel style;
     button.setLookAndFeel(&style);
-    const auto image = button.createComponentSnapshot(button.getLocalBounds());
+    const auto* tool = dynamic_cast<const ToolButton*>(&button);
+    auto image = button.createComponentSnapshot(tool != nullptr ? tool->drawnBounds() : button.getLocalBounds());
     button.setLookAndFeel(nullptr);
+    return image;
+}
+
+// How many points of a button have this colour. Edges of a shape are mixed with what is behind them and do not count.
+inline int pointsIn(juce::Button& button, juce::Colour colour)
+{
+    const auto image = pictureOf(button);
     int found = 0;
     for (int y = 0; y < image.getHeight(); ++y)
         for (int x = 0; x < image.getWidth(); ++x)
@@ -48,10 +57,7 @@ inline int pointsIn(juce::Button& button, juce::Colour colour)
 // How far the strongest colour in a button is from grey, from 0 to 1.
 inline float strongestColour(juce::Button& button)
 {
-    look::AppLookAndFeel style;
-    button.setLookAndFeel(&style);
-    const auto image = button.createComponentSnapshot(button.getLocalBounds());
-    button.setLookAndFeel(nullptr);
+    const auto image = pictureOf(button);
     float strongest = 0;
     for (int y = 0; y < image.getHeight(); ++y)
         for (int x = 0; x < image.getWidth(); ++x) {
@@ -64,10 +70,7 @@ inline float strongestColour(juce::Button& button)
 // The colour in the middle of each side of a button's edge. Black when they are not all the same.
 inline juce::Colour edgeOf(juce::Button& button)
 {
-    look::AppLookAndFeel style;
-    button.setLookAndFeel(&style);
-    const auto image = button.createComponentSnapshot(button.getLocalBounds());
-    button.setLookAndFeel(nullptr);
+    const auto image = pictureOf(button);
     const int right = image.getWidth() - 1, bottom = image.getHeight() - 1;
     const auto top = image.getPixelAt(right / 2, 0);
     for (const auto side :
@@ -85,7 +88,8 @@ inline void checkSignAndEdge(juce::Button& button, juce::Colour colour, juce::Bu
     constexpr int someOfTheSign = 30;
     CHECK(contrast(colour, look::colour::control) >= easyToSee);
     CHECK(pointsIn(button, colour) > someOfTheSign);
-    CHECK(pointsIn(button, look::colour::control) > button.getWidth() * button.getHeight() / 2);
+    const auto picture = pictureOf(button);
+    CHECK(pointsIn(button, look::colour::control) > picture.getWidth() * picture.getHeight() / 2);
     CHECK(strongestColour(button) > strongestColour(plain) + 0.3f);
     CHECK(edgeOf(plain) == look::colour::outline);
     CHECK(edgeOf(button) == colour);

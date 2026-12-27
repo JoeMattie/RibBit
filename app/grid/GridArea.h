@@ -32,6 +32,7 @@ public:
     void mouseMove(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void modifierKeysChanged(const juce::ModifierKeys& held) override;
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
     void parentHierarchyChanged() override;
@@ -78,15 +79,17 @@ private:
         PressButton button;
         PressKind kind;
         bool isPlain = true; // No key was held.
+        juce::ModifierKeys held{}; // Now. At the drop, they decide between Move and Clone.
         std::optional<FirstDirection> firstDirection{}; // Once it is more than the shaking of a hand.
 
-        // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
+        // Settled when it becomes a drag. The Move/Copy button makes no difference after that.
         bool startsOnFilledSlot = false;
         SlotRect grabbed{};
-        DragAction action = DragAction::move;
+        DragAction actionWithoutKeys = DragAction::move;
 
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
 
+        DragAction action() const { return dragActionWith(button, held, actionWithoutKeys); }
         bool isDrag() const;
         bool onlyShakes(juce::Point<float> point) const;
         bool drawsBoxToTheLeft() const;
@@ -111,9 +114,12 @@ private:
 
     bool isFollowing(const juce::MouseEvent&) const;
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
+    void pointAt(std::optional<SlotPosition>);
+    void pressWithCopy(const juce::MouseEvent&);
+    void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
-    void beginDrag(const juce::ModifierKeys& held);
-    void beginRightDrag(const juce::ModifierKeys& held, bool hasLeftSlot);
+    void beginDrag();
+    void beginRightDrag(bool hasLeftSlot);
     SlotRect slotsMovingWith(SlotPosition) const;
     std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);
@@ -130,13 +136,14 @@ private:
     void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
+    void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow() const;
     void refresh();
 
     void shownPlaceChanged() override;
     void selectionChanged() override;
     void playheadMoved() override { refresh(); }
-    void modeChanged() override { refresh(); }
+    void modeChanged() override;
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void updateDescription();
@@ -149,6 +156,9 @@ private:
 
     grid::GridLayout places;
     std::optional<GridPress> press;
+    std::optional<SlotPosition> pointed; // The slot under the mouse. A finger only points while it is down.
+    bool hadCopyOnPointer = false;
+    std::optional<juce::MouseInputSource> cornerFinger; // Its press has set the second corner for Select.
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     std::optional<WheelRun> wheelRun;
     bool isWheelIgnored = false; // Until it rests, because another pattern came under the pointer.

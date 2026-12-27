@@ -140,10 +140,13 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
         return;
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
+        const bool endsHalfDone = forgetHalfDone();
         shown = place;
         heldColumn.reset();
         sendPlayOptions();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+        if (endsHalfDone)
+            tellModeChanged();
     } else if (changedLoop) {
         sendPlayOptions();
         tellModeChanged();
@@ -251,14 +254,17 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     if (!identityAt(editor.song().order, place))
         return;
     closeChord();
-    if (shownPlace() != place || chosenRow != row)
+    const bool isOtherColumn = shownPlace() != place;
+    const bool isOtherRow = chosenRow != row;
+    const bool endsHalfDone = (isOtherColumn || isOtherRow) && forgetHalfDone();
+    if (isOtherColumn || isOtherRow)
         choice = ++latestChoice;
-    const bool isOtherRow = std::exchange(chosenRow, row) != row;
+    chosenRow = row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
     if (row)
         moveCursorTo(*row);
-    if (isOtherRow || isOtherChoice)
+    if (isOtherRow || isOtherChoice || endsHalfDone)
         tellModeChanged();
 }
 
@@ -314,12 +320,16 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     const auto& order = editor.song().order;
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
+    const bool endsHalfDone = forgetHalfDone();
     followSong();
     earlierGroups.clear();
     groupWasChosenLast = places && (groupWasChosenLast || !selectedGroup);
     if (selectedGroup != places)
         loopBeforeCopy.reset();
+    const bool changesGroup = selectedGroup != places;
     replaceGroup(places);
+    if (endsHalfDone && !changesGroup)
+        tellModeChanged();
 }
 
 void Workspace::correctGroup(const PlaceRange& places)
@@ -344,7 +354,7 @@ Status Workspace::openSong(Song song)
     if (!stopPlaying())
         return Error{ErrorKind::refused,
                      "The sound is not responding right now, so the song was not opened. Try again."};
-    groupEditsOf(nullptr);
+    endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     held.letGoOfAll();
@@ -493,22 +503,30 @@ void Workspace::soundSlotForABeat(SlotPosition position)
 
 void Workspace::step(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
+    const int reached = moveBySteps(steps).step;
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
     for (int track = 0; track < trackCount; ++track)
-        soundSlotForABeat({track, cursorPosition.step});
+        soundSlotForABeat({track, reached});
 }
 
 Press Workspace::pressStep(int steps)
 {
-    followedInHistory.reset();
-    moveCursorBy(steps);
-    const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
+    const SlotRect wholeStep{.track = 0, .step = moveBySteps(steps).step, .tracks = trackCount, .steps = 1};
     const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
+}
+
+/// Moves the cursor, or the second corner while Select waits for it. Returns where that is now.
+SlotPosition Workspace::moveBySteps(int steps)
+{
+    followedInHistory.reset();
+    if (isSelecting())
+        moveSecondCorner({.steps = steps});
+    else
+        moveCursorBy(steps);
+    return isSelecting() ? openSelection()->to : cursorPosition;
 }
 
 Press Workspace::pressNote(const Note& note)
@@ -577,11 +595,8 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
     const bool beginsChord = !chord;
-    if (beginsChord) {
-        groupEditsOf(nullptr);
-        editor.beginGroup();
+    if (beginsChord)
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
-    }
     WrittenChord next = *chord;
     std::optional<int> track;
     if (key.isDown)
@@ -591,6 +606,7 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
             endChord();
         return Press::none;
     }
+    collectStepOf(StepOf::chord);
     if (!edit(next.command())) {
         if (chord->isEmpty())
             endChord();
@@ -683,20 +699,20 @@ void Workspace::settleWaitingKeys()
         settleSoon.stopTimer();
 }
 
-/// Ends the undo group of the chord. That of a slider which is held already begins.
 void Workspace::endChord()
 {
-    editor.endGroup();
     chord.reset();
-    if (groupedSlider)
-        editor.beginGroup();
+    if (openStep == StepOf::chord)
+        collectStepOf(StepOf::nobody);
 }
 
 /// No other key can join the chord, and what comes next is another undo step.
 void Workspace::closeChord()
 {
-    if (chord)
-        groupEditsOf(groupedSlider);
+    if (!chord)
+        return;
+    holdTogether();
+    endChord();
 }
 
 /// The same, and the cursor moves on, as after any note.
@@ -743,14 +759,95 @@ void Workspace::setDragAction(DragAction action)
 void Workspace::setDragging(bool isDragging)
 {
     holdTogether();
-    dragging = isDragging;
-    if (dragging) {
+    const bool hasEnded = std::exchange(gridIsHeld, isDragging) && !isDragging;
+    if (gridIsHeld) {
         closeChord(); // Or the cursor could move on in the middle of the drag.
     } else {
         letGoOfNotes();
         forgetTriedPitches();
     }
     followPlayback();
+    if (hasEnded)
+        tellModeChanged(); // What was not possible during the drag, such as Clone to the right, is possible again.
+}
+
+bool Workspace::canClone() const
+{
+    return holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
+}
+
+void Workspace::pressClone()
+{
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
+        return;
+    }
+    holdTogether();
+    if (isCloning() || !canClone())
+        cancelHalfDone();
+    else
+        beginHalfDone(CopyOnPointer{});
+}
+
+void Workspace::pressSelect()
+{
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
+        return;
+    }
+    holdTogether();
+    if (const auto* corners = openSelection()) {
+        select(corners->box());
+        cancelHalfDone(); // It is still there when exactly this was selected already.
+    } else {
+        beginHalfDone(OpenSelection{.from = cursorPosition, .to = cursorPosition});
+    }
+}
+
+void Workspace::setSecondCorner(SlotPosition slot)
+{
+    if (!isSelecting())
+        return;
+    auto& corners = std::get<OpenSelection>(halfDone->what);
+    if (std::exchange(corners.isSecondCornerSet, true) && corners.to == slot)
+        return;
+    corners.to = slot;
+    tellModeChanged();
+}
+
+void Workspace::moveSecondCorner(SlotDistance wanted)
+{
+    if (!isSelecting())
+        return;
+    const SlotPosition before = openSelection()->to;
+    const SlotDistance distance = limitToGrid(SlotRect::single(before), wanted);
+    setSecondCorner({before.track + distance.tracks, before.step + distance.steps});
+}
+
+void Workspace::beginHalfDone(HalfDone what)
+{
+    closeChord(); // Or the cursor could move on in the middle of it.
+    halfDone = HalfDoneHere{.what = what, .patterns = shownPatterns()};
+    tellModeChanged();
+}
+
+void Workspace::cancelHalfDone()
+{
+    if (forgetHalfDone())
+        tellModeChanged();
+    followPlayback(); // The screen may have waited for this.
+}
+
+/// Returns whether there was something. Then the listeners still have to hear of it.
+bool Workspace::forgetHalfDone()
+{
+    if (!halfDone)
+        return false;
+    holdTogether(); // While the gesture still holds, so keys that came during it are only heard.
+    halfDone.reset();
+    return true;
 }
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
@@ -883,17 +980,13 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     const SlotBlock block = copySlots(shownSlots(), selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
-    const SlotRect landed =
-        SlotRect::spanning(topLeft, {topLeft.track + block.tracks - 1, topLeft.step + block.steps - 1});
-    const SlotBlock fitting =
-        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landed.tracks, landed.steps});
+    const auto landing = landingOfCopyAt(topLeft);
     const PlacedCopy::Side before = selectedNow();
     const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced =
-        isSingle ? change(setSlot(shownPlace(), topLeft, block.slots.front())) : pasteAt(topLeft, block);
-    if (!isPlaced || !holdsNoteOrStop(fitting))
+    const bool isPlaced = pasteAt(topLeft, block);
+    if (!isPlaced || !landing)
         return;
-    select(landed);
+    select(*landing);
     if (editor.snapshot() != before.song) {
         if (const auto step = editor.undoStepNumber()) {
             placedCopies.push_back({*step, before, selectedNow()});
@@ -902,6 +995,34 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     }
     if (isSingle)
         soundSlotForABeat(topLeft);
+}
+
+/// The slots that a copy of the selection would take with its top left here. Empty when no note or stop of it fits.
+std::optional<SlotRect> Workspace::landingOfCopyAt(SlotPosition topLeft) const
+{
+    if (!isInGrid(topLeft))
+        return std::nullopt;
+    const SlotRect landing =
+        SlotRect::spanning(topLeft, {topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1});
+    const SlotBlock fitting =
+        copySlots(shownSlots(), {selectedSlots.track, selectedSlots.step, landing.tracks, landing.steps});
+    return holdsNoteOrStop(fitting) ? std::optional(landing) : std::nullopt;
+}
+
+SlotPosition Workspace::rightOfSelection() const
+{
+    return {selectedSlots.track, selectedSlots.step + selectedSlots.steps};
+}
+
+bool Workspace::canCloneToTheRight() const
+{
+    return !isDragging() && landingOfCopyAt(rightOfSelection());
+}
+
+void Workspace::cloneToTheRight()
+{
+    if (canCloneToTheRight())
+        copySelectionTo(rightOfSelection());
 }
 
 /// When Undo or Redo has gone from one side of a placed copy to the other, selects what was selected there.
@@ -1095,7 +1216,14 @@ bool Workspace::watchesPlayback() const
 
 bool Workspace::change(const Command& command, HeldSlider slider)
 {
-    groupEditsOf(slider);
+    closeChord();
+    return changeSound(command, slider);
+}
+
+bool Workspace::changeSound(const Command& command, HeldSlider slider)
+{
+    hold(slider);
+    collectStepOf(slider ? StepOf::slider : StepOf::nobody);
     return edit(command);
 }
 
@@ -1121,32 +1249,35 @@ void Workspace::takeBack(const juce::String& message)
 
 void Workspace::hold(HeldSlider slider)
 {
-    if (chord)
-        groupedSlider = slider;
-    else
-        groupEditsOf(slider);
+    if (heldSlider == slider)
+        return;
+    if (openStep == StepOf::slider)
+        collectStepOf(StepOf::nobody);
+    heldSlider = slider;
 }
 
 void Workspace::letGoOfSlider(HeldSlider slider)
 {
-    if (groupedSlider == slider)
+    if (heldSlider == slider)
         hold(nullptr);
 }
 
-/// Ends the undo group of a chord, too, and with it the chord.
-void Workspace::groupEditsOf(HeldSlider slider)
+/// Where a chord and a slider alternate, each part is an undo step of its own.
+void Workspace::collectStepOf(StepOf next)
 {
-    if (chord) {
-        holdTogether();
-        endChord();
-    }
-    if (groupedSlider == slider)
+    if (openStep == next)
         return;
-    if (groupedSlider)
-        editor.endGroup();
-    if (slider)
+    editor.endGroup();
+    if (next != StepOf::nobody)
         editor.beginGroup();
-    groupedSlider = slider;
+    openStep = next;
+}
+
+/// What comes next belongs to no chord and to no slider that is held now.
+void Workspace::endSteps()
+{
+    closeChord();
+    hold(nullptr);
 }
 
 void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
@@ -1182,9 +1313,10 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
         knownOrder = order;
         sendPlayOptions();
     }
+    const bool endsHalfDone = halfDone && halfDone->patterns != shownPatterns() && forgetHalfDone();
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-    if (isGroupElsewhere)
+    if (isGroupElsewhere || endsHalfDone)
         tellModeChanged();
 }
 
@@ -1245,7 +1377,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || dragging)
+    if (jumpsFirst || isDragging())
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1259,9 +1391,12 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
     closeChord();
+    const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
     selectedSlots = newSelection;
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
+    if (endsHalfDone)
+        tellModeChanged();
 }
 
 void Workspace::moveCursorAfterEntry()
@@ -1297,7 +1432,7 @@ void Workspace::showVelocityOfNoteAtCursor()
 /// Undoes or redoes something, and shows it.
 std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
-    groupEditsOf(nullptr);
+    endSteps();
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();
     const Column columnBefore = shownColumn();

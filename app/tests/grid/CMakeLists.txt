@@ -1,14 +1,17 @@
 iconsequence_app_test(grid SOURCES
     CarriedStopTest.cpp
+    CloneTest.cpp
     CopyingTest.cpp
     Drawing.cpp
     ExamplePatterns.cpp
     GridLayoutTest.cpp
+    HalfDoneTest.cpp
     HeardPlayheadTest.cpp
     HoldingTest.cpp
     KeysTest.cpp
     LineInSongTest.cpp
     MiddleButtonTest.cpp
+    MoveOrCloneTest.cpp
     MovingTest.cpp
     NoteLookTest.cpp
     PictureTest.cpp
@@ -18,6 +21,7 @@ iconsequence_app_test(grid SOURCES
     RightClickBlockTest.cpp
     RightClickTest.cpp
     RightDragTest.cpp
+    SelectBetweenTest.cpp
     SelectedPitchesTest.cpp
     SelectingTest.cpp
     SilentTracksTest.cpp
