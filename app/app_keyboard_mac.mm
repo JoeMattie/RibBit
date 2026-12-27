@@ -1,6 +1,7 @@
 // Built only for the Mac: JUCE goes by the end of this file's name.
 #include "keyboard/ComputerKeyboard.h"
 
+#import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
 
 #include <algorithm>
@@ -45,7 +46,46 @@ char32_t letterOn(TISInputSourceRef keyboard, char place)
     return status == noErr && count == 1 ? letters[0] : U'\0';
 }
 
+/// The event as it would be if the key did not wait for a letter, or the same event if it does not wait.
+NSEvent* withoutWaiting(NSEvent* event)
+{
+    constexpr auto shortcuts = NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption |
+                               NSEventModifierFlagCommand;
+    const bool waits = event.characters.length == 0 || event.charactersIgnoringModifiers.length == 0;
+    const auto key = std::ranges::find(keyCodes, event.keyCode, &std::pair<char, int>::second);
+    if (!waits || (event.modifierFlags & shortcuts) != 0 || key == keyCodes.end() ||
+        !AccentKeys::countAt(event.window.firstResponder))
+        return event;
+    const auto letter = static_cast<UniChar>(systemLetterAt(key->first));
+    if (letter == 0)
+        return event;
+    NSString* const text = [NSString stringWithCharacters:&letter length:1];
+    return [NSEvent keyEventWithType:event.type
+                            location:event.locationInWindow
+                       modifierFlags:event.modifierFlags
+                           timestamp:event.timestamp
+                        windowNumber:event.windowNumber
+                             context:nil
+                          characters:text
+         charactersIgnoringModifiers:text
+                           isARepeat:event.isARepeat
+                             keyCode:event.keyCode];
+}
+
 } // namespace
+
+AccentKeys::AccentKeys()
+    : listener([NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp
+                                                     handler:^(NSEvent* event) {
+                                                         return withoutWaiting(event);
+                                                     }])
+{
+}
+
+AccentKeys::~AccentKeys()
+{
+    [NSEvent removeMonitor:static_cast<id>(listener)];
+}
 
 char32_t systemLetterAt(char place)
 {

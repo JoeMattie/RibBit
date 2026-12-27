@@ -80,7 +80,8 @@ public:
     enum class AskingBehind { doesNothing, isTold, getsFocus };
     AskingBehind askingBehind = AskingBehind::doesNothing;
 
-    bool isMinimised = false; // Nothing in it is showing then. It keeps the focus unless loseFocus() takes it.
+    void* nativeHandle = nullptr; // What it says about itself to code that asks for a window of the system.
+    bool isMinimised = false;     // Nothing in it is showing then. It keeps the focus unless loseFocus() takes it.
 
     // As when a window of the system comes in front and goes again. In between, that one gets the keys, also a release.
     void loseFocus()
@@ -134,7 +135,7 @@ private:
             return window.isInFront || (window.hasAskedBehind && window.askingBehind == AskingBehind::getsFocus);
         }
 
-        void* getNativeHandle() const override { return nullptr; }
+        void* getNativeHandle() const override { return window.nativeHandle; }
         void setVisible(bool) override {}
         void setTitle(const juce::String&) override {}
         void setBounds(const juce::Rectangle<int>&, bool) override {}

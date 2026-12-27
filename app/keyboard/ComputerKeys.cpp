@@ -79,6 +79,14 @@ std::vector<ComputerKey> computerKeysForTwoRows(Pitch firstC, const std::functio
     return keys;
 }
 
+bool AccentKeys::countAt(const void* window)
+{
+    for (int index = 0; window != nullptr && index < juce::ComponentPeer::getNumPeers(); ++index)
+        if (auto* peer = juce::ComponentPeer::getPeer(index); peer->getNativeHandle() == window)
+            return peer->findCurrentTextInputTarget() == nullptr;
+    return false;
+}
+
 #if !JUCE_MAC && !JUCE_WINDOWS
 char32_t systemLetterAt(char)
 {
@@ -92,6 +100,8 @@ bool isFromNumberPad(int)
 {
     return false;
 }
+AccentKeys::AccentKeys() = default;
+AccentKeys::~AccentKeys() = default;
 #endif
 
 } // namespace iconsequence
