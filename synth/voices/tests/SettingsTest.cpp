@@ -80,7 +80,7 @@ struct Change {
 };
 
 constexpr double pulse = static_cast<double>(Waveform::pulse);
-constexpr int wavesThatCouldHaveWidth = static_cast<int>(Waveform::hiss); ///< They come first. Crunch is the last one.
+constexpr int wavesWithWidth = static_cast<int>(Waveform::hiss); ///< They come first.
 
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
@@ -165,7 +165,7 @@ double worstErrorOf(const Change& change, double from, double to, int changeAt, 
 
 TEST_CASE("one width fades into the next in 10 ms, and what comes in the meantime waits for the end of that")
 {
-    for (int wave = 0; wave < wavesThatCouldHaveWidth; ++wave)
+    for (int wave = 0; wave < wavesWithWidth; ++wave)
         for (const int between : {1, 16, 100, 440, 441, 442, 700}) {
             CAPTURE(wave);
             CAPTURE(between);
@@ -186,7 +186,7 @@ TEST_CASE("one width fades into the next in 10 ms, and what comes in the meantim
 
 TEST_CASE("Width is heard at once when a wave comes in, and does not change while that wave goes out")
 {
-    for (int wave = 1; wave < wavesThatCouldHaveWidth; ++wave)
+    for (int wave = 1; wave < wavesWithWidth; ++wave)
         for (const int between : {30, 200, 400, 900}) {
             CAPTURE(wave);
             CAPTURE(between);

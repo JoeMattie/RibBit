@@ -89,7 +89,7 @@ TEST_CASE("there are 15 waves, and Pulse stands where Square was, after Stair Sa
     CHECK(test::buttonNamed(*rig.page, "Wave Pulse").getToggleState());
 }
 
-TEST_CASE("Width stands beside Glide with every wave, and is grey for noise")
+TEST_CASE("Width stands beside Glide with every wave, and is grey for Hiss and Clap")
 {
     WidthRig rig;
     const auto glide = rig.tile("glide_time")->getBounds();
@@ -102,7 +102,7 @@ TEST_CASE("Width stands beside Glide with every wave, and is grey for noise")
     for (const auto& wave : controlInfo(Control::waveform).choices) {
         CAPTURE(wave.id);
         rig.chooseWave(toText(wave.name));
-        const std::set<std::string_view> noise{"crunch", "hiss", "clap"};
+        const std::set<std::string_view> noise{"hiss", "clap"};
         CHECK(rig.knob().isEnabled() == !noise.contains(wave.id));
         CHECK((rig.knob().getAlpha() < 1) == noise.contains(wave.id));
         CHECK(rig.knob().getBounds() == beside);

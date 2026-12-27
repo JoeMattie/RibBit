@@ -62,7 +62,7 @@ public:
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
-    // Not in the empty slot, and not where it would change nothing, such as Width for noise.
+    // Not in the empty slot, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;
     bool isDrum() const;
     void setDrum(bool);

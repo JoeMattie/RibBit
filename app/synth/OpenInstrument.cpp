@@ -20,7 +20,7 @@ std::optional<double> readableValue(const Instrument* sound, const ControlInfo& 
     return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
 }
 
-// Whether another value makes it another sound. Width does not where the wave is noise, and then no file keeps it.
+// Whether another value makes it another sound. Width does not for Hiss and Clap, and then no file keeps it.
 bool matters(const ControlInfo& info, const Instrument& sound)
 {
     const auto& wave = controlInfo(Control::waveform);

@@ -297,9 +297,12 @@ double Reference::nextNoise(const Wave& source)
     if (source.kind == Wave::Kind::hiss)
         return hiss;
     if (source.kind == Wave::Kind::crunch) {
-        const double cycle = std::floor(typedNote.cycles);
-        const double place = cycle + bent(typedNote.cycles - cycle, width / 100);
-        return noise.at(static_cast<std::uint64_t>(place * 16)) < 0 ? -0.5 : 0.5;
+        const auto crunchAt = [&](double percent) {
+            const double cycle = std::floor(typedNote.cycles);
+            const double place = cycle + bent(typedNote.cycles - cycle, percent / 100);
+            return noise.at(static_cast<std::uint64_t>(place * 16)) < 0 ? -0.5 : 0.5;
+        };
+        return std::lerp(crunchAt(width), crunchAt(widthBefore), shareOfWidthBefore);
     }
     const double ms = static_cast<double>(samples) / framesPerMs;
     const double ramp = ms / 11 - std::floor(ms / 11);

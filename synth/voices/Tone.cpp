@@ -5,6 +5,10 @@
 
 namespace iconsequence {
 
+namespace {
+constexpr double usualPower = 0.5;
+}
+
 void Tone::prepare(double newSampleRate)
 {
     sampleRate = newSampleRate;
@@ -27,7 +31,7 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
 
     noise = noiseToUse;
     notePitch.jumpTo(motion.notePitch());
-    crunchWidth = motion.source().crunchWidth;
+    crunchWidth = crunchWidthBefore = motion.source().crunchWidth;
     cyclesSoFar = 0;
     samplesSoFar = 0;
 }
@@ -55,6 +59,7 @@ void Tone::beginTick(const Motion& motion, int frames)
     subGain.moveTo(motion.subGain(), frames);
     notePitch.moveTo(motion.notePitch(), frames);
     crunchWidth = source.crunchWidth;
+    crunchWidthBefore = before.crunchWidth;
 }
 
 float Tone::next()
@@ -64,22 +69,27 @@ float Tone::next()
     for (std::size_t index = 0; index < oscillatorCount; ++index)
         waves += oscillators[index].next(shareOfOld);
     if (kind != Wave::Kind::table && kind != Wave::Kind::pulse)
-        waves = nextNoise();
+        waves = nextNoise(shareOfOld);
     cyclesSoFar += notePitch.next();
     ++samplesSoFar;
     return waves * static_cast<float>(waveGain.next()) + sub.next() * static_cast<float>(subGain.next());
 }
 
-float Tone::nextNoise()
+float Tone::crunchAt(double width) const
 {
-    constexpr double usualPower = 0.5;
+    constexpr double changesPerCycle = 16;
+    const double cycle = std::floor(cyclesSoFar);
+    const double place = std::floor((cycle + bent(cyclesSoFar - cycle, width)) * changesPerCycle);
+    return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
+}
+
+float Tone::nextNoise(float shareOfOld)
+{
     const double hissGain = usualPower * std::sqrt(3.0);
     switch (kind) {
     case Wave::Kind::crunch: {
-        constexpr double changesPerCycle = 16;
-        const double cycle = std::floor(cyclesSoFar);
-        const double place = std::floor((cycle + bent(cyclesSoFar - cycle, crunchWidth)) * changesPerCycle);
-        return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
+        const float value = crunchAt(crunchWidth);
+        return shareOfOld == 0 ? value : std::lerp(value, crunchAt(crunchWidthBefore), shareOfOld);
     }
     case Wave::Kind::hiss:
         return static_cast<float>(hissGain * noise.at(samplesSoFar));

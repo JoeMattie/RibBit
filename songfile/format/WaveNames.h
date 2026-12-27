@@ -28,11 +28,12 @@ bool isOldPulse(const SettingRule& rule, const ControlValue& value);
 /// The rule for a setting of a file. A wave can have a name of its own for its width, such as "sine_width".
 const SettingRule* ruleForName(std::string_view nameInFile, const SoundRules& rules);
 
-/// After reading: puts the width that has the name of this wave in the place of "width", and takes out those of others.
+/// After reading: puts the width that has the name of this wave in the place of "width", and takes out all others, also
+/// those of waves that have no width.
 void takeWidthOfWave(SoundSettings& settings, const SoundRules& rules);
 
 /// Puts "pulse" in place of an old name, and gives a sound the width that it has after saving and opening. Waves without
-/// a width, such as noise, do not use it, so there it goes back to the usual one. All settings must be there, and fit.
+/// a width, such as Hiss, do not use it, so there it goes back to the usual one. All settings must be there, and fit.
 void finishWidth(SoundSettings& settings, const SoundRules& rules);
 
 /// Where the file of a finished sound has its width.

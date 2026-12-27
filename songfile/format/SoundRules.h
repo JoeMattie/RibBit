@@ -30,7 +30,8 @@ struct SettingRule {
 /// table. Test it with findProblem().
 struct SoundRules {
     std::vector<SettingRule> settings;
-    std::vector<std::string> wavesWithWidth{}; ///< The choices of "waveform" that use the setting "width".
+    std::vector<std::string> wavesWithWidth{};    ///< The choices of "waveform" that use the setting "width".
+    std::vector<std::string> wavesWithoutWidth{}; ///< Those whose width is ignored when a file has one.
     SynthVersion newestSynth{1};
 
     const SettingRule* find(std::string_view id) const;

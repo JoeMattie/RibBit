@@ -60,9 +60,10 @@ std::optional<std::string> findProblem(const SoundRules& rules)
             return "A default of \"" + rule.id + "\" is not allowed by its own range or choices.";
     }
     const SettingRule* waves = rules.find("waveform");
-    for (const std::string& wave : rules.wavesWithWidth)
-        if (!rules.find("width") || !waves || std::ranges::find(waves->choices, wave) == waves->choices.end())
-            return "There is no wave \"" + wave + "\" with a width.";
+    for (const auto* list : {&rules.wavesWithWidth, &rules.wavesWithoutWidth})
+        for (const std::string& wave : *list)
+            if (!rules.find("width") || !waves || std::ranges::find(waves->choices, wave) == waves->choices.end())
+                return "There is no wave \"" + wave + "\" to have a width.";
     return std::nullopt;
 }
 

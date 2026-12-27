@@ -202,7 +202,8 @@ const SoundRules& synthRules()
                    {"off", "1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step"}, "off"),
         },
         .wavesWithWidth = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ", "chime",
-            "voice", "tear", "metal"}};
+            "voice", "tear", "metal", "crunch"},
+        .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
 }
 
@@ -210,6 +211,7 @@ SoundRules rulesBeforeWaveWidth()
 {
     SoundRules before = synthRules();
     before.wavesWithWidth = {"pulse"};
+    before.wavesWithoutWidth.clear();
     return before;
 }
 
@@ -217,6 +219,7 @@ SoundRules rulesBeforeWidth()
 {
     SoundRules before = synthRules();
     before.wavesWithWidth.clear();
+    before.wavesWithoutWidth.clear();
     std::erase_if(before.settings, [](const SettingRule& rule) { return rule.id == "width"; });
     SettingRule& waves = *std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id);
     waves.choices = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square", "pulse_25", "pulse_12",

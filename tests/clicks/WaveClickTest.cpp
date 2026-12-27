@@ -29,16 +29,22 @@ constexpr double limitAsLevel = 0.003; // The same limit, as the spec gives it f
 const std::vector<std::string> waves{"sine 50", "triangle 50", "stair_triangle 50", "saw 50", "stair_saw 50", "pulse 50",
     "pulse 25", "pulse 12.5", "pulse 6.25", "bump 50", "organ 50", "chime 50", "voice 50", "tear 50", "metal 50",
     "sine 5", "triangle 20", "stair_triangle 12.5", "saw 5", "stair_saw 30", "bump 10", "organ 20", "chime 5",
-    "voice 10", "tear 25", "metal 20", "crunch", "hiss", "clap"};
+    "voice 10", "tear 25", "metal 20", "crunch 50", "crunch 10", "hiss", "clap"};
 constexpr std::size_t wavesWithPitch = 26; ///< They come first. The others are noise, which leaves no gap.
 
-/// Those with a table of its own for each width.
-const std::vector<std::string> bentWaves{
-    "sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ", "chime", "voice", "tear", "metal"};
+/// All that have a width, but Pulse.
+const std::vector<std::string> bentWaves{"sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ",
+    "chime", "voice", "tear", "metal", "crunch"};
 
 double rateOf(std::size_t turn)
 {
     return turn % 2 == 0 ? 44100 : 48000;
+}
+
+/// Noise leaves no gap between its harmonics, so there it is only compared with the widths when held.
+bool hasGap(const std::string& wave)
+{
+    return wave != "crunch";
 }
 
 bool isMetal(const std::string& wave)
@@ -109,7 +115,7 @@ void checkAgainstBothSettings(const Turn& turn)
 TEST_CASE("another Wave, Type or Sub comes in without a click, and then sounds as if it had always been there")
 {
     std::vector<Turn> turns;
-    for (std::size_t index = 0; index < waves.size(); ++index) // The test of all 812 changes runs by hand.
+    for (std::size_t index = 0; index < waves.size(); ++index) // The test of all 870 changes runs by hand.
         turns.push_back({"waveform", waves[index], waves[(index + 5) % waves.size()]});
     for (const std::string wave : {"saw", "hiss"})
         for (const std::string type : {"band", "high"}) {
@@ -209,6 +215,8 @@ void checkJump(const std::string& wave, const Widths& widths, double sampleRate)
         CAPTURE(sampleRate);
         const Turn turn{"width", from, to, withWave(wave), sampleRate};
         checkAgainstBothSettings(turn);
+        if (!hasGap(wave))
+            continue;
         CHECK(clickInGap(turn, pitchWithGap(wave), 6279, 700) < limit);
         if (!isMetal(wave))
             CHECK(clickInGap(turn, 120, 12558, 700) < limit); // C-7
@@ -232,6 +240,8 @@ void checkDrag(const std::string& wave, const Widths& range, double sampleRate, 
         CAPTURE(run);
         const std::vector<float> low = recordDrag(wave, widths, 60, 17 * run, sampleRate);
         CHECK(loudestAbove8kHz(low, change, until, sampleRate) < held + limitAsLevel);
+        if (!hasGap(wave))
+            continue;
         const std::vector<float> high = recordDrag(wave, widths, pitchWithGap(wave), 17 * run, sampleRate);
         const std::vector<double> gap = levelsNear(high, 6279, 700, sampleRate);
         CHECK(decibels(*std::max_element(gap.begin() + change - 221, gap.begin() + until)) < limit);
@@ -278,9 +288,9 @@ TEST_CASE("Width does not click on any wave: Sine to Stair Saw" * doctest::skip(
     checkWidthsOn(0, 4);
 }
 
-TEST_CASE("Width does not click on any wave: Bump to Metal" * doctest::skip())
+TEST_CASE("Width does not click on any wave: Bump to Crunch" * doctest::skip())
 {
-    checkWidthsOn(5, 10);
+    checkWidthsOn(5, 11);
 }
 
 // All changes that the spec names. Run it by hand after a change to the waves, in a release build:

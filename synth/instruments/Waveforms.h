@@ -47,7 +47,8 @@ struct Wave {
 /// Any thread may ask, and the wave lasts as long as the program.
 const Wave& waveOf(Waveform waveform);
 
-/// Whether the control Width changes this wave. The sound, the song file and the screen all go by this.
+/// Whether the control Width changes this wave. The sound, the song file and the screen all go by this. One more case in
+/// it takes the width from a wave again. A file that has one is then played at 50%, without a message.
 bool hasWidth(Waveform waveform);
 
 /// What Width does: the first half of the wave takes this part of the cycle, and the second half takes the rest.

@@ -577,7 +577,7 @@ TEST_CASE("a held chord that Width turns sounds as if it had begun at that Width
             most = std::max(most, std::abs(one[frame] - other[frame]));
         return most;
     };
-    for (int wave = 0; wave < static_cast<int>(Waveform::crunch); ++wave) {
+    for (int wave = 0; wave < static_cast<int>(Waveform::hiss); ++wave) {
         CAPTURE(wave);
         const auto plainAlways = heard(static_cast<Waveform>(wave), Width::alwaysPlain);
         const auto narrowAlways = heard(static_cast<Waveform>(wave), Width::alwaysNarrow);

@@ -63,7 +63,10 @@ std::string widthNameOf(std::string_view wave)
 
 bool isWidthOfWave(std::string_view name, const SoundRules& rules)
 {
-    return name.ends_with(endOfWidthName) && hasOwnName(name.substr(0, name.size() - endOfWidthName.size()), rules);
+    if (!name.ends_with(endOfWidthName))
+        return false;
+    const std::string_view wave = name.substr(0, name.size() - endOfWidthName.size());
+    return hasOwnName(wave, rules) || std::ranges::find(rules.wavesWithoutWidth, wave) != rules.wavesWithoutWidth.end();
 }
 
 /// Nothing when whoever made the rules does not have it.

@@ -18,8 +18,7 @@ namespace {
 
 const SoundRules& rules = test::synthRules();
 const std::vector<std::string> wavesWithOwnName{
-    "sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ", "chime", "voice", "tear", "metal"};
-const std::vector<std::string> wavesWithoutWidth{"crunch", "hiss", "clap"};
+    "sine", "triangle", "stair_triangle", "saw", "stair_saw", "bump", "organ", "chime", "voice", "tear", "metal", "crunch"};
 
 bool has(const std::string& text, const std::string& part)
 {
@@ -134,9 +133,9 @@ TEST_CASE("only a width of another wave makes a file newer than one with a pulse
     CHECK(has(songToText(both, rules).value(), version(4)));
 }
 
-TEST_CASE("noise has no width: what the app remembers for it is not in a file")
+TEST_CASE("Hiss and Clap have no width: what the app remembers for them is not in a file")
 {
-    for (const std::string& wave : wavesWithoutWidth) {
+    for (const std::string wave : {"hiss", "clap"}) {
         CAPTURE(wave);
         const std::string text = songToText(songOf(wave, 20), rules).value();
         CHECK(has(text, version(2)));
@@ -144,6 +143,24 @@ TEST_CASE("noise has no width: what the app remembers for it is not in a file")
         CHECK(settingOf(opened(text).song, "width") == ControlValue(50.0));
         CHECK(finishedSound(sound(wave, 20), rules).controls.at("width") == ControlValue(50.0));
     }
+}
+
+TEST_CASE("when Crunch has no width any more, a file that has one plays it at 50%, without a message")
+{
+    SoundRules later = rules;
+    std::erase(later.wavesWithWidth, "crunch");
+    later.wavesWithoutWidth.push_back("crunch");
+    REQUIRE_FALSE(findProblem(later));
+
+    const std::string file = songToText(songOf("crunch", 20), rules).value();
+    CHECK(has(file, "\"crunch_width\": 20.0"));
+    const OpenedSong song = opened(file, later);
+    CHECK(settingOf(song.song, "waveform") == ControlValue("crunch"));
+    CHECK(settingOf(song.song, "width") == ControlValue(50.0));
+    CHECK_FALSE(song.song.instruments[0].controls.contains("crunch_width"));
+    CHECK_FALSE(song.report.newer);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(songToText(song.song, later).value() == songToText(songOf("crunch", 50), rules).value());
 }
 
 TEST_CASE("a release that knows only the width of a pulse, or none, opens such a song and loses nothing")
@@ -190,7 +207,8 @@ TEST_CASE("only the name of the own wave counts, whatever else is beside it")
     CHECK(settingOf(openedSine("\"sine_width\": 20, \"width\": 30").song, "width") == ControlValue(20.0));
     CHECK(settingOf(openedSine("\"saw_width\": 30, \"sine_width\": 20").song, "width") == ControlValue(20.0));
     CHECK(settingOf(openedSine("\"saw_width\": 30").song, "width") == ControlValue(50.0));
-    for (const char* unknown : {"pulse_width", "hiss_width", "drawn_width", "_width"}) {
+    CHECK(settingOf(openedSine("\"hiss_width\": 30").song, "width") == ControlValue(50.0));
+    for (const char* unknown : {"pulse_width", "drawn_width", "_width"}) {
         CAPTURE(unknown);
         const OpenedSong song = openedSine(std::string("\"") + unknown + "\": 20");
         CHECK(settingOf(song.song, "width") == ControlValue(50.0));

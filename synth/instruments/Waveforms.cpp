@@ -376,7 +376,6 @@ const Wave& waveOf(Waveform waveform)
 bool hasWidth(Waveform waveform)
 {
     switch (waveform) {
-    case Waveform::crunch: // The sound is ready for it. Without this line, Crunch has a width too.
     case Waveform::hiss:
     case Waveform::clap:
         return false;

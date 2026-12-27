@@ -546,7 +546,7 @@ When file and app do not match:
 
 #### The width of a wave in a file
 
-**At 50%,** a file says nothing about [Width](synth-proposal.md#the-width-of-a-wave). It is the same file as before there was one. That is also so for noise, whatever the app still remembers.
+**At 50%,** a file says nothing about [Width](synth-proposal.md#the-width-of-a-wave). It is the same file as before there was one. That is also so for Hiss and Clap, whatever the app still remembers.
 
 **Every wave but Pulse** has a name of its own for any other width, which is its id and `_width`:
 
@@ -563,11 +563,12 @@ When file and app do not match:
 | `voice` | `voice_width` |
 | `tear` | `tear_width` |
 | `metal` | `metal_width` |
+| `crunch` | `crunch_width` |
 
 - **Only then the file gets the new [version number](#versions-of-the-files):** 4 for a song, 3 for a sound. An older release plays the wave at 50%, says that the file is newer, keeps the setting, and asks for a new name at the first Save.
 - **Why not `width`:** the releases that have a Width only for Pulse, from 2026-12-26 on, drop a `width` beside any other wave. They would lose it at the next Save, without a word.
 - **When reading, only the setting of the chosen wave counts.** If somebody has chosen another wave in an older release, that wave has 50%, and the setting of the wave before is dropped.
-- **`crunch_width`** is free for later. Crunch has no Width yet, so the app reads it as a setting that it does not know.
+- **A wave without a Width,** as Hiss and Clap now, ignores such a setting. The wave has 50%, the app says nothing, and the next Save leaves the setting out. So a wave can lose its Width in a later release, and songs that used it still open.
 
 **Pulse** is older than that. Releases before 2026-12-26 had four waves where there is now [Pulse with a Width](synth-proposal.md#the-width-of-a-wave). A file still names one of these four, so that the older releases can play it:
 

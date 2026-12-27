@@ -157,7 +157,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
      .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
-                    "thinner. Noise has no width.",
+                    "thinner. Hiss and Clap have none.",
      .unit = "%", .lowest = widths.front(), .highest = widths.back(), .defaultValue = 50,
      .scale = ControlScale::stops, .stops = widths},
 
