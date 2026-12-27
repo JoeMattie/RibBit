@@ -93,7 +93,7 @@ struct RecordingRig : MidiRig {
     {
         switch (keys) {
         case Keys::screen: return touch(isSecond ? 2 : 1, isSecond ? 52 : 48);
-        case Keys::letters: return HeldLetters::press(isSecond ? 'B' : 'Z');
+        case Keys::letters: return HeldLetters::press(isSecond ? 'C' : 'Z');
         case Keys::midi: return midi.send("Keyboard A", keyDown(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
         }
     }
@@ -101,7 +101,7 @@ struct RecordingRig : MidiRig {
     {
         switch (keys) {
         case Keys::screen: return lift(isSecond ? 2 : 1);
-        case Keys::letters: return letGoOf(isSecond ? 'B' : 'Z');
+        case Keys::letters: return letGoOf(isSecond ? 'C' : 'Z');
         case Keys::midi: return midi.send("Keyboard A", keyUp(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
         }
     }

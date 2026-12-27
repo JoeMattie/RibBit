@@ -85,6 +85,8 @@ public:
 
     void closePanel() override
     {
+        if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
+            closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
         context.workspace.setGridCovered(false);

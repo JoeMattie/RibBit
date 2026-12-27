@@ -21,8 +21,11 @@ LeftOutTracks leftOutTracks(const Song& song);
 /// playback too. An effect with a volume of 0 goes away for the same reason.
 Song withoutSilentTracks(Song song);
 
-/// Why there is nothing to make a file of in this song, or in this part of it. Empty when there is. It is quick, so ask
-/// before the person chooses a name.
+/// Why there is nothing to make a sound file of in this song, or in this part of it. Empty when there is. It is quick, so
+/// ask before the person chooses a name.
 std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions = {});
+
+/// The same for a file with only the notes, where no volume counts.
+std::optional<Error> whyNoNotesToExport(const Song& song, std::optional<PositionRange> positions = {});
 
 } // namespace iconsequence

@@ -20,14 +20,14 @@ using test::partOf;
 
 TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
 {
-    for (const auto* text : {"Edit", "the name of the sound", "Sound settings", "About"}) {
+    for (const auto* text : {"Edit", "the name of the sound", "Settings", "About"}) {
         CAPTURE(text);
         for (const int clicks : {2, 3}) {
             CAPTURE(clicks);
             QuickPage rig;
             auto* name = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
             const auto isName = juce::String(text) == "the name of the sound";
-            const auto isInDrawer = juce::String(text) == "Sound settings" || juce::String(text) == "About";
+            const auto isInDrawer = juce::String(text) == "Settings" || juce::String(text) == "About";
             if (isInDrawer)
                 rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
             const auto place = isName ? rig.placeOf(*name) : rig.placeOf(rig.button(text));
