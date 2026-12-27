@@ -49,7 +49,7 @@ private:
         juce::MouseInputSource finger;
         juce::Point<float> last;
         bool hasMoved = false;
-        std::optional<OpenInstrument::SoundAt> sound;
+        std::optional<OpenInstrument::OscillatorAt> sound;
         int press = 0; // Its number among all presses in the app.
     };
 
@@ -87,8 +87,8 @@ private:
     EscapeWhileHeld escape{*this, [this] { takeBackDrag(); }};
     std::optional<Shown> shown;
     std::unique_ptr<NumberField> editor;
-    std::optional<OpenInstrument::SoundAt> typingSound;
-    std::optional<OpenInstrument::SoundAt> tapSound;
+    std::optional<OpenInstrument::OscillatorAt> typingSound;
+    std::optional<OpenInstrument::OscillatorAt> tapSound;
     std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)

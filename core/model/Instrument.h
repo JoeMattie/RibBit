@@ -34,6 +34,7 @@ inline constexpr std::size_t mostOscillators = 4;
 
 /// The setting that switches one of the other oscillators "on" or "off". The first one is always on and has none.
 inline constexpr std::string_view oscillatorSwitch = "oscillator";
+inline constexpr std::string_view oscillatorIsOn = "on";
 inline constexpr std::string_view oscillatorIsOff = "off";
 
 /// The settings of one instrument.
@@ -69,6 +70,12 @@ struct Instrument {
                         other.colour);
     }
 };
+
+/// The settings of one oscillator, 0 for the first. Those of the whole sound stand with the first one's.
+inline const ControlValues& settingsOf(const Instrument& sound, std::size_t oscillator)
+{
+    return oscillator == 0 ? sound.controls : sound.otherOscillators.at(oscillator - 1);
+}
 
 /// Whether any but the first was ever on.
 inline bool hasOtherOscillators(const Instrument& sound)

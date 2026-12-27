@@ -2,6 +2,8 @@
 
 #include "core/edit/Command.h"
 
+#include <cstddef>
+
 namespace iconsequence {
 
 /// Adds an instrument after the last one. Its number is then the size of song().instruments.
@@ -25,5 +27,8 @@ Command setInstrumentDrum(InstrumentNumber number, bool isDrum);
 Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value);
 /// The same for any plain number, because a ControlValue cannot be made from a whole one such as 12.
 Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
+
+/// Gives one oscillator exactly these settings, 0 for the first. The first one's must have those of the whole sound too.
+Command setOscillator(InstrumentNumber number, std::size_t oscillator, ControlValues settings);
 
 } // namespace iconsequence
