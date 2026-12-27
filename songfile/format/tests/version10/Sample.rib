@@ -132,6 +132,7 @@
     {
       "place": 8,
       "kind": "delay",
+      "on": false,
       "settings": {
         "left": 6,
         "right": 4,

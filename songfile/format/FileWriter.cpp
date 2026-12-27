@@ -200,6 +200,8 @@ void FileWriter::writeEffects(const EffectPlaces& effects)
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
         text("kind", "delay");
+        if (!delay->isOn)
+            flag("on", false);
         writeSettings(*delay);
         json.endObject();
     }

@@ -40,7 +40,7 @@ private:
         std::array<SmoothGain, trackCount> sends;
         /// For all that comes in. After an end, what sounds at that moment must not come in with a jump.
         SmoothGain entrance;
-        Effect effect;
+        Effect effect; ///< None while the one of the song is off.
         DelayEffect delay;
     };
 

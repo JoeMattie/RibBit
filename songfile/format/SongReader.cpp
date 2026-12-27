@@ -288,7 +288,7 @@ void SongReader::readEffects()
     std::set<int> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"place", "kind", "settings"});
+        FieldReader fields(member.value, {"place", "kind", "on", "settings"});
         const auto place = fields.exact("place", 1, effectPlaceCount);
         if (!place || !found.insert(*place).second) {
             ++leftOut;
@@ -304,8 +304,11 @@ void SongReader::readEffects()
 Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
 {
     const JsonValue kind = fields.any("kind");
-    if (kind.text() == "delay")
-        return readDelay(part, fields.object("settings"));
+    if (kind.text() == "delay") {
+        Delay delay = readDelay(part, fields.object("settings"));
+        delay.isOn = fields.flag("on", true);
+        return delay;
+    }
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);

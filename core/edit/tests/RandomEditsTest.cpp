@@ -149,7 +149,8 @@ Effect anyEffect(Dice& dice)
 {
     if (dice.oneIn(3))
         return NoEffect{};
-    return Delay{.left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}};
+    return Delay{
+        .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }
 
 Command anySongEdit(Dice& dice, const Song& song)

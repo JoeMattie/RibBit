@@ -57,7 +57,7 @@ TEST_CASE("the sample song with effects opens, and is written back as it is")
     expected.tracks[11].sends[0] = Volume{7};
     expected.effects.fill(NoEffect{});
     expected.effects[0] = Delay{EchoSteps{1}, EchoSteps{16}, Repeats{90}, HighCut{200}, Volume{100}};
-    expected.effects[7] = Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}};
+    expected.effects[7] = Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, false};
     CHECK(song.song == expected);
 }
 
@@ -72,6 +72,7 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
     Song song = before;
     SUBCASE("a send") { song.tracks[15].sends[0] = Volume{1}; }
     SUBCASE("a setting") { song.effects[0] = Delay{.repeats = Repeats{31}}; }
+    SUBCASE("an effect that is off") { song.effects[0] = Delay{.isOn = false}; }
     SUBCASE("an effect that is taken out") { song.effects[0] = NoEffect{}; }
     SUBCASE("another effect") { song.effects[3] = Delay{}; }
     const std::string text = textOfSong(song);
@@ -125,6 +126,10 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(std::get<Delay>(places.song.effects[0]).repeats == Repeats{90});
     CHECK(places.song.effects[7] == Effect{NoEffect{}});
     CHECK(repairsOf(places) == Lines{"Left out: 1 effect without a valid place of its own"});
+
+    const OpenedSong switched = opened(with(text, "\"on\": false", "\"on\": 0"));
+    CHECK(std::get<Delay>(switched.song.effects[7]).isOn);
+    CHECK(repairsOf(switched) == Lines{"FX 8: on"});
 
     const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
     const OpenedSong kind = opened(with(text, kindOfLast + "\"delay\"", kindOfLast + "3"));

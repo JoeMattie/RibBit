@@ -17,17 +17,26 @@ struct Delay {
     Repeats repeats{30};
     HighCut highCut{4000};
     Volume volume{70};
+    bool isOn = true;
 
     friend bool operator==(const Delay&, const Delay&) = default;
 };
 
 struct NoEffect {
+    static constexpr bool isOn = false;
+
     friend bool operator==(const NoEffect&, const NoEffect&) = default;
 };
 
 /// What stands in one place of the rack.
 using Effect = std::variant<NoEffect, Delay>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
+
+/// An effect that is off keeps its settings and what the tracks send to it, and is heard like an empty place.
+inline bool isSwitchedOn(const Effect& effect)
+{
+    return std::visit([](const auto& kind) { return kind.isOn; }, effect);
+}
 
 /// FX 1 is a delay. Nothing is heard of it until a track sends to it.
 inline EffectPlaces usualEffects()

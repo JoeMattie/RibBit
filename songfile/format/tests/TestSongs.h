@@ -41,7 +41,7 @@ std::string songWithTrackLock();
 std::string songWithAutomation();
 
 /// The song in songfile/format/tests/version10, made by hand and not by our own code. It is sampleSong() with sends on
-/// two tracks and delays in FX 1 and FX 8.
+/// two tracks, a delay in FX 1 and one in FX 8 that is off.
 std::string songWithEffects();
 
 /// A file in songfile/format/tests/later, made up: a later version could write it.
