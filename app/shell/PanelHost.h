@@ -51,6 +51,10 @@ public:
     virtual void showProgress(std::unique_ptr<juce::Component> /*progress*/) {}
     virtual void closeQuestion() {} // Either of them.
 
+    // Shows on every button that can be seen which key of the computer presses it, and beside them what the other keys
+    // do. It goes by itself when something opens or closes over the page.
+    virtual void showHotkeys(bool /*areShown*/) {}
+
     // Whether a key can still play the piano: not while a window, a question or progress is in front of it.
     virtual bool isPageInReach() const { return true; }
 };

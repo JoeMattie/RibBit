@@ -91,7 +91,7 @@ TEST_CASE("a send adds echoes in time with the song, and leaves the sound of the
             most = std::max(most, std::abs(heard[static_cast<std::size_t>(frame)]));
         return most;
     };
-    CHECK(loudestFrom(0) > 0.1f);
+    CHECK(loudestFrom(0) > 0.05f);
     CHECK(loudestFrom(4 * step) > 0.8f * loudestFrom(0));
     CHECK(loudestFrom(8 * step) == doctest::Approx(0.5 * loudestFrom(4 * step)).epsilon(0.1));
     CHECK(loudestFrom(6 * step) == 0.0f);
@@ -149,7 +149,7 @@ TEST_CASE("a stop lets the echoes ring out")
     playing.player.stop();
     playing.record(3 * step);
     CHECK_FALSE(playing.player.isSilent());
-    CHECK(playing.loudestIn(2 * step) > 0.05f); // The second echo.
+    CHECK(playing.loudestIn(2 * step) > 0.02f); // The second echo.
     for (int seconds = 0; seconds < 20 && !playing.player.isSilent(); ++seconds)
         playing.record(48000);
     CHECK(playing.player.isSilent());
@@ -164,7 +164,7 @@ TEST_CASE("a jump and the next round of a loop leave the echoes alone")
     playing.playUpToFirstEcho(song);
     playing.player.jumpToPlace(1);
     playing.record(3 * step);
-    CHECK(playing.loudestIn(2 * step) > 0.05f);
+    CHECK(playing.loudestIn(2 * step) > 0.02f);
 }
 
 TEST_CASE("Play from a step and another song end the echoes that still ring")

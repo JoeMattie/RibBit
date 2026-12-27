@@ -172,6 +172,24 @@ TEST_CASE("while the mixer covers the notes, a piano key sounds and writes nothi
     CHECK(rig.app.editor.song() != rig.song);
 }
 
+TEST_CASE("a recording goes on while the mixer covers the notes")
+{
+    PageWithButtons rig;
+    rig.clickButton("Record");
+    rig.workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.workspace.hearSteps();
+    REQUIRE(rig.workspace.isRecording());
+    rig.clickButton("Mixer");
+    CHECK(rig.workspace.isRecording());
+
+    const Press press = rig.workspace.pressKey(Pitch{72});
+    rig.playStepByStep(3);
+    rig.workspace.hearSteps();
+    rig.workspace.letGo(press);
+    CHECK(rig.app.editor.song() != rig.song);
+}
+
 TEST_CASE("Undo and Redo work while the mixer covers the notes, by button and by key")
 {
     PageWithButtons rig;

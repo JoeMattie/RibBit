@@ -9,6 +9,7 @@ namespace {
 
 constexpr int buttonsInRow = 5;
 constexpr int rowCount = 5;
+static_assert(buttonsInRow * rowCount == ShelfHotkeys::count);
 
 // What is drawn: every button equally large, and the same gaps everywhere. The gaps belong to the buttons, so that a
 // finger always hits one.
@@ -45,7 +46,7 @@ bool holdsAnything(const Slot& slot)
 
 } // namespace
 
-LeftShelf::LeftShelf(AppContext& contextToUse)
+LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       play(contextToUse.workspace),
@@ -72,12 +73,15 @@ LeftShelf::LeftShelf(AppContext& contextToUse)
     connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
 
+    hotkeys.emplace(buttonsInOrder(), contextToUse.toggles, std::move(letterAt));
     keys.onDown = [this](const juce::KeyPress& key) {
-        const bool isPlayKey = key == juce::KeyPress{juce::KeyPress::spaceKey};
-        if (isPlayKey)
-            workspace.togglePlay();
-        return isPlayKey;
+        if (key != juce::KeyPress{juce::KeyPress::spaceKey})
+            return hotkeys->press(key);
+        workspace.togglePlay();
+        return true;
     };
+    keys.onRepeat = [this](int keyCode) { hotkeys->repeat(keyCode); };
+    keys.onUp = [this](int keyCode) { hotkeys->letGo(keyCode); };
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -170,21 +174,27 @@ void LeftShelf::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
+ShelfHotkeys::Buttons LeftShelf::buttonsInOrder()
+{
+    return {&toStart,        &play,           &loop,            &undo,           &redo,
+            &clear,          &clone,          &cloneToTheRight, &stepBack,       &stepForward,
+            &rotateLeft,     &rotateRight,    &select,          &patternBreak,   &stopNote,
+            pitchButtons[0], pitchButtons[1], pitchButtons[2],  pitchButtons[3], pitchButtons[4],
+            pitchButtons[5], pitchButtons[6], pitchButtons[7],  pitchButtons[8], pitchButtons[9]};
+}
+
 void LeftShelf::resized()
 {
-    juce::Array<ToolButton*> all{&toStart,    &play,        &loop,            &undo,         &redo,
-                                 &clear,      &clone,       &cloneToTheRight, &stepBack,     &stepForward,
-                                 &rotateLeft, &rotateRight, &select,          &patternBreak, &stopNote};
-    all.addArray(pitchButtons);
-
     constexpr int leftOfButton = (columnStep - buttonWidth) / 2;
-    for (int index = 0; index < all.size(); ++index) {
+    const auto all = buttonsInOrder();
+    for (int index = 0; index < ShelfHotkeys::count; ++index) {
         const int column = index % buttonsInRow, row = index / buttonsInRow;
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
-        all[index]->setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,
-                                columnStep - buttonWidth - leftOfButton});
-        all[index]->setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
+        auto& button = *all[static_cast<std::size_t>(index)];
+        button.setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,
+                           columnStep - buttonWidth - leftOfButton});
+        button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
 }
 

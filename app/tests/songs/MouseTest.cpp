@@ -211,6 +211,7 @@ struct PageRig : SongRig {
     void type(int key)
     {
         window.getPeer()->handleKeyPress(KeyPress{key});
+        window.getPeer()->handleKeyUpOrDown(false);
         deliverAll();
     }
     void deliverAll()
@@ -3073,7 +3074,7 @@ TEST_CASE("Escape ends a drag wherever Tab has taken the focus meanwhile")
     auto* button = firstIn<MixerButton>(rig.page);
     REQUIRE(button != nullptr);
     rig.click(*button, button->getLocalBounds().toFloat().getCentre());
-    auto* fader = firstIn<juce::Slider>(*firstIn<MixerPanel>(rig.page));
+    auto* fader = firstIn<juce::Slider>(*firstIn<mixer::MixerBoard>(rig.page));
     REQUIRE(fader != nullptr);
     fader->grabKeyboardFocus();
     rig.deliverAll();
