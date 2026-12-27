@@ -126,25 +126,28 @@ void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
     const auto shownNow = findPlace(editor.song().order, shownBefore);
     if (musicFollowsScreen && shownNow && *shownNow != landing.place)
         workspace.selectInOrder(*shownNow, workspace.selectedRow());
-    else if (isNew)
+    else if (isNew && !(musicFollowsScreen && shownNow))
         workspace.selectNew(landing.place, landing.row);
     else
-        workspace.selectInOrder(landing.place, landing.row);
+        workspace.selectDropped(landing);
 }
 
-TakenOut Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
+RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
 {
     if (patternIn(slot)) {
         const auto columnsBefore = editor.song().order.size();
         if (!carryOut(planToEmpty(slot)))
-            return TakenOut::nothing;
-        return editor.song().order.size() < columnsBefore ? TakenOut::column : TakenOut::pattern;
+            return RightClicked::nothing;
+        return editor.song().order.size() < columnsBefore ? RightClicked::tookColumn : RightClicked::tookPattern;
     }
-    if (selected && patternIn(*selected))
-        carryOut({.command = copyPatternTo(*selected, slot, copyByMouse), .shownPlace = workspace.shownPlace()});
-    else
+    if (!selected || !patternIn(*selected)) {
         workspace.say(needsOnePattern);
-    return TakenOut::nothing;
+        return RightClicked::nothing;
+    }
+    if (!workspace.change(copyPatternTo(*selected, slot, copyByMouse)))
+        return RightClicked::nothing;
+    workspace.selectRightClickCopy(slot, *selected);
+    return RightClicked::copied;
 }
 
 std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const

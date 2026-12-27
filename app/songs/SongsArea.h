@@ -49,6 +49,7 @@ private:
     std::optional<int> playingPlace() const;
 
     void shownPlaceChanged() override { refresh(); }
+    void historyLedHere() override;
     void playheadMoved() override { refreshStrip(); }
     void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
