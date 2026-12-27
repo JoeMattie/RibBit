@@ -83,6 +83,19 @@ TEST_CASE("a small slip on an empty slot draws no box, and neither does a finger
     CHECK(rig.order() == asBefore);
 }
 
+TEST_CASE("a box is drawn too when the release is the first that tells of a way")
+{
+    for (const auto& [button, from] : {std::pair{left, OrderSlot{2, 1}}, {right, {2, 1}}, {right, {2, 0}}}) {
+        CAPTURE(button);
+        BoxRig rig;
+        rig.press(button, rig.middleOf(from));
+        rig.mouse.releaseAt(rig.middleOf(OrderSlot{0, 0}));
+        rig.deliverChanges();
+        CHECK(rig.box() == SeenBox{{{0, 2}, 0, from.row}, Look::done});
+        CHECK(rig.order() == asBefore);
+    }
+}
+
 TEST_CASE("DELETE takes out all patterns in the box in one step, and Undo brings them back with the box")
 {
     struct Case {
@@ -161,6 +174,14 @@ TEST_CASE("a click, a group and any change of the song end the box")
         rig.letGo();
         CHECK(rig.order() == "00/01/02 03 05/--/06/07 08");
     }
+    SUBCASE("a right click on a number")
+    {
+        rig.press(right, rig.middleOf(1));
+        rig.letGo();
+        CHECK(rig.order() == asBefore);
+        CHECK(rig.selected() == "1");
+    }
+    SUBCASE("a new box around nothing, behind the last column") { rig.draw({4, 0}, {4, 2}, left); }
     SUBCASE("GROUP") { rig.press("Group"); }
     SUBCASE("a group by its numbers")
     {
@@ -178,6 +199,16 @@ TEST_CASE("a click, a group and any change of the song end the box")
         CHECK(rig.order() == "08 00/01/02 03/04 05/--/06/07");
     }
     CHECK_FALSE(rig.box());
+}
+
+TEST_CASE("a right click on a number leaves the group as it is")
+{
+    BoxRig rig;
+    rig.selectGroup(1, 2);
+    rig.press(right, rig.middleOf(0));
+    rig.letGo();
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    CHECK(rig.deleteSays() == "DELETE 2-3");
 }
 
 TEST_CASE("Escape ends a box that is being drawn, and the one from before stays")

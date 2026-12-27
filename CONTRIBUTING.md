@@ -27,6 +27,6 @@ Your contribution is under [Apache-2.0](LICENSE), like the rest of the code. The
 
 ## What the hosted builds do
 
-A pull request starts none of them, so please test on your own computer first, as the [README](README.md#build-it) shows. After a merge that changes code, the run called **Build** builds and tests `main` on Windows, and **Mac tests** does so on a Mac with Apple silicon. When several merges come close together, they test only the newest state. Maintainers can also start both by hand for a branch here. For a pull request from outside, they do so after the review.
+Neither a pull request nor a merge starts them, so please test on your own computer first, as the [README](README.md#build-it) shows. All tests run for a release. Maintainers can also start two runs by hand for a branch here: **Build** builds and tests the app on Windows, and **Mac tests** does so on a Mac with Apple silicon. For a pull request from outside, they do so after the review.
 
 The finished Windows app can be downloaded from the page of **Build**. There, one machine builds and three share the tests, and the job called **Windows** stands for all of them. If a test fails that has nothing to do with the change, choose **Re-run failed jobs** within a day. Only the machine with that test starts again, without a new build. If GitHub has no Mac free for 15 minutes, **Mac tests** fails without testing anything, and has to be started again.

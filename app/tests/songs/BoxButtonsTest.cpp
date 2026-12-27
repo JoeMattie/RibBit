@@ -74,6 +74,21 @@ TEST_CASE("pressed again, REPEAT goes on to the right, and the strip shows the l
     CHECK(rig.selected() == "1");
 }
 
+TEST_CASE("the box from the beginning is still there after as many steps as Undo can take back")
+{
+    BoxRig rig;
+    rig.draw({1, 1}, {1, 0});
+    const auto before = rig.box();
+    const auto most = EditorOptions{}.mostUndoSteps;
+    for (std::size_t i = 0; i < most; ++i)
+        rig.press("Repeat");
+    for (std::size_t i = 0; i < most; ++i)
+        rig.undo();
+    CHECK(rig.order() == asBefore);
+    CHECK_FALSE(rig.app.editor.canUndo());
+    CHECK(rig.box() == before);
+}
+
 TEST_CASE("CLONE and REPEAT of a box are greyed out when the song has no room, and say why")
 {
     BoxRig rig{std::vector<test::ColumnNumbers>(mostOrderEntries - 1, {0})};
