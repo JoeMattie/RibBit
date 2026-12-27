@@ -1658,7 +1658,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | A pattern that stands in several rows | It stays one pattern, and each row plays it with its own instruments. |
 | Switching it on | A song with fewer than 16 instruments gets the missing ones. Each has the starting sound and a name such as "Instrument 5". They stay when the mode is switched off. |
 | Switching it off | **The song sounds the same.** Each note gets the instrument of its track. A pattern that stands in several rows stays in the topmost one, and each other row gets a copy with a new number. Repeats in a row stay repeats. If the song would then have more than 1,000 patterns, the mode stays on, nothing changes and a message says why. |
-| Switching the mode while the song plays | Nothing changes in the sound, also in the middle of a column. A switch, and what is changed after it, counts from the next column on, and Undo past the switch that the column began with counts at once. After switching off, an edit in a row that got its own copy may be heard from the next column on. |
+| Switching the mode while the song plays | Switching counts from the next column on, and so does what is changed after it. The column that plays goes on as it began. Switching off changes nothing in the sound. Undo past the switch that the column began with counts at once. |
 | A pattern that stands nowhere in the song | No track decides about it. It keeps the instruments that it has, also when the mode is switched off. |
 | Undo | Switching on is one step, and so is switching off. Undo of switching on brings back the instrument of every note. |
 | Drums | Transpose leaves the notes on a track alone when the instrument of that track is a drum. |

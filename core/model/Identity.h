@@ -25,11 +25,25 @@ private:
     std::uint64_t number;
 };
 
-/// An Identity that a comparison ignores, for a struct whose other members all count.
-struct UncomparedIdentity {
-    Identity value{};
+/// A value that a comparison ignores, for a struct whose other members all count. Assignments and comparisons with T
+/// pass on to it, so code can use it as T.
+template <typename T>
+struct Uncompared {
+    T value{};
 
-    friend bool operator==(const UncomparedIdentity&, const UncomparedIdentity&) { return true; }
+    friend bool operator==(const Uncompared&, const Uncompared&) { return true; }
+    friend bool operator==(const Uncompared& one, const T& other) { return one.value == other; }
+    friend bool operator>(const Uncompared& one, const T& other) { return one.value > other; }
+
+    Uncompared& operator=(const T& newValue)
+    {
+        value = newValue;
+        return *this;
+    }
+
+    operator const T&() const { return value; }
 };
+
+using UncomparedIdentity = Uncompared<Identity>;
 
 } // namespace iconsequence

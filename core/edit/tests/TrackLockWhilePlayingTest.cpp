@@ -406,25 +406,116 @@ TEST_CASE("under Track Lock a song with one instrument keeps every track soundin
 
 TEST_CASE("under Track Lock, Undo past the switch that the column began with counts at once")
 {
-    Song song = makeNewSong();
-    for (Pattern& pattern : song.patterns)
-        for (int track = 0; track < tracksInPattern; ++track)
-            for (int step = 0; step < stepCount; ++step)
-                pattern.at({track, step}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}};
-    Editor editor{song};
-    REQUIRE(editor.apply(switchTrackLockOn({})).ok());
-    Sequencer sequencer{48000};
-    std::vector<NoteEvent> events;
-    auto render = [&](int steps) {
-        events.clear();
-        sequencer.render(editor.song(), steps * stepFrames, events);
+    SUBCASE("in a song with one column")
+    {
+        Song song = makeNewSong();
+        for (Pattern& pattern : song.patterns)
+            for (int track = 0; track < tracksInPattern; ++track)
+                for (int step = 0; step < stepCount; ++step)
+                    pattern.at({track, step}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}};
+        Editor editor{song};
+        REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        Sequencer sequencer{48000};
+        std::vector<NoteEvent> events;
+        auto render = [&](int steps) {
+            events.clear();
+            sequencer.render(editor.song(), steps * stepFrames, events);
+        };
+        sequencer.play({0, 0});
+        render(1);
+        REQUIRE(editor.undo());
+        render(1);
+        for (int track = 0; track < trackCount; ++track)
+            CHECK(valuesOn(events, track, true) == std::vector{1});
+    }
+
+    // Pattern 0 stands in the first and third rows of two columns, with a note on every step of its first track.
+    const auto sharedPatternSong = [] {
+        Song song = songOf({.id = patternWithNumber(0)});
+        for (int step = 0; step < stepCount; ++step)
+            song.patterns.at(0).at({0, step}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}};
+        song.order.at(0).at(2) = patternWithNumber(0);
+        Column second;
+        second.at(0) = patternWithNumber(0);
+        second.at(2) = patternWithNumber(0);
+        song.order.push_back(second);
+        return song;
     };
-    sequencer.play({0, 0});
-    render(1);
-    REQUIRE(editor.undo());
-    render(1);
-    for (int track = 0; track < trackCount; ++track)
-        CHECK(valuesOn(events, track, true) == std::vector{1});
+
+    SUBCASE("two rows that share a pattern, and both Undo in one block after a new column began")
+    {
+        Editor editor{sharedPatternSong()};
+        Sequencer sequencer{48000};
+        std::vector<NoteEvent> events;
+        auto render = [&](int steps) {
+            events.clear();
+            sequencer.render(editor.song(), steps * stepFrames, events);
+        };
+        sequencer.play({0, 0});
+        render(4);
+        REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        render(1);
+        REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        render(stepCount - 5);
+        render(1);
+        CHECK(valuesOn(events, 0, true) == std::vector{1});
+        CHECK(valuesOn(events, 8, true) == std::vector{9});
+        REQUIRE(editor.undo());
+        REQUIRE(editor.undo());
+        render(1);
+        CHECK(valuesOn(events, 0, true) == std::vector{1});
+        CHECK(valuesOn(events, 8, true) == std::vector{1});
+    }
+
+    SUBCASE("the same, with one block between the two Undo")
+    {
+        Editor editor{sharedPatternSong()};
+        Sequencer sequencer{48000};
+        std::vector<NoteEvent> events;
+        auto render = [&](int steps) {
+            events.clear();
+            sequencer.render(editor.song(), steps * stepFrames, events);
+        };
+        sequencer.play({0, 0});
+        render(4);
+        REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        render(1);
+        REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        render(stepCount - 5);
+        render(1);
+        REQUIRE(editor.undo());
+        render(1);
+        REQUIRE(editor.undo());
+        render(1);
+        CHECK(valuesOn(events, 0, true) == std::vector{1});
+        CHECK(valuesOn(events, 8, true) == std::vector{1});
+    }
+
+    SUBCASE("the same, with the column beginning between on and off")
+    {
+        Editor editor{sharedPatternSong()};
+        Sequencer sequencer{48000};
+        std::vector<NoteEvent> events;
+        auto render = [&](int steps) {
+            events.clear();
+            sequencer.render(editor.song(), steps * stepFrames, events);
+        };
+        sequencer.play({0, 0});
+        render(4);
+        REQUIRE(editor.apply(switchTrackLockOn({})).ok());
+        render(1);
+        render(stepCount - 5);
+        render(1);
+        CHECK(valuesOn(events, 0, true) == std::vector{1});
+        CHECK(valuesOn(events, 8, true) == std::vector{9});
+        REQUIRE(editor.apply(switchTrackLockOff()).ok());
+        render(1);
+        REQUIRE(editor.undo());
+        REQUIRE(editor.undo());
+        render(1);
+        CHECK(valuesOn(events, 0, true) == std::vector{1});
+        CHECK(valuesOn(events, 8, true) == std::vector{1});
+    }
 }
 
 TEST_CASE("switching Track Lock on in a column keeps one pattern's instrument 5 in both rows to the end")

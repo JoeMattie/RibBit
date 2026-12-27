@@ -142,8 +142,16 @@ void Sequencer::followEdits(const Song& song)
     noteJump(song);
 
     if (!(song.trackLockSwitch > columnSwitch)) {
+        const bool pastSwitch = song.trackLockSwitch.value < columnSwitch;
         takeMode(song);
-        followPatterns(song);
+        if (pastSwitch) {
+            playingPatterns = {};
+            playingSlots = {};
+            for (int row = 0; row < rowCount; ++row)
+                startPattern(row, song);
+        } else {
+            followPatterns(song);
+        }
     }
     showPosition();
 }
