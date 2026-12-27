@@ -1,17 +1,18 @@
 #include "StopLines.h"
+#include "synth/voices/Tails.h"
 
 namespace iconsequence::grid {
 
 std::vector<StopLine> stopLines(const SlotGrid& slots)
 {
     std::vector<StopLine> lines;
-    const auto end = playedStepCount(slots);
+    const auto ends = endSteps(slots.slots);
     for (int track = 0; track < trackCount; ++track) {
         std::optional<SlotPosition> ringing;
         for (int step = 0; step < stepCount; ++step) {
             const SlotPosition position{track, step};
             const auto& slot = slots.at(position);
-            if (step == end || std::holds_alternative<PatternBreak>(slot))
+            if (ends[static_cast<size_t>(step)])
                 ringing.reset();
             if (std::holds_alternative<Note>(slot))
                 ringing = position;

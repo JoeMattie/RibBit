@@ -67,8 +67,14 @@ TEST_CASE("no line crosses the end of the pattern")
         CHECK(stopLines(pattern) == std::vector{line(2, 4, bass), line(12, 15, bass)});
     }
 
-    // The second END is not the end of the pattern, but it lies in the way on this track.
-    CHECK(stopLines(onOneTrack({{1, PatternBreak{}}, {2, bass}, {4, PatternBreak{}}, {6, Stop{}}})).empty());
+    // The second END is not the end of the pattern, but it lies in the way, on whatever track.
+    for (const auto trackWithTheSecond : {track, 0, 7}) {
+        CAPTURE(trackWithTheSecond);
+        auto pattern = onOneTrack({{8, bass}, {16, Stop{}}, {18, lead}, {20, Stop{}}});
+        pattern.at({9, 4}) = PatternBreak{};
+        pattern.at({trackWithTheSecond, 12}) = PatternBreak{};
+        CHECK(stopLines(pattern) == std::vector{line(18, 20, lead)});
+    }
 
     auto noteAndEndTogether = onOneTrack({{5, lead}, {9, Stop{}}});
     noteAndEndTogether.at({0, 5}) = PatternBreak{};
