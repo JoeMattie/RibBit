@@ -10,6 +10,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -134,6 +135,16 @@ Names shownWhenListedAs(const Names& names)
     return shown;
 }
 
+/// No folder has an empty name. On Windows, bytes that are no text cannot even be made a path.
+bool canBeAFolder(const std::string& name)
+{
+    try {
+        return !name.empty() && textOf(pathOf(name)) == name;
+    } catch (const std::system_error&) {
+        return false;
+    }
+}
+
 /// The names in several orders have to come out as one, with none lost.
 void checkShownInOneOrder(Names names)
 {
@@ -236,7 +247,7 @@ TEST_CASE("names in order: a folder looks the same in whatever order the drive l
 {
     checkShownInOneOrder(foldersThatEndedIt);
     Names names = troublemakers;
-    std::erase_if(names, [](const std::string& name) { return name.empty() || textOf(pathOf(name)) != name; });
+    std::erase_if(names, [](const std::string& name) { return !canBeAFolder(name); });
     checkShownInOneOrder(names);
 }
 
