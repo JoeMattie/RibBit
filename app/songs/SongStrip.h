@@ -25,6 +25,7 @@ struct StripState {
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
+    std::optional<PatternBlock> block; // The box around several patterns
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     CopyStep copyStep = CopyStep::none;     // Only while it is being done
@@ -36,6 +37,7 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
+               one.block == other.block &&
                one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
                one.copyStep == other.copyStep && one.isArranged == other.isArranged &&
@@ -73,6 +75,8 @@ public:
     // Without a kind of copy, the pattern itself moves there.
     std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
+    // A box that was drawn around these slots. All its columns are in the song.
+    std::function<void(const PatternBlock&)> onSelectBlock;
     // Whether the song has room for it. Only then does the strip show that it would land there.
     std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
         [](auto...) { return true; };
@@ -163,10 +167,11 @@ private:
         std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
         std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
         // With the right button, the first way decides, and it stays. To the right repeats. To the left selects a group
-        // when it begins on the number of a column, and up or down changes the number of a pattern. The others do
-        // nothing.
+        // when it begins on the number of a column, and draws a box when it begins on a pattern. Up or down changes the
+        // number of a pattern.
         std::optional<FirstDirection> firstWay;
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
+        bool drawsBlock = false;
 
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
@@ -207,6 +212,9 @@ private:
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
     void dragByRightButton(const juce::MouseEvent&);
+    bool drawsBlock(const juce::MouseEvent&);
+    void drawBlock(const juce::MouseEvent&);
+    std::optional<PatternBlock> blockDrawnBy(const Press&) const;
     void lift();
     void useKeys(const juce::ModifierKeys&);
     std::optional<CopyOfPattern> copiesNow() const;

@@ -40,6 +40,7 @@ private:
     void tap(int place, std::optional<int> row);
     void doubleClickEmpty(OrderSlot);
     void selectGroup(PlaceRange places);
+    void selectBlock(const songs::PatternBlock&);
     std::optional<int> firstOfNewGroup() const;
     bool canTapStrip() const;
     bool canUseStrip() const;

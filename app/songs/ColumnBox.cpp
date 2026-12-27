@@ -291,6 +291,26 @@ void DropMark::paint(juce::Graphics& g)
     paintSign(g, besideIt.withSizeKeepingCentre(signSize, signSize), DropSign::copy, colour);
 }
 
+BlockFrame::BlockFrame()
+{
+    setInterceptsMouseClicks(false, false);
+}
+
+void BlockFrame::show(const PatternBlock& block, bool isDone)
+{
+    if (std::exchange(isGreen, isDone) != isDone)
+        repaint();
+    shown = block;
+    setBounds(block.places.first * SlotBox::width, NumberBox::height + block.firstRow * SlotBox::height,
+              (block.places.last - block.places.first + 1) * SlotBox::width,
+              (block.lastRow - block.firstRow + 1) * SlotBox::height);
+}
+
+void BlockFrame::paint(juce::Graphics& g)
+{
+    paintFrame(g, getLocalBounds().toFloat(), 3.0f, isGreen ? look::colour::active : look::colour::ribbitRed);
+}
+
 ColumnBox::ColumnBox()
 {
     setInterceptsMouseClicks(false, false);

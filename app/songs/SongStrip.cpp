@@ -67,7 +67,7 @@ class SongStrip::Columns final : public juce::Component, public juce::TooltipCli
 public:
     explicit Columns(SongStrip& owner) : strip(owner)
     {
-        for (auto* box : std::initializer_list<juce::Component*>{&liftedColumn, &liftedSlot, &dropMark}) {
+        for (auto* box : std::initializer_list<juce::Component*>{&blockFrame, &liftedColumn, &liftedSlot, &dropMark}) {
             box->setAlwaysOnTop(true);
             addChildComponent(box);
         }
@@ -102,6 +102,7 @@ public:
     void mouseDrag(const juce::MouseEvent& event) override { strip.drag(event); }
     void mouseUp(const juce::MouseEvent& event) override { strip.release(event); }
 
+    BlockFrame blockFrame;
     ColumnBox liftedColumn;
     SlotBox liftedSlot;
     DropMark dropMark; // Above what is dragged, which would cover it.
@@ -429,6 +430,8 @@ void SongStrip::drag(const juce::MouseEvent& event)
     useKeys(event.mods);
     if (held->button == PressButton::right)
         return dragByRightButton(event);
+    if (drawsBlock(event))
+        return drawBlock(event);
     const int distance = event.getDistanceFromDragStart();
     if (!held->isLifted && !isReadyToLift(event)) {
         // A right click, or the second click on an empty slot, stays down and carries nothing, but it is no click any
@@ -450,7 +453,9 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
     if (!held->firstWay && held->hasMoved)
         held->firstWay = firstDirectionOf(event.position - event.mouseDownPosition);
-    if (held->drawsGroup()) {
+    if (drawsBlock(event)) {
+        drawBlock(event);
+    } else if (held->drawsGroup()) {
         aimAtPointer(scrollAtEdge(event));
         update();
     } else if (held->firstWay == FirstDirection::right && canBeDragged(held->from)) {
@@ -463,6 +468,35 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
         held->number->moveTo(event.position.y, event.mods.isShiftDown());
         update();
     }
+}
+
+// From a pattern, a box begins with the right button to the left. From an empty slot, it begins with any button as soon
+// as the pointer is in another one, so that a click may slip. A finger scrolls instead.
+bool SongStrip::drawsBlock(const juce::MouseEvent& event)
+{
+    if (held->drawsBlock || !held->from.row || isFinger(event))
+        return held->drawsBlock;
+    held->drawsBlock = canBeDragged(held->from)
+                           ? held->button == PressButton::right && held->firstWay == FirstDirection::left
+                           : partAt(event.position) != held->from;
+    return held->drawsBlock;
+}
+
+void SongStrip::drawBlock(const juce::MouseEvent& event)
+{
+    held->hasMoved = true;
+    aimAtPointer(scrollAtEdge(event));
+    update();
+}
+
+// Behind the last column there is nothing to hold.
+std::optional<PatternBlock> SongStrip::blockDrawnBy(const Press& press) const
+{
+    auto block = blockBetween(slotOf(press.from), slotOf(press.to));
+    if (block.places.first >= count())
+        return std::nullopt;
+    block.places.last = std::min(block.places.last, count() - 1);
+    return block;
 }
 
 bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
@@ -646,8 +680,12 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
     constexpr auto firstRow = static_cast<float>(NumberBox::height);
     const auto inView = window->getViewArea().toFloat().withTop(firstRow);
     const auto real = juce::Point<float>{pointer.x + left, pointer.y};
-    aimAt(real, {juce::jlimit(inView.getX(), inView.getRight() - 1, real.x),
-                 juce::jlimit(inView.getY(), inView.getBottom() - 1, real.y)});
+    const juce::Point landing{juce::jlimit(inView.getX(), inView.getRight() - 1, real.x),
+                              juce::jlimit(inView.getY(), inView.getBottom() - 1, real.y)};
+    if (held->drawsBlock)
+        held->to = partAt(landing);
+    else
+        aimAt(real, landing);
 }
 
 // Whole columns never land on another one. They come in where the nearest two meet, or at an end of the song.
@@ -729,7 +767,7 @@ void SongStrip::release(const juce::MouseEvent& event)
         return;
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position); // The release can be all that tells of it.
     useKeys(event.mods);
-    if (held->isLifted || held->drawsGroup())
+    if (held->isLifted || held->drawsGroup() || held->drawsBlock)
         aimAtPointer(event.getEventRelativeTo(window.get()).position);
     if (held->number)
         held->number->moveTo(event.position.y, event.mods.isShiftDown());
@@ -740,7 +778,10 @@ void SongStrip::release(const juce::MouseEvent& event)
 
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
-    if (done.drawsGroup()) {
+    if (done.drawsBlock) {
+        if (const auto block = blockDrawnBy(done))
+            onSelectBlock(*block);
+    } else if (done.drawsGroup()) {
         onSelectGroup(done.drawnGroup());
     } else if (done.number) {
         if (done.number->isOther())
@@ -866,6 +907,11 @@ void SongStrip::update()
         box.show(columnFace(place));
         box.setTopLeftPosition(place * ColumnBox::width, 0);
     }
+    const bool isDrawn = held && held->drawsBlock;
+    const auto block = isDrawn ? blockDrawnBy(*held) : state.block;
+    if (block)
+        columns->blockFrame.show(*block, !isDrawn);
+    columns->blockFrame.setVisible(block.has_value());
     onScroll();
 }
 
@@ -974,15 +1020,16 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
         return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
-                      "Right-click to put a copy of the selected pattern here.";
+                      "Right-click to put a copy of the selected pattern here. Drag from here to draw a box around "
+                      "patterns.";
 
     const auto* dragging =
         state.dragAction == DragAction::copy
             ? "clone it, or with Shift to repeat it."
             : "move it, with Ctrl or the middle button to clone it, or with Shift to repeat it.";
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
-                " Right-click to take it out. With the right button, drag it to the right to repeat it, or up or down to "
-                "change its number.";
+                " Right-click to take it out. With the right button, drag it to the right to repeat it, to the left to "
+                "draw a box around several, or up or down to change its number.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

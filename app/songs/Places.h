@@ -12,6 +12,19 @@ struct DropTarget {
     friend bool operator==(const DropTarget&, const DropTarget&) = default;
 };
 
+// A box around the slots of neighbouring columns and rows. Some of them can be empty.
+struct PatternBlock {
+    PlaceRange places;
+    int firstRow = 0, lastRow = 0;
+
+    bool contains(OrderSlot) const;
+    friend bool operator==(const PatternBlock&, const PatternBlock&) = default;
+};
+PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite);
+
+// Its patterns, from the last column to the first. In this order, taking one out leaves the places of the others.
+std::vector<OrderSlot> patternsIn(const std::vector<Column>& order, const PatternBlock&);
+
 // What a right click did to the song. A column goes with its last pattern, and the later ones move up.
 enum class RightClicked { nothing, copied, tookPattern, tookColumn };
 

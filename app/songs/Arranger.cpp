@@ -41,6 +41,23 @@ bool addsToSong(Action action)
 // The same words wherever they are needed.
 constexpr const char* emptySlot = "There is no pattern here.";
 constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
+constexpr const char* endBoxFirst = "There is a box around patterns. Tap a pattern to end it.";
+
+bool isPaste(Action action)
+{
+    return action == Action::pasteClones || action == Action::pasteRepeats;
+}
+
+// From the last column to the first, because a column goes with its last pattern.
+Command takeOut(std::vector<OrderSlot> patterns)
+{
+    return {"Remove from song", std::nullopt, [patterns = std::move(patterns)](Song& song) -> Status {
+                for (const auto slot : patterns)
+                    if (auto done = removeFromColumn(slot).change(song); !done)
+                        return done;
+                return Done{};
+            }};
+}
 
 // The pattern leaves its slot and gets a column of its own that comes in there.
 Command movePatternBetween(OrderSlot from, OrderSlot to)
@@ -234,14 +251,48 @@ void Arranger::songChanged()
         copied = {};
 }
 
+void Arranger::selectBlock(std::optional<PatternBlock> block)
+{
+    const auto& order = editor.song().order;
+    selectedBlock = block && !patternsIn(order, *block).empty() ? block : std::nullopt;
+    orderOfBlock = selectedBlock ? order : std::vector<Column>{};
+}
+
+std::optional<PatternBlock> Arranger::block() const
+{
+    const auto& order = editor.song().order;
+    const bool isSameSong = selectedBlock && orderOfBlock == order && areSamePlaces(orderOfBlock, order);
+    return isSameSong ? selectedBlock : std::nullopt;
+}
+
+Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock& box) const
+{
+    if (action != Action::remove)
+        return cannot(endBoxFirst);
+    const auto& order = editor.song().order;
+    const int shown = workspace.shownPlace();
+    int gone = 0, goneBefore = 0;
+    for (int place = box.places.first; place <= box.places.last; ++place) {
+        const auto& column = order.at(static_cast<std::size_t>(place));
+        bool goes = true;
+        for (int row = 0; row < rowCount; ++row)
+            goes = goes && (!column.at(row) || box.contains({place, row}));
+        gone += goes ? 1 : 0;
+        goneBefore += goes && place < shown ? 1 : 0;
+    }
+    const int lastPlace = static_cast<int>(order.size()) - gone - 1;
+    return Plan{.command = takeOut(patternsIn(order, box)), .shownPlace = std::min(shown - goneBefore, lastPlace)};
+}
+
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
+    if (const auto box = block(); box && !isPaste(action))
+        return planForBlock(action, *box);
     if (action == Action::remove)
         if (const auto group = deleteGroup())
             return planToRemove(*group);
     const auto slot = workspace.selectedSlot();
-    const bool isPaste = action == Action::pasteClones || action == Action::pasteRepeats;
-    return slot && !isPaste ? planForSlot(action, *slot) : planForColumn(action);
+    return slot && !isPaste(action) ? planForSlot(action, *slot) : planForColumn(action);
 }
 
 Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) const

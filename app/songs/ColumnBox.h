@@ -130,6 +130,24 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
 
+// The box around several patterns: red while it is drawn, and green when it is done.
+class BlockFrame final : public juce::Component {
+public:
+    BlockFrame();
+
+    void show(const PatternBlock&, bool isDone);
+    const PatternBlock& block() const { return shown; }
+    bool isDone() const { return isGreen; }
+
+    void paint(juce::Graphics&) override;
+
+private:
+    PatternBlock shown;
+    bool isGreen = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockFrame)
+};
+
 // One column of the song: its number, and below it a slot for each row.
 class ColumnBox final : public juce::Component {
 public:

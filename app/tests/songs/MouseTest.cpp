@@ -2912,7 +2912,7 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
     }
 }
 
-TEST_CASE("a right drag that begins to the left does nothing with a pattern, wherever it goes then")
+TEST_CASE("a right drag that begins to the left carries no pattern, wherever it goes then")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     const auto cursor = [&] { return rig.strip.getComponentAt(rig.middleOf(framed))->getMouseCursor(); };
