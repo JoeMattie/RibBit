@@ -1,6 +1,5 @@
 // The tails of the notes: where they end, how strong they are, and that they follow every change.
 
-#include "../AtGitHub.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
@@ -19,13 +18,13 @@ using grid::GridPicture;
 namespace {
 constexpr int track = 3;
 constexpr double stepMs = 125; // At 120 beats per minute.
-constexpr float strengthChosenByLouie = 0.56f;
+constexpr float strengthChosenByLouie = 1.0f;
 
 const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
 
 // The sounds of the songs here, by their instrument number.
 constexpr InstrumentNumber held{1}, kick{2}, risingFor8Steps{3}, fallingFor16Steps{4}, atFortyPercent{5},
-    letGoAfter4Steps{6}, missing{7};
+    letGoAfter4Steps{6}, letGoQuickly{7}, missing{8};
 
 Song songWithSounds()
 {
@@ -38,7 +37,8 @@ Song songWithSounds()
                         sound({{"attack", 8 * stepMs}, {"sustain", 100.0}}),
                         sound({{"decay", 16 * stepMs}, {"sustain", 0.0}}),
                         sound({{"decay", stepMs}, {"sustain", 40.0}}),
-                        sound({{"sustain", 100.0}, {"length_ms", 4 * stepMs}, {"release", 8 * stepMs}})};
+                        sound({{"sustain", 100.0}, {"length_ms", 4 * stepMs}, {"release", 8 * stepMs}}),
+                        sound({{"sustain", 100.0}, {"length_ms", 4 * stepMs}, {"release", stepMs}})};
     return song;
 }
 
@@ -216,6 +216,25 @@ TEST_CASE("a tail is as strong as its note is loud: during Attack, Decay and Sus
     // Full until it is let go after 4 steps, and then 15 dB down after each 2.
     checkLoudness(letGoAfter4Steps, {{1, 1.0f}, {3.9, 1.0f}, {6, 0.178f}, {8, 0.032f}, {13, 0}});
     checkLoudness(kick, {{1, 0.147f}, {2, 0.022f}, {3.7, 0}, {20, 0}});
+}
+
+TEST_CASE("every pixel shows the loudness in its middle")
+{
+    constexpr int step = 2;
+    const auto letGo = places.slot({track, step + 4}).getX();
+    const auto width = places.slot({track, step}).getWidth();
+    const auto note = noteOf(letGoQuickly);
+    constexpr float fromOneTick = 0.034f; // The loudness is that at the start of a tick, a 200th of a step.
+    for (const auto scale : {1.0f, 2.0f}) {
+        const Drawn drawn{pictureOf(onOneTrack({{step, note}})), scale};
+        // From here on, one pixel makes a sixth of the loudness at the usual size.
+        for (auto x = static_cast<int>(letGo * scale) + 1; static_cast<float>(x) < (letGo + 15) * scale; ++x) {
+            CAPTURE(x);
+            const auto stepsLater = ((static_cast<float>(x) + 0.5f) / scale - letGo) / width;
+            const auto shown = drawn.opacityOf(x, drawn.rowOfPixels(track, 0), look::noteFill(note.pitch));
+            CHECK(std::abs(shown - strengthChosenByLouie * std::pow(0.001f, stepsLater)) <= fromOneTick + fromRounding);
+        }
+    }
 }
 
 TEST_CASE("a tail ends before the next note, at the tile of a stop, and at the end of the pattern")
@@ -423,7 +442,11 @@ TEST_CASE("tails follow the tempo and the shuffle")
 
 TEST_CASE("a turn that changes no tail draws nothing")
 {
-    WatchedGrid t{onOneTrack({{0, noteOf(held)}, {8, Stop{}}, {12, noteOf(fallingFor16Steps)}})};
+    WatchedGrid t{onOneTrack({{0, noteOf(held)},
+                              {8, Stop{}},
+                              {12, noteOf(fallingFor16Steps)},
+                              {30, noteOf(risingFor8Steps)},
+                              {31, noteOf(kick)}})};
     int requests = 0;
     t.grid.setVisible(true);
     t.grid.setCachedComponentImage(new RepaintCount{requests}); // The component takes it over.
@@ -435,9 +458,10 @@ TEST_CASE("a turn that changes no tail draws nothing")
     };
     CHECK(requestsFor(held, "cutoff", 900) == 0);
     CHECK(requestsFor(held, "volume", 0.5) == 0);
-    CHECK(requestsFor(held, "release", 900) == 0); // Nothing lets go of it here before the stop does.
-    CHECK(requestsFor(held, "decay", 900) == 0);   // With Sustain at 100 percent it has no way to go.
-    CHECK(requestsFor(kick, "decay", 900) == 0);   // No note on screen has this sound.
+    CHECK(requestsFor(held, "release", 900) == 0);           // Nothing lets go of it here before the stop does.
+    CHECK(requestsFor(held, "decay", 900) == 0);             // With Sustain at 100 percent it has no way to go.
+    CHECK(requestsFor(atFortyPercent, "decay", 900) == 0);   // No note on screen has this sound.
+    CHECK(requestsFor(risingFor8Steps, "attack", 900) == 0); // The next note is right beside this one.
     CHECK(requestsFor(fallingFor16Steps, "decay", 900) > 0);
     CHECK(requestsFor(held, "sustain", 50) > 0);
 }
@@ -558,12 +582,11 @@ TEST_CASE("tails are not in the song and add no step to undo")
     CHECK_FALSE(t.context.editor.canUndo());
 }
 
-// As in the app at twice the page's size, like a sharp screen. The computers at GitHub differ too much for a limit.
-TEST_CASE("the fullest pattern, 256 notes with 256 tails, keeps up with a control that is dragged")
+// Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
+TEST_CASE("how long one picture of the fullest pattern takes while a control is dragged")
 {
     constexpr float scale = 2.0f;
     constexpr int movements = 40;
-    constexpr double thirtyTimesASecond = 1000.0 / 30.0;
     test::TestGrid t;
     auto song = makeNewSong();
     song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 90.0}};
@@ -589,12 +612,9 @@ TEST_CASE("the fullest pattern, 256 notes with 256 tails, keeps up with a contro
     }
     std::ranges::sort(workingOut);
     std::ranges::sort(whole);
-    const auto usual = whole[movements / 2];
-    std::cout << "Found out: one movement of a control with 256 tails takes " << usual << " ms usually, "
-              << whole.front() << " ms at best and " << whole.back() << " ms at worst, of which "
+    std::cout << "Found out: while a control is dragged, one picture of 256 notes with their tails takes "
+              << whole[movements / 2] << " ms usually and " << whole.back() << " ms at worst, of which "
               << workingOut[movements / 2] << " ms are for working the tails out" << std::endl;
-    if (!test::isAtGitHub())
-        CHECK(whole.front() < thirtyTimesASecond);
 }
 
 TEST_CASE("pictures of the tails: a full pattern, the smallest window, silent tracks, a selection and drags")

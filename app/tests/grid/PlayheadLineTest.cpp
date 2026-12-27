@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iostream>
 #include <vector>
 
 using namespace iconsequence;
@@ -437,43 +438,51 @@ TEST_CASE("drawing only the two strips looks the same as drawing everything")
 }
 
 // Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
-TEST_CASE("how long one movement of the line takes to draw")
+TEST_CASE("how long one picture of the fullest pattern takes while the song plays")
 {
     constexpr float scale = 2.0f;
-    constexpr int movements = 480;
+    constexpr int refreshes = 320;
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
-    Playing t;
-    t.play();
-    auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds(), true, scale);
-    auto& redrawn = watchRedrawing(t.grid);
-    const auto draw = [&](const juce::RectangleList<int>& areas) {
-        juce::Graphics g{image};
-        g.addTransform(juce::AffineTransform::scale(scale));
-        g.reduceClipRegion(areas);
-        t.grid.paintEntireComponent(g, true);
-    };
+    auto song = makeNewSong();
+    song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 90.0}};
+    const auto withTails = test::patternWithManyTails();
+    auto withoutTails = withTails;
+    for (auto& track : withoutTails.slots)
+        for (auto& slot : track)
+            if (auto* note = std::get_if<Note>(&slot))
+                note->instrument = InstrumentNumber{2}; // Which the song does not have.
 
-    std::vector<double> times;
-    double followed = 0;
-    for (int movement = 0; movement < movements; ++movement) {
-        t.hear(0.01);
-        t.time += 0.0066; // The refresh comes a little after the block.
-        redrawn.areas.clear();
-        auto start = milliseconds();
-        t.follow();
-        followed += milliseconds() - start;
-        t.time -= 0.0066;
-        const auto areas = redrawn.areas;
-        start = milliseconds();
-        draw(areas);
-        times.push_back(milliseconds() - start);
-    }
-    std::ranges::sort(times);
-    const auto start = milliseconds();
-    draw(t.grid.getLocalBounds());
-    const auto whole = milliseconds() - start;
-    MESSAGE("One movement: ", followed / movements, " ms to work out, ", times[times.size() / 2],
-            " ms to draw, slowest ", times.back(), " ms. The whole grid: ", whole, " ms");
+    for (const auto& [name, style] :
+         {std::pair{"line", PlayheadStyle::line}, {"box", PlayheadStyle::box}, {"dash", PlayheadStyle::dash}})
+        for (const auto hasTails : {true, false}) {
+            Playing t;
+            t.openPattern(hasTails ? withTails : withoutTails, song);
+            const auto& firstTail = t.grid.shownPicture().tails->front().front().tail;
+            CHECK(grid::tailBounds(t.grid.slotPlaces(), 0, firstTail).isEmpty() != hasTails);
+            t.context.toggles.setPlayheadStyle(style);
+            t.play();
+            auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds(), true, scale);
+            auto& redrawn = watchRedrawing(t.grid);
+
+            std::vector<double> times;
+            for (int refresh = 0; refresh < refreshes; ++refresh) {
+                redrawn.areas.clear();
+                t.hear(0.01);
+                if (redrawn.areas.isEmpty())
+                    continue; // The box and the dash only move with a new step.
+                const auto start = milliseconds();
+                juce::Graphics g{image};
+                g.addTransform(juce::AffineTransform::scale(scale));
+                g.reduceClipRegion(redrawn.areas);
+                t.grid.paintEntireComponent(g, true);
+                times.push_back(milliseconds() - start);
+            }
+            REQUIRE(times.size() > 20);
+            std::ranges::sort(times);
+            std::cout << "Found out: while the song plays with the " << name << ", one picture of 256 notes "
+                      << (hasTails ? "with their tails" : "without tails") << " takes " << times[times.size() / 2]
+                      << " ms usually and " << times.back() << " ms at worst" << std::endl;
+        }
 }
 
 TEST_CASE("pictures of the line on its way over the steps")

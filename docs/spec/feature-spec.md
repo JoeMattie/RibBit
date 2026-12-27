@@ -882,9 +882,9 @@ Louie: "maybe we do just want it to show that the kick has a 4 grid decay... and
 - **A sound that is held at any Sustain does not end by itself** while its Length is off. With Length on, the note is let go at that time, and its Release counts. If it has faded before, that is the end.
 - **Example:** at 120 BPM, a Kick has a tail of 3.6 steps and fills 1 slot of its chip. A Cymbal has one of 20 steps and fills 7.
 
-**How strong a tail is** in the grid is **decided** by Louie too (2026-12-26). It is as opaque as its note is loud at that moment, in a straight line: 56 percent at full loudness, 28 percent at half of it, and nothing at silence. So it grows during Attack, falls during Decay, stays at Sustain and falls again when the note is let go. There is no lowest value.
+**How strong a tail is** in the grid is **decided** by Louie too (2026-12-27, from pictures). It is as opaque as its note is loud at that moment, in a straight line: 100 percent at full loudness, 50 percent at half of it, and nothing at silence. So it grows during Attack, falls during Decay, stays at Sustain and falls again when the note is let go. There is no lowest value.
 
-Louie: "im guessing the fade or the opacity at any given point is based on the volume at that point?" And about a tail that fades away: "seeing it go to zero fully would match the sound accurately. and barely seeing it at 4% would match the barely hearing it either, so it would be accurate."
+Louie: "i want the 100 for the opacity for max loudness. no reason to draw it faded, it is making sound there fully". The day before, about the way in between: "im guessing the fade or the opacity at any given point is based on the volume at that point?" And about a tail that fades away: "seeing it go to zero fully would match the sound accurately. and barely seeing it at 4% would match the barely hearing it either, so it would be accurate."
 
 **The tails follow at once** while Attack, Decay, Sustain, Release, Length, the shuffle or the tempo is dragged, on all notes of that instrument (2026-12-26, as a wish of Louie). With Length off, Release changes no tail, because it only begins where the tail ends.
 

@@ -14,7 +14,7 @@ namespace iconsequence::grid {
 
 // How opaque a tail is at the full loudness of its note. Everything softer follows in a straight line, down to nothing
 // for silence.
-inline constexpr float tailStrength = 0.56f;
+inline constexpr float tailStrength = 1.0f;
 
 // The tail of a note, with the pitch that gives it its colour.
 struct NoteTail {
