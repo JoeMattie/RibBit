@@ -106,6 +106,13 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("playing-synth-open");
+    const auto keepWith = [&](const char* control, const ControlValue& value, const juce::String& name) {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, control, value)));
+        deliverMessages();
+        rig.keepInEverySize(name);
+    };
+    keepWith("width", 10.0, "playing-synth-open-narrow-pulse");
+    keepWith("waveform", "saw", "playing-synth-open-saw");
     click(*rig.page, "Options");
     pressText(*rig.page, "Sound settings");
     rig.keepInEverySize("playing-sound-settings-open");
@@ -169,4 +176,19 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     deliverMessages();
     REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
     rig.keepInEverySize("clear-greyed-out");
+}
+
+TEST_CASE("pictures of the page while several steps are selected, so that Rotate can be pressed")
+{
+    PageWithNotes rig;
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    for (const auto& [step, pitch] : {std::pair{8, 60}, {10, 64}, {12, 67}, {14, 72}}) {
+        rig.put(12, step, noteWith(pitch - 12));
+        rig.put(13, step, noteWith(pitch));
+    }
+    rig.app.workspace.select({12, 8, 2, 8});
+    deliverMessages();
+    for (const char* name : {"Clone notes to the right", "Rotate left", "Rotate right"})
+        CHECK(find(*rig.page, name).isEnabled());
+    rig.keepInEverySize("steps-selected");
 }
