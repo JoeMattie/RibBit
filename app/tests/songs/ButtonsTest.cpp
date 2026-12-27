@@ -1494,7 +1494,7 @@ TEST_CASE("another column ends Clone and Select in the grid, and what changes th
             (rig.app.workspace.*press)();
             REQUIRE(rig.app.workspace.isHalfDone());
         };
-        const auto& addNew = test::find<songs::SongButton>(rig.area, "New");
+        auto& addNew = test::find<songs::SongButton>(rig.area, "New");
         CHECK(addNew.isEnabled());
         begin();
         for (const auto* title : {"New", "Clone", "Repeat", "Delete"}) {
