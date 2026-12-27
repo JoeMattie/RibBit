@@ -14,4 +14,7 @@ struct WaveShape {
 // The width is in percent. Waves that have none are drawn without it.
 WaveShape waveShape(Waveform, double width, juce::Rectangle<float> area);
 
+// The same line without a place of its own. It goes from 0 to 1 to the right and from -1 to 1 upwards, and 0 is silence.
+std::vector<juce::Point<float>> waveCorners(Waveform, double width, int points);
+
 } // namespace iconsequence
