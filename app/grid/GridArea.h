@@ -115,6 +115,7 @@ private:
     bool isFollowing(const juce::MouseEvent&) const;
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void pointAt(std::optional<SlotPosition>);
+    void pressWithCopy(const juce::MouseEvent&);
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
@@ -135,13 +136,14 @@ private:
     void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
+    void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow() const;
     void refresh();
 
     void shownPlaceChanged() override;
     void selectionChanged() override;
     void playheadMoved() override { refresh(); }
-    void modeChanged() override { refresh(); }
+    void modeChanged() override;
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void updateDescription();
@@ -155,6 +157,7 @@ private:
     grid::GridLayout places;
     std::optional<GridPress> press;
     std::optional<SlotPosition> pointed; // The slot under the mouse. A finger only points while it is down.
+    bool hadCopyOnPointer = false;
     std::optional<juce::MouseInputSource> cornerFinger; // Its press has set the second corner for Select.
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     std::optional<WheelRun> wheelRun;
