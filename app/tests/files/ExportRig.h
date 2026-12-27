@@ -166,7 +166,7 @@ struct ExportPage : Exporting<DeskRig> {
         window->getPeer()->handleKeyUpOrDown(false);
         settle();
     }
-    void openWindow() { click(PageRig::button(*songWindow(), "Export WAV or MP3")); }
+    void openWindow() { click(PageRig::button(*songWindow(), "Export WAV, MP3 or MIDI")); }
 
     juce::int64 time = 1'000'000;
     look::AppLookAndFeel style;
