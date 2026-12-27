@@ -3,10 +3,12 @@
 namespace iconsequence {
 
 // What stands on the computer's keyboard. A place has the name of the key that a US keyboard has there: 'Z' is the
-// first letter of the lowest row on every keyboard, also on a German one, where it says Y. Each system has a small
-// file for all of this: app_keyboard_mac.mm and app_keyboard_windows.cpp.
+// first letter of the lowest row on every keyboard, also on a German one, where it says Y. '`' is the key to the left
+// of 1, and '~' is the same key with Shift. Each system has a small file for all of this: app_keyboard_mac.mm and
+// app_keyboard_windows.cpp.
 
-// The letter at a place of the keyboard that is in use now, without Shift. 0 when the system does not say.
+// The letter at a place of the keyboard that is in use now, without Shift except for '~'. 0 when the system does not
+// say.
 char32_t systemLetterAt(char place);
 
 // Whether a key press that is just being handled comes from the number pad, although JUCE reports it like the key of

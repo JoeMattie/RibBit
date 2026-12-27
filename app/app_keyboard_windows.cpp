@@ -14,21 +14,37 @@ namespace iconsequence {
 namespace {
 
 // The numbers of the keys themselves, which are the same on every keyboard.
-constexpr std::array<std::pair<char, UINT>, 22> scanCodes{{
-    {'[', 0x1a}, {']', 0x1b},                                                                  //
+constexpr std::array<std::pair<char, UINT>, 34> scanCodes{{
+    {'`', 0x29}, {'~', 0x29}, {'1', 0x02}, {'2', 0x03}, {'3', 0x04}, {'4', 0x05}, {'5', 0x06}, //
+    {'Q', 0x10}, {'W', 0x11}, {'E', 0x12}, {'R', 0x13}, {'T', 0x14}, {'[', 0x1a}, {']', 0x1b}, //
     {'A', 0x1e}, {'S', 0x1f}, {'D', 0x20}, {'F', 0x21}, {'G', 0x22}, {'H', 0x23}, {'J', 0x24}, //
     {'K', 0x25}, {'L', 0x26}, {';', 0x27},                                                     //
     {'Z', 0x2c}, {'X', 0x2d}, {'C', 0x2e}, {'V', 0x2f}, {'B', 0x30}, {'N', 0x31}, {'M', 0x32}, //
     {',', 0x33}, {'.', 0x34}, {'/', 0x35},
 }};
 
-// JUCE asks Windows the same two questions when a key is pressed, so the answers fit together.
+char32_t letterWithShift(HKL keyboard, UINT virtualKey, UINT scanCode)
+{
+    constexpr BYTE isDown = 0x80;
+    constexpr UINT forgetsAccents = 1u << 2; // Asking for ^ must not put it on the next letter.
+    std::array<BYTE, 256> keysHeld{};
+    keysHeld[VK_SHIFT] = isDown;
+    std::array<WCHAR, 8> letters{};
+    const int count = ToUnicodeEx(virtualKey, scanCode, keysHeld.data(), letters.data(),
+                                  static_cast<int>(letters.size()), forgetsAccents, keyboard);
+    return count == 1 || count == -1 ? letters[0] : U'\0'; // -1 for one that waits for the next letter.
+}
+
+// JUCE asks Windows the same two questions when a key is pressed, so the answers fit together. With Shift, it still
+// reports the letter without it.
 char32_t letterOn(HKL keyboard, char place)
 {
     const auto key = std::ranges::find(scanCodes, place, &std::pair<char, UINT>::first);
     if (keyboard == nullptr || key == scanCodes.end())
         return 0;
     const UINT virtualKey = MapVirtualKeyExW(key->second, MAPVK_VSC_TO_VK, keyboard);
+    if (place == '~')
+        return letterWithShift(keyboard, virtualKey, key->second);
     return LOWORD(MapVirtualKeyExW(virtualKey, MAPVK_VK_TO_CHAR, keyboard));
 }
 

@@ -7,6 +7,7 @@ iconsequence_app_test(shell SOURCES
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
     HalfDoneOnPageTest.cpp
+    HotkeysOnPageTest.cpp
     LargePanelTest.cpp
     LaunchOptionsTest.cpp
     LeftShelfOnPageTest.cpp

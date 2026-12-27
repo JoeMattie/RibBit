@@ -6,13 +6,14 @@ namespace iconsequence {
 
 /// The computer's keyboard, for an area that wants keys wherever the focus is in its window.
 ///
-/// Text fields still get their keys first. A key that is held down is reported once, however often it repeats.
+/// Text fields still get their keys first. A key that is held down goes to onDown once, however often it repeats.
 class WindowKeys final : public juce::KeyListener, private juce::ComponentListener, private juce::Timer {
 public:
     explicit WindowKeys(juce::Component& areaInTheWindow);
     ~WindowKeys() override;
 
     std::function<bool(const juce::KeyPress&)> onDown; ///< Returns whether it used the key.
+    std::function<void(int keyCode)> onRepeat;         ///< The system repeats a key that onDown used.
     std::function<void(int keyCode)> onUp;             ///< Only for keys that onDown used.
     std::function<void()> onRelease;                   ///< Some key went up, whether onDown used it or not.
 
