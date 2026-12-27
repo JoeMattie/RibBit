@@ -173,7 +173,7 @@ private:
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        // Shift with the arrow keys works beside a panel that leaves the grid free, and a screen reader can press Clone.
+        // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         panel->onEscape = [&workspace = context.workspace] {
             const bool wasBusy = workspace.isHalfDone() || workspace.isCarrying();
             workspace.cancelHalfDone();
