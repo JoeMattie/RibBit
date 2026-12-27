@@ -48,6 +48,10 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     rig.openPage();
     for (const auto& info : controlTable()) {
         CAPTURE(info.id);
+        if (info.hidden) {
+            CHECK(rig.tile(info.id) == nullptr);
+            continue;
+        }
         if (info.shownWhen) {
             rig.instrument.set(controlInfo(info.shownWhen->control), info.shownWhen->value);
             rig.settle();

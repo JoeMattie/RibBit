@@ -27,15 +27,16 @@ using Owner = ControlName::Owner;
 
 std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const ControlValue& stored)
 {
-    if (name.oscillator > 1)
-        return std::nullopt; // The synth does not play these yet.
     const auto control = findControl(name.setting);
-    const auto value = control ? valueFrom(controlInfo(*control), stored) : std::nullopt;
+    if (!control || (name.oscillator > 1 && controlInfo(*control).ofWholeSound))
+        return std::nullopt;
+    const auto value = valueFrom(controlInfo(*control), stored);
     if (!value)
         return std::nullopt;
-    const std::size_t number =
-        static_cast<std::size_t>(name.number - 1) * controlCount + static_cast<std::size_t>(*control);
-    const std::size_t perRow = name.owner == Owner::ownInstrument ? tracksInPattern * controlCount : 0;
+    const automated::Setting setting{
+        static_cast<std::size_t>(name.number - 1), static_cast<std::size_t>(name.oscillator - 1), *control};
+    const std::size_t number = setting.number();
+    const std::size_t perRow = name.owner == Owner::ownInstrument ? tracksInPattern * automated::controlsOfInstrument : 0;
     return PreparedChange{
         static_cast<std::uint16_t>(number), static_cast<std::uint16_t>(perRow), static_cast<float>(*value)};
 }
@@ -103,7 +104,7 @@ bool canSlide(std::size_t control)
 {
     using automated::TrackControl;
     if (control < automated::firstOfTracks) {
-        const ControlInfo& info = controlInfo(static_cast<Control>(control % controlCount));
+        const ControlInfo& info = controlInfo(automated::Setting::from(control).control);
         const bool isSwitch = info.scale == ControlScale::whole && info.highest - info.lowest <= 1; // Sub octave.
         return info.scale != ControlScale::choice && !isSwitch;
     }
@@ -124,16 +125,16 @@ float ofTrack(const TrackSettings& track, automated::TrackControl control)
     }
 }
 
-InstrumentSound soundOf(Waveform waveform, float width)
+OscillatorSound soundOf(Waveform waveform, float width)
 {
-    Instrument instrument;
+    ControlValues settings;
     for (const auto& [control, value] :
          {std::pair(Control::waveform, static_cast<double>(waveform)), std::pair(Control::width, static_cast<double>(width))})
-        instrument.controls[std::string(controlInfo(control).id)] = toStore(controlInfo(control), value);
-    return InstrumentSound(instrument);
+        settings[std::string(controlInfo(control).id)] = toStore(controlInfo(control), value);
+    return {settings, Identity{}};
 }
 
-std::pair<Waveform, float> waveAndWidth(const InstrumentSound& sound)
+std::pair<Waveform, float> waveAndWidth(const OscillatorSound& sound)
 {
     return {sound.choice<Waveform>(Control::waveform), sound[Control::width]};
 }
@@ -149,10 +150,9 @@ std::optional<float> valueInSong(std::size_t control, const Song& song, std::spa
         return ofTrack(song.tracks[number / automated::controlsOfTrack],
                        static_cast<automated::TrackControl>(number % automated::controlsOfTrack));
     }
-    const std::size_t instrument = control / controlCount;
-    if (instrument >= sounds.size())
-        return std::nullopt;
-    return sounds[instrument][static_cast<Control>(control % controlCount)];
+    const auto [instrument, index, setting] = automated::Setting::from(control);
+    const OscillatorSound* oscillator = instrument < sounds.size() ? sounds[instrument].oscillator(index) : nullptr;
+    return oscillator ? std::optional((*oscillator)[setting]) : std::nullopt;
 }
 
 float Slide::valueAt(double tick) const
@@ -161,7 +161,7 @@ float Slide::valueAt(double tick) const
     if (share <= 0)
         return from;
     if (control < automated::firstOfTracks) {
-        const ControlInfo& info = controlInfo(static_cast<Control>(control % controlCount));
+        const ControlInfo& info = controlInfo(automated::Setting::from(control).control);
         if (info.scale != ControlScale::stops) // Between two stops, it goes on evenly.
             return static_cast<float>(
                 iconsequence::valueAt(info, std::lerp(positionOf(info, from), positionOf(info, to), share)));
@@ -330,23 +330,27 @@ std::span<const float> SongAutomation::valuesBefore(int place) const
     return std::span(values).subspan(static_cast<std::size_t>(place) * changed.size(), changed.size());
 }
 
-/// Every wave that an instrument can come to have, at every width. Wherever the pattern stands or is moved to.
+/// Every wave that an oscillator can come to have, at every width. Wherever the pattern stands or is moved to.
 void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
 {
-    constexpr auto waveform = static_cast<std::size_t>(Control::waveform);
-    constexpr auto width = static_cast<std::size_t>(Control::width);
     struct Reached {
         std::set<Waveform> waveforms;
         std::set<float> widths;
     };
-    std::map<std::size_t, Reached> byInstrument;
+    using Oscillator = std::pair<std::size_t, std::size_t>; // The instrument, and which of its oscillators.
+    std::map<Oscillator, Reached> byOscillator;
+    const auto inSong = [&](const Oscillator& oscillator) {
+        const auto& [instrument, index] = oscillator;
+        return instrument < sounds.size() ? sounds[instrument].oscillator(index) : nullptr;
+    };
     for (const PreparedChange& change : changes) {
-        const std::size_t control = change.control % controlCount;
-        if (change.control >= automated::firstOfTracks || (control != waveform && control != width))
+        const Control control = automated::Setting::from(change.control).control;
+        if (change.control >= automated::firstOfTracks || (control != Control::waveform && control != Control::width))
             continue;
         for (int row = 0; row < (change.perRow > 0 ? rowCount : 1); ++row) {
-            Reached& reached = byInstrument[change.controlIn(row) / controlCount];
-            if (control == waveform)
+            const auto setting = automated::Setting::from(change.controlIn(row));
+            Reached& reached = byOscillator[{setting.instrument, setting.oscillator}];
+            if (control == Control::waveform)
                 reached.waveforms.insert(static_cast<Waveform>(static_cast<int>(change.value)));
             else
                 reached.widths.insert(change.value);
@@ -355,11 +359,11 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
 
     // On its way, a width goes through whole percents. When a loop begins on the way, it can come from any width.
     for (const Slide& slide : slides) {
-        const std::size_t index = slide.control / controlCount;
-        if (slide.control >= automated::firstOfTracks || slide.control % controlCount != width || index >= sounds.size())
+        const auto [instrument, index, control] = automated::Setting::from(slide.control);
+        if (slide.control >= automated::firstOfTracks || control != Control::width || !inSong({instrument, index}))
             continue;
-        std::set<float>& widths = byInstrument[index].widths;
-        widths.insert({slide.from, slide.to, sounds[index][Control::width]});
+        std::set<float>& widths = byOscillator[{instrument, index}].widths;
+        widths.insert({slide.from, slide.to, (*inSong({instrument, index}))[Control::width]});
         const bool canBeginInLoop = std::ranges::any_of(
             startTicks, [&](std::int64_t start) { return slide.isUnderWay(static_cast<double>(start)); });
         const float lowest = canBeginInLoop ? *widths.begin() : std::min(slide.from, slide.to);
@@ -369,10 +373,11 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
     }
 
     std::map<Waveform, std::set<float>> widthsOf;
-    for (auto& [index, reached] : byInstrument) {
-        if (index >= sounds.size())
+    for (auto& [oscillator, reached] : byOscillator) {
+        const OscillatorSound* own = inSong(oscillator);
+        if (!own)
             continue;
-        const auto [ownWaveform, ownWidth] = waveAndWidth(sounds[index]);
+        const auto [ownWaveform, ownWidth] = waveAndWidth(*own);
         reached.waveforms.insert(ownWaveform);
         reached.widths.insert(ownWidth);
         for (const Waveform each : reached.waveforms)
@@ -391,15 +396,15 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
     }
 }
 
-const InstrumentSound* SongAutomation::soundWithWave(Waveform waveform, float width) const
+const OscillatorSound* SongAutomation::soundWithWave(Waveform waveform, float width) const
 {
     const auto same = std::ranges::equal_range(
-        waves, waveform, {}, [](const InstrumentSound& sound) { return waveAndWidth(sound).first; });
+        waves, waveform, {}, [](const OscillatorSound& sound) { return waveAndWidth(sound).first; });
     if (same.empty())
         return nullptr;
     const float wanted = usedWidth(waveform, width);
     return &*std::ranges::min_element(
-        same, {}, [&](const InstrumentSound& sound) { return std::abs(sound[Control::width] - wanted); });
+        same, {}, [&](const OscillatorSound& sound) { return std::abs(sound[Control::width] - wanted); });
 }
 
 } // namespace iconsequence

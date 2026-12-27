@@ -57,7 +57,9 @@ private:
     void change(std::size_t control, float value, const PlayableSong& song);
     void write(std::size_t control, float value);
     void writeToTrack(std::size_t control, float value);
-    void writeWave(std::size_t instrument, const PlayableSong& song);
+    void writeSetting(const automated::Setting& setting, float value);
+    bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
+    void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
 
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;

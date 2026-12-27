@@ -2,6 +2,7 @@
 
 #include "core/edit/Editor.h"
 #include "core/edit/SongCommands.h"
+#include "export/render/SongRender.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundRules.h"
 #include "synth/engine/LiveEngine.h"
@@ -28,7 +29,8 @@ SoundRules rulesOfSynth()
     SoundRules rules;
     for (const ControlInfo& info : controlTable()) {
         SettingRule rule{.id = std::string(info.id), .lowest = info.lowest, .highest = info.offAbove.value_or(info.highest),
-                         .whole = info.scale == ControlScale::whole, .canBeOff = info.offAbove.has_value(), .choices = {},
+                         .whole = info.scale == ControlScale::whole, .canBeOff = info.offAbove.has_value(), .ofWholeSound = info.ofWholeSound,
+                         .leftOutUnlessChanged = info.cameLater, .choices = {},
                          .startingValue = toStore(info, info.defaultValue), .whenMissing = toStore(info, info.defaultValue)};
         for (const ControlChoice& choice : info.choices)
             rule.choices.emplace_back(choice.id);
@@ -79,6 +81,17 @@ struct Rig {
     const std::string saved;
     LiveEngine engine;
 };
+
+std::vector<float> exported(const Song& song)
+{
+    std::vector<float> left;
+    const auto keep = [&](StereoBlock block) {
+        left.insert(left.end(), block.left.begin(), block.left.end());
+        return Status{Done{}};
+    };
+    REQUIRE(renderSong(song, {.longestTailSeconds = 0}, keep).ok());
+    return left;
+}
 
 } // namespace
 
@@ -136,4 +149,29 @@ TEST_CASE("a fader that a person moves while automation plays is a change of the
     REQUIRE(rig.editor.undo());
     CHECK(rig.text() == rig.saved);
     CHECK_FALSE(rig.editor.hasUnsavedChanges());
+}
+
+TEST_CASE("an export has what an automation note does to each of the other oscillators, also after the song was saved")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 0}) = Note{};
+    song.instruments[0].otherOscillators.fill({{"waveform", "saw"}});
+    const std::vector<float> unchanged = exported(song);
+
+    for (const std::size_t other : {0, 1, 2}) {
+        CAPTURE(other);
+        Song automated = song;
+        const std::string name = "instrument.1.oscillator." + std::to_string(other + 2) + ".cutoff";
+        automated.patterns[0].automation = {{{1, 0}, {.changes = {{name, 300.0}}}}};
+        const SoundRules rules = rulesOfSynth();
+        const Song opened = songFromText(songToText(automated, rules).value(), rules).value().song;
+
+        Song expected = song;
+        expected.instruments[0].otherOscillators[other]["cutoff"] = 300.0;
+        const std::vector<float> heard = exported(opened);
+        const bool isAsSetByHand = heard == exported(expected);
+        const bool isAsBefore = heard == unchanged;
+        CHECK(isAsSetByHand);
+        CHECK_FALSE(isAsBefore);
+    }
 }

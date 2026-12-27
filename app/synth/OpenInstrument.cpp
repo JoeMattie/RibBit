@@ -214,6 +214,8 @@ bool OpenInstrument::isOpen(const Turn& turn) const
 
 bool OpenInstrument::isShown(const ControlInfo& info) const
 {
+    if (info.hidden)
+        return false;
     if (!info.shownWhen)
         return true;
     const auto other = std::ranges::find(allControls, info.shownWhen->control, &ControlInfo::control);
