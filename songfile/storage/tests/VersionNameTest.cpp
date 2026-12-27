@@ -71,7 +71,7 @@ TEST_CASE("versions: a number with a sign or a lone letter directly before it")
 
 TEST_CASE("versions: only a v also counts at the end of a word")
 {
-    check({{"songv2", "song", "v", 2, "songv3"}, {"take2v3", "take2", "v", 3, "take2v4"}});
+    check({{"songv2", "song", "v", 2, "songv3"}, {"songV2", "song", "V", 2, "songV3"}, {"take2v3", "take2", "v", 3, "take2v4"}});
     checkPartOfTheName({"Beat2", "Blink182", "Café2", "Cafe\u03012", "4x4", "песня2"});
 }
 
