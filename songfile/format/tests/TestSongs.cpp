@@ -276,7 +276,7 @@ std::string songWithAutomation()
 
 std::string songWithEffects()
 {
-    return testFile("version7/Sample.rib");
+    return testFile("version10/Sample.rib");
 }
 
 std::string laterFile(std::string_view name)
