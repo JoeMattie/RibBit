@@ -10,6 +10,11 @@ namespace {
 constexpr int moment = 50;        // Until the app says what it waits for.
 constexpr int longMoment = 1'000; // So that a test on a busy computer is quicker.
 
+bool isIn(const std::filesystem::path& folder, const std::filesystem::path& path)
+{
+    return std::ranges::mismatch(path, folder).in2 == folder.end();
+}
+
 // The open song Bus is on the computer, and it has changes. Night bus is on a stick.
 struct WithStick : DeskRig {
     WithStick()
@@ -288,6 +293,68 @@ TEST_CASE("Cancel does not take back a Delete that somebody has agreed to")
     rig.drive.letAnswer();
     rig.settle();
     CHECK(rig.recycled == std::vector{rig.nightBus});
+}
+
+TEST_CASE("the drive goes out between the question and Delete: the app says so, and not that the song has changed")
+{
+    WithStick rig;
+    rig.askToDelete(rig.nightBus);
+    REQUIRE(rig.asked().contains("Move"));
+    auto says = juce::String{"Night bus was not deleted, because its drive is gone."};
+    SUBCASE("the drive is out")
+    {
+        rig.drive.disk().isOut = [stick = rig.stickPath](const auto& path) { return isIn(stick, path); };
+    }
+    SUBCASE("another stick without the song's folder is in its place")
+    {
+        rig.drive.disk().driveNow = [](const auto&) { return std::string{"another"}; };
+        REQUIRE(rig.stick.deleteRecursively());
+    }
+    SUBCASE("the drive is there, and another song took the place")
+    {
+        DeskRig::putOnDisk(rig.nightBus, "another one");
+        says = questions::quoted("Night bus.rib") + " was not deleted.";
+    }
+    rig.answer("Delete");
+    CHECK(rig.asked() == says);
+    CHECK(rig.askedText().contains("It has changed since the app asked.") == !says.contains("drive"));
+    CHECK(rig.recycled.empty());
+    rig.answer("OK");
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("a song with the name of the open one goes at once, although the drive of the open one is out or says nothing")
+{
+    WithStick rig;
+    rig.drive.disk().driveNow = [stick = rig.stickPath](const auto& path) {
+        return std::string{isIn(stick, path) ? "2" : "1"};
+    };
+    auto& onStick = rig.keeper->files.at(pathTo(rig.nightBus));
+    onStick.origin.content = checksumOf("night bus");
+    onStick.origin.drive = "2";
+    rig.saveOpenSongAs("Bus"); // So nothing is asked before the other one opens.
+    rig.desk.open(rig.nightBus);
+    rig.settle();
+    REQUIRE(rig.desk.file() == rig.nightBus);
+    const auto sameName = rig.song("Night bus");
+    DeskRig::putOnDisk(sameName, "something else");
+    SUBCASE("it is out")
+    {
+        rig.drive.disk().isOut = [stick = rig.stickPath](const auto& path) { return isIn(stick, path); };
+    }
+    SUBCASE("it says nothing")
+    {
+        rig.drive.stopAnswering(rig.stickPath);
+    }
+    rig.askToDelete(sameName);
+    REQUIRE(rig.asked().contains("Move"));
+    const auto start = juce::Time::getMillisecondCounter();
+    rig.answer("Delete");
+    CHECK(juce::Time::getMillisecondCounter() - start < 1'000);
+    CHECK(rig.recycled == std::vector{sameName});
+    CHECK_FALSE(sameName.exists());
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.desk.file() == rig.nightBus);
 }
 
 TEST_CASE("nobody can save or export over a song that is being deleted")

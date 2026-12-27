@@ -85,6 +85,7 @@ Question deleteSong(const juce::String& fileName, bool hasSpareCopy);
 Question songIsGone(const juce::String& fileName);
 Question couldNotDelete(const juce::String& fileName);
 Question mayBeOpenSong(const juce::File& song);
+Question notDeletedDriveIsGone(const juce::File& song);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 

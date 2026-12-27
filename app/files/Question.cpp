@@ -488,6 +488,11 @@ Question mayBeOpenSong(const juce::File& song)
                    "It could be the open song, and the drive of the open song does not answer.");
 }
 
+Question notDeletedDriveIsGone(const juce::File& song)
+{
+    return message(song.getFileNameWithoutExtension() + " was not deleted, because its drive is gone.", {});
+}
+
 Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";

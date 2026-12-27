@@ -1029,11 +1029,14 @@ void SongDesk::deleteAsAsked(const juce::File& song)
         LeadsToOpenSong isOpen = LeadsToOpenSong::no;
         bool isGone = false;
         bool isThere = true;
+        bool hasDriveGone = false; // Or its folder.
     };
     deleting.ask(
         [&disk = chosenDisk, path = pathTo(song), song, open = keeper->fileAsSeen(), then = *goesNow,
          recovery = pathTo(folders.recovery), move = moveToRecycleBin] {
             const auto found = isItStillThere(disk, path, then);
+            if (found != IsItStillThere::gone && disk.look(path.parent_path()) != Found::folder)
+                return Deleted{.hasDriveGone = true};
             const auto isOpen = leadsToOpenSong(disk, path, open);
             if (isOpen != LeadsToOpenSong::no) // Then nothing is noted about it either.
                 return Deleted{found, isOpen};
@@ -1053,7 +1056,9 @@ void SongDesk::deleteAsAsked(const juce::File& song)
                 return keeper->fileWasDeleted(goesNow->place, [this] { finishDeleting(); });
             }
             const auto hasNotChanged = end.found == IsItStillThere::yes || end.found == IsItStillThere::nobodyKnows;
-            if (end.isOpen == LeadsToOpenSong::nobodyKnows)
+            if (end.hasDriveGone)
+                ask(questions::notDeletedDriveIsGone(song), {});
+            else if (end.isOpen == LeadsToOpenSong::nobodyKnows)
                 ask(questions::mayBeOpenSong(song), {});
             else if (hasNotChanged && end.isOpen == LeadsToOpenSong::no)
                 ask(questions::couldNotDelete(song.getFileName()), {});

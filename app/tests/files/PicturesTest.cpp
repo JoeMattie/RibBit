@@ -167,6 +167,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-song-with-spare-copy", questions::deleteSong(file, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
             {"may-be-open-song", questions::mayBeOpenSong(juce::File{"/Songs/" + file})},
+            {"not-deleted-drive-is-gone", questions::notDeletedDriveIsGone(juce::File{"/Songs/" + file})},
             {"songs-drive-does-not-answer", questions::songsDriveDoesNotAnswer()},
             {"song-is-gone", questions::songIsGone(file)},
             {"changed-since-asked", questions::changedSinceAsked(file, true)},
