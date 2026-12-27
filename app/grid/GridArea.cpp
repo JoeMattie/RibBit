@@ -130,7 +130,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .kind = kindOfPress(lastClick, *slot, event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
-    if (press->kind == PressKind::tap || press->kind == PressKind::secondPress)
+    if (press->isTap())
         workspace.hearSlot(*slot);
 }
 
@@ -188,6 +188,10 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
                       .pressed = done.pressed,
                       .contents = workspace.shownSlot(done.from)};
         break;
+    case PressKind::secondPressOnEmpty:
+        if (std::holds_alternative<Empty>(workspace.shownSlot(done.from)))
+            putStop(done.from);
+        break;
     case PressKind::middleClick:
         break;
     case PressKind::rightClickOnFilled:
@@ -209,7 +213,8 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         workspace.change(changeOfPitch(done)); // The selection stays where it is, as for the wheel.
         break;
     case PressKind::carriedStop:
-        dropStop(done);
+        if (const auto slot = landingOfStop(done))
+            putStop(*slot);
         break;
     }
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
@@ -314,11 +319,12 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
         return PressKind::rightClick; // On a Mac also a click with Ctrl, which copies when it becomes a drag.
 
     const auto isPlain = !held.isAnyModifierKeyDown();
-    const auto isNote = std::holds_alternative<Note>(contents);
-    const auto isSecondPress = isPlain && isNote && lastClick && lastClick->patterns == workspace.shownPatterns() &&
+    const auto isSecondPress = isPlain && lastClick && lastClick->patterns == workspace.shownPatterns() &&
                                lastClick->slot == slot && PressTime::of(event).isSecondAfter(lastClick->pressed) &&
                                lastClick->contents == contents;
-    return isSecondPress ? PressKind::secondPress : PressKind::tap;
+    if (isSecondPress && std::holds_alternative<Note>(contents))
+        return PressKind::secondPress;
+    return isSecondPress && std::holds_alternative<Empty>(contents) ? PressKind::secondPressOnEmpty : PressKind::tap;
 }
 
 void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
@@ -331,7 +337,7 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
         if (press->kind == PressKind::rightClickOnFilled)
-            beginRightDrag(hasLeftSlot);
+            beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from)
             beginDrag();
     }
@@ -378,12 +384,15 @@ std::vector<NotePitch> GridArea::notesMovingWith(SlotPosition slot) const
 }
 
 // To the left it draws a box. Otherwise a note changes its pitch, together with all selected ones, or a stop is pulled
-// out of it to the right. A stop or a break is copied, and nothing begins there before the pointer leaves the slot.
-void GridArea::beginRightDrag(bool hasLeftSlot)
+// out of it to the right. Up or down makes a note of a stop. In other directions a stop or a break is copied, and
+// nothing begins there before the pointer leaves the slot.
+void GridArea::beginRightDrag(juce::Point<float> point, bool hasLeftSlot)
 {
     const auto& contents = workspace.shownSlot(press->from);
     if (std::holds_alternative<Empty>(contents))
         return cancelPress(); // Undo or a key has taken it away since the press.
+    if (std::holds_alternative<Stop>(contents) && press->firstDirection == FirstDirection::upOrDown)
+        return turnStopIntoNote(point);
     const auto isNote = std::holds_alternative<Note>(contents);
     if (!isNote && !hasLeftSlot)
         return;
@@ -397,19 +406,43 @@ void GridArea::beginRightDrag(bool hasLeftSlot)
     }
 }
 
+// It waits for the first whole step, so that a right click with a hand that shakes still erases the stop. The other
+// selected slots stay as they are.
+void GridArea::turnStopIntoNote(juce::Point<float> point)
+{
+    if (std::abs(point.y - press->start.y) < grid::wayForOneStep)
+        return;
+    const auto note = workspace.noteInsteadOfStop(press->from);
+    if (!note)
+        return cancelPress();
+    press->kind = PressKind::pitch;
+    press->insteadOfStop = note;
+    press->pitchDrag.emplace(std::vector{NotePitch{press->from, note->pitch}}, press->start.y);
+    press->pitchDrag->moveTo(point.y, press->held.isShiftDown());
+    workspace.tryPitches(press->pitchDrag->pitches(), press->insteadOfStop); // Also at the end of the range.
+}
+
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
 {
     if (press->pitchDrag->moveTo(point.y, byOctaves))
-        workspace.tryPitches(press->pitchDrag->pitches());
+        workspace.tryPitches(press->pitchDrag->pitches(), press->insteadOfStop);
 }
 
 // Each note goes to the pitch that the drag has reached for it, whatever the song holds by now, because another finger
 // can change the notes meanwhile, such as with +12. So all that is shown, heard and saved is always the same. When the
-// note under the pointer has gone, nothing changes.
+// note or the stop under the pointer has gone, nothing changes.
 Command GridArea::changeOfPitch(const GridPress& drag) const
 {
-    const auto isThere = std::holds_alternative<Note>(workspace.shownSlot(drag.from));
-    return setPitches(workspace.shownPlace(), isThere ? drag.pitchDrag->pitches() : std::vector<NotePitch>{});
+    const auto place = workspace.shownPlace();
+    const auto& contents = workspace.shownSlot(drag.from);
+    const auto& pitches = drag.pitchDrag->pitches();
+    if (drag.insteadOfStop && std::holds_alternative<Stop>(contents)) {
+        auto note = *drag.insteadOfStop;
+        note.pitch = pitches.front().pitch;
+        return setSlot(place, drag.from, note);
+    }
+    const auto isThere = !drag.insteadOfStop && std::holds_alternative<Note>(contents);
+    return setPitches(place, isThere ? pitches : std::vector<NotePitch>{});
 }
 
 // None outside the grid and on the slot where the drag began, and then the release changes nothing.
@@ -493,26 +526,29 @@ void GridArea::endWheelRun()
 
 // Like anything else that is dropped, the stop is then selected. Writing it first means the selection leaves the
 // velocity slider where it was, because a stop has no loudness.
-void GridArea::dropStop(const GridPress& done)
+void GridArea::putStop(SlotPosition slot)
 {
-    const auto slot = landingOfStop(done);
-    if (!slot)
-        return;
-    workspace.change(setSlot(workspace.shownPlace(), *slot, Stop{}));
-    workspace.select(SlotRect::single(*slot));
+    workspace.change(setSlot(workspace.shownPlace(), slot, Stop{}));
+    workspace.select(SlotRect::single(slot));
+}
+
+// Or it still can become one.
+bool GridArea::GridPress::isTap() const
+{
+    return kind == PressKind::tap || kind == PressKind::secondPress || kind == PressKind::secondPressOnEmpty;
 }
 
 bool GridArea::GridPress::isDrag() const
 {
-    return kind != PressKind::tap && kind != PressKind::secondPress && kind != PressKind::middleClick &&
-           kind != PressKind::rightClick && kind != PressKind::rightClickOnFilled;
+    return !isTap() && kind != PressKind::middleClick && kind != PressKind::rightClick &&
+           kind != PressKind::rightClickOnFilled;
 }
 
 // As a hand does during a double click, a right click or a press on the wheel.
 bool GridArea::GridPress::onlyShakes(juce::Point<float>) const
 {
-    const auto isQuickClick =
-        kind == PressKind::secondPress || kind == PressKind::middleClick || kind == PressKind::rightClickOnFilled;
+    const auto isQuickClick = kind == PressKind::secondPress || kind == PressKind::secondPressOnEmpty ||
+                              kind == PressKind::middleClick || kind == PressKind::rightClickOnFilled;
     return isQuickClick && !firstDirection;
 }
 

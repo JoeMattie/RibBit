@@ -327,11 +327,11 @@ private:
     std::array<juce::uint8, finest + 1> channelFor;
 };
 
-juce::Image pictureOf(const std::vector<Row>& rows)
+juce::Image pictureOf(const std::vector<Row>& rows, const juce::ImageType& type)
 {
     static const Blur blur;
     static const Screen screen;
-    juce::Image picture{juce::Image::ARGB, width + 2 * border, height + 2 * border, false};
+    juce::Image picture{juce::Image::ARGB, width + 2 * border, height + 2 * border, false, type};
     juce::Image::BitmapData pixels{picture, juce::Image::BitmapData::writeOnly};
     for (int y = 0; y < pixels.height; ++y) {
         const auto row = blur.at(std::clamp(y - border, 0, height - 1), rows);
@@ -389,7 +389,7 @@ float brightnessWith(int filled)
            (1 - rule.leastBrightness) * std::pow(std::clamp(way, 0.0f, 1.0f), rule.brightnessCurve);
 }
 
-juce::Image gradientOf(const ColouredPattern& pattern)
+juce::Image gradientOf(const ColouredPattern& pattern, const juce::ImageType& type)
 {
     const auto slots = filledSlotsOf(pattern);
     if (slots.empty())
@@ -404,7 +404,7 @@ juce::Image gradientOf(const ColouredPattern& pattern)
         if (brightness < 1)
             darken(row, glow.at(y), brightness);
     }
-    return pictureOf(rows);
+    return pictureOf(rows, type);
 }
 
 juce::FillType fillWith(const juce::Image& gradient, juce::Rectangle<float> chip)

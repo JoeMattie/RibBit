@@ -51,6 +51,7 @@ private:
     void refreshScrolling();
     void refreshStrip();
     void showInStrip();
+    bool hasOtherPatterns(const Column& before) const;
     void tellStrip();
     bool haveSoundsMoved();
     void soundsRestTimer();
@@ -59,7 +60,7 @@ private:
     std::optional<int> playingPlace() const;
 
     void shownPlaceChanged() override { refresh(); }
-    void historyLedHere() override;
+    void historyLedHere(bool hasArranged) override;
     void playheadMoved() override { refreshStrip(); }
     void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -68,9 +69,9 @@ private:
     Workspace& workspace;
     songs::Arranger arranger{context};
 
-    bool isArranging = false; // See arrange().
+    std::optional<Column> columnBefore; // The one on screen, while arrange() changes the song
     bool isStripWaiting = false; // For the end of Undo or Redo
-    bool hasHistoryArranged = false; // Undo or Redo has changed the columns, and the strip has not heard of it yet.
+    bool hasHistoryArranged = false; // For the strip, see historyLedHere().
 
     // GROUP asks for the first column and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;

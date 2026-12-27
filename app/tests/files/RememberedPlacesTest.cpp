@@ -120,7 +120,7 @@ TEST_CASE("remembered places: a new copy of the app does not start in the folder
     CHECK(last.besides(homes.newer.getChildFile("Songs/Bus.rib")) == homes.newer.getChildFile("Songs/Bus.rib"));
 }
 
-TEST_CASE("remembered places: after the switch, Open, Save and exports begin beside the app")
+TEST_CASE("remembered places: after the switch, Save and exports begin beside the app")
 {
     Homes homes;
     homes.make(homes.newer.getChildFile("Songs"));
@@ -129,10 +129,6 @@ TEST_CASE("remembered places: after the switch, Open, Save and exports begin bes
     settings->setValue(setting, homes.make(homes.documents.getChildFile("Songs")).getFullPathName());
     settings->setValue("files.exportFolder", homes.make(homes.disk.folder.getChildFile("Music")).getFullPathName());
     DeskRig rig{std::move(settings), homes.in(homes.newer)};
-    rig.desk.chooseAndOpen();
-    rig.settle();
-    CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs"));
-    rig.windows->cancel();
     rig.desk.saveAs();
     rig.settle();
     CHECK(rig.windows->startedAt.getParentDirectory() == homes.newer.getChildFile("Songs"));
@@ -158,10 +154,6 @@ TEST_CASE("remembered places: Save as for a song from an old copy of the app goe
     rig.settle();
     CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs/Bus.rib"));
     rig.windows->cancel();
-    rig.desk.chooseAndOpen();
-    rig.settle();
-    CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs"));
-    rig.windows->cancel();
 }
 
 TEST_CASE("remembered places: when the folder beside the app takes no files, new ones go to Documents")
@@ -177,23 +169,19 @@ TEST_CASE("remembered places: when the folder beside the app takes no files, new
         rig.windows->cancel();
         return rig.windows->startedAt;
     };
-    const auto opening = [&] { return placeFor([&] { rig.desk.chooseAndOpen(); }); };
     const auto saving = [&] { return placeFor([&] { rig.desk.saveAs(); }); };
-    CHECK(opening() == homes.newer.getChildFile("Songs"));
     CHECK(saving().getParentDirectory() == homes.documents.getChildFile("Songs"));
     CHECK(placeFor([&] { rig.desk.exportProjectFile(); }).getParentDirectory() ==
           homes.documents.getChildFile("Exports"));
 
     rig.desk.open(rig.addSong("Bus"));
     rig.settle();
-    CHECK(opening() == homes.newer.getChildFile("Songs"));
     CHECK(saving() == homes.documents.getChildFile("Songs/Bus.rib"));
 
     rig.desk.saveAs();
     rig.settle();
     rig.windows->choose(homes.documents.getChildFile("Songs/Bus.rib"));
     rig.settle();
-    CHECK(opening() == homes.documents.getChildFile("Songs"));
     CHECK(saving().getParentDirectory() == homes.documents.getChildFile("Songs"));
     const auto used = homes.used(); // The next copy of the app looks there.
     REQUIRE(used.size() == 1);

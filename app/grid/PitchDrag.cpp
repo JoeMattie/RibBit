@@ -2,10 +2,6 @@
 
 namespace iconsequence::grid {
 
-namespace {
-constexpr float wayForOneStep = 8.0f;
-}
-
 std::vector<NotePitch> movedBy(std::vector<NotePitch> notes, int steps, bool byOctaves)
 {
     const auto [lowest, highest] = std::ranges::minmax(notes, {}, &NotePitch::pitch);

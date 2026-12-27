@@ -193,11 +193,8 @@ void SongStrip::show(const StripState& next)
         return strip.playing ? std::optional(strip.playing->place) : std::nullopt;
     };
     const auto playingPlace = placeOf(state);
-    const bool wasDropped = state.shownPlace != before.shownPlace && droppedColumn &&
-                            droppedColumn == identityAt(state.order, state.shownPlace);
-    const bool personWentElsewhere = !state.keepsPlayingSectionInView &&
-                                     (wasDropped || showsSomethingElse(state, before)) &&
-                                     state.shownPlace != playingPlace;
+    const bool personWentElsewhere =
+        !state.keepsPlayingSectionInView && showsSomethingElse(state, before) && state.shownPlace != playingPlace;
     if (!state.staysAtSlot && !state.keepsPlayingSectionInView && state.copyStep == CopyStep::none)
         followedBeforeCopy.reset();
     if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
@@ -601,14 +598,23 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
 
 void SongStrip::drop(const Press& done)
 {
-    if (!done.from.row) {
-        const juce::ScopedValueSetter forShow{droppedColumn, identityAt(state.order, done.from.place)};
+    const auto landing = identityAt(state.order, (done.from.row ? done.to : done.from).place);
+    const bool isChanged = sendDrop(done);
+    const bool isChosen = landing && landing == identityAt(state.order, state.shownPlace);
+    if (!isChanged || !isChosen || state.keepsPlayingSectionInView)
+        return;
+    const bool plays = state.playing && state.playing->place == state.shownPlace;
+    followsPlaying = followsPlaying || !plays; // As after a click, which does not make it follow what plays already.
+    bringIntoView(state.shownPlace, false);
+}
+
+bool SongStrip::sendDrop(const Press& done)
+{
+    if (!done.from.row)
         return onMoveColumn(done.from.place, done.to.place);
-    }
     if (done.action == DragAction::copy) // Also when there is no room. The message then says why.
-        onCopyPattern(slotOf(done.from), {slotOf(done.to), done.isBetween});
-    else
-        onMovePattern(slotOf(done.from), slotOf(done.to));
+        return onCopyPattern(slotOf(done.from), {slotOf(done.to), done.isBetween});
+    return onMovePattern(slotOf(done.from), slotOf(done.to));
 }
 
 // A key goes to the part with the focus first, and an open panel would take Escape there and close. What nothing takes
