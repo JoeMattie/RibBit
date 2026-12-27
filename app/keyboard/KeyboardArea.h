@@ -41,7 +41,7 @@ private:
     std::vector<ComputerKey> keysOfComputer() const;
     bool noticeKeyboard();
     void timerCallback() override { noticeKeyboard(); }
-    bool play(int finger, std::optional<Key>);
+    std::optional<Key> play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
     void letGoOfKeys() override { letGoOfAll(); }
@@ -56,7 +56,11 @@ private:
     std::vector<ComputerKey> knownKeyboard;
     /// A key was held when the keyboard changed, and can repeat as another letter now.
     bool isWaitingForRelease = false;
-    std::map<int, Press> presses; // By finger.
+    struct HeldKey {
+        Press press = Press::none;
+        std::optional<Key> key; ///< Only when it sounds.
+    };
+    std::map<int, HeldKey> fingers;
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;
     Piano piano{pianoLayout};

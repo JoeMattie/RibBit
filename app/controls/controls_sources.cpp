@@ -13,3 +13,4 @@
 #include "ToolButton.cpp"
 #include "WindowKeys.cpp"
 #include "Workspace.cpp"
+#include "WrittenChord.cpp"

@@ -85,18 +85,21 @@ KeyboardArea::~KeyboardArea()
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
-    for (const auto& [finger, press] : presses)
-        workspace.letGo(press);
+    for (const auto& [finger, held] : fingers)
+        workspace.letGo(held.press);
 }
 
-/// Returns whether the key sounds.
-bool KeyboardArea::play(int finger, std::optional<Key> key)
+/// Returns the key that the finger holds now.
+std::optional<Key> KeyboardArea::play(int finger, std::optional<Key> key)
 {
-    Press& held = presses[finger];
+    HeldKey& held = fingers[finger];
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(key->pitch, held) : Press::none;
-    workspace.letGo(std::exchange(held, press));
-    return press != Press::none;
+    const Press press = key ? workspace.pressKey(key->pitch, held.press) : Press::none;
+    if (press != held.press) {
+        const HeldKey before = std::exchange(held, {press, press != Press::none ? key : std::nullopt});
+        workspace.letGo(before.press);
+    }
+    return held.key;
 }
 
 void KeyboardArea::showFrom(int pitch)

@@ -13,9 +13,9 @@ class Piano final : public juce::Component {
 public:
     explicit Piano(const KeyLayout&);
 
-    /// A finger went to another key, or to none. Returns whether that key sounds. If not, it does not go down, and the
-    /// finger stays silent until it goes up.
-    std::function<bool(int finger, std::optional<Key>)> onTouch;
+    /// A finger went to another key, or to none. Returns the key that it holds from now on, and only that one is down.
+    /// It can still be the one before. Without one, the finger stays silent until it goes up.
+    std::function<std::optional<Key>(int finger, std::optional<Key>)> onTouch;
 
     /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
     /// another layout than before.
@@ -49,7 +49,11 @@ private:
     const KeyLayout* layout;
     Pitch first;
     std::vector<ComputerKey> letters;
-    std::map<int, std::optional<Key>> pressed; // By finger. No key for one that stays silent until it goes up.
+    struct Finger {
+        std::optional<Key> isOn;
+        std::optional<Key> holds; ///< Can be the key that it came from. None when it stays silent until it goes up.
+    };
+    std::map<int, Finger> fingers; // Only those that are down.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Piano)
 };

@@ -5,6 +5,7 @@
 #include <array>
 #include <chrono>
 #include <optional>
+#include <vector>
 
 namespace iconsequence {
 
@@ -13,8 +14,8 @@ enum class Press : int { none };
 
 /// Knows which press sounds on each track, so that each press ends only its own notes.
 ///
-/// Each layer of a track plays one note at a time. A new press takes it over, and when the earlier press lets go,
-/// the newer note sounds on.
+/// Each layer of a track plays one note at a time. A press with another pitch takes the place over from all its
+/// owners, and when one of several owners of the same pitch goes, the note sounds on until the last one has left.
 class HeldNotes final : private juce::Timer {
 public:
     explicit HeldNotes(LiveEngine&);
@@ -25,8 +26,11 @@ public:
     /// not count.
     bool isHeld(int track) const;
     /// Sounds a note until letGo(), or for this long at most, and without its glide. One press can sound on
-    /// several tracks.
-    void sound(Press, int track, const Note&, Layer, std::optional<std::chrono::milliseconds> atMost = std::nullopt);
+    /// several tracks. With `joins`, a place that already sounds this pitch gains this press as another owner;
+    /// otherwise the press takes the place over from all its owners. A sound that ends by itself leaves a held key
+    /// of its pitch in its place, unless `replacesHeldKey` says that it sounds for its beat as a copy or a step.
+    void sound(Press, int track, const Note&, Layer, std::optional<std::chrono::milliseconds> atMost = std::nullopt,
+               bool joins = false, bool replacesHeldKey = false);
     /// Does nothing where a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
     /// Ends every note that sounds from a press, whoever began it.
@@ -36,7 +40,8 @@ public:
 
 private:
     struct Place {
-        Press owner = Press::none;
+        std::vector<Press> owners;
+        Pitch pitch = Pitch(Pitch::lowest);
         std::optional<LiveEngine::Clock::time_point> endsAt; // Unless it is let go before.
         bool owesKeyUp = false;                              // The engine had no room for it.
     };
