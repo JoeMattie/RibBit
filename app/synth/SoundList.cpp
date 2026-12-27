@@ -37,8 +37,9 @@ public:
             const auto chosen = sound;
             const auto chosenFolder = folder;
             auto& player = list.preview;
+            const auto isChosenAgain = list.instrument.hasAlready(chosen, chosenFolder);
             list.instrument.load(chosen, chosenFolder);
-            player.hearChosenSound();
+            player.hearChosenPreset(isChosenAgain);
         };
     }
 
