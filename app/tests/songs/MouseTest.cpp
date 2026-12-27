@@ -1777,6 +1777,7 @@ TEST_CASE("after Undo of a copy by right click, the song scrolls again for whate
     rig.undo();
     rig.playUntil(7);
     REQUIRE(rig.position() == LoopOffRig::farAway);
+    bool isMusicNext = true; // No part may return, or doctest never finds those behind it.
     SUBCASE("a scroll by hand back to the music")
     {
         rig.viewport().setViewPosition(0, 0);
@@ -1801,7 +1802,7 @@ TEST_CASE("after Undo of a copy by right click, the song scrolls again for whate
         rig.undo();
         CHECK(rig.shown() == 40);
         CHECK(rig.strip.isInView(40));
-        return;
+        isMusicNext = false;
     }
     SUBCASE("Redo of the copy")
     {
@@ -1809,9 +1810,10 @@ TEST_CASE("after Undo of a copy by right click, the song scrolls again for whate
         rig.redo();
         CHECK(rig.selected() == "22:3");
         CHECK(rig.strip.isInView(LoopOffRig::copy.place));
-        return;
+        isMusicNext = false;
     }
-    rig.checkFollowsTheMusic(12);
+    if (isMusicNext)
+        rig.checkFollowsTheMusic(12);
 }
 
 TEST_CASE("Stop scrolls nothing after Undo of a copy by right click, also when an earlier copy is in the same column")
