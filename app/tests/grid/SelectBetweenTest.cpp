@@ -61,6 +61,7 @@ struct SelectGrid : test::TestGrid {
     void checkIsRed(const SlotRect& box) const
     {
         CHECK(grid.shownPicture().selection == box);
+        CHECK(grid.shownPicture().cursor == SlotPosition{box.track, box.step});
         CHECK(grid.shownPicture().isBoxBeingDrawn);
         CHECK(colourOfBox() == "red");
         CHECK(workspace.isSelecting());
@@ -325,6 +326,27 @@ TEST_CASE("a click for the second corner is silent, and Step lets its step be he
         t.workspace.letGo(step);
         t.checkIsRed(boxTo({2, 16}));
     }
+}
+
+TEST_CASE("while Select waits, Step sounds the step of the second corner and not that of the cursor")
+{
+    for (const bool isWithKey : {false, true})
+        for (const int stepWithNote : {firstCorner.step, firstCorner.step + 1}) {
+            CAPTURE(isWithKey);
+            CAPTURE(stepWithNote);
+            SelectGrid t;
+            t.context.toggles.set(Toggle::hearStep, true);
+            SlotGrid slots;
+            slots.at({3, stepWithNote}) = Note{};
+            t.openPattern(slots);
+            t.workspace.select(SlotRect::single(firstCorner));
+            t.workspace.pressSelect();
+            if (isWithKey)
+                t.type(KeyPress{KeyPress::rightKey});
+            else
+                t.workspace.pressStep(1);
+            CHECK((t.listen(4000) > 0.001f) == (stepWithNote != firstCorner.step));
+        }
 }
 
 TEST_CASE("the grid stays at its column until Select is done, although the song plays on in the next one")
