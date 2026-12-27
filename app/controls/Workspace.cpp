@@ -1,6 +1,7 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
 
+#include "core/playback/SilentTracks.h"
 #include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
 
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <ranges>
 #include <utility>
 
 namespace iconsequence {
@@ -17,6 +19,7 @@ namespace {
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
+constexpr Press chosenPresetPress{-1}; // A press of its own, so that ending it leaves copies, steps and taps alone.
 
 /// Where the order has the same patterns, as close to a place as possible.
 std::optional<int> placeOf(const std::vector<Column>& order, const Column& column, int near)
@@ -121,6 +124,21 @@ std::optional<int> placeThatCameBack(const std::vector<Column>& before, const st
         if (hasSomethingBack(after[place], before))
             return static_cast<int>(place);
     return std::nullopt;
+}
+
+/// Notes after a pattern break never play, and MUTE or SOLO can silence their track.
+bool hasAudibleNotesOf(InstrumentNumber instrument, const Song& song, const Column& column)
+{
+    const SlotGrid grid = slotsOf(song, column);
+    const auto silent = silentTracks(song.tracks);
+    const auto playsIt = [instrument](const Slot& slot) {
+        const Note* note = std::get_if<Note>(&slot);
+        return note && note->instrument == instrument;
+    };
+    for (std::size_t track = 0; track < grid.slots.size(); ++track)
+        if (!silent[track] && std::ranges::any_of(grid.slots[track] | std::views::take(playedStepCount(grid)), playsIt))
+            return true;
+    return false;
 }
 
 } // namespace
@@ -510,7 +528,7 @@ void Workspace::tryPitches(const std::vector<NotePitch>& notes)
         Note heardNote = *note;
         heardNote.pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, heardNote, layerOfGrid());
+        held.sound(slotPress, position.track, heardNote, layerBesideSong());
     }
 }
 
@@ -545,7 +563,7 @@ void Workspace::soundSlotForABeat(SlotPosition position)
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
-    held.sound(beatPreviews, position.track, *note, layerOfGrid(), std::chrono::milliseconds(std::lround(beat)),
+    held.sound(beatPreviews, position.track, *note, layerBesideSong(), std::chrono::milliseconds(std::lround(beat)),
                false, true); // A copy or a step sounds for its beat, even after a key on its pitch goes up.
 }
 
@@ -976,15 +994,24 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
     followedInHistory.reset();
-    if (std::exchange(currentInstrument, instrument) != instrument)
+    if (std::exchange(currentInstrument, instrument) != instrument) {
+        held.letGo(chosenPresetPress);
         tellModeChanged();
+    }
 }
 
-void Workspace::hearChosenSound(const Note& note)
+void Workspace::hearChosenWaveform(const Note& note)
 {
-    if (playing || held.isHeld(cursorPosition.track))
-        return;
-    held.sound(beatPreviews, cursorPosition.track, note, Layer::main, chosenSoundLength);
+    if (!playing)
+        hearChosenPreset(note);
+}
+
+void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
+{
+    held.letGo(chosenPresetPress); // Even when the new choice is silent, the one before ends with its release.
+    const bool isLeftToSong = !isChosenAgain && isHeardInSong(note.instrument);
+    if (!isLeftToSong && !held.isHeld(cursorPosition.track))
+        held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
 }
 
 int Workspace::selectedNotes() const
@@ -1145,6 +1172,7 @@ void Workspace::setInstrumentOfNotes()
 
 void Workspace::undo()
 {
+    held.letGo(chosenPresetPress);
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.undo(); })) {
         crossPlacedCopy(*left, step->number, true);
@@ -1154,6 +1182,7 @@ void Workspace::undo()
 
 void Workspace::redo()
 {
+    held.letGo(chosenPresetPress);
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([this] { return editor.redo(); })) {
         crossPlacedCopy(*left, step->number, false);
@@ -1622,7 +1651,7 @@ void Workspace::tellOfRefusal()
 /// Does both or neither. The previews end first, because the song's first note could glide from one.
 bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
 {
-    const std::array previews{slotPress, stepPress, beatPreviews};
+    const std::array previews{slotPress, stepPress, chosenPresetPress, beatPreviews};
     int commandsNeeded = 1;
     for (const Press preview : previews)
         commandsNeeded += held.commandsToLetGo(preview);
@@ -1666,7 +1695,7 @@ Press Workspace::holdNotes(const SlotRect& slots)
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))
-            held.sound(press, track, *note, layerOfGrid());
+            held.sound(press, track, *note, layerBesideSong());
     return press;
 }
 
@@ -1677,10 +1706,18 @@ Press Workspace::holdNote(int track, const Note& note)
     return press;
 }
 
-/// While the song plays, what the grid lets hear sounds beside it, so that the song loses nothing.
-Layer Workspace::layerOfGrid() const
+/// While the song plays, tapped notes and chosen presets sound beside it, so that the song loses nothing.
+Layer Workspace::layerBesideSong() const
 {
     return playing ? Layer::preview : Layer::main;
+}
+
+/// Whether the song plays, and the column that is heard now has audible notes of this instrument.
+bool Workspace::isHeardInSong(InstrumentNumber instrument) const
+{
+    const auto place = playing ? playhead().place : std::nullopt;
+    const Song& song = editor.song();
+    return place && hasAudibleNotesOf(instrument, song, song.order.at(static_cast<std::size_t>(*place)));
 }
 
 const Note* Workspace::noteAt(SlotPosition position) const

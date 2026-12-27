@@ -268,7 +268,6 @@ bool OpenInstrument::differsFromPreset() const
     return !haveSameSettings(*sound(), *from->sound);
 }
 
-// Unchanged, and from this folder.
 bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& folder) const
 {
     const auto from = preset();

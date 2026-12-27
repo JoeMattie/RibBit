@@ -4,11 +4,6 @@ namespace iconsequence {
 
 namespace {
 constexpr int shortestWait = 500;
-
-double millisecondsNow()
-{
-    return juce::Time::getMillisecondCounterHiRes();
-}
 } // namespace
 
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)

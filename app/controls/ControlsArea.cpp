@@ -83,6 +83,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       play(contextToUse.workspace),
+      volume(contextToUse),
       mixer(contextToUse),
       message(std::make_unique<Message>())
 {
@@ -93,6 +94,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectNumbers();
     connectNoteTools();
     connectOptions();
+    addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
     addChildComponent(*message);
 
@@ -245,10 +247,10 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    // The room between Tempo and the mixer is for a Volume slider as wide as Velocity.
     placeRow(top, {{8, {{&toStart, button}, {&play, button}, {&loop, button}, {&undo, button}, {&redo, button}}},
                    {354, {{&velocity, 240}, {&glide, button}}},
-                   {669, {{&tempo, 200}}}});
+                   {669, {{&tempo, 200}}},
+                   {892, {{&volume, 240}}}});
     // The button grid stands to the left of this row.
     placeRow(bottom, {{381, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
                       {595, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},

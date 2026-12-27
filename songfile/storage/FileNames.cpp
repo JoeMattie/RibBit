@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <random>
+#include <utility>
 
 namespace iconsequence {
 
@@ -38,6 +39,12 @@ bool isReserved(std::string_view name)
            (isPort && std::ranges::find(numbers, std::string_view(small).substr(3)) != numbers.end());
 }
 
+/// The part of a name that Windows looks at when it looks for a device.
+std::string_view deviceIn(std::string_view name)
+{
+    return withoutEnd(name.substr(0, name.find('.')));
+}
+
 } // namespace
 
 std::string withSmallLetters(std::string_view text)
@@ -58,11 +65,39 @@ std::string fileNameFor(std::string_view title, std::string_view fallback)
         name = fallback;
     if (name.starts_with(hiddenOnMac))
         name[0] = '-';
-    const std::size_t point = std::min(name.find('.'), name.size());
-    const std::string_view device = withoutEnd(std::string_view(name).substr(0, point));
-    if (isReserved(device))
+    if (const std::string_view device = deviceIn(name); isReserved(device))
         name.insert(device.size(), "_");
     return std::string(withoutEnd(firstCharacters(name, mostCharacters)));
+}
+
+std::optional<NameProblem> problemWithName(std::string_view name)
+{
+    if (name.find_first_not_of(' ') == std::string_view::npos)
+        return NameProblem::empty;
+    if (!std::ranges::all_of(name, canBeInName) || validText(name) != name)
+        return NameProblem::forbiddenSign;
+    if (withoutEnd(name) != name)
+        return NameProblem::badEnd;
+    if (isReserved(deviceIn(name)))
+        return NameProblem::reserved;
+    if (name.starts_with(hiddenOnMac))
+        return NameProblem::hiddenOnMac;
+    if (firstCharacters(name, mostCharacters) != name)
+        return NameProblem::tooLong;
+    return std::nullopt;
+}
+
+bool isPathTooLong(const std::filesystem::path& path)
+{
+    return path.native().size() > longestPath;
+}
+
+bool NamePlace::isBefore(const NamePlace& other) const
+{
+    if (key.has_value() != other.key.has_value())
+        return key.has_value();
+    const int order = key ? compare(*key, *other.key) : 0;
+    return order != 0 ? order < 0 : name < other.name;
 }
 
 std::string randomLetters()
