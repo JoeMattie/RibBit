@@ -177,7 +177,7 @@ TEST_CASE("Clone to the right can be pressed again as soon as a drag has ended, 
     auto& button = find(rig.area, "Clone notes to the right");
     rig.put(0, 0, noteWith(60));
     workspace.setDragging(true);
-    CHECK_FALSE(button.isEnabled());
+    CHECK(button.isEnabled()); // Or it would flicker with every click in the grid.
     workspace.select(SlotRect::spanning({0, 0}, {0, 1})); // As when the mouse is let go. The drag ends after it.
     CHECK_FALSE(button.isEnabled());
     workspace.setDragging(false);
@@ -287,31 +287,128 @@ TEST_CASE("the X and the edge have no colour of their own when Clear cannot be p
     CHECK(edgeOf(find(rig.area, "Transpose up a semitone")) == look::colour::outline);
 }
 
-TEST_CASE("Step moves the second corner while Select waits for it, and the other buttons wait, as they do for Clone")
-{
-    ButtonsRig rig;
-    auto& workspace = rig.app.workspace;
-    rig.put(2, 6, noteWith(60));
-    workspace.select(SlotRect::single({2, 6}));
-    const auto song = rig.app.editor.snapshot();
-    const auto checkOthersWait = [&] {
-        for (const char* title : {"Clear", "Pattern break", "Stop note", "Transpose up a semitone"})
-            rig.press(title);
-        CHECK(rig.app.editor.snapshot() == song);
-        CHECK(workspace.selection() == SlotRect::single({2, 6}));
-    };
-
-    workspace.pressSelect();
-    checkOthersWait();
-    for (const auto& [title, step] : {std::pair{"Step forward", 7}, {"Step forward", 8}, {"Step back", 7}}) {
-        rig.press(title);
-        REQUIRE(workspace.isSelecting());
-        CHECK(workspace.openSelection()->to == SlotPosition{2, step});
+namespace {
+/// A chord of two notes is selected on step 7.
+struct HalfDoneRig : ButtonsRig {
+    HalfDoneRig()
+    {
+        put(2, 6, noteWith(60));
+        put(3, 6, noteWith(64));
+        workspace.select(chord);
+        song = app.editor.snapshot();
     }
-    checkOthersWait();
 
-    workspace.pressClone();
-    rig.press("Step forward");
-    CHECK(workspace.isCloning());
-    checkOthersWait();
+    void checkIsGreyAndDoesNothing(const char* title)
+    {
+        CAPTURE(title);
+        CHECK_FALSE(canPress(title));
+        find(area, title).onClick();
+        deliverChanges();
+        CHECK(app.editor.snapshot() == song);
+        CHECK(workspace.selection() == chord);
+        CHECK(workspace.isHalfDone());
+    }
+
+    static constexpr SlotRect chord{.track = 2, .step = 6, .tracks = 2, .steps = 1};
+    static constexpr const char *cloneTitle = "Clone notes", *selectTitle = "Select between two slots";
+    Workspace& workspace = app.workspace;
+    std::shared_ptr<const Song> song;
+};
+const std::vector<const char*> buttonsThatWait{
+    "Clear", "Clone notes to the right", "Rotate left", "Rotate right", "Pattern break", "Stop note"};
+} // namespace
+
+TEST_CASE("the Clone button takes the copy onto the pointer and puts it away again, and needs a note or a stop")
+{
+    HalfDoneRig rig;
+    auto& clone = find(rig.area, rig.cloneTitle);
+    rig.press(rig.cloneTitle);
+    CHECK(rig.workspace.isCloning());
+    CHECK(clone.getToggleState());
+    rig.press(rig.cloneTitle);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK_FALSE(clone.getToggleState());
+
+    rig.workspace.select(SlotRect::single({9, 9}));
+    CHECK_FALSE(rig.canPress(rig.cloneTitle));
+    CHECK(rig.canPress(rig.selectTitle));
+}
+
+TEST_CASE("the Select button marks a slot, Step marks another one, and Select again selects all between them")
+{
+    HalfDoneRig rig;
+    auto& select = find(rig.area, rig.selectTitle);
+    rig.press(rig.selectTitle);
+    CHECK(rig.workspace.isSelecting());
+    CHECK(select.getToggleState());
+    for (const char* step : {"Step forward", "Step forward", "Step forward", "Step back"})
+        rig.press(step);
+    rig.press(rig.selectTitle);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    CHECK_FALSE(select.getToggleState());
+    CHECK(rig.workspace.selection() == SlotRect{.track = 2, .step = 6, .tracks = 1, .steps = 3});
+    CHECK(rig.app.editor.snapshot() == rig.song);
+}
+
+TEST_CASE("Clone and Select put an end to each other, so only one of the two buttons is ever on")
+{
+    HalfDoneRig rig;
+    for (const auto& [on, off] : {std::pair{rig.cloneTitle, rig.selectTitle}, {rig.selectTitle, rig.cloneTitle},
+                                  {rig.cloneTitle, rig.selectTitle}}) {
+        CAPTURE(on);
+        rig.press(on);
+        CHECK(find(rig.area, on).getToggleState());
+        CHECK_FALSE(find(rig.area, off).getToggleState());
+    }
+}
+
+TEST_CASE("while Clone or Select waits, the buttons that would change something are grey, and come back after it")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        HalfDoneRig rig;
+        rig.workspace.select(SlotRect{2, 6, 2, 2}); // Two steps, for Rotate.
+        for (const char* title : buttonsThatWait)
+            CHECK(rig.canPress(title));
+        rig.workspace.select(rig.chord);
+        (rig.workspace.*press)();
+        CAPTURE(rig.workspace.isCloning());
+        for (const char* title : buttonsThatWait)
+            rig.checkIsGreyAndDoesNothing(title);
+        for (const auto& button : pitchButtons)
+            rig.checkIsGreyAndDoesNothing(button.title);
+        for (const char* title : {"Step back", "Step forward"}) {
+            if (rig.workspace.isCloning())
+                rig.checkIsGreyAndDoesNothing(title);
+            else
+                CHECK(rig.canPress(title));
+        }
+        rig.workspace.cancelHalfDone();
+        for (const char* title : {"Clear", "Clone notes to the right", "Pattern break", "Stop note", "Step back",
+                                  "Step forward", "Transpose up a semitone"})
+            CHECK(rig.canPress(title));
+    }
+}
+
+TEST_CASE("a waiting Clone or Select is red like Clear, and a bar at its top says so without the colour")
+{
+    HalfDoneRig rig;
+    const auto pointsOfBar = [](juce::Button& button) {
+        const auto picture = pictureOf(button);
+        int found = 0;
+        for (int x = 0; x < picture.getWidth(); ++x)
+            found += picture.getPixelAt(x, 3) == look::colour::ribbitRed ? 1 : 0;
+        return found;
+    };
+    for (const auto* title : {rig.cloneTitle, rig.selectTitle}) {
+        CAPTURE(title);
+        auto& button = find(rig.area, title);
+        CHECK(edgeOf(button) == look::colour::outline);
+        CHECK(pointsIn(button, look::colour::ribbitRed) == 0);
+        CHECK(pointsOfBar(find(rig.area, "Clear")) < 10); // It has no bar, only the two sides of its edge.
+        rig.press(title);
+        checkSignAndEdge(button, look::colour::ribbitRed, find(rig.area, "Stop note"));
+        CHECK(pointsOfBar(button) > button.getWidth() / 2);
+        rig.press(title);
+        CHECK(edgeOf(button) == look::colour::outline);
+    }
 }

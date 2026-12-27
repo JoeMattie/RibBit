@@ -205,12 +205,15 @@ void ControlsArea::refresh()
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
-    glide.setEnabled(note.has_value());
+    const bool canEdit = !workspace.isHalfDone();
+    glide.setEnabled(canEdit && note);
     glide.setOn(note && note->glide);
 
-    undo.setEnabled(context.editor.canUndo());
-    redo.setEnabled(context.editor.canRedo());
-    paste.setEnabled(workspace.canPaste());
+    undo.setEnabled(canEdit && context.editor.canUndo());
+    redo.setEnabled(canEdit && context.editor.canRedo());
+    paste.setEnabled(canEdit && workspace.canPaste());
+    for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
+        button->setEnabled(canEdit);
 }
 
 void ControlsArea::refreshDragAction()

@@ -31,6 +31,10 @@ public:
     /// cannot be pressed, both look like any other.
     void setSignColour(juce::Colour);
 
+    /// While the button is on, the picture, the edge and the bar that says "on" have this colour, and the button does
+    /// not light up. For something that is not done yet.
+    void setColourWhenOn(juce::Colour);
+
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
@@ -45,11 +49,12 @@ protected:
 private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
     std::optional<juce::Colour> signColourNow() const;
+    bool isLit() const { return getToggleState() && !colourWhenOn; }
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     std::optional<Icon> icon;
     juce::String letters;
-    std::optional<juce::Colour> signColour;
+    std::optional<juce::Colour> signColour, colourWhenOn;
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)

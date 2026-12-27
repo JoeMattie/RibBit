@@ -519,7 +519,9 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Row 4** | -1 | -2 | -3 | -5 | -12 |
 
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
-- **Clone →** is described in [Cloning to the right](#cloning-to-the-right).
+- **Clone →** is described in [Cloning to the right](#cloning-to-the-right), and **Select** in [Select: everything between two slots](#select-everything-between-two-slots).
+- **Clone and Select need a second press or a click in the Note Grid.** Until then, the button is red, with the bar that every lit button has. A press on the other one of the two ends the first.
+- **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All and Glide; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits.
 - **The two Rotate buttons** came here on 2026-12-26. Louie: "that is editing related, yes, and never really used when editing mixer or instrument." [What they do](#toggles-and-edit-buttons) is the same as before.
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
 - **The names for screen readers** (Proposal): the Pattern Grid has a button CLONE, too, which copies patterns. So these two are called "Clone notes" and "Clone notes to the right".
@@ -541,7 +543,7 @@ These details are **Proposal**, unless a row says **Decided**:
 | An END mark behind the selection | On a selected track it is replaced like a note, as with Paste (**Decided** by Louie, 2026-12-26: "overwrite the pattern end even"). On another track it stays, so the part of the copy behind it is not heard. |
 | What is selected then | The copy, with the cursor on its top left slot. So the next press goes on to the right. |
 | At the last step | Nothing goes on at step 1. What does not fit is left out, and is not part of the new selection. |
-| When it is not possible | While no note or stop of the selection would land on the grid, as with a note on step 32. An END mark alone does not count. Also during a drag. The button is grey then. |
+| When it is not possible | While no note or stop of the selection would land on the grid, as with a note on step 32. An END mark alone does not count. Also while Clone or Select waits. The button is grey then. During a drag it does nothing, like the other buttons, but does not turn grey. |
 | Held keys | Their [chord](#writing-a-chord) ends first, as a step of its own for Undo. The cursor does not move on after it. |
 | Hearing it | A single note sounds for a beat, also while the song plays. A stop or several slots make no sound. This is the same as with a right click. |
 | While the song plays | It copies what is selected in the column on screen, within that column. |
@@ -1013,7 +1015,7 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 - Escape or a right click brings the old selection back. On a Mac, Ctrl with a click is a right click here too.
 - It changes no notes, and is not a step to undo.
 
-The button comes with the new pad of buttons, together with Clone. Until then, nobody can see anything of it in the app. All of these are **Proposal**, for the first version:
+The button is in [the button grid](#the-button-grid). All of these are **Proposal**, for the first version:
 
 | Topic | Rule |
 |---|---|
@@ -1022,7 +1024,7 @@ The button comes with the new pad of buttons, together with Clone. Until then, n
 | A click | Marks its slot, whatever keys are held, and makes no sound. While the button or a finger stays down, the box follows it, and stops at the edges of the grid. The middle button does nothing, and neither does a click beside the slots, such as on the number of a track. |
 | Step and the arrow keys | Go on from the second slot, or from the first one before there is a second. Up and down work too. They stop at the edges and do not go round, because the box would jump to the other side. What "Hear step" lets hear is the same as always. |
 | Which slots are selected | Both marked slots and all between them, on all tracks from one to the other. It does not matter which one is on the left or above. The cursor goes to the top left. |
-| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit or change the selection, and writing with the piano. Only Step and the arrow keys work, as described above. The piano sounds, and Play works. |
+| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit or change the selection, and writing with the piano. [Those buttons are grey](#the-button-grid). Only Step and the arrow keys work, as described above. The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Select was pressed. After the second press it catches up with the song, as after a box that is drawn with the mouse. |
 | What else ends it | Clone, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. The marked slots are forgotten then. |
 

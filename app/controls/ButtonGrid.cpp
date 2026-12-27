@@ -52,8 +52,12 @@ ButtonGrid::ButtonGrid(AppContext& context)
 
     clear.setSignColour(look::colour::ribbitRed);
     connect(clear, [this] { workspace.clear(); });
+    for (auto* button : {&clone, &select})
+        button->setColourWhenOn(look::colour::ribbitRed);
+    clone.onClick = [this] { workspace.pressClone(); };
     addAndMakeVisible(clone);
     connect(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
+    select.onClick = [this] { workspace.pressSelect(); };
     addAndMakeVisible(select);
     connect(rotateLeft, [this] { workspace.rotate(-1); });
     connect(rotateRight, [this] { workspace.rotate(1); });
@@ -111,17 +115,23 @@ void ButtonGrid::addPitchButtons()
 
 void ButtonGrid::refresh()
 {
+    const bool canEdit = !workspace.isHalfDone();
     const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
-    clear.setEnabled(std::ranges::any_of(selected, holdsAnything));
-    clone.setEnabled(false);
+    clear.setEnabled(canEdit && std::ranges::any_of(selected, holdsAnything));
+    clone.setEnabled(workspace.canClone());
+    clone.setOn(workspace.isCloning());
     cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
-    select.setEnabled(false);
-    const bool canRotate = workspace.selection().steps > 1;
+    select.setOn(workspace.isSelecting());
+    for (auto* button : {&stepBack, &stepForward})
+        button->setEnabled(!workspace.isCloning());
+    for (auto* button : {&patternBreak, &stopNote})
+        button->setEnabled(canEdit);
+    const bool canRotate = canEdit && workspace.selection().steps > 1;
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
-    const bool isNoteSelected = workspace.isNoteSelected();
+    const bool canTranspose = canEdit && workspace.isNoteSelected();
     for (auto* button : pitchButtons)
-        button->setEnabled(isNoteSelected);
+        button->setEnabled(canTranspose);
 }
 
 void ButtonGrid::paint(juce::Graphics& g)

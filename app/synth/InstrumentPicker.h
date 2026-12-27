@@ -23,6 +23,7 @@ private:
     void openList();
     void refreshSetNotes();
     void selectionChanged() override { refreshSetNotes(); }
+    void modeChanged() override { refreshSetNotes(); }
     void shownPlaceChanged() override { refreshSetNotes(); }
 
     OpenInstrument& instrument;

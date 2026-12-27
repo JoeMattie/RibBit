@@ -192,8 +192,9 @@ void SongsArea::refreshButtons()
 {
     explainButtons();
     refreshGroupButtons();
+    const juce::String finishFirst = "Finish Clone or Select in the Note Grid first.";
     for (const auto& [action, button] : actionButtons)
-        button->allowUnless(arranger.whyNot(action));
+        button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
 }
 
 void SongsArea::explainButtons()

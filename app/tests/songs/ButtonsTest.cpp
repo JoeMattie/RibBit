@@ -1474,8 +1474,17 @@ TEST_CASE("another column ends Clone and Select in the grid, and what changes th
             (rig.app.workspace.*press)();
             REQUIRE(rig.app.workspace.isHalfDone());
         };
+        const auto& addNew = test::find<songs::SongButton>(rig.area, "New");
+        CHECK(addNew.isEnabled());
         begin();
-        rig.press("New");
+        for (const auto* title : {"New", "Clone", "Repeat", "Delete"}) {
+            CAPTURE(title);
+            auto& button = test::find<songs::SongButton>(rig.area, title);
+            CHECK_FALSE(button.isEnabled());
+            CHECK(button.getTooltip().contains("Finish Clone or Select"));
+            button.onClick();
+        }
+        rig.deliverChanges();
         rig.drag(0, 2);
         rig.drag(OrderSlot{0, 0}, OrderSlot{2, 1});
         CHECK(rig.order() == "00 01 02");
@@ -1485,6 +1494,8 @@ TEST_CASE("another column ends Clone and Select in the grid, and what changes th
         CHECK(rig.app.workspace.isHalfDone());
         rig.tap(2);
         CHECK_FALSE(rig.app.workspace.isHalfDone());
+        CHECK(addNew.isEnabled());
+        CHECK_FALSE(addNew.getTooltip().contains("Finish"));
         CHECK(rig.shown() == 2);
         rig.tap(OrderSlot{0, 0});
         CHECK(rig.shown() == 0);

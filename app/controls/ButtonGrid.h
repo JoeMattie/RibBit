@@ -38,10 +38,10 @@ private:
     ToolButton clone{
         Icon::clone, "Clone", "Clone notes",
         "Puts a copy of the selected notes on the pointer. Click where it should go. Its empty slots erase "
-        "nothing"};
+        "nothing. Escape puts it away"};
     ToolButton cloneToTheRight;
     ToolButton select{Icon::selectBetween, "Select", "Select between two slots",
-                      "Press it, go to another slot, and press it again"};
+                      "Press it, click another slot or go there with Step, and press it again. Escape cancels"};
     ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
                           "Moves the selected steps one left. The first comes back at the end"};
     ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",

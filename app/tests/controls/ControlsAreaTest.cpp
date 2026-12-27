@@ -339,6 +339,46 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
+TEST_CASE("while Clone or Select waits, the buttons that edit or select are grey, and Loop and Play still work")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        ControlsRig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(0, 0, noteWith(60, 90));
+        rig.put(0, 1, noteWith(62));
+        workspace.undo(); // So that Undo and Redo both have something to do.
+        workspace.select(SlotRect::single({0, 0}));
+        workspace.copy();
+        rig.deliverChanges();
+        const Song before = rig.song();
+        const std::vector<const char*> edits{"Undo", "Redo",  "Glide",        "Cut",
+                                             "Copy", "Paste", "Select track", "Select all"};
+        const auto checkCanPress = [&](bool canPress) {
+            for (const auto* title : edits) {
+                CAPTURE(title);
+                CHECK(rig.canPress(title) == canPress);
+            }
+        };
+
+        checkCanPress(true);
+        (workspace.*press)();
+        CAPTURE(workspace.isCloning());
+        checkCanPress(false);
+        for (const auto* title : edits)
+            find(rig.area, title).onClick();
+        rig.press("Loop");
+        rig.press("Play");
+        rig.deliverChanges();
+        checkCanPress(false);
+        CHECK(workspace.isLooping());
+        CHECK(workspace.isPlaying());
+        CHECK(workspace.isHalfDone());
+        CHECK(rig.song() == before);
+        workspace.cancelHalfDone();
+        checkCanPress(true);
+    }
+}
+
 TEST_CASE("the space bar plays and stops, once for each press")
 {
     ControlsRig rig;

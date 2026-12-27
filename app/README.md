@@ -6,7 +6,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 |---|---|---|
 | `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 389 |
 | `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down | 344 x 177 |
+| | The button grid: Clear, Clone, Clone →, Select, Break, Stop note, two Step buttons, two Rotate buttons and ten buttons that move notes up and down | 344 x 177 |
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: the keys go to `keyboard`, and `sound` shows what came last | |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
