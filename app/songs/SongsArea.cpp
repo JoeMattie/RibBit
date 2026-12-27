@@ -56,10 +56,11 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { return arranger.movePattern(from, to); });
-    strip.onCopyPattern =
-        whenUsable([this](OrderSlot from, songs::CopyTarget to) { return arranger.copyPattern(from, to); });
-    strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to) {
-        return canUseStrip() && arranger.canCopyPattern(from, to);
+    strip.onCopyPattern = whenUsable([this](OrderSlot from, songs::CopyTarget to, CopyOfPattern kind) {
+        return arranger.copyPattern(from, to, kind);
+    });
+    strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to, CopyOfPattern kind) {
+        return canUseStrip() && arranger.canCopyPattern(from, to, kind);
     };
     strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected) {
         auto done = songs::RightClicked::nothing;
