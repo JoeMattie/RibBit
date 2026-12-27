@@ -91,8 +91,36 @@ struct DragPage : test::SongWindowRig {
         return shown.isVisible() ? shown.getTitle() : juce::String{};
     }
 
+    // For the open song.
+    void typeTitle(const juce::String& text)
+    {
+        auto& title = test::find<juce::TextEditor>(*songWindow(), "Title");
+        title.selectAll();
+        title.insertTextAtCaret(text);
+        settle();
+    }
+    juce::Image pictureOfNote()
+    {
+        return songWindow()->createComponentSnapshot(test::partOf<MovedNote>(*songWindow())->getBounds());
+    }
+
     static constexpr auto mouse = juce::MouseInputSource::InputSourceType::mouse;
+
+private:
+    // Without it, the tests would ask for the real mouse, which somebody may be using.
+    const juce::ScopedValueSetter<bool (*)()> notLost{SongDrag::isMouseLost, +[] { return false; }};
 };
+
+bool areEqual(const juce::Image& one, const juce::Image& other)
+{
+    if (one.getBounds() != other.getBounds())
+        return false;
+    for (int y = 0; y < one.getHeight(); ++y)
+        for (int x = 0; x < one.getWidth(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return true;
+}
 
 Song songWithManyChips(int columns, int kind)
 {
@@ -235,16 +263,16 @@ TEST_CASE("a drag that ends anywhere but on a folder moves nothing")
     SUBCASE("a click, also when the hand shakes")
     {
         rig.press(tram);
-        rig.moveTo(tram.translated(2, -2));
+        rig.moveTo(tram.translated(6, -7));
         CHECK(rig.title() == nullptr);
-        rig.release(tram.translated(2, -2));
+        rig.release(tram.translated(6, -7));
     }
-    SUBCASE("four pixels are a drag, onto itself")
+    SUBCASE("ten pixels are a drag, onto itself")
     {
         rig.press(tram);
-        rig.moveTo(tram.translated(0, -4));
+        rig.moveTo(tram.translated(0, -10));
         CHECK(rig.title() != nullptr);
-        rig.release(tram.translated(0, -4));
+        rig.release(tram.translated(0, -10));
     }
     SUBCASE("onto another song")
     {
@@ -381,7 +409,7 @@ TEST_CASE("the gallery drags songs as the list does")
         auto end = drafts;
         SUBCASE("a click, also when the hand shakes")
         {
-            end = tram.translated(2, -2);
+            end = tram.translated(6, -7);
             rig.press(tram);
             rig.moveTo(end);
             CHECK(rig.title() == nullptr);
@@ -447,15 +475,102 @@ TEST_CASE("a press on a song that is cut off scrolls to it, which is no drag, an
     REQUIRE(rig.areaOf(song).contains(place));
     rig.press(place);
     CHECK(view->getViewPositionY() < before);
-    rig.moveTo(place.translated(1, 2));
+    rig.moveTo(place.translated(1, 9));
     CHECK(rig.title() == nullptr);
-    rig.moveTo(place.translated(1, 6));
+    rig.moveTo(place.translated(1, 10));
     CHECK(rig.title() != nullptr);
     rig.moveTo({place.x, edge() + 3});
     CHECK(rig.waitUntil([&] { return view->getViewPositionY() == 0; }));
     rig.release(rig.placeOf("Drafts"));
     CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());
     CHECK(songs.drafts.getNumberOfChildFiles(juce::File::findFiles) == 1);
+}
+
+TEST_CASE("when Windows takes the mouse away, nobody has let go, and no song moves")
+{
+    const SongsWithFolder songs;
+    DragPage rig{songs};
+    SUBCASE("in the list") {}
+    SUBCASE("in the gallery")
+    {
+        rig.showGallery();
+    }
+    rig.carry("Tram", rig.placeOf("Drafts"));
+    REQUIRE(rig.title() != nullptr);
+    {
+        const juce::ScopedValueSetter<bool (*)()> lost{SongDrag::isMouseLost, +[] { return true; }};
+        rig.release(rig.placeOf("Drafts")); // JUCE sends the same as for a release.
+    }
+    CHECK(rig.title() == nullptr);
+    CHECK(rig.names() == "Drafts, [Tram], Bus*");
+    CHECK(rig.note().isEmpty());
+    CHECK(songs.tram.existsAsFile());
+
+    rig.drop("Tram", "Drafts"); // The next one counts again.
+    CHECK_FALSE(songs.tram.exists());
+    CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
+}
+
+TEST_CASE("a slip at the border between a folder and the first song moves nothing")
+{
+    const SongsWithFolder songs;
+    DragPage rig{songs};
+    const juce::Point border{rig.placeOf("Tram").x, rig.areaOf("Tram").getY() + 1};
+    REQUIRE(rig.areaOf("Drafts").contains(border.translated(0, -4)));
+    rig.press(border);
+    for (const int slip : {4, 9}) {
+        rig.moveTo(border.translated(0, -slip));
+        CHECK(rig.title() == nullptr);
+    }
+    rig.release(border.translated(0, -9));
+    CHECK(rig.names() == "Drafts, [Tram], Bus*");
+    CHECK(rig.note().isEmpty());
+    CHECK(songs.tram.existsAsFile());
+
+    rig.press(border);
+    rig.moveTo(border.translated(0, -10));
+    CHECK(rig.title() != nullptr);
+    rig.release(border.translated(0, -10));
+    CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
+}
+
+TEST_CASE("where a song went shows before why Rename is grey, until somebody types again")
+{
+    const auto moveBeside = [](const juce::String& typed) {
+        const SongsWithFolder songs;
+        DragPage rig{songs};
+        if (typed.isNotEmpty())
+            rig.typeTitle(typed);
+        rig.drop("Tram", "Drafts");
+        CHECK(rig.note() == "Tram is in Drafts now.");
+        const auto picture = rig.pictureOfNote();
+        rig.typeTitle("Late/bus");
+        CHECK(rig.note().isEmpty());
+        CHECK_FALSE(rig.button("Rename").isEnabled());
+        CHECK_FALSE(areEqual(rig.pictureOfNote(), picture));
+        return picture;
+    };
+    CHECK(areEqual(moveBeside("Night/bus"), moveBeside({}))); // One text at a time.
+}
+
+TEST_CASE("a title that was typed for the open song is still there after the song was moved")
+{
+    const SongsWithFolder songs;
+    DragPage rig{songs};
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    rig.typeTitle("Late bus");
+    rig.drop("Bus", "Drafts");
+    REQUIRE(rig.desk.file() == songs.drafts.getChildFile("Bus.rib"));
+    CHECK(title.getText() == "Late bus");
+    REQUIRE(rig.button("Rename").isEnabled());
+    rig.click(rig.button("Rename"));
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() == songs.drafts.getChildFile("Late bus.rib"); }));
+    rig.settle();
+    CHECK(rig.desk.file().existsAsFile());
+    CHECK_FALSE(songs.drafts.getChildFile("Bus.rib").exists());
+    CHECK_FALSE(songs.bus.exists());
+    CHECK(title.getText() == "Late bus");
+    CHECK(rig.button("Save").isEnabled() == rig.desk.hasUnsavedChanges());
 }
 
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
@@ -508,6 +623,11 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
         fails(DiskResult::failed);
         moved.end.trouble = SaveTrouble::driveIsNotSafe;
         lines = {"Night bus was not moved.", "RibBit can't move files safely on this drive."};
+    }
+    SUBCASE("another file is being saved, read or deleted")
+    {
+        moved.end.error = {ErrorKind::refused, "RibBit is busy with another file."};
+        lines = {"Night bus was not moved.", "RibBit is busy with another file."};
     }
     SUBCASE("a reason that the disk did not give")
     {

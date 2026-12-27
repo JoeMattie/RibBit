@@ -132,7 +132,7 @@ struct HeldMove : DeskRig {
         REQUIRE_FALSE(ends.empty());
         CHECK_FALSE(ends.back().renamed);
         CHECK_FALSE(ends.back().reason);
-        CHECK(ends.back().error.message.find("busy") != std::string::npos);
+        CHECK(ends.back().error.message == "RibBit is busy with another file.");
     }
 
     const juce::File drafts = folders.songs.getChildFile("Drafts");
