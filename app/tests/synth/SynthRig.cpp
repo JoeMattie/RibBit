@@ -134,21 +134,12 @@ const std::vector<Preset>& smallPresets()
     return presets;
 }
 
-void wait(int milliseconds)
-{
-    const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
-    while (juce::Time::getMillisecondCounter() < end) {
-        juce::Thread::sleep(2);
-        deliverMessages();
-    }
-}
-
 bool fieldOpens(const ControlTile& tile)
 {
     constexpr juce::uint32 longest = 1000;
     const auto start = juce::Time::getMillisecondCounter();
     do
-        wait(5); // Once at least, because a message that still waits can close an open field.
+        letTimeGoBy(5); // Once at least, because a message that still waits can close an open field.
     while (!tile.isTyping() && juce::Time::getMillisecondCounter() - start < longest);
     return tile.isTyping();
 }

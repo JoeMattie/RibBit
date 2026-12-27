@@ -124,52 +124,25 @@ TEST_CASE("the note numbers of MIDI from C-0 to C-7 play, and all others do noth
     }
 }
 
-TEST_CASE("a MIDI key keeps its note when the view moves, and the view stays when the key lies outside")
-{
-    for (const bool withTwoRows : {false, true}) {
-        CAPTURE(withTwoRows);
-        MidiRig rig(true, withTwoRows);
-        const Pitch first = rig.keys().firstKey();
-        rig.hit(96);
-        CHECK(rig.tracksHeard() == "1");
-        CHECK(rig.keysDown() == "");
-        CHECK(rig.keys().firstKey() == first);
-        rig.letGoOfKey(96);
-
-        rig.hit(60);
-        find(rig.area, "Octave up").onClick();
-        CHECK(rig.keys().firstKey() == Pitch(first.value() + 12));
-        CHECK(rig.tracksHeard() == "1");
-        CHECK(rig.keysDown() == "C-2");
-        rig.letGoOfKey(60);
-        CHECK(rig.tracksHeard() == "");
-        rig.hit(60);
-        CHECK(rig.slotsOn(3) == "C-2 - - -");
-    }
-}
-
-TEST_CASE("on the Keytar, a note that both rows have turns its bottom key green, and a higher one its top key")
+TEST_CASE("on the piano, a MIDI key keeps its note when the view moves, and the view stays when the key lies outside")
 {
     MidiRig rig;
-    const auto isDown = [&rig](float height, Key key) {
-        const auto picture = rig.pictureOfKeys();
-        const TwoRowLayout layout;
-        const int y = juce::roundToInt(static_cast<float>(picture.getHeight()) * height);
-        int pixels = 0;
-        for (int x = 0; x < picture.getWidth(); ++x)
-            if (picture.getPixelAt(x, y) == look::colour::active)
-                pixels += layout.keyAt(juce::Point{x, y}.toFloat(), rig.keys().firstKey(),
-                                       picture.getBounds().toFloat()) == key;
-        return pixels > 2;
-    };
-    constexpr float inTopRow = 0.1f;
-    constexpr float inBottomRow = 0.95f;
+    const Pitch first = rig.keys().firstKey();
+    rig.hit(96);
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "");
+    CHECK(rig.keys().firstKey() == first);
+    rig.letGoOfKey(96);
+
     rig.hit(60);
-    CHECK(isDown(inBottomRow, Key(Pitch(60))));
-    CHECK_FALSE(isDown(inTopRow, Key(Pitch(60), KeyRow::top)));
+    find(rig.area, "Octave up").onClick();
+    CHECK(rig.keys().firstKey() == Pitch(first.value() + 12));
+    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.keysDown() == "C-2");
     rig.letGoOfKey(60);
-    rig.hit(74); // The last bottom key in view is B-2, 71.
-    CHECK(isDown(inTopRow, Key(Pitch(74), KeyRow::top)));
+    CHECK(rig.tracksHeard() == "");
+    rig.hit(60);
+    CHECK(rig.slotsOn(3) == "C-2 - - -");
 }
 
 TEST_CASE("velocity 0 lets go, and a new hit without letting go starts the note again")

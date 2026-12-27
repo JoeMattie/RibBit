@@ -24,7 +24,9 @@ constexpr std::array table{
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
     ToggleInfo{Toggle::twoRowKeyboard, "options.twoRowKeyboard", "Keytar",
-               "Two rows of keys in place of the piano. A chord keeps its shape wherever you play it", false},
+               "Two rows of keys in place of the piano. A chord keeps its shape wherever you play it. "
+               "The white keys of a MIDI keyboard play the lower row, and its black keys the upper one",
+               false},
 };
 
 constexpr bool isInListOrder()

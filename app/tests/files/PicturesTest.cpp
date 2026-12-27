@@ -74,6 +74,8 @@ struct PictureRig : PageRig {
 // Only one track is heard, and every other one plays notes too.
 const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSolo = {1, 3, 5, 7, 9, 11, 13}};
 
+constexpr auto manual = "https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md";
+
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
 std::vector<std::pair<std::string, ExportOffer>> exportOffers()
@@ -84,7 +86,11 @@ std::vector<std::pair<std::string, ExportOffer>> exportOffers()
     auto onWindows = without("This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's "
                              "free Media Feature Pack and restart the computer.");
     onWindows.mp3Help = juce::URL{"https://support.microsoft.com/"};
-    return {{"mp3", ExportOffer{{.format = SoundFormat::mp3}, std::nullopt}},
+    return {{"mp3", ExportOffer{{.format = ExportFormat::mp3}, std::nullopt}},
+            {"midi", ExportOffer{{.format = ExportFormat::midi}, std::nullopt}},
+            {"midi-on-mac",
+             ExportOffer{{.format = ExportFormat::midi},
+                         Error{ErrorKind::encoderMissing, "This computer cannot make MP3 files yet. WAV works."}}},
             {"no-mp3", without("This computer cannot make MP3 files yet. WAV works.")},
             {"no-mp3-on-windows", onWindows}};
 }
@@ -169,6 +175,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"}, {})},
             {"exported-without-tracks",
              questions::exported(juce::File{"/Exports/Night bus.wav"}, questions::leftOut(mostLeftOut))},
+            {"exported-as-midi", questions::midiExported(juce::File{"/Exports/Night bus 120 BPM.mid"},
+                                                         questions::leftOut(mostLeftOut), 17)},
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
@@ -213,7 +221,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
              questions::soundNotDeleted(
                  "Deep bass",
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
-            {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
+            {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")},
+            {"manual-without-browser", questions::manualNotOpened(manual, true)},
+            {"manual-without-internet", questions::manualNotOpened(manual, false)}};
 }
 
 // No text goes on to the right of the box. A few letters there would be enough to see it.
@@ -591,7 +601,7 @@ TEST_CASE("pictures of the files area")
     rig.saveBothSizes("export-choices");
     rig.answer("Cancel");
     for (const auto& [name, offer] : exportOffers()) {
-        rig.desk.ask(questions::exportSound(offer), {});
+        rig.desk.ask(questions::exportSong(offer), {});
         rig.saveBothSizes(juce::String{"export-choices-"} + name);
         rig.answer("Cancel");
     }
