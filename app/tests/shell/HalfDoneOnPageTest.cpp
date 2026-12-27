@@ -384,6 +384,28 @@ TEST_CASE("Tab passes Velocity while Clone or Select waits")
     }
 }
 
+TEST_CASE("a click on Clone enters a half typed number for Velocity as a step of its own, and then Clone waits")
+{
+    VelocityPage rig;
+    const auto undoStep = rig.app.editor.undoStepNumber();
+    rig.clickAt(rig.number(), rig.number().getLocalBounds().toFloat().getCentre());
+    rig.typeDigits("41");
+    REQUIRE(rig.number().isBeingEdited());
+    CHECK(rig.app.editor.song() == rig.song);
+    rig.clickButton(cloneTitle);
+    CHECK_FALSE(rig.number().isBeingEdited());
+    CHECK(rig.workspace.isCloning());
+    rig.checkThatItSays(41);
+    rig.checkCanUse(false);
+
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == rig.song);
+    CHECK(rig.app.editor.undoStepNumber() == undoStep);
+    rig.checkThatItSays(rig.usual);
+}
+
 TEST_CASE("a number that somebody is typing for Velocity is dropped when a screen reader presses Clone or Select")
 {
     for (const auto& button : buttons) {
