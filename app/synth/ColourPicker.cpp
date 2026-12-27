@@ -21,6 +21,7 @@ public:
         setTooltip(explanation);
         setRange(0, highest, 1);
         setTextValueSuffix(unit);
+        setWantsKeyboardFocus(true); // Tab goes to it. JUCE's own sliders take no keys.
         setMouseClickGrabsKeyboardFocus(false);
         setRepaintsOnMouseActivity(true);
         constexpr bool controlKeyChangesSpeed = false;

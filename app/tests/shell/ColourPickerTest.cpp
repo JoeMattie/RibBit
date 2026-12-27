@@ -267,7 +267,7 @@ TEST_CASE("a wheel turned over a slider is one step to undo, and so is the next 
     turn();
     const auto first = rig.chosen();
     REQUIRE(first);
-    Rig::waitForTimers(400);
+    test::letTimeGoBy(400);
     turn();
     CHECK(rig.chosen() != first);
     rig.workspace.undo();
