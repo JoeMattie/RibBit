@@ -98,6 +98,7 @@ TEST_CASE("the Stop note button ends the notes on all selected tracks, and says 
 {
     ButtonsRig rig;
     CHECK(find(rig.area, "Stop note").getTooltip().contains("selected tracks"));
+    CHECK(find(rig.area, "Stop note").getTooltip().contains("step of the cursor"));
     for (const int track : {1, 2, 3})
         rig.put(track, 0, noteWith(48 + track));
     const Song before = rig.app.editor.song();
