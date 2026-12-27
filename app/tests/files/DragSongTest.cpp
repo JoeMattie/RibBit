@@ -607,7 +607,7 @@ TEST_CASE("a title that was typed for the open song is still there after the son
 
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
 {
-    SongBrowser::Moved moved{.song = "Night bus", .folder = "Drafts", .end = {}};
+    Moved moved{.name = "Night bus", .folder = "Drafts", .end = {}};
     juce::StringArray lines;
     const auto fails = [&](DiskResult reason) { moved.end.reason = reason; };
     SUBCASE("moved")
@@ -682,7 +682,7 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
         CHECK_MESSAGE(widthOf(line) <= width, line);
 
     const auto dots = juce::String::fromUTF8("\xe2\x80\xa6");
-    moved.song = "A long name that a person gave to a song because it was late";
+    moved.name = "A long name that a person gave to a song because it was late";
     moved.folder = "Everything from the summer before last, sorted by mood";
     const auto cut = MovedNote::linesFor(moved, width);
     REQUIRE(cut.size() == lines.size());

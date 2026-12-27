@@ -800,7 +800,7 @@ TEST_CASE("browsing: a song that could not move during Save as is still named wh
     rig.settle();
     REQUIRE(rig.shown() == "Ferry, [Ferry 2]*");
     REQUIRE(rig.browser.moved());
-    CHECK(rig.browser.moved()->song == "Tram");
+    CHECK(rig.browser.moved()->name == "Tram");
     rig.browser.goUp();
     CHECK_FALSE(rig.browser.moved());
 }
@@ -819,7 +819,7 @@ TEST_CASE("browsing: a move is given up when its drive does not answer, and noth
     CHECK(rig.browser.folderBehind(old).empty()); // One after the other.
     CHECK_FALSE(rig.browser.moved());
     REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
-    CHECK(rig.browser.moved()->song == "Car");
+    CHECK(rig.browser.moved()->name == "Car");
     CHECK(rig.browser.moved()->folder == "Old");
     CHECK_FALSE(rig.browser.moved()->end.renamed);
     CHECK(rig.browser.moved()->end.reason == DiskResult::unreachable);

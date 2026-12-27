@@ -412,7 +412,7 @@ void SongBrowser::moveSong(const Path& song, const Row& onto)
     if (target.empty())
         return;
     isMoving = true;
-    nowMoving = {.song = textFor(song.stem()), .folder = nameOf(target), .end = {}};
+    nowMoving = {.name = textFor(song.stem()), .folder = nameOf(target), .end = {}};
     lastMoved.reset();
     changes.sendChangeMessage();
     forMove.begin(disk, true);

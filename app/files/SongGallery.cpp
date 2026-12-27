@@ -137,8 +137,9 @@ private:
 
 SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
     : browser(songBrowser), icons(disk), board(std::make_unique<Board>(*this)), view(std::make_unique<View>()),
-      drag(*view, {.songOn = [this](auto& press) { return songOn(press); },
-                   .folderAt = [this](auto place) { return folderAt(place); }})
+      drag(*view, *view,
+           {.entryOn = [this](auto& press) { return songOn(press); },
+            .targetAt = [this](auto place) { return folderAt(place); }})
 {
     drag.changed = [this] { repaint(); };
     drag.dropped = [this](const auto& song, const auto& folder) {
@@ -173,18 +174,18 @@ int SongGallery::chosenEntry() const
     return found == rows.end() ? -1 : static_cast<int>(found - rows.begin());
 }
 
-std::optional<SongDrag::Song> SongGallery::songOn(const juce::MouseEvent& press) const
+std::optional<SongDrag::Entry> SongGallery::songOn(const juce::MouseEvent& press) const
 {
     const auto* row = rowAt(board->entryAt(press.getEventRelativeTo(board.get()).getPosition()));
     if (row == nullptr || row->kind != Kind::song)
         return std::nullopt;
-    return SongDrag::Song{row->path, row->name};
+    return SongDrag::Entry{row->path, row->name};
 }
 
-std::filesystem::path SongGallery::folderAt(juce::Point<int> placeInView) const
+std::optional<std::filesystem::path> SongGallery::folderAt(juce::Point<int> placeInView) const
 {
     const auto* row = rowAt(board->entryAt(board->getLocalPoint(view.get(), placeInView)));
-    return row != nullptr && !browser.folderBehind(*row).empty() ? row->path : std::filesystem::path{};
+    return row != nullptr && !browser.folderBehind(*row).empty() ? std::optional{row->path} : std::nullopt;
 }
 
 void SongGallery::refresh()
@@ -200,7 +201,7 @@ void SongGallery::refresh()
         view->setViewPosition(0, 0);
     }
     rows = browser.rows();
-    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, carried->path) == nullptr)
+    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, *carried) == nullptr)
         drag.stop();
     resized();
     placeEntries();
@@ -378,7 +379,7 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     if (isChosen) {
         g.setColour(look::colour::active);
         g.fillRoundedRectangle(area.toFloat(), look::size::corner);
-    } else if (row->path == drag.folderUnder()) {
+    } else if (row->path == drag.target()) {
         g.setColour(look::colour::control);
         g.fillRoundedRectangle(area.toFloat(), look::size::corner);
         g.setColour(look::colour::active);

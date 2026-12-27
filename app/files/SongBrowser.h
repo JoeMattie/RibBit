@@ -2,6 +2,7 @@
 
 #include "DriveWait.h"
 #include "LatestAnswer.h"
+#include "Moved.h"
 #include "Paths.h"
 #include "SongDesk.h"
 #include "songfile/storage/FolderReader.h"
@@ -24,12 +25,6 @@ public:
         std::filesystem::path leadsTo = {}; // The song in another place, if this is only a link to it.
 
         bool operator==(const Row&) const = default;
-    };
-
-    // How it went when somebody moved a song into a folder.
-    struct Moved {
-        juce::String song, folder; // Their names, as people see them.
-        RenameEnd end;
     };
 
     explicit SongBrowser(SongDesk&);
