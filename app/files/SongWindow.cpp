@@ -9,7 +9,6 @@ constexpr int songSideWidth = 476;
 constexpr int gapBetweenSides = 24;
 constexpr int fieldLabelWidth = 64;
 constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
-constexpr int commentLineHeight = 40;
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
@@ -56,20 +55,15 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
       browser(songDesk),
       preview(songDesk.diskToBrowse()),
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
-              {"Author", author, &Song::author, setAuthor, {}, {}},
-              {"Comment", comment, &Song::comment, setComment, {}, {}}}},
+              {"Author", author, &Song::author, setAuthor, {}, {}}}},
       songs(browser),
       unsavedNote(std::make_unique<UnsavedNote>())
 {
     setTitle("Song");
     setOneLine(title);
     setOneLine(author);
-    comment.setMultiLine(true);
-    comment.setReturnKeyStartsNewLine(true);
-    comment.setIndents(textIndent, textIndent + 2); // The first line stands beside the label.
     connect(fields[0], longestSongName);
     connect(fields[1], longestAuthor);
-    connect(fields[2], longestComment);
 
     newSong.onClick = [this] { desk.newSong(); };
     save.onClick = [this] {
@@ -87,7 +81,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &newSong, &save, &saveAs,
-                                                                   &exportFile, &exportSound, &comment, &close, &path,
+                                                                   &exportFile, &exportSound, &picture, &close, &path,
                                                                    &up, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
@@ -98,7 +92,6 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     message.setFont(look::font::body());
     message.setMinimumHorizontalScale(1.0f);
     message.setBorderSize({});
-    message.setJustificationType(juce::Justification::topLeft);
     addChildComponent(message);
     addChildComponent(*unsavedNote);
     preview.changed = [this] { refresh(); };
@@ -184,21 +177,28 @@ juce::String SongWindow::textOf(const Field& field) const
 
 void SongWindow::refresh()
 {
-    if (std::exchange(showsOther, preview.isOn()) != preview.isOn())
+    if (std::exchange(showsOther, preview.isOn()) != preview.isOn()) {
         for (const auto& field : fields) {
             context.workspace.letGoOfSlider(&field.editor);
             field.editor.setReadOnly(showsOther);
             field.editor.setColour(juce::TextEditor::backgroundColourId,
                                    showsOther ? look::colour::panel : look::colour::page);
         }
+    }
     for (auto& field : fields) {
         // Only what changed elsewhere, such as by undo. News about the last letter must not take the next one away.
         const auto text = textOf(field);
         if (std::exchange(field.known, text) != text && field.editor.getText() != text)
             field.editor.setText(text, false);
     }
+    showPicture();
     refreshMessage();
     refreshSaving();
+}
+
+void SongWindow::showPicture()
+{
+    picture.show(context.editor.song());
 }
 
 void SongWindow::refreshMessage()
@@ -208,9 +208,7 @@ void SongWindow::refreshMessage()
         return;
     message.setText(text, juce::dontSendNotification);
     message.setVisible(text.isNotEmpty());
-    comment.setVisible(text.isEmpty() || preview.song() != nullptr);
-    placeComment();
-    repaint();
+    placePicture();
     tellScreenReader(*this, text);
 }
 
@@ -259,8 +257,7 @@ void SongWindow::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::body());
     for (const auto& field : fields)
-        if (field.editor.isVisible())
-            g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
+        g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
@@ -283,14 +280,14 @@ void SongWindow::resized()
             --left;
         }
     };
-    for (auto* field : {&fields[0], &fields[1]}) {
-        field->place(side.removeFromTop(drawnRowHeight));
+    for (auto& field : fields) {
+        field.place(side.removeFromTop(drawnRowHeight));
         side.removeFromTop(gap);
     }
     placeRow({&newSong, &save, &saveAs});
     placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
-    commentArea = side;
-    placeComment();
+    pictureArea = side.removeFromTop(side.getWidth());
+    placePicture();
 
     heading = area.removeFromTop(touchTarget);
     close.setBounds(heading.removeFromRight(closeButtonWidth));
@@ -312,17 +309,20 @@ void SongWindow::resized()
 
 void SongWindow::Field::place(juce::Rectangle<int> row)
 {
-    labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(commentLineHeight);
+    labelBounds = row.removeFromLeft(fieldLabelWidth);
     editor.setBounds(row);
 }
 
-void SongWindow::placeComment()
+void SongWindow::placePicture()
 {
-    auto area = commentArea;
-    if (message.isVisible())
-        message.setBounds(comment.isVisible() ? area.removeFromBottom(messageHeight).withTrimmedTop(look::size::gap)
-                                              : area.withTrimmedTop(textIndent));
-    fields[2].place(area);
+    auto area = pictureArea;
+    if (message.isVisible() && preview.song() != nullptr)
+        message.setBounds(area.removeFromBottom(messageHeight).withTrimmedTop(look::size::gap));
+    else
+        message.setBounds(area.reduced(look::size::touchTarget));
+    message.setJustificationType(preview.song() != nullptr ? juce::Justification::topLeft
+                                                           : juce::Justification::centred);
+    picture.setBounds(area.withSizeKeepingCentre(area.getHeight(), area.getHeight()));
 }
 
 } // namespace iconsequence

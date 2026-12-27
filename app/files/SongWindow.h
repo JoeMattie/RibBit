@@ -4,18 +4,19 @@
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
 #include "SongList.h"
+#include "SongPictureBox.h"
 #include "SongPreview.h"
 
 namespace iconsequence {
 
 struct AppContext;
 
-// Everything about the song as a whole. On the left is the open song, with its title, author and comment and the
-// buttons to save and export it. On the right are the folders and songs of the disk. It closes when a song was opened
+// Everything about the song as a whole. On the left is the open song, with its title and author, the buttons to save
+// and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
 // from a file, to show that song in the grid.
 //
-// While another song is selected on the right, the left side shows what that one is. Then nothing there can be changed,
-// and Save still saves the open song.
+// While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
+// can be changed, and Save still saves the open song.
 //
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
 class SongWindow final : public juce::Component,
@@ -33,6 +34,7 @@ public:
 
     // For tests, which have to wait for it.
     SongBrowser& songBrowser() { return browser; }
+    const SongPictureBox& songPicture() const { return picture; }
     bool isWorking() const { return browser.isWorking() || preview.isWorking(); }
 
     void paint(juce::Graphics&) override;
@@ -56,9 +58,10 @@ private:
     void connectBrowser();
     void refresh();
     void refreshSaving();
+    void showPicture();
     void refreshMessage();
     void refreshBrowser();
-    void placeComment();
+    void placePicture();
     juce::String textOf(const Field&) const; // Of the song that is shown.
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -72,16 +75,16 @@ private:
 
     TextField title{"Title"};
     TextField author{"Author"};
-    TextField comment{"Comment"};
-    std::array<Field, 3> fields;
-    juce::Rectangle<int> commentArea;
-    juce::Label message; // About the song that is selected, in the place of the comment or below it.
+    std::array<Field, 2> fields;
 
     juce::TextButton newSong{"New"};
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
+    juce::Rectangle<int> pictureArea;
+    SongPictureBox picture;
+    juce::Label message; // About the song that is selected, below its picture or in place of it.
 
     juce::Rectangle<int> heading;
     juce::TextButton close{"Close"};

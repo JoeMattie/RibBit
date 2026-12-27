@@ -8,7 +8,7 @@ iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
     HomeFolderTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp SmallPartsTest.cpp
-    SongBrowserTest.cpp TypedPathTest.cpp
+    SongBrowserTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportChoicesTest.cpp ExportMp3Test.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     AnswersBehindTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp

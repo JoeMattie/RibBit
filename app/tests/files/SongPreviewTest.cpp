@@ -46,11 +46,11 @@ struct PreviewRig : SongWindowRig {
     // As they are shown, with a slash between them.
     juce::String info()
     {
-        return field("Title").getText() + " / " + field("Author").getText() + " / " + field("Comment").getText();
+        return field("Title").getText() + " / " + field("Author").getText();
     }
     bool canType()
     {
-        return !field("Title").isReadOnly() && !field("Author").isReadOnly() && !field("Comment").isReadOnly();
+        return !field("Title").isReadOnly() && !field("Author").isReadOnly();
     }
     juce::String message()
     {
@@ -66,8 +66,8 @@ struct PreviewRig : SongWindowRig {
         });
     }
 };
-const juce::String busInfo = "Day bus / Bo / Needs a bridge";
-const juce::String tramInfo = "Night tram / Ida / First line\nSecond line";
+const juce::String busInfo = "Day bus / Bo";
+const juce::String tramInfo = "Night tram / Ida";
 } // namespace
 
 TEST_CASE("a look at a song reads it and changes nothing")
@@ -229,7 +229,7 @@ TEST_CASE("a click on another song shows what it is, and changes neither song")
         rig.settle();
         CHECK(rig.info() == tramInfo);
         rig.choose(1);
-        CHECK(rig.info() == "Day bus 2 / Bo / Needs a bridge");
+        CHECK(rig.info() == "Day bus 2 / Bo");
         return;
     }
     SUBCASE("Cancel")
@@ -257,13 +257,11 @@ TEST_CASE("a song that cannot be shown leaves a message in the place of its info
     TwoSongs::setDaysOld(songs.tram, 1);
     PreviewRig rig{songs.folders, songs.bus};
     rig.choose(0);
-    CHECK(rig.info() == " /  / ");
+    CHECK(rig.info() == " / ");
     CHECK(rig.message() == lookAt(realDisk(), songs.tram).message);
-    CHECK_FALSE(rig.field("Comment").isVisible());
     rig.choose(1);
     CHECK(rig.info() == busInfo);
     CHECK(rig.message().isEmpty());
-    CHECK(rig.field("Comment").isVisible());
 }
 
 TEST_CASE("beside another song, Save is only there for unsaved changes of the open one")
@@ -407,7 +405,7 @@ TEST_CASE("after New, the window shows the new song, whatever was selected")
     rig.choose(row);
     for (int time = 0; time < 2; ++time) { // The second one takes the place of a song without a file.
         rig.click(rig.button("New"));
-        CHECK(rig.waitUntil([&] { return rig.info() == "New song /  / "; }));
+        CHECK(rig.waitUntil([&] { return rig.info() == "New song / "; }));
         CHECK(rig.canType());
         CHECK(rig.names() == "Tram, Bus");
         rig.choose(row);

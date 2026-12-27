@@ -83,7 +83,7 @@ FilesArea::FilesArea(AppContext& appContext)
     : context(appContext), desk(appContext.desk), title(std::make_unique<SongTitle>())
 {
     setTitle("Files");
-    song.setTooltip("Title, author and comment, your songs, New and Open");
+    song.setTooltip("Title, author and picture, your songs, New and Open");
     save.setTooltip("Saves the song (" + shortcutKey + "S)");
     song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { saveSong(); };
