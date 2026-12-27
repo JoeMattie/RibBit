@@ -427,9 +427,17 @@ TEST_CASE("of a double click on another sound, the song keeps the first one sile
 
 TEST_CASE("a click in the list on a sound that was changed by hand brings it back, and counts as another sound")
 {
-    for (const auto songPlays : {InstrumentNumber{1}, InstrumentNumber{2}}) {
+    struct Case {
+        InstrumentNumber songPlays;
+        Control control;
+        double value;
+    };
+    const auto one = InstrumentNumber{1}, two = InstrumentNumber{2};
+    for (const auto& [songPlays, control, value] : {Case{one, Control::cutoff, 2000}, Case{two, Control::cutoff, 2000},
+             Case{one, Control::width, 20}, Case{two, Control::width, 20}}) { // The sound has Saw.
         CAPTURE(songPlays.value());
-        const Choice turn = [](ChoosingRig& rig) { rig.instrument.set(controlInfo(Control::cutoff), 2000.0); };
+        CAPTURE(value);
+        const Choice turn = [&info = controlInfo(control), to = value](ChoosingRig& rig) { rig.instrument.set(info, to); };
         const Choice click = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
         ChoosingRig rig{songPlays};
         turn(rig);

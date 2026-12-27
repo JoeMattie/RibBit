@@ -43,7 +43,7 @@ struct NewerSoundsRig {
     {
         put("FourOscillators", juce::String{exampleFile("FourOscillators.bit")});
         put(ours, fileWith(ours, 1));
-        put(onlyNumber, fileWith(onlyNumber, 3));
+        put(onlyNumber, fileWith(onlyNumber, 99));
         start();
     }
 

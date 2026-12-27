@@ -66,6 +66,7 @@ struct KeysRig : test::SynthRig {
     const Song& song() const { return app.editor.song(); }
     const TrackSettings& track() const { return song().tracks[1]; } // The one that E is on in C and E.
     double width() const { return valueOf("width"); }
+    void setWave(Waveform wave) { instrument.set(controlInfo(Control::waveform), static_cast<double>(wave)); }
     int cursorStep() const { return app.workspace.cursor().step; }
 
     /// What Save would write.
@@ -237,6 +238,7 @@ TEST_CASE("a chord goes on when a change touches no note: the next key joins it,
             CAPTURE(isPlaying);
             CAPTURE(name);
             KeysRig rig;
+            rig.setWave(isPlaying ? Waveform::organ : Waveform::pulse);
             rig.instrument.set(controlInfo(Control::width), 30);
             rig.settle();
             const auto before = rig.file();
@@ -733,13 +735,68 @@ TEST_CASE("every held note of a chord follows Width, with Write on and off")
     }
 }
 
+TEST_CASE("a held chord that Width turns sounds as if it had begun at that Width, on every other wave too, and Undo turns it back")
+{
+    struct Heard {
+        std::vector<float> narrow;
+        std::vector<float> again;
+    };
+    enum class Width { alwaysPlain, alwaysNarrow, turned };
+    constexpr double narrow = 11;
+    const auto heard = [](Waveform wave, Width kind) {
+        KeysRig rig(false);
+        rig.setWave(wave);
+        if (kind == Width::alwaysNarrow)
+            rig.instrument.set(controlInfo(Control::width), narrow);
+        for (const auto pitch : {c, e, g, b})
+            rig.down(pitch);
+        rig.record(4800);
+        for (int notch = 0; notch < 40; ++notch) {
+            if (kind == Width::turned)
+                rig.wheel("width", -1);
+            const auto now = rig.record(441);
+            CHECK(*std::ranges::max_element(now) > 0.01f);
+        }
+        CHECK(rig.width() == (kind == Width::alwaysPlain ? 50 : narrow));
+        rig.record(4800); // Until the last change has come in.
+        Heard result{rig.record(4800), {}};
+        if (kind == Width::turned)
+            rig.app.workspace.undo();
+        rig.record(4800);
+        result.again = rig.record(4800);
+        return result;
+    };
+    const auto farthest = [](const std::vector<float>& one, const std::vector<float>& other) {
+        float most = 0;
+        for (std::size_t frame = 0; frame < one.size(); ++frame)
+            most = std::max(most, std::abs(one[frame] - other[frame]));
+        return most;
+    };
+    for (int wave = 0; wave < static_cast<int>(Waveform::hiss); ++wave) {
+        CAPTURE(wave);
+        const auto plainAlways = heard(static_cast<Waveform>(wave), Width::alwaysPlain);
+        const auto narrowAlways = heard(static_cast<Waveform>(wave), Width::alwaysNarrow);
+        const auto turned = heard(static_cast<Waveform>(wave), Width::turned);
+        CHECK(farthest(plainAlways.narrow, narrowAlways.narrow) > 0.05f);
+        CHECK(farthest(turned.narrow, narrowAlways.narrow) < 0.001f);
+        CHECK(farthest(turned.again, plainAlways.again) < 0.001f);
+    }
+}
+
 TEST_CASE("a chord on keys sounds the same as in the song, at a Width of its own")
 {
-    for (const auto width : {50.0, 30.0, 7.25}) {
-        CAPTURE(width);
-        const auto played = [width](bool byKeys) {
+    struct Sound {
+        Waveform wave;
+        double width;
+    };
+    for (const auto sound : {Sound{Waveform::pulse, 50}, Sound{Waveform::pulse, 30}, Sound{Waveform::pulse, 7.25},
+             Sound{Waveform::organ, 7.25}, Sound{Waveform::saw, 30}}) {
+        CAPTURE(static_cast<int>(sound.wave));
+        CAPTURE(sound.width);
+        const auto played = [sound](bool byKeys) {
             KeysRig rig;
-            rig.instrument.set(*std::ranges::find(controlTable(), "width", &ControlInfo::id), width);
+            rig.setWave(sound.wave);
+            rig.instrument.set(*std::ranges::find(controlTable(), "width", &ControlInfo::id), sound.width);
             std::vector<Press> keys;
             for (const auto pitch : {c, e, g, b})
                 keys.push_back(rig.down(pitch));

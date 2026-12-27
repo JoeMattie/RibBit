@@ -22,14 +22,14 @@ Settings sine(Settings others)
 
 void put(Settings& settings, const std::string& control, const ControlValue& value)
 {
-    const std::string pulse = "pulse ";
     const auto* choice = std::get_if<std::string>(&value);
-    if (control != "waveform" || !choice || !choice->starts_with(pulse)) {
+    const std::size_t space = control == "waveform" && choice ? choice->find(' ') : std::string::npos;
+    if (space == std::string::npos) {
         settings[control] = value;
         return;
     }
-    settings["waveform"] = "pulse";
-    settings["width"] = std::stod(choice->substr(pulse.size()));
+    settings["waveform"] = choice->substr(0, space);
+    settings["width"] = std::stod(choice->substr(space));
 }
 
 Settings withWave(const std::string& wave, Settings others)

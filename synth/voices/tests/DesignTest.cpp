@@ -87,6 +87,20 @@ TEST_CASE("a pulse of any width makes no tone that does not belong to it")
         }
 }
 
+TEST_CASE("a narrow wave is as loud as the others, or quieter when its peak would get too high")
+{
+    constexpr double highestPeak = 1.25;
+    for (int number = 0; number <= static_cast<int>(Waveform::metal); ++number)
+        for (const double width : {5.0, 12.5, 25.0}) {
+            CAPTURE(number);
+            CAPTURE(width);
+            const auto sound = heldNote(with({{Control::waveform, number}, {Control::width, width}}), Pitch::lowest, 1);
+            const double level = decibels(powerOf(sound) / usualPower);
+            CHECK(level < 0.2);
+            CHECK((level > -0.5 || peakOf(sound) > 0.95 * highestPeak));
+        }
+}
+
 TEST_CASE("a narrow pulse is quieter than the other waves, because its peak would get too high")
 {
     const std::map<double, double> quieterBy{{50, 0}, {37, 0}, {25, 0}, {17, 0}, {12.5, 1.4}, {6.25, 4.7}, {5, 5.8}};

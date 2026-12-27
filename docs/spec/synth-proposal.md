@@ -17,7 +17,7 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 
 **Decided, from your answers:**
 
-- An envelope, a filter, about 18 waveforms including noise, and a sub octave. Four of them are [one wave with a slider](#the-width-of-a-pulse) since 2026-12-26, so there are 15 now.
+- An envelope, a filter, about 18 waveforms including noise, and a sub octave. Four of them are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, so there are 15 now.
 - A **Fine** knob beside Tune, for pitches between two semitones.
 - An LFO that moves one thing at a time, with a switch that syncs it to the tempo.
 - A **Chord** maker, so that one note plays a whole chord.
@@ -48,7 +48,7 @@ This shows sizes and grouping, not the visual design.
 ## Making a sound
 
 1. Pick a preset, or start from New Sound.
-2. Tap one of the 15 waveforms. They are all in view, so there is no list to scroll. Pulse has a slider, Width, that takes it from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment. The chords are right below them.
+2. Tap one of the 15 waveforms. They are all in view, so there is no list to scroll. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment. The chords are right below them.
 3. Turn a knob or two. Cutoff, Decay and Release change the most.
 
 HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE AS keeps it as your own preset. Changing a preset never changes the original, or other songs.
@@ -101,7 +101,7 @@ Louie has answered these, and may still change any of them.
 | 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes, as the chord maker above. Louie did not mention Roll, so it stays for now. | |
 | 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | **Decided:** yes. | |
 | 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | **Decided:** yes. | |
-| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-pulse) since 2026-12-26, as the first tester asked. | |
+| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, as the first tester asked. | |
 | 5 | Which [presets](#the-presets) are missing? | **Decided:** none. | |
 | 6 | Should MIDI export write all the notes of a chord, or only the one you typed? | **Decided:** only the one you typed. There is no switch. | |
 
@@ -147,7 +147,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Wave** `waveform` | The basic tone, or noise. | The 15 [waveforms](#the-waveforms) | Pulse | List | |
 | **Tune** `tune` | Moves the whole sound up or down from the note. | −36 to +36 semitones | 0 | List | |
 | **Fine** `fine_tune` | **Decided** by Louie. Tunes the whole sound between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
-| **Width** `width` | How much of its cycle a pulse is high. 50% is a square wave, and less sounds thinner. Beside Glide, and only there while the wave is Pulse. | 5 to 50% | 50% | [In steps](#the-width-of-a-pulse) | |
+| **Width** `width` | How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds thinner. Beside Glide, and grey for Hiss and Clap. | 5 to 50% | 50% | [In steps](#the-width-of-a-wave) | |
 | **Sub** `sub_level` | Adds a square wave below the note, for weight. | 0 to 100% | 0% | Linear | |
 | **Sub octave** `sub_octave` | How far below the sub plays. | 1 or 2 octaves | 1 | List | |
 | **Type** `filter_type` | What the filter lets through: Low is darker, High is thinner, Band is both. | Low, Band, High | Low | List | |
@@ -202,7 +202,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 
 | Control | Ids |
 |---|---|
-| `waveform` | Beside each name in [the waveforms](#the-waveforms). Pulse has [four in a file](saving-and-export.md#the-width-of-a-pulse-in-a-file). |
+| `waveform` | Beside each name in [the waveforms](#the-waveforms). Pulse has [four in a file](saving-and-export.md#the-width-of-a-wave-in-a-file). |
 | `filter_type` | `low`, `band`, `high` |
 | `lfo_shape` | `sine`, `ramp`, `square`, `random` |
 | `lfo_steps` | `32_steps`, `16_steps`, `12_steps`, `8_steps`, `6_steps`, `4_steps`, `3_steps`, `2.67_steps`, `2_steps`, `1.33_steps`, `1_steps`, `0.5_steps` |
@@ -227,7 +227,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 | **Stair Triangle** `stair_triangle` | Soft with a gritty edge, good for bass | 32 equal steps. Levels 0 to 15 going up, then 15 to 0 going down. | |
 | **Saw** `saw` | Bright and full | A straight line from −1 to 1 | |
 | **Stair Saw** `stair_saw` | Rough and brassy | 8 equal steps going up | |
-| **Pulse** `pulse` | At 50% the classic game lead, hollow. Nasal at 25%, thin and reedy at 12.5%, very thin and buzzy at 6.25%. | High for the part that [Width](#the-width-of-a-pulse) says, low for the rest | |
+| **Pulse** `pulse` | At 50% the classic game lead, hollow. Nasal at 25%, thin and reedy at 12.5%, very thin and buzzy at 6.25%. | High for the part that [Width](#the-width-of-a-wave) says, low for the rest | |
 | **Bump** `bump` | Round and warm | `sin(2πt)` for the first half, 0 for the second | |
 | **Organ** `organ` | Like a small organ | Harmonics 1, 2, 4 and 8 at 1, 0.8, 0.6 and 0.4 | |
 | **Chime** `chime` | Glassy, like a toy bell | Harmonics 1, 4, 7 and 11 at 1, 0.6, 0.4 and 0.25 | |
@@ -242,7 +242,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 
 **Metal's loop** comes from a 7-bit shift register that starts with all bits at 1. Each step outputs the lowest bit, then shifts right and puts the XOR of the two lowest old bits in at the top.
 
-**Levels.** Take the average out of each wave, then scale it to the same power (RMS 0.5), but with no peak above 1.25. That leaves Voice 2.3 dB quieter, and a narrow pulse too: by 1.4 dB at 12.5%, 4.6 dB at 6.25% and 5.7 dB at 5%. From 17% up it is as loud as the others. On high notes a narrow pulse is quieter still, because few of its harmonics are left there: 12 dB at 5% on the highest one. Clap gets the same scaling as Hiss, before the bursts are applied.
+**Levels.** Take the average out of each wave, then scale it to the same power (RMS 0.5), but with no peak above 1.25. That leaves Voice 2.3 dB quieter, and a narrow pulse too: by 1.4 dB at 12.5%, 4.6 dB at 6.25% and 5.7 dB at 5%. From 17% up it is as loud as the others. The same rule holds for the other waves with a [Width](#the-width-of-a-wave). At 5%, Bump is 8.0 dB quieter, Saw 5.1, Stair Saw 4.5, Chime 4.4, Voice 4.3, Triangle 4.1 and Sine 3.6. Stair Triangle, Organ, Tear, Metal and Crunch stay as loud as the others. On high notes a narrow pulse is quieter still, because few of its harmonics are left there: 12 dB at 5% on the highest one. Clap gets the same scaling as Hiss, before the bursts are applied.
 
 **Aliasing** is a harsh, out-of-tune sound that appears when a digital wave has tones too high for the sample rate.
 
@@ -258,11 +258,16 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 **Only use finished tables.** Work them out once for each sample rate, away from the sound thread, and hand over the whole set in one go when it is complete. When the sample rate changes, no sound starts until the new set is there. A wave that changes later, such as a drawn one, works the same way: the old table plays until the new one is complete, and then they swap like [any two waves](#what-happens-when).
 
-### The width of a pulse
+### The width of a wave
 
-**Asked for by the first tester,** and decided on 2026-12-26. The details are ours.
+**Asked for by the first tester** for Pulse, and decided on 2026-12-26. On 2026-12-27 Louie decided that every wave has it, "including sine and square, and triangle, etc." The details are ours.
 
-- **One wave, Pulse, in the place of Square.** Its picture on the button has the shape that Width gives it, also during a drag. The four waves before it are Pulse with these widths, and sound exactly as they did:
+- **What it does:** Width is the part of each cycle that the first half of the wave takes. The second half takes the rest. At 50% every wave is what the table above says. At 20%, the first half is over after a fifth of the cycle, and the second half is slower. For Pulse, this is the part of the cycle that it is high.
+- **Every wave with a cycle has it,** from Sine to Crunch. In Metal, each cycle of the note has its own two halves. In Crunch, the first 8 of its 16 random steps get shorter and the other 8 longer. Hiss and Clap have no cycle, so Width is grey there, shows its value and cannot be turned.
+- **Crunch is on trial.** Louie judges it by ear in the app. One line in [`hasWidth()`](../../synth/instruments/Waveforms.cpp) takes its Width away again, and then a file that has one [plays at 50%](saving-and-export.md#the-width-of-a-wave-in-a-file).
+- **Width stays when another wave is chosen.** So the same width can be heard on several waves. Undo takes back the choice of the wave and leaves Width alone.
+
+- **One wave, Pulse, in the place of Square.** Its picture on the button has the shape that Width gives it, also during a drag. The pictures of the other waves show them at 50%. The four waves before Pulse are Pulse with these widths, and sound exactly as they did:
 
   | Wave before | Width |
   |---|---|
@@ -274,8 +279,12 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 - **Dragging, the wheel and the arrow keys go through 48 widths:** the whole percents from 5 to 50, and 6.25 and 12.5 between them. So nobody misses one of the four by a little. Every other width can be typed, such as 37.4.
 - **A drag that comes back to its start gives back exactly the width from before,** also a typed one, and also when it went past an end on the way. So does a drag of every other control with steps, such as Tune.
 - **The wheel and the arrow keys stop at the ends,** so one notch back from there changes the width at once.
-- **With another wave,** Width is not on the page and changes nothing. It is still there when somebody comes back to Pulse, until the song is closed. A file [does not have it](saving-and-export.md#the-width-of-a-pulse-in-a-file). It does not count as a change of the sound either.
-- **How it is made:** at the four widths above, from a table of its own, as before. At all others from the Saw, read at two places of its cycle. The one minus the other is a pulse, and none of its harmonics is too high, because the Saw has none that is.
+- **With Hiss and Clap,** Width changes nothing. It is still there when somebody chooses another wave, until the song is closed. A file [does not have it](saving-and-export.md#the-width-of-a-wave-in-a-file), and it does not count as a change of the sound.
+- **How a pulse is made:** at the four widths above, from a table of its own, as before. At all others from the Saw, read at two places of its cycle. The one minus the other is a pulse, and none of its harmonics is too high, because the Saw has none that is.
+- **How the other waves are made:** at 50% from the same table as before, so older songs sound the same to the last bit. Every other width gets a table of its own, from the exact harmonics of the wave with its two halves. Reading the plain table at a changing speed would be simpler, but it brings in tones that do not belong to the note. Crunch has no table. It is made while it plays, at every width.
+- **On high notes, these tables lose their last harmonic a little earlier** than the plain waves do: from 3 semitones before it gets too high instead of half a semitone. At 44,100, that takes away what is above about 16.5 kHz. A narrow wave can be loud up to its last harmonic, and that one needs time to fade out when Tune jumps up. When it stops at once, it clicks: on Metal at 12.5%, 0.029 above [the loudest held pitch](#measuring-clicks), where 0.003 is allowed.
+- **When the tables are made:** when a sound with that width is chosen, away from the sound thread. While somebody drags Width, each step makes one. That takes about 1 ms on an Apple M4 Mac. A test prints the time.
+- **How long the tables stay:** as long as the song or a voice plays them. A voice holds the table that fades out as well. Of the others, the last 8 stay for the next time, about 3.5 MB. The sound thread never frees one.
 - **Why not below 5%:** a narrower pulse gets quieter and quieter. At 1%, it would be 13 dB below the other waves.
 
 ## The presets
@@ -403,7 +412,7 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 | The LFO's own jumps, on Cutoff, Volume and Pan | The same, 5 ms |
 | Pitch jumps that belong to the sound: the next note of a Roll, and the LFO on Pitch | Smoothly, with a time constant of 1 ms. This is quick enough to keep them crisp. |
 | Wave and Sub octave | 5 ms out, swap, 5 ms in |
-| Width | A crossfade of 10 ms from the old width to the new one. If it has changed again meanwhile, the next crossfade follows. It does not glide, because that would shift the tone for a moment. |
+| Width | A crossfade of 10 ms from the old width to the new one. If it has changed again meanwhile, the next crossfade follows. It does not glide, because that would shift the tone for a moment. A wave that goes out for another one keeps its width. |
 | Type | A crossfade of 10 ms |
 | An oscillator that crosses the top frequency | [A fade of 5 ms](#crossing-the-top-frequency) |
 | A voice that is cut | A fade of 5 ms, also when [another voice takes its place](#how-many-voices). A straight line and half a cosine wave both passed the tests. |
@@ -504,6 +513,7 @@ These limits always hold, however fast the events come:
 - **The voices beside the tracks cost nothing that can be measured until one sounds.** All 80 voices of the song take 10.6% of the time that the sound thread has. One note from the grid adds 0.2%, and a fast turn of the wheel, which fills all 5 voices of a track, adds 0.7%.
 - **How we measured that,** on 2026-12-25: on an Apple M4 Mac, with an optimised build at 48 kHz and blocks of 512 samples. We took the processor time of 4 seconds of sound, and the lowest of 5 rounds. Every track had a new note on every step, with the heaviest sound we found: Bump with Chord Major 7, Sub 100%, Resonance 50%, an LFO of 20 Hz and a Release of 10 s.
 - **A pulse of its own width costs a third more,** because each oscillator reads the Saw twice: 13.8% for all 80 voices, and 18.5% while its Width moves 60 times a second. That is measured in the same way on 2026-12-26, with this pulse in place of Bump. Bump took 10.5% then, and 10.0% just before Pulse got its Width.
+- **The other waves cost about the same at every width,** because each oscillator still reads one table. Only while Width moves does it read two: at 60 times a second, 16% for Saw, 19% for Sine and Voice, 24% for Metal and 11% for Crunch, where a steady Bump takes 11%. That is measured in the same way on 2026-12-27, but while the Mac had other work, so the numbers are rather too high.
 
 Several loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 
@@ -511,7 +521,7 @@ Several loud tracks together can go above full scale, so the mixer needs a final
 
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
-- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 30 values named above. There are 28 controls, but LFO speed and Length each remember two values. A file has the Width of a pulse [only when it needs it](saving-and-export.md#the-width-of-a-pulse-in-a-file).
+- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 30 values named above. There are 28 controls, but LFO speed and Length each remember two values. A file has the Width of a wave [only when it needs it](saving-and-export.md#the-width-of-a-wave-in-a-file).
 - **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `saw`, never by place in the list.
 - **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `fine_tune` in hundredths of a semitone, `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **Missing values** get the default, and a missing Width what the name of the wave says. Any control added later must have a default that leaves old sounds unchanged.
@@ -526,7 +536,7 @@ A song must sound the same on another copy of the app, so it never points to a p
 - **A number newer than the app knows** plays by the newest rules the app has, and is kept when saving.
 - **A new control or choice** does not need a new number, because its default leaves old sounds unchanged.
 
-The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 29 values is the default, so it is a good test for saving. Width is not among them, because the wave is not a pulse:
+The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 29 values is the default, so it is a good test for saving. Width is not among them, because the wave is at 50%:
 
 ```json
 {
@@ -559,7 +569,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. It had all 18 waves, so the numbers of waves and of changes between them below are for those. The four pulses are [one wave](#the-width-of-a-pulse) now, Clap and Snare have changed since, and the project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. It had all 18 waves, so the numbers of waves and of changes between them below are for those. The four pulses are [one wave](#the-width-of-a-wave) now, Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
@@ -642,8 +652,8 @@ With Resonance up, also keep the cutoff no higher than the pitch of the note. Fa
 
 - **Changing the wave, Type or the sub:** make three recordings that start on the same track and step, so that the noise is the same: the old setting all the way, the new setting all the way, and the change after 250 ms. Before the change, the third must be the same as the first, byte for byte. For 50 ms after it, it may be no more than 0.003 (−50 dBFS) above the louder of the other two, comparing the largest samples above 8 kHz. From 100 ms after it, it must be the same as the second, within −90 dBFS.
 - **The same on high notes:** look only at a gap between the harmonics, where any sound is a click. For Wave at C-6 that is 6,279 Hz, give or take 700. With Metal, use C-7 and the same gap. For the sub it is 7,325 Hz, give or take 350, at C-7.
-- **Width** (not in the trial): jumps between seven pairs of widths, as for a change of the wave, and in gaps between the harmonics at C-6 and C-7. Also a slider that goes down and up again with a new width every 10 ms. It may be no more than 0.003 above the loudest of all these widths when held, and stay below −50 dBFS in the gap at C-6.
-- **Tune on other waves:** on its way, the pitch passes notes that can be brighter than both ends. So compare with the loudest of all the held pitches from the old one to the new one, in steps of ⅛ semitone, set with Fine because Tune moves in whole semitones. The change may be no more than 0.003 above that. A pitch that jumps still fails: tried 24 times, 17 samples later every time, it gets 0.0036 above. From 100 ms after it, the loudness must be that of the new setting, within 0.1 dB.
+- **Width** (not in the trial): jumps between seven pairs of widths, as for a change of the wave, and in gaps between the harmonics at C-6 and C-7. Also a slider that goes down and up again with a new width every 10 ms. It may be no more than 0.003 above the loudest of all these widths when held, and stay below −50 dBFS in the gap at C-6. With Metal, use C-7 and the same gap. Crunch is noise and leaves no gap, so only the first of the two limits counts for it. Every wave that has a Width must pass, at both sample rates.
+- **Tune on other waves:** on its way, the pitch passes notes that can be brighter than both ends. So compare with the loudest of all the held pitches from the old one to the new one, in steps of ⅛ semitone, set with Fine because Tune moves in whole semitones. The change may be no more than 0.003 above that. A pitch that jumps still fails: tried 24 times, 17 samples later every time, it gets 0.0036 above. From 100 ms after it, the loudness must be that of the new setting, within 0.1 dB. Every wave with a Width must also pass at 5, 12.5, 25 and 41.7%, apart from Crunch, which is noise.
 
 This is what the trial covered. Every row was run at 44,100 and 48,000.
 

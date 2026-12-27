@@ -24,17 +24,21 @@ WaveTable onlyHarmonic(std::size_t number)
 }
 
 /// The loudest that the only harmonic in the table gets while it is too high for the sample rate, as the
-/// pitch moves in a straight line.
-double loudestWhenTooHigh(const WaveTable& table, std::size_t harmonic, double from, double to, int frames)
+/// pitch moves in a straight line. With a `nextTable`, the table is the one that fades out under it.
+double loudestWhenTooHigh(const WaveTable& table, std::size_t harmonic, double from, double to, int frames,
+    const WaveTable* nextTable = nullptr)
 {
     Oscillator oscillator;
     oscillator.start({&table}, from, 1, 0);
     double loudest = 0;
     const auto pitchAt = [&](int frame) { return std::lerp(from, to, static_cast<double>(frame) / frames); };
     for (int frame = 0; frame < frames; ++frame) {
-        if (frame % longestTick == 0)
-            oscillator.beginTick({&table}, pitchAt(frame + longestTick), 1, longestTick);
-        const double sample = std::abs(static_cast<double>(oscillator.next()));
+        const double pitch = pitchAt(frame - frame % longestTick + longestTick);
+        if (frame % longestTick == 0 && nextTable)
+            oscillator.beginTick({nextTable}, {&table}, pitch, 1, longestTick);
+        else if (frame % longestTick == 0)
+            oscillator.beginTick({&table}, pitch, 1, longestTick);
+        const double sample = std::abs(static_cast<double>(oscillator.next(nextTable ? 1.0F : 0.0F)));
         if (pitchAt(frame + 1) * static_cast<double>(harmonic) > WaveTable::highestPitch)
             loudest = std::max(loudest, sample);
     }
@@ -43,10 +47,11 @@ double loudestWhenTooHigh(const WaveTable& table, std::size_t harmonic, double f
 
 } // namespace
 
-TEST_CASE("no harmonic goes too high, however fast the pitch moves")
+TEST_CASE("no harmonic goes too high, however fast the pitch moves, also in a wave that fades out")
 {
     const double lowest = 65.4 / sampleRate;
     const double highest = 8372.0 / sampleRate;
+    const WaveTable next = onlyHarmonic(1);
     for (const std::size_t harmonic : {2, 5, 40, 161, 256}) {
         const WaveTable table = onlyHarmonic(harmonic);
         for (const int frames : {16, 592, 4096}) { // 592 samples are a quarter step at 280 beats a minute.
@@ -54,6 +59,8 @@ TEST_CASE("no harmonic goes too high, however fast the pitch moves")
             CAPTURE(frames);
             CHECK(loudestWhenTooHigh(table, harmonic, lowest, highest, frames) == 0);
             CHECK(loudestWhenTooHigh(table, harmonic, highest, lowest, frames) == 0);
+            CHECK(loudestWhenTooHigh(table, harmonic, lowest, highest, frames, &next) == 0);
+            CHECK(loudestWhenTooHigh(table, harmonic, highest, lowest, frames, &next) == 0);
         }
     }
 }
