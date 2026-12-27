@@ -37,6 +37,9 @@ struct AppContext {
     // The sound device, its buffer, dropouts and delay.
     SoundOutput& sound;
 
+    // The MIDI keyboards, and everything that they send.
+    MidiKeyboards& midi;
+
     // Remembered between runs and not part of a song, such as toggles. Name keys "area.setting".
     juce::PropertySet& settings;
 

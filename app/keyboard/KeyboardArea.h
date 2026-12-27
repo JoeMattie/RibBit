@@ -3,6 +3,7 @@
 #include "../controls/ToolButton.h"
 #include "../controls/WindowKeys.h"
 #include "../controls/Workspace.h"
+#include "../midi/MidiKeyboards.h"
 #include "../options/Toggles.h"
 #include "ChoiceButton.h"
 #include "ComputerKeyboard.h"
@@ -20,6 +21,7 @@ struct AppContext;
 class KeyboardArea final : public juce::Component,
                            private Workspace::Listener,
                            private Toggles::Listener,
+                           private MidiKeyboards::Listener,
                            private juce::FocusChangeListener,
                            private juce::Timer {
 public:
@@ -41,18 +43,25 @@ private:
     std::vector<ComputerKey> keysOfComputer() const;
     bool noticeKeyboard();
     void timerCallback() override { noticeKeyboard(); }
-    std::optional<Key> play(int finger, std::optional<Key>);
+    std::optional<Key> play(int finger, std::optional<Key>, const KeyTouch&);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
     void letGoOfKeys() override { letGoOfAll(); }
     void keyStaysSilent(Press) override;
     void togglesChanged() override;
+    void midiCame(int keyboard, const juce::MidiMessage&, std::chrono::microseconds age) override;
+    void midiKeyboardGone(int keyboard) override { letGoOfMidi(keyboard); }
+    void letGoOfMidi(int keyboard);
+    std::optional<Key> keyOfMidi(int number) const;
     void globalFocusChanged(juce::Component*) override;
+    void letGoWhenBehind();
     bool letGoOfLetters();
     void letGoOfAll();
 
     Workspace& workspace;
     Toggles& toggles;
+    MidiKeyboards& midi;
+    PanelHost& panels;
     std::function<char32_t(char place)> letterOnComputer;
     /// What stood on it when we last asked.
     std::vector<ComputerKey> knownKeyboard;
@@ -75,6 +84,8 @@ private:
     ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};
+    /// Runs while a MIDI key is held. JUCE says nothing when the window goes behind and no part of it had the focus.
+    juce::TimedCallback watchForBehind{[this] { letGoWhenBehind(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeyboardArea)
 };

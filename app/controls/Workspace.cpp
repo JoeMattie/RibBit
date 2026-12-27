@@ -440,15 +440,16 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
-Press Workspace::pressKey(Pitch pitch, Press slidFrom)
+Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
 {
     followedInHistory.reset();
-    const Note note = nextNote(pitch);
+    Note note = nextNote(pitch);
+    note.velocity = touch.velocity.value_or(note.velocity);
     if (!editor.song().findInstrument(note.instrument)) {
         say("Choose a sound first.");
         return slidFrom;
     }
-    const auto when = keyClock();
+    const auto when = touch.when ? *touch.when : keyClock();
     if (slidFrom != Press::none) {
         if (waitingKeys.waitsWithoutTrack(slidFrom)) {
             if (const auto refused = waitingKeys.take(slidFrom))
@@ -471,7 +472,7 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom)
         key.hasTrack = track.has_value();
         if (waitingKeys.press(key, when, isWritingKeys() ? chord.has_value() : !heldKeys.isEmpty())) {
             constexpr int millisecondsBetweenLooks = 10;
-            lastLook = when;
+            lastLook = keyClock();
             settleSoon.startTimer(millisecondsBetweenLooks);
             if (track)
                 sound(key, *track); // At once, whatever it turns out to be.
@@ -520,6 +521,8 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
         return slidFrom;
     }
     chord = std::move(next);
+    if (!toggles.isOn(Toggle::moveCursorAfterNote))
+        showVelocityOfNoteAtCursor();
     if (track && !heldKeys.trackOf(key.press))
         sound(key, *track);
     return key.press;
@@ -640,14 +643,14 @@ void Workspace::beginNextChord(const WaitingKeys::Keys& firstKeys)
     moveCursorAfterEntry();
 }
 
-void Workspace::letGo(Press press)
+void Workspace::letGo(Press press, std::optional<LiveEngine::Clock::time_point> when)
 {
     held.letGo(press);
     const bool wasHeld = heldKeys.letGo(press);
     const bool belongsToChord = isWritingKeys() ? chord && chord->contains(press) : wasHeld;
     if (!belongsToChord && !waitingKeys.contains(press))
         return;
-    settle(waitingKeys.letGo(press, keyClock()));
+    settle(waitingKeys.letGo(press, when ? *when : keyClock()));
     if (chord && chord->letGo(press))
         finishChord();
 }

@@ -130,6 +130,8 @@ public:
         focusPanel();
     }
 
+    bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
+
     bool hitTest(int x, int y) override
     {
         return !isWithinDoubleClick(clicksPausedAt) && !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
@@ -234,8 +236,7 @@ private:
         if (key.isKeyCode(juce::KeyPress::tabKey))
             return tabInto(inFront, key.getModifiers().isShiftDown());
         // The focus can be nowhere or on the page, and Escape has to work all the same.
-        const auto isPageInReach = drawer != nullptr || (question == nullptr && !isWindowOpen);
-        if (isPageInReach)
+        if (isPageInReach())
             return inFront.keyPressed(key);
         const auto mayPass =
             (question == nullptr || questionLetsShortcutsPass) && (FilesArea::isShortcut(key) || closesTheApp(key));

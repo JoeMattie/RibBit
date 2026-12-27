@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/KeyTouch.h"
 #include "ComputerKeys.h"
 #include "KeyLayout.h"
 
@@ -15,7 +16,7 @@ public:
 
     /// A finger went to another key, or to none. Returns the key that it holds from now on, and only that one is down.
     /// It can still be the one before. Without one, the finger stays silent until it goes up.
-    std::function<std::optional<Key>(int finger, std::optional<Key>)> onTouch;
+    std::function<std::optional<Key>(int finger, std::optional<Key>, const KeyTouch&)> onTouch;
 
     /// Lets go of every key first, see letGoOfAll(). The octave in view stays about the same. Returns whether it is
     /// another layout than before.
@@ -32,10 +33,11 @@ public:
     /// Shows on each key which key of the computer plays it. Empty for none.
     void showLetters(std::vector<ComputerKey>);
 
-    /// Presses another key with this finger, or none. A finger holds one key at a time.
-    void touch(int finger, std::optional<Key>);
+    /// Presses another key with this finger, or none. A finger holds one key at a time. The key can lie outside the
+    /// view.
+    void touch(int finger, std::optional<Key>, const KeyTouch& = {});
     /// The finger goes up.
-    void lift(int finger);
+    void lift(int finger, const KeyTouch& = {});
     /// The key under this finger does not sound after all. It comes up, and the finger stays silent until it goes up.
     void silence(int finger);
     /// Ends every key that is held. A finger that is still down stays silent until it goes up, wherever it slides.

@@ -48,6 +48,7 @@ END_JUCE_MODULE_DECLARATION
 #include "sound/SoundSource.h"
 #include "sound/EngineSource.h"
 #include "sound/SoundOutput.h"
+#include "midi/MidiKeyboards.h"
 #include "shell/PanelHost.h"
 #include "shell/AppContext.h"
 #include "shell/AppModel.h"

@@ -6,7 +6,17 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int firstComputerFinger = 100; // Apart from real fingers, so that both can play.
+// Apart from real fingers and from each other, so that all can play together.
+constexpr int firstComputerFinger = 100;
+constexpr int firstMidiFinger = 1 << 24; // No key of the computer has such a high code.
+constexpr int midiChannels = 16;
+constexpr int midiNumbers = 128;
+
+/// Each key of each MIDI keyboard is a finger of its own, also when two of them play the same note.
+int fingerOfMidi(int keyboard, int channel, int number)
+{
+    return firstMidiFinger + (keyboard * midiChannels + channel - 1) * midiNumbers + number;
+}
 
 /// The lowest C that is in view.
 Pitch firstC(Pitch firstKey)
@@ -36,6 +46,8 @@ juce::StringArray scaleNames()
 KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
     : workspace(context.workspace),
       toggles(context.toggles),
+      midi(context.midi),
+      panels(context.panels),
       letterOnComputer(std::move(letterAt)),
       root("Root", "The note that the scale or chord starts from. Its name is bold", rootNames()),
       scale("Scale or chord", "Its notes are the light keys. All keys go on playing", scaleNames())
@@ -43,7 +55,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Key> key) { return play(finger, key); };
+    piano.onTouch = [this](int finger, auto key, const auto& touch) { return play(finger, key, touch); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
@@ -75,6 +87,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 
     workspace.addListener(this);
     toggles.addListener(this);
+    midi.addListener(this);
     juce::Desktop::getInstance().addFocusChangeListener(this);
     modeChanged();
     togglesChanged();
@@ -83,6 +96,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 KeyboardArea::~KeyboardArea()
 {
     juce::Desktop::getInstance().removeFocusChangeListener(this);
+    midi.removeListener(this);
     toggles.removeListener(this);
     workspace.removeListener(this);
     for (const auto& [finger, held] : fingers)
@@ -90,14 +104,14 @@ KeyboardArea::~KeyboardArea()
 }
 
 /// Returns the key that the finger holds now.
-std::optional<Key> KeyboardArea::play(int finger, std::optional<Key> key)
+std::optional<Key> KeyboardArea::play(int finger, std::optional<Key> key, const KeyTouch& touch)
 {
     HeldKey& held = fingers[finger];
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(key->pitch, held.press) : Press::none;
+    const Press press = key ? workspace.pressKey(key->pitch, held.press, touch) : Press::none;
     if (press != held.press) {
         const HeldKey before = std::exchange(held, {press, press != Press::none ? key : std::nullopt});
-        workspace.letGo(before.press);
+        workspace.letGo(before.press, touch.when);
     }
     return held.key;
 }
@@ -186,6 +200,62 @@ void KeyboardArea::togglesChanged()
         stopTimer();
         letGoOfLetters();
     }
+}
+
+/// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each
+/// was hit, and when: the screen can be busy for a moment before it hears of it.
+void KeyboardArea::midiCame(int keyboard, const juce::MidiMessage& message, std::chrono::microseconds age)
+{
+    if (message.isAllNotesOff() || message.isAllSoundOff())
+        return letGoOfMidi(keyboard);
+    if (!message.isNoteOnOrOff())
+        return;
+    const int number = message.getNoteNumber();
+    const int finger = fingerOfMidi(keyboard, message.getChannel(), number);
+    const auto when = workspace.keyClock() - age;
+    piano.lift(finger, {.when = when}); // Also before a new hit, in case nobody said that it went up.
+    if (!message.isNoteOn() || !keys.isInFront() || !panels.isPageInReach())
+        return;
+    if (const auto key = keyOfMidi(number)) {
+        constexpr int checksPerSecond = 30;
+        piano.touch(finger, key, {.velocity = Velocity(message.getVelocity()), .when = when});
+        watchForBehind.startTimerHz(checksPerSecond);
+    }
+}
+
+void KeyboardArea::letGoOfMidi(int keyboard)
+{
+    const int first = fingerOfMidi(keyboard, 1, 0);
+    const int last = fingerOfMidi(keyboard, midiChannels, midiNumbers - 1);
+    const auto isHeldHere = [&](const auto& one) {
+        return one.first >= first && one.first <= last && one.second.press != Press::none;
+    };
+    if (std::ranges::any_of(fingers, isHeldHere))
+        workspace.holdTogether();
+    for (int finger = first; finger <= last; ++finger)
+        piano.lift(finger);
+}
+
+/// The only place that decides what a key of a MIDI keyboard plays. Empty when it plays nothing.
+std::optional<Key> KeyboardArea::keyOfMidi(int number) const
+{
+    const auto pitch = Pitch::from(number); // 60 is middle C in both.
+    if (!pitch)
+        return std::nullopt;
+    const bool isOnlyInTopRow =
+        toggles.isOn(Toggle::twoRowKeyboard) && number > twoRowLayout.wideKeysInView(piano.firstKey()).highest.value();
+    return Key(*pitch, isOnlyInTopRow ? KeyRow::top : KeyRow::bottom);
+}
+
+void KeyboardArea::letGoWhenBehind()
+{
+    if (!keys.isInFront())
+        letGoOfAll();
+    const auto isHeldByMidi = [](const auto& one) {
+        return one.first >= firstMidiFinger && one.second.press != Press::none;
+    };
+    if (std::ranges::none_of(fingers, isHeldByMidi))
+        watchForBehind.stopTimer();
 }
 
 /// Windows can take a finger away from a window that goes behind, and then nobody says that it went up.

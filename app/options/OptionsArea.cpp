@@ -82,8 +82,8 @@ OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhe
     addAndMakeVisible(playhead);
 
     // Opening a panel closes the drawer, and this area with it.
-    soundSettings.onClick = [&host = context.panels, &sound = context.sound] {
-        host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound));
+    soundSettings.onClick = [&host = context.panels, &sound = context.sound, &midi = context.midi] {
+        host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound, midi));
     };
     about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
     addAndMakeVisible(soundSettings);
