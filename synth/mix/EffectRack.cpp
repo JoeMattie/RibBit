@@ -71,7 +71,7 @@ void EffectRack::follow(Place& place, const Song& song, std::size_t number)
     place.entrance.moveTo(1, fadeFrames);
     for (std::size_t track = 0; track < place.sends.size(); ++track) {
         const float amount = shareOf(song.tracks[track].sends[number]);
-        if (isFirstBlock)
+        if (isFirstBlock || !isSwitchedOn(effect)) // Nobody hears it, and later nothing may be left of the way there.
             place.sends[track].jumpTo(amount);
         else
             place.sends[track].moveTo(amount, moveFrames);

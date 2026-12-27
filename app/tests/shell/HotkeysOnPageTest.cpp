@@ -137,6 +137,7 @@ TEST_CASE("the digits rest while a slider is chosen with the keyboard, but not a
 {
     HotkeyPage rig;
     auto& slider = find<mixer::VolumeSlider>(rig.page, "Volume");
+    slider.setWantsKeyboardFocus(true); // Tab does not stop here, but a screen reader can.
     slider.grabKeyboardFocus();
     deliverMessages();
     REQUIRE(slider.hasKeyboardFocus(false));
