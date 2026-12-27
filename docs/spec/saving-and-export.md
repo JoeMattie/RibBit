@@ -565,7 +565,7 @@ When file and app do not match:
 | `metal` | `metal_width` |
 
 - **Only then the file gets the new [version number](#versions-of-the-files):** 4 for a song, 3 for a sound. An older release plays the wave at 50%, says that the file is newer, keeps the setting, and asks for a new name at the first Save.
-- **Why not `width`:** releases from 2026-12-26 on drop a `width` that stands beside another wave than a pulse. They would lose it at the next Save, without a word.
+- **Why not `width`:** the releases that have a Width only for Pulse, from 2026-12-26 on, drop a `width` beside any other wave. They would lose it at the next Save, without a word.
 - **When reading, only the setting of the chosen wave counts.** If somebody has chosen another wave in an older release, that wave has 50%, and the setting of the wave before is dropped.
 - **`crunch_width`** is free for later. Crunch has no Width yet, so the app reads it as a setting that it does not know.
 
