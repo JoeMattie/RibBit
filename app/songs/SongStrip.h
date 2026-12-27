@@ -22,7 +22,7 @@ struct StripState {
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
-    bool staysAtEmptySlot = false;    // The strip does not scroll along with the music then
+    bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
@@ -31,7 +31,7 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.staysAtEmptySlot == other.staysAtEmptySlot &&
+               one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView && one.dragAction == other.dragAction;
     }
 };
@@ -129,7 +129,7 @@ private:
         PressTime pressed;
     };
 
-    struct LastTakenOut {
+    struct LastRightClick {
         RightClicked what;
         int place;
         juce::Point<float> pointer; // On the strip and not in the song, which can move under it
@@ -185,7 +185,7 @@ private:
     StripState state;
     std::optional<Press> held;
     std::optional<Click> lastClick;
-    std::optional<LastTakenOut> lastTakenOut; // By a right click. None once the order has changed again.
+    std::optional<LastRightClick> lastRightClick; // If it has put something else under the pointer
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held
     bool followsPlaying = true; // Until the person scrolls the playing column out of view
     bool scrollsByItself = false;

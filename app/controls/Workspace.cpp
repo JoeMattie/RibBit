@@ -141,7 +141,7 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
         shown = place;
-        columnToFill.reset();
+        heldColumn.reset();
         sendPlayOptions();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
     } else if (changedLoop) {
@@ -167,8 +167,15 @@ void Workspace::selectInOrder(int place, std::optional<int> row)
     select(place, row, groupWasChosenLast, loopBeforeCopy);
 }
 
+void Workspace::selectDropped(OrderSlot slot)
+{
+    holdsCopy = false;
+    selectInOrder(slot.place, slot.row);
+}
+
 void Workspace::selectNew(int place, std::optional<int> row)
 {
+    holdsCopy = false;
     select(place, row, groupWasChosenLast && isInGroup(place));
 }
 
@@ -177,18 +184,27 @@ void Workspace::selectRightClickCopy(OrderSlot slot)
     const auto loop = playing ? loopedPlaces() : std::nullopt;
     const auto heldLoop = loop ? identityAt(editor.song().order, loop->first) : std::nullopt;
     select(slot.place, slot.row, groupWasChosenLast, heldLoop);
+    holdScreen(playing, true);
 }
 
 void Workspace::selectByTap(int place, std::optional<int> row)
 {
     select(place, row, isInGroup(place));
     const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
-    columnToFill = playing && isEmptySlot ? std::optional(shownColumn().identity) : std::nullopt;
+    holdScreen(playing && isEmptySlot, false);
 }
 
-bool Workspace::staysAtEmptySlot() const
+void Workspace::holdScreen(bool isHeld, bool atCopy)
 {
-    return columnToFill == shownColumn().identity && chosenRow && !shownColumn().at(*chosenRow);
+    heldColumn = isHeld ? std::optional(shownColumn().identity) : std::nullopt;
+    holdsCopy = atCopy;
+}
+
+/// While Loop plays on elsewhere, loopBeforeCopy holds the screen, and the strip goes along with the loop.
+bool Workspace::staysAtSlot() const
+{
+    return !loopBeforeCopy && heldColumn == shownColumn().identity && chosenRow &&
+           (holdsCopy || !shownColumn().at(*chosenRow));
 }
 
 /// Everything is set before the first listener hears of it.
@@ -833,14 +849,14 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 }
 
 /// After an edit of the order, the place that plays stays on screen, wherever it is now. So does an empty slot
-/// tapped during playback or a copy shown during Loop. Otherwise the screen stays at its number.
+/// tapped during playback or a copy placed by right click then. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
     playTriedPitches(); // Because the engine has just got the song without them.
     const auto& order = editor.song().order;
     const int before = shown;
-    const bool showsColumnToFill = columnToFill && columnToFill == identityAt(knownOrder, shown);
-    if (watchesPlayback() || showsColumnToFill || loopBeforeCopy)
+    const bool showsHeldColumn = heldColumn && heldColumn == identityAt(knownOrder, shown);
+    if (watchesPlayback() || showsHeldColumn || loopBeforeCopy)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
     const bool showsAnother = shown != before;
@@ -925,7 +941,7 @@ void Workspace::followTo(const Playhead& now)
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group();
-    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtEmptySlot() && !loopBeforeCopy)
+    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtSlot() && !loopBeforeCopy)
         showPlace(*place);
 }
 
@@ -977,6 +993,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const Column columnBefore = shownColumn();
     const auto songBefore = editor.snapshot();
     const bool watched = watchesPlayback();
+    const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
     followSong(groupInHistory());
     if (!change)
@@ -988,9 +1005,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const auto& order = editor.song().order;
     const auto onScreen = findPlace(order, columnBefore.identity);
     const bool screenColumnGone = !onScreen;
-    const bool holdsRemovedEmptySlot = columnToFill && columnToFill == columnBefore.identity;
     bool chosePlace = false;
-    if (playing && screenColumnGone && !holdsRemovedEmptySlot) {
+    if (playing && screenColumnGone && !heldEmptySlot) {
         // Undo or Redo took away the column on screen, so show the column that plays.
         if (const auto place = placeOfTag(order, followed)) {
             showPlaceKeepingFollow(*place);
@@ -1061,7 +1077,7 @@ void Workspace::startPlaying()
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
-    columnToFill.reset();
+    heldColumn.reset();
     waitAt(*firstStep);
     if (const auto column = identityAt(editor.song().order, firstStep->place))
         followed = column->tag();
@@ -1078,7 +1094,7 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         sayEngineIsBehind();
         return false;
     }
-    columnToFill.reset(); // The music comes to the screen, or goes on with it.
+    heldColumn.reset(); // The music comes to the screen, or goes on with it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
     return true;

@@ -129,7 +129,7 @@ void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)
     else if (isNew && !(musicFollowsScreen && shownNow))
         workspace.selectNew(landing.place, landing.row);
     else
-        workspace.selectInOrder(landing.place, landing.row);
+        workspace.selectDropped(landing);
 }
 
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)

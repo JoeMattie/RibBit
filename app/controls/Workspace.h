@@ -74,12 +74,14 @@ public:
     void selectNew(int place, std::optional<int> row);
     /// Selects a copy placed by right click, leaving the current loop and what DELETE takes out as they were.
     void selectRightClickCopy(OrderSlot);
+    /// Like selectInOrder(), but for a pattern that was dropped there. The screen does not stay at it.
+    void selectDropped(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
     /// selected.
     void selectByTap(int place, std::optional<int> row);
     /// The screen stays at an empty slot that was tapped while the song plays, until something is in it. So NEW goes
-    /// where the person tapped.
-    bool staysAtEmptySlot() const;
+    /// where the person tapped. It also stays at a copy placed by right click, so the next right click copies that one.
+    bool staysAtSlot() const;
 
     /// For a tap on the number of a column: shows it and selects it as a whole. While the song plays, playback goes there
     /// when the step that plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies
@@ -286,6 +288,7 @@ private:
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
+    void holdScreen(bool isHeld, bool atCopy);
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
@@ -332,7 +335,8 @@ private:
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
     std::optional<int> chosenRow;
-    std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
+    std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
+    bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<PlacedCopy> placedCopies;

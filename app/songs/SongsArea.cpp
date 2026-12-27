@@ -263,7 +263,7 @@ songs::StripState SongsArea::stripState() const
                             .playing = std::nullopt,
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
-                            .staysAtEmptySlot = workspace.staysAtEmptySlot(),
+                            .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
