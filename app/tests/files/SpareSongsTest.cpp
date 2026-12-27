@@ -1129,4 +1129,29 @@ TEST_CASE("spare songs: without folders beside the app, nothing is kept")
     CHECK_FALSE(folders.spareSongs.exists());
 }
 
+TEST_CASE("spare songs: two songs are renamed while another copy of the app is at work, and no name is lost")
+{
+    Renaming rig;
+    for (const auto* name : {"Bus", "Tram"})
+        rig.spare->saved(rig.save(rig.song(juce::String("Songs/") + name), name));
+    rig.wait();
+    std::unique_ptr<FolderLock> anotherApp;
+    REQUIRE(realDisk().lock(pathTo(rig.copies.in(rig.copies.newer).spareSongs) / "lock", anotherApp) ==
+            DiskResult::done);
+    for (const auto* name : {"Bus", "Tram"}) {
+        const auto song = rig.song(juce::String("Songs/") + name);
+        const auto save = rig.save(song, juce::String(name) + " with a roof");
+        rig.spare->renamed(rig.rename(song, rig.song(juce::String("Songs/Late ") + name)), save);
+        rig.wait();
+    }
+    anotherApp.reset();
+    rig.spare->tryAgain();
+    rig.wait();
+    CHECK(rig.namesOfCopies() == juce::StringArray{"Late Bus: Bus with a roof", "Late Tram: Tram with a roof"});
+    CHECK(rig.copies.songsPutAside().isEmpty());
+    rig.spare.reset();
+    CHECK(Started{rig.copies}.asked().isEmpty());
+}
+
+
 } // namespace iconsequence::test

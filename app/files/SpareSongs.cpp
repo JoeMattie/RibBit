@@ -458,7 +458,21 @@ void SpareSongs::followNext(const Change& change)
 
 void SpareSongs::followAll()
 {
-    for (const auto& change : std::exchange(notDone, {}))
+    const std::vector<Change> changes = std::exchange(notDone, {});
+    if (changes.empty())
+        return;
+    background.run(
+        [this, changes] {
+            for (const Change& change : changes)
+                if (!change.fileBefore.empty()) {
+                    const auto home = homeOfFile(change.fileBefore, change.homeBefore);
+                    if (home && *home)
+                        (*home)->copies->willRename(change.fileBefore);
+                }
+            return true;
+        },
+        [](bool) {});
+    for (const Change& change : changes)
         follow(change);
 }
 

@@ -535,7 +535,7 @@ std::optional<SpareCopies::Gone> SpareCopies::goneFrom(const std::vector<UsedFol
         IsThere found = IsThere::no;
         for (const UsedFolder& place : places)
             found = found == IsThere::no ? isThere(place, song) : found;
-        if (found == IsThere::no && song.name != changedHere)
+        if (found == IsThere::no && song.name != changedHere && !renaming.contains(song.name))
             away.push_back(song);
         else if (found == IsThere::unknown)
             unknown.push_back(song);
@@ -1395,6 +1395,7 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
     const auto name = nameInHome(disk, home.folder, song);
     if (!name || !isSongOrSound({*name, {}}))
         return true;
+    renaming.erase(*name);
     if (isStillIn(disk, home.folder, song, then) == IsSame::no)
         return false;
     const auto locked = lock(*name);
@@ -1417,6 +1418,12 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
     return true;
 }
 
+void SpareCopies::willRename(const fs::path& from)
+{
+    if (const auto name = nameInHome(disk, home.folder, from))
+        renaming.insert(*name);
+}
+
 bool SpareCopies::renamed(const fs::path& from, const fs::path& to, const std::optional<Checksum>& replaced,
                           const std::optional<Checksum>& content, const HomeThen& then)
 {
@@ -1430,7 +1437,10 @@ bool SpareCopies::renamed(const fs::path& from, const fs::path& to, const std::o
         if (!locked || !areAllAside() || !copyFollows(*before, *now))
             return false;
     }
-    return keep(to, replaced, content, then);
+    const bool isKept = keep(to, replaced, content, then);
+    if (isKept && before)
+        renaming.erase(*before);
+    return isKept;
 }
 
 /// False when it did not work.
