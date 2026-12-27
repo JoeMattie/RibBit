@@ -552,8 +552,8 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     picture.selection = shifted(press->grabbed, distance);
     picture.cursor = topLeft(picture.selection);
     const int place = workspace.shownPlace();
-    const auto dropped =
-        picture.landsAsCopy ? copySlots(place, press->grabbed, distance) : moveSlots(place, press->grabbed, distance);
+    const auto dropped = picture.landsAsCopy ? copySlots(place, press->grabbed, distance)
+                                             : moveSlots(place, press->grabbed, distance);
     picture.slots = afterChange(editor.song(), place, dropped);
 }
 
