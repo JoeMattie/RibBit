@@ -101,7 +101,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
              &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close,
-             &path, &up, &songs, &open, &cancel, &remove}) {
+             &path, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -113,6 +113,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     message.setBorderSize({});
     addChildComponent(message);
     addChildComponent(*unsavedNote);
+    addChildComponent(movedNote);
     preview.changed = [this] { refresh(); };
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
@@ -140,7 +141,6 @@ void SongWindow::connectBrowser()
     path.setEscapeAndReturnKeysConsumed(false); // Escape closes the window.
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
-    up.onClick = [this] { browser.goUp(); };
     open.onClick = [this] { browser.openChosen(); };
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };
@@ -287,7 +287,8 @@ void SongWindow::refreshSaving()
         repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
-    const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges();
+    movedNote.show(note.isEmpty() ? browser.moved() : std::nullopt); // All of these have the same place.
+    const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges() && !movedNote.isVisible();
     if (isLeftUnsaved && !unsavedNote->isVisible())
         tellScreenReader(*this, unsavedNote->getTitle());
     unsavedNote->setVisible(isLeftUnsaved);
@@ -325,7 +326,6 @@ void SongWindow::refreshBrowser()
     remove.setEnabled(isOtherSong);
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
-    up.setEnabled(browser.canGoUp());
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
         path.setText(browser.pathText(), false);
         path.moveCaretToEnd(); // Of a long path, the end says more.
@@ -382,9 +382,7 @@ void SongWindow::resized()
     heading = area.removeFromTop(touchTarget);
     close.setBounds(heading.removeFromRight(closeButtonWidth));
     area.removeFromTop(gap);
-    auto pathRow = area.removeFromTop(touchTarget);
-    up.setBounds(pathRow.removeFromRight(touchTarget));
-    path.setBounds(pathRow.withTrimmedRight(gap));
+    path.setBounds(area.removeFromTop(touchTarget));
     area.removeFromTop(gap);
     auto buttons = area.removeFromBottom(touchTarget);
     remove.setBounds(buttons.removeFromRight(listButtonWidth));
@@ -394,6 +392,7 @@ void SongWindow::resized()
     }
     noteBounds = buttons.withTrimmedLeft(gap).withTrimmedRight(gap);
     unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
+    movedNote.setBounds(noteBounds);
     area.removeFromBottom(gap);
     songs.setBounds(area);
 }

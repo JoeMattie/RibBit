@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../controls/ToolButton.h"
 #include "../shell/PanelHost.h"
 #include "../synth/TextField.h"
+#include "MovedNote.h"
 #include "SongList.h"
 #include "SongPictureBox.h"
 #include "SongPreview.h"
@@ -102,11 +102,11 @@ private:
     juce::TextButton close{"Close"};
     TextField path{"Path"};
     int visit = 0; // Whose path the field shows.
-    ToolButton up{Icon::up, {}, "Folder above"};
     SongList songs;
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
+    MovedNote movedNote;
     juce::String note; // Beside Cancel: why Rename is grey.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};

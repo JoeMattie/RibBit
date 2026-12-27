@@ -30,8 +30,16 @@ int widthForName(const SongBrowser::Row& row, int width)
 }
 } // namespace
 
-SongList::SongList(SongBrowser& songBrowser) : browser(songBrowser)
+SongList::SongList(SongBrowser& songBrowser)
+    : browser(songBrowser),
+      drag(*list.getViewport(), {.songOn = [this](auto& pressed) { return songOn(pressed); },
+                                 .folderAt = [this](auto place) { return folderAt(place); }})
 {
+    drag.changed = [this] { drag.takesRelease() ? list.repaint() : refresh(); };
+    drag.dropped = [this](const auto& song, const auto& folder) {
+        if (const auto* onto = rowOf(folder))
+            browser.moveSong(song, *onto);
+    };
     list.setTitle("Folders and songs");
     list.setModel(this);
     list.setRowHeight(songRowHeight);
@@ -52,11 +60,32 @@ const SongList::Row* SongList::rowAt(int row) const
     return juce::isPositiveAndBelow(row, static_cast<int>(rows.size())) ? &rows[static_cast<size_t>(row)] : nullptr;
 }
 
+const SongList::Row* SongList::rowOf(const std::filesystem::path& path) const
+{
+    const auto found = std::ranges::find(rows, path, &Row::path);
+    return found == rows.end() ? nullptr : &*found;
+}
+
 int SongList::chosenRow() const
 {
     const auto* chosen = browser.chosen();
-    const auto found = chosen != nullptr ? std::ranges::find(rows, chosen->path, &Row::path) : rows.end();
-    return found == rows.end() ? -1 : static_cast<int>(found - rows.begin());
+    const auto* shown = chosen != nullptr ? rowOf(chosen->path) : nullptr;
+    return shown == nullptr ? -1 : static_cast<int>(shown - rows.data());
+}
+
+std::optional<SongDrag::Song> SongList::songOn(juce::Component& pressed) const
+{
+    const auto* row = rowAt(list.getRowNumberOfComponent(&pressed));
+    if (row == nullptr || row->kind != Kind::song)
+        return std::nullopt;
+    return SongDrag::Song{row->path, row->name};
+}
+
+std::filesystem::path SongList::folderAt(juce::Point<int> place) const
+{
+    const auto inList = list.getLocalPoint(list.getViewport(), place);
+    const auto* row = rowAt(list.getRowContainingPosition(inList.x, inList.y));
+    return row != nullptr && !browser.folderBehind(*row).empty() ? row->path : std::filesystem::path{};
 }
 
 void SongList::refresh()
@@ -65,11 +94,13 @@ void SongList::refresh()
     // Somebody who has scrolled away from the chosen row stays there while the folder is the same.
     const auto isElsewhere = std::exchange(visit, browser.visits()) != browser.visits();
     const auto wasInView = list.getRowPosition(list.getSelectedRow(), true).intersects(list.getLocalBounds());
-    const auto scrolls = isElsewhere || wasInView || rows.empty();
+    const auto scrolls = isElsewhere || rows.empty() || (wasInView && drag.carried() == nullptr);
     if (rows != browser.rows()) {
         rows = browser.rows();
         list.updateContent();
     }
+    if (const auto* carried = drag.carried(); carried != nullptr && rowOf(carried->path) == nullptr)
+        drag.stop();
     if (const auto row = chosenRow(); row < 0)
         list.deselectAllRows();
     else if (row != list.getSelectedRow() || scrolls)
@@ -87,7 +118,7 @@ void SongList::focusRows()
 
 void SongList::selectedRowsChanged(int row)
 {
-    if (isRefreshing)
+    if (isRefreshing || drag.takesRelease()) // By then the row that was pressed can show another song.
         return;
     const auto* chosen = rowAt(row);
     browser.choose(chosen != nullptr ? chosen->path : std::filesystem::path{});
@@ -97,6 +128,8 @@ void SongList::selectedRowsChanged(int row)
 // third one can be in the folder that the second one has opened.
 void SongList::listBoxItemClicked(int row, const juce::MouseEvent& click)
 {
+    if (drag.takesRelease())
+        return;
     const auto isSoon = isWithinDoubleClick(std::exchange(clickedAt, juce::Time::getMillisecondCounter()));
     const auto isFirst = click.getNumberOfClicks() == 1;
     if (isFirst)
@@ -132,6 +165,8 @@ juce::String SongList::getNameForRow(int row)
     const auto* shown = rowAt(row);
     if (shown == nullptr)
         return {};
+    if (shown->kind == Kind::above)
+        return "Folder above";
     if (shown->kind != Kind::song)
         return shown->name + (shown->kind == Kind::folder ? ", folder" : ", drive");
     return shown->name + ", saved " + savedText(*shown) + (browser.isOpenSong(*shown) ? ", open now" : "");
@@ -155,6 +190,11 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
     if (isChosen) {
         g.setColour(look::colour::active);
         g.fillRect(area);
+    } else if (!drag.folderUnder().empty() && shown->path == drag.folderUnder()) {
+        g.setColour(look::colour::control);
+        g.fillRect(area);
+        g.setColour(look::colour::active);
+        g.drawRect(area, 2);
     } else {
         g.setColour(look::colour::divider);
         g.fillRect(area.removeFromBottom(1));
@@ -171,7 +211,7 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
             g.drawText("Open now", mark, juce::Justification::centredRight);
     } else {
         const auto icon = area.removeFromLeft(nameAfterIcon).removeFromLeft(iconSize);
-        drawIcon(g, shown->kind == Kind::folder ? Icon::folder : Icon::drive, icon.toFloat());
+        drawIcon(g, shown->kind == Kind::drive ? Icon::drive : Icon::folder, icon.toFloat());
     }
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::text);
     g.setFont(look::font::body());
@@ -182,7 +222,8 @@ void SongList::paintOverChildren(juce::Graphics& g)
 {
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::body());
-    g.drawFittedText(message, getLocalBounds().reduced(look::size::touchTarget), juce::Justification::centred, 4);
+    const auto below = getLocalBounds().withTrimmedTop(static_cast<int>(rows.size()) * songRowHeight);
+    g.drawFittedText(message, below.reduced(look::size::touchTarget), juce::Justification::centred, 4);
 }
 
 } // namespace iconsequence

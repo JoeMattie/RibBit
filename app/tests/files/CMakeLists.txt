@@ -16,7 +16,7 @@ iconsequence_app_test(files SOURCES
     StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
     BringingOverTest.cpp SongListTest.cpp SaveKeepsOthersTest.cpp SharedSettingsTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp RecoveryTest.cpp SongPreviewTest.cpp SelectedPictureTest.cpp
-    SavePictureTest.cpp
+    SavePictureTest.cpp DragSongTest.cpp
     ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
     SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
