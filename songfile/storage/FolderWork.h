@@ -4,8 +4,10 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace iconsequence {
@@ -22,8 +24,14 @@ std::optional<std::uint64_t> freeSpaceIn(const std::filesystem::path& folder);
 std::optional<std::uint64_t> sizeOfFile(const std::filesystem::path& file);
 DiskResult listFiles(const std::filesystem::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf);
 DiskResult listFolderNames(const std::filesystem::path& folder, std::vector<std::string>& names, ResultOfError resultOf);
+/// Whether the system hides this folder from people, such as the one for deleted files.
+using IsHidden = bool (*)(const std::filesystem::directory_entry& folder);
+DiskResult browseFolder(const std::filesystem::path& folder, const std::function<bool(std::string_view)>& isWanted,
+                        const GoOn& goOn, std::vector<NameToShow>& found, ResultOfError resultOf, IsHidden isHidden);
 DiskResult namesOfLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& names,
                                        ResultOfError resultOf);
+/// The folder that is only there as long as the drive is. No disk is asked.
+std::filesystem::path topOfDrive(const std::filesystem::path& path);
 /// Whether the drive that this path is on is not there now.
 bool isDriveOut(const std::filesystem::path& path);
 DiskResult setTimeOfChange(const std::filesystem::path& file, std::filesystem::file_time_type time, ResultOfError resultOf);

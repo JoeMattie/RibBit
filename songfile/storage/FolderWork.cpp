@@ -10,11 +10,11 @@ namespace {
 namespace fs = std::filesystem;
 
 template <typename Take>
-DiskResult visit(const fs::path& folder, ResultOfError resultOf, Take take)
+DiskResult visit(const fs::path& folder, ResultOfError resultOf, Take take, const GoOn& goOn = {})
 {
     std::error_code error;
     fs::directory_iterator entry(folder, error);
-    while (!error && entry != fs::directory_iterator()) {
+    while (!error && entry != fs::directory_iterator() && (!goOn || goOn())) {
         take(*entry);
         entry.increment(error);
     }
@@ -25,19 +25,6 @@ bool isLinkToNothing(const fs::directory_entry& entry)
 {
     std::error_code ignored;
     return fs::exists(entry.symlink_status(ignored)) && !fs::exists(entry.status(ignored));
-}
-
-/// The folder that is only there as long as the drive is.
-fs::path topOfDrive(const fs::path& path)
-{
-    const fs::path inside = path.relative_path();
-    // On Windows, "\\Server\" alone is no folder. Each shared folder on it counts as a drive.
-    if (path.root_name().native().size() > 2 && !inside.empty())
-        return path.root_path() / *inside.begin() / "";
-    auto name = inside.begin();
-    // On a Mac, each drive but its own has a folder in this one.
-    const bool isInVolumes = !path.has_root_name() && name != inside.end() && *name == fs::path("Volumes");
-    return isInVolumes && ++name != inside.end() ? path.root_path() / "Volumes" / *name : path.root_path();
 }
 
 /// Nothing is there. Whether that is because a drive is out, and not because somebody has deleted it. The system does
@@ -73,6 +60,18 @@ bool leadsToNothing(const fs::directory_entry& entry, DiskResult whyUnknown)
 }
 
 } // namespace
+
+fs::path topOfDrive(const fs::path& path)
+{
+    const fs::path inside = path.relative_path();
+    // On Windows, "\\Server\" alone is no folder. Each shared folder on it counts as a drive.
+    if (path.root_name().native().size() > 2 && !inside.empty())
+        return path.root_path() / *inside.begin() / "";
+    auto name = inside.begin();
+    // On a Mac, each drive but its own has a folder in this one.
+    const bool isInVolumes = !path.has_root_name() && name != inside.end() && *name == fs::path("Volumes");
+    return isInVolumes && ++name != inside.end() ? path.root_path() / "Volumes" / *name : path.root_path();
+}
 
 bool isDriveOut(const fs::path& path)
 {
@@ -160,6 +159,34 @@ DiskResult listFolderNames(const fs::path& folder, std::vector<std::string>& nam
         if (isFolder || (error && !leadsToNothing(entry, resultOf(error.value()))))
             names.push_back(std::move(name));
     });
+}
+
+DiskResult browseFolder(const fs::path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn& goOn,
+                        std::vector<NameToShow>& found, ResultOfError resultOf, IsHidden isHidden)
+{
+    found.clear();
+    const auto take = [&](const fs::directory_entry& entry) {
+        std::string name = textOf(entry.path().filename());
+        if (name.empty())
+            return;
+        std::error_code error;
+        const bool isFolder = entry.is_directory(error);
+        const bool isUnknown = static_cast<bool>(error);
+        if (isUnknown && leadsToNothing(entry, resultOf(error.value())))
+            return;
+        if (!isFolder && isWanted(name)) {
+            if (!isUnknown && !entry.is_regular_file(error))
+                return;
+            const auto changed = entry.last_write_time(error);
+            if (error && resultOf(error.value()) == DiskResult::missing)
+                return;
+            const auto date = error ? std::nullopt : std::optional(changed);
+            found.push_back({std::move(name), false, date, entry.is_symlink(error)});
+        } else if ((isFolder || isUnknown) && !isHidden(entry)) {
+            found.push_back({.name = std::move(name), .isFolder = true});
+        }
+    };
+    return visit(folder, resultOf, take, goOn);
 }
 
 DiskResult namesOfLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names, ResultOfError resultOf)

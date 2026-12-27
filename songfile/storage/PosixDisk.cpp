@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -72,6 +73,32 @@ bool isFolder(const fs::path& path)
     struct stat facts {};
     return ::stat(path.c_str(), &facts) == 0 && S_ISDIR(facts.st_mode);
 }
+
+bool isHidden(const fs::directory_entry& folder)
+{
+#ifdef __APPLE__
+    struct stat facts {};
+    if (::lstat(folder.path().c_str(), &facts) == 0 && (facts.st_flags & UF_HIDDEN) != 0)
+        return true;
+#endif
+    return folder.path().filename().native().starts_with('.');
+}
+
+#ifdef __APPLE__
+/// Not those that the system keeps for itself. With MNT_NOWAIT, no drive is asked.
+std::vector<fs::path> drivesInFinder()
+{
+    std::vector<struct statfs> drives(static_cast<std::size_t>(std::max(0, ::getfsstat(nullptr, 0, MNT_NOWAIT))));
+    const int count = ::getfsstat(drives.data(), static_cast<int>(drives.size() * sizeof(struct statfs)), MNT_NOWAIT);
+    drives.resize(static_cast<std::size_t>(std::max(0, count)));
+    std::vector<fs::path> folders;
+    for (const auto& drive : drives)
+        if ((drive.f_flags & MNT_DONTBROWSE) == 0)
+            folders.emplace_back(drive.f_mntonname);
+    std::ranges::sort(folders);
+    return folders;
+}
+#endif
 
 /// Without the folder around it, a missing file says nothing: the drive may have been taken out.
 DiskResult resultFor(const fs::path& path, int error)
@@ -342,6 +369,21 @@ public:
     DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
     {
         return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
+    DiskResult browse(const fs::path& folder, const std::function<bool(std::string_view)>& isWanted, const GoOn& goOn,
+                      std::vector<NameToShow>& found) override
+    {
+        return browseFolder(folder, isWanted, goOn, found, resultOf, isHidden);
+    }
+
+    std::vector<fs::path> drives() override
+    {
+#ifdef __APPLE__
+        return drivesInFinder();
+#else
+        return {fs::path("/")};
+#endif
     }
 
 #ifdef __APPLE__

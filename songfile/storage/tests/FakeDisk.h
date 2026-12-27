@@ -75,6 +75,7 @@ public:
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
     std::map<std::filesystem::path, std::string> driveNumbers;
+    std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
     /// Other names that lead to a file, such as a link, or other upper and lower case. With files and folders under the
     /// name of a link, everything behind it is out together with the drive that it leads to.
@@ -100,6 +101,7 @@ public:
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& found) override;
+    std::vector<std::filesystem::path> drives() override { return driveFolders; }
     std::string numberOfDrive(const std::filesystem::path& folder) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }

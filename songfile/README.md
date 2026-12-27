@@ -15,7 +15,8 @@ This library writes and reads our files, and keeps a person's work safe while th
 | Save an export or any other file | `FileSaver.h` |
 | List, save, rename and delete a person's own sounds | `OwnSounds.h` |
 | List songs | `SongFile.h` |
-| Make a file name from a title | `FileNames.h` |
+| Show what is in a folder, without waiting for its drive | `FolderReader.h` |
+| Make a file name from a title, or check one that a person types | `FileNames.h` |
 
 Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, `OldSongCopy`, which keeps a song with 8 tracks before the first save replaces it, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
 

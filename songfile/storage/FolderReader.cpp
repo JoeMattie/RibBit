@@ -1,0 +1,168 @@
+#include "songfile/storage/FolderReader.h"
+
+#include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderWork.h"
+
+#include <algorithm>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+using State = FolderContents::State;
+
+/// The disk could not list this folder.
+State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
+{
+    if (result == DiskResult::notAllowed)
+        return State::notAllowed;
+    const Found there = disk.look(folder);
+    if (there == Found::file)
+        return State::isFile;
+    if (there == Found::folder) // On Windows, an empty drive has nothing to list, not even itself.
+        return result == DiskResult::missing ? State::read : State::failed;
+    return isDeleted(disk, folder) ? State::notThere : State::outOfReach;
+}
+
+/// "C:\Songs\" is the same folder as "C:\Songs".
+fs::path withoutSeparatorAtEnd(const fs::path& folder)
+{
+    return folder.has_relative_path() && !folder.has_filename() ? folder.parent_path() : folder;
+}
+
+} // namespace
+
+FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
+{
+    FolderContents contents;
+    std::vector<NameToShow> found;
+    const auto isSong = [](std::string_view name) { return isNamedLike(songFile, name); };
+    const DiskResult result = disk.browse(folder, isSong, goOn, found);
+    if (goOn && !goOn())
+        return {.state = State::stopped, .folders = {}, .songs = {}};
+    if (result != DiskResult::done)
+        return {.state = whyNotRead(disk, folder, result), .folders = {}, .songs = {}};
+
+    std::ranges::sort(found, isNameBefore, &NameToShow::name);
+    for (const NameToShow& each : found) {
+        const fs::path path = folder / pathOf(each.name);
+        if (each.isFolder)
+            contents.folders.push_back(path);
+        else
+            contents.songs.push_back({path, each.changed, each.isLink ? disk.resolved(path) : fs::path()});
+    }
+    std::ranges::stable_sort(contents.songs, std::ranges::greater{}, &FolderContents::SongHere::changed);
+    return contents;
+}
+
+std::optional<fs::path> folderAbove(const fs::path& folder)
+{
+    const fs::path here = withoutSeparatorAtEnd(folder.lexically_normal());
+    const fs::path above = here.parent_path();
+    if (!here.is_absolute() || above == here || here == withoutSeparatorAtEnd(topOfDrive(here)))
+        return std::nullopt;
+    return above;
+}
+
+// Its threads share it, and it stays for as long as they run.
+struct FolderReader::Life {
+    std::mutex mutex;
+    bool isOver = false; ///< Changes only on the screen's thread.
+};
+
+FolderReader::FolderReader(Parts itsParts) : parts(std::move(itsParts)), life(std::make_shared<Life>()) {}
+
+FolderReader::~FolderReader()
+{
+    stop();
+    const std::lock_guard guard(life->mutex); // The screen can be gone soon after this.
+    life->isOver = true;
+}
+
+template <typename Work, typename Then>
+void FolderReader::inBackground(Work work, Then then)
+{
+    std::thread([life = life, screen = parts.screen, work = std::move(work), then = std::move(then)] {
+        const auto answer = std::make_shared<const decltype(work())>(work());
+        const std::lock_guard guard(life->mutex);
+        if (life->isOver)
+            return;
+        screen([life, answer, then] {
+            if (!life->isOver)
+                then(*answer);
+        });
+    }).detach();
+}
+
+void FolderReader::stop()
+{
+    for (const auto& [folder, goesOn] : readings)
+        *goesOn = false;
+    showFolder = {};
+    showDrives = {};
+}
+
+void FolderReader::read(const Path& folder, ShowFolder show)
+{
+    stop();
+    wanted = folder;
+    showFolder = std::move(show);
+    if (!readings.contains(folder))
+        start(folder);
+}
+
+void FolderReader::start(const Path& folder)
+{
+    const auto goesOn = std::make_shared<std::atomic<bool>>(true);
+    readings[folder] = goesOn;
+    inBackground(
+        [&disk = parts.disk, folder, goesOn] { return readFolder(disk, folder, [&] { return goesOn->load(); }); },
+        [this, folder](const FolderContents& found) { finish(folder, found); });
+}
+
+void FolderReader::finish(const Path& folder, const FolderContents& found)
+{
+    const bool isStillGood = *readings.extract(folder).mapped();
+    if (!showFolder || folder != wanted)
+        return;
+    if (!isStillGood) // It was asked for again meanwhile, and something can have changed in between.
+        return start(folder);
+    const ShowFolder show = std::exchange(showFolder, {});
+    show(found);
+}
+
+void FolderReader::readDrives(ShowDrives show)
+{
+    stop();
+    drives.clear();
+    for (const Path& folder : parts.disk.drives())
+        drives.push_back({folder, names[folder]});
+    showDrives = std::move(show);
+    for (const Drive& drive : drives)
+        askForName(drive.folder);
+    const ShowDrives showNow = showDrives; // Whoever is called can ask for something else.
+    showNow(drives);
+}
+
+void FolderReader::askForName(const Path& drive)
+{
+    if (!namesUnderWay.insert(drive).second)
+        return;
+    inBackground([nameOfDrive = parts.nameOfDrive, drive] { return nameOfDrive(drive); },
+                 [this, drive](const std::string& name) {
+                     namesUnderWay.erase(drive);
+                     names[drive] = name;
+                     const auto shown = std::ranges::find(drives, drive, &Drive::folder);
+                     if (!showDrives || shown == drives.end())
+                         return;
+                     shown->name = name;
+                     const ShowDrives showNow = showDrives;
+                     showNow(drives);
+                 });
+}
+
+} // namespace iconsequence

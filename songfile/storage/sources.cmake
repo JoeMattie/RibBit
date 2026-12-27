@@ -5,6 +5,7 @@ set(sources
     FileSaver.cpp
     FolderNames.cpp
     FolderNote.cpp
+    FolderReader.cpp
     FolderWork.cpp
     GivenUp.cpp
     HomeFiles.cpp
@@ -38,6 +39,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/FolderNamesTest.cpp
+    tests/FolderReaderTest.cpp
     tests/GivenUpTest.cpp
     tests/KeyedHashTest.cpp
     tests/KilledAtRandomTest.cpp

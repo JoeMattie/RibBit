@@ -71,6 +71,23 @@ It shows the songs in the Songs folder, and those in every other folder in which
 - **What cannot be read.** If a Songs folder of this copy of the app is there and cannot be read, the window names it in place of the songs or below those of the other folders. The list omits other unreadable folders and missing drives without a message.
 - **It looks again** when the SONG window opens, after each save and export, after a song was deleted, and when songs were brought over or came back from their [spare copies](#spare-copies). While a folder does not answer, its songs from the last time stay.
 
+### Looking into a folder
+
+Not in the app yet. Louie wants to go through folders in the SONG window itself, instead of in the system's file window. These rules hold for the part that reads the folders and is ready for it.
+
+| Topic | What ours does |
+|---|---|
+| What shows | The folders in it by name, and the songs in it with the newest first. Names are in the order of Explorer and Finder: capitals do not matter, and "Set 2" comes before "Set 10". Other files are left out. |
+| Hidden folders | Left out, such as `$Recycle.Bin` on Windows and Library on a Mac. |
+| Links | A link to a folder or a song counts as one. A link to nothing is left out, also while its drive is out. |
+| A song whose date cannot be read | Comes last. It is not left out. |
+| The way up | Leads to the folder around it, and from the top of a drive to the list of drives. That also works while the drive does not answer. |
+| Drives | On Windows, every drive with a letter. On a Mac, those that Finder shows. They show at once, and each name follows when its drive has said it. |
+| A drive that is slow or does not answer | Holds up only its own folder. The screen, a save, other folders and closing the app never wait for it. |
+| Somebody goes on before the folder is there | The app stops reading it and never shows it late. |
+| Nothing can be shown | The app can tell why: the folder is gone, its drive is out, it is a file, or the person or the system does not allow it. If reading fails halfway, it shows nothing rather than half a folder. |
+| What it changes | Nothing. It writes no file and changes none. |
+
 ### Rules
 
 | Topic | What ours does |

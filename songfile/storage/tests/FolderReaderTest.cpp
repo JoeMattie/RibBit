@@ -1,0 +1,455 @@
+#include "songfile/storage/FolderReader.h"
+#include "songfile/storage/tests/FakeDisk.h"
+
+#include <doctest/doctest.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <future>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using test::FakeDisk;
+
+namespace {
+
+namespace fs = std::filesystem;
+using State = FolderContents::State;
+using Names = std::vector<std::string>;
+
+// The first folder stands for a drive.
+const fs::path computer = fs::path("/") / "c";
+const fs::path stick = fs::path("/") / "e";
+const fs::path songs = computer / "Songs";
+
+Names foldersIn(const FolderContents& contents)
+{
+    Names names;
+    for (const fs::path& folder : contents.folders)
+        names.push_back(textOf(folder.filename()));
+    return names;
+}
+
+Names songsIn(const FolderContents& contents)
+{
+    Names names;
+    for (const auto& song : contents.songs)
+        names.push_back(textOf(song.file.filename()));
+    return names;
+}
+
+void prepare(FakeDisk& disk)
+{
+    disk.folders = {fs::path("/"), computer, songs, stick};
+    disk.driveFolders = {computer, stick};
+}
+
+/// What the reader sends to the screen's thread, which is the one of the test.
+class Screen {
+public:
+    void add(std::function<void()> work)
+    {
+        {
+            const std::lock_guard guard(mutex);
+            waiting.push_back(std::move(work));
+        }
+        changed.notify_one();
+    }
+
+    /// Works until something is so. False when nothing comes for far too long.
+    bool workUntil(const std::function<bool()>& isSo)
+    {
+        while (!isSo())
+            if (!workOnce())
+                return false;
+        return true;
+    }
+
+    bool workOnce()
+    {
+        std::unique_lock guard(mutex);
+        if (!changed.wait_for(guard, std::chrono::seconds(20), [this] { return !waiting.empty(); }))
+            return false;
+        const auto work = std::move(waiting.front());
+        waiting.pop_front();
+        guard.unlock();
+        work();
+        return true;
+    }
+
+    bool isEmpty()
+    {
+        const std::lock_guard guard(mutex);
+        return waiting.empty();
+    }
+
+private:
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::deque<std::function<void()>> waiting;
+};
+
+/// A door that is shut until a test opens it.
+class Door {
+public:
+    void open() { opened.set_value(); }
+    void waitForSomebody()
+    {
+        REQUIRE(came.get_future().wait_for(std::chrono::seconds(20)) == std::future_status::ready);
+    }
+    void goThrough()
+    {
+        if (visitors++ == 0)
+            came.set_value();
+        isOpen.wait();
+    }
+    int count() const { return visitors; } ///< Those who are inside or have gone through.
+
+private:
+    std::promise<void> opened;
+    const std::shared_future<void> isOpen = opened.get_future().share();
+    std::promise<void> came;
+    std::atomic<int> visitors = 0;
+};
+
+struct Rig {
+    Rig() { prepare(disk); }
+    ~Rig() { waitForThreads(); }
+
+    std::unique_ptr<FolderReader> makeReader()
+    {
+        return std::make_unique<FolderReader>(FolderReader::Parts{
+            .disk = disk,
+            .screen = [this, held = inUse](std::function<void()> work) { screen.add(std::move(work)); },
+            .nameOfDrive = [this](const fs::path& drive) { return nameOf(drive); }});
+    }
+    FolderReader::ShowFolder intoShown()
+    {
+        return [this](const FolderContents& contents) { shown.push_back(contents); };
+    }
+
+    /// Only when the reader is gone. Its threads go on using the disk, and nobody else waits for them.
+    void waitForThreads()
+    {
+        inUse.reset();
+        CHECK(areGone.wait_for(std::chrono::seconds(20)) == std::future_status::ready);
+    }
+
+    FakeDisk disk;
+    Screen screen;
+    Door door;
+    std::function<std::string(const fs::path&)> nameOf = [](const fs::path&) { return std::string(); };
+    std::vector<FolderContents> shown;
+
+private:
+    std::shared_ptr<std::promise<void>> gone = std::make_shared<std::promise<void>>();
+    const std::shared_future<void> areGone = gone->get_future().share();
+    std::shared_ptr<void> inUse{nullptr,
+                                [gone = gone](void*) { gone->set_value(); }}; ///< Each thread has a part of it.
+};
+
+} // namespace
+
+TEST_CASE("a folder: folders come by name and songs with the newest first, and nothing else is there")
+{
+    FakeDisk disk;
+    prepare(disk);
+    for (const char* name : {"Set 10", "band", "Set 2", "Art", "Band.rib"})
+        disk.folders.insert(songs / name);
+    for (const char* name : {"Tram.rib", "Notes.txt", "Bus.RIB", "._Bus.rib", "Bass.bit", "Ferry.rib"})
+        disk.put(songs / name, "");
+    disk.put(songs / "band" / "Inside.rib", "");
+    disk.restart();
+
+    const FolderContents found = readFolder(disk, songs);
+    CHECK(found.state == State::read);
+    CHECK(foldersIn(found) == Names{"Art", "band", "Band.rib", "Set 2", "Set 10"});
+    CHECK(songsIn(found) == Names{"Ferry.rib", "Bus.RIB", "Tram.rib"});
+    CHECK(found.folders[0] == songs / "Art");
+    CHECK(found.songs[0].file == songs / "Ferry.rib");
+    CHECK(disk.stops().empty()); // Nothing was changed.
+}
+
+TEST_CASE("a folder: a song without a date comes last, and a link to nothing is left out")
+{
+    FakeDisk disk;
+    prepare(disk);
+    for (const char* name : {"Tram.rib", "Bus.rib", "Closed.rib", "Link.rib"})
+        disk.put(songs / name, "");
+    disk.links = {{songs / "Link.rib", stick / "Ferry.rib"}};
+    disk.put(stick / "Ferry.rib", "");
+    disk.unreadableEverywhere("Closed", FakeDisk::Unreadable::time);
+    FolderContents found = readFolder(disk, songs);
+    CHECK(songsIn(found) == Names{"Link.rib", "Bus.rib", "Tram.rib", "Closed.rib"});
+    CHECK(!found.songs[3].changed);
+
+    disk.removedDrives = {stick};
+    found = readFolder(disk, songs);
+    CHECK(songsIn(found) == Names{"Bus.rib", "Tram.rib", "Closed.rib"});
+}
+
+TEST_CASE("a folder: a name that nobody can judge is a song or a folder by its ending, and never both")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.folders.insert(songs / "Unknown");
+    disk.folders.insert(songs / "Unknown.rib");
+    disk.unreadableEverywhere("Unknown", FakeDisk::Unreadable::kind);
+    const FolderContents found = readFolder(disk, songs);
+    CHECK(foldersIn(found) == Names{"Unknown"});
+    CHECK(songsIn(found) == Names{"Unknown.rib"});
+}
+
+TEST_CASE("a folder: whoever cannot see into it learns why")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.put(songs / "Bus.rib", "");
+    const auto stateOf = [&](const fs::path& folder) {
+        const FolderContents found = readFolder(disk, folder);
+        CHECK(found.folders.empty());
+        CHECK(found.songs.empty());
+        return found.state;
+    };
+    CHECK(stateOf(stick) == State::read); // It is empty.
+    CHECK(stateOf(songs / "Gone") == State::notThere);
+    CHECK(stateOf(songs / "Gone" / "Band") == State::notThere);
+    CHECK(stateOf(songs / "Bus.rib") == State::isFile);
+
+    disk.failEvery("list folders", "", DiskResult::notAllowed);
+    CHECK(stateOf(songs) == State::notAllowed);
+    disk.repair();
+    disk.failEvery("list", "", DiskResult::failed); // In the middle. Half a folder would look like all of it.
+    CHECK(stateOf(songs) == State::failed);
+    disk.repair();
+    disk.failEvery("list folders", "e", DiskResult::missing); // Windows says that for a drive with nothing on it.
+    CHECK(stateOf(stick) == State::read);
+    disk.repair();
+    disk.removedDrives = {stick};
+    CHECK(stateOf(stick) == State::outOfReach);
+    CHECK(stateOf(stick / "Songs") == State::outOfReach);
+}
+
+TEST_CASE("a folder: the way up ends at the top of a drive, and no disk is asked")
+{
+    const auto above = [](const char* folder) {
+        const auto found = folderAbove(pathOf(folder));
+        return found ? textOf(*found) : std::string("the drives");
+    };
+#ifdef _WIN32
+    CHECK(above("C:\\Users\\Music\\Songs") == "C:\\Users\\Music");
+    CHECK(above("C:\\Users\\Music\\Songs\\") == "C:\\Users\\Music");
+    CHECK(above("C:\\Users\\..\\Songs\\Band") == "C:\\Songs");
+    CHECK(above("C:/Users/Music") == "C:\\Users");
+    CHECK(above("C:\\Songs") == "C:\\");
+    CHECK(above("C:\\") == "the drives");
+    CHECK(above("Z:\\No such drive\\Songs") == "Z:\\No such drive");
+    CHECK(above("\\\\studio\\music\\Songs") == "\\\\studio\\music");
+    CHECK(above("\\\\studio\\music\\") == "the drives");
+    CHECK(above("\\\\studio\\music") == "the drives");
+    CHECK(above("\\\\studio") == "the drives");
+    CHECK(above("Songs\\Band") == "the drives");
+#else
+    CHECK(above("/Users/me/Songs") == "/Users/me");
+    CHECK(above("/Users/me/Songs/") == "/Users/me");
+    CHECK(above("/Users/../Songs/Band") == "/Songs");
+    CHECK(above("/Users") == "/");
+    CHECK(above("/") == "the drives");
+    CHECK(above("/Volumes/Blue stick/Songs") == "/Volumes/Blue stick");
+    CHECK(above("/Volumes/Blue stick") == "the drives");
+    CHECK(above("/Volumes/Blue stick/") == "the drives");
+    CHECK(above("/Volumes") == "/");
+    CHECK(above("Songs/Band") == "the drives");
+#endif
+    CHECK(above("") == "the drives");
+}
+
+TEST_CASE("reading folders: one that does not answer holds up no other one, and shows nothing when it comes too late")
+{
+    Rig rig;
+    rig.disk.folders.insert(songs / "Band");
+    rig.disk.beforeCall = [&](const std::string&, const fs::path& folder) {
+        if (folder == stick)
+            rig.door.goThrough();
+    };
+    const auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(foldersIn(rig.shown[0]) == Names{"Band"});
+
+    rig.door.open();
+    bool isDone = false;
+    reader->read(stick, [&](const FolderContents&) { isDone = true; }); // Waits for the first look, too.
+    REQUIRE(rig.screen.workUntil([&] { return isDone; }));
+    CHECK(rig.shown.size() == 1);
+}
+
+TEST_CASE("reading folders: one that comes too late does not show in place of the next one")
+{
+    Rig rig;
+    rig.disk.folders.insert(songs / "Band");
+    Door doorOfSongs;
+    rig.disk.beforeCall = [&](const std::string&, const fs::path& folder) {
+        (folder == stick ? rig.door : doorOfSongs).goThrough();
+    };
+    auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    reader->read(songs, rig.intoShown());
+    doorOfSongs.waitForSomebody();
+
+    rig.door.open();
+    REQUIRE(rig.screen.workOnce()); // The answer of the stick.
+    CHECK(rig.shown.empty());
+    doorOfSongs.open();
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(foldersIn(rig.shown[0]) == Names{"Band"});
+    reader.reset();
+    rig.waitForThreads();
+    CHECK(rig.door.count() == 1); // Nobody read the stick again.
+}
+
+TEST_CASE("reading folders: one is left as soon as nobody wants it any more")
+{
+    Rig rig;
+    std::atomic<bool> wentOn = false;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+        if (folder == stick && kind == "list folders")
+            rig.door.goThrough();
+        else if (folder == stick)
+            wentOn = true;
+    };
+    auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    SUBCASE("because the window closed")
+    {
+        reader->stop();
+        rig.door.open();
+        REQUIRE(rig.screen.workOnce());
+    }
+    SUBCASE("because of another folder")
+    {
+        reader->read(songs, rig.intoShown());
+        REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+        rig.door.open();
+        REQUIRE(rig.screen.workOnce());
+    }
+    SUBCASE("because the app closed")
+    {
+        reader.reset();
+        rig.door.open();
+        rig.waitForThreads();
+    }
+    CHECK(!wentOn);
+}
+
+TEST_CASE("reading folders: only one thread waits for a folder, and who asks again sees what is there by then")
+{
+    Rig rig;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+        if (folder == stick && kind == "list") // Then the folders in it were listed already.
+            rig.door.goThrough();
+    };
+    const auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    for (int count = 0; count < 5; ++count)
+        reader->read(stick, rig.intoShown());
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == 1; }));
+    CHECK(rig.door.count() == 1);
+
+    reader->read(stick, rig.intoShown());
+    rig.disk.folders.insert(stick / "New");
+    rig.door.open();
+    REQUIRE(rig.screen.workUntil([&] { return rig.shown.size() == 2; }));
+    CHECK(foldersIn(rig.shown[1]) == Names{"New"});
+}
+
+TEST_CASE("reading folders: who stops sees nothing, and a very large folder is left early")
+{
+    FakeDisk disk;
+    prepare(disk);
+    disk.folders.insert(songs / "Band");
+    CHECK(readFolder(disk, songs, [] { return false; }).state == State::stopped);
+    CHECK(readFolder(disk, songs, [] { return false; }).folders.empty());
+
+    Rig rig;
+    rig.disk.beforeCall = [&](const std::string&, const fs::path&) { rig.door.goThrough(); };
+    const auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    reader->stop();
+    rig.door.open();
+    bool isDone = false;
+    reader->read(stick, [&](const FolderContents&) { isDone = true; });
+    REQUIRE(rig.screen.workUntil([&] { return isDone; }));
+    CHECK(rig.shown.empty());
+}
+
+TEST_CASE("reading folders: the app can close while a drive does not answer")
+{
+    Rig rig;
+    rig.disk.beforeCall = [&](const std::string&, const fs::path&) { rig.door.goThrough(); };
+    auto reader = rig.makeReader();
+    reader->read(stick, rig.intoShown());
+    rig.door.waitForSomebody();
+    const auto began = std::chrono::steady_clock::now();
+    reader.reset();
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(5));
+    rig.door.open();
+    rig.waitForThreads();
+    CHECK(rig.screen.isEmpty()); // The screen can be gone by then, too.
+}
+
+TEST_CASE("the drives show at once, and each name when its drive has said it")
+{
+    Rig rig;
+    rig.nameOf = [&](const fs::path& drive) {
+        if (drive == stick)
+            rig.door.goThrough();
+        return drive == stick ? std::string("Blue stick") : std::string("Computer");
+    };
+    const auto reader = rig.makeReader();
+    std::vector<Drive> drives;
+    int times = 0;
+    const auto show = [&](std::vector<Drive> now) {
+        drives = std::move(now);
+        ++times;
+    };
+    reader->readDrives(show);
+    REQUIRE(times == 1);
+    REQUIRE(drives.size() == 2);
+    CHECK(drives[0].folder == computer);
+    CHECK(drives[1].folder == stick);
+    CHECK(drives[0].name.empty());
+
+    REQUIRE(rig.screen.workUntil([&] { return times == 2; }));
+    CHECK(drives[0].name == "Computer");
+    CHECK(drives[1].name.empty());
+
+    rig.door.waitForSomebody();
+    reader->readDrives(show); // What is known already shows at once, and nobody asks the slow one twice.
+    CHECK(times == 3);
+    CHECK(drives[0].name == "Computer");
+    rig.door.open();
+    REQUIRE(rig.screen.workUntil([&] { return drives[1].name == "Blue stick"; }));
+    CHECK(rig.door.count() == 1);
+
+    const int before = times;
+    reader->readDrives(show);
+    reader->read(songs, rig.intoShown()); // Somebody has gone on, so the names of the drives come too late.
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(times == before + 1);
+}
