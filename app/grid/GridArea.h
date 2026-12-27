@@ -6,6 +6,9 @@
 #include "PitchWheel.h"
 #include "PlayheadLine.h"
 
+#include <functional>
+#include <set>
+
 namespace iconsequence {
 
 struct AppContext;
@@ -39,6 +42,8 @@ public:
 
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
+    using juce::Component::keyStateChanged;
+    bool keyStateChanged(bool isPress, juce::Component*) override;
     void globalFocusChanged(juce::Component* focused) override;
 
     const grid::GridLayout& slotPlaces() const { return places; }
@@ -46,6 +51,9 @@ public:
     const grid::TailsOnScreen& tailsOnScreen() const { return tails; }
     PlayheadLine& playheadLine() { return line; }
     juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
+
+    // For tests, which have no real keys.
+    std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
 
 private:
     // How a press begins, until it moves.
@@ -136,6 +144,7 @@ private:
     void endWheelRun();
     void dropStop(const GridPress&);
     void cancelPress();
+    void restHeldArrows();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow();
@@ -170,6 +179,9 @@ private:
     grid::TailsOnScreen tails;
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
+
+    // Arrows that have placed the copy of Clone, or were down before it waited. They do nothing until they go up.
+    std::set<int> arrowsAtRest;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;
