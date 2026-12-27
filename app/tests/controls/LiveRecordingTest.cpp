@@ -93,7 +93,7 @@ struct RecordingRig : MidiRig {
     {
         switch (keys) {
         case Keys::screen: return touch(isSecond ? 2 : 1, isSecond ? 52 : 48);
-        case Keys::letters: return HeldLetters::press(isSecond ? 'C' : 'Z');
+        case Keys::letters: return HeldLetters::press(isSecond ? 'B' : 'Z');
         case Keys::midi: return midi.send("Keyboard A", keyDown(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
         }
     }
@@ -101,7 +101,7 @@ struct RecordingRig : MidiRig {
     {
         switch (keys) {
         case Keys::screen: return lift(isSecond ? 2 : 1);
-        case Keys::letters: return letGoOf(isSecond ? 'C' : 'Z');
+        case Keys::letters: return letGoOf(isSecond ? 'B' : 'Z');
         case Keys::midi: return midi.send("Keyboard A", keyUp(isSecond ? 52 : 48).withTimeStamp(secondsNow()));
         }
     }
@@ -317,8 +317,9 @@ TEST_CASE("notes that are played without a gap are all written")
         rig.press(keys, true); // The first key goes up a little later.
         rig.goTo(300);
         rig.letGo(keys);
-        rig.goTo(500);
+        rig.goTo(480);
         rig.letGo(keys, true);
+        rig.goTo(510);
         CHECK(rig.steps() == "n.n.-...");
         CHECK(rig.noteAt(0, 0)->pitch == Pitch{48});
         CHECK(rig.noteAt(0, 2)->pitch == Pitch{52});
@@ -476,6 +477,7 @@ TEST_CASE("after a jump, a key from before it writes nothing more")
     rig.touch(1, 48);
     rig.goTo(850);
     rig.lift(1);
+    rig.goTo(900);
     CHECK(rig.steps() == "n" + std::string(19, '.') + "n.-" + std::string(9, '.')); // From step 17 on.
 }
 
