@@ -116,32 +116,88 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("the second row of the left shelf works while the mixer is open")
+TEST_CASE("while the mixer covers the notes, no button and no key changes or selects them")
+{
+    PageWithButtons rig;
+    rig.workspace.copy();
+    rig.deliverChanges();
+    const auto noteButtons = {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
+                              "Cut",   "Copy",        "Paste",                    "Select track", "Select all",
+                              "Glide"};
+    const auto checkThatTheyAreOn = [&](bool areOn) {
+        for (const char* title : noteButtons) {
+            CAPTURE(title);
+            CHECK(find(rig.page, title).isEnabled() == areOn);
+        }
+        CHECK(find<juce::Slider>(rig.page, "Velocity").isEnabled() == areOn);
+    };
+    checkThatTheyAreOn(true);
+    rig.clickButton("Mixer");
+    REQUIRE(rig.workspace.isGridCovered());
+    checkThatTheyAreOn(false);
+
+    constexpr auto command = juce::ModifierKeys::commandModifier;
+    for (const auto& key :
+         {juce::KeyPress{juce::KeyPress::deleteKey}, juce::KeyPress{juce::KeyPress::backspaceKey},
+          juce::KeyPress{juce::KeyPress::leftKey}, juce::KeyPress{juce::KeyPress::rightKey},
+          juce::KeyPress{juce::KeyPress::upKey}, juce::KeyPress{juce::KeyPress::downKey},
+          juce::KeyPress{'x', command, 0}, juce::KeyPress{'v', command, 0}, juce::KeyPress{'a', command, 0}}) {
+        CAPTURE(key.getTextDescription());
+        rig.type(key);
+        CHECK(rig.app.editor.song() == rig.song);
+        CHECK(rig.workspace.selection() == SlotRect::single(rig.start));
+    }
+    rig.clickSlot({4, 9});
+    CHECK(rig.workspace.selection() == SlotRect::single(rig.start));
+    CHECK(rig.isPanelOpen());
+
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.isPanelOpen());
+    checkThatTheyAreOn(true);
+}
+
+TEST_CASE("while the mixer covers the notes, a piano key sounds and writes nothing")
 {
     PageWithButtons rig;
     rig.clickButton("Mixer");
-    REQUIRE(rig.isPanelOpen());
-    rig.clickButton("Clone notes to the right");
-    CHECK(rig.at(start.track, 5) == rig.at(start.track, start.step));
-    rig.clickButton("Step forward");
-    CHECK(rig.workspace.cursor() == SlotPosition{1, 6});
-    rig.clickButton("Step back");
+    const Press press = rig.workspace.pressKey(Pitch{72});
+    CHECK(press != Press::none);
+    CHECK(rig.run(4800) > 0.0f);
+    rig.workspace.letGo(press);
+    CHECK(rig.app.editor.song() == rig.song);
+
+    rig.clickButton("Mixer");
+    rig.workspace.letGo(rig.workspace.pressKey(Pitch{72}));
+    CHECK(rig.app.editor.song() != rig.song);
+}
+
+TEST_CASE("Undo and Redo work while the mixer covers the notes, by button and by key")
+{
+    PageWithButtons rig;
     rig.clickButton("Clear");
+    const Song cleared = rig.app.editor.song();
+    REQUIRE(cleared != rig.song);
+    rig.clickButton("Mixer");
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == rig.song);
+    rig.clickButton("Redo");
+    CHECK(rig.app.editor.song() == cleared);
+    rig.type(juce::KeyPress{'z', juce::ModifierKeys::commandModifier, 0});
     CHECK(rig.app.editor.song() == rig.song);
     CHECK(rig.isPanelOpen());
 }
 
-TEST_CASE("beside the open mixer, Escape first ends Clone and then closes the mixer")
+TEST_CASE("the mixer puts Clone away, and nothing of it is left when it closes")
 {
     PageWithButtons rig;
-    rig.clickButton("Mixer");
     rig.clickButton(cloneTitle);
     REQUIRE(rig.workspace.isCloning());
-    rig.type(juce::KeyPress::escapeKey);
+    rig.clickButton("Mixer");
     CHECK_FALSE(rig.workspace.isHalfDone());
     CHECK(rig.isPanelOpen());
     rig.type(juce::KeyPress::escapeKey);
     CHECK_FALSE(rig.isPanelOpen());
+    CHECK(rig.app.editor.song() == rig.song);
 }
 
 TEST_CASE("a panel covers a button as a whole or not at all")

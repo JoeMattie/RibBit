@@ -1,33 +1,18 @@
 #include "MixerPanel.h"
-#include "../look/SilentTrackText.h"
 
 namespace iconsequence {
 
-namespace {
-constexpr int spaceBetween = 4;
-
-Volume usualMasterVolume()
-{
-    return Song{}.masterVolume;
-}
-} // namespace
-
 MixerPanel::MixerPanel(AppContext& contextToUse)
-    : context(contextToUse),
-      shownSong(context.editor.song().identity.value),
-      master("Master", "Master volume", usualMasterVolume())
+    : context(contextToUse), shownSong(context.editor.song().identity.value)
 {
-    setTitle("Mixer");
+    setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    for (int track = 0; track < trackCount; ++track) {
-        const auto settings = [this, track] { return context.editor.song().tracks[static_cast<size_t>(track)]; };
-        auto* strip = tracks.add(new mixer::TrackStrip(track + 1));
-        add(*strip, [track](Volume volume) { return setTrackVolume(track, volume); });
-        strip->onMute = [this, track, settings] { press(setMuted(track, !settings().mute)); };
-        strip->onSolo = [this, track, settings] { press(setSolo(track, !settings().solo)); };
-    }
-    add(master, [](Volume volume) { return setMasterVolume(volume); });
+    for (int track = 0; track < trackCount; ++track)
+        connectTrack(track);
+    connect(board.masterStrip(), [](Volume volume) { return setMasterVolume(volume); });
+    for (int place = 0; place < effectPlaceCount; ++place)
+        addCard(place);
 
     context.songChanges.addChangeListener(this);
     showSong();
@@ -36,26 +21,60 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
 MixerPanel::~MixerPanel()
 {
     context.songChanges.removeChangeListener(this);
-    endUndoStep(); // The panel can close while a fader is held.
+    endUndoStep(); // The panel can close while a slider is held.
 }
 
-void MixerPanel::add(mixer::VolumeControl& control, std::function<Command(Volume)> commandFor)
+void MixerPanel::connectTrack(int track)
+{
+    const auto settings = [this, track] { return context.editor.song().tracks[static_cast<size_t>(track)]; };
+    auto& strip = *board.strips()[track];
+    connect(strip, [track](Volume volume) { return setTrackVolume(track, volume); });
+    strip.onMute = [this, track, settings] { press(setMuted(track, !settings().mute)); };
+    strip.onSolo = [this, track, settings] { press(setSolo(track, !settings().solo)); };
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        auto* box = strip.sendBoxes()[place];
+        connect(*box);
+        box->onValueChange = [this, track, place, box] {
+            change(*box, setSend(track, place, Volume::clamped(box->amount())));
+        };
+    }
+}
+
+void MixerPanel::addCard(int place)
+{
+    auto* card = cards.add(new mixer::EffectCard(place + 1));
+    for (auto* box : card->boxes())
+        connect(*box);
+    card->onChange = [this, place](mixer::SliderBox& box, const Effect& effect) {
+        change(box, setEffect(place, effect));
+    };
+    card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
+    addAndMakeVisible(card);
+}
+
+void MixerPanel::connect(mixer::VolumeControl& control, std::function<Command(Volume)> commandFor)
 {
     control.onChange = [this, &control, commandFor](Volume volume) { change(control, commandFor(volume)); };
-    // A step to undo of its own, also right after the wheel or while another fader is held.
+    // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, commandFor](Volume volume) { context.workspace.change(commandFor(volume)); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };
-    addAndMakeVisible(control);
 }
 
-void MixerPanel::change(mixer::VolumeControl& control, const Command& command)
+void MixerPanel::connect(mixer::SliderBox& box)
 {
-    if (heldFaders == 0) {
-        if (turned != &control)
+    box.onDragStart = [this] { grab(); };
+    box.beforeMove = [this] { showSong(); };
+    box.onDragEnd = [this] { letGo(); };
+}
+
+void MixerPanel::change(const juce::Component& slider, const Command& command)
+{
+    if (heldSliders == 0) {
+        if (turned != &slider)
             endUndoStep();
-        turned = &control;
+        turned = &slider;
         startTimer(mixer::VolumeControl::pauseMilliseconds);
     }
     context.workspace.change(command, this);
@@ -70,13 +89,13 @@ void MixerPanel::press(const Command& command)
 
 void MixerPanel::grab()
 {
-    if (heldFaders++ == 0)
+    if (heldSliders++ == 0)
         endUndoStep();
 }
 
 void MixerPanel::letGo()
 {
-    if (--heldFaders == 0)
+    if (--heldSliders == 0)
         endUndoStep();
 }
 
@@ -91,37 +110,24 @@ void MixerPanel::showSong()
 {
     const auto& song = context.editor.song();
     if (std::exchange(shownSong, song.identity.value) != song.identity.value) {
-        for (auto* track : tracks)
-            track->forgetInput();
-        master.forgetInput();
+        board.forgetInput();
+        for (auto* card : cards)
+            card->forgetInput();
     }
-    for (int track = 0; track < trackCount; ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
-    master.show(song.masterVolume);
-}
-
-void MixerPanel::paint(juce::Graphics& g)
-{
-    // Each number stands between two faders. The lines show which one it belongs to, and the bright ones which tracks
-    // belong together.
-    for (int index = 0; index < tracks.size(); ++index) {
-        const bool endsGroup = (index + 1) % tracksInPattern == 0;
-        const int thickness = endsGroup ? 2 : 1;
-        g.setColour(endsGroup ? look::colour::textQuiet : look::colour::divider);
-        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, 0, thickness, getHeight());
-    }
+    board.show(song);
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->show(song.effects[static_cast<size_t>(place)]);
 }
 
 void MixerPanel::resized()
 {
+    constexpr int spaceBetween = 7;
     auto area = getLocalBounds();
-    const auto place = [&area](mixer::VolumeControl& control) {
-        control.setBounds(area.removeFromLeft(mixer::VolumeControl::width));
+    const int width = (area.getWidth() - spaceBetween * (cards.size() - 1)) / cards.size();
+    for (auto* card : cards) {
+        card->setBounds(area.removeFromLeft(width));
         area.removeFromLeft(spaceBetween);
-    };
-    for (auto* track : tracks)
-        place(*track);
-    place(master);
+    }
 }
 
 } // namespace iconsequence

@@ -4,7 +4,8 @@
 
 namespace iconsequence::grid {
 
-// Does what an editing key asks for. Returns false for every other key.
+// Does what an editing key asks for. Returns false for every other key. While something covers the grid, only undo and
+// redo do anything.
 //   Left, right          the same as the STEP buttons
 //   Up, down             the track above or below
 //   Delete               clear

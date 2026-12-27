@@ -1027,6 +1027,16 @@ void Workspace::setWriting(bool shouldWrite)
     tellModeChanged();
 }
 
+void Workspace::setGridCovered(bool isCovered)
+{
+    if (gridIsCovered == isCovered)
+        return;
+    holdTogether();
+    finishChord();
+    gridIsCovered = isCovered;
+    tellModeChanged();
+}
+
 Note Workspace::nextNote(Pitch pitch) const
 {
     return {.pitch = pitch, .instrument = currentInstrument, .velocity = nextVelocity, .glide = false};

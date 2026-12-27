@@ -15,6 +15,7 @@ void moveCursorToTrack(Workspace& workspace, int distance)
 struct Shortcut {
     juce::KeyPress key;
     void (*action)(Workspace&);
+    bool worksWhileCovered = false;
 };
 
 const std::vector<Shortcut>& shortcuts()
@@ -33,9 +34,9 @@ const std::vector<Shortcut>& shortcuts()
         {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }},
         {Key{'v', command, 0}, [](Workspace& w) { w.paste(); }},
         {Key{'a', command, 0}, [](Workspace& w) { w.selectAll(); }},
-        {Key{'z', command, 0}, [](Workspace& w) { w.undo(); }},
-        {Key{'y', command, 0}, [](Workspace& w) { w.redo(); }},
-        {Key{'z', command | Mods::shiftModifier, 0}, [](Workspace& w) { w.redo(); }},
+        {Key{'z', command, 0}, [](Workspace& w) { w.undo(); }, true},
+        {Key{'y', command, 0}, [](Workspace& w) { w.redo(); }, true},
+        {Key{'z', command | Mods::shiftModifier, 0}, [](Workspace& w) { w.redo(); }, true},
     };
     return list;
 }
@@ -64,7 +65,8 @@ bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())
         if (key == shortcut.key) {
-            shortcut.action(workspace);
+            if (shortcut.worksWhileCovered || !workspace.isGridCovered())
+                shortcut.action(workspace);
             return true;
         }
     return false;

@@ -1,24 +1,31 @@
 #pragma once
 
-#include "TrackStrip.h"
+#include "EffectCard.h"
+#include "MixerBoard.h"
 
 namespace iconsequence {
 
-// The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it.
+// The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
+// grid, and the settings of the effects under the controls. MixerButton opens it.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
+                         public PanelOverGrid,
                          private juce::ChangeListener,
                          private juce::Timer {
 public:
     explicit MixerPanel(AppContext&);
     ~MixerPanel() override;
 
-    void paint(juce::Graphics&) override;
+    juce::Component& partOverGrid() override { return board; }
+
     void resized() override;
 
 private:
-    void add(mixer::VolumeControl&, std::function<Command(Volume)> commandFor);
-    void change(mixer::VolumeControl&, const Command&);
+    void connect(mixer::VolumeControl&, std::function<Command(Volume)> commandFor);
+    void connect(mixer::SliderBox&);
+    void connectTrack(int track);
+    void addCard(int place);
+    void change(const juce::Component& slider, const Command&);
     void press(const Command&);
     void grab();
     void letGo();
@@ -31,14 +38,14 @@ private:
     AppContext& context;
     Identity shownSong;
 
-    // One turn of a fader is one step to undo. Two faders that are held at the same time are one step together,
+    // One turn of a slider is one step to undo. Two sliders that are held at the same time are one step together,
     // or every small move would be a step of its own.
-    int heldFaders = 0;
-    mixer::VolumeControl* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
+    int heldSliders = 0;
+    const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
 
-    // Last, because a fader that is held when the panel closes still says that it was let go.
-    juce::OwnedArray<mixer::TrackStrip> tracks;
-    mixer::VolumeControl master;
+    // Last, because a slider that is held when the panel closes still says that it was let go.
+    mixer::MixerBoard board;
+    juce::OwnedArray<mixer::EffectCard> cards;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

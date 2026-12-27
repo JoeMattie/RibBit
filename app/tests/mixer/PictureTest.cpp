@@ -74,7 +74,7 @@ constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler th
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
-TEST_CASE("the Mixer button opens the mixer, with the grid and the controls still in view")
+TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of the effects under the controls")
 {
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
@@ -83,7 +83,9 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
 
     auto& fader = test::find<juce::Slider>(page, "Track 1 volume");
     const auto areas = layout::areaBounds();
-    CHECK(areas.largePanel.contains(page.getLocalArea(&fader, fader.getLocalBounds())));
+    CHECK(areas.grid.contains(page.getLocalArea(&fader, fader.getLocalBounds())));
+    auto& repeats = test::find<juce::Slider>(page, "FX 1 Repeats");
+    CHECK(areas.largePanel.contains(page.getLocalArea(&repeats, repeats.getLocalBounds())));
 
     const auto type = [&](const juce::String& name, const char* amount) {
         test::find<juce::Label>(page, name + " volume number").setText(amount, juce::sendNotificationSync);
@@ -94,8 +96,21 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     type("Track 5", "5");
     type("Track 6", "0");
     type("Master", "90");
-    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
+    for (const char* name :
+         {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo", "Add a delay to FX 2", "Add a delay to FX 3"})
         test::click(page, name);
+    test::deliverMessages();
+    const auto turn = [&](const juce::String& name, int amount) {
+        test::find<juce::Slider>(page, name).setValue(amount, juce::sendNotificationSync);
+    };
+    turn("Track 1 send to FX 1", 25);
+    turn("Track 4 send to FX 1", 60);
+    turn("Track 4 send to FX 2", 100);
+    turn("Track 16 send to FX 3", 8);
+    turn("FX 2 Left", 4);
+    turn("FX 2 Repeats", 55);
+    turn("FX 2 High cut", 20);
+    turn("FX 3 Right", 16);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
     page.setSize(960, 600); // The smallest window.

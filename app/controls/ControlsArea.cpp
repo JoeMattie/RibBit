@@ -191,7 +191,7 @@ void ControlsArea::refresh()
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
-    const bool canEdit = !workspace.isHalfDone();
+    const bool canEdit = workspace.canEditNotes();
     velocity.setEnabled(canEdit);
     glide.setEnabled(canEdit && note);
     glide.setOn(note && note->glide);

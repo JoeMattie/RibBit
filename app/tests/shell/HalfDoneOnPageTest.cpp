@@ -2,7 +2,6 @@
 
 #include "PageWithButtons.h"
 
-#include <ranges>
 #include <string>
 
 using namespace iconsequence;
@@ -51,59 +50,6 @@ void pressByScreenReader(PageWithButtons& rig, const juce::String& title)
 {
     REQUIRE(screenReaderViewOf(find(rig.page, title))->getActions().invoke(juce::AccessibilityActionType::toggle));
     deliverMessages();
-}
-
-// Buttons of the mixer.
-
-enum class Way { mouse, key, screenReader };
-
-struct MixerPress {
-    juce::String title;
-    std::size_t track; // From 0.
-    bool TrackSettings::* setting;
-};
-const std::vector mixerPresses{MixerPress{"Track 3 mute", 2, &TrackSettings::mute},
-                               MixerPress{"Track 5 solo", 4, &TrackSettings::solo},
-                               MixerPress{"Track 3 mute", 2, &TrackSettings::mute}};
-
-void pressBy(Way way, PageWithButtons& rig, const juce::String& title)
-{
-    if (way == Way::mouse) {
-        rig.clickButton(title);
-    } else if (way == Way::key) {
-        rig.pressWithReturn(title);
-    } else {
-        pressByScreenReader(rig, title);
-    }
-}
-
-// Makes all presses, and returns the song before the first one and after each.
-std::vector<Song> pressInMixer(Way way, PageWithButtons& rig)
-{
-    const Waiting waiting{rig};
-    std::vector<Song> songs{rig.app.editor.song()};
-    for (const auto& [title, track, setting] : mixerPresses) {
-        CAPTURE(title);
-        Song expected = songs.back();
-        bool& isOn = expected.tracks[track].*setting;
-        isOn = !isOn;
-        pressBy(way, rig, title);
-        CHECK(rig.app.editor.song() == expected);
-        CHECK(find(rig.page, title).getToggleState() == isOn);
-        CHECK_FALSE(find(rig.page, "Undo").isEnabled());
-        waiting.check();
-        songs.push_back(expected);
-    }
-    return songs;
-}
-
-void checkUndoGoesBackThrough(const std::vector<Song>& songs, PageWithButtons& rig)
-{
-    for (const auto& earlier : songs | std::views::reverse) {
-        CHECK(find(rig.page, "Undo").isEnabled());
-        rig.clickButton("Undo");
-        CHECK(rig.app.editor.song() == earlier);
-    }
 }
 
 // Velocity.
@@ -208,76 +154,6 @@ struct Button {
 const std::vector buttons{Button{"Clone", cloneTitle}, Button{"Select", selectTitle}};
 } // namespace
 
-TEST_CASE("MUTE and SOLO work while Clone waits, and then the copy lands and Undo goes back in order")
-{
-    for (const Way way : {Way::mouse, Way::key, Way::screenReader})
-        for (const bool isPlaying : {false, true})
-            for (const bool closesMixerFirst : {false, true}) {
-                CAPTURE(static_cast<int>(way));
-                CAPTURE(isPlaying);
-                CAPTURE(closesMixerFirst);
-                PageWithButtons rig;
-                rig.clickButton("Mixer");
-                if (isPlaying)
-                    play(rig);
-                rig.clickButton(cloneTitle);
-                REQUIRE(rig.workspace.isCloning());
-                const auto songs = pressInMixer(way, rig);
-                if (closesMixerFirst)
-                    rig.clickButton("Mixer");
-                CHECK(rig.isPanelOpen() != closesMixerFirst);
-                CHECK(rig.workspace.isCloning());
-
-                rig.clickSlot(target);
-                CHECK_FALSE(rig.workspace.isHalfDone());
-                CHECK(rig.at(target.track, target.step) == rig.at(start.track, start.step));
-                CHECK(rig.app.editor.song().tracks == songs.back().tracks);
-                checkUndoGoesBackThrough(songs, rig);
-                CHECK(rig.app.editor.song() == rig.song);
-                CHECK(rig.workspace.isPlaying() == isPlaying);
-            }
-}
-
-TEST_CASE("MUTE and SOLO work while Select waits, which then selects between its two corners")
-{
-    for (const Way way : {Way::mouse, Way::key, Way::screenReader})
-        for (const bool isPlaying : {false, true}) {
-            CAPTURE(static_cast<int>(way));
-            CAPTURE(isPlaying);
-            PageWithButtons rig;
-            rig.clickButton("Mixer");
-            if (isPlaying)
-                play(rig);
-            rig.workspace.pressSelect(); // The mixer covers its button.
-            auto songs = pressInMixer(way, rig);
-            rig.clickSlot(target);
-            rig.clickButton("Mixer");
-            REQUIRE(rig.workspace.isSelecting());
-            rig.clickButton(selectTitle);
-            CHECK_FALSE(rig.workspace.isHalfDone());
-            CHECK(rig.workspace.selection() == SlotRect::spanning(start, target));
-            CHECK(rig.app.editor.song() == songs.back());
-            songs.pop_back();
-            checkUndoGoesBackThrough(songs, rig);
-            CHECK(rig.app.editor.song() == rig.song);
-        }
-}
-
-TEST_CASE("MUTE and SOLO do nothing while the mouse holds the copy of Clone on the grid, as in any drag")
-{
-    PageWithButtons rig;
-    rig.clickButton("Mixer");
-    rig.clickButton(cloneTitle);
-    rig.pressSlot(target);
-    for (const auto& press : mixerPresses) {
-        rig.touchButton(press.title);
-        CHECK(rig.app.editor.song() == rig.song);
-        CHECK_FALSE(find(rig.page, press.title).getToggleState());
-    }
-    rig.releaseSlot(target);
-    CHECK(rig.at(target.track, target.step) == rig.at(start.track, start.step));
-}
-
 TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it until they end")
 {
     for (const auto& button : buttons)
@@ -339,23 +215,7 @@ TEST_CASE("Velocity shows the note at the cursor when the end of Select moves th
     CHECK(rig.number().isEnabled());
 }
 
-TEST_CASE("MUTE also works while a number is typed in the mixer and Clone waits, and the number counts")
-{
-    PageWithButtons rig;
-    rig.clickButton("Mixer");
-    rig.clickButton(cloneTitle);
-    auto& number = find<juce::Label>(rig.page, "Track 3 volume number");
-    rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
-    REQUIRE(number.isBeingEdited());
-    rig.type(juce::KeyPress{'4', {}, '4'});
-    rig.clickButton("Track 5 mute");
-    CHECK_FALSE(number.isBeingEdited());
-    CHECK(rig.app.editor.song().tracks[2].volume == Volume{4});
-    CHECK(rig.app.editor.song().tracks[4].mute);
-    CHECK(rig.workspace.isCloning());
-}
-
-TEST_CASE("an arrow places the copy of Clone, but not while a number is typed or a fader of the mixer is chosen")
+TEST_CASE("an arrow places the copy of Clone, but not while a number is typed")
 {
     constexpr SlotPosition beside{start.track, start.step + 1};
     const auto check = [&](PageWithButtons& rig, bool isPlaced) {
@@ -388,34 +248,11 @@ TEST_CASE("an arrow places the copy of Clone, but not while a number is typed or
         check(rig, true);
         rig.checkThatItSays(rig.usual);
     }
-    SUBCASE("while the Mixer is open")
-    {
-        PageWithButtons rig;
-        rig.clickButton("Mixer");
-        rig.clickButton(cloneTitle);
-        rig.type(juce::KeyPress::rightKey);
-        check(rig, true);
-        CHECK(rig.isPanelOpen());
-    }
-    SUBCASE("with a fader chosen, which moves instead")
-    {
-        PageWithButtons rig;
-        rig.clickButton("Mixer");
-        rig.clickButton(cloneTitle);
-        auto& fader = find<juce::Slider>(rig.page, "Track 3 volume");
-        fader.grabKeyboardFocus();
-        REQUIRE(fader.hasKeyboardFocus(false));
-        const auto before = fader.getValue();
-        rig.type(juce::KeyPress::rightKey);
-        CHECK(fader.getValue() > before);
-        check(rig, false);
-    }
     SUBCASE("with a number being typed, where the arrow goes through the digits")
     {
         PageWithButtons rig;
-        rig.clickButton("Mixer");
         rig.clickButton(cloneTitle);
-        auto& number = find<juce::Label>(rig.page, "Track 3 volume number");
+        auto& number = find<juce::Label>(rig.page, "Tempo number");
         rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
         REQUIRE(number.isBeingEdited());
         for (const int key :

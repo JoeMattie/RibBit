@@ -141,19 +141,20 @@ void LeftShelf::addPitchButtons()
 
 void LeftShelf::refresh()
 {
-    const bool canEdit = !workspace.isHalfDone();
+    const bool canEdit = workspace.canEditNotes();
     loop.setOn(workspace.isLooping());
-    undo.setEnabled(canEdit && context.editor.canUndo());
-    redo.setEnabled(canEdit && context.editor.canRedo());
+    undo.setEnabled(!workspace.isHalfDone() && context.editor.canUndo());
+    redo.setEnabled(!workspace.isHalfDone() && context.editor.canRedo());
 
     const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
     clear.setEnabled(canEdit && std::ranges::any_of(selected, holdsAnything));
-    clone.setEnabled(workspace.canClone() || workspace.isSelecting()); // A press on it also ends Select.
+    // A press on it also ends Select.
+    clone.setEnabled(!workspace.isGridCovered() && (workspace.canClone() || workspace.isSelecting()));
     clone.setOn(workspace.isCloning());
-    cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
+    cloneToTheRight.setEnabled(!workspace.isGridCovered() && workspace.canCloneToTheRight());
     select.setOn(workspace.isSelecting());
     for (auto* button : {&stepBack, &stepForward})
-        button->setEnabled(!workspace.isCloning());
+        button->setEnabled(!workspace.isGridCovered() && !workspace.isCloning());
     for (auto* button : {&patternBreak, &stopNote})
         button->setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;

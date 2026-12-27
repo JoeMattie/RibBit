@@ -195,6 +195,13 @@ public:
     /// Only the first of the two.
     bool isGridHeld() const { return gridIsHeld; }
 
+    /// Something lies over the grid, so nobody sees what happens to the notes. Until it is gone, a piano key only sounds,
+    /// and the buttons and keys that change or select notes are off. Undo and Redo work.
+    void setGridCovered(bool);
+    bool isGridCovered() const { return gridIsCovered; }
+    /// For those buttons. Some of them need more than this.
+    bool canEditNotes() const { return !isHalfDone() && !gridIsCovered; }
+
     // Clone and Select. After one press they are half done, and never both. All else then waits as during a drag, and
     // the screen stays at its column. They end without changing anything with cancelHalfDone(), with a press on the
     // other button, and when the cursor, the selection or the column on screen changes. Neither button does anything
@@ -450,7 +457,7 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !isDragging(); }
+    bool isWritingKeys() const { return writing && !isDragging() && !gridIsCovered; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -567,6 +574,7 @@ private:
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool gridIsHeld = false;
+    bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
     HeldNotes held;

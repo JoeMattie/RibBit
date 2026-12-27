@@ -24,6 +24,7 @@ inline const juce::Colour groupLine{0xff000000};   // Only for the lines after t
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
+inline const juce::Colour boxFill{0xff1e5e3c}; // The filled part of a box with text on it
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn = outline;
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO

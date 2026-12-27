@@ -83,6 +83,7 @@ public:
     {
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
+        context.workspace.setGridCovered(false);
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
             pauseClicks();
@@ -172,13 +173,14 @@ private:
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        // Clone is in reach beside the mixer.
+        // A screen reader can press Clone behind the panel.
         panel->onEscape = [&workspace = context.workspace] {
             const bool wasHalfDone = workspace.isHalfDone();
             workspace.cancelHalfDone();
             return wasHalfDone;
         };
-        panel->place(titlePart, contentPart);
+        panel->place(titlePart, contentPart, layout::areaBounds().grid);
+        context.workspace.setGridCovered(panel->coversGrid());
         addAndMakeVisible(*panel);
         guardKeys();
         if (question != nullptr)
