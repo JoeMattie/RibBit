@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
+#include "files/SongWindow.h"
 
 namespace iconsequence::test {
 
@@ -53,6 +54,7 @@ DeskRig::DeskRig(std::unique_ptr<juce::PropertySet> settings, std::optional<AppF
     : folders(otherFolders.value_or(disk.appFolders())),
       ownModel(std::make_unique<AppModel>(std::move(settings), files(browsed)))
 {
+    app.settings.setValue(SongWindow::asListSetting, true); // The gallery has tests of its own.
     settle();
     keeper->events.clear();
 }

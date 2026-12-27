@@ -1,5 +1,5 @@
 #include "SongPictureBox.h"
-#include "../grid/RaisedKey.h"
+#include "SharpSquare.h"
 
 namespace iconsequence {
 
@@ -51,18 +51,9 @@ void SongPictureBox::paint(juce::Graphics& g)
     g.setColour(look::colour::divider);
     g.drawRect(getLocalBounds());
 
-    const auto area = getLocalBounds().reduced(frameAndSpace);
-    const auto pixels = grid::Pixels::under(*this, g);
-    // Only whole pixels. Rounding may have made it smaller by a hair.
-    const auto side = static_cast<int>(static_cast<float>(area.getWidth()) * pixels.perUnit + 0.01f);
-    draw(side, pixels.perUnit);
-    if (!picture.isValid())
-        return;
-    // It begins on a whole pixel, so that it stays sharp.
-    const auto corner = (pixels.origin + area.getPosition().toFloat() * pixels.perUnit).roundToInt().toFloat();
-    const auto size = static_cast<float>(side) / static_cast<float>(picture.getWidth()); // 1, or still the old one
-    g.drawImageTransformed(
-        picture, juce::AffineTransform::scale(size).translated(corner - pixels.origin).scaled(1.0f / pixels.perUnit));
+    const SharpSquare square{*this, g, getLocalBounds().reduced(frameAndSpace)};
+    draw(square.side, square.pixelsInUnit);
+    square.draw(g, picture);
 }
 
 // Only one at a time. When it is there, paint() comes back for what has changed meanwhile.

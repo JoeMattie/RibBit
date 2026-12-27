@@ -513,6 +513,16 @@ void savePicturesOfFolders()
     rig.openSongWindow();
     auto& browser = *rig.songBrowser();
     rig.saveBothSizes("window-songs");
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    const auto type = [&](const juce::String& text) {
+        title.selectAll();
+        title.insertTextAtCaret(text);
+    };
+    type("Night bus v2");
+    rig.saveBothSizes("window-rename");
+    type("Rain on the tram");
+    rig.saveBothSizes("window-title-taken");
+    type("Night bus");
     browser.choose(songs / "Rain on the tram.rib");
     rig.saveBothSizes("window-another-song-chosen");
     browser.choose(songs / "Band");
