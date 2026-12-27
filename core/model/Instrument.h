@@ -86,6 +86,13 @@ inline bool hasOtherOscillators(const Instrument& sound)
     return std::ranges::any_of(sound.otherOscillators, [](const ControlValues& oscillator) { return !oscillator.empty(); });
 }
 
+/// The drawn wave of an oscillator, also while it plays another one. Null without one.
+inline const DrawnWave* drawnWaveIn(const ControlValues& settings)
+{
+    const auto position = settings.find(std::string(drawnWaveSetting));
+    return position == settings.end() ? nullptr : std::get_if<DrawnWave>(&position->second);
+}
+
 /// Whether one of the other oscillators plays.
 inline bool isOn(const ControlValues& oscillator)
 {
