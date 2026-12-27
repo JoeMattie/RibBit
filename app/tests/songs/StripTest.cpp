@@ -617,7 +617,7 @@ TEST_CASE("what is held at the edge scrolls the strip, to the last and to the fi
         rig.mouse.press(middle(99));
         rig.mouse.dragTo(leftEdge);
         rig.mouse.hold(5000);
-        CHECK(isGap(0));
+        CHECK(isGap(0) != isPattern); // So near the edge, a pattern gets a column of its own.
         rig.mouse.release();
         rig.deliverChanges();
         CHECK(placeOf(rig, 2) == 0);
@@ -890,7 +890,8 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
           "Drag with the right button to the right to repeat it, or to the left to select a group.");
     CHECK(tooltipAt(0, 1) == "Column 1, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it, with "
                              "Ctrl or the middle button to clone it, or with Shift to repeat it. Right-click to take "
-                             "it out.");
+                             "it out. With the right button, drag it to the right to repeat it, to the left to "
+                             "draw a box around several, or up or down to change its number.");
     CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
     CHECK(tooltipAt(1, 1).contains("No pattern plays here."));
     CHECK(tooltipAt(1, 1).contains("Right-click to put a copy of the selected pattern here."));

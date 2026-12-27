@@ -615,7 +615,7 @@ TEST_CASE("tails follow every change of the notes at once, and nothing old stays
 TEST_CASE("a pitch, a stop, a block or a copy that is still on the pointer shows the tails that the release will leave")
 {
     WatchedGrid t{onOneTrack({{4, noteOf(held)}})};
-    t.pressRight({track, 4});
+    t.pressMiddle({track, 4});
     for (const auto step : {7, 15, 11}) {
         t.finger.dragTo(t.centreOf({track, step}));
         CHECK(t.checkRedraw());
@@ -759,7 +759,7 @@ TEST_CASE("pictures of the tails: a full pattern, the smallest window, silent tr
     test::TestGrid t;
     t.openPattern(test::patternWithManyStops(), test::songWithEverySound());
     std::vector<juce::Image> drags;
-    t.pressRight({0, 0});
+    t.pressMiddle({0, 0});
     t.finger.dragTo(t.centreOf({0, 3}));
     drags.push_back(test::drawGrid(t.grid.shownPicture(), 1.5f));
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});

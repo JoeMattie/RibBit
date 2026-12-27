@@ -13,6 +13,9 @@ public:
 
     void show(const Song&); // Call this after every change.
     void showNothing();     // Until the next song. Call it before another one, or the old picture stays for a moment.
+    // Draws the shown song for a file: always 936 x 936, as large and sharp as the box has it on a sharp screen. The
+    // function that this gives may run on any thread.
+    std::function<juce::Image()> drawingForFile() const;
 
     // For tests, which have to wait for it.
     bool isDrawing() const { return drawing.isWaiting(); }

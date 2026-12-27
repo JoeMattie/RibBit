@@ -167,7 +167,7 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT ${test_time_limit})
 
-    foreach(check IN ITEMS check_app check_package check_zip)
+    foreach(check IN ITEMS check_app check_package check_zip sign_app)
         add_test(NAME app_${check} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/${check}_test.py")
         set_tests_properties(app_${check} PROPERTIES LABELS app TIMEOUT ${test_time_limit})
     endforeach()

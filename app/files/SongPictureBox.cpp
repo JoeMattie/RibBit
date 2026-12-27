@@ -5,7 +5,13 @@ namespace iconsequence {
 
 namespace {
 constexpr int frameAndSpace = 4; // On each side of the picture
+
+juce::Image drawn(const Song& song, int side, float pixelsInUnit, const songs::DigitShapes& digits)
+{
+    const auto columns = static_cast<int>(song.order.size());
+    return songs::songPicture(song, songs::songPictureLayout(columns, side, pixelsInUnit), digits);
 }
+} // namespace
 
 SongPictureBox::SongPictureBox()
 {
@@ -32,6 +38,13 @@ void SongPictureBox::showNothing()
     picture = {};
     drawing.forget();
     repaint();
+}
+
+std::function<juce::Image()> SongPictureBox::drawingForFile() const
+{
+    constexpr int side = 936;
+    constexpr float pixelsInUnit = 2;
+    return [shown = song, digitsToUse = digits] { return drawn(shown, side, pixelsInUnit, digitsToUse); };
 }
 
 void SongPictureBox::paint(juce::Graphics& g)
@@ -63,11 +76,10 @@ void SongPictureBox::draw(int side, float pixelsInUnit)
     isOutdated = false;
     drawing.ask(
         [shown = song, side, pixelsInUnit, digitsToUse = digits] {
-            const auto columns = static_cast<int>(shown.order.size());
-            return songs::songPicture(shown, songs::songPictureLayout(columns, side, pixelsInUnit), digitsToUse);
+            return drawn(shown, side, pixelsInUnit, digitsToUse);
         },
-        [this](const juce::Image& drawn) {
-            picture = drawn;
+        [this](const juce::Image& newPicture) {
+            picture = newPicture;
             repaint();
         });
 }

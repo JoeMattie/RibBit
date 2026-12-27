@@ -143,6 +143,12 @@ void TestGrid::pressRight(SlotPosition slot)
     finger.press(centreOf(slot));
 }
 
+void TestGrid::pressMiddle(SlotPosition slot)
+{
+    finger.held = juce::ModifierKeys::middleButtonModifier;
+    finger.press(centreOf(slot));
+}
+
 void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)
 {
     finger.press(centreOf(from));

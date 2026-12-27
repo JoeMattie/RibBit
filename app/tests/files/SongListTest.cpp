@@ -504,15 +504,16 @@ TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on fro
 TEST_CASE("Tab goes through the open song first, and then through the folder beside it")
 {
     SongsPage rig;
+    rig.saveOpenSongAs("Tram"); // Save picture has something to do then.
     const auto parts = [&rig] {
         juce::StringArray names;
         for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Close, "
+    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, Save picture, Close, "
                      "Path, Folder above, Folders and songs, Cancel");
-    rig.click(rig.placeOfRow(1)); // Now Open and Delete have something to do, and both exports have not.
+    rig.click(rig.placeOfRow(1)); // Not a real song. Open and Delete have something to do, and the exports have not.
     CHECK(parts() == "Title, Author, New, Save as, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
 }
 

@@ -280,7 +280,7 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
     CHECK_FALSE(rig.button("Export project file").isEnabled());
     CHECK_FALSE(rig.button("Export WAV or MP3").isEnabled());
     CHECK_FALSE(rig.saysUnsaved());
-    for (const auto* name : {"New", "Save as", "Open", "Delete", "Cancel"})
+    for (const auto* name : {"New", "Save as", "Save picture", "Open", "Delete", "Cancel"})
         CHECK(rig.button(name).isEnabled());
 
     SUBCASE("without any, the shortcut and the button on the page write nothing")

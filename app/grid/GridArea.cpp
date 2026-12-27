@@ -215,6 +215,9 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         if (const auto slot = landingOfStop(done))
             putStop(*slot);
         break;
+    case PressKind::eraser:
+        letGoOfEraser(done);
+        break;
     }
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
@@ -276,6 +279,8 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::UpDownResizeCursor;
     if (press && press->kind == PressKind::carriedStop)
         return juce::MouseCursor::DraggingHandCursor;
+    if (press && press->kind == PressKind::eraser)
+        return juce::MouseCursor::LeftRightResizeCursor;
     if (!press || press->kind != PressKind::block)
         return juce::MouseCursor::NormalCursor;
     return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
@@ -347,15 +352,21 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     press->now = point;
     if (press->kind == PressKind::pitch)
         dragPitchTo(point, held.isShiftDown());
+    if (press->kind == PressKind::eraser)
+        eraseUpTo(point.x);
     refresh();
 }
 
 void GridArea::beginDrag()
 {
-    const auto isFilled = !std::holds_alternative<Empty>(workspace.shownSlot(press->from));
+    const auto& contents = workspace.shownSlot(press->from);
+    const auto isFilled = !std::holds_alternative<Empty>(contents);
+    const auto isMiddle = press->kind == PressKind::middleClick;
     press->actionWithoutKeys = press->kind == PressKind::secondPress ? DragAction::copy : workspace.dragAction();
     const auto drawsBox = !isFilled || press->held.isShiftDown() || press->drawsBoxToTheLeft();
-    press->kind = drawsBox ? PressKind::selectionBox : PressKind::block;
+    const auto carriesStop = isMiddle && !std::holds_alternative<PatternBreak>(contents);
+    const auto kindOfDrag = carriesStop ? PressKind::carriedStop : PressKind::block;
+    press->kind = drawsBox ? PressKind::selectionBox : kindOfDrag;
     press->startsOnFilledSlot = isFilled;
     press->grabbed = slotsMovingWith(press->from);
     workspace.letGoOfNotes();
@@ -382,27 +393,53 @@ std::vector<NotePitch> GridArea::notesMovingWith(SlotPosition slot) const
     return notes;
 }
 
-// To the left it draws a box. Otherwise a note changes its pitch, together with all selected ones, or a stop is pulled
-// out of it to the right. Up or down makes a note of a stop. In other directions a stop or a break is copied, and
-// nothing begins there before the pointer leaves the slot.
+// To the left it draws a box, and to the right it erases, but with Shift it draws a box there too. Up or down a note
+// changes its pitch, together with all selected ones, a stop becomes a note, and a break is copied. Boxes and copies
+// from a stop or a break wait until the pointer leaves the slot.
 void GridArea::beginRightDrag(juce::Point<float> point, bool hasLeftSlot)
 {
     const auto& contents = workspace.shownSlot(press->from);
     if (std::holds_alternative<Empty>(contents))
         return cancelPress(); // Undo or a key has taken it away since the press.
+    const auto isToTheRight = press->firstDirection == FirstDirection::right;
+    if (isToTheRight && !press->held.isShiftDown()) {
+        if (press->finger.getType() != juce::MouseInputSource::InputSourceType::mouse)
+            return cancelPress(); // A long press of a finger or a pen counts as the right button, but never erases.
+        press->kind = PressKind::eraser;
+        return;
+    }
     if (std::holds_alternative<Stop>(contents) && press->firstDirection == FirstDirection::upOrDown)
         return turnStopIntoNote(point);
     const auto isNote = std::holds_alternative<Note>(contents);
-    if (!isNote && !hasLeftSlot)
-        return;
-    if (!isNote || press->drawsBoxToTheLeft())
-        return beginDrag();
-    if (press->firstDirection == FirstDirection::right) {
-        press->kind = PressKind::carriedStop;
-    } else {
+    if (isNote && press->firstDirection == FirstDirection::upOrDown) {
         press->kind = PressKind::pitch;
         press->pitchDrag.emplace(notesMovingWith(press->from), press->start.y);
+    } else if (hasLeftSlot || (isNote && press->drawsBoxToTheLeft())) {
+        beginDrag();
     }
+}
+
+// Each slot goes when the pointer passes its middle, and the first one together with the second. A fast drag leaves
+// none out, and nothing comes back.
+void GridArea::eraseUpTo(float x)
+{
+    const auto before = press->erasedTo;
+    for (int step = before.value_or(press->from.step) + 1; step < stepCount; ++step) {
+        if (x < places.slot({press->from.track, step}).getCentreX())
+            break;
+        press->erasedTo = step;
+    }
+    if (press->erasedTo != before)
+        workspace.tryErasing(press->erasedSlots());
+}
+
+// Before it has erased anything, a stop or a break that is let go where it was pressed was clicked.
+void GridArea::letGoOfEraser(const GridPress& done)
+{
+    if (done.erasedTo)
+        workspace.change(clearSlots(workspace.shownPlace(), done.erasedSlots()));
+    else if (!std::holds_alternative<Note>(workspace.shownSlot(done.from)) && places.slotAt(done.now) == done.from)
+        workspace.change(clearSlots(workspace.shownPlace(), SlotRect::single(done.from)));
 }
 
 // It waits for the first whole step, so that a right click with a hand that shakes still erases the stop. The other
@@ -562,6 +599,12 @@ SlotDistance GridArea::GridPress::distance() const
     return limitToGrid(grabbed, {.tracks = to.track - from.track, .steps = to.step - from.step});
 }
 
+// From where it began up to where it has come.
+SlotRect GridArea::GridPress::erasedSlots() const
+{
+    return SlotRect::spanning(from, {from.track, erasedTo.value_or(from.step)});
+}
+
 void GridArea::cancelPress()
 {
     if (!press)
@@ -593,6 +636,8 @@ grid::GridPicture GridArea::pictureNow()
     } else if (const auto* corners = workspace.openSelection()) {
         const auto showsPointer = pointed && !corners->isSecondCornerSet;
         showOpenBox(picture, showsPointer ? SlotRect::spanning(corners->from, *pointed) : corners->box());
+    } else {
+        picture.redness = workspace.redness();
     }
     picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
@@ -610,6 +655,12 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
             picture.selection = SlotRect::single(*slot);
             picture.cursor = *slot;
         }
+        return;
+    }
+    if (press->kind == PressKind::eraser) {
+        const auto place = workspace.shownPlace();
+        if (press->erasedTo)
+            picture.slots = afterChange(editor.song(), place, clearSlots(place, press->erasedSlots()));
         return;
     }
     if (press->kind == PressKind::selectionBox) {
@@ -684,6 +735,14 @@ void GridArea::selectionChanged()
     if (press && press->selectionBefore != workspace.selection())
         cancelPress();
     refresh();
+}
+
+// The frame turns red together with the notes that go, and then green again in small steps.
+void GridArea::erased()
+{
+    constexpr int millisecondsBetweenSteps = 40;
+    refresh();
+    fading.startTimer(millisecondsBetweenSteps);
 }
 
 void GridArea::modeChanged()

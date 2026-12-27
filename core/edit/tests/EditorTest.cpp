@@ -199,15 +199,15 @@ TEST_CASE("with no undo steps allowed, undo is never offered")
     CHECK(editor.song().tempo == Tempo{150});
 }
 
-TEST_CASE("only the last 100 changes can be undone")
+TEST_CASE("only the last 200 changes can be undone")
 {
     Editor editor;
-    for (int i = 0; i < 130; ++i)
+    for (int i = 0; i < 230; ++i)
         REQUIRE(editor.apply(setTempo(Tempo{40 + i})).ok());
     int undone = 0;
     while (editor.undo())
         ++undone;
-    CHECK(undone == 100);
+    CHECK(undone == 200);
 }
 
 TEST_CASE("undoing back to the saved song counts as saved")
