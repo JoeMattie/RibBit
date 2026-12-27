@@ -125,6 +125,10 @@ Drawing drawingOf(Icon icon)
     case Icon::drive:
         return {.lines = "M3 7 H21 A2 2 0 0 1 23 9 V16 A2 2 0 0 1 21 18 H3 A2 2 0 0 1 1 16 V9 A2 2 0 0 1 3 7 Z",
                 .solid = "M16 11 H19.5 V14 H16 Z"};
+    case Icon::song:
+        return {.lines = "M9 18 V6 L20 4 V16",
+                .solid = "M4 18 A2.5 2.5 0 1 0 9 18 A2.5 2.5 0 1 0 4 18 Z "
+                         "M15 16 A2.5 2.5 0 1 0 20 16 A2.5 2.5 0 1 0 15 16 Z"};
     }
     return {};
 }

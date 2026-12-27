@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -748,4 +749,98 @@ TEST_CASE("rename: whatever call fails, the song is complete under one of the tw
             rig.checkOnly(rig.keeper().file(), isSaved ? "B" : "A");
         }
     }
+}
+
+TEST_CASE("rename: Save as to an earlier name while another rename is on its way makes a new file")
+{
+    Rig rig;
+    const fs::path between = desktop / "Late bus.rib";
+    CHECK(rig.app->renameFile(between).renamed); // The screen has heard of this one.
+    rig.keeper().renameFile(newName, [](const RenameEnd& end) { CHECK(end.renamed); });
+    while (!rig.disk.has(newName)) // But not of this one.
+        REQUIRE(rig.app->step(Lane::saves));
+    REQUIRE(rig.keeper().file() == between);
+    rig.app->change("B");
+    bool isSaved = false;
+    rig.keeper().save(oldName, {}, [&](const SaveEnd& end) {
+        isSaved = end.saved;
+        CHECK(end.file == oldName);
+    });
+    rig.app->finishAll();
+    CHECK(isSaved);
+    CHECK(songIn(rig.disk, oldName) == "B");
+    CHECK(songIn(rig.disk, newName) == "A");
+    CHECK(rig.keeper().file() == oldName);
+}
+
+TEST_CASE("rename: a copy of the song before that could not be deleted stays with its own file")
+{
+    Rig rig;
+    rig.leaveUnsaved("B"); // For Bus.rib. The person does not want it.
+    rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+    rig.app->openFile(other);
+    SUBCASE("with a new name") { CHECK(rig.app->renameFile(newName).renamed); }
+    SUBCASE("stopped right after the new name")
+    {
+        rig.disk.afterCall = [&](const std::string& kind, const fs::path&) {
+            if (kind == "rename" && rig.disk.has(newName))
+                throw Stopped{};
+        };
+        CHECK_THROWS_AS(rig.app->renameFile(newName), Stopped);
+        rig.disk.afterCall = {};
+    }
+    rig.killAndStart();
+    REQUIRE(rig.left.size() == 1);
+    CHECK(songIn(rig.disk, rig.left[0].copy) == "B");
+    CHECK(rig.left[0].original == oldName);
+}
+
+TEST_CASE("rename: another program replaces the file right before it gets its new name")
+{
+    Rig rig;
+    rig.leaveUnsaved("B");
+    bool isOldNameTaken = false;
+    SUBCASE("and the old name is free again") {}
+    SUBCASE("and the old name is taken again") { isOldNameTaken = true; }
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename" && !rig.disk.has(newName))
+            rig.disk.put(oldName, "theirs");
+    };
+    rig.disk.afterCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename" && rig.disk.has(newName) && std::exchange(isOldNameTaken, false)) {
+            rig.disk.beforeCall = {};
+            rig.disk.put(oldName, "a third one");
+        }
+    };
+    const RenameEnd end = rig.app->renameFile(newName);
+    rig.disk.beforeCall = rig.disk.afterCall = {};
+    CHECK(!end.renamed);
+    CHECK(end.file == oldName);
+    CHECK(rig.keeper().file() == oldName);
+    CHECK(!end.error.message.empty());
+    const auto atOldName = rig.disk.at(oldName);
+    const auto atNewName = rig.disk.at(newName);
+    CHECK((atOldName == "theirs" || atNewName == "theirs")); // It is never lost.
+    CHECK((atOldName == "theirs" ? !atNewName : atOldName == "a third one"));
+    CHECK(rig.app->save(oldName).trouble == SaveTrouble::nameIsTaken); // And never taken for ours.
+    rig.killAndStart();
+    REQUIRE(rig.left.size() == 1);
+    CHECK(rig.left[0].original == oldName);
+}
+
+TEST_CASE("rename: the file under its new name cannot be read right after the rename")
+{
+    Rig rig;
+    rig.leaveUnsaved("B");
+    rig.disk.failEvery("read", "Night bus", DiskResult::inUse);
+    const RenameEnd end = rig.app->renameFile(newName);
+    CHECK(end.renamed);
+    CHECK(end.file == newName);
+    CHECK(!end.content.has_value());
+    CHECK(rig.keeper().file() == newName);
+    CHECK(songIn(rig.disk, newName) == "A");
+    rig.disk.repair();
+    CHECK(rig.app->save(newName).trouble == SaveTrouble::nameIsTaken);
+    CHECK(songIn(rig.disk, newName) == "A");
+    CHECK(rig.dot());
 }

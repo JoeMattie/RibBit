@@ -13,8 +13,6 @@ While a song has unsaved changes, RibBit writes a recovery copy on this computer
 
 If the app stops before you save and a completed copy is there, the next start offers to recover that song, delete the copy, or leave it for later. A recovered song opens with the unsaved dot, and its first **Save** offers **Save as** before it replaces the original file, or the copy of that file if it was brought over.
 
-> **In test 48, wait after Save as on a slow drive.** After a recovery, the first save uses Save as. Do not save again until the message starts with "Saved" and the new name, such as "Saved Night bus.rib". If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was.
-
 If a drive stops answering while RibBit opens or deletes a song on it, **Save**, **Open**, and closing RibBit wait until it answers. If you have to force RibBit to close, press **Recover** at the next start.
 
 Recovery copies and settings live in RibBit's own `PatternSequencer` folders on this computer, not in **Documents**. On Windows, recovery copies are in Local AppData and settings are in Roaming AppData.

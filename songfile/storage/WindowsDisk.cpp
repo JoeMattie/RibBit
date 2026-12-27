@@ -455,6 +455,31 @@ private:
 
 } // namespace
 
+bool isSameName(std::string_view one, std::string_view other)
+{
+    const auto isAscii = [](std::string_view text) {
+        return std::ranges::all_of(text, [](char letter) { return static_cast<unsigned char>(letter) < 0x80; });
+    };
+    if (isAscii(one) && isAscii(other))
+        return withSmallLetters(one) == withSmallLetters(other);
+    const auto toWide = [](std::string_view text) {
+        const auto convert = [&](wchar_t* letters, int room) {
+            return ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
+                                         letters, room);
+        };
+        std::wstring wide(static_cast<std::size_t>(convert(nullptr, 0)), L'\0');
+        if (wide.empty() || convert(wide.data(), static_cast<int>(wide.size())) == 0)
+            wide.clear();
+        return wide;
+    };
+    const std::wstring first = toWide(one);
+    const std::wstring second = toWide(other);
+    if (first.empty() || second.empty())
+        return withSmallLetters(one) == withSmallLetters(other);
+    return ::CompareStringEx(L"en-US", LINGUISTIC_IGNORECASE, first.data(), static_cast<int>(first.size()),
+                             second.data(), static_cast<int>(second.size()), nullptr, nullptr, 0) == CSTR_EQUAL;
+}
+
 std::optional<NamePlace::Key> NamePlace::keyOf(std::string_view name)
 {
     const auto toWide = [&](wchar_t* letters, int room) {

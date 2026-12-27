@@ -205,11 +205,15 @@ void drawButtonBody(juce::Graphics& g, const juce::Button& button, juce::Rectang
     const auto shape = bounds.toFloat().reduced(thickness / 2);
 
     const auto shade = isPressed ? 0.25f : (isHovered ? 0.1f : 0.0f);
+    const auto isLeftRound = !button.isConnectedOnLeft(), isRightRound = !button.isConnectedOnRight();
+    juce::Path body;
+    body.addRoundedRectangle(shape.getX(), shape.getY(), shape.getWidth(), shape.getHeight(), size::corner,
+                             size::corner, isLeftRound, isRightRound, isLeftRound, isRightRound);
     g.setColour(fill.interpolatedWith(colour::text, shade).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
-    g.fillRoundedRectangle(shape, size::corner);
+    g.fillPath(body);
 
     g.setColour(isFocused ? colour::focus : edge);
-    g.drawRoundedRectangle(shape, size::corner, thickness);
+    g.strokePath(body, juce::PathStrokeType{thickness});
 }
 
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)

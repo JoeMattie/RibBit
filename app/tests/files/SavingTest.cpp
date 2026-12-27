@@ -81,7 +81,8 @@ TEST_CASE("the first Save asks for a name and place, and suggests the title")
         rig.settle();
         CHECK(rig.desk.file() == rig.song("Other name"));
         CHECK_FALSE(rig.desk.hasUnsavedChanges());
-        CHECK(savedSong(rig, rig.song("Other name")).name == "Night bus"); // Title and file name are two things.
+        CHECK(rig.desk.title() == "Other name"); // The title is the name of the file.
+        CHECK(savedSong(rig, rig.song("Other name")).name == "Other name");
         CHECK(rig.ear.message == "Saved Other name.rib.");
     }
     SUBCASE("cancel")

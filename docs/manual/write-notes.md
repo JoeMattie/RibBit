@@ -54,7 +54,7 @@ The edit buttons are in the lower control row, to the right of the button grid.
 
 Copy and cut keep the whole rectangle, including empty slots, stops, and pattern breaks. Paste puts the top-left slot of the copy at the cursor. With **Gaps erase** on behind **Options**, empty slots of the copy erase what is in their way. With **Gaps erase** off, empty slots change nothing. Anything that does not fit at the right or bottom edge is left out. The cursor moves right by the width of the pasted block.
 
-**Clear** empties every selected slot. The Delete key clears the selection too. **Backspace** on `main` erases the step to the left of the selection. See [Move, copy, and change notes](copy-notes.md#erase-with-backspace-on-main).
+**Clear** empties every selected slot. The Delete key clears the selection too.
 
 ## Transpose and rotate
 
@@ -78,7 +78,7 @@ To end every note of a chord, select the tracks of the chord at the step where i
 
 **Undo** and **Redo** are directly to the right of **Loop**. The keyboard shortcuts are Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z. On a Mac, use Cmd instead of Ctrl.
 
-On `main`, Undo covers the last 200 song changes. In test 48, it covers the last 100. A whole drag, paste, chord, or control change counts as one step. Preset files are separate. Undo cannot bring back a preset file that was replaced or deleted. Undo leaves out the cursor, selection, playback, and app settings. Saving does not clear the undo history.
+Undo covers the last 100 song changes in test 49. On `main`, it covers the last 200. A whole drag, paste, chord, or control change counts as one step. Preset files are separate. Undo cannot bring back a preset file that was replaced or deleted. Undo leaves out the cursor, selection, playback, and app settings. Saving does not clear the undo history.
 
 Undo and Redo leave the same column on screen while it is still in the song, also while the song is stopped. They stay on a column that changed itself, however many other columns use the same patterns. If notes in another pattern changed, the **Note Grid** switches to that pattern, also while the screen follows the music. During playback, if Undo or Redo takes away the column on screen, the screen shows the playing column. If the playing column had left the song and Undo or Redo brings it back, the screen shows it again unless you tapped, typed, or changed something in between. When the playing column goes out of the song, the screen shows the nearest column with the same patterns, or what came back. If neither exists, as after **NEW** and Undo, it shows the column that takes the playing column's place, or the last one. Undo of a right-click copy leaves the **Pattern Grid** where it is.
 
