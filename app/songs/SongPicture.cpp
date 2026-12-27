@@ -12,11 +12,16 @@ namespace iconsequence::songs {
 namespace {
 const juce::Colour emptyPlace{0xff101114};
 
+// Between two large chips, as a share of a slot. It is as wide as in the Pattern Grid, but set here for the picture.
+constexpr float gapShare = 2.0f / look::size::slotWidth;
+constexpr float gapBeforeChip = 0.5f; // This much of the gap also stays free along the edges of the square.
+
 class SongPainter {
 public:
     SongPainter(juce::Graphics& graphics, const Song& songToDraw, const SongPictureLayout& layoutToUse,
                 const DigitShapes& digitsToUse)
-        : g(graphics), song(songToDraw), layout(layoutToUse), digits(digitsToUse), sounds(songToDraw)
+        : g(graphics), song(songToDraw), layout(layoutToUse), digits(digitsToUse), sounds(songToDraw),
+          smallChips(layoutToUse.slotWidth, layoutToUse.slotHeight), fineness(finenessFor(layoutToUse.slotWidth))
     {
     }
 
@@ -27,7 +32,7 @@ public:
         const auto placesIn = [](float space, float slot) { return static_cast<int>(std::ceil(space / slot)); };
         for (int row = -placesIn(layout.top, layout.slotHeight); topOf(row) < side; ++row)
             for (int column = -placesIn(layout.left, layout.slotWidth); leftOf(column) < side; ++column)
-                paint(chipAt(column, row), patternAt(column, row));
+                paint(slotAt(column, row), patternAt(column, row));
     }
 
 private:
@@ -39,17 +44,28 @@ private:
         return layout.top + static_cast<float>(row) * layout.slotHeight + block * layout.blockSpace;
     }
 
-    // Slots begin and end on whole pixels, so that the spaces between the chips are equally wide.
-    juce::Rectangle<float> chipAt(int column, int row) const
+    // On whole pixels, so that the spaces between the chips are equally wide.
+    juce::Rectangle<int> slotAt(int column, int row) const
     {
-        const auto left = juce::roundToInt(leftOf(column)), right = juce::roundToInt(leftOf(column + 1));
-        const auto top = juce::roundToInt(topOf(row));
-        const auto bottom = juce::roundToInt(topOf(row) + layout.slotHeight);
-        const auto space = std::max(1, juce::roundToInt(layout.slotWidth * (1 - chipWidth / look::size::slotWidth)));
-        const auto before = space / 2;
-        return juce::Rectangle<int>::leftTopRightBottom(left + before, top + before, right - (space - before),
-                                                        bottom - (space - before))
-            .toFloat();
+        const auto top = topOf(row);
+        return juce::Rectangle<int>::leftTopRightBottom(
+            juce::roundToInt(leftOf(column)), juce::roundToInt(top), juce::roundToInt(leftOf(column + 1)),
+            juce::roundToInt(top + layout.slotHeight));
+    }
+
+    juce::Rectangle<float> largeChipIn(juce::Rectangle<int> slot) const
+    {
+        const auto gap = std::max(1, juce::roundToInt(layout.slotWidth * gapShare));
+        const auto before = static_cast<int>(static_cast<float>(gap) * gapBeforeChip), after = gap - before;
+        const auto chip = slot.withTrimmedLeft(before).withTrimmedTop(before);
+        return chip.withTrimmedRight(after).withTrimmedBottom(after).toFloat();
+    }
+
+    // At least one point for each pixel, or nearly.
+    static patterns::Fineness finenessFor(float slotWidth)
+    {
+        return slotWidth <= 6 ? patterns::Fineness::tiny
+                              : slotWidth <= 26 ? patterns::Fineness::small : patterns::Fineness::full;
     }
 
     std::optional<PatternId> patternAt(int column, int row) const
@@ -60,12 +76,14 @@ private:
         return place < song.order.size() ? song.order[place].at(row % rowCount) : std::nullopt;
     }
 
-    void paint(juce::Rectangle<float> chip, std::optional<PatternId> pattern)
+    void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern)
     {
-        if (!pattern)
-            return paintChip(g, chip, emptyPlace, layout.hasDetails ? chipline::onEmptyPlace : chipline::none);
-        paintChip(g, chip, fillOf(*pattern, chip), layout.hasDetails ? chipline::usual : chipline::none);
-        if (layout.hasDetails)
+        const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
+        const auto fill = pattern ? fillOf(*pattern, chip) : juce::FillType{emptyPlace};
+        if (!layout.hasDetails)
+            return smallChips.paint(g, chip, fill);
+        paintChip(g, chip, fill, pattern ? chipline::usual : chipline::onEmptyPlace);
+        if (pattern)
             paintNumber(chip, *pattern);
     }
 
@@ -74,7 +92,8 @@ private:
         const auto [found, isNew] = gradients.try_emplace(id);
         auto& gradient = found->second;
         if (const auto* pattern = isNew ? song.findPattern(id) : nullptr)
-            gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds), juce::SoftwareImageType{});
+            gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds), juce::SoftwareImageType{},
+                                            fineness);
         return gradient.isValid() ? patterns::fillWith(gradient, chip) : juce::FillType{look::colour::pattern};
     }
 
@@ -104,6 +123,8 @@ private:
     const SongPictureLayout& layout;
     const DigitShapes& digits;
     const patterns::SongSounds sounds;
+    const SmallChips smallChips;
+    const patterns::Fineness fineness;
     std::map<PatternId, juce::Image> gradients;
 };
 } // namespace

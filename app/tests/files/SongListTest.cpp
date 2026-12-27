@@ -509,7 +509,7 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
         names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
     CHECK(names.joinIntoString(", ") == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, "
-                                        "Comment, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
+                                        "Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")
