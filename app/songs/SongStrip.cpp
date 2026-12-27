@@ -570,8 +570,9 @@ void SongStrip::useKeys(const juce::ModifierKeys& keys)
     const auto copies = copiesNow();
     if (std::exchange(held->copies, copies) == copies)
         return;
-    held->hasRoom = hasRoomNow();
     aimAtPointer(held->pointer);
+    // After aiming, because a box moves back into the grid as a whole, and what it was aimed at before can lie outside.
+    held->hasRoom = hasRoomNow();
     showWhatIsLifted();
     columns->updateMouseCursor();
 }
