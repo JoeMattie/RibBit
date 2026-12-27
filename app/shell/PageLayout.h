@@ -8,6 +8,7 @@ inline constexpr int pageWidth = 1280;
 inline constexpr int pageHeight = 800;
 
 struct AreaBounds {
+    // The buttons come up into the lower left corner of the controls. The others lie apart.
     juce::Rectangle<int> files, songs, grid, controls, buttons, synth, keyboard;
 
     // In the corner of `files`, above the song's name.

@@ -14,6 +14,9 @@ public:
     // May delete the panel. Comes a moment after the click or key press, and never once the panel is gone.
     std::function<void()> onClose;
 
+    // Asked before Escape closes the panel. True when Escape has ended something else, and the panel stays.
+    std::function<bool()> onEscape = [] { return false; };
+
     void paint(juce::Graphics&) override;
     bool hitTest(int x, int y) override;
     bool keyPressed(const juce::KeyPress&) override;

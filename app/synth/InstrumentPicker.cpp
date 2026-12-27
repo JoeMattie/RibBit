@@ -80,7 +80,7 @@ void InstrumentPicker::refresh()
 void InstrumentPicker::refreshSetNotes()
 {
     const auto isNoteSelected = workspace.isNoteSelected();
-    setNotes.setEnabled(isNoteSelected);
+    setNotes.setEnabled(isNoteSelected && !workspace.isHalfDone());
     setNotes.setTooltip(isNoteSelected ? "Gives the selected notes this instrument"
                                        : "Select a note first, to give it this instrument");
 }

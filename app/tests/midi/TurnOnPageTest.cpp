@@ -175,3 +175,40 @@ TEST_CASE("a melody without gaps keeps each note on its own step while Width tur
         CHECK(rig.undoAll() == 8);
     });
 }
+
+TEST_CASE("Clone and Select end a held chord, also after a turn of Width, and the next key begins a chord of its own")
+{
+    for (const char* title : {"Clone notes", "Select between two slots"})
+        for (const bool isTurned : {false, true}) {
+            CAPTURE(title);
+            CAPTURE(isTurned);
+            forAllKeys([&](TurningPage& rig) {
+                auto& workspace = rig.app.workspace;
+                rig.down(c);
+                rig.after(10);
+                rig.down(e);
+                rig.after(300);
+                if (isTurned)
+                    rig.turnWidth();
+                rig.click(rig.placeOf(rig.button("Close"))); // The panel covers the buttons.
+                REQUIRE(workspace.hasOpenChord());
+                rig.click(rig.placeOf(find(rig.page, title)));
+                REQUIRE(workspace.isHalfDone());
+                CHECK_FALSE(workspace.hasOpenChord());
+                rig.after(300);
+                rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+                CHECK_FALSE(workspace.isHalfDone());
+                CHECK(workspace.cursor() == SlotPosition{0, 0});
+
+                rig.down(g);
+                rig.after(200);
+                CHECK(rig.notesOn(0) == std::vector{g, e}); // On the slot of the cursor, where C was.
+                workspace.undo();
+                CHECK(rig.notesOn(0) == std::vector{c, e});
+                for (const int key : {c, e, g})
+                    rig.up(key);
+                CHECK(workspace.cursor() == SlotPosition{0, 0});
+                CHECK(rig.undoAll() == (isTurned ? 2 : 1));
+            });
+        }
+}
