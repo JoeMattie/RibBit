@@ -4,6 +4,9 @@
 
 namespace iconsequence::test {
 
+// The class in tests/synth has this name too. With the same full name, a program that uses both would mix them up.
+inline namespace forGrid {
+
 // A window that JUCE takes for a real one, although nothing appears on the screen. Presses go the whole way through
 // JUCE here: it finds the component, gives it the focus and knows where the release belongs.
 class HiddenWindow final : public juce::Component {
@@ -122,5 +125,7 @@ private:
 
     juce::Point<float> pointer;
 };
+
+} // namespace forGrid
 
 } // namespace iconsequence::test
