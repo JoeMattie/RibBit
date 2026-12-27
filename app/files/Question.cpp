@@ -490,7 +490,7 @@ Question mayBeOpenSong(const juce::File& song)
 
 Question notDeletedDriveIsGone(const juce::File& song)
 {
-    return message(song.getFileNameWithoutExtension() + " was not deleted, because its drive is gone.", {});
+    return message(song.getFileNameWithoutExtension() + " was not deleted.", "Its drive is gone.");
 }
 
 Question changedSinceAsked(const juce::String& fileName, bool isThere)
@@ -511,8 +511,8 @@ WaitsForDrive waitsToOpen(const juce::File& song)
 
 Question notOpenedNow(const juce::File& song)
 {
-    return message(song.getFileNameWithoutExtension() + " was not opened, because RibBit is still waiting for a drive.",
-                   "Try again in a moment.");
+    return message(song.getFileNameWithoutExtension() + " was not opened.",
+                   "RibBit is still waiting for a drive. Try again in a moment.");
 }
 
 Question isBeingDeleted(const juce::File& song)

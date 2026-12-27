@@ -186,8 +186,8 @@ TEST_CASE("a drive hangs: a song that is opened from outside says that it did no
     rig.saveOpenSongAs("Bus");
     const auto isNotOpened = [&] {
         REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }));
-        CHECK(rig.asked() == "Tram was not opened, because RibBit is still waiting for a drive.");
-        CHECK(rig.askedText() == "Try again in a moment.");
+        CHECK(rig.asked() == "Tram was not opened.");
+        CHECK(rig.askedText() == "RibBit is still waiting for a drive. Try again in a moment.");
         rig.desk.answer(0);
         rig.drive.letAnswer();
         rig.keeper->letReadsGo();
@@ -300,7 +300,7 @@ TEST_CASE("the drive goes out between the question and Delete: the app says so, 
     WithStick rig;
     rig.askToDelete(rig.nightBus);
     REQUIRE(rig.asked().contains("Move"));
-    auto says = juce::String{"Night bus was not deleted, because its drive is gone."};
+    juce::String says = "Night bus was not deleted.", why = "Its drive is gone.";
     SUBCASE("the drive is out")
     {
         rig.drive.disk().isOut = [stick = rig.stickPath](const auto& path) { return isIn(stick, path); };
@@ -314,10 +314,11 @@ TEST_CASE("the drive goes out between the question and Delete: the app says so, 
     {
         DeskRig::putOnDisk(rig.nightBus, "another one");
         says = questions::quoted("Night bus.rib") + " was not deleted.";
+        why = "It has changed since the app asked. The file is still there.";
     }
     rig.answer("Delete");
     CHECK(rig.asked() == says);
-    CHECK(rig.askedText().contains("It has changed since the app asked.") == !says.contains("drive"));
+    CHECK(rig.askedText() == why);
     CHECK(rig.recycled.empty());
     rig.answer("OK");
     CHECK(rig.desk.question() == nullptr);
