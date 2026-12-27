@@ -1055,6 +1055,7 @@ void Workspace::dropCarried()
 {
     if (!carried)
         return;
+    holdTogether(); // Keys that still wait were pressed during the move, so they are only heard.
     const bool hasMoved = carriedFrom().has_value();
     if (openStep == StepOf::carry)
         collectStepOf(StepOf::nobody);
