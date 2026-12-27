@@ -507,9 +507,12 @@ void Workspace::turnOver(PatternSide side)
 {
     if (side == sideInView)
         return; // Such as after Undo of a velocity, and the chord that is held goes on.
+    holdTogether(); // Keys that wait belong to the side on which they came.
     closeChord();
     sideInView = side;
     const bool wasArmed = forgetArmed();
+    if (showsBack())
+        recordOn = false; // Or a recording would begin by itself as soon as the notes are in view again.
     beginOrEndTake();
     lastErasure.reset();
     showVelocityOfNoteAtCursor();
