@@ -102,14 +102,14 @@ private:
 };
 
 // Shows above everything else where a pattern lands: a frame around the slot, or a line where two columns meet, with a
-// plus in the row. For copies of whole columns, there is only the line, with the plus half way down.
+// plus in the row if it is a copy. For copies of whole columns, there is only the line, with the plus half way down.
 class DropMark final : public juce::Component {
 public:
     DropMark();
 
-    void show(const CopyTarget&, std::optional<CopyOfPattern>); // Without a kind for a pattern that only moves
+    void show(const DropTarget&, std::optional<CopyOfPattern>); // Without a kind for a pattern that only moves
     void showColumns(int place, CopyOfPattern);                 // They come in at this place.
-    const CopyTarget& target() const { return shown.target; }
+    const DropTarget& target() const { return shown.target; }
     std::optional<CopyOfPattern> copies() const { return shown.copies; }
     bool isForColumns() const { return shown.isForColumns; }
 
@@ -117,7 +117,7 @@ public:
 
 private:
     struct Face {
-        CopyTarget target;
+        DropTarget target;
         std::optional<CopyOfPattern> copies;
         bool isForColumns = false;
 
@@ -128,6 +128,24 @@ private:
     Face shown;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
+};
+
+// The box around several patterns: red while it is drawn, and green when it is done.
+class BlockFrame final : public juce::Component {
+public:
+    BlockFrame();
+
+    void show(const PatternBlock&, bool isDone);
+    const PatternBlock& block() const { return shown; }
+    bool isDone() const { return isGreen; }
+
+    void paint(juce::Graphics&) override;
+
+private:
+    PatternBlock shown;
+    bool isGreen = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockFrame)
 };
 
 // One column of the song: its number, and below it a slot for each row.

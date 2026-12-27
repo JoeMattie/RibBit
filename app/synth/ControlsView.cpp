@@ -10,18 +10,22 @@ namespace iconsequence {
 namespace {
 constexpr float waveLineThickness = 1.5f;
 
-double widthOfPulse(const OpenInstrument& instrument)
+double widthIn(const OpenInstrument& instrument)
 {
     return instrument.value(controlInfo(Control::width));
 }
 } // namespace
 
 ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview)
-    : instrument(openInstrument), preview(notePreview), pulseWidth(widthOfPulse(openInstrument))
+    : instrument(openInstrument), preview(notePreview), display(openInstrument), width(widthIn(openInstrument))
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
     shown = shownControls();
+    waveList.setWantsKeyboardFocus(false); // The waves have it, and the list follows them.
+    waveList.setScrollBarsShown(true, false);
+    waveList.setScrollBarThickness(synthpage::scrollBarOfWaves);
+    waveList.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
 }
 
 std::vector<const ControlInfo*> ControlsView::shownControls() const
@@ -43,16 +47,36 @@ void ControlsView::refresh()
         tile->refresh();
     for (const auto& choices : buttons)
         choices->refresh();
-    showWidthOfPulse();
+    if (waves() == nullptr)
+        return;
+    display.refresh();
+    showWidth();
+    scrollToChosenWave();
 }
 
-void ControlsView::showWidthOfPulse()
+ChoiceButtons* ControlsView::waves() const
 {
-    if (const auto now = widthOfPulse(instrument); std::exchange(pulseWidth, now) == now)
-        return;
     for (const auto& choices : buttons)
         if (choices->control().control == Control::waveform)
-            choices->redrawPicture(static_cast<int>(Waveform::pulse));
+            return choices.get();
+    return nullptr;
+}
+
+void ControlsView::showWidth()
+{
+    if (const auto now = widthIn(instrument); std::exchange(width, now) != now)
+        waves()->redrawPictures();
+}
+
+// Only when another wave is chosen. Whoever has scrolled away from the chosen one wants to see the others.
+void ControlsView::scrollToChosenWave()
+{
+    const auto chosen = waves()->boundsOfChosen();
+    const auto wave = instrument.value(controlInfo(Control::waveform));
+    if (chosen.isEmpty() || std::exchange(waveInView, wave) == wave)
+        return;
+    const auto view = waveList.getViewArea();
+    waveList.setViewPosition(0, juce::jlimit(chosen.getBottom() - view.getHeight(), chosen.getY(), view.getY()));
 }
 
 ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) const
@@ -60,7 +84,7 @@ ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) con
     if (info.control != Control::waveform)
         return nullptr;
     return [this](juce::Graphics& g, int waveform, juce::Rectangle<float> area) {
-        g.strokePath(waveShape(static_cast<Waveform>(waveform), pulseWidth, area),
+        g.strokePath(waveShape(static_cast<Waveform>(waveform), width, area).line,
                      juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
     };
 }
@@ -91,6 +115,11 @@ void ControlsView::makeControls()
     int order = 1;
     for (const auto& block : blocks) {
         for (const auto& place : block.places) {
+            if (place.control->control == Control::waveform) {
+                placeWavesAndDisplay(place, order++);
+                displayHeading = block.headingBounds.withLeft(display.getX());
+                continue;
+            }
             auto& component = componentFor(place);
             addAndMakeVisible(component);
             component.setExplicitFocusOrder(order++);
@@ -100,20 +129,41 @@ void ControlsView::makeControls()
     repaint();
 }
 
+void ControlsView::placeWavesAndDisplay(const synthpage::ControlPlace& place, int order)
+{
+    const auto places = synthpage::makeRoomForDisplay(place);
+    auto& all = buttonsFor(place);
+    all.setButtonsInRow(places.wavesInRow);
+    waveList.setViewedComponent(&all, false);
+    addAndMakeVisible(waveList);
+    addAndMakeVisible(display);
+    waveList.setExplicitFocusOrder(order);
+    waveList.setBounds(places.list);
+    all.setSize(places.list.getWidth() - synthpage::scrollBarOfWaves - synthpage::gapInBlock, places.heightOfAllWaves);
+    display.setBounds(places.display);
+    scrollToChosenWave();
+}
+
+ChoiceButtons& ControlsView::buttonsFor(const synthpage::ControlPlace& place)
+{
+    auto found = std::ranges::find(buttons, place.control, [](const auto& choices) { return &choices->control(); });
+    if (found == buttons.end()) {
+        found = buttons.insert(
+            found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
+        if (place.control->control == Control::waveform)
+            (*found)->onChoose = [this] { preview.hearChosenWaveform(); };
+    }
+    return **found;
+}
+
 juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place)
 {
-    const auto isForThis = [&](const auto& component) { return &component->control() == place.control; };
     if (place.control->choicesInView) {
-        auto found = std::ranges::find_if(buttons, isForThis);
-        if (found == buttons.end()) {
-            found = buttons.insert(
-                found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
-            if (place.control->control == Control::waveform)
-                (*found)->onChoose = [this] { preview.hearChosenWaveform(); };
-        }
-        (*found)->setButtonsInRow(place.choicesInRow);
-        return **found;
+        auto& choices = buttonsFor(place);
+        choices.setButtonsInRow(place.choicesInRow);
+        return choices;
     }
+    const auto isForThis = [&](const auto& component) { return &component->control() == place.control; };
     auto found = std::ranges::find_if(tiles, isForThis);
     if (found == tiles.end())
         found = tiles.insert(found, std::make_unique<ControlTile>(instrument, *place.control));
@@ -126,6 +176,7 @@ void ControlsView::paint(juce::Graphics& g)
     g.setFont(look::font::label());
     for (const auto& block : blocks)
         g.drawText(toText(block.heading).toUpperCase(), block.headingBounds, juce::Justification::centredLeft);
+    g.drawText("DISPLAY", displayHeading, juce::Justification::centredLeft);
 }
 
 } // namespace iconsequence

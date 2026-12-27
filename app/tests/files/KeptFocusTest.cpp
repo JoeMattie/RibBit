@@ -142,7 +142,8 @@ TEST_CASE("a click on Don't save that came too early or brought the window back,
 TEST_CASE("in no question does Return after a press that did not count give an answer that loses something")
 {
     using namespace questions;
-    const std::vector<Question> all{saveChanges("Bus"),        copyStaysBehind(),
+    const std::vector<Question> all{losesChangesByOpening("Bus", "Tram"),
+                                    saveChanges("Bus"),        copyStaysBehind(),
                                     fileChangedOnDisk("Bus"),  nameIsTaken("Bus"),
                                     replaceWithRecovered("Bus"), deleteSong("Bus", true),
                                     exportStillRuns("Bus"),    recoverSong({}),

@@ -4,6 +4,7 @@
 #include "ControlLayout.h"
 #include "ControlTile.h"
 #include "NotePreview.h"
+#include "SynthDisplay.h"
 
 namespace iconsequence {
 
@@ -25,8 +26,12 @@ private:
     std::vector<const ControlInfo*> shownControls() const;
     void makeControls();
     juce::Component& componentFor(const synthpage::ControlPlace&);
+    ChoiceButtons& buttonsFor(const synthpage::ControlPlace&);
     ChoiceButtons::DrawPicture pictureFor(const ControlInfo&) const;
-    void showWidthOfPulse();
+    ChoiceButtons* waves() const;
+    void placeWavesAndDisplay(const synthpage::ControlPlace&, int order);
+    void scrollToChosenWave();
+    void showWidth();
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -34,7 +39,11 @@ private:
     std::vector<synthpage::ControlBlock> blocks;
     std::vector<std::unique_ptr<ControlTile>> tiles;
     std::vector<std::unique_ptr<ChoiceButtons>> buttons;
-    double pulseWidth; // In the picture of the wave Pulse, also while another wave is chosen.
+    juce::Viewport waveList;
+    SynthDisplay display;
+    juce::Rectangle<int> displayHeading;
+    double width; // In the pictures of the waves.
+    std::optional<double> waveInView; // The last one that the list scrolled to.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)
 };

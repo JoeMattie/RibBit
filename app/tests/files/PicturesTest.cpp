@@ -149,6 +149,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"bring-back-songs", questions::bringBackSongs(lostSongs(), exampleFolders())},
             {"songs-not-back", questions::songsNotBack(notBack)},
             {"save-changes", questions::saveChanges("Night bus")},
+            {"open-loses-changes", questions::losesChangesByOpening("Night bus", "Rain on the tram")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
@@ -223,7 +224,7 @@ bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
 }
 
 const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
-                                        "Delete",  "Cancel export", "Delete the copies"};
+                                        "Delete",  "Cancel export", "Delete the copies", "Lose changes"};
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")

@@ -89,19 +89,20 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     saveNew.onClick = [this] { pressSecond(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
+    savePicture.onClick = [this] { desk.savePicture(fileOfShownSong(), picture.drawingForFile()); };
     newSong.setTooltip("Starts an empty song");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
     exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
     connectBrowser();
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
-    for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &newSong, &save, &saveNew,
-                                                                   &exportFile, &exportSound, &picture, &close, &path,
-                                                                   &up, &songs, &open, &cancel, &remove}) {
+    for (auto* component : std::initializer_list<juce::Component*>{
+             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture, &close,
+             &path, &up, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
-    for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound})
+    for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
     message.setColour(juce::Label::textColourId, look::colour::textQuiet);
     message.setFont(look::font::body());
@@ -316,6 +317,28 @@ void SongWindow::refreshSaving()
     if (isLeftUnsaved && !unsavedNote->isVisible())
         tellScreenReader(*this, unsavedNote->getTitle());
     unsavedNote->setVisible(isLeftUnsaved);
+    refreshSavePicture();
+}
+
+juce::File SongWindow::fileOfShownSong() const
+{
+    if (!preview.isOn())
+        return desk.file();
+    const auto* chosen = browser.chosen();
+    return chosen != nullptr && preview.song() != nullptr ? fileOf(chosen->path) : juce::File{};
+}
+
+void SongWindow::refreshSavePicture()
+{
+    // It stays as it is while a song is being read, or it would flicker for everyone who walks through the list.
+    const auto isComing = preview.isOn() && preview.song() == nullptr && preview.message().isEmpty();
+    const auto canSavePicture = fileOfShownSong() != juce::File{};
+    if (isComing)
+        return;
+    savePicture.setEnabled(canSavePicture);
+    savePicture.setTooltip(canSavePicture   ? "Saves the picture below as a PNG file, beside the file of the song"
+                           : preview.isOn() ? "There is no picture of this song."
+                                            : "Save the song first. The picture goes beside its file.");
 }
 
 void SongWindow::refreshBrowser()
@@ -378,7 +401,7 @@ void SongWindow::resized()
         side.removeFromTop(gap);
     }
     placeRow({&newSong, &save, &saveNew});
-    placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
+    placeRow({&exportFile, &exportSound, &savePicture});
     pictureArea = side.removeFromTop(side.getWidth());
     placePicture();
 

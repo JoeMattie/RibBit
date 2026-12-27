@@ -40,6 +40,14 @@ struct LeavingRig : DeskRig {
         return false;
     }
 
+    // Open has words of its own.
+    bool isAskingToSave() const
+    {
+        return asked().startsWith(way == Way::open ? "You are about to lose changes in " : "Save changes to ");
+    }
+    void saveFirst() { answer(way == Way::open ? "Save and open" : "Save"); }
+    void loseChanges() { answer(way == Way::open ? "Lose changes" : "Don't save"); }
+
     const Way way;
     bool hasClosed = false;
 };
@@ -125,13 +133,17 @@ TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
         const auto before = rig.app.editor.song();
         rig.leave();
         CHECK_FALSE(rig.hasLeft());
-        constexpr juce::juce_wchar opening = 0x201c, closing = 0x201d;
-        CHECK(rig.asked() == "Save changes to " + juce::String::charToString(opening) + "Bus" +
-                                 juce::String::charToString(closing) + "?");
+        const auto name = questions::quoted("Bus");
+        if (way == Way::open) {
+            CHECK(rig.asked() == "You are about to lose changes in " + name + ".");
+            CHECK(rig.askedText() == "Save them before opening " + questions::quoted("Tram") + "?");
+        } else {
+            CHECK(rig.asked() == "Save changes to " + name + "?");
+        }
 
         SUBCASE("Save")
         {
-            rig.answer("Save");
+            rig.saveFirst();
             CHECK(rig.hasLeft());
             CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song == named(before, "Bus"));
             CHECK(std::ranges::count(rig.keeper->events, "drop") == 0);
@@ -139,25 +151,25 @@ TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
         SUBCASE("Save, which fails")
         {
             rig.keeper->nextTroubles = {SaveTrouble::other};
-            rig.answer("Save");
+            rig.saveFirst();
             CHECK_FALSE(rig.hasLeft());
             rig.answer("Cancel");
             CHECK_FALSE(rig.hasLeft());
             CHECK(rig.app.editor.song() == before);
             CHECK(rig.desk.hasUnsavedChanges());
             rig.leave(); // It can be tried again.
-            CHECK(rig.asked().contains("Save changes"));
+            CHECK(rig.isAskingToSave());
         }
         SUBCASE("Save, which works the second time")
         {
             rig.keeper->nextTroubles = {SaveTrouble::other};
-            rig.answer("Save");
+            rig.saveFirst();
             rig.answer("Try again");
             CHECK(rig.hasLeft());
         }
-        SUBCASE("Don't save")
+        SUBCASE("no save")
         {
-            rig.answer("Don't save");
+            rig.loseChanges();
             CHECK(rig.hasLeft());
             CHECK(rig.keeper->allSaves.empty());
             CHECK(std::ranges::count(rig.keeper->events, "drop") == 1);
@@ -180,7 +192,7 @@ TEST_CASE("a song that was never saved asks for a name before the next one opens
         LeavingRig rig{way};
         rig.edit();
         rig.leave();
-        rig.answer("Save");
+        rig.saveFirst();
         REQUIRE(rig.windows->isOpen());
         CHECK_FALSE(rig.hasLeft());
         SUBCASE("a name")
@@ -364,7 +376,7 @@ TEST_CASE("Save of a changed song that fails while leaving asks only about savin
         CHECK(rig.desk.question() == nullptr);
         rig.keeper->endSaveBadly(SaveTrouble::other);
         rig.settle();
-        CHECK(rig.asked().contains("Save changes"));
+        CHECK(rig.isAskingToSave());
         CHECK(rig.desk.questionNumber() == 1);
         rig.answer("Cancel");
         CHECK_FALSE(rig.hasLeft());
@@ -392,7 +404,7 @@ TEST_CASE("an edit while a failed Save as is answered before New keeps the new f
     rig.edit(150);
     rig.keeper->endSaveWell();
     rig.settle();
-    CHECK(rig.asked().contains("Save changes"));
+    CHECK(rig.isAskingToSave());
     rig.answer("Cancel");
     CHECK_FALSE(rig.hasLeft());
     CHECK(rig.desk.file() == wanted);
@@ -422,7 +434,7 @@ TEST_CASE("New, Open and closing the app wait for a save that runs")
         {
             rig.keeper->endSaveBadly(SaveTrouble::other);
             rig.settle();
-            CHECK(rig.asked().contains("Save changes"));
+            CHECK(rig.isAskingToSave());
             rig.answer("Cancel");
             CHECK(rig.desk.question() == nullptr);
         }
@@ -437,7 +449,7 @@ TEST_CASE("a recovery copy that cannot be deleted keeps the song open until "
         rig.edit();
         rig.leave();
         rig.keeper->failingDrops = 1;
-        rig.answer("Don't save");
+        rig.loseChanges();
         CHECK(rig.asked() == "The recovery copy could not be deleted.");
         CHECK_FALSE(rig.hasLeft());
         SUBCASE("Try again")
@@ -466,19 +478,19 @@ TEST_CASE("an edit while the recovery copies are being deleted is asked about be
         rig.edit(133);
         rig.leave();
         rig.keeper->holdsDropsBack = true;
-        rig.answer("Don't save");
+        rig.loseChanges();
         rig.edit(150); // Nobody has agreed to lose this.
         rig.keeper->letDropGo();
         rig.settle();
         CHECK_FALSE(rig.hasLeft());
-        CHECK(rig.asked().contains("Save changes"));
+        CHECK(rig.isAskingToSave());
         CHECK(rig.app.editor.song().tempo == Tempo{150});
         CHECK(rig.keeper->writesCopies); // Also for as long as the question is open.
 
-        SUBCASE("Don't save")
+        SUBCASE("no save")
         {
             rig.keeper->holdsDropsBack = false;
-            rig.answer("Don't save");
+            rig.loseChanges();
             CHECK(rig.hasLeft());
         }
         SUBCASE("Cancel")
@@ -502,14 +514,14 @@ TEST_CASE("an edit after the answer is never lost")
 
     SUBCASE("while the other song is read")
     {
-        rig.desk.answer(1); // Don't save. The keeper has not read the file yet.
+        rig.desk.answer(1); // Lose changes. The keeper has not read the file yet.
         rig.edit(150);
         rig.settle();
     }
     SUBCASE("while the save runs")
     {
         rig.keeper->holdsSavesBack = true;
-        rig.answer("Save");
+        rig.answer("Save and open");
         rig.windows->choose(rig.song("Bus"));
         rig.settle();
         rig.edit(150);
@@ -517,7 +529,7 @@ TEST_CASE("an edit after the answer is never lost")
         rig.settle();
     }
     CHECK(rig.app.editor.song().tempo == Tempo{150});
-    CHECK(rig.asked().contains("Save changes"));
+    CHECK(rig.asked().startsWith("You are about to lose changes"));
 }
 
 TEST_CASE("a file that does not open changes nothing")
@@ -530,7 +542,7 @@ TEST_CASE("a file that does not open changes nothing")
 
     rig.desk.open(rig.song("Not there"));
     rig.settle();
-    rig.answer("Don't save");
+    rig.answer("Lose changes");
     CHECK(rig.asked().contains("was not opened"));
     CHECK(rig.askedText().startsWith("The file is not there."));
     rig.answer("OK");
@@ -553,7 +565,7 @@ TEST_CASE("a song that the editor refuses leaves the open one alone, with its "
     rig.edit(133);
     rig.desk.open(rig.song("Broken"));
     rig.settle();
-    rig.answer("Don't save");
+    rig.answer("Lose changes");
     CHECK(rig.asked().contains("was not opened"));
     rig.answer("OK");
     CHECK(rig.app.editor.song().tempo == Tempo{133});

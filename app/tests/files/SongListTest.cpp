@@ -504,16 +504,21 @@ TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on fro
 TEST_CASE("Tab goes through the open song first, and then through the folder beside it")
 {
     SongsPage rig;
+    rig.saveOpenSongAs("Tram"); // Save picture has something to do then.
     const auto parts = [&rig] {
         juce::StringArray names;
         for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
             names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save new, Export project file, Export WAV or MP3, Close, "
-                     "Path, Folder above, Folders and songs, Cancel");
-    rig.click(rig.placeOfRow(1)); // Now Open and Delete have something to do, and both exports have not.
-    CHECK(parts() == "Title, Author, New, Save as, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    title.selectAll();
+    title.insertTextAtCaret("Night tram"); // Then both buttons that save have something to do.
+    rig.settle();
+    CHECK(parts() == "Title, Author, New, Rename, Save new, Export project file, Export WAV or MP3, Save picture, "
+                     "Close, Path, Folder above, Folders and songs, Cancel");
+    rig.click(rig.placeOfRow(1)); // Not a real song. Open and Delete have something to do, and the exports have not.
+    CHECK(parts() == "Title, Author, New, Overwrite, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")

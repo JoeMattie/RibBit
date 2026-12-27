@@ -38,6 +38,8 @@ juce::String quoted(const juce::String&);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
+// Save and open, Lose changes, Cancel
+Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen);
 // Try again, Cancel, Close anyway
 Question copyStaysBehind();
 
@@ -70,6 +72,7 @@ juce::String exporting(const juce::String& fileName);
 juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
 Question exported(const juce::File&, const juce::String& leftOut);
+Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
 
