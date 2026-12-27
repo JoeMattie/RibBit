@@ -62,6 +62,19 @@ public:
     /// Earlier saves that still cannot finish do not stop this one.
     SaveEnd save(const FileToSave& file);
 
+    /// Gives a file with this content another name, in the same folder or in another one on the same drive. It never
+    /// replaces anything. A link goes on leading to the old name.
+    ///
+    /// This is one step of the disk, so that the file is complete under one of the two names whenever the app stops. It
+    /// has no note of its own. As long as there is one of a save of this file, that save could put an older state back
+    /// under the old name, and the file is not renamed.
+    ///
+    /// rightBefore is called when nothing is in the way any more, with the two names as the disk gets them. When it says
+    /// no, because the app cannot write in its own folder, the file keeps its name.
+    RenameEnd rename(const std::filesystem::path& file, const std::filesystem::path& newFile, const Checksum& content,
+                     const std::function<bool(const std::filesystem::path& from, const std::filesystem::path& to)>&
+                         rightBefore = {});
+
     /// Leaves an unfinished save alone from now on, and says which files of it are there. The note stays until
     /// forgetSave(). Nothing comes back when it cannot give up yet, because the note cannot be read or the recovery
     /// copies cannot be dropped: then it goes on trying, without asking the person again while the app runs.
@@ -97,6 +110,9 @@ private:
 
     using MaybeProblem = std::optional<SaveProblem>;
 
+    std::optional<SaveProblem> whyNotRename(const std::filesystem::path& from, const std::filesystem::path& to,
+                                            const Checksum& content);
+    std::optional<bool> hasNoteAbout(const std::filesystem::path& file);
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
     DiskResult start(OpenNote& open);

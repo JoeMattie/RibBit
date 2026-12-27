@@ -127,6 +127,26 @@ SaveEnd TestApp::saveCopy(const SongToExport& song, const fs::path& file, Agreed
     return *answer;
 }
 
+TestApp::Renamed TestApp::rename(const fs::path& newFile, Agreed agreed)
+{
+    std::optional<Renamed> answer;
+    keeper->rename(newFile, agreed, [&](const SaveEnd& save, const RenameEnd& end) { answer = {save, end}; });
+    CHECK(!answer);
+    finishAll();
+    REQUIRE(answer);
+    return *answer;
+}
+
+RenameEnd TestApp::renameFile(const fs::path& newFile)
+{
+    std::optional<RenameEnd> answer;
+    keeper->renameFile(newFile, [&](const RenameEnd& end) { answer = end; });
+    CHECK(!answer);
+    finishAll();
+    REQUIRE(answer);
+    return *answer;
+}
+
 bool TestApp::dropCopies()
 {
     std::optional<bool> answer;

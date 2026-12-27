@@ -165,6 +165,15 @@ public:
         return *answer;
     }
 
+    /// Saves the song first.
+    RenameEnd rename(const fs::path& newFile)
+    {
+        std::optional<RenameEnd> answer;
+        keeper->rename(newFile, {}, [&](const SaveEnd&, const RenameEnd& end) { answer = end; });
+        REQUIRE(workUntil([&] { return answer.has_value(); }));
+        return *answer;
+    }
+
     SaveEnd saveCopy(const fs::path& file, Agreed agreed = {})
     {
         std::optional<SaveEnd> answer;
@@ -404,6 +413,145 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
         CHECK(textIn(file) == "theirs");
     }
     CHECK(namesIn(songs).size() == 1);
+}
+
+TEST_CASE("real files: a song gets another name, and the files beside it stay as they are")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    fs::create_directories(songs);
+    put(songs / "Letter.txt", "a letter");
+    put(songs / "Other.rib", "another song");
+    const auto checkNames = [&](const std::string& song) {
+        Names expected{"Letter.txt", "Other.rib", song};
+        std::ranges::sort(expected);
+        CHECK(namesIn(songs) == expected);
+        CHECK(textIn(songs / "Letter.txt") == "a letter");
+        CHECK(textIn(songs / "Other.rib") == "another song");
+        const auto opened = openSongFile(realDisk(), songs / pathOf(song), synthRules());
+        REQUIRE(opened);
+        return opened.value().song.name;
+    };
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(songs / "night bus.rib").saved);
+
+    app.keeper->songChanged(songNamed("B"));
+    CHECK(app.rename(songs / pathOf("Größe 😀.rib")).renamed);
+    CHECK(checkNames("Größe 😀.rib") == "B");
+    CHECK(app.rename(songs / "late bus.rib").renamed);
+
+    // Only the capital letters change, which is the same name for most drives.
+    app.keeper->songChanged(songNamed("C"));
+    const RenameEnd end = app.rename(songs / "Late BUS.rib");
+    CHECK(end.renamed);
+    CHECK(end.file == songs / "Late BUS.rib");
+    CHECK(checkNames("Late BUS.rib") == "C");
+    app.keeper->songChanged(songNamed("D"));
+    CHECK(app.save(app.keeper->file()).saved);
+    CHECK(checkNames("Late BUS.rib") == "D");
+
+    CHECK(app.rename(songs / "Other.rib").trouble == SaveTrouble::nameIsTaken);
+    CHECK(app.keeper->file() == songs / "Late BUS.rib");
+    CHECK(checkNames("Late BUS.rib") == "D");
+    CHECK(app.workUntil([&] { return !app.keeper->hasUnsavedChanges(); }));
+}
+
+TEST_CASE("real files: a new name whose accent is written in another way is not taken")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    fs::create_directories(songs);
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(songs / pathOf("Cafe\u0301.rib")).saved);
+    app.keeper->songChanged(songNamed("B"));
+    CHECK(app.rename(songs / pathOf("Café.rib")).renamed);
+    app.keeper->songChanged(songNamed("C"));
+    CHECK(app.save(app.keeper->file()).saved);
+    REQUIRE(namesIn(songs).size() == 1);
+    const auto opened = openSongFile(realDisk(), songs / pathOf(namesIn(songs)[0]), synthRules());
+    REQUIRE(opened);
+    CHECK(opened.value().song.name == "C");
+}
+
+TEST_CASE("real files: a song that was opened through a link gets another name, and the link stays")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    fs::create_directories(songs);
+    const fs::path link = folder.path / "Link.rib";
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(songs / "Bus.rib").saved);
+    std::error_code error;
+    fs::create_symlink(songs / "Bus.rib", link, error); // Windows allows that only to some people.
+    if (error)
+        return;
+    const ReadSong read = app.read(link);
+    app.keeper->songOpened(std::make_shared<const Song>(read.song), read.origin);
+    CHECK(app.keeper->file() == songs / "Bus.rib");
+    CHECK(app.rename(songs / "Night bus.rib").renamed);
+    CHECK(namesIn(songs) == Names{"Night bus.rib"});
+    CHECK(fs::is_symlink(link));
+    CHECK(!fs::exists(link));
+
+    // A link in the place of the new name is not replaced either.
+    CHECK(app.rename(folder.path / "Link.rib").trouble == SaveTrouble::nameIsTaken);
+    CHECK(namesIn(songs) == Names{"Night bus.rib"});
+}
+
+TEST_CASE("real files: a read-only song, or one in a read-only folder, keeps its name")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    fs::create_directories(songs);
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(songs / "Bus.rib").saved);
+    const auto writing = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+    const auto renameFile = [&] {
+        std::optional<RenameEnd> answer;
+        app.keeper->renameFile(songs / "Night bus.rib", [&](const RenameEnd& end) { answer = end; });
+        REQUIRE(app.workUntil([&] { return answer.has_value(); }));
+        return *answer;
+    };
+    fs::permissions(songs / "Bus.rib", writing, fs::perm_options::remove);
+    CHECK(app.rename(songs / "Night bus.rib").renamed == false);
+    CHECK(renameFile().trouble == SaveTrouble::mayNotBeChanged);
+    fs::permissions(songs / "Bus.rib", writing, fs::perm_options::add);
+    if constexpr (fs::path::preferred_separator == '/') { // On Windows, a folder has another kind of rights.
+        fs::permissions(songs, writing, fs::perm_options::remove);
+        CHECK(app.rename(songs / "Night bus.rib").renamed == false);
+        CHECK(renameFile().trouble == SaveTrouble::other);
+        fs::permissions(songs, writing, fs::perm_options::add);
+    }
+    CHECK(namesIn(songs) == Names{"Bus.rib"});
+    CHECK(renameFile().renamed);
+    CHECK(namesIn(songs) == Names{"Night bus.rib"});
+}
+
+TEST_CASE("real files: a song that another program has open gets its new name on a Mac, and keeps the old one on Windows")
+{
+    const TemporaryFolder folder;
+    const fs::path songs = folder.path / "Songs";
+    fs::create_directories(songs);
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(songs / "Bus.rib").saved);
+    std::ifstream other(songs / "Bus.rib", std::ios::binary);
+    REQUIRE(other.is_open());
+    std::optional<RenameEnd> answer;
+    app.keeper->renameFile(songs / "Night bus.rib", [&](const RenameEnd& end) { answer = end; });
+    REQUIRE(app.workUntil([&] { return answer.has_value(); }));
+    const bool isMac = fs::path::preferred_separator == '/';
+    CHECK(answer->renamed == isMac);
+    CHECK(namesIn(songs) == Names{isMac ? "Night bus.rib" : "Bus.rib"});
+    if (!isMac)
+        CHECK(answer->error.message.find("in use") != std::string::npos);
+    other.close();
+    CHECK(app.rename(songs / "Late bus.rib").renamed);
+    CHECK(namesIn(songs) == Names{"Late bus.rib"});
 }
 
 TEST_CASE("real files: the original of a repaired song stays, whatever name leads to it")

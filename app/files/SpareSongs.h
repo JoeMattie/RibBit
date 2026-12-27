@@ -43,6 +43,8 @@ public:
 
     // Also for the copy of a song with 8 tracks that this save has made.
     void saved(const SaveEnd&);
+    // Instead of saved(), if the file got another name right after that save. Without a save, it tells only of the name.
+    void renamed(const RenameEnd&, const SaveEnd& before = {});
     void deleted(const DeletedFile&);
 
     // The home folders that this song can be in: the one that new songs go into, the one beside the app if that is
@@ -66,13 +68,15 @@ public:
     bool isWorking() const { return background.isRunning(); }
 
 private:
-    // Somebody has saved or deleted a song or a sound.
+    // Somebody has saved, renamed or deleted a song or a sound.
     struct Change {
         std::filesystem::path file;
         HomeThen home;
-        std::optional<Checksum> content;  // What was saved or deleted.
+        std::optional<Checksum> content;  // What was saved, renamed or deleted.
         std::optional<Checksum> replaced; // What was in the file until this save, if there was one.
         bool isDeleted = false;
+        std::filesystem::path fileBefore = {}; // Only when it was renamed.
+        HomeThen homeBefore = {};
     };
     // For the songs of one home folder. Made and used on the thread of `background` only.
     struct Home {
@@ -85,10 +89,14 @@ private:
     std::vector<std::filesystem::path> homes() const;
     // The file decides, and not where new ones go. Null when there are no copies of it, and nothing when nobody can say
     // that just now.
-    std::optional<Home*> homeOfFile(const Change&);
-    std::optional<Home*> otherHomeOfFile(const Change&, const std::vector<UsedFolder>& row);
+    std::optional<Home*> homeOfFile(const std::filesystem::path&, const HomeThen&);
+    std::optional<Home*> otherHomeOfFile(const std::filesystem::path&, const HomeThen&,
+                                         const std::vector<UsedFolder>& row);
     bool hasMarkOf(const UsedFolder&, const HomeThen&) const;
+    void followNext(const Change&);
+    void followAll();
     void follow(const Change&);
+    std::optional<Home*> homeThatKeeps(const Change&);
     static bool forget(const Home&, const Change&);
     void tryLater(const Change&);
     void tellOfNoRoom();
@@ -119,7 +127,7 @@ private:
     Home forNewSongs;
     Home besideTheApp;
     std::map<std::filesystem::path, Home> otherHomes; // Of other copies of the app, by their folder.
-    std::vector<Change> notDone; // These did not work, and it tries again. The oldest one comes first.
+    std::vector<Change> notDone; // These did not work, and it tries again. Renames come first, then the oldest one.
     std::map<std::filesystem::path, SongsElsewhere> answersNotNoted; // "Leave them there", by their folder.
     bool mustLookAgain = false;
     bool isLooking = false;
