@@ -7,8 +7,8 @@ namespace iconsequence::synthpage {
 namespace {
 constexpr int mostTilesOnTopOfEachOther = 3;
 constexpr int headingHeight = 15;
-constexpr int gapInBlock = 4;
 constexpr int gapBetweenBlocks = 10;
+constexpr int columnsOfDisplay = 3;
 
 int divideUp(int count, int by)
 {
@@ -141,6 +141,22 @@ std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls
             blocks.push_back(std::move(block));
     }
     return blocks;
+}
+
+WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves)
+{
+    const auto count = static_cast<int>(waves.control->choices.size());
+    const auto rowsInView = divideUp(count, waves.choicesInRow);
+    const auto inRow = std::max(1, waves.choicesInRow - columnsOfDisplay);
+    const auto width = (waves.bounds.getWidth() + gapInBlock) / waves.choicesInRow;
+    const auto height = (waves.bounds.getHeight() + gapInBlock) / rowsInView;
+
+    WavesAndDisplay places{.list = waves.bounds.withWidth(inRow * width + scrollBarOfWaves),
+                           .display = {},
+                           .wavesInRow = inRow,
+                           .heightOfAllWaves = divideUp(count, inRow) * height - gapInBlock};
+    places.display = waves.bounds.withLeft(places.list.getRight() + gapBetweenBlocks);
+    return places;
 }
 
 } // namespace iconsequence::synthpage
