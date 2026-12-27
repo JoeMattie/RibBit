@@ -21,13 +21,12 @@ struct OpenPanel {
     FakeComputer computer;
     Silence source;
     SoundOutput output{source, std::make_unique<FakeDeviceManager>(computer)};
-    MidiKeyboards midi;
     std::unique_ptr<SoundSettings> panel;
 
     explicit OpenPanel(const SoundChoice& choice = {})
     {
         output.open(choice);
-        panel = std::make_unique<SoundSettings>(output, midi);
+        panel = std::make_unique<SoundSettings>(output);
     }
 
     juce::ComboBox& menu(const juce::String& title)

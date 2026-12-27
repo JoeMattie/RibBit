@@ -281,3 +281,15 @@ TEST_CASE("undo brings back which of two sounds with one name it was")
         CHECK(rig.folderInUse() == "Hard");
     }
 }
+
+TEST_CASE("the colour of an instrument does not hide which of two sounds with one name it is")
+{
+    TwoBasses rig;
+    auto coloured = bass(2);
+    coloured.colour = OwnColour{55, 201, 113};
+    Song song = rig.app.editor.song();
+    song.instruments.front() = coloured;
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.settle();
+    CHECK(rig.folderInUse() == "Hard");
+}
