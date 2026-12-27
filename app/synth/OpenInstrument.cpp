@@ -1,6 +1,7 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
 #include "ToText.h"
+#include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 
@@ -97,7 +98,7 @@ bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
 
 int OpenInstrument::slotCount() const
 {
-    return std::min(instrumentCount() + 1, InstrumentNumber::highest);
+    return belongsToTrack() ? trackCount : std::min(instrumentCount() + 1, InstrumentNumber::highest);
 }
 
 juce::String OpenInstrument::nameOf(int slotNumber) const
@@ -118,7 +119,7 @@ void OpenInstrument::open(int slotNumber)
 
 void OpenInstrument::addCopy()
 {
-    if (isEmptySlot())
+    if (isEmptySlot() || belongsToTrack())
         return;
     rememberPresetOf(*sound());
     const auto from = cameFrom.find({sound()->sound, sound()->name});
@@ -219,6 +220,11 @@ bool OpenInstrument::canChange(const ControlInfo& info) const
 bool OpenInstrument::isDrum() const
 {
     return sound() != nullptr && sound()->isDrum;
+}
+
+double OpenInstrument::msPerStep() const
+{
+    return framesPerStep(editor.song().tempo, 1000);
 }
 
 void OpenInstrument::setDrum(bool shouldBeDrum)

@@ -1,5 +1,6 @@
 #include "SynthRig.h"
 #include "synth/ControlLayout.h"
+#include "synth/EnvelopeShape.h"
 #include "synth/WaveShape.h"
 
 using namespace iconsequence;
@@ -107,7 +108,7 @@ TEST_CASE("the display follows the wave, and Width in the middle of a drag, and 
     CHECK_FALSE(isSame(rig.calmPicture(), sine));
     rig.choose(Waveform::sine);
     CHECK(isSame(rig.calmPicture(), sine));
-    CHECK(rig.display().getDescription() == "One cycle of Sine, Width 50%");
+    CHECK(rig.display().getDescription().startsWith("One cycle of Sine, Width 50%. Below it a note of "));
 
     Pointer pointer{*rig.tile("width")};
     pointer.press();
@@ -125,6 +126,9 @@ TEST_CASE("the display follows the wave, and Width in the middle of a drag, and 
 
     rig.set(Control::volume, -6);
     CHECK(isSame(rig.picture(), sine));
+
+    rig.choose(Waveform::hiss);
+    CHECK(rig.display().getDescription().startsWith("Hiss. Below it a note of "));
 }
 
 TEST_CASE("the display lights up for a moment when somebody changes the wave, and not for another sound")
@@ -169,4 +173,61 @@ TEST_CASE("every wave stays inside its picture at every width, and noise looks t
             const auto isAsAt50 = line == waveShape(waveform, 50, area).line;
             CHECK(isAsAt50 == (width == 50 || !hasWidth(waveform)));
         }
+}
+
+TEST_CASE("the envelope shows a whole note: up, down to Sustain, held a little, and away")
+{
+    const InstrumentSound sound{
+        {.name = "", .controls = {{"attack", 100.0}, {"decay", 200.0}, {"sustain", 40.0}, {"release", 300.0}}}};
+    const auto shape = envelopeShape(sound, 125, 1001);
+    CHECK(shape.letGo == doctest::Approx(300 + 0.17 * 600));
+    CHECK(shape.whole == doctest::Approx(shape.letGo + 300));
+    const auto heightAt = [&](double ms) {
+        return shape.heights[static_cast<size_t>(std::lround(ms / shape.whole * 1000))];
+    };
+    CHECK(heightAt(0) == 0);
+    CHECK(heightAt(50) == doctest::Approx(0.5).epsilon(0.02));
+    CHECK(heightAt(100) == doctest::Approx(1).epsilon(0.02));
+    CHECK(heightAt(shape.letGo) == doctest::Approx(0.4).epsilon(0.02));
+    CHECK(shape.heights.back() < 0.03);
+}
+
+TEST_CASE("the held part of the envelope is as long as Length, in milliseconds or in steps")
+{
+    Instrument sound{.name = "", .controls = {{"attack", 40.0}, {"decay", 50.0}, {"release", 100.0}, {"length_ms", 500.0}}};
+    CHECK(envelopeShape(InstrumentSound{sound}, 125, 100).letGo == doctest::Approx(500));
+    CHECK(envelopeShape(InstrumentSound{sound}, 125, 100).whole == doctest::Approx(600));
+
+    sound.controls["length_sync"] = std::string{"on"};
+    sound.controls["length_steps"] = std::string{"2_steps"};
+    CHECK(envelopeShape(InstrumentSound{sound}, 125, 100).letGo == doctest::Approx(250));
+
+    sound.controls["length_sync"] = std::string{"off"};
+    sound.controls["length_ms"] = 10.0; // Let go before the top of the Attack.
+    const auto shortest = envelopeShape(InstrumentSound{sound}, 125, 100);
+    CHECK(shortest.letGo == doctest::Approx(10));
+    CHECK(*std::ranges::max_element(shortest.heights) < 0.3f);
+}
+
+TEST_CASE("every control of the envelope changes the display in the middle of a drag, and only its lower part lights up")
+{
+    for (const auto* id : {"attack", "decay", "sustain", "release", "length_ms"}) {
+        CAPTURE(id);
+        DisplayRig rig;
+        rig.set(Control::sustain, 50);
+        const auto before = rig.calmPicture();
+        Pointer pointer{*rig.tile(id)};
+        pointer.press();
+        pointer.moveBy(std::string_view{id} == "length_ms" ? -60.0f : 40.0f, 0);
+        rig.settle();
+        const auto during = rig.picture();
+        CHECK_FALSE(isSame(during, before));
+        const auto middle = rig.display().getWidth() / 2;
+        CHECK(during.getPixelAt(middle, 0) == before.getPixelAt(middle, 0));
+        CHECK(during.getPixelAt(middle, during.getHeight() - 1) != before.getPixelAt(middle, before.getHeight() - 1));
+        pointer.release();
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(isSame(rig.calmPicture(), before));
+    }
 }

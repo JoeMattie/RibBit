@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/ComputerKeyboard.h"
+
 namespace iconsequence {
 
 class MainWindow final : public juce::DocumentWindow {
@@ -8,6 +10,7 @@ public:
 
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     // Keeps the page's shape and its limits while the window changes size. JUCE's own version gives that shape to
@@ -25,6 +28,7 @@ private:
     };
 
     PageShape pageShape{*this};
+    AccentKeys accentKeys;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainWindow)
 };

@@ -58,7 +58,8 @@ SaveProblem nameTaken(const MayReplace& mayReplace)
 {
     return {SaveTrouble::nameIsTaken,
             {ErrorKind::cannotWrite, mayReplace.known ? "This file has been changed since you opened or saved it."
-                                                     : "There is already a file with this name."}};
+                                                     : "There is already a file with this name."},
+            DiskResult::taken};
 }
 
 SaveProblem wasCancelled()
@@ -75,7 +76,14 @@ SaveProblem cannotRename(DiskResult reason)
         error.message = "This file is in use by another program. Close it there, and try again.";
     else if (reason != DiskResult::missing && reason != DiskResult::unreachable)
         error.message = "The file could not be renamed.";
-    return {SaveTrouble::other, std::move(error)};
+    return {SaveTrouble::other, std::move(error), reason};
+}
+
+SaveProblem fileIsGone()
+{
+    return {SaveTrouble::other,
+            {ErrorKind::cannotWrite, "The song's file is not there any more."},
+            DiskResult::missing};
 }
 
 /// Some drives take two ways to write a name for the same one, such as with an accent that stands apart. They say that
@@ -102,9 +110,11 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
         return because(SaveTrouble::other, "A file cannot have this name. Choose another one.");
     const Found there = disk.look(target);
     if (there == Found::unreachable)
-        return problemOf(DiskResult::unreachable);
+        return SaveProblem{SaveTrouble::other, cannotSave(DiskResult::unreachable), DiskResult::unreachable};
     if (there == Found::folder)
-        return because(SaveTrouble::other, "A folder has this name. Choose another one.");
+        return SaveProblem{SaveTrouble::other,
+                           {ErrorKind::cannotWrite, "A folder has this name. Choose another one."},
+                           DiskResult::taken};
     if (!disk.canRenameSafely(target.parent_path()))
         return because(SaveTrouble::driveIsNotSafe, "Files cannot be saved safely on this drive. Save somewhere else, "
                                                     "then copy the finished file here in Finder.");
@@ -306,49 +316,86 @@ SaveEnd SafeSave::save(const FileToSave& file)
     return end;
 }
 
-RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const Checksum& content,
+RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const std::optional<Checksum>& content,
                            const std::function<bool(const fs::path&, const fs::path&)>& rightBefore)
 {
     const fs::path from = disk.resolved(file);
     const fs::path to = disk.resolved(newFile.parent_path()) / newFile.filename();
     RenameEnd end{.before = from, .file = from, .content = content, .homeBefore = homeThenOf(disk, from), .home = {}};
     end.home = end.homeBefore;
+    const auto refused = [&end](SaveProblem problem) {
+        end.trouble = problem.trouble;
+        end.error = std::move(problem.error);
+        end.reason = problem.reason;
+        return end;
+    };
     auto problem = whyNotRename(from, to, content);
     if (!problem && rightBefore && !rightBefore(from, to))
         problem = {SaveTrouble::other, cannotStart(DiskResult::failed)};
-    if (problem) {
-        end.trouble = problem->trouble;
-        end.error = std::move(problem->error);
-        return end;
-    }
+    if (!problem)
+        problem = whyNotThisFile(from, content);
+    if (problem)
+        return refused(std::move(*problem));
     const DiskResult moved = from == to ? DiskResult::done : disk.rename(from, to);
     end.renamed = moved == DiskResult::done || (moved == DiskResult::taken && isOneName(disk, from, to));
     if (moved != DiskResult::done && moved != DiskResult::taken) // A network can lose only the answer.
-        end.renamed = disk.look(from) == Found::nothing && contentOf(to).is(content);
-    if (!end.renamed) {
-        const auto [trouble, error] = moved == DiskResult::taken ? nameTaken({}) : cannotRename(moved);
-        end.trouble = trouble;
-        end.error = error;
-    } else if (moved != DiskResult::taken) {
+        end.renamed = disk.look(from) == Found::nothing && !whyNotThisFile(to, content);
+    if (!end.renamed)
+        return refused(moved == DiskResult::taken ? nameTaken({}) : cannotRename(moved));
+    if (moved != DiskResult::taken) {
         end.file = to;
         end.home = homeThenOf(disk, to);
     }
+    if (!content && disk.isOnlyInCloud(end.file)) // To read it, the system would have to fetch it first.
+        return end;
+    const Content there = contentOf(end.file);
+    if (!content || there.kind == Content::Kind::notReadable) {
+        end.content = there.kind == Content::Kind::file ? std::optional(there.checksum) : std::nullopt;
+        return end;
+    }
+    if (there.is(content))
+        return end;
+    const fs::path foundAt = end.file;
+    end.renamed = false;
+    end.file = from;
+    end.home = end.homeBefore;
+    if (there.kind == Content::Kind::nothing)
+        return refused(fileIsGone());
+    end.trouble = SaveTrouble::other;
+    const bool putBack = foundAt != from && disk.rename(foundAt, from) == DiskResult::done;
+    end.error = {ErrorKind::cannotWrite,
+                 putBack ? "The song's file has been changed by something else."
+                         : "The song's file has been changed by something else. That file stays under the new name, " +
+                               textOf(to) + "."};
     return end;
 }
 
-std::optional<SaveProblem> SafeSave::whyNotRename(const fs::path& from, const fs::path& to, const Checksum& content)
+/// Without a content, any file is the right one, and it is not read.
+std::optional<SaveProblem> SafeSave::whyNotThisFile(const fs::path& file, const std::optional<Checksum>& content)
 {
-    const auto because = [](const char* message) {
-        return SaveProblem{SaveTrouble::other, {ErrorKind::cannotWrite, message}};
-    };
-    const Content there = contentOf(from);
+    if (!content) {
+        const Found found = disk.look(file);
+        if (found == Found::file)
+            return std::nullopt;
+        return found == Found::unreachable ? cannotRename(DiskResult::unreachable) : fileIsGone();
+    }
+    const Content there = contentOf(file);
     if (there.kind == Content::Kind::notReadable)
         return cannotRename(there.trouble);
     if (there.kind != Content::Kind::file)
-        return because("The song's file is not there any more.");
+        return fileIsGone();
     if (!there.is(content))
-        return because("The song's file has been changed by something else.");
-    if (!disk.canChange(from))
+        return SaveProblem{SaveTrouble::other,
+                           {ErrorKind::cannotWrite, "The song's file has been changed by something else."}};
+    return std::nullopt;
+}
+
+std::optional<SaveProblem> SafeSave::whyNotRename(const fs::path& from, const fs::path& to,
+                                                  const std::optional<Checksum>& content)
+{
+    if (auto problem = whyNotThisFile(from, content))
+        return problem;
+    if (content && !disk.canChange(from))
         return SaveProblem{SaveTrouble::mayNotBeChanged, {ErrorKind::cannotWrite, "This file may not be changed."}};
     // Another way to write the same name leads to this file itself.
     if (disk.look(to) == Found::file && (disk.isLink(to) || disk.isSameFile(from, to) == false))
@@ -357,7 +404,9 @@ std::optional<SaveProblem> SafeSave::whyNotRename(const fs::path& from, const fs
         return problem;
     for (const fs::path& name : {from, to})
         if (hasNoteAbout(name).value_or(true))
-            return because("A save of this file is not finished yet. Try again in a moment.");
+            return SaveProblem{
+                SaveTrouble::other,
+                {ErrorKind::cannotWrite, "A save of this file is not finished yet. Try again in a moment."}};
     return std::nullopt;
 }
 

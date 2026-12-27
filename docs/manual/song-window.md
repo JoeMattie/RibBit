@@ -6,11 +6,13 @@ This reference describes the **SONG** window, saving and opening, deleting, expo
 
 Click **Song** at the top left, or press Ctrl+O. On a Mac, press Cmd+O. The **SONG** window opens over the grid.
 
-On the left are the title and author fields, the **New**, **Save**, **Save as**, **Export project file**, and **Export WAV or MP3** buttons, and the open song's picture or comment area.
+On the left are the title and author fields, the **New**, **Save** (which becomes **Rename** after you type another title, or **Save (Current)** while another song is chosen), **Save as**, **Export project file**, **Export WAV or MP3**, and **Save picture** buttons, and the square picture of the shown song.
 
-On `main`, a square picture of the open song stands under the buttons, in place of the comment field. The picture shows every column of the song as a grid of pattern chips. It updates as the song changes and keeps the last picture until the new one is ready. Typing a title or author does not redraw it. It is not saved and is not an undo step. Comments that songs already have stay in their files, but the window no longer shows a comment field. In test 48, the window shows the comment field there and has no song picture.
+Under the buttons is a square picture, in place of the old comment field. It shows every column of the song as a grid of pattern chips. It updates as the song changes and keeps the last picture until the new one is ready. Typing a title or author does not redraw it. It is not saved and is not an undo step. Comments that songs already have stay in their files, but the window does not show them.
 
-On the right is a folder browser with a path and the folders and songs of one folder on disk. Folders appear by name, then songs newest first. The window begins in the folder of the open song, or in the **Songs** folder if the song was never saved.
+On the right is a folder browser with a path, the folders and songs of one folder on disk, and **Gallery** and **List** beside **Close**. Folders appear by name, then songs newest first. By default songs show as a gallery of pictures of their chips, four in a row; **List** switches to the list and **Gallery** goes back, and RibBit remembers which you chose. A picture shows the song as it was last saved. A song that cannot be read just then, or that is only in the cloud, shows a sign of a note instead of its picture; open the folder again when it can be read to see the picture. The window begins in the folder of the open song, or in the **Songs** folder if the song was never saved.
+
+Click a song once to see its title, author, and picture on the left before you open it. Your own song stays open meanwhile. While another song is chosen, **Save** is called **Save (Current)** and saves your open song, never the one you clicked; both exports are grey, and a song only in the cloud is not downloaded by the click. **Save picture** saves the picture that is shown beside the file of that song; it is grey when the song has no file or its picture cannot be shown. **Cancel** or Escape goes back to your open song and its folder. If you use a screen reader in the gallery and scroll, go to a song again before you press it; it may be another one than the one you last heard.
 
 | Action | Result |
 | --- | --- |
@@ -18,12 +20,13 @@ On the right is a folder browser with a path and the folders and songs of one fo
 | **Open**, Return, or double click on a folder | Goes into the folder. |
 | **Open**, Return, or double click on a song | Opens the song and closes the **SONG** window. |
 | Arrow beside the path | Goes up one folder, choosing the folder it came from. From the top of a drive it shows the list of drives. |
+| Arrow keys in the gallery | Walk through the pictures. Return or a double-click opens the chosen folder or song. |
 | Type or paste a path, then Return | Goes to that folder. The path of a song goes to its folder with that song chosen and does not open it. |
 | **Cancel** | Goes back to the open song and its folder. Escape or the close button closes the window. |
 
 The list of drives does not refresh by itself when a USB stick is plugged in. Go into any drive and up again to see it. On a Mac, macOS asks for permission the first time you go to a place such as Desktop, Documents, Downloads, a USB drive, or a network drive, and says why RibBit asks. Folders cannot be deleted here. Shortcuts and Finder aliases do not show. Real links to folders and songs do.
 
-The open song says "Open now" in every row that leads to it, also under another name that links to it. **Open** and **Delete** are grey while such a row is chosen. Opening the open song again no longer returns to its last saved state.
+The open song says "Open now" in every row or picture that leads to it, also under another name that links to it. **Open** and **Delete** are grey while such a row or picture is chosen. Opening the open song again no longer returns to its last saved state.
 
 A double click opens a song only when both clicks are on it. The clicks right after a double click do nothing in the folder that has just opened.
 
@@ -31,15 +34,19 @@ A double click opens a song only when both clicks are on it. The clicks right af
 
 A drive that is slow or gone does not hold up the window. The list says "Reading…", and after five seconds it says that the drive does not answer. You can go on with another folder. If a drive stops answering while RibBit opens or deletes a song on it, **Save**, **Open**, and closing RibBit wait until it answers. If you have to force RibBit to close, press **Recover** at the next start. If a folder cannot be shown, the list says why.
 
+If a USB stick or a network drive goes away during **Save as**, **Keep trying** may not finish even after the drive is back. Wait until RibBit says the song was not saved, then press **Try again**.
+
 ## Save, New, and Open rules
 
-- **Title and file name** are separate. The title is stored in the song and only suggests the first file name.
+- **Title and file name** are one thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title counts only after **Rename**, and undo does not change it. See [Rename a song](saving.md#rename-a-song).
+- **Rename**: after you type another title, **Save** turns into **Rename**, which saves the song and gives its file that name. It never replaces another song. It is grey with a short reason when the title is empty, too long, ends with a dot, has one of `\ / : * ? " < > |`, is a name Windows keeps for itself, names another song in the folder (capitals do not count), is a file that may not be replaced, or when the app does not yet know how a **Save as** ended. Return in the title field does not press it. **Save as** suggests the title that was typed. Until you press **Rename**, Ctrl+S or Cmd+S saves under the old name.
 - **Unsaved changes** are marked with a dot beside the title. Undoing back to the saved song removes the dot if that state is still in the file.
 - **What counts as a change** is anything stored in the `.rib` file. Moving the cursor, playing, and app settings do not count.
-- **New, Open, or closing the app with unsaved changes** asks "Save changes to *title*?" with **Save**, **Don't save**, and **Cancel**. If saving fails, the song stays open.
-- **Save** asks for a name and place the first time, suggesting the title. After that it writes over the same file without asking, unless another program has changed the file since the song was opened or saved here. Then **Save** asks again before replacing it.
+- **New, Open, or closing the app with unsaved changes** asks before changes are lost. **New** and closing ask "Save changes to *title*?" with **Save**, **Don't save**, and **Cancel**; if saving fails, the song stays open. **Open** names both songs: "You are about to lose changes in [open song]. Save them before opening [other song]?" with **Save and open**, **Lose changes**, and **Cancel**. Escape is **Cancel**. If saving fails, nothing is opened.
+- **Save** asks for a name and place the first time, suggesting the title. After that it writes over the same file without asking, unless another program has changed the file since the song was opened or saved here. Then **Save** asks again before replacing it. If the title was edited, **Save** is **Rename** instead.
 - **Save** also asks for a new name when the song was opened from a newer version or from a damaged file that was repaired.
-- **Save as** asks for a new name and place and goes on in the new file.
+- **Save as** asks for a new name and place, suggests the title that was typed, and goes on in the new file.
+- **Save during Save as** waits for the new file and goes into it with the newest changes. If Save as fails, the old file stays as it was and the changes stay unsaved in the open song. If the drive goes away so that the new file is not there in the end, RibBit says so and offers to try again.
 - **Choosing a name that exists** makes the system's save window ask before replacing it.
 - **File changed on disk** is detected by its checksum. **Save** says so and offers **Save as** or **Replace**.
 - **Read-only file**: **Save** becomes **Save as**. **Gone file**: **Save** writes it again.
@@ -48,13 +55,9 @@ A drive that is slow or gone does not hold up the window. The list says "Reading
 - **While playing**, Save does not interrupt playback. New and Open stop it.
 - **Opening fails or is cancelled**: the current song stays open and unchanged, and the **SONG** window stays. RibBit says why.
 - **More song files arrive** while one is being opened: the last one is open at the end. A failed file can be tried again at once.
-- **While another song is chosen** in the list, **Save** and Ctrl+S still save the open song into its own file.
-- **Ctrl+O** or Cmd+O opens the **SONG** window with the keyboard in the list. A song file can be dropped on the window or on the app. Once a song opens, the **SONG** window closes and the **Pattern Grid** and **Note Grid** show the song.
+- **While another song is chosen** in the gallery or list, **Save (Current)** and Ctrl+S still save the open song into its own file, never the clicked song. **Save (Current)** is grey when there are no unsaved changes, and the Save shortcut does nothing then.
+- **Ctrl+O** or Cmd+O opens the **SONG** window with the keyboard in the list or gallery. A song file can be dropped on the window or on the app. Once a song opens, the **SONG** window closes and the **Pattern Grid** and **Note Grid** show the song.
 - **Question timing**: see [Questions and answers](shortcuts.md#questions-and-answers).
-
-### Save as on a slow drive in test 48
-
-In test 48, after **Save as** on a slow drive, wait for the message that starts with "Saved" and the new name before you save again. If you save again too soon, the second save can go into the old file. On `main`, a Save during a Save as waits for the Save as to finish and goes into the new file. If the Save as fails, the old file stays as it was, the changes stay unsaved, and RibBit says so.
 
 ### Replace prompts and failed replacements
 
@@ -70,6 +73,10 @@ On Windows, if a song came from outside the RibBit folder and RibBit could read 
 ### Old songs
 
 Your old songs open here and sound as before. When a save replaces an old song file, RibBit first keeps the old file as a copy named such as **Night loop (8 tracks).rib**, and says where. Test 30 and older can still open that copy. **Save as** under another name makes no copy, and the old file stays under its own name. If the copy cannot be made, the save stops and the old file stays as it was. A song saved with this version cannot be opened by test 30 or older.
+
+**Instrument Track Lock Mode** is saved with the song. Earlier test versions say that such a song is from a newer version; if you save it there, the mode is lost. When at least one note loses its instrument, the first **Save** after the mode was switched also keeps the old song beside it, named such as `Night loop (before lock mode).rib`, also when the mode is off again by then. If **Undo** brought the instruments back, there is no copy. A recovery copy remembers whether the mode was switched since the last Save. The rules for that copy are the same as for a song with 8 tracks.
+
+If you switch on Instrument Track Lock Mode and then use **Rename** for the first save, the message that the old song is kept still shows the old name. Both files are right.
 
 ## Delete a song or link
 
@@ -93,6 +100,8 @@ Your old songs open here and sound as before. When a save replaces an old song f
 RibBit remembers your choices, also after a restart. WAV and MP3 each keep their own quality. While MP3 is greyed out, an export leaves the remembered kind alone, so the window begins with MP3 again once an encoder is available. For a loop, choose WAV and stop exactly at the last step, because an MP3 begins with a very short silence.
 
 MP3 works on Windows with the encoder that comes with Windows. Where there is none, as on every Mac so far, MP3 is greyed out and the window says why. On a Mac, RibBit cannot make MP3 files yet. The N editions of Windows, such as Windows 10 Pro N, say "This edition of Windows has no MP3 encoder" and need Microsoft's free Media Feature Pack. A button there opens Microsoft's page about it.
+
+An export as sound or picture never replaces the file behind a link. If the name you chose is a link, RibBit says so and offers another place.
 
 After the choices, RibBit asks for a name and place and writes the whole song. It names the tracks with notes left out because of **MUTE** or **SOLO**. It refuses a song before showing the export choices when:
 
@@ -136,5 +145,7 @@ If a folder is gone, or at least half of the songs or of your own sounds in it a
 If only a few are gone, or you delete a song or a sound in RibBit, it asks nothing and puts its copy, if RibBit has one, into the folder `missing`, in `%LOCALAPPDATA%\PatternSequencer\Spare\missing`. Start RibBit, wait a few seconds, and close it so that it notices what is gone. Look for your file by its name in `missing`, in the newest folder first and then in the older ones. Each folder is named for the day on which RibBit noticed it, such as `2026-12-25`. A second folder from that day ends with a space and `2`, such as `2026-12-25 2`. Each dated folder holds `Songs`, `Sounds`, or both. Copy the `.rib` file from `Songs` into `Songs`, and the `.bit` file from `Sounds` into `Sounds`, in the folder that RibBit uses. See [Bring back missing songs or sounds on Windows](recovery.md#bring-back-missing-songs-or-sounds-on-windows).
 
 A copy goes only if you choose **Delete the copies** or if you save the song again, because then the copy of the new state takes its place. A song that you save outside the folder RibBit uses has no copy, and exports have none. If you run RibBit from a USB stick, only what you saved on this computer has a copy here. The folders are made when first needed.
+
+If another song is saved after a **Rename** on the drive and before the spare copies hear of it, the next start can offer the old state. Nothing is lost.
 
 [Back to the RibBit manual](../manual.md)

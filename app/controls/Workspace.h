@@ -6,6 +6,7 @@
 #include "CopyStep.h"
 #include "HalfDone.h"
 #include "HeardPlace.h"
+#include "HeardSteps.h"
 #include "HeldNotes.h"
 #include "KeyTouch.h"
 #include "MousePress.h"
@@ -15,6 +16,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
+#include "core/edit/Take.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
@@ -168,6 +170,7 @@ public:
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
+    /// While isRecording(), all this is different: see Take. The key sounds on the cursor's track then.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -182,7 +185,7 @@ public:
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
     bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
     bool hasOpenChord() const { return chord.has_value(); }
-    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr; }
+    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || isRecording(); }
     bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
@@ -236,6 +239,15 @@ public:
     /// Whether playing the piano keys also writes notes. On at first.
     bool isWriting() const { return writing; }
     void setWriting(bool);
+    /// Whether the round record button is on. Off at first.
+    bool isRecordOn() const { return recordOn; }
+    void setRecordOn(bool);
+    /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
+    /// isRecordOn(). All that changes the song meanwhile is one undo step.
+    bool isRecording() const { return take.has_value(); }
+    /// Looks which steps have begun while isRecording(), and writes what waits for them. It happens by itself every few
+    /// milliseconds, so only tests call it.
+    void hearSteps();
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
     /// What a stop in this slot becomes when a drag turns it into a note: nextNote() at the pitch of the nearest note
@@ -260,9 +272,10 @@ public:
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     void setGlideAtCursor(bool);
-    /// The current instrument, which new notes get.
+    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
     InstrumentNumber instrument() const { return currentInstrument; }
-    void setInstrument(InstrumentNumber); ///< Silent.
+    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging().
+    void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
     /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
     void hearChosenWaveform(const Note&);
@@ -282,6 +295,19 @@ public:
     /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
     /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
     float redness() const;
+    /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
+    /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
+    /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
+    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    void carrySelection(SlotDistance further);
+    /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
+    void dropCarried();
+    /// Puts back what has been carried since Shift went down, without a step to undo.
+    void putCarriedBack();
+    bool isCarrying() const { return carried.has_value(); }
+    /// The slots that it has left, or none when it is where it was.
+    std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -313,6 +339,7 @@ public:
     void letGoOfSlider(HeldSlider);
     /// These show the column that changed. A step that touches no note or only velocities lets an open chord go on, any
     /// other ends it.
+    /// While isRecording(), Undo takes back all that was recorded, if there is anything, and turns recording off.
     void undo();
     void redo();
 
@@ -326,6 +353,10 @@ public:
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
+    /// Whether a click is heard on every fourth step while the song plays. Off at first, also in the next run of the
+    /// app. It is no part of the song.
+    bool isMetronomeOn() const { return metronomeOn; }
+    void setMetronomeOn(bool);
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -415,7 +446,7 @@ private:
     };
 
     /// Whose edits the open undo group collects. There is none while it is nobody.
-    enum class StepOf { nobody, chord, slider };
+    enum class StepOf { nobody, chord, slider, carry, take };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void beginHalfDone(HalfDone);
@@ -450,7 +481,7 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !isDragging(); }
+    bool isWritingKeys() const { return writing && !isDragging() && !isCarrying() && !isRecording(); }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -464,6 +495,10 @@ private:
     void closeChord();
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
+    void beginOrEndTake();
+    Press pressToRecord(const Note&, LiveEngine::Clock::time_point when);
+    std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
+    void dropRecordedKeys();
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -478,7 +513,19 @@ private:
         Selected selected;
     };
 
+    /// What Shift and the arrow keys move.
+    struct Carried {
+        std::shared_ptr<const Song> start;
+        Selected before;
+        int place;
+        SlotDistance distance{};
+        std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    bool pickUpSelection();
+    bool isCarriedHere() const;
+    bool carryTo(SlotDistance);
     void tellErased();
     void rememberSelection(const MovedSelection::Side& before);
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
@@ -506,7 +553,9 @@ private:
     Press holdNote(int track, const Note&);
     Layer layerBesideSong() const;
     bool isHeardInSong(InstrumentNumber) const;
-    const Note* noteAt(SlotPosition) const;
+    std::optional<Note> noteAt(SlotPosition) const;
+    void goToTrackOf(InstrumentNumber);
+    bool followTrackOfCursor();
     bool hasSoundFor(const Note&);
     void sayNothingToPlay();
     void sayEngineIsBehind();
@@ -532,6 +581,7 @@ private:
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
     std::optional<Erasure> lastErasure;
+    std::optional<Carried> carried;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
@@ -540,6 +590,7 @@ private:
     InstrumentNumber currentInstrument{1};
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
+    bool recordOn = false;
 
     std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
     // DELETE takes out the group. Only a choice or something new in the song changes this, no other edit.
@@ -553,6 +604,7 @@ private:
     std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
+    bool metronomeOn = false;
     std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
@@ -583,6 +635,11 @@ private:
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;
     StepOf openStep = StepOf::nobody;
+
+    std::optional<Take> take; // While there is one, all edits belong to its step.
+    HeardSteps heardSteps;
+    juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
+    Press recordedPress = Press::none; // The key that the take follows until it is let go.
 
     // What the listeners were told last.
     bool toldPlaying = false;

@@ -21,7 +21,7 @@ A slot holds only one item. A note, a stop, or a pattern break replaces what was
 
 The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has its own colour. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
 
-A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it.
+A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it. When **Backspace**, **Delete**, or **Clear** erases something, the frame turns red for a moment and then fades back to green; see [Erase](copy-notes.md#erase).
 
 Because some instrument colours look alike or are hard to tell apart with colour vision differences, click a note to see its instrument number in the instrument row. The **Tap instr.** switch controls whether that click changes the current instrument.
 
@@ -59,7 +59,7 @@ The tails update while you turn **Attack**, **Decay**, **Sustain**, **Release**,
 
 Each pattern chip in the **Pattern Grid** shows the colours of its notes. A pattern without notes is grey. As more slots are filled, the chip becomes brighter. A note fills its own slot and the following slots where it still rings at 10 percent of its full loudness or more. A short drum hit fills one slot, and a long note can fill a whole pattern. Stops fill nothing. A pattern gets its full colours from 26 filled slots on.
 
-Changes to notes and pitch update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip.
+Changes to notes and pitch update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip. With **Instrument Track Lock Mode** on, a pattern that stands in several rows shows the note lengths of its topmost row in all its small pictures; what you hear is right, and so is the Note Grid.
 
 ## Audio previews
 

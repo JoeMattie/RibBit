@@ -133,6 +133,53 @@ TEST_CASE("a new tempo in the middle of a step changes only the speed of the res
     CHECK(next.position.step == before.position.step + 1);
     CHECK(next.start == after.end);
     CHECK(next.end - next.start == doctest::Approx(2 * stepSeconds));
+    CHECK(after.visit == before.visit); // It is still the same step.
+    CHECK(next.visit == before.visit + 1);
+}
+
+TEST_CASE("every visit to a step has a number of its own, and says in which column it is")
+{
+    Rig rig;
+    rig.change(setSlot(0, {5, 2}, PatternBreak{}));
+    rig.change(addColumn(1));
+    rig.engine.play({0, 0});
+    rig.hear(6.5 * stepSeconds);
+    rig.engine.stop();
+    rig.hear(stepSeconds);
+    rig.engine.play({0, 0});
+    rig.hear(0.5 * stepSeconds);
+
+    REQUIRE(rig.crossings.size() == 8);
+    const auto columnAt = [&](int place) { return rig.editor.song().order.at(place).identity.tag(); };
+    for (std::size_t index = 0; index < 8; ++index) {
+        const StepCrossing& crossing = rig.crossings[index];
+        CHECK(crossing.visit == index + 1);
+        CHECK(crossing.column == columnAt(crossing.position.place.value()));
+    }
+}
+
+TEST_CASE("the line and live recording each get every step, and the latest ones after a long time")
+{
+    Rig rig(8192);
+    rig.change(setTempo(Tempo{280}));
+    rig.engine.play({0, 0});
+    rig.hear(5);
+    std::vector<StepCrossing> recorded;
+    const auto record = [&] {
+        recorded.clear();
+        while (const auto crossing = rig.engine.nextStepCrossing(StepReader::recording))
+            recorded.push_back(*crossing);
+    };
+    record();
+    REQUIRE(recorded.size() == rig.crossings.size());
+    for (std::size_t index = 0; index < recorded.size(); ++index)
+        CHECK(recorded[index].visit == rig.crossings[index].visit);
+
+    for (int second = 0; second < 40; ++second)
+        rig.hear(1); // Only the line looks.
+    record();
+    CHECK(recorded.size() == 512);
+    CHECK(recorded.back().visit == rig.crossings.back().visit);
 }
 
 TEST_CASE("a new shuffle in the middle of a step moves its end, and the playhead goes on from where it is")

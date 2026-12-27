@@ -7,6 +7,7 @@
 #include "synth/mix/TrackBuffers.h"
 
 #include <array>
+#include <span>
 
 namespace iconsequence {
 
@@ -26,11 +27,14 @@ public:
     /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders,
     /// and stay like that. `earlier` is what each track still plays of a song that was open before. It has its faders
     /// in it already, so this song leaves it alone. `stepFrames` is the length of a step now, for the effects.
+    /// `click` is that of the metronome, for both sides. Only the master volume and the limiter change it, and no
+    /// track or effect. When it is empty, there is none.
     Levels mix(const Song& song,
         double stepFrames,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
-        StereoBlock out);
+        StereoBlock out,
+        std::span<const float> click = {});
 
     /// What each track is multiplied by now, with the master volume.
     std::array<float, trackCount> faders() const;
