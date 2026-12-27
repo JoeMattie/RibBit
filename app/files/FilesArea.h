@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/ButtonKey.h"
 #include "../controls/WindowKeys.h"
 #include "QuestionBox.h"
 #include "SongDesk.h"
@@ -36,6 +37,9 @@ public:
 private:
     // The title with the dot in front of it. The dot is a shape and has words, so it does not depend on colour.
     class SongTitle;
+    struct ButtonWithKey final : juce::TextButton, HasKey {
+        using juce::TextButton::TextButton;
+    };
 
     void showTitle();
     void showQuestion();
@@ -50,8 +54,8 @@ private:
     AppContext& context;
     SongDesk& desk;
     std::unique_ptr<SongTitle> title;
-    juce::TextButton song{"Song"};
-    juce::TextButton save{"Save"};
+    ButtonWithKey song{"Song"};
+    ButtonWithKey save{"Save"};
     WindowKeys keys{*this};
     SafePointer<SongWindow> songWindow; // While it is open.
     std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.

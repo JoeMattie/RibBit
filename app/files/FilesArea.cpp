@@ -14,13 +14,6 @@ constexpr int buttonHeight = 26;
 constexpr int spaceBelow = 5;
 constexpr int gapBetweenButtons = 4;
 
-const juce::String shortcutKey =
-#if JUCE_MAC
-    "Cmd+";
-#else
-    "Ctrl+";
-#endif
-
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
 using Action = void (SongDesk::*)();
@@ -78,8 +71,10 @@ FilesArea::FilesArea(AppContext& appContext)
     : context(appContext), desk(appContext.desk), title(std::make_unique<SongTitle>())
 {
     setTitle("Files");
-    song.setTooltip("Title, author and picture, your songs, New and Open (Esc)");
-    save.setTooltip("Saves the song (" + shortcutKey + "S)");
+    song.setTooltip("Title, author and picture, your songs, New and Open");
+    save.setTooltip("Saves the song (" + withCommandKey("S") + ")");
+    song.keyNow = [] { return "Esc"; };
+    save.keyNow = [] { return withCommandKey("S"); };
     song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { saveSong(); };
     keys.onDown = [this](const juce::KeyPress& key) { return useShortcut(key); };

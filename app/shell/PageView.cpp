@@ -9,6 +9,7 @@
 #include "../sound/OverloadLine.h"
 #include "../synth/SynthArea.h"
 #include "Drawer.h"
+#include "KeyGuide.h"
 #include "LargePanel.h"
 #include "LastInput.h"
 #include "songfile/storage/FileNames.h"
@@ -140,6 +141,15 @@ public:
             keyboard.coverClosed();
     }
 
+    void showHotkeys(bool areShown) override
+    {
+        keyGuide.reset();
+        if (!areShown)
+            return;
+        keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
+        addAndMakeVisible(*keyGuide);
+    }
+
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
 
     bool hitTest(int x, int y) override
@@ -235,6 +245,7 @@ private:
     // last is asked first, so this joins them anew each time.
     void guardKeys()
     {
+        showHotkeys(false); // They are for what could be seen until now.
         listenForKeys(nullptr);
         if (question != nullptr || panel != nullptr || drawer != nullptr)
             listenForKeys(getTopLevelComponent());
@@ -294,6 +305,7 @@ private:
     std::unique_ptr<juce::Component> question; // Or the progress of something.
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
+    std::unique_ptr<KeyGuide> keyGuide; // While the pointer is on its field.
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
     juce::WeakReference<juce::Component> focusedBeforeDrawer, focusedBeforePanel; // They know if it was deleted.
     LastInput lastInput{*this, [this] { return question.get(); }};

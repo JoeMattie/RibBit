@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ButtonKey.h"
 #include "Icons.h"
 
 namespace iconsequence {
@@ -17,7 +18,7 @@ inline juce::String minusSign()
 /// whole button.
 ///
 /// It never takes the keyboard focus from the grid when clicked, but Tab still reaches it.
-class ToolButton : public juce::Button {
+class ToolButton : public juce::Button, public HasKey {
 public:
     /// The name is what a screen reader says, and the first words of the tooltip.
     ToolButton(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
@@ -41,6 +42,9 @@ public:
     /// Draws it smaller than what a finger can hit.
     void setMargins(juce::BorderSize<int>);
     juce::Rectangle<int> drawnBounds() const { return margins.subtractedFrom(getLocalBounds()); }
+
+    /// Ends with its key, if it has one. JUCE gives this to screen readers too.
+    juce::String getTooltip() override;
 
 protected:
     /// The button without a picture or words, but with what says "on".

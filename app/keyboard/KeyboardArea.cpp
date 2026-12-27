@@ -71,6 +71,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
+    octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
+    octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {

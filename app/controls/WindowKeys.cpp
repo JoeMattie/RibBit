@@ -37,8 +37,13 @@ bool WindowKeys::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
     constexpr int checksPerSecond = 30;
     const int code = key.getKeyCode();
-    if (const auto press = pressed.find(code); press != pressed.end())
-        return press->second.counts || !key.getModifiers().isAnyModifierKeyDown(); // With one, it is a shortcut.
+    if (const auto press = pressed.find(code); press != pressed.end()) {
+        const bool counts = press->second.counts;
+        const bool isShortcut = key.getModifiers().isAnyModifierKeyDown();
+        if (counts && !isShortcut && onRepeat)
+            onRepeat(code);
+        return counts || !isShortcut;
+    }
     // The press of this key was for others, such as the Z of an Undo. So its repeats are not for this area either.
     if (!onDown || isRepeat() || !onDown(key))
         return false;
