@@ -5,7 +5,7 @@
 
 namespace iconsequence {
 
-/// Play, which turns into Stop while the song plays.
+/// Play, which turns into Stop while the song plays. Both show it when half speed is on.
 class PlayButton final : public ToolButton, private Workspace::Listener {
 public:
     explicit PlayButton(Workspace&);

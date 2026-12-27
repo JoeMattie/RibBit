@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "ClickRun.h"
 #include "PageRig.h"
 #include "files/QuestionBox.h"
@@ -78,13 +79,19 @@ struct QuickPage : DeskRig {
         for (const auto letter : text)
             type(juce::KeyPress{static_cast<int>(letter), {}, letter});
     }
+    // Time goes by for the app, and what begins to read or write the disk in it gets done.
     void wait(int milliseconds)
     {
-        const auto start = juce::Time::getMillisecondCounter();
-        while (juce::Time::getMillisecondCounter() - start < static_cast<juce::uint32>(milliseconds)) {
+        constexpr int longestPart = 20;
+        for (; milliseconds > 0; milliseconds -= longestPart) {
+            letTimeGoBy(std::min(milliseconds, longestPart));
             settle();
-            juce::Thread::sleep(2);
         }
+    }
+    void waitInRealTime(int milliseconds)
+    {
+        test::waitInRealTime(milliseconds);
+        settle();
     }
 
     // Where Tab leads when nothing on the page has the keyboard.

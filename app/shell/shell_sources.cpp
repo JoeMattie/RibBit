@@ -7,6 +7,7 @@
 #include "LastInput.cpp"
 #include "LaunchOptions.cpp"
 #include "MainWindow.cpp"
+#include "Network.cpp"
 #include "PageLayout.cpp"
 #include "PageView.cpp"
 #include "Picture.cpp"

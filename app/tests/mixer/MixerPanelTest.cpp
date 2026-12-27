@@ -12,7 +12,7 @@ using mixer::VolumeFader;
 using test::FaderMouse;
 using test::MixerRig;
 using test::startVolume;
-using test::wait;
+using test::waitInRealTime;
 
 TEST_CASE("a new song starts with every track at its usual volume and the master at 100%")
 {
@@ -198,7 +198,7 @@ TEST_CASE("turns of the wheel are one step to undo until there is a pause or ano
     }
     SUBCASE("a pause")
     {
-        wait(std::chrono::milliseconds{700});
+        waitInRealTime(700);
         two.turnWheel(-1);
         CHECK(rig.track(1) == startVolume - 10);
         rig.app.workspace.undo();

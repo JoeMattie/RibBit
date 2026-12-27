@@ -1,4 +1,4 @@
-// The click of the metronome must never get into a file.
+// What belongs to playing and not to the song must never get into a file: the click of the metronome and half speed.
 
 #include "ExportRig.h"
 #include "PageRig.h"
@@ -65,23 +65,27 @@ Exported exportWith(ExportPageRig& rig, const ExportChoices& choices, bool plays
 }
 } // namespace
 
-TEST_CASE("an exported file is the same, byte for byte, with the metronome off, on, and clicking during the export")
+TEST_CASE("an exported file is the same, byte for byte, with Metro and half speed off, on, and heard during the export")
 {
     for (const auto& choices :
          {ExportChoices{.wavQuality = WavQuality::bits16}, ExportChoices{.wavQuality = WavQuality::bits24},
           ExportChoices{.format = SoundFormat::mp3}}) {
-        const auto exportedWith = [&choices](bool isOn, bool playsMeanwhile) {
+        const auto exportedWith = [&choices](const juce::StringArray& buttons, bool playsMeanwhile) {
             ExportPageRig rig{beginningWithoutNotes()};
-            if (isOn)
-                rig.press(rig.page(), "Metro");
-            CHECK(rig.app.workspace.isMetronomeOn() == isOn);
+            for (const auto& button : buttons)
+                rig.press(rig.page(), button);
+            CHECK(rig.app.workspace.isMetronomeOn() == buttons.contains("Metro"));
+            CHECK(rig.app.workspace.isAtHalfSpeed() == buttons.contains("Speed"));
             const auto result = exportWith(rig, choices, playsMeanwhile);
-            CHECK((result.loudestClick > 0.1f) == (isOn && playsMeanwhile));
+            CHECK((result.loudestClick > 0.1f) == (playsMeanwhile && buttons.contains("Metro")));
             return result.file;
         };
-        const auto without = exportedWith(false, false);
+        const auto without = exportedWith({}, false);
         CHECK(without.size() > 1'000'000);
-        CHECK(exportedWith(true, false) == without);
-        CHECK(exportedWith(true, true) == without);
+        for (const char* button : {"Metro", "Speed"}) {
+            CHECK(exportedWith({button}, false) == without);
+            CHECK(exportedWith({button}, true) == without);
+        }
+        CHECK(exportedWith({"Metro", "Speed"}, true) == without);
     }
 }

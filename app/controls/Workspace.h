@@ -366,6 +366,10 @@ public:
     /// app. It is no part of the song.
     bool isMetronomeOn() const { return metronomeOn; }
     void setMetronomeOn(bool);
+    /// Whether everything that follows the tempo goes at exactly half of it, to record a hard part slowly. Off at
+    /// first, also in the next run of the app. It is no part of the song.
+    bool isAtHalfSpeed() const { return halfSpeed; }
+    void setHalfSpeed(bool);
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -617,6 +621,7 @@ private:
 
     bool looping = false;
     bool metronomeOn = false;
+    bool halfSpeed = false;
     std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.

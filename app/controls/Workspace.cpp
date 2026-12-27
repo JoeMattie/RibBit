@@ -645,7 +645,8 @@ void Workspace::soundSlotForABeat(SlotPosition position)
     const auto note = noteAt(position);
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
-    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
+    const double step = framesPerStep(editor.song().tempo, millisecondsPerSecond) * (halfSpeed ? 2 : 1);
+    const double beat = stepsPerBeat * step;
     held.sound(beatPreviews, position.track, *note, layerBesideSong(), std::chrono::milliseconds(std::lround(beat)),
                false, true); // A copy or a step sounds for its beat, even after a key on its pitch goes up.
 }
@@ -1634,6 +1635,16 @@ void Workspace::setMetronomeOn(bool shouldClick)
     if (!engine.setMetronome(shouldClick))
         return sayEngineIsBehind();
     metronomeOn = shouldClick;
+    tellModeChanged();
+}
+
+void Workspace::setHalfSpeed(bool shouldBeHalf)
+{
+    if (halfSpeed == shouldBeHalf)
+        return;
+    if (!engine.setHalfSpeed(shouldBeHalf))
+        return sayEngineIsBehind();
+    halfSpeed = shouldBeHalf;
     tellModeChanged();
 }
 
