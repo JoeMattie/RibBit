@@ -749,3 +749,25 @@ TEST_CASE("rename: whatever call fails, the song is complete under one of the tw
         }
     }
 }
+
+TEST_CASE("rename: Save as to an earlier name while another rename is on its way makes a new file")
+{
+    Rig rig;
+    const fs::path between = desktop / "Late bus.rib";
+    CHECK(rig.app->renameFile(between).renamed); // The screen has heard of this one.
+    rig.keeper().renameFile(newName, [](const RenameEnd& end) { CHECK(end.renamed); });
+    while (!rig.disk.has(newName)) // But not of this one.
+        REQUIRE(rig.app->step(Lane::saves));
+    REQUIRE(rig.keeper().file() == between);
+    rig.app->change("B");
+    bool isSaved = false;
+    rig.keeper().save(oldName, {}, [&](const SaveEnd& end) {
+        isSaved = end.saved;
+        CHECK(end.file == oldName);
+    });
+    rig.app->finishAll();
+    CHECK(isSaved);
+    CHECK(songIn(rig.disk, oldName) == "B");
+    CHECK(songIn(rig.disk, newName) == "A");
+    CHECK(rig.keeper().file() == oldName);
+}

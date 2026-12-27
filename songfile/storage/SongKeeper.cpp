@@ -65,8 +65,11 @@ struct OwnFile {
     /// have another name.
     fs::path nameNow(const fs::path& chosen, std::uint64_t renamesKnown) const
     {
-        const bool isOld = renamesKnown < renames && std::ranges::find(namesBefore, chosen) != namesBefore.end();
-        return isOld ? file : chosen;
+        const std::uint64_t before = renames - static_cast<std::uint64_t>(namesBefore.size());
+        if (renamesKnown < before || renamesKnown >= renames)
+            return chosen;
+        const std::size_t index = static_cast<std::size_t>(renamesKnown - before);
+        return index < namesBefore.size() && namesBefore[index] == chosen ? file : chosen;
     }
 
     /// The song can be older than the app's folder. Then its first save is the first one in there.
