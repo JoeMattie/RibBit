@@ -259,6 +259,11 @@ void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
     sequencer.setHalfSpeed(command.isOn);
 }
 
+void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
+{
+    sequencer.leaveOut(command.track, command.visit);
+}
+
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
 {
     return (layer == Layer::preview ? previews : sounded).at(track);

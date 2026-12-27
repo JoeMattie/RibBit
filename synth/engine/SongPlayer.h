@@ -82,6 +82,11 @@ struct SetMetronome {
 struct SetHalfSpeed {
     bool isOn;
 };
+/// In this visit, the song leaves the track alone.
+struct LeaveOutStep {
+    int track;
+    std::uint32_t visit;
+};
 using PlayerCommand = std::variant<PlayFromStep,
     JumpToStep,
     JumpToPlace,
@@ -89,6 +94,7 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetPlayOptions,
     SoundNote,
     LetGoOfNote,
+    LeaveOutStep,
     SetMetronome,
     SetHalfSpeed>;
 
@@ -184,6 +190,7 @@ private:
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
+    void carryOut(const LeaveOutStep& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void letSequencerAct(const Song& song);

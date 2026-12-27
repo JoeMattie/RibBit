@@ -364,9 +364,8 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
     const double framesNow = stepLength(song);
     for (int track = 0; track < trackCount; ++track) {
         PlayedByHand& byHand = playedByHand[static_cast<std::size_t>(track)];
-        if (byHand.leftOut == startedSteps)
-            continue;
-        const Slot& slot = playingSlots.at({track, current.step});
+        const bool isLeftOut = byHand.leftOut == startedSteps;
+        const Slot slot = isLeftOut ? Slot{} : playingSlots.at({track, current.step});
         const auto* note = std::get_if<Note>(&slot);
         const bool isGlide = note && note->glide;
         if (isGlide && byHand.letsGo == startedSteps)
@@ -374,7 +373,7 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
         else if (!isGlide && !std::holds_alternative<Empty>(slot))
             byHand.letsGo.reset();
         const bool letsGo = byHand.letsGo == startedSteps;
-        if (std::holds_alternative<Stop>(slot) || endsHeldNotes || letsGo)
+        if (std::holds_alternative<Stop>(slot) || (endsHeldNotes && !isLeftOut) || letsGo)
             events.push_back({frame, track, NoteRelease{}});
         if (note) {
             NoteStart start{*note, framesNow, current.step, stepsLate};

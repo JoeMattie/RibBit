@@ -6,13 +6,16 @@
 
 namespace iconsequence {
 
-bool WaitingKeys::press(const Key& key, Time when, bool areOthersHeld)
+bool WaitingKeys::press(const Key& key, Time when, bool areOthersHeld, bool firstWaits)
 {
     const bool isTogether = isTogetherWithLast(when);
     lastPress = when;
-    if (!areOthersHeld || (waiting.empty() && isTogether))
+    if (areOthersHeld ? waiting.empty() && isTogether : !firstWaits)
         return false;
-    waiting.push_back({.key = key, .cameAt = when, .isFirstOfGroup = !isTogether});
+    waiting.push_back({.key = key,
+                       .cameAt = when,
+                       .isFirstOfGroup = !areOthersHeld || !isTogether,
+                       .followsOthers = areOthersHeld});
     return true;
 }
 
@@ -83,9 +86,15 @@ WaitingKeys::Answer WaitingKeys::takeAllBefore(Time nextKey)
 WaitingKeys::Keys WaitingKeys::takeSettled(Time now)
 {
     auto end = waiting.begin();
-    while (end != waiting.end() && now - end->cameAt > longestOverlap)
+    while (end != waiting.end() && isSettled(end, now))
         end = endOfGroup(end);
     return takeUntil(end);
+}
+
+bool WaitingKeys::isSettled(Place group, Time now)
+{
+    return group->followsOthers ? now - group->cameAt > longestOverlap
+                                : now - std::prev(endOfGroup(group))->cameAt > longestBetweenKeys;
 }
 
 WaitingKeys::Keys WaitingKeys::takeAll()

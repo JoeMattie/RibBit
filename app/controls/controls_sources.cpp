@@ -14,6 +14,7 @@
 #include "NumberControl.cpp"
 #include "PlaceGroup.cpp"
 #include "PlayButton.cpp"
+#include "RecordedKeys.cpp"
 #include "ShelfHotkeys.cpp"
 #include "ToolButton.cpp"
 #include "WaitingKeys.cpp"

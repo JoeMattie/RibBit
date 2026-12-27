@@ -1,0 +1,94 @@
+#include "RecordedKeys.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace iconsequence {
+
+bool RecordedKeys::isAnyHeld() const
+{
+    return std::ranges::any_of(keys, [](const Key& key) { return !key.up && !key.isLeaving; });
+}
+
+const RecordedKeys::Key* RecordedKeys::find(Press press) const
+{
+    const auto found = std::ranges::find(keys, press, &Key::press);
+    return found != keys.end() ? &*found : nullptr;
+}
+
+std::vector<Press> RecordedKeys::allDown() const
+{
+    std::vector<Press> down;
+    for (const Key& key : keys)
+        if (!key.up)
+            down.push_back(key.press);
+    return down;
+}
+
+void RecordedKeys::add(Press press, Pitch pitch, std::uint32_t visit, int trackOfCursor)
+{
+    if (!isAnyHeld())
+        cursorTrack = trackOfCursor;
+    keys.push_back({.press = press, .pitch = pitch, .visit = visit});
+}
+
+std::vector<RecordedKeys::Placed> RecordedKeys::place(WaitingKeys::Keys group)
+{
+    std::ranges::stable_sort(group, [this](const auto& one, const auto& other) {
+        const auto place = [this](const auto& key) { return std::pair(find(key.press)->visit, key.note.pitch); };
+        return place(one) < place(other);
+    });
+    std::vector<Placed> placed;
+    for (const auto& key : group) {
+        const auto track = trackFor(*find(key.press));
+        placed.push_back({key, track});
+        if (!track)
+            continue;
+        std::erase_if(keys, [&](const Key& other) { return other.press != key.press && other.track == track; });
+        std::ranges::find(keys, key.press, &Key::press)->track = track;
+    }
+    return placed;
+}
+
+std::optional<int> RecordedKeys::trackFor(const Key& own) const
+{
+    const auto holdsSamePitch = [&own](const Key& other) {
+        return other.track && other.pitch == own.pitch && !other.up && !other.isLeaving;
+    };
+    if (const auto same = std::ranges::find_if(keys, holdsSamePitch); same != keys.end())
+        return same->track;
+    // A key that is up keeps the slot of its note as long as there is another one for this key.
+    for (const bool canReplaceNote : {false, true})
+        for (int next = 0; next < ChordTracks::count; ++next) {
+            const int track = ChordTracks::after(cursorTrack, next);
+            const auto isInTheWay = [&](const Key& other) {
+                const bool keepsTrack = !other.up || (!canReplaceNote && other.visit == own.visit);
+                return other.track == track && !other.isLeaving && keepsTrack;
+            };
+            if (std::ranges::none_of(keys, isInTheWay))
+                return track;
+        }
+    return std::nullopt;
+}
+
+void RecordedKeys::letGo(Press press, std::uint32_t visit)
+{
+    if (const auto found = std::ranges::find(keys, press, &Key::press); found != keys.end())
+        found->up = visit;
+    const auto isDone = [](const Key& key) { return key.up && key.track; };
+    if (std::ranges::all_of(keys, [&](const Key& key) { return isDone(key) || key.isLeaving; }))
+        std::erase_if(keys, isDone);
+}
+
+void RecordedKeys::forget(Press press)
+{
+    std::erase_if(keys, [press](const Key& key) { return key.press == press; });
+}
+
+void RecordedKeys::othersLeave(const std::function<bool(Press)>& stays)
+{
+    for (Key& key : keys)
+        key.isLeaving = key.isLeaving || !stays(key.press);
+}
+
+} // namespace iconsequence

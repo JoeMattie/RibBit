@@ -129,6 +129,9 @@ public:
     /// goes up sounds until that visit begins.
     bool keyDown(int track, const Note& note, std::optional<std::uint32_t> visit = std::nullopt);
     bool keyUp(int track, std::optional<std::uint32_t> visit = std::nullopt);
+    /// In this visit, the song leaves the track alone, but for a key that goes up with it. Each track keeps only the
+    /// last one, also from keyDown().
+    bool leaveOut(int track, std::uint32_t visit);
 
     /// The same for a note that is tried out while the song is edited, but it sounds beside what the track plays and
     /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
