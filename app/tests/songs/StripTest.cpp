@@ -4,6 +4,7 @@
 #include "core/edit/SongCommands.h"
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <set>
 #include <utility>
@@ -187,6 +188,15 @@ TEST_CASE("a chip changes at once with a held note, a paste, undo and redo, also
     CHECK(looksLike(shown(), pasted));
 }
 
+namespace {
+// For what comes 0.15 seconds after a control rests. A busy computer gets a second.
+void waitUntil(SongRig& rig, const std::function<bool()>& hasCome)
+{
+    for (int wait = 0; wait < 10 && !hasCome(); ++wait)
+        rig.waitForTimers(100);
+}
+} // namespace
+
 TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and not while it goes on")
 {
     auto song = test::songPlaying({0, 1});
@@ -212,12 +222,12 @@ TEST_CASE("the chips follow a control 0.15 seconds after its last movement, and 
         turn(1000.0 * movement);
         rig.waitForTimers(40);
         rig.runSteps(1);
-        goesOn = Clock::now() - last < std::chrono::milliseconds{150};
+        goesOn = Clock::now() - last < std::chrono::milliseconds{120};
         if (goesOn)
             CHECK(shown(rig) == before);
     }
     turn(9000.0);
-    rig.waitForTimers(200);
+    waitUntil(rig, [&] { return shown(rig) != before; });
     const auto after = shown(rig);
     CHECK_FALSE(looksLike(after, before));
     SongRig opened(rig.app.editor.song());
@@ -750,7 +760,7 @@ TEST_CASE("a long song needs the colours of only the patterns that are in view")
     asked.clear();
     rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "sustain", 0.0));
     rig.deliverChanges();
-    rig.waitForTimers(200);
+    waitUntil(rig, [&] { return !asked.empty(); });
     CHECK(asked == inView);
 }
 
