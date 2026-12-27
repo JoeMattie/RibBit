@@ -424,6 +424,7 @@ TEST_CASE("a held note colours each slot until something cuts it off, and a stop
         CHECK(shown({"a....|"}) == Tracks{"aaaaa"});
         CHECK(shown({"a....", ".....|"}) == Tracks{"aaaaa", ""}); // A break ends all tracks.
         CHECK(shown({"a..|..a../"}) == Tracks{"aaa...aaa"}); // Notes after END count too.
+        CHECK(shown({"a..a....a../", ".|...|"}) == Tracks{"a..aa...aaa", ""}); // A second break ends them as well.
         CHECK(shown({"b..../"}) == Tracks{"b"}); // It has faded before its stop.
         CHECK(shown({"/"}) == Tracks{""});
         CHECK(shown({"../..a../../"}) == Tracks{".....aaa"});
