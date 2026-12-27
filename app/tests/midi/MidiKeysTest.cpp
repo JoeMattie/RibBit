@@ -566,3 +566,56 @@ TEST_CASE("unplugging a keyboard ends its notes and leaves those of others")
         CHECK(rig.slotsOn(2) == "G-1 - - -");
     }
 }
+
+TEST_CASE("while the song plays, a keyboard that is plugged in plays and writes, and unplugging ends only its own note")
+{
+    MidiRig rig;
+    rig.midi.unplug("Keyboard A");
+    rig.put(5, 0, noteWith(60, 127));
+    rig.app.workspace.togglePlay();
+    CHECK(rig.tracksHeard() == "6");
+    for (const int step : {1, 2}) {
+        CAPTURE(step);
+        rig.midi.plugIn("Keyboard A");
+        rig.hit(48);
+        CHECK(rig.tracksHeard() == "1 6");
+        CHECK(rig.slotsOn(step) == "C-1 - - -");
+        rig.midi.unplug("Keyboard A");
+        CHECK(rig.tracksHeard() == "6");
+        CHECK(rig.keysDown() == "");
+        CHECK(rig.app.workspace.isPlaying());
+        CHECK(rig.cursor() == "1:" + std::to_string(step + 1));
+    }
+}
+
+TEST_CASE("a keyboard that another program had works as soon as RibBit comes back to the front, without a restart")
+{
+    for (const bool hasFocus : {true, false}) { // JUCE says nothing about the window when no part of it has the focus.
+        CAPTURE(hasFocus);
+        AppInFront front;
+        WritingRig rig;
+        PretendKeyboards midi;
+        midi.plugInWhileInUse("Keyboard A");
+        rig.model.openMidi(midi.inputs());
+        if (!hasFocus)
+            juce::Component::unfocusAllComponents();
+        Ear ear(rig.app.workspace);
+        const auto goAndComeBack = [&] {
+            AppInFront::set(false);
+            rig.window.loseFocus();
+            Rig::waitForTimers();
+            AppInFront::set(true);
+            comeBack(rig);
+            Rig::waitForTimers();
+            deliverMessages();
+        };
+        goAndComeBack();
+        CHECK_FALSE(midi.isOpen("Keyboard A"));
+        midi.useElsewhere("Keyboard A", false);
+        goAndComeBack();
+        REQUIRE(midi.isOpen("Keyboard A"));
+        midi.send("Keyboard A", keyDown(48));
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        CHECK(ear.message.isEmpty()); // It stood there once, at the start.
+    }
+}

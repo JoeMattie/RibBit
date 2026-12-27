@@ -50,19 +50,21 @@ void MidiKeyboards::open(std::unique_ptr<MidiInputs> inputsToUse)
 {
     jassert(inputs == nullptr);
     inputs = std::move(inputsToUse);
-    inputs->onChange = [this] {
-        mayHaveGone = true;
-        triggerAsyncUpdate();
-    };
-    for (const auto& info : inputs->connected()) {
-        const int number = ++lastNumber;
-        auto connection = inputs->open(info, [this, number](const auto& message) { receive(number, message); });
-        if (connection != nullptr)
-            keyboards.push_back({number, info, std::move(connection)});
-        else
-            refused.push_back(info);
-    }
-    listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
+    inputs->onChange = [this] { followSystemSoon(); };
+    followSystem(Failure::counts);
+}
+
+void MidiKeyboards::tryRefusedAgain()
+{
+    if (!refused.empty() || !lostButListed.isEmpty())
+        followSystemSoon();
+}
+
+/// Not at once, because a listener that is just reading a message can ask for it, and its keyboard may have gone.
+void MidiKeyboards::followSystemSoon()
+{
+    mustFollowSystem = true;
+    triggerAsyncUpdate();
 }
 
 void MidiKeyboards::receive(int keyboard, const juce::MidiMessage& message)
@@ -90,37 +92,96 @@ void MidiKeyboards::handleAsyncUpdate()
         const auto age = ageOf(event.message, now);
         listeners.call([&](Listener& listener) { listener.midiCame(event.keyboard, event.message, age); });
     }
-    if (std::exchange(mayHaveGone, false))
-        closeThoseThatWent();
+    if (std::exchange(mustFollowSystem, false))
+        followSystem(Failure::mayPass);
 }
 
-void MidiKeyboards::closeThoseThatWent()
+void MidiKeyboards::followSystem(Failure failure)
 {
     const auto connected = inputs->connected();
-    const auto isConnected = [&connected](const juce::MidiDeviceInfo& info) {
-        return std::ranges::find(connected, info.identifier, &juce::MidiDeviceInfo::identifier) != connected.end();
+    closeThoseThatWent(connected);
+    openThoseThatAreNot(connected, failure);
+    listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
+}
+
+void MidiKeyboards::closeThoseThatWent(const std::vector<juce::MidiDeviceInfo>& connected)
+{
+    const auto isListed = [&connected](const juce::String& identifier) {
+        return std::ranges::find(connected, identifier, &juce::MidiDeviceInfo::identifier) != connected.end();
     };
-    const auto lostBefore = lost.size();
     std::erase_if(refused, [&](const auto& info) {
-        const bool hasGone = !isConnected(info);
+        const bool hasGone = !isListed(info.identifier);
         if (hasGone)
-            lost.push_back(info);
+            lost.add(info.name);
         return hasGone;
     });
 
     std::vector<int> gone;
     std::erase_if(keyboards, [&](const Keyboard& keyboard) {
-        const bool hasGone = !keyboard.connection->isAlive() || !isConnected(keyboard.info);
+        const bool hasGone = !keyboard.connection->isAlive() || !isListed(keyboard.info.identifier);
         if (hasGone) {
             gone.push_back(keyboard.number);
-            lost.push_back(keyboard.info);
+            lost.add(keyboard.info.name);
+            lostButListed.add(keyboard.info.identifier);
         }
         return hasGone;
     });
+    for (int index = lostButListed.size(); --index >= 0;)
+        if (!isListed(lostButListed[index]))
+            lostButListed.remove(index);
     for (const int number : gone)
         listeners.call([number](Listener& listener) { listener.midiKeyboardGone(number); });
-    if (lost.size() != lostBefore)
-        listeners.call([](Listener& listener) { listener.midiKeyboardsChanged(); });
+}
+
+void MidiKeyboards::openThoseThatAreNot(const std::vector<juce::MidiDeviceInfo>& connected, Failure failure)
+{
+    std::vector<juce::MidiDeviceInfo> failed;
+    for (const auto& info : connected)
+        if (!isOpen(info) && !openOne(info))
+            failed.push_back(info);
+
+    const auto isIn = [](const std::vector<juce::MidiDeviceInfo>& some) {
+        return [&some](const juce::MidiDeviceInfo& info) {
+            return std::ranges::find(some, info.identifier, &juce::MidiDeviceInfo::identifier) != some.end();
+        };
+    };
+    std::erase_if(refused, std::not_fn(isIn(failed)));
+    if (failure == Failure::mayPass) {
+        if (!failed.empty()) {
+            constexpr int everySecond = 1000;
+            triesLeft = 8; // So long after a change, JUCE still looks for others on Windows.
+            nextTry.startTimer(everySecond);
+        }
+        return;
+    }
+    std::erase_if(failed, isIn(refused));
+    std::erase_if(failed, [this](const auto& info) { return lostButListed.contains(info.identifier); });
+    if (failed.empty())
+        return;
+    for (const auto& info : failed) {
+        refused.push_back(info);
+        lost.remove(lost.indexOf(info.name));
+    }
+    if (onRefused)
+        onRefused(cannotUse(namesOf(failed).joinIntoString(", "), static_cast<int>(failed.size())));
+}
+
+bool MidiKeyboards::openOne(const juce::MidiDeviceInfo& info)
+{
+    const int number = ++lastNumber;
+    auto connection = inputs->open(info, [this, number](const auto& message) { receive(number, message); });
+    if (connection == nullptr)
+        return false;
+    keyboards.push_back({number, info, std::move(connection)});
+    lost.remove(lost.indexOf(info.name));
+    lostButListed.removeString(info.identifier);
+    return true;
+}
+
+bool MidiKeyboards::isOpen(const juce::MidiDeviceInfo& info) const
+{
+    return std::ranges::any_of(keyboards,
+                               [&info](const Keyboard& one) { return one.info.identifier == info.identifier; });
 }
 
 const MidiKeyboards::Keyboard* MidiKeyboards::find(int number) const
@@ -137,11 +198,11 @@ juce::String MidiKeyboards::problem() const
 
 KeyboardNames MidiKeyboards::names() const
 {
-    KeyboardNames all{.refused = namesOf(refused), .lost = namesOf(lost)};
+    KeyboardNames all{.refused = namesOf(refused), .lost = lost};
     for (const Keyboard& keyboard : keyboards)
         all.open.add(keyboard.info.name);
-    if (all.open.isEmpty() || !all.refused.isEmpty() || !all.lost.isEmpty())
-        all.advice = ICONSEQUENCE_PRODUCT_NAME " looks for keyboards when it starts.";
+    if (!all.refused.isEmpty())
+        all.advice = ICONSEQUENCE_PRODUCT_NAME " tries again when it comes to the front.";
     return all;
 }
 

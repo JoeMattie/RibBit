@@ -13,8 +13,9 @@ public:
     // Starts sound with the settings from last time.
     void openSound();
 
-    // Opens the MIDI keyboards that are connected now, and says so when one cannot be used. A slow driver holds up the
-    // screen here, so call it when the window is there. Without this call, none is ever opened.
+    // Opens the MIDI keyboards that are connected now and those that come later, and says so when one cannot be used. A
+    // slow driver holds up the screen here, so call it when the window is there. Without this call, none is ever
+    // opened.
     void openMidi(std::unique_ptr<MidiInputs>);
 
     // Call once per screen refresh.

@@ -127,22 +127,88 @@ TEST_CASE("a keyboard that is unplugged is closed, and what is still on its way 
           "1: key 48, velocity 100 (channel 1); 1 gone; 2: key 52, velocity 100 (channel 1)");
 }
 
-TEST_CASE("a keyboard that was away for so short a time that the system did not notice counts as unplugged")
+TEST_CASE("a keyboard that was away for so short a time that the system did not notice is unplugged and works again")
 {
     TwoKeyboards rig;
     rig.pretend.unplugAndPlugIn("Keyboard B");
     CHECK(rig.reader.lines.joinIntoString("; ") == "2 gone");
-    CHECK_FALSE(rig.pretend.isOpen("Keyboard B"));
     CHECK(rig.pretend.isOpen("Keyboard A"));
+    rig.pretend.send("Keyboard B", keyDown(48));
+    CHECK(rig.reader.lines[1] == "3: key 48, velocity 100 (channel 1)");
 }
 
-TEST_CASE("a keyboard that is plugged in later changes nothing yet")
+TEST_CASE("a keyboard that is plugged in while RibBit runs works at once, also the first one and one that comes back")
 {
-    TwoKeyboards rig;
-    rig.pretend.plugIn("Keyboard C");
-    rig.pretend.unplug("Keyboard A"); // So that the system tells of a change.
-    CHECK(rig.reader.lines.joinIntoString("; ") == "1 gone");
-    CHECK_FALSE(rig.pretend.isOpen("Keyboard C"));
+    PretendKeyboards pretend;
+    MidiKeyboards midi;
+    Reader reader{midi};
+    midi.open(pretend.inputs());
+    CHECK_FALSE(midi.hasKeyboards());
+    for (const char* line : {"1: key 48, velocity 100 (channel 1)", "2: key 48, velocity 100 (channel 1)"}) {
+        reader.lines.clear();
+        pretend.plugIn("Keyboard A");
+        CHECK(midi.status() == "Connected: Keyboard A. Nothing has come from there yet.");
+        pretend.send("Keyboard A", keyDown(48));
+        CHECK(reader.lines.joinIntoString("; ") == line);
+        pretend.unplug("Keyboard A");
+        CHECK_FALSE(midi.hasKeyboards());
+    }
+    pretend.plugIn("Keyboard B");
+    pretend.plugIn("Keyboard A");
+    CHECK(pretend.isOpen("Keyboard A"));
+    CHECK(pretend.isOpen("Keyboard B"));
+}
+
+TEST_CASE("a keyboard that cannot be opened in its first moment is opened a second later, without a message")
+{
+    PretendKeyboards pretend;
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.model.openMidi(pretend.inputs());
+    pretend.plugInWhileInUse("Keyboard A");
+    CHECK_FALSE(pretend.isOpen("Keyboard A"));
+    CHECK(rig.app.midi.problem().isEmpty());
+    pretend.useElsewhere("Keyboard A", false);
+    Rig::waitForTimers(1100);
+    CHECK(pretend.isOpen("Keyboard A"));
+    CHECK(ear.message.isEmpty());
+}
+
+TEST_CASE("a keyboard that is plugged in while RibBit runs and that another program has is named once")
+{
+    PretendKeyboards pretend;
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.model.openMidi(pretend.inputs());
+    pretend.plugInWhileInUse("Keyboard A");
+    Rig::waitForTimers(1100);
+    CHECK(ear.message == "RibBit cannot use Keyboard A. Another program may be using it.");
+    CHECK(rig.app.midi.problem() == ear.message);
+
+    ear.message.clear();
+    pretend.plugIn("Keyboard B");
+    Rig::waitForTimers(1100);
+    CHECK(pretend.isOpen("Keyboard B"));
+    CHECK(ear.message.isEmpty());
+}
+
+TEST_CASE("an unplugged keyboard that the system still lists is not blamed on another program, and is tried again")
+{
+    PretendKeyboards pretend;
+    pretend.plugIn("Keyboard A");
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.model.openMidi(pretend.inputs());
+    pretend.useElsewhere("Keyboard A", true); // Here it stands for a keyboard that is not there.
+    pretend.unplugAndPlugIn("Keyboard A");
+    Rig::waitForTimers(1100);
+    CHECK_FALSE(pretend.isOpen("Keyboard A"));
+    CHECK(ear.message.isEmpty());
+    CHECK(rig.app.midi.names().lost.joinIntoString(", ") == "Keyboard A");
+    pretend.useElsewhere("Keyboard A", false);
+    Rig::waitForTimers(1100);
+    CHECK(pretend.isOpen("Keyboard A"));
+    CHECK(rig.app.midi.names().lost.isEmpty());
 }
 
 TEST_CASE("the app can close while messages are on their way")

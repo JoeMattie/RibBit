@@ -166,8 +166,8 @@ TEST_CASE("Sound settings names the MIDI keyboards, and a screen reader and the 
     SUBCASE("none")
     {
         Settings rig;
-        CHECK(rig.text() == "None connected. RibBit looks for keyboards when it starts.");
-        CHECK(rig.tooltip() == "None connected\nRibBit looks for keyboards when it starts.");
+        CHECK(rig.text() == "None connected");
+        CHECK(rig.tooltip() == "None connected");
     }
     SUBCASE("one")
     {
@@ -195,7 +195,7 @@ TEST_CASE("Sound settings names a MIDI keyboard that RibBit cannot use, and says
     {
         Settings rig{[](auto& keyboards) { keyboards.plugInWhileInUse("ELZ_1 play"); }};
         CHECK(rig.text() == "RibBit cannot use ELZ_1 play. Another program may be using it. "
-                            "RibBit looks for keyboards when it starts.");
+                            "RibBit tries again when it comes to the front.");
     }
     SUBCASE("both")
     {
@@ -204,7 +204,7 @@ TEST_CASE("Sound settings names a MIDI keyboard that RibBit cannot use, and says
             keyboards.plugInWhileInUse("Keystation");
         }};
         CHECK(rig.text() == "RibBit cannot use ELZ_1 play, Keystation. Another program may be using them. "
-                            "RibBit looks for keyboards when it starts.");
+                            "RibBit tries again when it comes to the front.");
     }
     SUBCASE("one of two")
     {
@@ -213,11 +213,11 @@ TEST_CASE("Sound settings names a MIDI keyboard that RibBit cannot use, and says
             keyboards.plugIn("Keystation");
         }};
         CHECK(rig.text() == "Keystation. RibBit cannot use ELZ_1 play. Another program may be using it. "
-                            "RibBit looks for keyboards when it starts.");
+                            "RibBit tries again when it comes to the front.");
     }
 }
 
-TEST_CASE("Sound settings says at once that a MIDI keyboard is unplugged, and which one")
+TEST_CASE("Sound settings says at once that a MIDI keyboard is unplugged, and which one, until it is back")
 {
     Settings rig{[](auto& keyboards) {
         keyboards.plugIn("ELZ_1 play");
@@ -226,26 +226,31 @@ TEST_CASE("Sound settings says at once that a MIDI keyboard is unplugged, and wh
     }};
     rig.pretend.unplug("ELZ_1 play");
     CHECK(rig.text() == "Launchkey. RibBit cannot use Keystation. Another program may be using it. "
-                        "No longer connected: ELZ_1 play. RibBit looks for keyboards when it starts.");
+                        "No longer connected: ELZ_1 play. RibBit tries again when it comes to the front.");
     CHECK(rig.tooltip() == "Launchkey\nRibBit cannot use Keystation. Another program may be using it. "
-                           "No longer connected: ELZ_1 play. RibBit looks for keyboards when it starts.");
+                           "No longer connected: ELZ_1 play. RibBit tries again when it comes to the front.");
     rig.pretend.unplug("Keystation");
-    CHECK(rig.text() == "Launchkey. No longer connected: ELZ_1 play, Keystation. "
-                        "RibBit looks for keyboards when it starts.");
-    rig.pretend.unplugAndPlugIn("Launchkey");
-    CHECK(rig.text() == "None connected. No longer connected: ELZ_1 play, Keystation, Launchkey. "
-                        "RibBit looks for keyboards when it starts.");
+    CHECK(rig.text() == "Launchkey. No longer connected: ELZ_1 play, Keystation.");
+    rig.pretend.unplug("Launchkey");
+    CHECK(rig.text() == "None connected. No longer connected: ELZ_1 play, Keystation, Launchkey.");
+    rig.pretend.plugIn("Keystation");
+    CHECK(rig.text() == "Keystation. No longer connected: ELZ_1 play, Launchkey.");
+    rig.pretend.plugIn("ELZ_1 play");
+    rig.pretend.plugIn("Launchkey");
+    CHECK(rig.text() == "Keystation, ELZ_1 play, Launchkey");
+    rig.pretend.unplugAndPlugIn("Keystation");
+    CHECK(rig.text() == "ELZ_1 play, Launchkey, Keystation");
 }
 
-TEST_CASE("Sound settings follows when the MIDI keyboards are opened after it, and names none that comes later")
+TEST_CASE("Sound settings follows when the MIDI keyboards are opened after it, and names one that is plugged in later")
 {
     Settings rig{connected({"ELZ_1 play"}), false};
+    CHECK(rig.text() == "None connected");
     rig.midi.open(rig.pretend.inputs());
     CHECK(rig.text() == "ELZ_1 play");
-
     rig.pretend.plugIn("Keystation");
-    rig.pretend.unplug("ELZ_1 play"); // So that the system tells of a change.
-    CHECK(rig.text() == "None connected. No longer connected: ELZ_1 play. RibBit looks for keyboards when it starts.");
+    CHECK(rig.text() == "ELZ_1 play, Keystation");
+    CHECK(rig.tooltip() == "ELZ_1 play, Keystation");
 }
 
 TEST_CASE("the names of the MIDI keyboards push nothing away and lie on nothing, also beside the switch of Windows")
@@ -345,7 +350,7 @@ TEST_CASE("more MIDI keyboards than there is room for are counted, and the toolt
     CHECK(rig.tooltip() == many.joinIntoString(", "));
 }
 
-TEST_CASE("on the page, the field for MIDI keyboards is in reach of the pointer and follows what is unplugged")
+TEST_CASE("on the page, the field for MIDI keyboards is in reach of the pointer and follows what is plugged in and out")
 {
     atEachPageSize([](juce::Point<int> size) {
         SettingsPage rig{connected({"ELZ_1 play"}), size};
@@ -355,8 +360,9 @@ TEST_CASE("on the page, the field for MIDI keyboards is in reach of the pointer 
         CHECK(rig.page.getLocalBounds().contains(rig.page.getLocalArea(field, field->getLocalBounds())));
         CHECK(field->getTitle() == "MIDI keyboard: ELZ_1 play");
         rig.pretend.unplug("ELZ_1 play");
-        CHECK(field->getTitle() == "MIDI keyboard: None connected. No longer connected: ELZ_1 play. "
-                                   "RibBit looks for keyboards when it starts.");
+        CHECK(field->getTitle() == "MIDI keyboard: None connected. No longer connected: ELZ_1 play.");
+        rig.pretend.plugIn("ELZ_1 play");
+        CHECK(field->getTitle() == "MIDI keyboard: ELZ_1 play");
     });
 }
 

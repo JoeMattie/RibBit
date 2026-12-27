@@ -83,6 +83,7 @@ private:
     std::map<int, HeldKey> fingers;
     /// When RibBit last saw that it was away or covered. MIDI keys from before that do not count.
     std::optional<WaitingKeys::Time> lastBlockedAt;
+    bool wasAway = false; ///< At the last look.
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;
     Piano piano{pianoLayout};
@@ -95,8 +96,8 @@ private:
     ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};
-    /// Looks while a MIDI keyboard is connected, at least every 1/30 s. Menus and windows of the system do not say
-    /// when they close, so what the last look saw counts.
+    /// Looks while a MIDI keyboard is connected, also one that RibBit cannot use, at least every 1/30 s. Menus and
+    /// windows of the system do not say when they close, so what the last look saw counts.
     juce::TimedCallback watchForBehind{[this] { look(workspace.keyClock()); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeyboardArea)
