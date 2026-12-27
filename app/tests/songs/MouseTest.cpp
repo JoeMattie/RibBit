@@ -9,6 +9,8 @@
 #include "shell/LargePanel.h"
 #include "songs/Scrolling.h"
 
+#include "core/edit/SongCommands.h"
+
 using namespace iconsequence;
 using juce::KeyPress;
 using test::ColumnNumbers;
@@ -812,6 +814,512 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone when a column before t
         rig.strip.turnPage(1);
         rig.strip.turnPage(1);
         rig.checkStopLeavesTheStrip();
+    }
+}
+
+namespace {
+// 60 short columns that play with Loop off, from the sixth one on. The two that come next have patterns of their own in
+// the third row, so that it shows when one of them is taken for the copy. In two others, a copy also fits into the
+// second row, between full slots.
+struct LoopOffRig : MouseRig {
+    static constexpr int firstPlace = 5, farAway = 341; // There, the places 9 to 26 are whole.
+    static constexpr OrderSlot copy{21, 2};
+    static constexpr std::array withRoom{8, 27}; // Cut off there, at the left and at the right.
+
+    static Columns columns()
+    {
+        Columns all(60, {0, 1});
+        all.at(firstPlace + 1).push_back(2);
+        all.at(firstPlace + 2).push_back(3);
+        for (const int place : withRoom)
+            all.at(static_cast<std::size_t>(place)).pop_back();
+        return all;
+    }
+
+    explicit LoopOffRig(const std::function<void(LoopOffRig&)>& before = [](LoopOffRig&) {}) : MouseRig(columns())
+    {
+        Song song = app.editor.song();
+        song.findPattern(test::numbered(0))->at({tracksInPattern - 1, 3}) = PatternBreak{};
+        open(song);
+        before(*this);
+        tap(OrderSlot{firstPlace, 1});
+        app.workspace.togglePlay();
+        runSteps(1);
+        REQUIRE(heard() == firstPlace);
+    }
+
+    std::optional<int> heard() const { return app.workspace.playhead().place; }
+    void playUntil(int place)
+    {
+        for (int step = 0; step < 300 && heard() != place; ++step)
+            runSteps(1);
+        REQUIRE(heard() == place);
+    }
+
+    juce::Viewport& viewport() { return test::find<juce::Viewport>(strip, ""); }
+    int position() { return viewport().getViewPositionX(); }
+    void scrollByHand() // As the wheel and a finger do.
+    {
+        viewport().setViewPosition(farAway, 0);
+        REQUIRE_FALSE(strip.isInView(firstPlace));
+    }
+    void copyInto(OrderSlot slot)
+    {
+        rightClick(slot);
+        REQUIRE(selected() == nameOf(slot));
+        REQUIRE(patternIn(slot));
+        CHECK(ear.last.isEmpty());
+    }
+    void copyFarAway()
+    {
+        scrollByHand();
+        copyInto(copy);
+        CHECK(position() == farAway);
+    }
+    void setLooping(bool loops)
+    {
+        app.workspace.setLooping(loops);
+        deliverChanges();
+    }
+    void togglePlay()
+    {
+        app.workspace.togglePlay();
+        run(framesPerStep / 2);
+        deliverChanges();
+    }
+
+    static std::string nameOf(OrderSlot slot)
+    {
+        return std::to_string(slot.place + 1) + ":" + std::to_string(slot.row + 1);
+    }
+    std::optional<PatternId> patternIn(OrderSlot slot) const
+    {
+        return app.editor.song().order.at(static_cast<std::size_t>(slot.place)).at(slot.row);
+    }
+    // What the person sees and hears.
+    std::string scene()
+    {
+        const auto place = heard();
+        return "hears " + (place ? std::to_string(*place + 1) : "nothing") + ", sees " + selected() + ", strip at " +
+               std::to_string(position());
+    }
+    // The selection, its notes and the strip stay while these columns begin.
+    void checkStaysAt(OrderSlot slot, std::initializer_list<int> places)
+    {
+        const int before = position();
+        for (const int place : places) {
+            CAPTURE(place);
+            playUntil(place);
+            CHECK(selected() == nameOf(slot));
+            CHECK(app.workspace.shownColumn() == app.editor.song().order.at(static_cast<std::size_t>(slot.place)));
+            CHECK(position() == before);
+        }
+    }
+    void checkFollowsTheMusic(int columnCount = 3)
+    {
+        for (int column = 0; column < columnCount; ++column) {
+            runSteps(3);
+            CAPTURE(scene());
+            CHECK(shown() == heard());
+            CHECK(strip.isInView(shown()));
+        }
+    }
+};
+
+struct Ending {
+    std::string name;
+    std::function<void(LoopOffRig&, OrderSlot held)> act;
+};
+
+// What ends the hold on an empty slot that was tapped.
+std::vector<Ending> endings()
+{
+    const auto drag = [](LoopOffRig& rig, OrderSlot from, OrderSlot to) { rig.dragHolding(left, from, to); };
+    const auto stopAndPlay = [](LoopOffRig& rig, bool fromPatternStart) {
+        rig.app.toggles.set(Toggle::playFromPatternStart, fromPatternStart);
+        rig.togglePlay();
+        REQUIRE_FALSE(rig.app.workspace.isPlaying());
+        rig.togglePlay();
+    };
+    return {
+        {"a tap on a pattern", [](auto& rig, OrderSlot held) { rig.tap(OrderSlot{held.place + 2, 0}); }},
+        {"a tap on a pattern in the same column", [](auto& rig, OrderSlot held) { rig.tap(OrderSlot{held.place, 0}); }},
+        {"a tap on a number", [](auto& rig, OrderSlot held) { rig.tap(held.place + 2); }},
+        {"a tap on the number of the same column", [](auto& rig, OrderSlot held) { rig.tap(held.place); }},
+        {"a tap in the grid that moves the playhead",
+         [](auto& rig, OrderSlot) {
+             rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+             rig.app.workspace.tapSlot({0, 1});
+             rig.deliverChanges();
+         }},
+        {"To start",
+         [](auto& rig, OrderSlot) {
+             rig.app.workspace.backToStart();
+             rig.deliverChanges();
+         }},
+        {"Stop and Play where it stopped", [=](auto& rig, OrderSlot) { stopAndPlay(rig, false); }},
+        {"Stop and Play from the start of the pattern", [=](auto& rig, OrderSlot) { stopAndPlay(rig, true); }},
+        {"Paste (clone)", [](auto& rig, OrderSlot) { rig.press("Paste group as clones"); }},
+        {"Paste (repeat)", [](auto& rig, OrderSlot) { rig.press("Paste group as repeats"); }},
+        {"a pattern dropped in another column",
+         [=](auto& rig, OrderSlot held) { drag(rig, {held.place + 2, 1}, {held.place + 1, 3}); }},
+        {"a pattern dropped in the same column",
+         [=](auto& rig, OrderSlot held) { drag(rig, {held.place + 2, 1}, {held.place, 3}); }},
+        {"a pattern dropped into the very slot",
+         [=](auto& rig, OrderSlot held) { drag(rig, {held.place + 2, 1}, held); }},
+        {"a copy dropped into the very slot",
+         [](auto& rig, OrderSlot held) { rig.dragHolding(withCtrl, {held.place + 2, 1}, held); }},
+        {"Undo that shows another column",
+         [](auto& rig, OrderSlot) {
+             while (rig.app.editor.song().order.size() == 60)
+                 rig.undo();
+         }},
+    };
+}
+} // namespace
+
+TEST_CASE("with Loop off, the screen stays at a copy by right click while the music plays on")
+{
+    LoopOffRig rig;
+    SUBCASE("after a scroll by hand")
+    {
+        rig.copyFarAway();
+        rig.checkStaysAt(LoopOffRig::copy, {6, 7, 8});
+        CHECK(rig.position() == LoopOffRig::farAway);
+        CHECK(rig.slotInView(LoopOffRig::copy).isSelected);
+    }
+    SUBCASE("when the music goes over the edge of the view")
+    {
+        rig.copyInto({14, 2});
+        rig.checkStaysAt({14, 2}, {13, 14, 15, 18, 20});
+        CHECK(rig.position() == 0);
+    }
+    SUBCASE("when the music reaches the copy and goes past it")
+    {
+        rig.copyInto({8, 2});
+        rig.checkStaysAt({8, 2}, {7, 8, 9, 10});
+    }
+    SUBCASE("when the copy gets another number")
+    {
+        rig.copyFarAway();
+        rig.playUntil(6);
+        rig.press("Lower pattern number");
+        REQUIRE(rig.patternIn(LoopOffRig::copy) == test::numbered(3));
+        rig.checkStaysAt(LoopOffRig::copy, {7, 8});
+    }
+}
+
+TEST_CASE("with Loop off, a copy into a cut off column shows it whole, and there the song stays")
+{
+    for (const bool isAtTheLeft : {true, false}) {
+        CAPTURE(isAtTheLeft);
+        LoopOffRig rig;
+        rig.scrollByHand();
+        const OrderSlot cutOff{isAtTheLeft ? 8 : 27, 2};
+        REQUIRE_FALSE(rig.strip.isInView(cutOff.place));
+        rig.click(right, rig.inSlot(cutOff, isAtTheLeft ? 34.0f : 5.0f));
+        REQUIRE(rig.selected() == LoopOffRig::nameOf(cutOff));
+        CHECK(rig.strip.isInView(cutOff.place));
+        rig.checkStaysAt(cutOff, {6, 7});
+        CHECK(rig.strip.isInView(cutOff.place));
+    }
+}
+
+TEST_CASE("a double right click takes nothing out of the column that a copy has moved under the pointer")
+{
+    constexpr int atOnce = 90;
+    for (const bool plays : {false, true})
+        for (const int place : LoopOffRig::withRoom) {
+            CAPTURE(plays);
+            CAPTURE(place);
+            const OrderSlot cutOff{place, 1};
+            LoopOffRig rig;
+            if (!plays)
+                rig.togglePlay();
+            const auto before = rig.app.editor.snapshot();
+            rig.scrollByHand();
+            const auto pointer = rig.inSlot(cutOff, place == LoopOffRig::withRoom.front() ? 34.0f : 5.0f);
+            rig.click(right, pointer);
+            const auto copied = rig.order();
+            CHECK(rig.patternIn(cutOff));
+            CHECK(rig.position() != LoopOffRig::farAway);
+            for (const auto shaken : {pointer, pointer.translated(3, 0), pointer.translated(-3, 3)})
+                rig.click(right, shaken, atOnce);
+            CHECK(rig.order() == copied);
+            CHECK(rig.selected() == LoopOffRig::nameOf(cutOff));
+            CHECK(rig.ear.last.isEmpty());
+
+            rig.click(right, pointer); // Later it counts, and takes out what lies there now.
+            CHECK(rig.order() != copied);
+            CHECK(rig.patternIn(cutOff));
+            rig.undo();
+            rig.undo();
+            CHECK(rig.app.editor.song() == *before);
+        }
+}
+
+TEST_CASE("a double right click at the end of the song makes one copy if it moves the song, and none otherwise")
+{
+    constexpr int atOnce = 90;
+    for (const bool plays : {false, true})
+        for (const int place : {59, 60})
+            for (const bool isCutOff : {true, false}) {
+                CAPTURE(plays);
+                CAPTURE(place);
+                CAPTURE(isCutOff);
+                LoopOffRig rig;
+                if (!plays)
+                    rig.togglePlay();
+                const auto before = rig.app.editor.snapshot();
+                while (rig.strip.canTurnPage(1))
+                    rig.strip.turnPage(1);
+                if (isCutOff) // Ten units of it show.
+                    rig.viewport().setViewPosition(place * songs::ColumnBox::width + 10 - rig.viewport().getWidth(), 0);
+                REQUIRE(rig.strip.isInView(place) != isCutOff);
+                const int position = rig.position();
+                const auto pointer = rig.inSlot({place, 2}, 5);
+                rig.click(right, pointer);
+                CHECK(rig.patternIn({place, 2}));
+                const bool hasMoved = rig.position() != position;
+                CHECK(hasMoved == (isCutOff || place == 60)); // A new column needs room.
+                const auto copied = rig.order();
+                rig.click(right, pointer, atOnce);
+                CHECK(rig.order() == (hasMoved ? copied : test::orderAsText(*before)));
+            }
+}
+
+TEST_CASE("with Loop off, the next right click copies the copy with its changes, not what plays")
+{
+    LoopOffRig rig;
+    rig.copyFarAway();
+    const auto before = rig.app.editor.snapshot();
+    const Pattern source = rig.patternAt({LoopOffRig::firstPlace, 1});
+    REQUIRE(rig.patternAt(LoopOffRig::copy).slots == source.slots);
+    rig.playUntil(7);
+    rig.app.workspace.enterNote(Pitch{100});
+    rig.deliverChanges();
+    const Pattern changed = rig.patternAt(LoopOffRig::copy);
+    CHECK(changed.slots != source.slots);
+    rig.playUntil(8);
+
+    constexpr OrderSlot next{23, 2};
+    rig.copyInto(next);
+    CHECK(rig.patternAt(next).slots == changed.slots);
+    CHECK(rig.patternIn(next) != rig.patternIn(LoopOffRig::copy));
+    for (const auto id : {test::numbered(0), test::numbered(1), test::numbered(2), test::numbered(3)})
+        CHECK(*rig.app.editor.song().findPattern(id) == *before->findPattern(id));
+    rig.checkStaysAt(next, {9, 10});
+}
+
+TEST_CASE("with Loop off, what ends the hold on an empty slot ends it on a copy by right click too")
+{
+    const auto prepare = [](LoopOffRig& rig) {
+        rig.app.workspace.setGroup(PlaceRange{0, 1});
+        rig.press("Copy group");
+        rig.app.workspace.setGroup(std::nullopt);
+        for (const auto& command : {addColumn(2), removeFromOrder(2)}) // Undo brings this column back.
+            REQUIRE(rig.app.workspace.change(command));
+        rig.deliverChanges();
+    };
+    for (const auto& [name, act] : endings())
+        for (const bool isScrolled : {false, true})
+            for (const bool isNextColumn : {false, true}) {
+                CAPTURE(name);
+                CAPTURE(isScrolled);
+                CAPTURE(isNextColumn);
+                const OrderSlot held{isScrolled ? LoopOffRig::copy.place : 14, 2};
+                LoopOffRig copied(prepare), tapped(prepare);
+                for (auto* rig : {&copied, &tapped})
+                    if (isScrolled)
+                        rig->scrollByHand();
+                copied.copyInto(held);
+                tapped.tap(held);
+                for (auto* rig : {&copied, &tapped}) {
+                    if (isNextColumn)
+                        rig->playUntil(6);
+                    act(*rig, held);
+                }
+                CHECK(copied.scene() == tapped.scene());
+                for (int step = 0; step < 7; ++step) {
+                    copied.runSteps(1);
+                    tapped.runSteps(1);
+                    CHECK(copied.scene() == tapped.scene());
+                }
+                copied.checkFollowsTheMusic();
+            }
+}
+
+TEST_CASE("with Loop off, Stop after a copy by right click leaves the song where it is, and Play begins at the copy")
+{
+    for (const bool fromPatternStart : {false, true})
+        for (const bool isNextColumn : {false, true}) {
+            CAPTURE(fromPatternStart);
+            CAPTURE(isNextColumn);
+            LoopOffRig copied, tapped;
+            copied.copyFarAway();
+            tapped.scrollByHand();
+            tapped.tap(LoopOffRig::copy);
+            for (auto* rig : {&copied, &tapped}) {
+                rig->app.toggles.set(Toggle::playFromPatternStart, fromPatternStart);
+                if (isNextColumn)
+                    rig->playUntil(6);
+                rig->togglePlay();
+                REQUIRE_FALSE(rig->app.workspace.isPlaying());
+                CHECK(rig->selected() == "22:3");
+                CHECK(rig->position() == LoopOffRig::farAway);
+                rig->togglePlay();
+            }
+            CHECK(copied.scene() == tapped.scene());
+        }
+}
+
+TEST_CASE("with Loop off, Undo and Redo of a copy by right click give back the song and stay at its slot")
+{
+    for (const bool isScrolledAgain : {false, true}) {
+        CAPTURE(isScrolledAgain);
+        LoopOffRig rig;
+        const auto before = rig.app.editor.snapshot();
+        rig.copyFarAway();
+        const auto after = rig.app.editor.snapshot();
+        rig.playUntil(7);
+        for (const auto& [expected, isUndo] : {std::pair{before, true}, std::pair{after, false}}) {
+            CAPTURE(isUndo);
+            if (isScrolledAgain)
+                rig.viewport().setViewPosition(0, 0);
+            isUndo ? rig.undo() : rig.redo();
+            CHECK(rig.app.editor.song() == *expected);
+            CHECK(haveSameIdentities(rig.app.editor.song(), *expected));
+            CHECK(rig.selected() == "22:3");
+            CHECK(rig.strip.isInView(LoopOffRig::copy.place));
+            const int next = *rig.heard() + 1;
+            rig.checkStaysAt(LoopOffRig::copy, {next, next + 1});
+        }
+        CHECK(rig.app.workspace.shownSlot({2 * tracksInPattern, 0}) == rig.patternAt(LoopOffRig::copy).at({0, 0}));
+    }
+}
+
+TEST_CASE("Loop that is switched on after a copy by right click plays what it does after a tap on an empty slot")
+{
+    for (const bool hasGroup : {false, true})
+        for (const bool isNextColumn : {false, true}) {
+            CAPTURE(hasGroup);
+            CAPTURE(isNextColumn);
+            LoopOffRig copied, tapped;
+            for (auto* rig : {&copied, &tapped}) {
+                if (hasGroup)
+                    rig->app.workspace.setGroup(PlaceRange{4, 7});
+                rig->scrollByHand();
+            }
+            copied.copyInto(LoopOffRig::copy);
+            tapped.tap(LoopOffRig::copy);
+            for (auto* rig : {&copied, &tapped}) {
+                if (isNextColumn)
+                    rig->playUntil(6);
+                rig->setLooping(true);
+            }
+            CHECK(copied.app.workspace.loopedPlaces() == tapped.app.workspace.loopedPlaces());
+            for (int step = 0; step < 16; ++step) {
+                CHECK(copied.scene() == tapped.scene());
+                if (step == 8)
+                    for (auto* rig : {&copied, &tapped})
+                        rig->setLooping(false);
+                copied.runSteps(1);
+                tapped.runSteps(1);
+            }
+            CHECK(copied.selected() == "22:3");
+        }
+}
+
+TEST_CASE("when Loop is switched off, the screen stays at a copy by right click that was made with Loop on")
+{
+    for (const bool hasGroup : {false, true}) {
+        CAPTURE(hasGroup);
+        LoopOffRig rig;
+        if (hasGroup)
+            rig.app.workspace.setGroup(PlaceRange{4, 7});
+        rig.setLooping(true);
+        rig.copyFarAway();
+        REQUIRE(rig.app.workspace.keepsPlayingSectionInView());
+        rig.app.workspace.enterNote(Pitch{100});
+        rig.deliverChanges();
+        const Pattern expected = rig.patternAt(LoopOffRig::copy);
+        rig.setLooping(false);
+        rig.checkStaysAt(LoopOffRig::copy, {6, 7, 8, 9});
+        CHECK(rig.position() == LoopOffRig::farAway);
+        constexpr OrderSlot next{23, 2};
+        rig.copyInto(next);
+        CHECK(rig.patternAt(next).slots == expected.slots);
+        rig.checkStaysAt(next, {10, 11});
+    }
+}
+
+TEST_CASE("when Loop is switched off, the screen follows the music if a copy by right click is not shown any more")
+{
+    LoopOffRig rig;
+    rig.setLooping(true);
+    while (rig.strip.canTurnPage(1))
+        rig.strip.turnPage(1);
+    rig.copyInto({60, 2});
+    rig.undo();
+    REQUIRE(rig.shown() == LoopOffRig::firstPlace);
+    rig.setLooping(false);
+    for (const int next : {6, 7}) { // The strip stays where the person has scrolled it.
+        rig.playUntil(next);
+        CHECK(rig.shown() == next);
+    }
+}
+
+TEST_CASE("with Loop off, taking out a copy by right click leaves the screen at its slot, as at any empty one")
+{
+    const std::vector<Ending> waysOut{{"a right click", [](auto& rig, OrderSlot held) { rig.rightClick(held); }},
+                                      {"DELETE", [](auto& rig, OrderSlot) { rig.press("Delete"); }},
+                                      {"Undo", [](auto& rig, OrderSlot) { rig.undo(); }}};
+    for (const auto& [name, act] : waysOut)
+        for (const bool isNextColumn : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(isNextColumn);
+            LoopOffRig copied, tapped;
+            copied.copyFarAway();
+            tapped.scrollByHand();
+            tapped.tap(LoopOffRig::copy);
+            if (isNextColumn)
+                for (auto* rig : {&copied, &tapped})
+                    rig->playUntil(6);
+            act(copied, LoopOffRig::copy);
+            REQUIRE_FALSE(copied.patternIn(LoopOffRig::copy));
+            for (int step = 0; step < 12; ++step) {
+                CHECK(copied.scene() == tapped.scene());
+                if (step == 7) {
+                    CHECK(copied.selected() == "22:3");
+                    for (auto* rig : {&copied, &tapped}) {
+                        rig->press("New");
+                        CHECK(rig->patternIn(LoopOffRig::copy));
+                    }
+                }
+                copied.runSteps(1);
+                tapped.runSteps(1);
+            }
+            copied.checkFollowsTheMusic();
+        }
+}
+
+TEST_CASE("with Loop off, Undo of a copy behind the last column shows the column that plays")
+{
+    for (const bool isNextColumn : {false, true}) {
+        CAPTURE(isNextColumn);
+        LoopOffRig rig;
+        const auto before = rig.app.editor.snapshot();
+        while (rig.strip.canTurnPage(1))
+            rig.strip.turnPage(1);
+        rig.copyInto({60, 2});
+        CHECK(rig.strip.isInView(60));
+        if (isNextColumn)
+            rig.checkStaysAt({60, 2}, {6, 7});
+        rig.undo();
+        CHECK(rig.app.editor.song() == *before);
+        CHECK(haveSameIdentities(rig.app.editor.song(), *before));
+        CHECK(rig.shown() == rig.heard());
+        rig.checkFollowsTheMusic();
     }
 }
 
