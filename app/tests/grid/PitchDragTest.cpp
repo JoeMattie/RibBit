@@ -132,7 +132,7 @@ TEST_CASE("Shift changes the pitch by octaves and selects nothing, also when it 
         }
 }
 
-TEST_CASE("a right drag on a note is never a right click, so the note stays, wherever and however it ends")
+TEST_CASE("a right drag on a note that erases nothing is no right click either, so the note stays")
 {
     struct Case {
         std::string how;
@@ -159,12 +159,6 @@ TEST_CASE("a right drag on a note is never a right click, so the note stays, whe
              t.dragTo(0.8f);
              escape(t);
          }},
-        {"sideways and back to where it began",
-         [](auto& t) {
-             t.dragTo(0, 3);
-             t.dragTo(0);
-             t.finger.release();
-         }},
         {"sideways, still inside the slot",
          [](auto& t) {
              t.dragTo(0, 0.2f);
@@ -175,7 +169,6 @@ TEST_CASE("a right drag on a note is never a right click, so the note stays, whe
              t.dragTo(0, 3);
              escape(t);
          }},
-        {"sideways and out of the grid", [](auto& t) { t.finger.releaseAt({9000, t.centreOf(dragged).y}); }},
         {"the release is lost",
          [](auto& t) {
              t.dragTo(5.2f);

@@ -4,6 +4,7 @@ iconsequence_app_test(controls SOURCES
     CloneToTheRightTest.cpp
     ComputerKeysTest.cpp
     ControlsAreaTest.cpp
+    EraseToTheLeftTest.cpp
     HalfDoneCasesTest.cpp
     HalfDoneTest.cpp
     HeldLettersTest.cpp

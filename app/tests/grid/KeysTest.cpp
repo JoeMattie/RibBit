@@ -3,6 +3,9 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
+#include <functional>
+
 using namespace iconsequence;
 using juce::KeyPress;
 using test::TestGrid;
@@ -13,6 +16,17 @@ KeyPress withCommand(int key, int moreModifiers = 0)
     return {key, juce::ModifierKeys::commandModifier | moreModifiers, 0};
 }
 const Note note{.pitch = Pitch{64}};
+
+/// Waits for something that a timer does. Returns whether it came. A busy computer can be late with it.
+bool waitUntil(const std::function<bool()>& isSo)
+{
+    constexpr int longestWait = 100, milliseconds = 50;
+    for (int waited = 0; waited < longestWait && !isSo(); ++waited) {
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+    return isSo();
+}
 } // namespace
 
 TEST_CASE("arrows move the cursor, round the ends of a track but not past the first or last one")
@@ -30,25 +44,65 @@ TEST_CASE("arrows move the cursor, round the ends of a track but not past the fi
     CHECK(t.context.workspace.cursor() == test::lastSlot);
 }
 
-TEST_CASE("delete and backspace clear the selection, and undo and redo work")
+TEST_CASE("Delete clears the selection, and undo and redo work")
 {
-    for (const auto key : {KeyPress::deleteKey, KeyPress::backspaceKey}) {
-        TestGrid t;
-        t.put({1, 1}, note);
-        t.put({2, 2}, Stop{});
-        t.selectBox({1, 1}, {2, 2});
+    TestGrid t;
+    t.put({1, 1}, note);
+    t.put({2, 2}, Stop{});
+    t.selectBox({1, 1}, {2, 2});
 
+    t.type(KeyPress{KeyPress::deleteKey});
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+    CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
+    t.type(withCommand('z'));
+    CHECK(t.slots().at({1, 1}) == Slot{note});
+    CHECK(t.grid.shownPicture().slots.at({1, 1}) == Slot{note});
+    t.type(withCommand('y'));
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+    t.type(withCommand('z'));
+    t.type(withCommand('z', juce::ModifierKeys::shiftModifier));
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+}
+
+TEST_CASE("Backspace erases to the left of the selection and moves it there, and Undo brings both back")
+{
+    TestGrid t;
+    for (const int step : {2, 3, 4})
+        t.put({1, step}, note);
+    t.selectBox({1, 4}, {2, 6});
+    const auto selected = [&t] { return t.grid.shownPicture().selection; };
+    t.type(KeyPress{KeyPress::backspaceKey});
+    CHECK(t.slots().at({1, 4}) == Slot{note});
+    CHECK(t.slots().at({1, 3}) == Slot{Empty{}});
+    CHECK(selected() == SlotRect::spanning({1, 3}, {2, 3}));
+    t.type(KeyPress{KeyPress::backspaceKey});
+    CHECK(t.slots().at({1, 2}) == Slot{Empty{}});
+    CHECK(selected() == SlotRect::spanning({1, 2}, {2, 2}));
+    t.type(withCommand('z'));
+    t.type(withCommand('z'));
+    CHECK(t.slots().at({1, 2}) == Slot{note});
+    CHECK(t.slots().at({1, 3}) == Slot{note});
+    CHECK(selected() == SlotRect::spanning({1, 4}, {2, 6}));
+}
+
+TEST_CASE("the frame of what Backspace and Delete erase is red at once, and green again by itself")
+{
+    for (const int key : {KeyPress::backspaceKey, KeyPress::deleteKey}) {
+        CAPTURE(key);
+        TestGrid t;
+        auto now = LiveEngine::Clock::time_point{};
+        t.context.workspace.keyClock = [&now] { return now; };
+        for (const int step : {3, 4})
+            t.put({1, step}, note);
+        t.selectBox({1, 4}, {2, 4});
+        CHECK(t.grid.shownPicture().redness == 0);
         t.type(KeyPress{key});
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
-        CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
-        t.type(withCommand('z'));
-        CHECK(t.slots().at({1, 1}) == Slot{note});
-        CHECK(t.grid.shownPicture().slots.at({1, 1}) == Slot{note});
-        t.type(withCommand('y'));
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
-        t.type(withCommand('z'));
-        t.type(withCommand('z', juce::ModifierKeys::shiftModifier));
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+        CHECK(t.grid.shownPicture().redness == 1);
+        now += std::chrono::milliseconds{600};
+        CHECK(waitUntil([&t] { return t.grid.shownPicture().redness < 1; }));
+        CHECK(t.grid.shownPicture().redness == doctest::Approx(0.5));
+        now += std::chrono::milliseconds{400};
+        CHECK(waitUntil([&t] { return t.grid.shownPicture().redness == 0; }));
     }
 }
 

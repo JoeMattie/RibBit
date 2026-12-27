@@ -39,6 +39,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     saveAs.onClick = [this] { desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
+    savePicture.onClick = [this] { desk.savePicture(desk.file(), picture.drawingForFile()); };
     newSong.setTooltip("Starts an empty song");
     save.setTooltip("Saves over the song's own file. The first time, it asks for a name.");
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
@@ -47,13 +48,13 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     connectBrowser();
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
-    for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &newSong, &save, &saveAs,
-                                                                   &exportFile, &exportSound, &picture, &close, &path,
-                                                                   &up, &songs, &open, &cancel, &remove}) {
+    for (auto* component : std::initializer_list<juce::Component*>{
+             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close, &path,
+             &up, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
-    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound})
+    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
@@ -127,6 +128,10 @@ void SongWindow::refresh()
             field.editor.setText(text, false);
     }
     picture.show(context.editor.song());
+    const auto hasFile = desk.file() != juce::File{};
+    savePicture.setEnabled(hasFile);
+    savePicture.setTooltip(hasFile ? "Saves the picture below as a PNG file, beside the file of the song"
+                                   : "Save the song first. The picture goes beside its file.");
 }
 
 void SongWindow::refreshBrowser()
@@ -185,7 +190,7 @@ void SongWindow::resized()
         side.removeFromTop(gap);
     }
     placeRow({&newSong, &save, &saveAs});
-    placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
+    placeRow({&exportFile, &exportSound, &savePicture});
     picture.setBounds(side.removeFromTop(side.getWidth()));
 
     heading = area.removeFromTop(touchTarget);

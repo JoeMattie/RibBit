@@ -21,6 +21,9 @@ public:
         setRadioGroupId(anyRadioGroup, juce::dontSendNotification);
         onClick = [this] {
             const auto sound = std::exchange(pressedSound, std::nullopt);
+            const auto* list = findParentComponentOfClass<juce::Viewport>();
+            if (list != nullptr && list->isCurrentlyScrollingOnDrag())
+                return;
             if (sound && !owner.instrument.isStillOn(sound)) {
                 owner.refresh();
                 return;
@@ -115,10 +118,16 @@ void ChoiceButtons::refresh()
         repaint(); // The ring around the chosen one.
 }
 
-void ChoiceButtons::redrawPicture(int choice)
+void ChoiceButtons::redrawPictures()
 {
-    if (auto* button = buttons[choice])
+    for (auto* button : buttons)
         button->repaint();
+}
+
+juce::Rectangle<int> ChoiceButtons::boundsOfChosen() const
+{
+    const auto* button = buttons[chosen()];
+    return button != nullptr ? button->getBounds() : juce::Rectangle<int>{};
 }
 
 void ChoiceButtons::resized()

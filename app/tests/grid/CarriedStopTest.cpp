@@ -23,10 +23,10 @@ struct GridWithNote : test::TestGrid {
         return grid::changedAreas(grid.slotPlaces(), picture, grid.shownPicture()).isEmpty();
     }
 
-    // A movement that decides for the stop before it leaves the slot.
+    // It has moved, and is still in the slot.
     void takeStop()
     {
-        pressRight(origin);
+        pressMiddle(origin);
         finger.dragTo(centreOf(origin) + juce::Point{5.0f, 2.0f});
     }
     void carryStopTo(SlotPosition slot)
@@ -43,7 +43,7 @@ SlotGrid withStopAt(SlotGrid slots, SlotPosition slot)
 }
 } // namespace
 
-TEST_CASE("a right drag sideways carries a stop out of a note, which lands on any slot and is one undo step")
+TEST_CASE("a drag with the middle button carries a stop out of a note, which lands on any slot and is one undo step")
 {
     for (const auto action : {DragAction::move, DragAction::copy}) // That button is about notes.
         for (const auto target :
@@ -100,12 +100,12 @@ TEST_CASE("a stop can be dropped where only the release says it is")
 {
     GridWithNote t;
     const auto before = t.slots();
-    t.pressRight(origin);
+    t.pressMiddle(origin);
     t.finger.releaseAt(t.centreOf({4, 9}));
     CHECK(t.slots() == withStopAt(before, {4, 9}));
 }
 
-TEST_CASE("the first movement decides between the pitch and a stop")
+TEST_CASE("up or down too, the middle button carries a stop, and the right one changes the pitch")
 {
     GridWithNote t;
     const auto before = t.slots();
@@ -177,7 +177,7 @@ TEST_CASE("Escape, and letting go outside the grid or on the slot of the note, c
 TEST_CASE("pressing the note, pulling a stop out of it and dropping that are silent")
 {
     GridWithNote t;
-    t.pressRight(origin);
+    t.pressMiddle(origin);
     CHECK_FALSE(t.isSounding());
     t.finger.dragTo(t.centreOf(origin) + juce::Point{5.0f, 0.0f});
     CHECK_FALSE(t.isSounding());

@@ -32,6 +32,8 @@ std::vector<juce::Viewport*> viewsIn(juce::Component& page)
 {
     std::vector<juce::Viewport*> all;
     for (auto* child : page.getChildren()) {
+        if (!child->isVisible())
+            continue; // The list of the waves stays behind the list of the sounds.
         if (auto* view = dynamic_cast<juce::Viewport*>(child))
             all.push_back(view);
         else
