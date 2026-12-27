@@ -24,6 +24,7 @@ enum class RunState {
 struct RunResult {
     RunState state;
     int exitCode;
+    juce::String output;
 };
 
 RunResult runs(const juce::StringArray& command, int limitMs = 20'000)
@@ -32,24 +33,39 @@ RunResult runs(const juce::StringArray& command, int limitMs = 20'000)
     const auto shown = command.joinIntoString(" ");
     if (!process.start(command)) {
         MESSAGE(shown, ": could not start");
-        return {RunState::couldNotStart, 0};
+        return {RunState::couldNotStart, 0, {}};
     }
     if (!process.waitForProcessToFinish(limitMs)) {
         process.kill();
         MESSAGE(shown, ": hung");
-        return {RunState::hung, 0};
+        return {RunState::hung, 0, {}};
     }
     const auto exitCode = static_cast<int>(process.getExitCode());
+    const auto output = process.readAllProcessOutput();
     if (exitCode != 0)
-        MESSAGE(shown, ": ", process.readAllProcessOutput());
-    return {RunState::ended, exitCode};
+        MESSAGE(shown, ": ", output);
+    return {RunState::ended, exitCode, output};
+}
+
+juce::String outcome(const RunResult& result)
+{
+    if (result.state == RunState::couldNotStart)
+        return "could not start";
+    if (result.state == RunState::hung)
+        return "hung";
+    return result.output.trim();
+}
+
+bool isOnGitHubHostedRunner()
+{
+    return juce::SystemStats::getEnvironmentVariable("RUNNER_ENVIRONMENT", {}) == "github-hosted";
 }
 
 // Shares a folder of the test with the account that runs the test, for as long as this exists, only on GitHub.
 struct Share {
     explicit Share(const juce::File& folder)
     {
-        if (!test::isAtGitHub())
+        if (!isOnGitHubHostedRunner())
             return;
         auto user = juce::SystemStats::getLogonName();
         const auto domain = juce::SystemStats::getEnvironmentVariable("USERDOMAIN", {});
@@ -66,9 +82,10 @@ struct Share {
         const auto removed = runs({"net", "share", name, "/delete", "/y"});
         const auto asked = runs({"net", "share", name});
         if (isThere && (removed.state != RunState::ended || removed.exitCode != 0))
-            FAIL_CHECK("Could not remove the share ", name);
-        if (asked.state != RunState::ended || asked.exitCode == 0)
-            FAIL_CHECK("The share ", name, " is still there or could not be checked");
+            FAIL_CHECK("Could not remove the share ", name, ": ", outcome(removed));
+        const bool isGone = asked.state == RunState::ended && asked.exitCode != 0 && asked.output.contains("2310");
+        if (!isGone)
+            FAIL_CHECK("The share ", name, " is still there or could not be checked: ", outcome(asked));
     }
     Share(const Share&) = delete;
     Share& operator=(const Share&) = delete;
@@ -91,8 +108,9 @@ TEST_CASE("the top of a share: a song directly in it shows, opens and is saved, 
     const test::TemporaryFolder disk, shared;
     const Share share{shared.folder};
     if (!share.isThere) {
-        REQUIRE_FALSE(test::isAtGitHub()); // At GitHub, failing to share is a failure.
-        MESSAGE("Not tested, because this test shares a folder only on a computer of GitHub");
+        REQUIRE_FALSE(isOnGitHubHostedRunner()); // On a computer that GitHub hosts, failing to share is a failure.
+        MESSAGE("Not tested, because this test shares a folder only on a computer that GitHub hosts "
+                "(RUNNER_ENVIRONMENT=github-hosted)");
         return;
     }
     const auto folders = disk.appFolders();
