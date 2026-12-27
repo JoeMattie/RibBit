@@ -18,7 +18,7 @@ This library writes and reads our files, and keeps a person's work safe while th
 | Show what is in a folder, without waiting for its drive | `FolderReader.h` |
 | Make a file name from a title, or check one that a person types | `FileNames.h` |
 
-Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, `OldSongCopy`, which keeps a song with 8 tracks before the first save replaces it, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
+Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, `OldSongCopy`, which keeps a song with 8 tracks, or one from before Instrument Track Lock Mode, before a save replaces it, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
 
 ## Longer tests
 

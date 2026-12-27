@@ -48,7 +48,7 @@ This shows sizes and grouping, not the visual design.
 ## Making a sound
 
 1. Pick a preset, or start from New Sound.
-2. Tap one of the 15 waveforms. They are all in view, so there is no list to scroll. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment. The chords are right below them.
+2. Tap one of the 15 waveforms. Ten are in view and the others scroll. The display beside them shows one cycle of the chosen one. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment. The chords are right below them.
 3. Turn a knob or two. Cutoff, Decay and Release change the most.
 
 HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE AS keeps it as your own preset. Changing a preset never changes the original, or other songs.
@@ -124,7 +124,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 There are 25 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. The groups stand side by side there, each under its heading, with every wave and every chord as a button of its own. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. The groups stand side by side there, each under its heading, with every wave and every chord as a button of its own. The waves are a list of five columns that scrolls up and down. To the right of it is the display, which is as wide as three of these columns. It shows one cycle of the wave with its Width, follows every change, and lights up for a moment. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -267,7 +267,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 - **Crunch is on trial.** Louie judges it by ear in the app. One line in [`hasWidth()`](../../synth/instruments/Waveforms.cpp) takes its Width away again, and then a file that has one [plays at 50%](saving-and-export.md#the-width-of-a-wave-in-a-file).
 - **Width stays when another wave is chosen.** So the same width can be heard on several waves. Undo takes back the choice of the wave and leaves Width alone.
 
-- **One wave, Pulse, in the place of Square.** Its picture on the button has the shape that Width gives it, also during a drag. The pictures of the other waves show them at 50%. The four waves before Pulse are Pulse with these widths, and sound exactly as they did:
+- **One wave, Pulse, in the place of Square.** The picture on every button has the shape that Width gives the wave, also during a drag. Hiss and Clap have none. The four waves before Pulse are Pulse with these widths, and sound exactly as they did:
 
   | Wave before | Width |
   |---|---|
