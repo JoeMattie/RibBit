@@ -257,6 +257,8 @@ TEST_CASE("a folder: whoever cannot see into it learns why")
     disk.removedDrives = {stick};
     CHECK(stateOf(stick) == State::outOfReach);
     CHECK(stateOf(stick / "Songs") == State::outOfReach);
+    disk.notJudged = {stick / "Songs"}; // On Windows, what cannot be opened also counts as a link.
+    CHECK(stateOf(stick / "Songs") == State::outOfReach);
 }
 
 TEST_CASE("a folder: a link to a deleted folder is gone, and a link to a drive that is out is out of reach")

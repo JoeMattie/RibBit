@@ -22,7 +22,8 @@ State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
     if (result == DiskResult::notAllowed)
         return State::notAllowed;
     const Found there = disk.look(folder);
-    if (disk.isLink(folder) && leadsToNothing(folder, result)) {
+    // On Windows, a path that cannot be opened counts as a link, too.
+    if (there != Found::unreachable && disk.isLink(folder) && leadsToNothing(folder, result)) {
         std::vector<std::string> missing;
         const bool isOut = disk.listLinksToMissingDrives(folder.parent_path(), missing) == DiskResult::done &&
                            std::ranges::find(missing, textOf(folder.filename())) != missing.end();
