@@ -1,4 +1,5 @@
 #include "Drawing.h"
+#include "ExamplePatterns.h"
 
 #include <doctest/doctest.h>
 
@@ -34,6 +35,12 @@ juce::Image drawGrid(const grid::GridPicture& picture, float scale)
     juce::Graphics g{image};
     drawInto(g, picture, scale);
     return image;
+}
+
+grid::GridPicture withTails(grid::GridPicture picture)
+{
+    picture.tails = grid::TailsOnScreen{}.of(picture.slots, std::make_shared<const Song>(songWithEverySound()));
+    return picture;
 }
 
 void redrawChanges(juce::Image& image, const grid::GridPicture& before, const grid::GridPicture& after, float scale)

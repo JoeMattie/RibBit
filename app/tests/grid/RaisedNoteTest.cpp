@@ -309,30 +309,28 @@ TEST_CASE("a shine touches the face at every size, with no line of the body betw
     }
 }
 
-TEST_CASE("a stop is a low key, with its square in the middle of the face")
+TEST_CASE("a stop is a low grey key, with a white square in the middle of the face, whatever note it ends")
 {
+    const juce::Colour fill{98, 106, 118}, border{162, 170, 182};
     for (const auto scale : everyScale) {
         CAPTURE(scale);
         auto picture = pictureOf(place, Stop{});
         const Tile alone{picture, scale};
-        const auto note = noteOf(12);
-        picture.slots.at({place.track, place.step - 3}) = note;
+        picture.slots.at({place.track, place.step - 3}) = noteOf(12);
         const Tile ofNote{picture, scale};
-        const auto instrument = look::instrumentColour(12);
         for (const auto* tile : {&alone, &ofNote}) {
             const auto tall = tile->heightOfKey(), lip = tall - faceHeight - topBorder;
             CHECK(std::abs(lip - stopLip) <= 0.51f / scale);
-            const auto sign = tile == &alone ? look::colour::textQuiet : juce::Colours::white;
             const auto middle = lip + faceHeight / 2;
             for (const auto x : {16.5f, 18.5f, 20.5f})
                 for (const auto up : {middle - 2.0f, middle, middle + 2.0f})
-                    CHECK(difference(tile->at(x, up), sign) <= 2);
+                    CHECK(difference(tile->at(x, up), juce::Colours::white) <= 2);
             for (const auto& [x, up] :
                  {std::pair{18.5f, middle - 5.5f}, {18.5f, middle + 5.5f}, {12.5f, middle}, {24.5f, middle}})
-                CHECK(difference(tile->at(x, up), sign) > 20);
+                CHECK(difference(tile->at(x, up), juce::Colours::white) > 100);
+            CHECK(difference(tile->at(8.0f, 9.0f), fill) <= 2);
+            CHECK(difference(tile->at(1.0f, 9.0f), border) <= (scale < 1 ? 60 : 2));
         }
-        CHECK(difference(ofNote.at(8.0f, 9.0f), look::noteFill(note.pitch)) <= 2);
-        CHECK(difference(ofNote.at(1.0f, 9.0f), instrument) <= (scale < 1 ? 60 : 2));
     }
 }
 

@@ -1,6 +1,6 @@
 #include "PatternGradient.h"
-#include "../grid/StopLines.h"
 #include "../look/Oklab.h"
+#include "synth/voices/Tails.h"
 
 #include <algorithm>
 #include <cmath>
@@ -344,23 +344,33 @@ juce::Image pictureOf(const std::vector<Row>& rows)
 }
 } // namespace
 
-ColouredPattern colouredPattern(const Pattern& pattern)
+SongSounds::SongSounds(const Song& song)
+    : tempo(song.tempo), shuffle(song.shuffle), instruments(song.instruments.begin(), song.instruments.end())
+{
+}
+
+bool ringAlike(const SongSounds& one, const SongSounds& other)
+{
+    constexpr std::array controls{Control::attack,     Control::decay,    Control::sustain,    Control::release,
+                                  Control::lengthSync, Control::lengthMs, Control::lengthSteps};
+    const auto haveSameTimes = [&](const InstrumentSound& sound, const InstrumentSound& otherSound) {
+        return std::ranges::all_of(controls, [&](Control control) { return sound[control] == otherSound[control]; });
+    };
+    return one.tempo == other.tempo && one.shuffle == other.shuffle &&
+           std::ranges::equal(one.instruments, other.instruments, haveSameTimes);
+}
+
+ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds)
 {
     ColouredPattern coloured;
-    const auto fill = [&coloured](SlotPosition from, SlotPosition to, Pitch pitch) {
-        for (int step = from.step; step <= to.step; ++step)
-            coloured[static_cast<size_t>(from.track)][static_cast<size_t>(step)] = look::noteFill(pitch);
-    };
-
-    for (int track = 0; track < tracksInPattern; ++track)
-        for (int step = 0; step < stepCount; ++step)
-            if (const auto* note = std::get_if<Note>(&pattern.at({track, step})))
-                fill({track, step}, {track, step}, note->pitch);
-
-    SlotGrid alone;
-    alone.setRow(0, pattern);
-    for (const auto& line : grid::stopLines(alone))
-        fill(line.from, line.to, line.pitch);
+    const auto ends = endSteps(pattern.slots);
+    for (size_t track = 0; track < coloured.size(); ++track) {
+        const auto& slots = pattern.slots[track];
+        const auto filled = filledSlotsOn(slots, ends, sounds.instruments, sounds.tempo, sounds.shuffle);
+        for (size_t step = 0; step < filled.size(); ++step)
+            if (const auto noteStep = filled[step])
+                coloured[track][step] = look::noteFill(std::get<Note>(slots[static_cast<size_t>(*noteStep)]).pitch);
+    }
     return coloured;
 }
 

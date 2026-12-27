@@ -1,6 +1,7 @@
 #include "../ButtonLook.h"
 #include "../synth/HiddenWindow.h"
 #include "Checks.h"
+#include "KeyboardRig.h"
 
 #include "controls/ControlsArea.h"
 
@@ -106,15 +107,137 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
     CHECK(between("Volume", "Mixer").getWidth() >= look::size::gap);
 }
 
-TEST_CASE("a message leaves Volume in reach")
+namespace {
+// The message over the upper row of controls.
+struct MessageRig : ControlsRig {
+    void say(const juce::String& newText)
+    {
+        text = newText;
+        app.workspace.say(text);
+        REQUIRE(message.isVisible());
+        REQUIRE(message.getDescription() == text);
+    }
+
+    bool endsAt(const juce::Component& part) const
+    {
+        CHECK(message.getX() == velocity.getX());
+        CHECK(message.getHeight() == velocity.getHeight());
+        CHECK_FALSE(message.getBounds().intersects(volume.getBounds()));
+        return message.getRight() == part.getRight();
+    }
+
+    // As it is painted. A text that is cut has dots in place of its last letters, so it looks the same with another one
+    // at the end. A comma is as wide as a full stop.
+    bool isWhole()
+    {
+        REQUIRE(text.endsWithChar('.'));
+        const auto whole = text;
+        const auto picture = message.createComponentSnapshot(message.getLocalBounds());
+        say(whole.dropLastCharacters(1) + ",");
+        const auto other = message.createComponentSnapshot(message.getLocalBounds());
+        say(whole);
+        return !isSame(picture, other, picture.getBounds().toFloat());
+    }
+
+    // In one line, with letters as wide as anywhere else.
+    bool fitsWithoutSqueezing() const
+    {
+        return juce::GlyphArrangement::getStringWidth(look::font::body(), text) <=
+               static_cast<float>(message.getWidth() - 2 * 12);
+    }
+
+    const juce::Component& boxOf(const char* title) { return *find<juce::Slider>(area, title).getParentComponent(); }
+
+    juce::String text;
+    juce::Component& message = find<juce::Component>(area, "Message");
+    const juce::Component& velocity = boxOf("Velocity");
+    const juce::Component& glide = find(area, "Glide");
+    const juce::Component& tempo = boxOf("Tempo");
+    const juce::Component& volume = boxOf("Volume");
+};
+
+const juce::String longName = // 100 letters.
+    "Night train to the city by the sea in early December rain, the long version for the band, take three";
+} // namespace
+
+TEST_CASE("a short message ends at Glide, and a click reaches Tempo while it is there")
 {
-    ControlsRig rig;
-    rig.app.workspace.say("Saved Night bus.rib.");
-    const auto& message = find<juce::Component>(rig.area, "Message");
-    REQUIRE(message.isVisible());
-    const auto& volume = find<juce::Component>(rig.area, "Volume number");
-    CHECK_FALSE(message.getBounds().intersects(rig.area.getLocalArea(&volume, volume.getLocalBounds())));
-    CHECK(message.getRight() < volume.getParentComponent()->getX());
+    MessageRig rig;
+    HiddenWindow window{rig.area};
+    for (const char* text : {"Saved Night bus.rib.", "Choose a sound first."}) {
+        CAPTURE(text);
+        rig.say(text);
+        CHECK(rig.endsAt(rig.glide));
+        CHECK(rig.isWhole());
+    }
+    REQUIRE(rig.song().tempo == Tempo{120});
+    window.click(find<juce::Slider>(rig.area, "Tempo"), 1000); // In the middle.
+    rig.deliverChanges();
+    CHECK(rig.song().tempo == Tempo{160});
+    rig.type("Tempo", "90");
+    CHECK(rig.song().tempo == Tempo{90});
+    CHECK(rig.message.isVisible());
+}
+
+TEST_CASE("a message that needs more room covers Tempo, too, but never Volume, and is whole")
+{
+    MessageRig rig;
+    for (const juce::String& text :
+         {juce::String{"Saved Pond at midnight (new version 2).rib, but not in the Songs folder beside the app. It is "
+                       "in C:\\Users\\Someone\\Documents\\Music\\Projects 2026\\Album\\Songs."},
+          "Saved " + longName + ".rib.", "Saved " + longName.replaceCharacter(' ', '_') + ".rib.",
+          juce::String{"This sound was made with a newer version. Some of it will be missing or sound different."}}) {
+        CAPTURE(text);
+        rig.say(text);
+        CHECK(rig.endsAt(rig.tempo));
+        CHECK(rig.isWhole());
+    }
+}
+
+TEST_CASE("the name of a song decides where the message ends, also right after another message")
+{
+    MessageRig rig;
+    REQUIRE(longName.length() == 100);
+    int longestInOneLine = 0;
+    for (int length = 1; length <= longName.length(); ++length) {
+        CAPTURE(length);
+        rig.say("Saved " + longName.substring(0, length) + ".rib.");
+        CHECK(rig.isWhole());
+        if (rig.endsAt(rig.glide)) {
+            CHECK(rig.fitsWithoutSqueezing());
+            CHECK(longestInOneLine == length - 1);
+            longestInOneLine = length;
+        } else {
+            CHECK(rig.endsAt(rig.tempo));
+        }
+    }
+    CHECK(longestInOneLine >= 25);
+    CHECK(longestInOneLine < 60);
+    rig.say("Saved Night bus.rib.");
+    CHECK(rig.endsAt(rig.glide));
+}
+
+TEST_CASE("a message from before the page has its size, as at the start of the app, stands in its place after that")
+{
+    // Letters are narrower on Windows than on a Mac. The second text is too long for the short place on both.
+    for (const auto& [text, last] :
+         {std::pair{"Choose a sound first.", "Glide"},
+          std::pair{"This sound was made with a newer version. Some of it will be missing or sound different.",
+                    "Tempo"}}) {
+        CAPTURE(text);
+        Rig rig;
+        ControlsArea area{rig.app};
+        rig.app.workspace.say(text);
+        const auto place = layout::areaBounds().controls;
+        area.setSize(place.getWidth(), place.getHeight());
+        const auto* lastPart = &find<juce::Component>(area, last);
+        while (lastPart->getParentComponent() != &area)
+            lastPart = lastPart->getParentComponent();
+        const auto& message = find<juce::Component>(area, "Message");
+        CHECK(message.isVisible());
+        CHECK(message.getX() == find<juce::Slider>(area, "Velocity").getParentComponent()->getX());
+        CHECK(message.getRight() == lastPart->getRight());
+    }
 }
 
 TEST_CASE("Play lights up and turns into Stop")

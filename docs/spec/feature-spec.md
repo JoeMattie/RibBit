@@ -438,7 +438,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Tracks | 8, and one pattern has them all | **16 in 4 rows.** A pattern has 4 tracks, and 4 patterns play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
-| How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
+| How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a tail shows how long each note rings, and how loud it is on the way (decided by Louie, 2026-12-26). See [How long notes ring](#how-long-notes-ring). | First version |
 | STOP NOTE button | Writes a stop at the cursor, also when more is selected | **One stop on each selected track,** so that it [ends a whole chord](#how-long-notes-ring) (decided by Louie, 2026-12-25). It is in [the button grid](#the-button-grid), in the middle of the first row (decided by Louie, 2026-12-25). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
 | Dragging a note with the right button | Not possible | **Up or down changes the pitch, and to the right carries a stop** to the slot where you let go (decided by Louie, 2026-12-24). On one of several selected notes, up or down changes all of them (decided by Louie, 2026-12-25). To the left draws a selection box (decided on 2026-12-26, as a wish of the first tester). See [How long notes ring](#how-long-notes-ring). | First version |
@@ -506,6 +506,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **Undo and Redo always stand directly to the right of Loop.** They work while the synth panel, the mixer, Sound settings or About is open, too.
 - **Slower and Faster** stand under the slider of Tempo.
 - **Volume is Master of [the mixer](#mixer-1) in a second place** (**Decided** by Louie, 2026-12-27). Louie: "it is the master fader, often you want to just be able to quiet it temporarily and quickly, then put it back up". The song has one volume. Both always show it and move together, with the mixer open or closed, and an export follows it. The slider is as wide as that of Velocity, and its scale is that of Master, with 25% in the middle. One drag is one undo step, so one Undo brings back exactly the volume from before. A click jumps there, as on Tempo beside it, and a double-click sets 100% (Proposal). The two clicks together are one undo step, and so is one turn of the wheel. What is done on Volume within half a second, or within the time of a double-click if that is longer, may be one step to undo; after that it is a step of its own. One Undo always gives a volume that was there before.
+- **A message stands over this row for a few seconds,** beginning at Velocity. When its text fits in one line up to Glide, it ends there, and Tempo stays in reach, as after most Saves. A longer message covers Tempo, too. None ever covers Volume. A click on the message takes it away (Proposal).
 - **Cut begins to the right of [the button grid](#the-button-grid),** whose first row stands beside this row (**Decided** by Louie, 2026-12-26). The two Rotate buttons stood here until they went into it.
 
 ### The button grid
@@ -649,11 +650,11 @@ These details are **Proposal**:
 |---|---|
 | Which step | All keys that are held together write on the step of the first one, in the pattern that was on screen then, also when the music shows another pattern in the meantime. |
 | Which tracks | The notes lie **by pitch**, whichever key came first: the lowest on the track of the cursor, the others on the next tracks of the same pattern row. After the last track of the row comes the first. So the same chord always looks the same. |
-| How long a chord lasts | Until all of its keys are up, or [the next note or chord begins](#a-melody-without-gaps). Somebody who holds C and taps E and then G has all three in the chord. [Turning a sound control](#turning-a-sound-control-while-keys-are-held) does not end it, and neither does Undo or Redo of that turn. |
+| How long a chord lasts | Until all of its keys are up, or [the next note or chord begins](#a-melody-without-gaps). Somebody who holds C and taps E and then G has all three in the chord. [A change that touches no note](#turning-a-sound-control-while-keys-are-held), such as a sound control, the tempo or a fader, does not end it, and neither does Undo or Redo of that change. |
 | How many | 4 notes, one for each track of the row. While all 4 keys are held, a fifth one is silent and writes nothing, and it does not stay down on the screen. When one of the 4 keys is up already, a fifth key begins the next chord at once. |
 | What a chord replaces | All that is in its slots, as a single key does: a note, a stop, a [glide note](#glide-and-instruments) or an END mark, also on the other tracks. When an END mark goes, the pattern gets longer, up to the first END that is left on any track. Slots on tracks that the chord does not need stay as they are. |
 | The cursor | It stays on the lowest note while keys are held. If it [moves on after each note](#toggles-and-edit-buttons), it does so **once, when the last key is up** or the next note or chord begins. This is the same for a single key. |
-| Undo | One chord is one step, and Undo gives back everything that it replaced. Only [a sound control that turns in the middle](#turning-a-sound-control-while-keys-are-held) divides it. |
+| Undo | One chord is one step, and Undo gives back everything that it replaced. Only [a change in the middle that touches no note](#turning-a-sound-control-while-keys-are-held) divides it. |
 | Instrument and velocity | Each note gets those that are set when its key goes down. A MIDI key brings its own velocity. [A key whose number has no instrument](#holding-several-keys) does nothing. |
 
 These details are **Proposal**:
@@ -661,14 +662,16 @@ These details are **Proposal**:
 - **The order by pitch** is made at each new key, so notes can change places in the grid while the fingers go down. Nothing moves when they go up. It cannot be heard: a held key goes on sounding on the track where it began, and a step that sounds already plays its new notes the next time round.
 - **The same pitch again,** from another key or a second press, is not written twice. It sounds on the same track as before, and the note lasts until the last key that holds it is up. Each new press starts it again with the instrument and the velocity that are set then.
 - **A finger or the mouse that slides alone** writes each key that it crosses, each on a step of its own if the cursor moves on. If other keys of the chord are held, it changes only its own note, and what that note had replaced comes back if nothing else takes its slot.
-- **Moving the cursor, another selection, a press on the grid, Clone, Select, or another pattern that somebody chooses** ends the chord as it is, also after a turn of a sound control. The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
-- **Any other change of the song** does the same, such as the velocity slider, the tempo or Paste. [The sound controls](#turning-a-sound-control-while-keys-are-held) are the exception.
-- **Undo and Redo while keys are held** end the chord in the same way, except when they go back or forward over [the turn of a sound control](#turning-a-sound-control-while-keys-are-held). Undo takes out all that the keys have written, or the last part of it. The keys sound on, and the next key begins a new chord at the cursor.
+- **Moving the cursor, another selection, a press on the grid, Clone, Select, or another pattern that somebody chooses** ends the chord as it is, also after [a change that touches no note](#turning-a-sound-control-while-keys-are-held). The cursor does not move on after it. The next key begins a new chord at the cursor, also when older keys are still held.
+- **A change of a note, the playing order, a pattern or an instrument** does the same, such as the velocity slider or Paste. [A change that touches no note](#turning-a-sound-control-while-keys-are-held) does not.
+- **Undo and Redo while keys are held** end the chord in the same way, except when they go back or forward over [a change that touches no note](#turning-a-sound-control-while-keys-are-held). Undo takes out all that the keys have written, or the last part of it. The keys sound on, and the next key begins a new chord at the cursor.
 - **Stop note, Break and switching Write** end the chord as if its keys had gone up. So if the cursor moves on, a stop lands on the step after the chord. It goes on all tracks that were selected when the button was pressed.
 
 #### Turning a sound control while keys are held
 
 **Decided** by Louie on 2026-12-26: turning a sound control does not end the chord. With **Write** on, you hold C and E, turn Width and press G. G joins C and E as one chord on the same step.
+
+**Decided** on 2026-12-27: the same goes for every change that touches no note, such as Tempo, Shuffle, Volume and Master, the volumes of the tracks, MUTE and SOLO. So you can play a melody with one hand and change the tempo with the other, and every note stays. What this section says about a turn goes for these changes too. The title, the author and the comment of the song also touch no note.
 
 | Topic | What ours does |
 |---|---|
@@ -677,7 +680,8 @@ These details are **Proposal**:
 | When all keys are up | The cursor moves on as it does without a turn. So a melody with a turn during each note keeps every note. |
 | A key that [may be the next note](#a-melody-without-gaps) | A turn decides nothing about it. |
 | Another instrument | Choosing one does not end the chord either, because it changes nothing in the song. Each note gets the instrument that is set when its key goes down. |
-| What still ends the chord | Every other change of the song: another sound from the list, **Copy** of an instrument, **Set notes**, the **Glide** of a note, velocity, tempo, shuffle, and the faders, MUTE and SOLO. |
+| MUTE and SOLO | They change only what is heard. A chord on a silent track is written all the same. |
+| What still ends the chord | Every other change of the song, such as velocity, the **Glide** of a note, **Set notes**, Paste, a new pattern, another sound from the list and **Copy** of an instrument. |
 
 **Proposal:** Undo goes back in the order in which things happened. The notes before a turn, the turn, and the notes after it are one step each. After C and E, a turn and G, the first Undo takes out G, the second gives back the old Width, and the third takes out C and E. A turn that goes on over several notes comes apart in the same way. A key whose note is in the song already changes nothing, so it does not divide a turn.
 
@@ -796,8 +800,8 @@ A note shows only its name, and the colour of its border tells the instruments a
 
 - **What you see:** the instrument row shows the number, the name and the colour of that instrument, and so does the synth panel. New notes get that instrument too.
 - **A glide note** counts like any other note: its own instrument, whose colour it shows.
-- **A tap on a stop** switches to the instrument of the note that it ends, where [its line](#how-long-notes-ring) begins.
-- **Nothing changes** after a tap on an empty slot, a break, a stop without a line, or a note whose instrument the song does not have.
+- **A tap on a stop** switches to the instrument of the note that it ends. That is the last note before it on its track, glide notes included, also when it has faded out before the stop. A stop ends no note when another stop on its track or an END on any track lies between them, or when there is no note before it. That holds for a second and every further END too (decided on 2026-12-27).
+- **Nothing changes** after a tap on an empty slot, a break, a stop that ends no note, or a note whose instrument the song does not have.
 - **Only a plain tap does it,** when you let go. With a key held, such as Shift, the instrument stays. It also stays after a click on one of several selected notes. Such a click selects that note alone, as always, so a second one switches. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
 - **Not while the list of sounds is open** in the synth panel, or the line for the name of a sound. Both belong to the instrument for which they were opened, so the next sound that somebody picks must not replace that of the tapped note.
 - **It is not an Undo step, and it makes no sound.** Whether the tapped note sounds is up to its own toggle.
@@ -828,7 +832,7 @@ The values are together at the top of `app/look/NoteColours.cpp`, and `app/tests
 
 ### The shape of a note
 
-**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. A stop is low but not flat, and the line to it also shows when it is right beside its note.
+**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. A stop is low but not flat.
 
 The numbers below are ours. We measured them in the pictures that he chose, or set them so that the app looks like these.
 
@@ -847,11 +851,11 @@ The sizes are for a tile of 37 × 21, which is a slot without its margin of 1 on
 |---|---|
 | Name | Size 11.5, in the middle, on a line 10.7 below the top of the face |
 | Glide line | Right of the name, 1.6 thick, from 8.3 to 1.3 before the end of the face, and from 9.3 up to 3.8 below its top. The name moves 4.5 to the left for it, so that names with a sharp stay clear of it |
-| Square of a stop | 8 × 8, in the middle |
+| Square of a stop | 8 × 8, white, in the middle |
 
-**A stop** has no velocity. Its lip is always 2.675, so it is low but not flat. A grey stop has the same shape, with the grey of its border as the instrument's colour.
+**A stop** has no velocity. Its lip is always 2.675, so it is low but not flat. Every stop is grey, whatever note it ends: its face is `#626a76` and its body `#a2aab6` (**decided** by Louie, 2026-12-26).
 
-**The line from a note to its stop** is 5.5 thick, with an edge of 1 in the instrument's colour. Its middle is 9.5 above the lower edge of the tile, however high the note stands. It begins and ends 1.25 inside the two tiles, under the bodies. So it also shows when the two lie side by side.
+**The tail of a note** is 5 high and has no edge. Its middle is 11.5 below the upper edge of the tile, however high the note stands. It has the fill of its note and lies under the notes and stops. Where it ends and how strong it is stands under [How long notes ring](#how-long-notes-ring).
 
 The whole slot belongs to the note, also the lip and what is free above a soft note: clicks, drags and the wheel work there. Frames go around the tile.
 
@@ -872,7 +876,7 @@ By the limit under [Instruments](#instruments-1), the number is black on the lig
 **Decided** by Louie, for the first version. Stop notes stay for good (2026-12-24). Louie tried notes of one step with hold marks, and they are dropped. The other points are from 2026-12-23.
 
 - **A note rings until the next note or a stop on its track.** A [glide note](#glide-and-instruments) does not end it, but bends it.
-- **A line shows it** (2026-12-24). It runs from the [face](#the-shape-of-a-note) of a note through the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
+- **A tail shows it** (2026-12-26). It runs from a note to where its sound ends, in the [fill of the note](#the-fill-of-a-note). A stop is always grey and cuts the tail off. Louie: "we should actually make stop notes be gray, and not actually take the color of the note extended. the tail should take the color, but the stop cuts it off." This replaces the choice of 2026-12-24, which was a line from a note to its stop, with the stop in the colours of the note. The slots under a tail are empty, and everything works on them as before. A tail follows from the notes, their sounds, the tempo and the shuffle. So it is not saved, not an undo step and not in exports, and nobody can select it.
 - **The STOP NOTE button** puts a stop at the cursor. When slots on several tracks are selected, it puts one on each of these tracks, all on the step of the cursor, so that a whole chord ends at once (2026-12-25). A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged with the right button** (2026-12-24). Louie: "right mouse dragging shifts the note value up or down just like the mouse scroll". The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back. On one of several selected notes, the drag changes all of them (2026-12-25). Louie: "when i select a group of notes and use right mouse to drag the note value, it should shift all the notes."
@@ -883,7 +887,7 @@ By the limit under [Instruments](#instruments-1), the number is black on the lig
 
 A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
 
-**Where the tail of a note ends** is **decided** by Louie (2026-12-26). The tail is how long a note rings in the pattern. So far this is only a rule: the grid still shows the line, and the [chips](#the-colours-of-a-pattern) count as before.
+**Where the tail of a note ends** is **decided** by Louie (2026-12-26). The tail is how long a note rings in the pattern. The grid shows it, and the [chips](#the-colours-of-a-pattern) count it.
 
 Louie: "maybe we do just want it to show that the kick has a 4 grid decay... and just the tail at that point is very faded. and maybe we do show the tail, but for the pattern chip color calculations we dont count them below 10%."
 
@@ -894,9 +898,15 @@ Louie: "maybe we do just want it to show that the kick has a 4 grid decay... and
   4. A pattern break or the end of the pattern.
 - **On a chip,** a slot counts only if the note has at least 10 percent of its full loudness in the middle of that slot, rounded to its tick. The slot of the note itself always counts, and stops never count. The next note, a stop, a break and the end of the pattern cut this off too.
 - **The count is always the same** for the same pattern, on Windows and Mac, stopped and while it plays. It may differ from what is played by one slot of a note at most. More is a fault. The tails in the grid follow the same calculation, so a tail and its chip agree.
-- **Attack, Decay, Sustain, Release and Length** of the sound say how loud the note is. Velocity, Volume, the LFO, the faders, MUTE and SOLO do not count.
+- **Attack, Decay, Sustain, Release and Length** of the sound say how loud the note is. Velocity, Volume, the filter, the LFO, the faders, MUTE and SOLO do not count. So a note can be silent under its tail, as with Volume at 0.
 - **A sound that is held at any Sustain does not end by itself** while its Length is off. With Length on, the note is let go at that time, and its Release counts. If it has faded before, that is the end.
 - **Example:** at 120 BPM, a Kick has a tail of 3.6 steps and fills 1 slot of its chip. A Cymbal has one of 20 steps and fills 7.
+
+**How strong a tail is** in the grid is **decided** by Louie too (2026-12-27, from pictures). It is as opaque as its note is loud at that moment, in a straight line: 100 percent at full loudness, 50 percent at half of it, and nothing at silence. So it grows during Attack, falls during Decay, stays at Sustain and falls again when the note is let go. There is no lowest value.
+
+Louie: "i want the 100 for the opacity for max loudness. no reason to draw it faded, it is making sound there fully". The day before, about the way in between: "im guessing the fade or the opacity at any given point is based on the volume at that point?" And about a tail that fades away: "seeing it go to zero fully would match the sound accurately. and barely seeing it at 4% would match the barely hearing it either, so it would be accurate."
+
+**The tails follow at once** while Attack, Decay, Sustain, Release, Length, the shuffle or the tempo is dragged, on all notes of that instrument (2026-12-26, as a wish of Louie). With Length off, Release changes no tail, because it only begins where the tail ends.
 
 These details of a tail are **Proposal**:
 
@@ -906,8 +916,11 @@ These details of a tail are **Proposal**:
 | A slow Attack | The slots after the note do not count on the chip until it is loud enough. |
 | Shuffle | A tail ends where the playhead is at that moment. So the same sound can have tails of two lengths. |
 | Glide notes | A glide note on a held sound goes on with that sound, as loud as it is then, and its Length starts again. Any other glide note is a normal note, and so is the first note of a pattern, because what plays before it is not known. |
-| A note without an instrument | It has no tail, but it ends the one before. |
-| Notes after END | They have tails too. No tail crosses END. |
+| A note without an instrument | It has no tail, but it ends the one before. A glide note on a held sound is the exception: it goes on with that sound. |
+| The ends in the grid | 2 before the tile of the next note, at the tile of a stop, and with the last tile before an END or before the end of the grid. |
+| Notes after END | They have tails too, as dim as the notes there. No tail crosses END. |
+| MUTE and SOLO | The tails on a silent track look as always, like its notes. |
+| A drag before the release, and a copy on the pointer | The grid shows the tails that the release will leave, as it does with the notes. |
 | Rounding | The times of the sound count exactly. The loudness is read at the start of a tick, a 200th of a step. Playback begins and ends these times on a whole sample, so it can differ a little. Where a Length ends at the very moment of a glide note, the grid may show either sound. |
 
 These details are **Proposal**, for the first version:
@@ -1642,14 +1655,16 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 
 **Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
 
-**Decided by Louie, 2026-12-26,** from a picture: the chip also shows how full its pattern is. A nearly empty pattern is a dark, strong shade of the colours of its notes. A fuller one moves toward their full colours, and from 32 filled slots on it has them. There are no stripes and no cells, and nobody can count the notes on it.
+**Decided by Louie, 2026-12-26,** from a picture: the chip also shows how full its pattern is. A pattern with few filled slots is a dark, strong shade of the colours of its notes. One with more of them moves toward their full colours, and from 26 filled slots on it has them. There are no stripes and no cells, and nobody can count the notes on it.
+
+**Decided by Louie, 2026-12-26:** a slot is also filled while a note still rings there, so a note that is held fills its chip more than a short one. Louie: "we do want to count the tails in the pattern chip texture. if a kick is short it should count as 1 space, but if the kick is long with a decay at end, then the tail should reflect that." One note that rings on can give a chip its full colours, and he knows that. Before, only a stop made a note fill more than its own slot, and the full colours began at 32 filled slots.
 
 These steps give the colour of each point of a chip of 132 × 66. All mixing is done in the OKLab colour space.
 
-1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot. If a stop ends it, it also fills each slot up to the stop and that of the stop, as [its line](#how-long-notes-ring) runs. The line does not cross an END. A stop that ends no note fills nothing. *n* is the number of filled slots, out of 128.
-2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
+1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot and each one after it where [it is still loud enough](#how-long-notes-ring): at least 10 percent of its full loudness in the middle of the slot. The next note, a stop, an END and the end of the pattern cut it off. A stop fills nothing. *n* is the number of filled slots, out of 128.
+2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument does not change it. Its sound only says how many slots the note fills.
 3. **Full colour of a point:** the average of all filled slots. The weight of a slot is 1 / (*d*² + 3.5²)², where *d* is the distance to its middle. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the slots, with the same weights, but to at most 3 times what it was. What the screen cannot show of it is cut off.
-4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 31)^0.7, and 1 from 32 filled slots on.
+4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 25)^0.7, and 1 from 26 filled slots on.
 5. **Glow around the filled slots:** *S* is the sum of exp(−0.5 × ((*u* / 0.26)² + (*v* / 0.34)²)) over all of them, where *u* and *v* are the distances to the middle of the slot, as shares of the width and the height of the chip. The brightness of a point is *m* = *b* + (1 − *b*) × 0.30 × *S* / (*S* + 0.75).
 6. **Dark colour of a point:** the hue of its full colour, with a lightness of 0.18 and a chroma of 0.10. If the chroma of the full colour is below 0.04, that of the dark one is smaller in the same proportion. If the screen cannot show it, its chroma is lowered until it can.
 7. **Colour of a point:** dark colour + *m* × (full colour − dark colour).
@@ -1658,9 +1673,13 @@ These steps give the colour of each point of a chip of 132 × 66. All mixing is 
 
 The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip, its line of light and its number lie over the gradient. They are neither dimmed nor blurred.
 
-The gradient changes at once with a note or a pitch, also with Undo, and at every place where the pattern stands. Another instrument alone does not change it. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
+The gradient changes at once with a note, its pitch or a stop, also with Undo, and at every place where the pattern stands. Another instrument on a note changes it only when the note then rings longer or shorter. While a pitch is dragged up or down in the grid, it waits until one lets go.
 
-Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts [the line of a stop](#how-long-notes-ring) in the grid, but changes nothing on the chip, because a pattern looks the same in every column. A stop that ends no note has no colour here, as it is grey in the grid.
+The tempo, the shuffle, and the Attack, Decay, Sustain, Release and Length of a sound change it once none of them has moved for 0.15 seconds (**decided** by Louie, 2026-12-26). So the chips stand still while a control turns. After that rest the chips change one after the other in portions of about 10 ms, those in view first and from left to right and from the top row down, so that the playhead goes on. If a control moves again before they are all done, the others wait too, and all start over with the newest settings after the next rest.
+
+Nothing moves in the gradient while the song plays. It follows from the notes, their sounds, the tempo and the shuffle, so it is not saved and not an undo step.
+
+Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts off what rings in this one, but changes nothing on the chip, because a pattern looks the same in every column. When Undo changes a control or the tempo, the chips wait for 0.15 seconds as well. When a note changes while a control turns, its chip shows the note at once, but with the sounds as they were before the turn.
 
 ### What plays next
 

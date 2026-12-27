@@ -863,6 +863,49 @@ TEST_CASE("the chip and the real voice differ in at most one slot of a note")
     }
 }
 
+TEST_CASE("the quick way to the slots of a chip gives those that the tails fill")
+{
+    std::vector<InstrumentSound> sounds;
+    std::ranges::transform(builtInPresets(), std::back_inserter(sounds),
+        [](const Preset& each) { return InstrumentSound(each.sound); });
+    for (const Settings& settings : cornerSounds(120))
+        sounds.push_back(soundWith(settings));
+    std::mt19937 random(5);
+    while (sounds.size() < 98)
+        sounds.push_back(soundWith(random() % 2 == 0 ? anyNote(random).settings : anySettings(random)));
+
+    std::vector<Speed> all(speeds.begin(), speeds.end());
+    all.push_back({120, 75}); // Where the middle of a slot lies between two ticks.
+    const auto check = [&](const TrackSlots& track, const EndSteps& ends) {
+        for (const auto& [tempo, shuffle] : all) {
+            CAPTURE(tempo);
+            CAPTURE(shuffle);
+            FilledSlots filled;
+            for (const Tail& tail : tailsOf(track, ends, sounds, Tempo{tempo}, Shuffle{shuffle}))
+                for (int slot = 0; slot < stepCount; ++slot)
+                    if (tail.fills(slot))
+                        filled.at(static_cast<std::size_t>(slot)) = tail.step;
+            CHECK(filledSlotsOn(track, ends, sounds, Tempo{tempo}, Shuffle{shuffle}) == filled);
+        }
+    };
+    SUBCASE("for each sound alone")
+    {
+        for (int instrument = 1; instrument <= static_cast<int>(sounds.size()); ++instrument) {
+            CAPTURE(instrument);
+            check(trackWith({{0, note(instrument)}}), {});
+            check(trackWith({{1, note(instrument)}, {4, glideNote()}, {20, Stop{}}}), {});
+        }
+    }
+    SUBCASE("for any track")
+    {
+        for (int round = 0; round < 400; ++round) {
+            CAPTURE(round);
+            const std::array tracks{anyTrack(random, 98), anyTrack(random, 98)}; // Number 99 has no sound here.
+            check(tracks[0], endSteps(tracks));
+        }
+    }
+}
+
 TEST_CASE("the filled slots are the same fixed numbers on Windows and Mac")
 {
     // Built-in sounds in builtInPresets() order, then 40, 120, 280 BPM, then shuffle 0 and 75.

@@ -3,7 +3,9 @@
 #include "core/model/Pattern.h"
 #include "synth/instruments/ControlTable.h"
 
+#include <array>
 #include <bitset>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -35,6 +37,8 @@ struct Tail {
     /// Whether the note colours this slot on the chip of its pattern: its own always, and another one when the note
     /// has a tenth of its full loudness in the middle of it.
     bool fills(int slot) const;
+
+    friend bool operator==(const Tail&, const Tail&) = default;
 };
 
 /// Every step with an END on any of these tracks. A track that ends together with this one is among them.
@@ -48,6 +52,14 @@ EndSteps endSteps(std::span<const TrackSlots> tracks);
 /// No tail crosses a step in `ends`. Notes after an END have tails as well. `ends` includes the ENDs of this track.
 /// `instruments` is indexed from instrument number 1.
 std::vector<Tail> tailsOf(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
+    Tempo tempo, Shuffle shuffle);
+
+/// For each slot, the step of the note that colours it on the chip of its pattern, or nothing.
+using FilledSlots = std::array<std::optional<int>, stepCount>;
+
+/// What Tail::fills() says about all tails of a track, for those who need nothing else of them. It takes about a
+/// hundredth of the time of tailsOf(), because it looks at one moment of each slot and not at every tick.
+FilledSlots filledSlotsOn(const TrackSlots& track, const EndSteps& ends, std::span<const InstrumentSound> instruments,
     Tempo tempo, Shuffle shuffle);
 
 } // namespace iconsequence
