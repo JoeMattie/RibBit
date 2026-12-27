@@ -2,6 +2,8 @@
 #include "OtherSongRig.h"
 #include "TitleRig.h"
 #include "files/SaveButtons.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
 
 using namespace iconsequence;
 using test::BusRig;
@@ -22,6 +24,13 @@ juce::String namesOf(const SaveButtons& buttons)
 }
 
 const juce::String isTaken = "This folder already has a song with that name.";
+
+Song songIn(const juce::File& file)
+{
+    const auto read = songFromText(file.loadFileAsString().toStdString(), soundRulesOf(controlTable()));
+    REQUIRE(read);
+    return read.value().song;
+}
 
 // The folder of the song has another one, Tram.
 struct TwoInFolder : BusRig {
@@ -234,48 +243,6 @@ TEST_CASE("a song that was never saved goes into the folder that is shown, under
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
-TEST_CASE("a second press while the new file is being written saves into that file and asks nothing")
-{
-    PageRig rig;
-    const auto isNew = [&] {
-        SUBCASE("Save, for a song without a file")
-        {
-            return true;
-        }
-        SUBCASE("Save new")
-        {
-            rig.saveOpenSongAs("Bus");
-        }
-        return false;
-    }();
-    rig.openSongWindow();
-    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
-    title.selectAll();
-    title.insertTextAtCaret("Ferry");
-    rig.settle();
-    const auto savesBefore = rig.keeper->allSaves.size();
-    const auto press = [&] {
-        PageRig::button(*rig.songWindow(), isNew ? "Save" : "Save new").onClick();
-        rig.settle();
-    };
-    rig.keeper->holdsSavesBack = true;
-    press();
-    REQUIRE(rig.desk.isSaving());
-    rig.edit(133);
-    press();
-    while (rig.desk.isSaving()) {
-        rig.keeper->endSaveWell();
-        rig.settle();
-    }
-    CHECK(rig.desk.question() == nullptr);
-    CHECK_FALSE(rig.windows->isOpen());
-    CHECK(rig.desk.file() == rig.song("Ferry"));
-    CHECK_FALSE(rig.desk.hasUnsavedChanges());
-    CHECK(rig.keeper->files.at(pathTo(rig.song("Ferry"))).song.tempo == Tempo{133});
-    for (auto save = savesBefore; save < rig.keeper->allSaves.size(); ++save)
-        CHECK(rig.keeper->allSaves[save].file == pathTo(rig.song("Ferry")));
-}
-
 TEST_CASE("Save new puts the song into the folder that is shown, also with the same title")
 {
     BusRig rig;
@@ -388,11 +355,54 @@ TEST_CASE("real files: the first song is saved although nobody has made the fold
 
     rig.click(rig.button("Save"));
     const auto song = folders.songs.getChildFile("New song.rib");
-    CHECK(rig.waitUntil([&] { return rig.desk.question() != nullptr || rig.desk.file() == song; }));
+    CHECK(rig.waitUntil(
+        [&] { return rig.desk.question() != nullptr || (rig.desk.file() == song && !rig.desk.isSaving()); }));
     CHECK(rig.desk.question() == nullptr);
     CHECK_FALSE(rig.windows->isOpen());
     CHECK(song.existsAsFile());
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("real files: a second press while the first one still saves asks nothing, and the last change is saved")
+{
+    for (const bool isNew : {true, false}) {
+        CAPTURE(isNew);
+        const TwoSongs songs;
+        SongWindowRig rig{songs.folders, isNew ? juce::File{} : songs.bus};
+        auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+        title.selectAll();
+        title.insertTextAtCaret("Ferry");
+        rig.settle();
+        auto& button = rig.button(isNew ? "Save" : "Save new");
+        button.onClick();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.isSaving(); })); // The window hears of the end only later.
+        rig.edit(77);
+        button.onClick();
+        CHECK(rig.waitUntil([&] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); }));
+        CHECK(rig.desk.question() == nullptr);
+        const auto ferry = songs.bus.getSiblingFile("Ferry.rib");
+        CHECK(rig.desk.file() == ferry);
+        CHECK(songIn(ferry).tempo == Tempo{77});
+    }
+}
+
+TEST_CASE("real files: Save new with another title while the first one still saves makes both files")
+{
+    const TwoSongs songs;
+    const auto busBefore = test::contentOf(songs.bus);
+    SongWindowRig rig{songs.folders, songs.bus};
+    const auto folder = pathTo(songs.folders.songs);
+    rig.edit(150);
+    rig.desk.saveNew(folder, "Bus v2");
+    REQUIRE(rig.waitUntil([&] { return rig.desk.isSaving(); }));
+    rig.edit(77);
+    rig.desk.saveNew(folder, "Bus v3");
+    CHECK(rig.waitUntil([&] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.title() == "Bus v3");
+    CHECK(songIn(songs.bus.getSiblingFile("Bus v2.rib")).tempo == Tempo{150});
+    CHECK(songIn(songs.bus.getSiblingFile("Bus v3.rib")).tempo == Tempo{77});
+    CHECK(test::contentOf(songs.bus) == busBefore);
 }
 
 TEST_CASE("real files: Save new makes no other folder than the app's own Songs")

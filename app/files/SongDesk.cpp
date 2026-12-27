@@ -477,8 +477,6 @@ void SongDesk::saveAs()
 
 void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& title)
 {
-    if (savesAsRunning > 0) // As after a double click. The new file also gets what has changed since.
-        return save();
     const auto name = title.toStdString();
     if (!isFree() || problemWithName(name))
         return;
