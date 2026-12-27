@@ -17,6 +17,27 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
                 addArea(areas, layout.slot({track, step}));
 }
 
+// Turning the pattern over changes all of it.
+void addChangedBack(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
+                    const GridPicture& after)
+{
+    if (before.back.has_value() != after.back.has_value())
+        return addArea(areas, layout.allSlots());
+    if (!after.back)
+        return;
+    const auto addThoseMissingIn = [&](const Automation& others, const Automation& notes) {
+        for (const auto& [position, note] : notes)
+            if (const auto other = others.find(position); other == others.end() || other->second != note)
+                addArea(areas, layout.slot(position));
+    };
+    addThoseMissingIn(*after.back, *before.back);
+    addThoseMissingIn(*before.back, *after.back);
+    if (before.armed != after.armed)
+        for (const auto& armed : {before.armed, after.armed})
+            if (armed)
+                addArea(areas, layout.slot(*armed));
+}
+
 // One note can change how its whole tail looks, and that of the note before it. A turn of a control can change all of
 // them. They are one area together, because macOS goes through all that it draws again for each area.
 void addChangedTails(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
@@ -62,6 +83,7 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
 {
     juce::RectangleList<int> areas;
     addChangedSlots(areas, layout, before.slots, after.slots);
+    addChangedBack(areas, layout, before, after);
     addChangedTails(areas, layout, before, after);
     addChangedEnd(areas, layout, before.slots, after.slots);
 

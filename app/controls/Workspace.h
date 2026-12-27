@@ -10,6 +10,7 @@
 #include "KeyTouch.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
+#include "SideCommands.h"
 #include "WaitingKeys.h"
 #include "WrittenChord.h"
 #include "core/edit/Editor.h"
@@ -119,6 +120,20 @@ public:
     /// notes. That also happens when the engine refuses to stop.
     Status openSong(Song);
 
+    // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
+    // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and
+    // what belongs only to notes does nothing, such as a pitch, a stop or END.
+    PatternSide side() const { return sideInView; }
+    /// Ends a chord, as if its keys had gone up. Does nothing while isDragging(). Undo and Redo go to the side that they
+    /// change, and another song begins with its notes.
+    void showSide(PatternSide);
+    /// What a slot holds on the side in view.
+    SideSlot shownContents(SlotPosition) const;
+    /// The whole back, as automationOf() gives it.
+    Automation shownAutomation() const { return automationOf(editor.song(), shownColumn()); }
+    /// Puts an automation note there that changes nothing yet, unless there is one, and selects it. Only on the back.
+    void putAutomationNote(SlotPosition);
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -201,7 +216,7 @@ public:
     // while the grid is held.
     bool isHalfDone() const { return halfDone.has_value(); }
     void cancelHalfDone();
-    /// Whether a note or a stop is selected.
+    /// Whether a note or a stop is selected, or an automation note on the back.
     bool canClone() const;
     /// Takes a copy of the selected slots onto the pointer. The next press puts it away.
     void pressClone();
@@ -259,6 +274,8 @@ public:
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
+    /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
+    std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
     InstrumentNumber instrument() const { return currentInstrument; }
@@ -272,7 +289,9 @@ public:
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
 
     // The selected slots
-    bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
+    /// Whether at least one of them holds a note. On the back, none does.
+    bool isNoteSelected() const { return selectedNotes() > 0; }
+    bool isAnythingSelected() const; ///< The same for anything on the side in view.
     void clear();
     /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
     /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
@@ -298,7 +317,8 @@ public:
     std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
-    bool canPaste() const { return clipboard.has_value(); }
+    /// What was copied on one side cannot be pasted on the other. Each keeps its own.
+    bool canPaste() const { return clipboard().has_value(); }
     void paste(); ///< At the cursor, which then moves right by the width of the block.
     /// Places a copy of the selected slots with its top left here, by the rules of paste(), and selects the part that
     /// fits on the grid. A single note sounds for a beat. Does nothing when neither a note nor a stop is selected. The
@@ -464,7 +484,8 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const { return writing && !isDragging() && !isCarrying(); }
+    bool isWritingKeys() const { return writing && !showsBack() && !isDragging() && !isCarrying(); }
+    bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -501,6 +522,13 @@ private:
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
     };
 
+    void turnOver(PatternSide);
+    const SideCommands& commands() const { return commandsOn(sideInView); }
+    SideBlock copyFrom(const SlotRect& slots) const
+    {
+        return copyOf(sideInView, editor.song(), shownColumn(), slots);
+    }
+    const std::optional<SideBlock>& clipboard() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
@@ -512,7 +540,7 @@ private:
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
     SlotPosition besideSelection(SlotDistance direction) const;
-    bool pasteAt(SlotPosition topLeft, const SlotBlock&);
+    bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
     int selectedNotes() const;
@@ -556,6 +584,7 @@ private:
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
+    PatternSide sideInView = PatternSide::notes;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
@@ -564,7 +593,7 @@ private:
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
-    std::optional<SlotBlock> clipboard;
+    std::array<std::optional<SideBlock>, 2> clipboards; // One for each side.
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
     DragAction chosenDragAction = DragAction::move;

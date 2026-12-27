@@ -156,8 +156,8 @@ void ControlsArea::connectNumbers()
 void ControlsArea::connectNoteTools()
 {
     connectEdit(glide, [this] {
-        if (const auto note = workspace.noteAtCursor())
-            workspace.setGlideAtCursor(!note->glide);
+        if (const auto isGliding = workspace.glideAtCursor())
+            workspace.setGlideAtCursor(!*isGliding);
     });
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
@@ -190,11 +190,11 @@ void ControlsArea::refresh()
     velocity.show(workspace.velocity().value());
     refreshDragAction();
 
-    const auto note = workspace.noteAtCursor();
+    const auto isGliding = workspace.glideAtCursor();
     const bool canEdit = !workspace.isHalfDone();
-    velocity.setEnabled(canEdit);
-    glide.setEnabled(canEdit && note);
-    glide.setOn(note && note->glide);
+    velocity.setEnabled(canEdit && workspace.side() == PatternSide::notes);
+    glide.setEnabled(canEdit && isGliding);
+    glide.setOn(isGliding.value_or(false));
 
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})

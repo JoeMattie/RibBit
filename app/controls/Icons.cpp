@@ -39,6 +39,8 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M19 5 V19", .solid = "M3 9 H15 V15 H3 Z"};
     case Icon::patternBreak:
         return {.lines = "M9 4 V20", .solid = "M14 3 H19 V21 H14 Z"};
+    case Icon::automationNote: // Values that stay until the next one.
+        return {.lines = "M2 17 H8 V8 H15 V13 H22", .solid = "M6 6 H10 V10 H6 Z M13 11 H17 V15 H13 Z"};
     case Icon::clear:
         return {.lines = "M6 6 L18 18 M18 6 L6 18"};
     case Icon::clone: // On the pointer.

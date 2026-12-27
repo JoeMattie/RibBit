@@ -11,6 +11,8 @@ namespace iconsequence::grid {
 // Everything the grid shows at one moment. Drawing depends on nothing else.
 struct GridPicture {
     SlotGrid slots;
+    std::optional<Automation> back; // With it, the grid shows the back of the patterns, and the slots faintly.
+    std::optional<SlotPosition> armed; // The automation note on the back that takes what the person moves.
     SlotPosition cursor;
     SlotRect selection;
     std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.

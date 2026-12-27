@@ -1,4 +1,5 @@
 #include "SlotMarks.h"
+#include "../synth/AutomationText.h"
 
 namespace iconsequence::grid {
 
@@ -22,9 +23,16 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
     g.strokePath(curve, juce::PathStrokeType{1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
 }
 
+constexpr float roomForGlide = 9.0f;
+
+void drawGlideOn(juce::Graphics& g, juce::Rectangle<float> face)
+{
+    drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(3.8f).withHeight(5.5f));
+}
+
 void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool glide)
 {
-    constexpr float roomForGlide = 9.0f, line = 10.7f; // From the top of the face to where the name stands.
+    constexpr float line = 10.7f; // From the top of the face to where the name stands.
     const auto font = look::font::readout().withPointHeight(11.5f);
     const auto place = face.withTrimmedRight(glide ? roomForGlide : 0)
                            .withY(face.getY() + line - font.getAscent())
@@ -32,7 +40,7 @@ void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool 
     g.setFont(font);
     g.drawText(noteName(pitch), place, juce::Justification::centredTop, false);
     if (glide)
-        drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(3.8f).withHeight(5.5f));
+        drawGlideOn(g, face);
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)
@@ -70,6 +78,30 @@ juce::String noteName(Pitch pitch)
     const auto semitones = pitch.value() - Pitch::lowest; // The lowest note is C-0.
     constexpr auto perOctave = static_cast<int>(names.size());
     return names[static_cast<size_t>(semitones % perOctave)] + juce::String{semitones / perOctave};
+}
+
+void drawAutomationNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const AutomationNote& note,
+                        bool isArmed, const Pixels& pixels)
+{
+    const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
+    const auto face = isArmed ? look::colour::ribbitRed : look::colour::automation;
+    const auto body = isArmed ? look::colour::ribbitRed.darker(0.6f) : look::colour::automationEdge;
+    drawRaisedKey(g, key, body, note.changes.empty() ? look::colour::backDark : face, pixels);
+    if (note.changes.empty()) {
+        g.setColour(face);
+        g.drawRoundedRectangle(key.face.reduced(0.75f), keyCorner - 0.75f, 1.5f);
+    }
+    const auto ink = isArmed ? look::colour::textOnDark : look::colour::textOnAutomation;
+    g.setColour(note.changes.empty() ? face : ink);
+    if (note.glide)
+        drawGlideOn(g, key.face);
+    constexpr float narrowest = 0.7f;
+    constexpr int lettersBesideGlide = 3;
+    const auto text = shortTextOf(note.changes);
+    const auto place = key.face.withTrimmedRight(note.glide ? roomForGlide : 0).reduced(1.0f, 0);
+    g.setFont(look::font::heading());
+    g.drawFittedText(note.glide ? text.substring(0, lettersBesideGlide) : text, place.getSmallestIntegerContainer(),
+                     juce::Justification::centred, 1, narrowest);
 }
 
 void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot, const Pixels& pixels)

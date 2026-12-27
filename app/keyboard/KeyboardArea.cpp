@@ -179,6 +179,7 @@ bool KeyboardArea::noticeKeyboard()
 void KeyboardArea::modeChanged()
 {
     write.setOn(workspace.isWriting());
+    write.setEnabled(workspace.side() == PatternSide::notes); // Keys write nothing on the back.
 }
 
 void KeyboardArea::togglesChanged()

@@ -12,6 +12,7 @@
 #include "NumberControl.cpp"
 #include "PlaceGroup.cpp"
 #include "PlayButton.cpp"
+#include "SideCommands.cpp"
 #include "ToolButton.cpp"
 #include "WaitingKeys.cpp"
 #include "WheelNotches.cpp"
