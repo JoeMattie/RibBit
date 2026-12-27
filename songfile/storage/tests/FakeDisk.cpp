@@ -1,6 +1,7 @@
 #include "songfile/storage/tests/FakeDisk.h"
 
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderWork.h"
 
 #include <algorithm>
 #include <array>
@@ -325,16 +326,18 @@ fs::path FakeDisk::nameOf(int identity) const
     return file == files.end() ? fs::path() : file->first;
 }
 
-fs::path FakeDisk::there(const fs::path& path) const
+fs::path FakeDisk::there(const fs::path& asked) const
 {
+    // To a real disk, both ways to write a folder are the same, and on Windows also both kinds of separators.
+    const fs::path path = withoutSeparatorAtEnd(fs::path(asked).make_preferred());
     if (!drivesThatIgnoreCase.contains(driveOf(path)) || files.contains(path) || folders.contains(path))
         return path;
-    const fs::path asked = there(path.parent_path()) / path.filename();
-    const auto isAsked = [&](const fs::path& other) { return isSameIgnoringCase(other, asked); };
+    const fs::path name = there(path.parent_path()) / path.filename();
+    const auto isAsked = [&](const fs::path& other) { return isSameIgnoringCase(other, name); };
     if (const auto folder = std::ranges::find_if(folders, isAsked); folder != folders.end())
         return *folder;
     const auto file = std::ranges::find_if(files, [&](const auto& each) { return isAsked(each.first); });
-    return file == files.end() ? asked : file->first;
+    return file == files.end() ? name : file->first;
 }
 
 Found FakeDisk::look(const fs::path& asked)
@@ -462,8 +465,9 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
     return result;
 }
 
-DiskResult FakeDisk::listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& found)
+DiskResult FakeDisk::listLinksToMissingDrives(const fs::path& asked, std::vector<std::string>& found)
 {
+    const fs::path folder = there(asked);
     found.clear();
     return call("list links", folder, [&] {
         if (!isReachable(folder))

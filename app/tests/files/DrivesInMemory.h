@@ -2,6 +2,7 @@
 
 #include "app.h"
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderWork.h"
 
 #include <doctest/doctest.h>
 
@@ -219,7 +220,7 @@ private:
     }
     Path real(const Path& path) const
     {
-        Path at = path;
+        Path at = withoutSeparatorAtEnd(path); // To a real disk, both ways to write a folder are the same.
         for (std::set<Path> seen; seen.insert(at).second;) {
             bool stepped = false;
             for (const auto& [name, leadsTo] : links)

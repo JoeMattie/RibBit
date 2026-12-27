@@ -156,7 +156,7 @@ private:
     bool isReachable(const std::filesystem::path& folder) const;
     std::filesystem::path nameOf(int identity) const;
     /// The path as it is spelled on the disk, if something is there.
-    std::filesystem::path there(const std::filesystem::path& path) const;
+    std::filesystem::path there(const std::filesystem::path& asked) const;
 
     int callCount = 0;
     std::vector<std::string> history;

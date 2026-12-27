@@ -397,50 +397,65 @@ TEST_CASE("a folder: one that goes away after its names are read shows nothing a
     }
 }
 
-TEST_CASE("a folder: the top of a share still shows when the disk cannot say what it is")
+/// Every way to write the top of a drive or of a share. Both forms of a share are the same folder, with and without the
+/// last separator, and a file in it only ever says the shorter one as its parent_path().
+std::vector<fs::path> waysToWriteTops()
 {
 #ifdef _WIN32
-    const fs::path share = fs::path(L"\\\\server\\share\\");
+    return {LR"(\\server\share)", LR"(\\server\share\)", LR"(//server/share)", LR"(\\?\UNC\server\share)",
+            LR"(\\?\UNC\server\share\)", LR"(C:\)", LR"(\\?\C:\)"};
 #else
-    const fs::path share = fs::path("/Volumes/Share");
+    return {"/Volumes/Share", "/Volumes/Share/", "/"};
 #endif
-    const auto check = [](const FolderContents& found, State expected, const Names& wanted) {
-        CHECK(found.state == expected);
-        CHECK(songsIn(found) == wanted);
-    };
-    SUBCASE("the list at the top of the share counts")
-    {
+}
+
+TEST_CASE("a folder: a song directly at the top of a drive or share shows, whichever way the top is written")
+{
+    for (const fs::path& top : waysToWriteTops())
+        for (const bool canSayWhatItIs : {true, false}) { // Not every system can, although it lists the top.
+            CAPTURE(textOf(top));
+            CAPTURE(canSayWhatItIs);
+            const fs::path real = withoutSeparatorAtEnd(fs::path(top).make_preferred());
+            FakeDisk disk;
+            disk.folders = {real, real / "Band"};
+            disk.put(real / "Bus.rib", "");
+            disk.put(real / "Band" / "Tram.rib", "");
+            if (!canSayWhatItIs)
+                disk.lookSaysNothing.insert(real);
+
+            const FolderContents found = readFolder(disk, top);
+            CHECK(found.state == State::read);
+            CHECK(songsIn(found) == Names{"Bus.rib"});
+            CHECK(foldersIn(found) == Names{"Band"});
+            CHECK(!folderAbove(top));
+            REQUIRE(found.songs.size() == 1);
+            CHECK(songsIn(readFolder(disk, found.songs.front().file.parent_path())) == Names{"Bus.rib"});
+
+            const auto above = folderAbove(top / "Band"); // The way up leads to the same rows.
+            REQUIRE(above);
+            CHECK(songsIn(readFolder(disk, *above)) == Names{"Bus.rib"});
+            CHECK(readFolder(disk, *above).folders == std::vector{*above / "Band"});
+        }
+}
+
+TEST_CASE("a folder: only the top of a share counts as there when the disk cannot say what it is")
+{
+    for (const fs::path& top : waysToWriteTops()) {
+        CAPTURE(textOf(top));
+        const fs::path real = withoutSeparatorAtEnd(fs::path(top).make_preferred());
+        const auto isNotRead = [](const FolderContents& found, State why) {
+            CHECK(found.state == why);
+            CHECK(found.songs.empty());
+            CHECK(found.folders.empty());
+        };
         FakeDisk disk;
-        prepare(disk);
-        disk.folders.insert(share);
-        disk.put(share / "Bus.rib", "");
-        disk.lookSaysNothing.insert(share);
-        const FolderContents found = readFolder(disk, share);
-        check(found, State::read, Names{"Bus.rib"});
-    }
-    SUBCASE("the same below the top does not count")
-    {
-        FakeDisk disk;
-        prepare(disk);
-        const fs::path below = share / "Songs";
-        disk.folders.insert(share);
-        disk.folders.insert(below);
-        disk.put(below / "Bus.rib", "");
-        disk.lookSaysNothing.insert(below);
-        const FolderContents found = readFolder(disk, below);
-        check(found, State::notThere, Names{});
-        CHECK(found.folders.empty());
-    }
-    SUBCASE("a drive that went away meanwhile still says so")
-    {
-        FakeDisk disk;
-        prepare(disk);
-        disk.folders.insert(share);
-        disk.put(share / "Bus.rib", "");
+        disk.folders = {real, real / "Songs"};
+        disk.put(real / "Songs" / "Bus.rib", "");
+        disk.lookSaysNothing.insert(real / "Songs");
+        isNotRead(readFolder(disk, top / "Songs"), State::notThere);
+        // And a drive that went away meanwhile still says so.
         disk.failEvery("look", "", DiskResult::unreachable);
-        const FolderContents found = readFolder(disk, share);
-        check(found, State::outOfReach, Names{});
-        CHECK(found.folders.empty());
+        isNotRead(readFolder(disk, top), State::outOfReach);
     }
 }
 
