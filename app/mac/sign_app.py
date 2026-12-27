@@ -6,6 +6,9 @@
 It never holds a release. When something is missing, goes wrong or takes too long, the app stays exactly as it
 was, and one line says why. That is why all of this happens to a copy, which takes the place of the app at the end.
 
+Only an app gets the signature that lies in the checkout that it was made from, has not changed since, and comes from
+a commit that GitHub has on main of our repository.
+
 It needs a certificate "Developer ID Application" in the keychain, and a login for Apple's check that was stored
 there with "xcrun notarytool store-credentials <name>". Both stay there. The name of their owner and the number of
 the team are cut out of everything that is printed.
@@ -21,12 +24,13 @@ from pathlib import Path
 from shutil import copytree
 
 sys.dont_write_bytecode = True
-REPOSITORY = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPOSITORY / "app/standalone"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "standalone"))
 import check_app  # noqa: E402
 
 PROFILE = "ICONSEQUENCE_NOTARY_PROFILE"
 CERTIFICATE = "Developer ID Application"
+# No setting, variable or option may change this, and what a checkout calls "origin" or "main" does not count.
+OUR_REPOSITORY = "JoeMattie/RibBit"
 
 # Seconds.
 STEP_LIMIT = 60
@@ -61,16 +65,25 @@ def check_build(app, version, commit):
         raise KeepLocalSignature(stopped) from None
 
 
-def check_commit_is_on_main(commit):
-    def git(step, *command):
-        return run(step, "git", "-C", str(REPOSITORY), *command).stdout
+def check_source(app, version, commit, checkout):
+    """The app names its commit itself, so its seal and the files that it was made from have to agree with that."""
+    run("Looking for changes in the app", "codesign", "--verify", "--strict", "--deep", str(app))
+    check_build(app, version, commit)
+    made_from = run("Looking up the source", "git", "-C", str(checkout), "rev-parse", "HEAD").stdout.strip()
+    if made_from != commit:
+        raise KeepLocalSignature(f"the app says commit {commit}, but it lies in a checkout of {made_from}")
+    if run("Looking for changes in the source", "git", "-C", str(checkout), "status", "--porcelain").stdout:
+        raise KeepLocalSignature("the source of the app has changes that are not in the commit")
 
-    # In a copy of a copy, main can be anything.
-    if "github.com" not in git("Looking up where main is", "remote", "get-url", "origin"):
-        raise KeepLocalSignature(f"{REPOSITORY} does not get its main from GitHub")
-    git("Getting main from GitHub", "fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
-    if not git("Looking for the commit", "branch", "--remotes", "--list", "origin/main", "--contains", commit):
-        raise KeepLocalSignature(f"commit {commit} is not on main")
+
+def check_commit_is_on_main(commit):
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise KeepLocalSignature(f"'{commit}' is not a whole commit name")
+    place = f"repos/{OUR_REPOSITORY}/compare/refs/heads/main...{commit}"
+    answer = run("Asking GitHub for the commit", "gh", "api", "--hostname", "github.com", place, "--jq", ".status")
+    # Seen from main. Every commit that is not there has something of its own.
+    if answer.stdout.strip() not in ("behind", "identical"):
+        raise KeepLocalSignature(f"GitHub does not have commit {commit} on main of {OUR_REPOSITORY}")
 
 
 def find_certificate():
@@ -101,18 +114,18 @@ def ask_apple(app, login):
 
 
 def sign(app, version, commit):
-    check_build(app, version, commit)
-    check_commit_is_on_main(commit)
-    certificate = find_certificate()
-    if not os.environ.get(PROFILE):
-        raise KeepLocalSignature(f"{PROFILE} does not name the login for Apple's check")
-    login = ["--keychain-profile", os.environ[PROFILE]]
-    # Without a login there is no need to bother anyone for the signature.
-    run("Logging in for Apple's check", "xcrun", "notarytool", "history", *login)
-
     with tempfile.TemporaryDirectory(prefix=".signing.", dir=app.parent) as folder:
         signed = Path(folder, app.name)
-        copytree(app, signed, symlinks=True)
+        copytree(app, signed, symlinks=True)  # First of all, so that nothing else is signed than what is checked.
+        check_source(signed, version, commit, checkout=app.parent)
+        check_commit_is_on_main(commit)
+        certificate = find_certificate()
+        if not os.environ.get(PROFILE):
+            raise KeepLocalSignature(f"{PROFILE} does not name the login for Apple's check")
+        login = ["--keychain-profile", os.environ[PROFILE]]
+        # Without a login there is no need to bother anyone for the signature.
+        run("Logging in for Apple's check", "xcrun", "notarytool", "history", *login)
+
         run("Signing", "codesign", "--force", "--sign", certificate, "--options", "runtime", "--timestamp", str(signed),
             limit=SIGNATURE_LIMIT)
         check_build(signed, version, commit)  # The signature forbids the app some things, so it has to start again.
