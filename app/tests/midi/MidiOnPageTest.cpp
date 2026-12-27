@@ -50,6 +50,16 @@ struct MenuOfRibBit {
         REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
     }
 
+    /// As a click on it does. JUCE tells of the choice only with the next messages.
+    void chooseFirstLine()
+    {
+        auto* menu = place.getChildComponent(0);
+        REQUIRE(menu != nullptr);
+        menu->keyPressed(juce::KeyPress{juce::KeyPress::downKey});
+        menu->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        REQUIRE(juce::Component::getNumCurrentlyModalComponents() == 0);
+    }
+
     juce::Component place;
 };
 
@@ -304,10 +314,16 @@ TEST_CASE("after a menu or a window of the system has closed, a chord counts who
     std::function<void()> close;
     const Song before = rig.app.editor.song();
     rig.goTo(ClosingMidiPage::closing - 33); // RibBit looks for the last time before the closing.
-    SUBCASE("a click beside a menu")
+    SUBCASE("a click on a line of a menu")
     {
         menu.open();
         rig.hit(64); // RibBit looks with each message. JUCE's timers would close the menu, as a test is not in front.
+        close = [&menu] { menu.chooseFirstLine(); };
+    }
+    SUBCASE("a click beside a menu")
+    {
+        menu.open();
+        rig.hit(64);
         close = [] { REQUIRE(juce::PopupMenu::dismissAllActiveMenus()); };
     }
     SUBCASE("a window of the system")
@@ -317,10 +333,15 @@ TEST_CASE("after a menu or a window of the system has closed, a chord counts who
         deliverMessages();
         Rig::waitForTimers();
         rig.hit(64);
-        close = [&rig] {
-            rig.window.regainFocus();
-            deliverMessages();
-        };
+        close = [&rig] { rig.window.regainFocus(); };
+    }
+    SUBCASE("a window of the system, and nothing has the focus")
+    {
+        juce::Component::unfocusAllComponents();
+        deliverMessages();
+        rig.window.loseFocus();
+        Rig::waitForTimers();
+        close = [&rig] { rig.window.comeInFront(); }; // Nobody hears of it.
     }
     CHECK(rig.app.editor.song() == before);
     rig.goTo(ClosingMidiPage::closing);
