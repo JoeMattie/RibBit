@@ -69,7 +69,7 @@ TEST_CASE("an exported file is the same, byte for byte, with Metro and half spee
 {
     for (const auto& choices :
          {ExportChoices{.wavQuality = WavQuality::bits16}, ExportChoices{.wavQuality = WavQuality::bits24},
-          ExportChoices{.format = SoundFormat::mp3}}) {
+          ExportChoices{.format = ExportFormat::mp3}}) {
         const auto exportedWith = [&choices](const juce::StringArray& buttons, bool playsMeanwhile) {
             ExportPageRig rig{beginningWithoutNotes()};
             for (const auto& button : buttons)

@@ -33,7 +33,7 @@ juce::String describeOverload(const SoundStatus& status)
         return "Sound is at " + juce::String(juce::roundToInt(100 * status.averageLoad)) +
                "% of what this computer can do.";
     case Overload::droppingOut:
-        return "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once.";
+        return "Sound is dropping out. Try a larger buffer in Settings, or use fewer notes at once.";
     }
     return {};
 }

@@ -66,7 +66,7 @@ TEST_CASE("the options are named, explained, large enough to tap and do not over
     checkButtons(rig.area);
 }
 
-TEST_CASE("the last row of the options opens Sound settings and About")
+TEST_CASE("the last row of the options opens Settings and About")
 {
     struct Panels final : PanelHost {
         void openPanel(const juce::String& title, std::unique_ptr<juce::Component>) override { opened.add(title); }
@@ -76,7 +76,7 @@ TEST_CASE("the last row of the options opens Sound settings and About")
     Rig rig;
     auto context = rig.model.contextWith(panels);
     OptionsArea area{context};
-    for (const juce::String title : {"Sound settings", "About"}) {
+    for (const juce::String title : {"Settings", "About"}) {
         click(area, title);
         CHECK(panels.opened.strings.getLast() == title);
         CHECK(find(area, title).getY() > find(area, "Playhead: line").getBottom());

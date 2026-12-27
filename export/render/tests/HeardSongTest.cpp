@@ -176,7 +176,12 @@ TEST_CASE("a song in which nothing can be heard says why")
         SUBCASE("of the only track that is left") { song.tracks[0].volume = Volume{0}; }
         SUBCASE("of the whole song") { song.masterVolume = Volume{0}; }
         CHECK(reason(song) == "The volume is at 0, so nothing can be heard.");
+        CHECK_FALSE(whyNoNotesToExport(song));
+        return;
     }
+    // A file with only the notes needs all but a volume.
+    const auto why = whyNoNotesToExport(song);
+    CHECK((why ? why->message : "") == reason(song));
 }
 
 TEST_CASE("a song that turns out to be silent makes no file")
