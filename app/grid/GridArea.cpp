@@ -89,6 +89,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (workspace.isHalfDone()) {
         if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
             workspace.cancelHalfDone();
+        else if (workspace.isCloning() && button == PressButton::left)
+            pressWithCopy(event);
         return;
     }
 
@@ -117,6 +119,28 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind == PressKind::tap || press->kind == PressKind::secondPress)
         workspace.hearSlot(*slot);
+}
+
+// It is a drag from the start, which holds the block by its top left slot. So it lands by the same rules as any copy.
+void GridArea::pressWithCopy(const juce::MouseEvent& event)
+{
+    const auto slot = places.slotAt(event.position);
+    if (!slot)
+        return;
+    press = GridPress{.finger = event.source,
+                      .patterns = workspace.shownPatterns(),
+                      .selectionBefore = workspace.selection(),
+                      .from = topLeft(workspace.selection()),
+                      .to = *slot,
+                      .start = event.position,
+                      .now = event.position,
+                      .pressed = PressTime::of(event),
+                      .button = PressButton::left,
+                      .kind = PressKind::block,
+                      .grabbed = workspace.selection(),
+                      .actionWithoutKeys = DragAction::copy};
+    workspace.setDragging(true);
+    refresh();
 }
 
 void GridArea::mouseDrag(const juce::MouseEvent& event)
@@ -159,6 +183,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         break;
     case PressKind::block:
         drop(done);
+        workspace.cancelHalfDone(); // A copy that was on the pointer is placed now.
         break;
     case PressKind::pitch:
         workspace.change(changeOfPitch(done)); // The selection stays where it is, as for the wheel.
@@ -221,6 +246,8 @@ void GridArea::modifierKeysChanged(const juce::ModifierKeys& held)
 
 juce::MouseCursor GridArea::getMouseCursor()
 {
+    if (workspace.isCloning())
+        return juce::MouseCursor::CopyingCursor;
     if (press && press->kind == PressKind::pitch)
         return juce::MouseCursor::UpDownResizeCursor;
     if (press && press->kind == PressKind::carriedStop)
@@ -492,8 +519,13 @@ grid::GridPicture GridArea::pictureNow() const
     if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 
-    if (press && press->isDrag())
+    if (press && press->isDrag()) {
         showWhatTheReleaseWillDo(picture);
+    } else if (workspace.isCloning() && pointed) {
+        const auto& block = workspace.selection();
+        const SlotDistance toPointer{.tracks = pointed->track - block.track, .steps = pointed->step - block.step};
+        showBlockLanding(picture, block, limitToGrid(block, toPointer), DragAction::copy);
+    }
     return picture;
 }
 
@@ -511,24 +543,29 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
         }
         return;
     }
-    if (press->to == press->from)
-        return;
     if (press->kind == PressKind::selectionBox) {
+        if (press->to == press->from)
+            return;
         picture.selection = slotsInBox(*press);
         picture.cursor = topLeft(picture.selection);
         picture.isBoxBeingDrawn = true;
         return;
     }
-    const auto distance = press->distance();
-    if (distance == SlotDistance{})
-        return;
-    picture.landsAsCopy = press->action() == DragAction::copy;
-    picture.liftedFrom = press->grabbed;
-    picture.selection = shifted(press->grabbed, distance);
+    // A copy that is on the pointer anyway shows also where the original is.
+    if (const auto distance = press->distance(); distance != SlotDistance{} || workspace.isCloning())
+        showBlockLanding(picture, press->grabbed, distance, press->action());
+}
+
+void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& block, SlotDistance distance,
+                                DragAction action) const
+{
+    picture.landsAsCopy = action == DragAction::copy;
+    picture.liftedFrom = block;
+    picture.selection = shifted(block, distance);
     picture.cursor = topLeft(picture.selection);
     const int place = workspace.shownPlace();
-    const auto dropped = picture.landsAsCopy ? copySlots(place, press->grabbed, distance)
-                                             : moveSlots(place, press->grabbed, distance);
+    const auto dropped =
+        picture.landsAsCopy ? copySlots(place, block, distance) : moveSlots(place, block, distance);
     picture.slots = afterChange(editor.song(), place, dropped);
 }
 
@@ -581,6 +618,17 @@ void GridArea::selectionChanged()
 {
     if (press && press->selectionBefore != workspace.selection())
         cancelPress();
+    refresh();
+}
+
+void GridArea::modeChanged()
+{
+    const bool hasCopy = workspace.isCloning();
+    if (std::exchange(hadCopyOnPointer, hasCopy) != hasCopy) {
+        if (!hasCopy)
+            cancelPress(); // Or it would still place the copy that has just been put away.
+        updateMouseCursor();
+    }
     refresh();
 }
 

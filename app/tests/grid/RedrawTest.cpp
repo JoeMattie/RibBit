@@ -261,6 +261,36 @@ TEST_CASE("redrawing only what changed keeps up with a drag that changes between
         }
 }
 
+TEST_CASE("redrawing only what changed keeps up with a copy on the pointer")
+{
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
+        for (const auto& selected : {SlotRect::single({3, 6}), SlotRect::spanning({3, 6}, {5, 10})}) {
+            CAPTURE(scale);
+            CAPTURE(selected.tracks);
+            test::TestGrid t;
+            t.openBusyPattern();
+            t.context.workspace.select(selected);
+            auto before = t.grid.shownPicture();
+            auto image = test::drawGrid(before, scale);
+            const auto checkRedraw = [&] {
+                const auto after = t.grid.shownPicture();
+                test::redrawChanges(image, before, after, scale);
+                CHECK(test::largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+                before = after;
+            };
+
+            t.context.workspace.pressClone();
+            for (const auto to : {SlotPosition{3, 6}, SlotPosition{3, 7}, SlotPosition{0, 31}}) {
+                t.finger.moveWithNothingPressed(t.centreOf(to));
+                checkRedraw();
+            }
+            t.finger.leave();
+            checkRedraw();
+            t.tap({9, 12});
+            checkRedraw();
+        }
+}
+
 TEST_CASE("a pointer that moves on inside a slot draws nothing again while a box is drawn")
 {
     test::TestGrid t;

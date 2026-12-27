@@ -974,6 +974,32 @@ moved    C-2  .    .      stop   break
 
 In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
 
+### Clone: a copy on the pointer
+
+**Decided** by Louie, 2026-12-26: "the regular clone works by placing the cloned note onto the mouse as if they were dragging it and they need to click where to place it."
+
+> **Clone puts a copy of everything that is selected on the pointer. A click in the Note Grid places it.**
+
+- It is a drag that copies, without a button held down. So the [red box](#dragging-notes-move-or-copy) at the target, the edges, the gaps and the one step to undo are the same as there. The "Gaps erase" toggle makes no difference.
+- Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. On a Mac, Ctrl with a click is a right click here too.
+
+The button comes with the new pad of buttons, together with Select. All of these are **Proposal**, for the first version:
+
+| Topic | Rule |
+|---|---|
+| Nothing to clone | Without a note or a stop in the selection, Clone does nothing. END marks alone do not count, as for a [right click](#right-click-erase-or-place-a-copy). |
+| Where the copy hangs | By its top left slot, as a right click places it. |
+| When it lands | When the mouse button is let go. Until then, the copy still follows the pointer. |
+| With a finger | Nothing follows a finger that is not on the screen. The copy appears where the finger touches the grid, and lands where it lifts. |
+| The pointer leaves the slots | The copy is out of sight until the pointer comes back. |
+| Clicking where the original is | Ends Clone and changes nothing. |
+| The middle button, and the number of a track | Do nothing. The copy stays on the pointer. |
+| Keys and the Move/Copy button | Make no difference. It is always a copy. |
+| Hearing it | It lands without a sound, like any drop. |
+| What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. The piano sounds, and Play works. |
+| The song moves on | The grid keeps showing the pattern where Clone was pressed, and the copy goes into that one. Then the grid catches up with the song. |
+| What else ends it | Choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. |
+
 ### Right click: erase or place a copy
 
 > **A right click is about the slot under the pointer. If something is in it, that one slot is erased. If it is empty, a copy of everything that is selected is put there.**
