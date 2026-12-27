@@ -427,7 +427,7 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 
 void SongDesk::save()
 {
-    saveWaits = saveWaits || isChangingFile; // The song's own file can be getting another place.
+    saveWaits = saveWaits || isMovingSong; // The open song can be the one that gets another place.
     if (!isFree())
         return;
     if (savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
@@ -1084,7 +1084,7 @@ void SongDesk::deleteAsAsked(const juce::File& song, const FileThen& then)
 
 void SongDesk::finishChangingFile()
 {
-    isChangingFile = false;
+    isChangingFile = isMovingSong = false;
     changed();
     for (const auto& next : std::exchange(afterChangingFile, {}))
         next();
@@ -1105,7 +1105,7 @@ void SongDesk::moveSong(const juce::File& song, const juce::File& folder, std::f
     const Error isBusyNow{ErrorKind::refused, "The app is busy with another file. Try again in a moment."};
     if (!isFree())
         return staysBecause(isBusyNow, {});
-    isChangingFile = true;
+    isChangingFile = isMovingSong = true;
     background.run( // A drive that does not answer must not hold up the thread that saves.
         [from, target = to.parent_path()] {
             return realDisk().look(from) != Found::unreachable && realDisk().look(target) == Found::folder;
