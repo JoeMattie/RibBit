@@ -32,9 +32,13 @@ inline constexpr int slotsForFullColour = 26;
 // How much of these colours a chip has away from its notes, from 0.2 for one filled slot to 1. The rest is dark.
 float brightnessWith(int filled);
 
+// How many points a gradient has: 132 x 66, 24 x 12 or 12 x 6. The fewer, the faster, so a small chip needs only few.
+enum class Fineness { full, small, tiny };
+
 // The pattern as a small picture, with the space between its notes blended: dark with few notes, and brighter the more
-// slots are filled. None for a pattern without a note.
-juce::Image gradientOf(const ColouredPattern&);
+// slots are filled. None for a pattern without a note. The usual kind of image is only for the message thread.
+juce::Image gradientOf(const ColouredPattern&, const juce::ImageType& = juce::NativeImageType{},
+                       Fineness = Fineness::full);
 
 // The gradient over a whole chip, whatever its size.
 juce::FillType fillWith(const juce::Image& gradient, juce::Rectangle<float> chip);

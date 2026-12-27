@@ -1,8 +1,11 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "Arranger.cpp"
+#include "Chip.cpp"
 #include "ColumnBox.cpp"
 #include "Places.cpp"
 #include "Scrolling.cpp"
 #include "SongButton.cpp"
+#include "SongPicture.cpp"
+#include "SongPictureLayout.cpp"
 #include "SongStrip.cpp"
 #include "SongsArea.cpp"

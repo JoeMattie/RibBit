@@ -1682,6 +1682,21 @@ Nothing moves in the gradient while the song plays. It follows from the notes, t
 
 Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts off what rings in this one, but changes nothing on the chip, because a pattern looks the same in every column. When Undo changes a control or the tempo, the chips wait for 0.15 seconds as well. When a note changes while a control turns, its chip shows the note at once, but with the sounds as they were before the turn.
 
+### The picture of a song
+
+**Decided by Louie, 2026-12-27,** from pictures. A whole song is also one square picture, made of the chips of the Pattern Grid. Nothing in the app shows it yet. It is meant for the SONG window, for a picture file and for the cover of an MP3.
+
+| What | Rule |
+|---|---|
+| What it shows | Always every column. The song is cut into blocks of the four rows, all with the same number of columns, one block under the other. |
+| Columns in a block | As many as give the largest chips in the shape of the Pattern Grid. Louie: "it would calculate a closer size to split the columns at to get a more full fill". When two numbers give equally large chips, the one that fills the square better counts. 8 columns give 4 across and 2 blocks, 24 give 8 and 3, 60 give 12 and 5, 150 give 19 and 8, 500 give 34 and 15. |
+| Filling the square | The chips are stretched by up to 15 percent, across or down. A few short songs still leave a strip free. It gets black chips of the same size, cut at the edge, and the song stays in the middle. |
+| An empty place | A black chip (`#101114`) in the shape of the others, without a number and with a softer line of light: 18 percent white, where the others have 50. The places after the last column have the same. Everything between the chips is black. Louie: "lets fill the empty spaces with black beads,but still give the bead look even in empty spaces basically, so it doesnt look like gaps, but just a dark color in those areas". The Pattern Grid keeps its greys. |
+| A pattern without notes | It is no empty place, and keeps its grey chip and its number. |
+| Small chips | The number and the line of light go away when a slot is less than 11 units of the page high. In a picture of 468 units that is from 251 columns on, in one of 156 units from 28 columns on. |
+
+It is drawn from the song when it is needed. It is not saved with the song and is no undo step.
+
 ### What plays next
 
 Playing, looping and skipping all follow the same two steps.
