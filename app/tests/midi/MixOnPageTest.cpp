@@ -1,13 +1,17 @@
 // One hand plays with Write and Auto step on, on the keys of the screen, on the computer's keyboard and on a MIDI
-// keyboard. The other one changes the tempo, the shuffle and the mix, in every way that the page has.
+// keyboard. The other one changes the tempo, the shuffle, the mix and Velocity, in every way that the page has.
 
 #include "PlayedPage.h"
 #include "mixer/VolumeFader.h"
+
+#include <map>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
+
+constexpr std::array melody{c, e, d, g, a};
 
 /// The mixer is open, and what the other hand does goes the whole way through JUCE.
 struct MixingPage : PlayedPage {
@@ -17,11 +21,23 @@ struct MixingPage : PlayedPage {
     void doubleClick(const juce::String& title) { clickTimes(2, placeOf(find<juce::Component>(page, title))); }
     void drag(const juce::String& title, juce::Point<int> distance)
     {
-        auto& slider = find<juce::Slider>(page, title);
-        time += 5000;
-        window.press(slider, time);
-        window.press(slider, time + 20, distance);
-        window.release(slider, time + 40, distance);
+        grab(title);
+        pull(title, distance);
+        letGoOf(title, distance);
+    }
+    void grab(const juce::String& title)
+    {
+        window.press(find<juce::Slider>(page, title), time += 5000);
+        settle();
+    }
+    void pull(const juce::String& title, juce::Point<int> fromStart)
+    {
+        window.press(find<juce::Slider>(page, title), time += 20, fromStart);
+        settle();
+    }
+    void letGoOf(const juce::String& title, juce::Point<int> fromStart)
+    {
+        window.release(find<juce::Slider>(page, title), time += 20, fromStart);
         settle();
     }
     void turnWheel(const juce::String& title)
@@ -76,7 +92,7 @@ std::vector<Change> allChanges()
     };
     for (const auto& [name, distance, stepsOfDoubleClick] :
          {Fader{"Tempo", {-9, 0}, 2}, Fader{"Shuffle %", {9, 0}, 2}, Fader{"Track 2 volume", {0, 20}, 1},
-          Fader{"Master volume", {0, 20}, 1}}) {
+          Fader{"Master volume", {0, 20}, 1}, Fader{"Velocity", {-9, 0}, 2}}) {
         const auto add = [&changes, &name](const char* way, std::function<void(MixingPage&)> happens, int steps = 1) {
             changes.push_back({(name + way).toStdString(), std::move(happens), steps});
         };
@@ -106,6 +122,7 @@ void forAllChanges(const std::function<void(MixingPage&, const Change&)>& check)
                                         setMasterVolume(Volume{90})})
                 REQUIRE(rig.app.editor.apply(command).ok());
             REQUIRE(rig.app.editor.open(rig.app.editor.song()).ok()); // Without anything to undo.
+            rig.app.workspace.setVelocity(Velocity{90});
             rig.settle();
             if (isPlaying)
                 rig.app.workspace.togglePlay();
@@ -123,7 +140,7 @@ void forAllChanges(const std::function<void(MixingPage&, const Change&)>& check)
 
 } // namespace
 
-TEST_CASE("a key joins a held chord after another tempo, shuffle, volume, MUTE or SOLO, and Auto step comes once")
+TEST_CASE("a key joins a held chord after a change of the tempo, the mix or Velocity, and Auto step comes once")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
         rig.down(c);
@@ -147,7 +164,7 @@ TEST_CASE("a key joins a held chord after another tempo, shuffle, volume, MUTE o
     });
 }
 
-TEST_CASE("a key joins a held chord after Undo and Redo of another tempo, shuffle, volume, MUTE or SOLO")
+TEST_CASE("a key joins a held chord after Undo and Redo of a change of the tempo, the mix or Velocity")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
         rig.down(c);
@@ -174,10 +191,9 @@ TEST_CASE("a key joins a held chord after Undo and Redo of another tempo, shuffl
     });
 }
 
-TEST_CASE("a melody of five overlapping keys keeps every note when the tempo, the shuffle or the mix changes in it")
+TEST_CASE("a melody of five overlapping keys keeps every note when the tempo, the mix or Velocity changes in it")
 {
     forAllChanges([](MixingPage& rig, const Change& change) {
-        constexpr std::array melody{c, e, d, g, a};
         for (std::size_t note = 0; note < melody.size(); ++note) {
             rig.down(melody[note]);
             rig.after(50);
@@ -194,6 +210,173 @@ TEST_CASE("a melody of five overlapping keys keeps every note when the tempo, th
         CHECK(rig.app.workspace.cursor() == SlotPosition{0, 5});
         CHECK(rig.undoAll() == 5 + change.steps);
     });
+}
+
+namespace {
+
+/// What the hand on Velocity does at which millisecond of the melody.
+using Hand = std::map<int, std::vector<std::function<void(MixingPage&)>>>;
+
+struct WayOfHand {
+    std::string name;
+    std::function<Hand(int start)> from;
+};
+
+/// Another step of the slider each 20 ms.
+Hand dragOfVelocity(int start, int moves)
+{
+    const auto fromStart = [](int move) { return juce::Point{-2 * move, 0}; };
+    Hand hand{{start, {[](auto& rig) { rig.grab("Velocity"); }}}};
+    for (int move = 1; move <= moves; ++move)
+        hand[start + 20 * move] = {[=](auto& rig) { rig.pull("Velocity", fromStart(move)); }};
+    hand[start + 20 * moves + 10] = {[=](auto& rig) { rig.letGoOf("Velocity", fromStart(moves)); }};
+    return hand;
+}
+
+const std::vector<WayOfHand>& waysOfHand()
+{
+    static const std::vector<WayOfHand> ways{
+        {"a number", [](int start) { return Hand{{start, {[](auto& rig) { rig.typeNumber("Velocity", "41"); }}}}; }},
+        {"a notch of the wheel",
+         [](int start) { return Hand{{start, {[](auto& rig) { rig.turnWheel("Velocity"); }}}}; }},
+        {"an arrow key",
+         [](int start) {
+             return Hand{{start, {[](auto& rig) { rig.pressKeyOn("Velocity", juce::KeyPress::downKey); }}}};
+         }},
+        {"a drag of 0.1 s", [](int start) { return dragOfVelocity(start, 5); }},
+        {"a drag of 0.6 s", [](int start) { return dragOfVelocity(start, 30); }}};
+    return ways;
+}
+
+constexpr int apart = 150, overlap = 50; // Milliseconds.
+constexpr int ofMidiKey = 100;           // The velocity of its hits here.
+
+/// The melody and the hand together. Each key goes up a little after the next one has come. Returns the velocity that
+/// each note should have: the one that is set when its key goes down, and then what the hand sets while the cursor is
+/// on the note. With Auto step, that is from the moment on when the key before it is up.
+std::vector<int> playMelody(MixingPage& rig, Keys keys, Hand hand)
+{
+    std::vector<int> expected;
+    std::size_t keysUp = 0;
+    Hand all;
+    for (int note = 0; note < static_cast<int>(melody.size()); ++note) {
+        const auto pitch = melody[static_cast<std::size_t>(note)];
+        all[note * apart].push_back([&expected, keys, pitch](auto& page) {
+            expected.push_back(keys == Keys::midi ? ofMidiKey : page.app.workspace.velocity().value());
+            page.down(pitch);
+        });
+        all[(note + 1) * apart + overlap].push_back([&keysUp, pitch](auto& page) {
+            page.up(pitch);
+            ++keysUp;
+        });
+    }
+    for (auto& [when, moves] : hand)
+        for (auto& move : moves)
+            all[when].push_back([&expected, &keysUp, move](auto& page) {
+                const auto before = page.app.workspace.velocity();
+                move(page);
+                if (page.app.workspace.velocity() != before && keysUp < expected.size())
+                    expected[keysUp] = page.app.workspace.velocity().value();
+            });
+    for (int now = 0; const auto& [when, actions] : all) {
+        rig.after(when - std::exchange(now, when));
+        for (const auto& action : actions)
+            action(rig);
+    }
+    rig.after(1000);
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+    CHECK_FALSE(rig.app.workspace.hasOpenUndoGroup());
+    return expected;
+}
+
+/// The hand begins at 16 moments of the melody, in each way and with each kind of keys.
+void forAllMoments(const std::function<void(Keys, const Hand&)>& check)
+{
+    constexpr int tries = 16, last = 750;
+    for (const auto& way : waysOfHand())
+        for (const auto keys : {Keys::onScreen, Keys::ofComputer, Keys::midi})
+            for (int start = 0; start < tries; ++start) {
+                CAPTURE(way.name);
+                CAPTURE(static_cast<int>(keys));
+                CAPTURE(start);
+                check(keys, way.from(10 + start * (last - 10) / tries));
+            }
+}
+
+} // namespace
+
+TEST_CASE("a melody keeps every note on a step of its own, with the velocity of its moment, whenever Velocity moves")
+{
+    forAllMoments([](Keys keys, const Hand& hand) {
+        MixingPage rig{keys};
+        const auto before = rig.app.editor.song();
+        const auto expected = playMelody(rig, keys, hand);
+        for (std::size_t note = 0; note < melody.size(); ++note) {
+            CAPTURE(note);
+            const auto step = static_cast<int>(note);
+            CHECK(rig.notesOn(step) == std::vector{melody[note]});
+            CHECK(rig.velocitiesOn(step) == std::vector{expected[note]});
+        }
+        CHECK(rig.app.workspace.cursor() == SlotPosition{0, 5});
+        const auto after = rig.app.editor.song();
+        rig.undoAll();
+        CHECK(rig.app.editor.song() == before);
+        while (rig.app.editor.canRedo())
+            rig.app.workspace.redo();
+        CHECK(rig.app.editor.song() == after);
+    });
+}
+
+TEST_CASE("without Auto step or without Write, a melody leaves the same notes when Velocity moves as when it does not")
+{
+    for (const auto isWriting : {true, false}) {
+        CAPTURE(isWriting);
+        forAllMoments([isWriting](Keys keys, const Hand& hand) {
+            MixingPage rig{keys};
+            rig.app.workspace.setWriting(isWriting);
+            rig.app.toggles.set(Toggle::moveCursorAfterNote, !isWriting);
+            playMelody(rig, keys, hand);
+            CHECK(rig.notesOn(0) == (isWriting ? std::vector{melody.back()} : std::vector<int>{}));
+            for (int step = 1; step < stepCount; ++step)
+                CHECK(rig.notesOn(step).empty());
+            CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+        });
+    }
+}
+
+TEST_CASE("with C and E held, Velocity changes only C under the cursor, and G joins with the velocity of its moment")
+{
+    for (const auto keys : {Keys::onScreen, Keys::ofComputer, Keys::midi})
+        for (const auto hasAutoStep : {true, false})
+            for (const auto& way : waysOfHand()) {
+                CAPTURE(static_cast<int>(keys));
+                CAPTURE(hasAutoStep);
+                CAPTURE(way.name);
+                MixingPage rig{keys};
+                rig.app.toggles.set(Toggle::moveCursorAfterNote, hasAutoStep);
+                rig.down(c);
+                rig.after(10);
+                rig.down(e);
+                rig.after(300);
+                const auto old = rig.velocitiesOn(0);
+                for (const auto& [when, moves] : way.from(0))
+                    for (const auto& move : moves)
+                        move(rig);
+                const auto now = rig.app.workspace.velocity().value();
+                REQUIRE(now != old.front());
+                CHECK(rig.velocitiesOn(0) == std::vector{now, old.back()});
+                rig.after(300);
+                rig.down(g);
+                rig.after(300);
+                for (const auto pitch : {c, e, g}) {
+                    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+                    rig.up(pitch);
+                }
+                CHECK(rig.notesOn(0) == std::vector{c, e, g});
+                CHECK(rig.velocitiesOn(0) == std::vector{now, old.back(), keys == Keys::midi ? ofMidiKey : now});
+                CHECK(rig.app.workspace.cursor() == SlotPosition{0, hasAutoStep ? 1 : 0});
+                CHECK(rig.undoAll() == 3);
+            }
 }
 
 TEST_CASE("a new title in the SONG window leaves a held MIDI key in its chord")

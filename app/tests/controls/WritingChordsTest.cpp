@@ -399,6 +399,59 @@ TEST_CASE("each note of a chord has the instrument and the velocity that are set
     CHECK(rig.noteAt(1, 0)->instrument == InstrumentNumber(2));
 }
 
+TEST_CASE("a chord takes over the velocities that the slider sets, and keeps them when more keys join it")
+{
+    for (const bool hasAutoStep : {true, false}) {
+        CAPTURE(hasAutoStep);
+        WritingRig rig(hasAutoStep);
+        auto& workspace = rig.app.workspace;
+        const auto velocities = [&rig] {
+            std::vector<int> all;
+            for (int track = 0; track < tracksInPattern; ++track)
+                if (const auto* note = rig.noteAt(track, 0))
+                    all.push_back(note->velocity.value());
+            return all;
+        };
+        rig.touch(1, 52);
+        workspace.setVelocity(Velocity(60));
+        CHECK(velocities() == std::vector{60});
+        rig.touch(2, 48); // Lower, so it lies under the cursor from now on.
+        workspace.setVelocity(Velocity(30));
+        CHECK(velocities() == std::vector{30, 60});
+        rig.touch(3, 55);
+        CHECK(velocities() == std::vector{30, 60, 30});
+        rig.lift(1);
+        workspace.setVelocity(Velocity(20));
+        CHECK(velocities() == std::vector{20, 60, 30});
+        rig.touch(1, 52); // Again, so it counts as a new note.
+        rig.touch(4, 57);
+        CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 A-1");
+        CHECK(velocities() == std::vector{20, 20, 30, 20});
+        rig.letGoOfFingers(4);
+        CHECK(rig.cursor() == (hasAutoStep ? "1:2" : "1:1"));
+        CHECK(rig.undoAll() == 7);
+        CHECK(rig.notesWritten() == 0);
+    }
+}
+
+TEST_CASE("with Vel. to all, a chord takes over the velocities of all its notes and of the notes beside it")
+{
+    WritingRig rig;
+    rig.put(2, 0, noteWith(72, 11));
+    rig.put(3, 0, noteWith(74, 12));
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning({0, 0}, {3, 0}));
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.app.workspace.setVelocity(Velocity(40));
+    rig.touch(3, 55);
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 D-3");
+    for (int track = 0; track < tracksInPattern; ++track)
+        CHECK(rig.noteAt(track, 0)->velocity == Velocity(40));
+    rig.letGoOfFingers(3);
+    CHECK(rig.cursor() == "1:2");
+}
+
 TEST_CASE("a key that cannot be written says why and leaves the chord and the cursor alone")
 {
     WritingRig rig;
@@ -515,7 +568,7 @@ void checkAll(const std::vector<Meanwhile>& events, bool joinsAfterwards)
 
 } // namespace
 
-TEST_CASE("while a chord is held, what touches neither a note nor the cursor lets it go on")
+TEST_CASE("while a chord is held, Velocity and what touches neither a note nor the cursor let it go on")
 {
     const auto edit = [](Command command) {
         return [command](WritingRig& rig) { REQUIRE(rig.app.workspace.change(command)); };
@@ -536,7 +589,11 @@ TEST_CASE("while a chord is held, what touches neither a note nor the cursor let
               {"SOLO of another track", edit(setSolo(5, true)), "2:6", 2},
               {"the title", edit(renameSong("Night bus")), "2:6", 2},
               {"the author", edit(setAuthor("Somebody")), "2:6", 2},
-              {"the comment", edit(setComment("Too fast?")), "2:6", 2}},
+              {"the comment", edit(setComment("Too fast?")), "2:6", 2},
+              {"the velocity of the lowest note",
+               [](auto& rig) { rig.app.workspace.setVelocity(Velocity(30)); }, "2:6", 2},
+              {"the velocity that it has already",
+               [](auto& rig) { rig.app.workspace.setVelocity(rig.app.workspace.velocity()); }, "2:6"}},
              true);
 }
 
@@ -557,8 +614,6 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                }),
                "2:5"},
               {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
-              {"the velocity of the lowest note", on([](Workspace& w) { w.setVelocity(Velocity(30)); }), "2:5", 2},
-              {"the velocity that it has already", on([](Workspace& w) { w.setVelocity(w.velocity()); }), "2:5"},
               {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
               {"Set notes, and they have this instrument", on([](Workspace& w) { w.setInstrumentOfNotes(); }), "2:5"},
               {"Set notes with another instrument",

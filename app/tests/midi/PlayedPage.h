@@ -79,6 +79,14 @@ struct PlayedPage : QuickPage {
                 pitches.push_back(note->pitch.value());
         return pitches;
     }
+    std::vector<int> velocitiesOn(int step) const
+    {
+        std::vector<int> velocities;
+        for (int track = 0; track < tracksInPattern; ++track)
+            if (const auto* note = std::get_if<Note>(&app.workspace.shownSlot({track, step})))
+                velocities.push_back(note->velocity.value());
+        return velocities;
+    }
     /// On a Mac, Cmd lets go of every letter, so there it is the button.
     void undo()
     {

@@ -751,7 +751,6 @@ TEST_CASE("what ends a chord takes a waiting key with it")
         {"window", [](auto& rig) { goBehind(rig); }},
         {"Stop", [](auto& rig) { playAndStop(rig); }},
         {"other keys", [](auto& rig) { swapKeys(rig); }},
-        {"slider", [](auto& rig) { rig.app.workspace.setVelocity(Velocity(40)); }},
         {"a drag on the grid", [](auto& rig) { rig.app.workspace.setDragging(true); }},
         {"a slide", [](auto& rig) { rig.touch(2, 53); }}};
     for (const auto& [name, event] : events) {
@@ -765,6 +764,30 @@ TEST_CASE("what ends a chord takes a waiting key with it")
         rig.lift(2);
         CHECK(rig.notesWritten() == 2);
         CHECK(rig.tracksHeard() == "");
+    }
+}
+
+TEST_CASE("a change of velocity decides nothing about a waiting key, which keeps the velocity of its press")
+{
+    for (const bool isNextNote : {true, false}) {
+        CAPTURE(isNextNote);
+        MelodyRig rig;
+        rig.goTo(1000);
+        rig.touch(1, 48);
+        rig.goTo(1500);
+        rig.touch(2, 52);
+        rig.app.workspace.setVelocity(Velocity(40));
+        CHECK(rig.app.workspace.hasWaitingKeys());
+        CHECK(rig.slotsOn(1) == "C-1 - - -");
+        rig.goTo(isNextNote ? 1550 : 1700);
+        rig.lift(1);
+        REQUIRE(rig.slotsOn(1) == (isNextNote ? "C-1 - - -" : "C-1 E-1 - -"));
+        REQUIRE(rig.slotsOn(2) == (isNextNote ? "E-1 - - -" : "- - - -"));
+        rig.lift(2);
+        CHECK(rig.cursor() == (isNextNote ? "1:3" : "1:2"));
+        CHECK(rig.noteAt(0, 0)->velocity == Velocity(40));
+        CHECK((isNextNote ? rig.noteAt(0, 1) : rig.noteAt(1, 0))->velocity == Velocity(127));
+        CHECK(rig.undoAll() == 3);
     }
 }
 
