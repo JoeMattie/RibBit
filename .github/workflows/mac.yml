@@ -1,18 +1,20 @@
-# Runs all tests on a Mac with Apple silicon, for the same changes as build.yml. It is a workflow of its own because
-# GitHub does not always have a Mac free. After 15 minutes without one the run fails, and has tested nothing.
+# Runs all tests on a Mac with Apple silicon: on main after merges, and by hand for any branch here:
+#   gh workflow run mac.yml --ref <branch>
+# Pull requests do not start it. It is a workflow of its own because GitHub does not always have a Mac free. After 15
+# minutes without one the run fails, and has tested nothing.
 name: Mac tests
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: ['windows-build/**']
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
-# A newer push makes the run for the older one pointless.
+# Merges can come faster than a run takes, so a merge must not stop the one that is going, or none would finish. Of the
+# waiting ones, GitHub keeps only the newest. Runs by hand wait apart from these, so that no merge takes their place.
 concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
+  group: mac-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -30,6 +32,7 @@ jobs:
           submodules: true
           persist-credentials: false
 
+      # A green run counts as the complete Mac run of a release that ships exactly this commit.
       - name: Say which commit is tested
         run: echo "Tested commit $(git rev-parse HEAD) with the tree $(git rev-parse 'HEAD^{tree}')." >> "$GITHUB_STEP_SUMMARY"
 

@@ -1,4 +1,4 @@
-# A pull request can only reuse what was cached on main. This keeps a built JUCE there.
+# A run on another branch can only reuse what was cached on main. This keeps a built JUCE there.
 # It starts only when something changes that JUCE is built from. When GitHub changes its compiler, the next
 # release builds JUCE and stores it here too, because releases run on main.
 name: Keep JUCE built
