@@ -1065,8 +1065,10 @@ TEST_CASE("the strip stays where it was scrolled when the chosen column gets ano
     rig.press("Delete");
     CHECK(rig.shown() == chosen - 2);
     CHECK(view.getViewPositionX() == position);
-    while (nextPortion(200))
+    int portions = 0;
+    for (; portions < 100 && nextPortion(200); ++portions)
         CHECK(view.getViewPositionX() == position);
+    CHECK(portions < 100);
 
     SongRig fresh(rig.app.editor.song());
     test::find<juce::Viewport>(fresh.strip, "").setViewPosition(position, 0);
