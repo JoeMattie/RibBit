@@ -1,7 +1,7 @@
 // Clone puts a copy of the selected slots on the pointer, and a click in the grid places it.
 
 #include "Drawing.h"
-#include "HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>

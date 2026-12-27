@@ -1,6 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
 #include "keyboard/Piano.h"

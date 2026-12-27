@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "PageRig.h"
 #include "files/ExportChoices.h"
 #include "files/Paths.h"
