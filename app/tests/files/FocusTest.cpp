@@ -2,6 +2,7 @@
 
 #include "QuickPage.h"
 #include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
 #include "shell/Drawer.h"
 
 using namespace iconsequence;
@@ -379,7 +380,7 @@ TEST_CASE("Shift+Tab goes back from the grid when nothing has the keyboard")
     CHECK(rig.focused() == juce::KeyboardFocusTraverser{}.getPreviousComponent(partOf<GridArea>(rig.page)));
 }
 
-TEST_CASE("Tab and a screen reader go through the two rows of controls from the left, first the upper one")
+TEST_CASE("Tab and a screen reader go through the left shelf row by row, and then through the two rows of controls")
 {
     FocusPage rig;
     for (const int step : {0, 1})
@@ -390,11 +391,20 @@ TEST_CASE("Tab and a screen reader go through the two rows of controls from the 
     rig.settle();
 
     const juce::StringArray numbers{"Velocity number", "Tempo number", "Volume number", "Shuffle % number"};
-    const juce::StringArray upperRow{"Back to start",   "Play",  "Loop",         "Undo",          "Redo",
-                                     "Velocity number", "Glide", "Tempo number", "Volume number", "Mixer"};
+    const juce::StringArray shelf{"Back to start", "Play", "Loop", "Undo", "Redo",
+                                  "Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
+                                  "Rotate left", "Rotate right", "Select between two slots", "Pattern break",
+                                  "Stop note",
+                                  "Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones",
+                                  "Transpose up 5 semitones", "Transpose up an octave",
+                                  "Transpose down a semitone", "Transpose down 2 semitones",
+                                  "Transpose down 3 semitones", "Transpose down 5 semitones",
+                                  "Transpose down an octave"};
+    const juce::StringArray upperRow{"Velocity number", "Glide", "Tempo number", "Volume number", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Shuffle % number", "Slower", "Faster",
                                      "Select track", "Select all", "Dragging moves notes and patterns", "Options"};
-    juce::StringArray order{upperRow};
+    juce::StringArray order{shelf};
+    order.addArray(upperRow);
     order.addArray(lowerRow);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {
@@ -405,11 +415,12 @@ TEST_CASE("Tab and a screen reader go through the two rows of controls from the 
         CHECK((rig.isTypingNumber() ? rig.focused()->getParentComponent() : rig.focused())->getTitle() == next);
     }
 
-    auto& controls = *partOf<ControlsArea>(rig.page);
     juce::StringArray heard, expected;
-    for (const auto* part : controls.createFocusTraverser()->getAllComponents(&controls))
-        if (part->isAccessible() && part->getTitle().isNotEmpty())
-            heard.add(part->getTitle());
+    for (juce::Component* area :
+         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page)})
+        for (const auto* part : area->createFocusTraverser()->getAllComponents(area))
+            if (part->isAccessible() && part->getTitle().isNotEmpty())
+                heard.add(part->getTitle());
     for (const auto& next : order) {
         if (numbers.contains(next)) // Tab leaves out the slider beside it.
             expected.add(next.upToLastOccurrenceOf(" number", false, false));

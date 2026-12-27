@@ -24,6 +24,7 @@ public:
     void tick() override {}
     bool hasUnsavedChanges() const override { return false; }
     bool isSaving() const override { return false; }
+    bool isStillTrying(const SaveEnd&) const override { return false; }
     std::filesystem::path file() const override { return {}; }
     NextSave nextSave() const override { return NextSave::asksForName; }
     void songChanged(SongState) override {}

@@ -9,11 +9,6 @@ namespace iconsequence {
 namespace {
 constexpr double partForSound = 0.9; // The rest is for writing the file.
 
-SaveEnd noFile(const juce::File& target, const SaveProblem& problem)
-{
-    return {.file = pathTo(target), .trouble = problem.trouble, .error = problem.error};
-}
-
 // The sound is kept in the app's own folder until the file is written, so two drives can be too full.
 SaveProblem notEnoughSpace(const juce::File& place, std::uint64_t bytes)
 {
@@ -33,7 +28,10 @@ std::uint64_t bytesOfFile(std::int64_t frames, const ExportChoices& choices)
 } // namespace
 
 SoundExport::SoundExport(const juce::File& privateFolder, Disk& usedDisk, Mp3EncoderMaker encoderMaker)
-    : disk(usedDisk), makeEncoder(std::move(encoderMaker)), saver(usedDisk, pathTo(privateFolder))
+    : disk(usedDisk),
+      makeEncoder(std::move(encoderMaker)),
+      exports(privateFolder, usedDisk,
+              [this](Question question, auto then) { ask(std::move(question), std::move(then)); })
 {
 }
 
@@ -57,30 +55,21 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
     leftOutText = questions::leftOut(leftOutTracks(*song));
     fraction = 0;
     shouldCancel = false;
-    background.run(
-        [this, song = std::move(song), choices, target, agreed]() -> Result<SaveEnd> {
-            try {
-                return makeFile(*song, choices, target, agreed);
-            } catch (const std::exception&) { // Such as too little memory. Left alone, it would end the app.
-                return noFile(target, {SaveTrouble::other,
-                                       {ErrorKind::cannotWrite, "Something went wrong, so the export was stopped."}});
-            }
+    exports.save(
+        target,
+        [this, song = std::move(song), choices, target, agreed](FileSaver& saver) {
+            return makeFile(saver, *song, choices, target, agreed);
         },
-        [this, target, then = std::move(then)](const Result<SaveEnd>& made) {
-            constexpr int millisecondsBetweenTries = 10'000;
+        [this, then = std::move(then)](const SaveEnd& end) {
             running = false;
-            const auto end = made ? made.value() : noFile(target, {SaveTrouble::cancelled, made.error()});
-            if (!made && made.error().kind == ErrorKind::refused)
-                ask(questions::nothingToExport(made.error()), {});
-            if (!end.finished)
-                startTimer(millisecondsBetweenTries);
-            tellAboutFilesOf(end);
+            if (end.trouble == SaveTrouble::cancelled && end.error.kind == ErrorKind::refused) // Nothing can be heard.
+                ask(questions::nothingToExport(end.error), {});
             then(end);
         });
 }
 
-Result<SaveEnd> SoundExport::makeFile(const Song& song, const ExportChoices& choices, const juce::File& target,
-                                      const Agreed& agreed)
+SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const ExportChoices& choices,
+                              const juce::File& target, const Agreed& agreed)
 {
     const JobControl job{.onProgress = [this](double done) { fraction = done; },
                          .shouldCancel = [this] { return shouldCancel.load(); }};
@@ -109,7 +98,7 @@ Result<SaveEnd> SoundExport::makeFile(const Song& song, const ExportChoices& cho
     if (!rendered) {
         const auto& why = rendered.error();
         if (why.kind == ErrorKind::cancelled || why.kind == ErrorKind::refused)
-            return why;
+            return noFile(target, {SaveTrouble::cancelled, why}); // Whatever the place.
         // Its own file is gone again, so this shows whether something else has filled the drive.
         return noFile(target, soundFits() ? SaveProblem{SaveTrouble::other, why} : notEnoughSpace(scratch, soundBytes));
     }
@@ -137,44 +126,6 @@ Status SoundExport::write(RenderedSong& sound, const ExportChoices& choices, con
     if (!encoder)
         return encoder.error();
     return writeMp3(sound, *encoder.value(), tags, writeBytes, job);
-}
-
-// What an export has left
-
-void SoundExport::timerCallback()
-{
-    if (!background.isRunning()) // A slow drive must not collect a queue of these.
-        background.run([this] { return saver.settle(); }, [this](const std::vector<SaveEnd>& news) { tell(news); });
-}
-
-void SoundExport::tell(const std::vector<SaveEnd>& news)
-{
-    for (const auto& end : news) {
-        if (end.finished && end.leftThere.empty())
-            ask(questions::saveEndedLater(end), {});
-        else
-            tellAboutFilesOf(end);
-    }
-}
-
-void SoundExport::tellAboutFilesOf(const SaveEnd& end)
-{
-    const auto giveUp = [this, end] {
-        background.run([this, end] { return saver.giveUp(end); },
-                       [this](const std::optional<SaveEnd>& left) {
-                           if (left)
-                               tellAboutFilesOf(*left);
-                       });
-    };
-    const auto wereShown = [this, end] {
-        background.run([this, end] { return saver.filesWereShown(end), true; }, [](bool) {});
-    };
-    if (!end.finished) {
-        ask(questions::trouble({.kind = KeeperTrouble::Kind::saveNotFinished, .error = end.error, .save = end}),
-            {{}, giveUp});
-    } else if (!end.leftThere.empty()) {
-        ask(questions::filesLeft(end), {wereShown});
-    }
 }
 
 } // namespace iconsequence

@@ -60,6 +60,8 @@ public:
     void exportProjectFile();
     // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
     void exportSound();
+    // Makes a PNG file with the name of this song file, beside it. The drawing runs on another thread.
+    void savePicture(const juce::File& song, std::function<juce::Image()> draw);
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
@@ -77,8 +79,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
-               looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || pictures.isWorking() ||
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -92,11 +94,13 @@ private:
         std::vector<Then> then;
         int number;
     };
+    using AskToSave = std::function<Question(const juce::String& title)>;
     // Where another song comes from: nowhere, a file or a recovery copy.
     struct Source {
         juce::String name;
         std::function<void(const GiveSong&)> read;
         std::function<Question(const Error&)> couldNotRead;
+        AskToSave askToSave = questions::saveChanges;
     };
     // Where a file goes, and what the person agreed to replace there.
     struct Place {
@@ -111,9 +115,15 @@ private:
         Then elsewhere;
         Then cancel;
     };
+    // A Save as of which nobody knows yet how it ended, because its drive does not say. The keeper goes on trying.
+    struct OpenSaveAs {
+        Place place;
+        KeeperTrouble trouble;
+        std::filesystem::path before; // The song's file until then. It has worked when there is another one.
+    };
     struct NameToSuggest {
         juce::String heading;
-        juce::String folderSetting;
+        juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
         juce::File usualFolder;
         juce::String title;
         juce::String ending;
@@ -138,7 +148,7 @@ private:
     void replaceSong(const Source&);
     void putOnDesk(const Source&, const ReadSong&);
     void showNotOpened(const Source&, const Error&);
-    void leaveSong(std::function<void(const Leaving&)> then);
+    void leaveSong(const AskToSave&, std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
     void leaveExport(const Then& close);
@@ -148,6 +158,9 @@ private:
     void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
+    void saveAtLast();
+    void tellSaveAsFailed(const ThenIfSaved&);
+    void giveUp(const KeeperTrouble&);
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
@@ -166,6 +179,7 @@ private:
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
     void exportEnded();
+    FailedSave whenFailed(const SaveEnd&, const Place&, const ThenIfSaved&, bool isSaveAs);
     void askAfterFailedSave(const FailedSave&);
     void askAboutNameIsTaken(const FailedSave&, bool afterUnreadable = false);
     void askAboutReplacing(const Place&, Then replaceIt, Then elsewhere, Then cancel);
@@ -216,6 +230,9 @@ private:
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
+    int savesAsRunning = 0;
+    std::optional<OpenSaveAs> openSaveAs;
+    bool saveWaits = false; // For a Save as, because it belongs into the new file.
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterDeleting;
     std::optional<juce::File> waitingToOpen;
@@ -238,6 +255,7 @@ private:
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
+    ExportSaver pictures;
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;

@@ -179,7 +179,7 @@ TEST_CASE("the Mixer button is at the right end of the controls, as tall as both
     auto& button = rig.mixer();
     auto& controls = *button.getParentComponent();
     const auto place = button.getBounds();
-    const auto top = find(controls, "Undo").getBounds(), bottom = find(controls, "Options").getBounds();
+    const auto top = find(controls, "Glide").getBounds(), bottom = find(controls, "Options").getBounds();
     REQUIRE(top.getBottom() < bottom.getY());
     CHECK(place.getY() == top.getY());
     CHECK(place.getBottom() == bottom.getBottom());

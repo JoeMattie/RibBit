@@ -21,14 +21,14 @@ const std::vector<Slot>& fillings()
     return all;
 }
 
-enum class Does { drawBox, pullStop, changePitch, makeNote, copy };
+enum class Does { drawBox, erase, changePitch, makeNote, copy };
 
-// The same direction, for whatever is in the slot. A stop goes to a note only up or down.
+// The same direction, for whatever is in the slot. Only up and down make a difference.
 Does whatItDoes(const Slot& filling, Does onNote)
 {
-    if (std::holds_alternative<Note>(filling) || onNote == Does::drawBox)
+    if (std::holds_alternative<Note>(filling) || onNote != Does::changePitch)
         return onNote;
-    return std::holds_alternative<Stop>(filling) && onNote == Does::changePitch ? Does::makeNote : Does::copy;
+    return std::holds_alternative<Stop>(filling) ? Does::makeNote : Does::copy;
 }
 
 // Counted from straight to the right, against the clock.
@@ -36,11 +36,11 @@ struct Direction {
     int degrees;
     Does onNote;
 };
-const std::vector<Direction> directions{{0, Does::pullStop},      {44, Does::pullStop},     {45, Does::pullStop},
+const std::vector<Direction> directions{{0, Does::erase},         {44, Does::erase},        {45, Does::erase},
                                         {46, Does::changePitch},  {90, Does::changePitch},  {134, Does::changePitch},
                                         {135, Does::drawBox},     {136, Does::drawBox},     {180, Does::drawBox},
                                         {225, Does::drawBox},     {226, Does::changePitch}, {270, Does::changePitch},
-                                        {314, Does::changePitch}, {315, Does::pullStop}};
+                                        {314, Does::changePitch}, {315, Does::erase}};
 
 // The longer one of its two sides has this length.
 juce::Point<float> wayTo(int degrees, float length)
@@ -93,8 +93,9 @@ void checkRelease(RightDragGrid& t, Does expected, const SlotGrid& before, SlotP
         CHECK(t.slots() == before);
         CHECK(t.context.workspace.selection() == SlotRect::spanning(origin, target));
         break;
-    case Does::pullStop:
-        CHECK(t.slots() == with(before, target, Stop{}));
+    case Does::erase: // The slots on its track up to where it has come, which is nowhere on the left.
+        CHECK(t.slots() == (target.step > origin.step ? with(before, origin, Empty{}) : before));
+        CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
         break;
     case Does::changePitch: {
         const auto pitch = std::get<Note>(t.slots().at(origin)).pitch;
@@ -147,7 +148,7 @@ TEST_CASE("when only the release says where a right drag went, that decides")
     for (const auto& filling : fillings())
         for (const auto& [target, onNote] :
              {Case{{3, 6}, Does::drawBox}, Case{{5, 6}, Does::drawBox}, Case{{1, 6}, Does::drawBox},
-              Case{{3, 14}, Does::pullStop}, Case{{5, 14}, Does::pullStop}, Case{{6, 9}, Does::changePitch}}) {
+              Case{{3, 14}, Does::erase}, Case{{5, 14}, Does::erase}, Case{{6, 9}, Does::changePitch}}) {
             CAPTURE(filling.index());
             CAPTURE(target.track);
             CAPTURE(target.step);
@@ -160,8 +161,8 @@ TEST_CASE("when only the release says where a right drag went, that decides")
                 CHECK(t.context.workspace.selection() == SlotRect::spanning(origin, target));
             else if (does == Does::copy)
                 CHECK(t.slots().at(target) == filling);
-            else if (does == Does::pullStop)
-                CHECK(t.slots().at(target) == Slot{Stop{}});
+            else if (does == Does::erase)
+                CHECK(t.slots() == SlotGrid{});
             else
                 CHECK(std::holds_alternative<Note>(t.slots().at(origin)));
             CHECK((t.slots() == before) == (does == Does::drawBox));
@@ -275,11 +276,10 @@ TEST_CASE("a right drag to the left from one of several selected notes draws a n
     CHECK(t.context.workspace.selection() == SlotRect::spanning({3, 9}, {4, 10}));
 }
 
-TEST_CASE("a right drag from a stop or a break keeps its direction when it reverses below the shaking limit")
+TEST_CASE("a right drag that begins to the right on a stop or a break draws and copies nothing when it turns back")
 {
     for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
         CAPTURE(filling.index());
-        const auto left = SlotPosition{origin.track, origin.step - 1};
         {
             RightDragGrid t{filling};
             const auto before = t.slots();
@@ -288,7 +288,8 @@ TEST_CASE("a right drag from a stop or a break keeps its direction when it rever
             t.finger.dragTo(start + juce::Point{5.0f, 0.0f});
             t.finger.dragTo(start - juce::Point{2.0f, 0.0f});
             t.finger.release();
-            CHECK(t.slots() == with(before, left, filling));
+            CHECK(t.slots() == before);
+            CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
         }
         {
             RightDragGrid t{filling};
@@ -297,14 +298,14 @@ TEST_CASE("a right drag from a stop or a break keeps its direction when it rever
             t.finger.press(start);
             t.finger.dragTo(start + juce::Point{5.0f, 0.0f});
             t.finger.dragTo(start - juce::Point{2.0f, 0.0f});
-            t.finger.dragTo(start);
+            t.finger.dragTo(start); // Where it was pressed, so this was a click.
             t.finger.release();
-            CHECK(t.slots() == before);
+            CHECK(t.slots() == with(before, origin, Empty{}));
         }
     }
 }
 
-TEST_CASE("a right click in the first step erases a stop or a break, and so does a shake under four units into the labels")
+TEST_CASE("in the first step, a right click on a stop or a break erases it, also with a small shake into the labels")
 {
     constexpr SlotPosition firstStep{3, 0};
     for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {

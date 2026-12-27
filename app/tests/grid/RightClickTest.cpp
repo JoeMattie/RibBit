@@ -545,11 +545,11 @@ TEST_CASE("a second right click by mistake erases the new copy, and one Undo bri
     }
 }
 
-TEST_CASE("a right drag sideways that begins on a new copy carries a stop out of it")
+TEST_CASE("a drag with the middle button that begins on a new copy carries a stop out of it")
 {
     GridWithSelectedNote t;
     t.rightClick({2, 6});
-    t.finger.press(t.centreOf({2, 6}), 100);
+    t.pressMiddle({2, 6});
     t.finger.dragTo(t.centreOf({2, 9}));
     t.finger.release();
     CHECK(t.slots().at({2, 6}) == Slot{low});
@@ -680,36 +680,30 @@ TEST_CASE("a copy has what the selected note has now")
           Slot{Note{.pitch = Pitch{53}, .instrument = InstrumentNumber{7}, .velocity = Velocity{33}, .glide = false}});
 }
 
-TEST_CASE("a right drag from a stop or a break copies it, from an empty slot it draws a box, and it is never a click")
+TEST_CASE("a right drag up from a break copies it, from an empty slot it draws a box, and it is never a click")
 {
-    for (const auto& dragged : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
-        GridWithSelectedNote t;
-        t.put({4, 4}, dragged);
-        t.drag({4, 4}, {4, 8});
-        CHECK(t.slots().at({4, 4}) == dragged);
-        CHECK(t.slots().at({4, 8}) == dragged);
-    }
-
     GridWithSelectedNote t;
+    const Slot mark{PatternBreak{}};
+    t.put({4, 4}, mark);
+    t.drag({4, 4}, {1, 5});
+    CHECK(t.slots().at({4, 4}) == mark);
+    CHECK(t.slots().at({1, 5}) == mark);
+
     const auto before = t.slots();
     t.drag({5, 5}, {6, 6});
     CHECK(t.slots() == before);
     CHECK(t.context.workspace.selection() == SlotRect::spanning({5, 5}, {6, 6}));
 }
 
-TEST_CASE("a right click that leaves its slot does nothing, also when it comes back")
+TEST_CASE("a right click that leaves its empty slot, or the grid, does nothing, also when it comes back")
 {
     GridWithSelectedNote t;
-    t.put({4, 4}, high);
-    t.put({4, 8}, Stop{});
     t.put({0, 4}, PatternBreak{});
     const auto before = t.slots();
-    for (const auto slot : {SlotPosition{4, 4}, SlotPosition{4, 8}, SlotPosition{5, 5}}) {
-        t.finger.press(t.centreOf(slot));
-        t.finger.dragTo(t.centreOf({slot.track, slot.step + 1}));
-        t.finger.dragTo(t.centreOf(slot));
-        t.finger.release();
-    }
+    t.finger.press(t.centreOf({5, 5}));
+    t.finger.dragTo(t.centreOf({5, 6}));
+    t.finger.dragTo(t.centreOf({5, 5}));
+    t.finger.release();
     for (const auto slot : {SlotPosition{0, 4}, SlotPosition{0, 5}}) { // Let go above the grid.
         t.finger.press(t.centreOf(slot));
         t.finger.releaseAt(t.centreOf(slot).withY(2));

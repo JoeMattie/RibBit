@@ -109,7 +109,7 @@ private:
         if (next == grid)
             return;
         older.push_back(grid);
-        if (older.size() > 100)
+        if (older.size() > 200)
             older.erase(older.begin());
         newer.clear();
         grid = next;

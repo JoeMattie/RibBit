@@ -3,7 +3,9 @@
 #include "../controls/CopyStep.h"
 #include "../controls/MousePress.h"
 #include "../controls/PlaceGroup.h"
+#include "../controls/WheelNotches.h"
 #include "ColumnBox.h"
+#include "NumberDrag.h"
 #include "Places.h"
 #include "Scrolling.h"
 
@@ -23,6 +25,7 @@ struct StripState {
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
+    std::optional<PatternBlock> block; // The box around several patterns
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     CopyStep copyStep = CopyStep::none;     // Only while it is being done
@@ -34,6 +37,7 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
+               one.block == other.block &&
                one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
                one.copyStep == other.copyStep && one.isArranged == other.isArranged &&
@@ -61,13 +65,31 @@ public:
 
     std::function<void(int place)> onTapNumber;
     std::function<void(OrderSlot)> onTapSlot;
-    // These three say whether they have changed the song.
+    // The second click of two. The place after the last column is possible, too.
+    std::function<void(OrderSlot)> onDoubleClickEmpty;
+    // These four say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
+    // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
+    std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
     // The place after the last column is possible, too, also for a right click.
-    std::function<bool(OrderSlot from, OrderSlot to)> onMovePattern;
-    std::function<bool(OrderSlot from, CopyTarget to)> onCopyPattern;
-    // Whether the song has room for it. Only then does the strip show that the copy would land there.
-    std::function<bool(OrderSlot from, const CopyTarget& to)> canCopyPattern = [](auto, const auto&) { return true; };
+    // Without a kind of copy, the pattern itself moves there.
+    std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
+    std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
+    // A box that was drawn around these slots. All its columns are in the song.
+    std::function<void(const PatternBlock&)> onSelectBlock;
+    // The box was dragged by one of its patterns. Its corner goes to the target. This, too, says whether it has changed
+    // the song.
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> onDropBlock;
+    // Whether the song has room for it. Only then does the strip show that it would land there.
+    std::function<bool(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropPattern =
+        [](auto...) { return true; };
+    std::function<bool(PlaceRange from, int place, CopyOfPattern)> canCopyColumns = [](auto...) { return true; };
+    std::function<bool(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern>)> canDropBlock =
+        [](auto...) { return true; };
+    // A drag with the right button over the numbers of these columns.
+    std::function<void(PlaceRange)> onSelectGroup;
+    // The wheel over the numbers: so many columns to the right, or to the left when it is negative.
+    std::function<void(int columns)> onTurnWheel;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
@@ -95,6 +117,7 @@ public:
     void resized() override;
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override; // Escape ends what the mouse has begun.
+    void modifierKeysChanged(const juce::ModifierKeys& held) override; // Also comes while the pointer stands still.
 
 private:
     class Columns;
@@ -108,10 +131,25 @@ private:
         friend bool operator==(const Part&, const Part&) = default;
     };
 
-    // How a press began. Each can become a drag, unless it is on an empty slot or with the right button.
-    //   secondPress: on what was just tapped. It always copies.
-    //   middleClick: on a pattern. Does nothing unless it becomes a drag, which always copies.
+    // How a press began. Each can become a drag, unless it is on an empty slot.
+    //   secondPress: on what was just tapped. A pattern is always copied then. An empty slot gets a new pattern when it
+    //                is let go there.
+    //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
+    //   rightClick: on a number it does nothing unless it becomes a drag.
     enum class PressKind { tap, secondPress, middleClick, rightClick };
+
+    // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
+    // the clone when both were down already.
+    class CopyKeys {
+    public:
+        explicit CopyKeys(const juce::ModifierKeys& keys) { update(keys); }
+        void update(const juce::ModifierKeys& keys);
+        std::optional<CopyOfPattern> asked() const;
+
+    private:
+        bool asksForClone = false, asksForRepeat = false;
+        CopyOfPattern latest = CopyOfPattern::withNewNumber;
+    };
 
     // A finger or the mouse button that is down.
     struct Press {
@@ -120,8 +158,8 @@ private:
         PressKind kind;
         Part from;
         Part to;
-        bool isBetween = false; // A copy gets a column of its own there. Not for what is moved.
-        bool hasRoom = true;    // For a copy, in the song
+        bool isBetween = false; // It gets a column of its own there, or a copied column comes in. Not for a moved one.
+        bool hasRoom = true;    // In the song
         std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
@@ -129,9 +167,21 @@ private:
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
         bool hasMoved = false;
-        DragAction action = DragAction::move; // Settled when it is lifted. Keys make no difference after that.
+        CopyKeys keys;
+        juce::Point<float> pointer{};                  // In the window, once something is lifted
+        std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
+        std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
+        // With the right button, the first way decides, and it stays. To the right repeats. To the left selects a group
+        // when it begins on the number of a column, and draws a box when it begins on a pattern. Up or down changes the
+        // number of a pattern.
+        std::optional<FirstDirection> firstWay;
+        std::optional<PatternBlock> box;  // Around it and others, when it was lifted. All of them go along.
+        std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
+        bool drawsBlock = false;
 
         bool changesNothing() const { return to == from && !isBetween; }
+        bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
+        PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };
 
     // The last press, if it was a tap and nothing has changed since.
@@ -147,6 +197,14 @@ private:
         PressTime time;
     };
 
+    // The wheel, until it rests. Where it began decides what it does, so that a hand that slips changes nothing.
+    struct WheelRun {
+        bool isOnNumbers;
+        juce::Time last;
+        WheelNotches notches;
+    };
+
+    bool turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails&);
     Part partAt(juce::Point<float>) const;
     static OrderSlot slotOf(const Part&); // Not for a number.
     bool isOn(const Part&, juce::Point<float>) const;
@@ -159,12 +217,29 @@ private:
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
-    void lift(const juce::ModifierKeys&);
+    void dragByRightButton(const juce::MouseEvent&);
+    bool drawsBlock(const juce::MouseEvent&);
+    void drawBlock(const juce::MouseEvent&);
+    std::optional<PatternBlock> blockDrawnBy(const Press&) const;
+    void keepBoxInSong(Part& to, bool isBetween) const;
+    static DropTarget cornerTarget(const PatternBlock& box, OrderSlot from, OrderSlot to, bool isBetween);
+    static DropTarget boxTarget(const Press&);
+    void showBox();
+    void lift();
+    void useKeys(const juce::ModifierKeys&);
+    std::optional<CopyOfPattern> copiesNow() const;
+    juce::Point<float> scrollAtEdge(const juce::MouseEvent&);
     void moveWhatIsLifted(const juce::MouseEvent&);
+    ColumnFace liftedColumn() const;
+    PlaceRange columnsToCopy(int place) const;
     void aimAtPointer(juce::Point<float> pointerInWindow);
+    void aimBetweenColumns(float pointer);
     void aimAt(juce::Point<float> pointer, juce::Point<float> landing);
-    CopyTarget copyTarget() const;
-    void showWhereCopyLands();
+    bool givesTheSameSong(const Part& to, bool isBetween) const;
+    bool hasRoomNow() const;
+    DropTarget dropTarget() const;
+    void showWhatIsLifted();
+    void showWhereItLands();
     void finish(const Press&, const juce::MouseEvent& release);
     void tap(const Part&);
     void rightClick(const Press&, const juce::MouseEvent& release);
@@ -185,6 +260,7 @@ private:
     void bringIntoView(int place, bool withWhatComesNext);
     void update();
     void setWidthForSong();
+    OrderSlot whatComesTo(OrderSlot) const;
     ColumnFace columnFace(int place) const;
     NumberFace numberFace(int place, int position) const;
     SlotFace slotFace(OrderSlot shownAt, OrderSlot slot) const;
@@ -195,6 +271,7 @@ private:
 
     StripState state;
     std::optional<Press> held;
+    std::optional<WheelRun> wheelRun;
     std::optional<Click> lastClick;
     std::optional<LastRightClick> lastRightClick; // If it has put something else under the pointer
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held

@@ -1,27 +1,32 @@
 #pragma once
 
-#include "ToolButton.h"
-#include "Workspace.h"
+#include "PlayButton.h"
+#include "WindowKeys.h"
 
 namespace iconsequence {
 
 struct AppContext;
 
-/// The buttons that edit a pattern step by step, in four rows of five: clear, clone, select, rotate, end the pattern or
-/// a note, step around, and move notes up and down. A finger hits one of them everywhere in the grid.
-class ButtonGrid final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
+/// The left side of the page below the grid: five rows of five buttons, all equally large. The first row plays, loops,
+/// undoes and redoes. The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note,
+/// step around, and move notes up and down. A finger hits one of them everywhere between the first row and the last.
+///
+/// No large panel covers the first row, so Play is always in reach.
+class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
-    explicit ButtonGrid(AppContext&);
-    ~ButtonGrid() override;
+    explicit LeftShelf(AppContext&);
+    ~LeftShelf() override;
 
-    /// What the rows need, with some room under the last one.
-    static constexpr int height = 235;
+    /// For tests, which have no real keys.
+    WindowKeys& windowKeys() { return keys; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
-    void connect(ToolButton&, std::function<void()> edit);
+    void connect(ToolButton&, std::function<void()> action);
+    void connectEdit(ToolButton&, std::function<void()> edit);
+    void connectPlaying();
     void connectStepButton(ToolButton&, int steps, Press&);
     void addPitchButtons();
     void refresh();
@@ -31,8 +36,14 @@ private:
     void shownPlaceChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
+    AppContext& context;
     Workspace& workspace;
-    juce::ChangeBroadcaster& songChanges;
+
+    ToolButton toStart{Icon::toStart, "To start", "Back to start"};
+    PlayButton play;
+    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the column on screen"};
+    ToolButton undo{Icon::undo, "Undo", "Undo"};
+    ToolButton redo{Icon::redo, "Redo", "Redo"};
 
     ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};
     ToolButton clone{
@@ -55,8 +66,9 @@ private:
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
+    WindowKeys keys{*this};
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ButtonGrid)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LeftShelf)
 };
 
 } // namespace iconsequence

@@ -504,12 +504,13 @@ TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on fro
 TEST_CASE("Tab goes through the open song first, and then through the folder beside it")
 {
     SongsPage rig;
-    rig.click(rig.placeOfRow(1)); // Open and Delete have something to do then.
+    rig.saveOpenSongAs("Tram"); // Save picture has something to do then, and Open and Delete after the click.
+    rig.click(rig.placeOfRow(1));
     juce::StringArray names;
     for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
         names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
     CHECK(names.joinIntoString(", ") == "Title, Author, New, Save, Save as, Export project file, Export WAV or MP3, "
-                                        "Comment, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
+                                        "Save picture, Close, Path, Folder above, Folders and songs, Open, Cancel, Delete");
 }
 
 TEST_CASE("a screen reader hears what each row is, and the pointer shows a name that is cut off")

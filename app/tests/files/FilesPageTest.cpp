@@ -74,8 +74,8 @@ TEST_CASE("the page has buttons to save and to open the SONG window")
     const auto& window = rig.openSongWindow();
     CHECK(window.getWidth() == 1248);
     CHECK(window.getHeight() == 668);
-    for (const auto* text : {"New", "Save", "Save as", "Export project file", "Export WAV or MP3", "Open", "Cancel",
-                             "Delete", "Close"})
+    for (const auto* text : {"New", "Save", "Save as", "Export project file", "Export WAV or MP3", "Save picture",
+                             "Open", "Cancel", "Delete", "Close"})
         CHECK(PageRig::button(*rig.songWindow(), text).getHeight() >= look::size::touchTarget);
 }
 
@@ -117,8 +117,7 @@ TEST_CASE("each button in the SONG window does what it says")
     }
 }
 
-TEST_CASE("title, author and comment are typed into the song, each in one undo "
-          "step")
+TEST_CASE("title and author are typed into the song, each in one undo step")
 {
     PageRig rig;
     auto& window = rig.openSongWindow();
@@ -133,11 +132,6 @@ TEST_CASE("title, author and comment are typed into the song, each in one undo "
     {
         field = "Author";
         text = &Song::author;
-    }
-    SUBCASE("comment")
-    {
-        field = "Comment";
-        text = &Song::comment;
     }
     auto& editor = test::find<juce::TextEditor>(window, field);
     const auto before = rig.app.editor.song().*text;
@@ -345,19 +339,19 @@ TEST_CASE("the SONG window closes once the song is open")
         {
             open(rig);
         }
-        SUBCASE("after Don't save")
+        SUBCASE("after Lose changes")
         {
             rig.edit();
             open(rig);
-            REQUIRE(rig.asked().contains("Save changes"));
+            REQUIRE(rig.asked().startsWith("You are about to lose changes"));
             CHECK(rig.songWindow() != nullptr);
-            rig.answer("Don't save");
+            rig.answer("Lose changes");
         }
-        SUBCASE("after Save, which asks for a name")
+        SUBCASE("after Save and open, which asks for a name")
         {
             rig.edit();
             open(rig);
-            rig.answer("Save");
+            rig.answer("Save and open");
             CHECK(rig.songWindow() != nullptr);
             rig.windows->choose(rig.song("Bus"));
             rig.settle();
@@ -394,7 +388,7 @@ TEST_CASE("the SONG window stays as it was when no song is opened")
         {
             rig.edit();
             open(rig);
-            rig.answer("Save");
+            rig.answer("Save and open");
             rig.windows->cancel();
             rig.settle();
             CHECK(rig.app.editor.song().tempo == Tempo{97});
@@ -498,12 +492,12 @@ TEST_CASE("the next click of a double click does not reach what was behind the S
         rig.click(place);
         rig.clickAgain(place);
     }
-    SUBCASE("Don't save")
+    SUBCASE("Lose changes")
     {
         rig.edit();
         rig.click(rig.placeOf("Open"));
-        place = rig.placeOf(PageRig::button(*rig.box(), "Don't save")).translated(0, -16);
-        rig.answer("Don't save");
+        place = rig.placeOf(PageRig::button(*rig.box(), "Lose changes")).translated(0, -16);
+        rig.answer("Lose changes");
     }
     SUBCASE("OK, after the app has said something about the song")
     {
@@ -698,7 +692,7 @@ TEST_CASE("only a second Return waits, and only when the first one has brought t
 }
 
 namespace {
-// "Save changes?" comes more than a second after a double click in the list, because a save was still running.
+// The warning at Open comes more than a second after a double click in the list, because a save was still running.
 struct LateQuestion : LongListPage {
     LateQuestion()
     {
@@ -715,23 +709,23 @@ struct LateQuestion : LongListPage {
         keeper->endSaveWell();
         settle();
         REQUIRE(isAsking());
-        const auto& dontSave = PageRig::button(*box(), "Don't save");
-        REQUIRE(page.getLocalArea(&dontSave, dontSave.getLocalBounds()).contains(place));
+        const auto& loseChanges = PageRig::button(*box(), "Lose changes");
+        REQUIRE(page.getLocalArea(&loseChanges, loseChanges.getLocalBounds()).contains(place));
     }
 
-    bool isAsking() { return asked().startsWith("Save changes") && box() != nullptr; }
+    bool isAsking() { return asked().startsWith("You are about to lose changes") && box() != nullptr; }
     size_t saves() const { return keeper->allSaves.size(); }
 
-    const juce::Point<int> place = test::placeInListUnder("Don't save", page, desk);
+    const juce::Point<int> place = test::placeInListUnder("Lose changes", page, desk);
 };
 } // namespace
 
 TEST_CASE("a question that comes late is not answered by presses that were made for what stood there before")
 {
     LateQuestion rig;
-    const auto clickOnDontSave = [&] { rig.click(rig.place, 1200); };
+    const auto clickOnLoseChanges = [&] { rig.click(rig.place, 1200); };
     const auto pressReturn = [&] { rig.type(KeyPress{KeyPress::returnKey}); };
-    std::function<void()> press = clickOnDontSave;
+    std::function<void()> press = clickOnLoseChanges;
     int presses = 1;
     size_t savesAtTheEnd = 1;
     SUBCASE("a click") {}
@@ -767,7 +761,7 @@ TEST_CASE("an uneven run of presses answers nothing, also when the double-click 
     LongListPage rig;
     rig.saveOpenSongAs("Bus");
     rig.edit(97);
-    const auto place = test::placeInListUnder("Don't save", rig.page, rig.desk);
+    const auto place = test::placeInListUnder("Lose changes", rig.page, rig.desk);
     rig.click(place);
     size_t savesAtTheEnd = 0;
     std::function<void(int)> press = [&](int pause) { rig.click(place, pause); };
@@ -781,10 +775,10 @@ TEST_CASE("an uneven run of presses answers nothing, also when the double-click 
         press(0);
         savesAtTheEnd = 1;
     }
-    REQUIRE(rig.asked().startsWith("Save changes"));
+    REQUIRE(rig.asked().startsWith("You are about to lose changes"));
     REQUIRE(rig.box() != nullptr);
-    const auto& dontSave = PageRig::button(*rig.box(), "Don't save");
-    REQUIRE(rig.page.getLocalArea(&dontSave, dontSave.getLocalBounds()).contains(place));
+    const auto& loseChanges = PageRig::button(*rig.box(), "Lose changes");
+    REQUIRE(rig.page.getLocalArea(&loseChanges, loseChanges.getLocalBounds()).contains(place));
 
     // The page refuses the first ones. The last one comes just later than a double click, and more than half a second
     // after the question.
@@ -835,7 +829,7 @@ TEST_CASE("a double click on Save opens only the chosen song, also when saving t
     rig.chooseOld();
     rig.edit();
     rig.click(rig.placeOf("Open"));
-    const auto place = rig.placeOfAnswer("Save");
+    const auto place = rig.placeOfAnswer("Save and open");
     juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->events.clear();
     rig.keeper->holdsSavesBack = true;
@@ -893,7 +887,7 @@ TEST_CASE("a double click on Save does not try again when saving has failed")
     rig.chooseOld();
     rig.edit();
     rig.click(rig.placeOf("Open"));
-    const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save"));
+    const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save and open"));
     juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->nextTroubles = {SaveTrouble::other};
     rig.click(place);

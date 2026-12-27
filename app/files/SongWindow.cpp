@@ -8,7 +8,6 @@ constexpr int songSideWidth = 476;
 constexpr int gapBetweenSides = 24;
 constexpr int fieldLabelWidth = 64;
 constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
-constexpr int commentLineHeight = 40;
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
@@ -26,25 +25,21 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
       desk(songDesk),
       browser(songDesk),
       fields{{{"Title", title, &Song::name, renameSong, {}, {}},
-              {"Author", author, &Song::author, setAuthor, {}, {}},
-              {"Comment", comment, &Song::comment, setComment, {}, {}}}},
+              {"Author", author, &Song::author, setAuthor, {}, {}}}},
       songs(browser)
 {
     setTitle("Song");
     setOneLine(title);
     setOneLine(author);
-    comment.setMultiLine(true);
-    comment.setReturnKeyStartsNewLine(true);
-    comment.setIndents(textIndent, textIndent + 2); // The first line stands beside the label.
     connect(fields[0], longestSongName);
     connect(fields[1], longestAuthor);
-    connect(fields[2], longestComment);
 
     newSong.onClick = [this] { desk.newSong(); };
     save.onClick = [this] { desk.save(); };
     saveAs.onClick = [this] { desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
     exportSound.onClick = [this] { desk.exportSound(); };
+    savePicture.onClick = [this] { desk.savePicture(desk.file(), picture.drawingForFile()); };
     newSong.setTooltip("Starts an empty song");
     save.setTooltip("Saves over the song's own file. The first time, it asks for a name.");
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
@@ -53,13 +48,13 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     connectBrowser();
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
-    for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &newSong, &save, &saveAs,
-                                                                   &exportFile, &exportSound, &comment, &close, &path,
-                                                                   &up, &songs, &open, &cancel, &remove}) {
+    for (auto* component : std::initializer_list<juce::Component*>{
+             &title, &author, &newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture, &picture, &close, &path,
+             &up, &songs, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
-    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound})
+    for (auto* button : {&newSong, &save, &saveAs, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
@@ -132,6 +127,11 @@ void SongWindow::refresh()
         if (std::exchange(field.known, text) != text && field.editor.getText() != text)
             field.editor.setText(text, false);
     }
+    picture.show(context.editor.song());
+    const auto hasFile = desk.file() != juce::File{};
+    savePicture.setEnabled(hasFile);
+    savePicture.setTooltip(hasFile ? "Saves the picture below as a PNG file, beside the file of the song"
+                                   : "Save the song first. The picture goes beside its file.");
 }
 
 void SongWindow::refreshBrowser()
@@ -174,10 +174,6 @@ void SongWindow::resized()
     auto side = area.removeFromLeft(songSideWidth);
     area.removeFromLeft(gapBetweenSides);
 
-    const auto placeField = [](Field& field, juce::Rectangle<int> row) {
-        field.labelBounds = row.removeFromLeft(fieldLabelWidth).removeFromTop(commentLineHeight);
-        field.editor.setBounds(row);
-    };
     const auto placeRow = [&side](std::initializer_list<juce::Component*> buttons) {
         auto row = side.removeFromTop(drawnRowHeight).expanded(0, marginOfRow);
         side.removeFromTop(gap);
@@ -187,13 +183,15 @@ void SongWindow::resized()
             --left;
         }
     };
-    for (auto* field : {&fields[0], &fields[1]}) {
-        placeField(*field, side.removeFromTop(drawnRowHeight));
+    for (auto& field : fields) {
+        auto row = side.removeFromTop(drawnRowHeight);
+        field.labelBounds = row.removeFromLeft(fieldLabelWidth);
+        field.editor.setBounds(row);
         side.removeFromTop(gap);
     }
     placeRow({&newSong, &save, &saveAs});
-    placeRow({&exportFile, &exportSound}); // MIDI goes beside them.
-    placeField(fields[2], side);
+    placeRow({&exportFile, &exportSound, &savePicture});
+    picture.setBounds(side.removeFromTop(side.getWidth()));
 
     heading = area.removeFromTop(touchTarget);
     close.setBounds(heading.removeFromRight(closeButtonWidth));

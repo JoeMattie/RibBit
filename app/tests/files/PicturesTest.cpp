@@ -45,7 +45,13 @@ struct PictureRig : PageRig {
     {
         page().setSize(size.x, size.y);
         settle();
-        CHECK(savePicture(page(), pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png")).wasOk());
+        const auto file = pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png");
+        CHECK(savePicture(page(), file).wasOk());
+        if (songWindow() == nullptr || !songWindow()->songPicture().isDrawing())
+            return;
+        while (songWindow()->songPicture().isDrawing())
+            settle();
+        CHECK(savePicture(page(), file).wasOk()); // Once more, with the picture of the song
     }
 
     void saveBothSizes(const juce::String& name)
@@ -143,6 +149,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"bring-back-songs", questions::bringBackSongs(lostSongs(), exampleFolders())},
             {"songs-not-back", questions::songsNotBack(notBack)},
             {"save-changes", questions::saveChanges("Night bus")},
+            {"open-loses-changes", questions::losesChangesByOpening("Night bus", "Rain on the tram")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
@@ -217,7 +224,7 @@ bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
 }
 
 const juce::StringArray answersThatLose{"Replace", "Don't save",    "Give up",          "Close anyway",
-                                        "Delete",  "Cancel export", "Delete the copies"};
+                                        "Delete",  "Cancel export", "Delete the copies", "Lose changes"};
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")
@@ -490,7 +497,6 @@ void savePicturesOfFolders()
     rig.desk.open(rig.song("Night bus"));
     rig.settle();
     REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
-    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     rig.openSongWindow();
     auto& browser = *rig.songBrowser();
     rig.saveBothSizes("window-songs");
@@ -548,7 +554,6 @@ TEST_CASE("pictures of the files area")
     rig.desk.open(rig.song("Night bus"));
     rig.settle();
     REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
-    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     rig.openSongWindow();
 
     auto longSong = rig.app.editor.song();

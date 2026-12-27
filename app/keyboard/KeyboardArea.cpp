@@ -275,18 +275,21 @@ void KeyboardArea::coverClosed()
 
 void KeyboardArea::look(WaitingKeys::Time now)
 {
-    if (isAway())
+    const bool isAwayNow = isAway();
+    if (std::exchange(wasAway, isAwayNow) && !isAwayNow)
+        midi.tryRefusedAgain();
+    if (isAwayNow)
         letGoOfAll();
     else if (!keys.isInFront())
         letGoOfNonMidi();
-    if (isAway() || isCovered())
+    if (isAwayNow || isCovered())
         lastBlockedAt = now;
 }
 
 void KeyboardArea::midiKeyboardsChanged()
 {
     constexpr int checksPerSecond = 50; // JUCE's timers come some milliseconds late, and 30 have to be left.
-    if (midi.hasKeyboards())
+    if (midi.hasKeyboards() || midi.problem().isNotEmpty())
         watchForBehind.startTimerHz(checksPerSecond);
     else
         watchForBehind.stopTimer();
@@ -309,11 +312,9 @@ void KeyboardArea::globalFocusChanged(juce::Component*)
 
 void KeyboardArea::letGoOfNonMidi()
 {
-    const bool hasNonMidi =
-        keys.hasHeld() ||
-        std::ranges::any_of(fingers, [](const auto& one) {
-            return one.first < firstMidiFinger && one.second.press != Press::none;
-        });
+    const bool hasNonMidi = keys.hasHeld() || std::ranges::any_of(fingers, [](const auto& one) {
+                                return one.first < firstMidiFinger && one.second.press != Press::none;
+                            });
     if (!hasNonMidi)
         return;
     workspace.holdTogether();

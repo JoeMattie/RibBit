@@ -12,7 +12,7 @@
 namespace iconsequence {
 
 struct EditorOptions {
-    std::size_t mostUndoSteps = 100;
+    std::size_t mostUndoSteps = 200;
 };
 
 /// What an undo or redo changed back.

@@ -38,6 +38,9 @@ private:
     void perform(Action, HeldSlider heldButton = nullptr);
     void pressGroup();
     void tap(int place, std::optional<int> row);
+    void doubleClickEmpty(OrderSlot);
+    void selectGroup(PlaceRange places);
+    void selectBlock(const songs::PatternBlock&);
     std::optional<int> firstOfNewGroup() const;
     bool canTapStrip() const;
     bool canUseStrip() const;
@@ -75,6 +78,7 @@ private:
 
     // GROUP asks for the first column and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;
+    bool didTapChooseGroup = false; // The last one
     std::optional<Identity> chosenFirst;
 
     // Empty while nobody presses the arrow.
