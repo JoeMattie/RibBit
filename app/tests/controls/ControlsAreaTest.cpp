@@ -186,8 +186,7 @@ TEST_CASE("a message that needs more room covers Tempo, too, but never Volume, a
          {juce::String{"Saved Pond at midnight (new version 2).rib, but not in the Songs folder beside the app. It is "
                        "in C:\\Users\\Someone\\Documents\\Music\\Projects 2026\\Album\\Songs."},
           "Saved " + longName + ".rib.", "Saved " + longName.replaceCharacter(' ', '_') + ".rib.",
-          juce::String{"This sound was made with a newer version. Some of it will be missing or sound different."},
-          juce::String{"Nothing to play. There is a pattern break on step 1."}}) {
+          juce::String{"This sound was made with a newer version. Some of it will be missing or sound different."}}) {
         CAPTURE(text);
         rig.say(text);
         CHECK(rig.endsAt(rig.tempo));
@@ -220,8 +219,11 @@ TEST_CASE("the name of a song decides where the message ends, also right after a
 
 TEST_CASE("a message from before the page has its size, as at the start of the app, stands in its place after that")
 {
-    for (const auto& [text, last] : {std::pair{"Choose a sound first.", "Glide"},
-                                     std::pair{"Nothing to play. There is a pattern break on step 1.", "Tempo"}}) {
+    // Letters are narrower on Windows than on a Mac. The second text is too long for the short place on both.
+    for (const auto& [text, last] :
+         {std::pair{"Choose a sound first.", "Glide"},
+          std::pair{"This sound was made with a newer version. Some of it will be missing or sound different.",
+                    "Tempo"}}) {
         CAPTURE(text);
         Rig rig;
         ControlsArea area{rig.app};
