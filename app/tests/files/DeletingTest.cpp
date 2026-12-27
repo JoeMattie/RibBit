@@ -66,8 +66,8 @@ TEST_CASE("a song that is dropped on the page while another one is being deleted
     rig.keeper->deliver();
     CHECK(rig.app.editor.song().name == "Tram");
     rig.settle();
-    CHECK(rig.asked().contains("Save changes"));
-    rig.answer("Don't save");
+    CHECK(rig.asked().startsWith("You are about to lose changes"));
+    rig.answer("Lose changes");
     CHECK(rig.app.editor.song().name == "Ferry");
 }
 
