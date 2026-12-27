@@ -49,6 +49,35 @@ TEST_CASE("one turn of a knob is one undo step")
     CHECK_FALSE(editor.canUndo());
 }
 
+TEST_CASE("a group that is taken back leaves the song, Undo and Redo as they were, and goes on")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
+    REQUIRE(editor.apply(setTempo(Tempo{100})).ok());
+    editor.undo();
+    const auto undoStep = editor.undoStepNumber();
+    int changes = 0;
+    editor.onChange = [&changes] { ++changes; };
+
+    editor.beginGroup();
+    editor.takeBackGroup();
+    CHECK(changes == 0);
+    for (const int bpm : {91, 92})
+        REQUIRE(editor.apply(setTempo(Tempo{bpm})).ok());
+    editor.takeBackGroup();
+    CHECK(changes == 3);
+    CHECK(editor.song().tempo == Tempo{90});
+    CHECK(editor.undoStepNumber() == undoStep);
+    CHECK(editor.canRedo());
+
+    for (const int bpm : {93, 94})
+        REQUIRE(editor.apply(setTempo(Tempo{bpm})).ok());
+    editor.endGroup();
+    editor.undo();
+    CHECK(editor.song().tempo == Tempo{90});
+    CHECK(editor.undoStepNumber() == undoStep);
+}
+
 TEST_CASE("a refused change leaves the song and the history alone")
 {
     Editor editor;
