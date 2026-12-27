@@ -261,3 +261,92 @@ TEST_CASE("the song plays on while Backspace erases")
     rig.workspace.undo();
     CHECK(rig.workspace.isPlaying());
 }
+
+namespace {
+
+/// Moves the time by hand, and counts how often it is told that something was erased.
+struct RedRig : EraseRig, Workspace::Listener {
+    RedRig() { workspace.addListener(this); }
+    ~RedRig() override { workspace.removeListener(this); }
+    void erased() override { ++timesErased; }
+    void wait(int milliseconds) { clock += std::chrono::milliseconds{milliseconds}; }
+    float red() const { return workspace.redness(); }
+
+    int timesErased = 0;
+};
+
+} // namespace
+
+TEST_CASE("the frame is red for 0.2 seconds after Backspace, Delete and Clear, and green again after a second")
+{
+    for (const bool isBackspace : {true, false}) {
+        CAPTURE(isBackspace);
+        RedRig rig;
+        CHECK(rig.red() == 0);
+        isBackspace ? rig.workspace.eraseToTheLeft() : rig.workspace.clear();
+        CHECK(rig.workspace.selection() == (isBackspace ? rig.column(4) : rig.block));
+        CHECK(rig.timesErased == 1);
+        CHECK(rig.red() == 1);
+        rig.wait(200);
+        CHECK(rig.red() == 1);
+        rig.wait(400);
+        CHECK(rig.red() == doctest::Approx(0.5));
+        rig.wait(399);
+        CHECK(rig.red() > 0);
+        rig.wait(1);
+        CHECK(rig.red() == 0);
+    }
+}
+
+TEST_CASE("each step that Backspace erases makes the frame red anew, and an empty one leaves the rest of the time")
+{
+    RedRig rig;
+    rig.workspace.select(rig.column(3));
+    rig.workspace.clear();
+    rig.workspace.select(rig.block);
+    rig.workspace.eraseToTheLeft(); // Step 4.
+    rig.wait(600);
+    REQUIRE(rig.red() == doctest::Approx(0.5));
+    rig.workspace.eraseToTheLeft(); // Step 3 is empty.
+    CHECK(rig.workspace.selection() == rig.column(3));
+    CHECK(rig.red() == doctest::Approx(0.5));
+    rig.workspace.eraseToTheLeft(); // Step 2.
+    CHECK(rig.red() == 1);
+    CHECK(rig.timesErased == 3);
+    rig.wait(1000);
+    rig.workspace.eraseToTheLeft();
+    rig.wait(2000);
+    rig.workspace.eraseToTheLeft(); // At the first step already.
+    CHECK(rig.red() == 0);
+}
+
+TEST_CASE("what erases nothing, and Cut, leave the frame green")
+{
+    RedRig rig;
+    rig.workspace.cut();
+    CHECK(rig.red() == 0);
+    rig.workspace.clear(); // Nothing is there any more.
+    CHECK(rig.red() == 0);
+    rig.workspace.select(SlotRect::single({10, 10}));
+    rig.workspace.eraseToTheLeft();
+    CHECK(rig.red() == 0);
+    CHECK(rig.timesErased == 0);
+}
+
+TEST_CASE("anything else that happens after erasing makes the frame green at once")
+{
+    const std::vector<std::pair<const char*, std::function<void(RedRig&)>>> events{
+        {"another selection", [](auto& rig) { rig.workspace.select(SlotRect::single({5, 5})); }},
+        {"Step", [](auto& rig) { rig.workspace.stepForward(); }},
+        {"Undo", [](auto& rig) { rig.workspace.undo(); }},
+        {"a new note", [](auto& rig) { rig.touch(1, 48); }},
+        {"Stop note", [](auto& rig) { rig.workspace.enterStop(); }}};
+    for (const auto& [name, happens] : events) {
+        CAPTURE(name);
+        RedRig rig;
+        rig.workspace.eraseToTheLeft();
+        REQUIRE(rig.red() == 1);
+        happens(rig);
+        CHECK(rig.red() == 0);
+    }
+}

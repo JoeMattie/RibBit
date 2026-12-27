@@ -1015,7 +1015,26 @@ int Workspace::selectedNotes() const
 void Workspace::clear()
 {
     holdTogether();
-    change(clearSlots(shownPlace(), selectedSlots));
+    const auto before = editor.snapshot();
+    if (change(clearSlots(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+        tellErased();
+}
+
+void Workspace::tellErased()
+{
+    lastErasure = {keyClock(), editor.snapshot(), shownPatterns(), selectedNow()};
+    listeners.call([](Listener& listener) { listener.erased(); });
+}
+
+float Workspace::redness() const
+{
+    using Milliseconds = std::chrono::duration<float, std::milli>;
+    constexpr Milliseconds wholeRed{200}, untilGreen{1000};
+    if (!lastErasure || lastErasure->song != editor.snapshot() || lastErasure->patterns != shownPatterns() ||
+        lastErasure->selected != selectedNow())
+        return 0;
+    const Milliseconds since = keyClock() - lastErasure->when;
+    return std::clamp((untilGreen - since) / (untilGreen - wholeRed), 0.0f, 1.0f);
 }
 
 void Workspace::cut()
@@ -1097,10 +1116,14 @@ void Workspace::eraseToTheLeft()
     const SlotRect column{
         .track = selectedSlots.track, .step = selectedSlots.step - 1, .tracks = selectedSlots.tracks, .steps = 1};
     MovedSelection::Side before{editor.snapshot(), selectedNow()};
+    const bool wasRed = redness() > 0;
     if (!change(clearSlots(shownPlace(), column)))
         return;
-    placeCursor({cursorPosition.track, column.step}, column);
+    const Selected next{{cursorPosition.track, column.step}, column};
     const bool hasErased = editor.snapshot() != before.song;
+    if (wasRed && !hasErased)
+        lastErasure->selected = next; // The rest of its time goes on there.
+    placeCursor(next.cursor, next.slots);
     // Undo and Redo of what was erased before can have led here, or still lead here.
     for (auto& moved : movedSelections) {
         if (!moved.after.has(before.selected))
@@ -1112,8 +1135,10 @@ void Workspace::eraseToTheLeft()
             moved.after.passed.push_back(selectedNow());
         }
     }
-    if (hasErased)
+    if (hasErased) {
         rememberSelection(before);
+        tellErased();
+    }
 }
 
 bool Workspace::MovedSelection::Side::has(const Selected& one) const

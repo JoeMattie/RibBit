@@ -3,6 +3,9 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
+#include <functional>
+
 using namespace iconsequence;
 using juce::KeyPress;
 using test::TestGrid;
@@ -13,6 +16,17 @@ KeyPress withCommand(int key, int moreModifiers = 0)
     return {key, juce::ModifierKeys::commandModifier | moreModifiers, 0};
 }
 const Note note{.pitch = Pitch{64}};
+
+/// Waits for something that a timer does. Returns whether it came. A busy computer can be late with it.
+bool waitUntil(const std::function<bool()>& isSo)
+{
+    constexpr int longestWait = 100, milliseconds = 50;
+    for (int waited = 0; waited < longestWait && !isSo(); ++waited) {
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+    return isSo();
+}
 } // namespace
 
 TEST_CASE("arrows move the cursor, round the ends of a track but not past the first or last one")
@@ -69,6 +83,27 @@ TEST_CASE("Backspace erases to the left of the selection and moves it there, and
     CHECK(t.slots().at({1, 2}) == Slot{note});
     CHECK(t.slots().at({1, 3}) == Slot{note});
     CHECK(selected() == SlotRect::spanning({1, 4}, {2, 6}));
+}
+
+TEST_CASE("the frame of what Backspace and Delete erase is red at once, and green again by itself")
+{
+    for (const int key : {KeyPress::backspaceKey, KeyPress::deleteKey}) {
+        CAPTURE(key);
+        TestGrid t;
+        auto now = LiveEngine::Clock::time_point{};
+        t.context.workspace.keyClock = [&now] { return now; };
+        for (const int step : {3, 4})
+            t.put({1, step}, note);
+        t.selectBox({1, 4}, {2, 4});
+        CHECK(t.grid.shownPicture().redness == 0);
+        t.type(KeyPress{key});
+        CHECK(t.grid.shownPicture().redness == 1);
+        now += std::chrono::milliseconds{600};
+        CHECK(waitUntil([&t] { return t.grid.shownPicture().redness < 1; }));
+        CHECK(t.grid.shownPicture().redness == doctest::Approx(0.5));
+        now += std::chrono::milliseconds{400};
+        CHECK(waitUntil([&t] { return t.grid.shownPicture().redness == 0; }));
+    }
 }
 
 TEST_CASE("select all, copy and cut")

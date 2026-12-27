@@ -257,6 +257,9 @@ public:
     /// Undo then selects what was selected before, and Redo what was erased, unless something else has been selected
     /// since. More calls that have found nothing to erase do not count as that.
     void eraseToTheLeft();
+    /// How red the frame of the selection is after clear() or eraseToTheLeft() has erased something: 1 at first, and
+    /// then down to 0. It is 0 at once when anything else changes the song, the selection or the pattern on screen.
+    float redness() const;
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -325,6 +328,7 @@ public:
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
         virtual void historyLedHere() {}    ///< Undo or Redo led to the column on screen, maybe the same as before.
         virtual void selectionChanged() {}    ///< The cursor or the selection.
+        virtual void erased() {}              ///< From now on, redness() is above 0 for a moment.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
@@ -432,7 +436,15 @@ private:
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
+    struct Erasure {
+        LiveEngine::Clock::time_point when;
+        std::shared_ptr<const Song> song; // As the erasure left it, so that any other change shows.
+        ShownPatterns patterns;
+        Selected selected;
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    void tellErased();
     void rememberSelection(const MovedSelection::Side& before);
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
@@ -480,6 +492,7 @@ private:
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
+    std::optional<Erasure> lastErasure;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     const HistoryStep* historyStep = nullptr; // See stepInHistory().
