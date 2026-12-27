@@ -7,7 +7,8 @@ namespace iconsequence::grid {
 // Does what an editing key asks for. Returns false for every other key.
 //   Left, right          the same as the STEP buttons
 //   Up, down             the track above or below
-//   Delete, Backspace    clear
+//   Delete               clear
+//   Backspace            erase to the left of the selection
 //   Ctrl or Cmd with     X cut, C copy, V paste, A select all, Z undo, Y or Shift+Z redo
 bool handleKey(const juce::KeyPress&, Workspace&);
 // Whether it would do something with this key.

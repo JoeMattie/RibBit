@@ -31,6 +31,11 @@ struct PageRig : DeskRig {
         auto* open = songWindow();
         return open != nullptr ? &open->songBrowser() : nullptr;
     }
+    bool isWindowWorking() override
+    {
+        const auto* open = songWindow();
+        return open != nullptr && open->isWorking();
+    }
     QuestionBox* box() { return partOf<QuestionBox>(window); }
     SongWindow& openSongWindow();
 
@@ -44,8 +49,8 @@ struct PageRig : DeskRig {
     MainWindow window{std::make_unique<PageView>(model)};
 };
 
-// A place in the list of the SONG window over which this answer comes up when the app asks "Save changes?". Only "Don't
-// save" and "Cancel" do.
+// A place in the list of the SONG window over which this answer comes up when Open warns about unsaved changes. Only
+// "Lose changes" and "Cancel" do.
 juce::Point<int> placeInListUnder(const juce::String& answer, PageView&, SongDesk&);
 
 inline constexpr auto command = juce::ModifierKeys::commandModifier;

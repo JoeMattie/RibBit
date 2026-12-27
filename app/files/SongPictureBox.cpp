@@ -5,7 +5,13 @@ namespace iconsequence {
 
 namespace {
 constexpr int frameAndSpace = 4; // On each side of the picture
+
+juce::Image drawn(const Song& song, int side, float pixelsInUnit, const songs::DigitShapes& digits)
+{
+    const auto columns = static_cast<int>(song.order.size());
+    return songs::songPicture(song, songs::songPictureLayout(columns, side, pixelsInUnit), digits);
 }
+} // namespace
 
 SongPictureBox::SongPictureBox()
 {
@@ -26,6 +32,21 @@ void SongPictureBox::show(const Song& newSong)
     repaint();
 }
 
+void SongPictureBox::showNothing()
+{
+    song = {};
+    picture = {};
+    drawing.forget();
+    repaint();
+}
+
+std::function<juce::Image()> SongPictureBox::drawingForFile() const
+{
+    constexpr int side = 936;
+    constexpr float pixelsInUnit = 2;
+    return [shown = song, digitsToUse = digits] { return drawn(shown, side, pixelsInUnit, digitsToUse); };
+}
+
 void SongPictureBox::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colours::black);
@@ -41,7 +62,7 @@ void SongPictureBox::paint(juce::Graphics& g)
         return;
     // It begins on a whole pixel, so that it stays sharp.
     const auto corner = (pixels.origin + area.getPosition().toFloat() * pixels.perUnit).roundToInt().toFloat();
-    const auto size = static_cast<float>(side) / static_cast<float>(picture.getWidth()); // 1, or it is still the old one
+    const auto size = static_cast<float>(side) / static_cast<float>(picture.getWidth()); // 1, or still the old one
     g.drawImageTransformed(
         picture, juce::AffineTransform::scale(size).translated(corner - pixels.origin).scaled(1.0f / pixels.perUnit));
 }
@@ -55,11 +76,10 @@ void SongPictureBox::draw(int side, float pixelsInUnit)
     isOutdated = false;
     drawing.ask(
         [shown = song, side, pixelsInUnit, digitsToUse = digits] {
-            const auto columns = static_cast<int>(shown.order.size());
-            return songs::songPicture(shown, songs::songPictureLayout(columns, side, pixelsInUnit), digitsToUse);
+            return drawn(shown, side, pixelsInUnit, digitsToUse);
         },
-        [this](const juce::Image& drawn) {
-            picture = drawn;
+        [this](const juce::Image& newPicture) {
+            picture = newPicture;
             repaint();
         });
 }

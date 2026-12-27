@@ -59,7 +59,7 @@ struct KeysRig : SongRig {
     {
         const auto* mark = onTop<songs::DropMark>();
         REQUIRE(mark);
-        CHECK(mark->target() == songs::CopyTarget{to});
+        CHECK(mark->target() == songs::DropTarget{to});
         CHECK(mark->copies() == wanted);
         const auto& lifted = onTop<songs::SlotBox>()->face();
         CHECK(lifted.copies == wanted);
@@ -182,7 +182,7 @@ TEST_CASE("the middle button, and a drag right after a click on the pattern, clo
         }
 }
 
-TEST_CASE("between two columns, the line comes with the key, in its colour, and goes with it")
+TEST_CASE("between two columns, the line has the colour of what the key does")
 {
     KeysRig rig;
     rig.press(none);
@@ -193,14 +193,14 @@ TEST_CASE("between two columns, the line comes with the key, in its colour, and 
         REQUIRE(mark);
         return std::pair{mark->target(), mark->copies()};
     };
-    const songs::CopyTarget slot{{2, 2}}, line{{2, 2}, true};
-    CHECK(shows() == std::pair{slot, Copies{}});
+    const songs::DropTarget line{{2, 2}, true};
+    CHECK(shows() == std::pair{line, Copies{}});
     rig.hold(ctrl);
     CHECK(shows() == std::pair{line, Copies{clones}});
     rig.hold(both);
     CHECK(shows() == std::pair{line, Copies{repeats}});
     rig.hold(none);
-    CHECK(shows() == std::pair{slot, Copies{}});
+    CHECK(shows() == std::pair{line, Copies{}});
     rig.hold(shift);
     rig.letGo();
     CHECK(rig.order() == "00/01 04/05 --/--/05 08");

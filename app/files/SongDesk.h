@@ -38,6 +38,7 @@ public:
     juce::File file() const; // Of the open song. Empty when it has none.
     // One more for each song that was opened from a file, so not for a new song or a recovery copy.
     int filesOpened() const { return openedFiles; }
+    int songsOpened() const { return openedSongs; } // One more for each of them, also a new one.
     // Null while there is nothing to ask. It must be answered before anything else on the page can be used.
     const Question* question() const { return questions.empty() ? nullptr : &questions.front().question; }
     int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
@@ -65,6 +66,8 @@ public:
     void exportProjectFile();
     // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
     void exportSound();
+    // Makes a PNG file with the name of this song file, beside it. The drawing runs on another thread.
+    void savePicture(const juce::File& song, std::function<juce::Image()> draw);
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
@@ -86,8 +89,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking() ||
-               looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || pictures.isWorking() ||
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -101,11 +104,13 @@ private:
         std::vector<Then> then;
         int number;
     };
+    using AskToSave = std::function<Question(const juce::String& title)>;
     // Where another song comes from: nowhere, a file or a recovery copy.
     struct Source {
         juce::String name;
         std::function<void(const GiveSong&)> read;
         std::function<Question(const Error&)> couldNotRead;
+        AskToSave askToSave = questions::saveChanges;
     };
     // Where a file goes, and what the person agreed to replace there.
     struct Place {
@@ -128,7 +133,7 @@ private:
     };
     struct NameToSuggest {
         juce::String heading;
-        juce::String folderSetting;
+        juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
         juce::File usualFolder;
         juce::String title;
         juce::String ending;
@@ -153,7 +158,7 @@ private:
     void replaceSong(const Source&);
     void putOnDesk(const Source&, const ReadSong&);
     void showNotOpened(const Source&, const Error&);
-    void leaveSong(std::function<void(const Leaving&)> then);
+    void leaveSong(const AskToSave&, std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
     void leaveExport(const Then& close);
@@ -247,6 +252,7 @@ private:
     std::optional<juce::File> waitingToOpen;
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
+    int openedSongs = 0;
     int changedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
@@ -265,6 +271,7 @@ private:
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
+    ExportSaver pictures;
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;

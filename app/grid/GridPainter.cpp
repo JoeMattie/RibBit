@@ -18,7 +18,9 @@ juce::Colour selectionColourIn(const GridPicture& picture)
 {
     if (picture.isBoxBeingDrawn || picture.landsAsCopy)
         return look::colour::ribbitRed;
-    return picture.liftedFrom ? look::colour::focus : selectionColour;
+    if (picture.liftedFrom)
+        return look::colour::focus;
+    return selectionColour.interpolatedWith(look::colour::ribbitRed, picture.redness);
 }
 
 bool isOddBeat(int step)

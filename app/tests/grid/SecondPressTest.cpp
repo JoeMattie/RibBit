@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -345,18 +346,21 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         const auto isAfterClick = dice.nextBool();
         if (isAfterClick)
             t.tap(from);
-        const auto isRight = dice.nextBool();
+        const auto button = std::array{Mods::leftButtonModifier, Mods::middleButtonModifier,
+                                       Mods::rightButtonModifier}[static_cast<size_t>(dice.nextInt(3))];
+        const auto isRight = button == Mods::rightButtonModifier;
         const auto wouldPutStop = isAfterClick && std::holds_alternative<Empty>(t.slots().at(from));
-        t.finger.held = Mods{isRight ? Mods::rightButtonModifier : Mods::leftButtonModifier};
+        t.finger.held = Mods{button};
         t.finger.press(t.centreOf(from), 200);
         if (const auto first = dice.nextInt(3); first == 0) // For the pitch.
             t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
-        else if (first == 1) // For a stop.
+        else if (first == 1) // For the eraser.
             t.finger.dragTo(t.centreOf(from) + juce::Point{5.0f, 0.0f});
         if (isRight || wouldPutStop) // So that it is no click, which shows nothing before the release.
             t.finger.dragTo(t.centreOf({from.track, from.step == 0 ? 1 : 0}));
         for (int moves = dice.nextInt(4); moves > 0; --moves)
-            t.finger.dragTo(t.centreOf(anySlot()));
+            if (const auto next = anySlot(); !isRight || next != from) // Or it could be a click again.
+                t.finger.dragTo(t.centreOf(next));
         if (dice.nextInt(3) == 0) { // Another finger presses a button.
             t.context.workspace.transpose(12);
             t.settle();
