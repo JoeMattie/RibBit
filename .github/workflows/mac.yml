@@ -27,8 +27,10 @@ jobs:
       - name: Say which commit is tested
         run: echo "Tested commit $(git rev-parse HEAD) with the tree $(git rev-parse 'HEAD^{tree}')." >> "$GITHUB_STEP_SUMMARY"
 
+      # Without optimisation, the tests take more than twice as long. It is still a Debug build, so assertions stay on,
+      # also those of JUCE. The Windows build is a Release build and has none.
       - name: Configure
-        run: cmake --preset app
+        run: cmake --preset app -D CMAKE_C_FLAGS_DEBUG=-O1 -D CMAKE_CXX_FLAGS_DEBUG=-O1
 
       # -k carries on after an error, so one run reports every problem.
       - name: Build
