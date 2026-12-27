@@ -189,7 +189,6 @@ TEST_CASE("Escape closes the Song window from its text fields too, and what was 
     FocusPage rig;
     rig.open("Song");
     rig.type(tab);
-    rig.type(tab);
     REQUIRE(dynamic_cast<juce::TextEditor*>(rig.focused()) != nullptr);
     rig.type(juce::String{"Dawn"});
     rig.type(returnKey); // Does nothing here.
