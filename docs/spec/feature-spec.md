@@ -522,7 +522,8 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
 - **Clone** is described in [Clone: a copy on the pointer](#clone-a-copy-on-the-pointer), **Clone →** in [Cloning to the right](#cloning-to-the-right), and **Select** in [Select: everything between two slots](#select-everything-between-two-slots).
 - **Clone and Select need a second press or a click in the Note Grid.** Until then, the button is red, with the bar that every lit button has. A press on the other one of the two ends the first. So Clone is not grey while Select waits, even when there is nothing to clone.
-- **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All and Glide; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits. Tempo, with Slower and Faster, Shuffle, Volume and Copy beside the instrument still work.
+- **What has to wait for them is grey** (Proposal): Clear, Clone →, Rotate, Break, Stop note and the pitch buttons; Undo, Redo, Cut, Copy, Paste, Track, All, Glide and Velocity with its number; Set notes; and the buttons of the Pattern Grid, except GROUP and the two that scroll. Step is grey only while Clone waits. Velocity comes back with the same number, and a MIDI key brings its own velocity all the time.
+- **What touches no note still works** (Proposal), and ends neither of the two: MUTE, SOLO and the faders in the mixer; Tempo, with Slower and Faster, Shuffle and Volume; and Copy beside the instrument. Each change is a step to undo as always, but Undo stays grey until Clone or Select has ended. While the copy or the second corner is held down on the grid, MUTE and SOLO do nothing, as during any drag.
 - **The two Rotate buttons** came here on 2026-12-26. Louie: "that is editing related, yes, and never really used when editing mixer or instrument." [What they do](#toggles-and-edit-buttons) is the same as before.
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
 - **The names for screen readers** (Proposal): the Pattern Grid has a button CLONE, too, which copies patterns. So these two are called "Clone notes" and "Clone notes to the right".
@@ -1027,7 +1028,8 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 > **Clone puts a copy of everything that is selected on the pointer. A click in the Note Grid places it.**
 
 - It is a drag that copies, without a button held down. So the [red box](#dragging-notes-move-or-copy) at the target, the edges, the gaps and the one step to undo are the same as there. The "Gaps erase" toggle makes no difference.
-- Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. On a Mac, Ctrl with a click is a right click here too.
+- Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. Escape works wherever the focus is, but closes a number that is being typed first. On a Mac, Ctrl with a click is a right click here too.
+- The copy is placed with a mouse, a pen or a finger. From the keyboard, Copy and Paste do the same, and the "Gaps erase" toggle counts for them.
 - While a finger or the mouse holds the copy on the grid, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 
 The button is in [the button grid](#the-button-grid). All of these are **Proposal**, for the first version:
@@ -1045,7 +1047,7 @@ The button is in [the button grid](#the-button-grid). All of these are **Proposa
 | Hearing it | It lands without a sound, like any drop. |
 | What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit, and writing with the piano. [Those buttons are grey](#the-button-grid). The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Clone was pressed, and the copy goes into that one. Then the grid catches up with the song. |
-| What else ends it | Select, GROUP, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. |
+| What else ends it | Select, GROUP, choosing another column or another row in the Pattern Grid, opening another song, and opening a panel, the SONG window, a question of the app or Options. A window of the computer for choosing a file ends nothing when it is cancelled, so Clone goes on waiting. |
 
 ### Select: everything between two slots
 
@@ -1069,7 +1071,7 @@ The button is in [the button grid](#the-button-grid). All of these are **Proposa
 | Which slots are selected | Both marked slots and all between them, on all tracks from one to the other. It does not matter which one is on the left or above. The cursor goes to the top left. |
 | What waits | Until it ends, everything waits that waits during a drag: the wheel, the buttons and keys that edit or change the selection, and writing with the piano. [Those buttons are grey](#the-button-grid). Only Step and the arrow keys work, as described above. The piano sounds, and Play works. |
 | The song moves on | The grid keeps showing the pattern where Select was pressed. After the second press it catches up with the song, as after a box that is drawn with the mouse. |
-| What else ends it | Clone, GROUP, choosing another column or another row in the Pattern Grid, and opening a panel, a window or Options. The marked slots are forgotten then. |
+| What else ends it | Clone, GROUP, choosing another column or another row in the Pattern Grid, opening another song, and opening a panel, the SONG window, a question of the app or Options. A window of the computer for choosing a file ends nothing when it is cancelled, so Select goes on waiting. The marked slots are forgotten when it ends in one of these ways. |
 
 ### Right click: erase or place a copy
 

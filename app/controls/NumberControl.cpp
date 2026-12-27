@@ -78,9 +78,23 @@ void NumberControl::change(int newValue)
         onChange(current);
 }
 
+void NumberControl::enablementChanged()
+{
+    constexpr bool dropsWhatIsTyped = true;
+    if (!isEnabled())
+        number.hideEditor(dropsWhatIsTyped);
+    // JUCE paints the number grey by itself, but not the slider.
+    for (const int part : {juce::Slider::trackColourId, juce::Slider::thumbColourId})
+        if (isEnabled())
+            slider.removeColour(part);
+        else
+            slider.setColour(part, look::colour::outline);
+    repaint();
+}
+
 void NumberControl::paint(juce::Graphics& g)
 {
-    paintName(g, getName(), number.getBounds());
+    paintName(g, getName(), number.getBounds(), isEnabled());
 }
 
 void NumberControl::resized()
@@ -88,9 +102,10 @@ void NumberControl::resized()
     place(getLocalBounds(), number, slider);
 }
 
-void NumberControl::paintName(juce::Graphics& g, const juce::String& name, juce::Rectangle<int> placeOfNumber)
+void NumberControl::paintName(juce::Graphics& g, const juce::String& name, juce::Rectangle<int> placeOfNumber,
+                              bool canBeUsed)
 {
-    g.setColour(look::colour::textQuiet);
+    g.setColour(look::colour::textQuiet.withMultipliedAlpha(canBeUsed ? 1.0f : 0.5f)); // As JUCE does with the number.
     g.setFont(look::font::label());
     g.drawText(name, placeOfNumber.withY(0).withHeight(captionHeight), juce::Justification::centred, false);
 }
