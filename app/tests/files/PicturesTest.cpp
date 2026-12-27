@@ -1,6 +1,6 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "DrivesInMemory.h"
 #include "PageRig.h"
 #include "files/Card.h"

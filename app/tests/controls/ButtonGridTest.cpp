@@ -1,5 +1,5 @@
 #include "../ButtonLook.h"
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "Checks.h"
 
 #include "controls/ButtonGrid.h"

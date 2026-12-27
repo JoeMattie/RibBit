@@ -1,6 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
-#include "../grid/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "controls/ControlsArea.h"
 #include "grid/GridArea.h"
 #include "mixer/MixerPanel.h"

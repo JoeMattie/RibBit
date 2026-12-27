@@ -83,6 +83,7 @@ void NumberControl::enablementChanged()
     constexpr bool dropsWhatIsTyped = true;
     if (!isEnabled())
         number.hideEditor(dropsWhatIsTyped);
+    number.setEditable(isEnabled()); // A screen reader could open the field of a grey number.
     // JUCE paints the number grey by itself, but not the slider.
     for (const int part : {juce::Slider::trackColourId, juce::Slider::thumbColourId})
         if (isEnabled())

@@ -1,4 +1,4 @@
-#include "../synth/HiddenWindow.h"
+#include "../HiddenWindow.h"
 #include "Checks.h"
 #include "KeyboardRig.h"
 
