@@ -16,6 +16,12 @@ SlotGrid fullPattern();
 // the last steps are after the end.
 SlotGrid patternWithManyStops();
 
+// A note on every second step of all tracks, which is as many tails as fit.
+SlotGrid patternWithManyTails();
+
+// The new song with all built-in sounds: some fade at once, some slowly, and some never.
+Song songWithEverySound();
+
 // Writes these slots into the four patterns of a column.
 void fillColumn(Song&, int place, const SlotGrid&);
 

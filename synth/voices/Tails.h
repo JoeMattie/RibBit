@@ -35,6 +35,8 @@ struct Tail {
     /// Whether the note colours this slot on the chip of its pattern: its own always, and another one when the note
     /// has a tenth of its full loudness in the middle of it.
     bool fills(int slot) const;
+
+    friend bool operator==(const Tail&, const Tail&) = default;
 };
 
 /// Every step with an END on any of these tracks. A track that ends together with this one is among them.

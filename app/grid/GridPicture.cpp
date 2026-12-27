@@ -1,5 +1,4 @@
 #include "GridPicture.h"
-#include "StopLines.h"
 
 namespace iconsequence::grid {
 
@@ -18,20 +17,23 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
                 addArea(areas, layout.slot({track, step}));
 }
 
-// One note can change how all slots up to its stop look.
-void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, const SlotGrid& before,
-                     const SlotGrid& after)
+// One note can change how its whole tail looks, and that of the note before it.
+void addChangedTails(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
+                     const GridPicture& after)
 {
-    if (before.slots == after.slots)
+    if (before.tails == after.tails)
         return;
-    const auto linesBefore = stopLines(before), linesAfter = stopLines(after);
-    const auto addThoseMissingIn = [&](const std::vector<StopLine>& others, const std::vector<StopLine>& lines) {
-        for (const auto& line : lines)
-            if (std::ranges::find(others, line) == others.end())
-                addArea(areas, layout.slots(SlotRect::spanning(line.from, line.to)));
+    const auto addThoseMissingIn = [&](const NoteTails& others, const NoteTails& tails) {
+        for (int track = 0; track < trackCount; ++track) {
+            const auto index = static_cast<size_t>(track);
+            for (const auto& note : tails[index])
+                if (const auto bounds = tailBounds(layout, track, note.tail);
+                    !bounds.isEmpty() && std::ranges::find(others[index], note) == others[index].end())
+                    addArea(areas, bounds);
+        }
     };
-    addThoseMissingIn(linesAfter, linesBefore);
-    addThoseMissingIn(linesBefore, linesAfter);
+    addThoseMissingIn(*after.tails, *before.tails);
+    addThoseMissingIn(*before.tails, *after.tails);
 }
 
 // Moving the end of the pattern dims or brightens every step in between.
@@ -57,7 +59,7 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
 {
     juce::RectangleList<int> areas;
     addChangedSlots(areas, layout, before.slots, after.slots);
-    addChangedLines(areas, layout, before.slots, after.slots);
+    addChangedTails(areas, layout, before, after);
     addChangedEnd(areas, layout, before.slots, after.slots);
 
     for (int track = 0; track < trackCount; ++track)
