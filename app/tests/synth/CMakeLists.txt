@@ -11,6 +11,7 @@ iconsequence_app_test(synth SOURCES
     SoundListTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
+    TrackLockTest.cpp
     ValueTextTest.cpp
     WidthTest.cpp
     SLOW

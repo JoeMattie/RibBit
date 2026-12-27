@@ -188,6 +188,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"files-left-after-saving", questions::filesLeft(endedWell)},
             {"kept-old-song", questions::keptOldSong(withOldSong)},
             {"kept-song-before-track-lock", questions::keptOldSong(beforeTrackLock)},
+            {"switch-track-lock-on", questions::switchTrackLockOn(214)},
+            {"switch-track-lock-on-without-a-change", questions::switchTrackLockOn(0)},
             {"no-room-for-copies", questions::noRoomForCopies()},
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},

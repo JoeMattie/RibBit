@@ -455,7 +455,7 @@ void Workspace::switchToInstrumentAt(SlotPosition position)
 
 std::optional<InstrumentNumber> Workspace::instrumentAt(SlotPosition position) const
 {
-    if (const Note* note = noteAt(position))
+    if (const auto note = noteAt(position))
         return note->instrument;
     const auto lines = grid::stopLines(shownSlots());
     const auto line = std::ranges::find(lines, position, &grid::StopLine::to);
@@ -512,11 +512,10 @@ void Workspace::tryPitches(const std::vector<NotePitch>& notes)
     triedPitches = std::move(tried);
     playTriedPitches();
     const auto& [position, pitch] = notes.front();
-    if (const Note* note = noteAt(position)) {
-        Note heardNote = *note;
-        heardNote.pitch = pitch;
+    if (auto note = noteAt(position)) {
+        note->pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, heardNote, layerBesideSong());
+        held.sound(slotPress, position.track, *note, layerBesideSong());
     }
 }
 
@@ -547,7 +546,7 @@ void Workspace::letGoOfNotes()
 
 void Workspace::soundSlotForABeat(SlotPosition position)
 {
-    const Note* note = noteAt(position);
+    const auto note = noteAt(position);
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
@@ -679,7 +678,10 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
 void Workspace::sound(const WaitingKeys::Key& key, int track)
 {
     constexpr bool joins = true; // Another key can hold the same pitch there.
-    held.sound(key.press, track, key.note, Layer::main, std::nullopt, joins);
+    Note note = key.note;
+    if (isWritingKeys())
+        note.instrument = instrumentOn(editor.song(), track, note); // As the song will play it.
+    held.sound(key.press, track, note, Layer::main, std::nullopt, joins);
     heldKeys.hold(key.press, key.note.pitch, track);
 }
 
@@ -960,8 +962,7 @@ void Workspace::enterBreak()
 
 std::optional<Note> Workspace::noteAtCursor() const
 {
-    const Note* note = noteAt(cursorPosition);
-    return note ? std::optional(*note) : std::nullopt;
+    return noteAt(cursorPosition);
 }
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
@@ -982,10 +983,36 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
     followedInHistory.reset();
-    if (std::exchange(currentInstrument, instrument) != instrument) {
-        held.letGo(chosenPresetPress);
-        tellModeChanged();
-    }
+    if (instrument == currentInstrument)
+        return;
+    if (editor.song().trackLock)
+        return goToTrackOf(instrument);
+    currentInstrument = instrument;
+    held.letGo(chosenPresetPress);
+    tellModeChanged();
+}
+
+/// The cursor stays on its step.
+void Workspace::goToTrackOf(InstrumentNumber instrument)
+{
+    const SlotPosition there{instrument.value() - 1, cursorPosition.step};
+    if (isDragging() || !isInGrid(there))
+        return;
+    placeCursor(there, SlotRect::single(there));
+    showVelocityOfNoteAtCursor();
+}
+
+/// In Instrument Track Lock Mode, the current instrument is that of the cursor's track. Returns whether it is another
+/// one now. Then the listeners still have to hear of it.
+bool Workspace::followTrackOfCursor()
+{
+    if (!editor.song().trackLock)
+        return false;
+    const auto instrument = instrumentOfTrack(cursorPosition.track);
+    if (std::exchange(currentInstrument, instrument) == instrument)
+        return false;
+    held.letGo(chosenPresetPress);
+    return true;
 }
 
 void Workspace::hearChosenWaveform(const Note& note)
@@ -1377,9 +1404,10 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
         sendPlayOptions();
     }
     const bool endsHalfDone = halfDone && halfDone->patterns != shownPatterns() && forgetHalfDone();
+    const bool isOtherInstrument = followTrackOfCursor(); // The mode can have been switched on just now.
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-    if (isGroupElsewhere || endsHalfDone)
+    if (isGroupElsewhere || endsHalfDone || isOtherInstrument)
         tellModeChanged();
 }
 
@@ -1457,8 +1485,9 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
     selectedSlots = newSelection;
+    const bool isOtherInstrument = followTrackOfCursor();
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
-    if (endsHalfDone)
+    if (endsHalfDone || isOtherInstrument)
         tellModeChanged();
 }
 
@@ -1677,7 +1706,7 @@ Press Workspace::holdNotes(const SlotRect& slots)
 {
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const Note* note = noteAt({track, slots.step}))
+        if (const auto note = noteAt({track, slots.step}))
             held.sound(press, track, *note, layerBesideSong());
     return press;
 }
@@ -1703,9 +1732,15 @@ bool Workspace::isHeardInSong(InstrumentNumber instrument) const
     return place && hasAudibleNotesOf(instrument, song, song.order.at(static_cast<std::size_t>(*place)));
 }
 
-const Note* Workspace::noteAt(SlotPosition position) const
+/// With the instrument that it plays there.
+std::optional<Note> Workspace::noteAt(SlotPosition position) const
 {
-    return std::get_if<Note>(&shownSlot(position));
+    const Note* stored = std::get_if<Note>(&shownSlot(position));
+    if (!stored)
+        return std::nullopt;
+    Note note = *stored;
+    note.instrument = instrumentOn(editor.song(), position.track, note);
+    return note;
 }
 
 void Workspace::sayNothingToPlay()

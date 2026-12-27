@@ -55,6 +55,9 @@ Question couldNotSave(const juce::String& fileName, const Error&);
 Question couldNotReplace(const juce::String& fileName);
 // Save as, Replace, Cancel
 Question replaceWithRecovered(const juce::String& fileName);
+// Switch on, Cancel. The song has notes, and this many of them get another instrument.
+Question switchTrackLockOn(int changedNotes);
+
 // The status message for a song saved in the folder of another copy of the app.
 juce::String savedElsewhere(const juce::File&, bool isAppBesideItsSongs);
 // Save as, Cancel

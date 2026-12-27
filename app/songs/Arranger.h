@@ -56,7 +56,8 @@ public:
     // after the last column. The copy is then selected.
     RightClicked takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
-    // Call this after every change to the song. A group copied from another song cannot be pasted.
+    // Call this after every change to the song. A group copied from another song cannot be pasted, and neither can one
+    // from before Instrument Track Lock Mode was switched: its notes hold other instruments than they play.
     void songChanged();
 
 private:
@@ -80,6 +81,7 @@ private:
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     CopiedColumns copied; // As they were when Copy was pressed
+    bool copiedInTrackLock = false;
     bool tookOutCopy = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)

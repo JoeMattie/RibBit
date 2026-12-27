@@ -46,7 +46,6 @@ InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, Workspace& wo
     };
     setNotes.setMouseClickGrabsKeyboardFocus(false); // The grid keeps the arrow keys.
     copy.onClick = [this] { instrument.addCopy(); };
-    copy.setTooltip("Adds a new instrument with the same sound");
 
     addAndMakeVisible(previous);
     addAndMakeVisible(*badge);
@@ -68,7 +67,10 @@ void InstrumentPicker::refresh()
     const auto isFull = instrument.slotCount() == number && !instrument.isEmptySlot();
     previous.setEnabled(number > 1);
     next.setEnabled(number < instrument.slotCount());
-    copy.setEnabled(!instrument.isEmptySlot() && !isFull);
+    copy.setEnabled(!instrument.isEmptySlot() && !isFull && !instrument.belongsToTrack());
+    copy.setTooltip(instrument.belongsToTrack()
+                        ? "Instrument Track Lock Mode is on, so there is one instrument for each track"
+                        : "Adds a new instrument with the same sound");
 
     const auto name = instrument.isEmptySlot() ? juce::String{"new"} : instrument.shownName();
     badge->setTitle("Instrument " + juce::String(number) + ", " + name);
@@ -80,9 +82,11 @@ void InstrumentPicker::refresh()
 void InstrumentPicker::refreshSetNotes()
 {
     const auto isNoteSelected = workspace.isNoteSelected();
-    setNotes.setEnabled(isNoteSelected && !workspace.isHalfDone());
-    setNotes.setTooltip(isNoteSelected ? "Gives the selected notes this instrument"
-                                       : "Select a note first, to give it this instrument");
+    setNotes.setEnabled(isNoteSelected && !workspace.isHalfDone() && !instrument.belongsToTrack());
+    setNotes.setTooltip(instrument.belongsToTrack()
+                            ? "Instrument Track Lock Mode is on, so a note has the instrument of its track"
+                        : isNoteSelected ? "Gives the selected notes this instrument"
+                                         : "Select a note first, to give it this instrument");
 }
 
 void InstrumentPicker::resized()
