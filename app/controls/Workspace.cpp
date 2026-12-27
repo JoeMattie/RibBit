@@ -1441,6 +1441,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
     const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
+    const juce::ScopedValueSetter<const HistoryStep*> untilItIsShown{historyStep, change ? &*change : nullptr};
     followSong(groupInHistory());
     if (!change)
         return std::nullopt;

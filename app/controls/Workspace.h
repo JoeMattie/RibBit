@@ -296,6 +296,8 @@ public:
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
     /// What is being done with a copy by right click, while the listeners hear of it.
     CopyStep copyStep() const { return stepNow; }
+    /// What Undo or Redo has just done, until historyLedHere(). Null at any other time.
+    const HistoryStep* stepInHistory() const { return historyStep; }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -458,6 +460,7 @@ private:
     std::deque<PlacedCopy> placedCopies;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
+    const HistoryStep* historyStep = nullptr; // See stepInHistory().
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
