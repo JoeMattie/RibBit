@@ -140,6 +140,8 @@ struct SongPage : SongRig {
         window.button = Mods{left};
         deliverAll();
     }
+    // 2 when the last one was the second of a double click.
+    static int clicksInARow() { return juce::Desktop::getInstance().getMainMouseSource().getNumberOfMultipleClicks(); }
     void drag(int keysAndButtons, juce::Point<float> from, juce::Point<float> to)
     {
         window.button = Mods{keysAndButtons};
@@ -276,8 +278,10 @@ TEST_CASE("a click finds the pattern or the number under it, and its column is w
             CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
             CHECK(rig.onPage.isInView(place));
             CHECK(rig.isAtRest());
-            for (int again = 0; again < 2; ++again) // Something else can lie there by now.
+            for (int again = 0; again < 2; ++again) { // Something else can lie there by now.
                 rig.click(left, point, 100);
+                CHECK(rig.clicksInARow() == again + 2);
+            }
             CHECK(rig.selected() == name + ":" + std::to_string(row + 1));
             scrollBack();
         }
