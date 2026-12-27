@@ -4,3 +4,4 @@
 #include "TrackStrip.cpp"
 #include "VolumeControl.cpp"
 #include "VolumeFader.cpp"
+#include "VolumeSlider.cpp"
