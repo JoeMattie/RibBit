@@ -59,44 +59,6 @@ Row rowOf(const Drive& drive)
 
 } // namespace
 
-// A drive that takes long
-
-void SongBrowser::Wait::begin(const BrowsedDisk& times, bool isQuiet)
-{
-    says = Says::nothing;
-    millisecondsMore = isQuiet ? 0 : times.millisecondsUntilNoAnswer - times.millisecondsUntilReading;
-    startTimer(isQuiet ? times.millisecondsUntilNoAnswer : times.millisecondsUntilReading);
-}
-
-void SongBrowser::Wait::end()
-{
-    stopTimer();
-    says = Says::nothing;
-}
-
-juce::String SongBrowser::Wait::text() const
-{
-    switch (says) {
-    case Says::nothing:
-        break;
-    case Says::reading:
-        return juce::String::fromUTF8("Reading\xe2\x80\xa6");
-    case Says::noAnswer:
-        return "This drive does not answer. You can go on with another folder.";
-    }
-    return {};
-}
-
-void SongBrowser::Wait::timerCallback()
-{
-    const auto goesOn = millisecondsMore > 0;
-    says = goesOn ? Says::reading : Says::noAnswer;
-    goesOn ? startTimer(std::exchange(millisecondsMore, 0)) : stopTimer();
-    if (!goesOn && gaveUp)
-        gaveUp();
-    changed();
-}
-
 // Going somewhere
 
 SongBrowser::SongBrowser(SongDesk& songDesk)
@@ -104,6 +66,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
       disk(songDesk.diskToBrowse()),
       openFile(pathTo(songDesk.file())),
       filesChanged(songDesk.filesChanged()),
+      songsOpened(songDesk.songsOpened()),
       reader({.disk = disk.disk,
               .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
               .nameOfDrive = disk.nameOfDrive})
@@ -123,7 +86,18 @@ SongBrowser::~SongBrowser()
 
 void SongBrowser::goHome()
 {
-    openFile.empty() ? goTo(pathTo(desk.songsFolder())) : goTo(openFile.parent_path(), openFile);
+    goTo(homeFolder(), Path{openFile});
+}
+
+SongBrowser::Path SongBrowser::homeFolder() const
+{
+    return openFile.empty() ? pathTo(desk.songsFolder()) : openFile.parent_path();
+}
+
+bool SongBrowser::isAway() const
+{
+    const auto* row = chosen();
+    return showsDrives || isLost || folder != homeFolder() || (row != nullptr && !isOpenSong(*row));
 }
 
 void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
@@ -153,7 +127,7 @@ void SongBrowser::goToTyped(const juce::String& typed)
     leave();
     visited = visitsBefore;
     trouble = notThere;
-    isRead = true;
+    isLost = isRead = true;
 }
 
 void SongBrowser::goUp()
@@ -189,7 +163,7 @@ void SongBrowser::leave()
     comparing.forget();
     forFolder.end();
     forSong.end();
-    showsDrives = isReading = isRead = false;
+    showsDrives = isLost = isReading = isRead = false;
     trouble.clear();
     all.clear();
     chosenPath.clear();
@@ -259,9 +233,14 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     const auto file = pathTo(desk.file());
     const auto isOther = std::exchange(openFile, file) != file;
+    const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
     if (isOther && !file.empty())
         return goHome(); // It was saved under a new name.
+    if (isOtherSong) { // A new one, which has no row.
+        chosenPath.clear();
+        followsOpenSong = false;
+    }
     if (isOther)
         findOpenSong();
     if (mayBeOthers)

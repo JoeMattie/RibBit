@@ -12,6 +12,7 @@ public:
     SongPictureBox();
 
     void show(const Song&); // Call this after every change.
+    void showNothing();     // Until the next song. Call it before another one, or the old picture stays for a moment.
 
     // For tests, which have to wait for it.
     bool isDrawing() const { return drawing.isWaiting(); }

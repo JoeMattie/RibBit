@@ -286,6 +286,12 @@ struct ClickedPage : test::DeskRig {
         click(placeOfOld());
         REQUIRE(list().getListBoxModel()->getNameForRow(list().getSelectedRow()).startsWith("Old,"));
     }
+    void leaveWithEscape()
+    {
+        for (int step = 0; step < 2 && songWindow() != nullptr; ++step)
+            type(escapeKey); // The first one can lead back to the open song.
+        REQUIRE(songWindow() == nullptr);
+    }
 
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
     juce::int64 time = 1'000'000;
@@ -453,6 +459,7 @@ TEST_CASE("everything else in the SONG window leaves it open")
     }
     SUBCASE("Export project file")
     {
+        rig.click(rig.placeOf("Cancel")); // Beside a song that is selected, it is grey.
         rig.click(rig.placeOf("Export project file"));
         rig.windows->choose(rig.folders.exports.getChildFile("Bus.rib"));
         rig.settle();
@@ -460,6 +467,7 @@ TEST_CASE("everything else in the SONG window leaves it open")
     }
     SUBCASE("Export WAV or MP3, with nothing to export yet")
     {
+        rig.click(rig.placeOf("Cancel")); // Beside a song that is selected, it is grey.
         rig.click(rig.placeOf("Export WAV or MP3"));
         rig.answer("OK");
     }
@@ -510,7 +518,7 @@ TEST_CASE("the next click of a double click does not reach what was behind the S
     }
     SUBCASE("OK, when the window had been closed before")
     {
-        rig.type(escapeKey);
+        rig.leaveWithEscape();
         rig.desk.ask({.title = "Done.", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
         rig.settle();
         place = rig.placeOf(PageRig::button(*rig.box(), "OK")).translated(0, -16);
@@ -603,8 +611,7 @@ TEST_CASE("a click counts at once after a key has closed the SONG window")
         rig.type(KeyPress{KeyPress::returnKey});
         CHECK(rig.app.editor.song().name == "Old");
     }
-    rig.type(escapeKey);
-    REQUIRE(rig.songWindow() == nullptr);
+    rig.leaveWithEscape();
 
     const auto selection = rig.app.workspace.selection();
     rig.click({900, 300});
@@ -636,8 +643,7 @@ TEST_CASE("a click counts at once after a key has closed the SONG window, also r
     rig.click(rig.placeOf("Delete"));
     rig.click(rig.placeOfAnswer("Cancel"));
     REQUIRE(rig.box() == nullptr);
-    rig.type(escapeKey);
-    REQUIRE(rig.songWindow() == nullptr);
+    rig.leaveWithEscape();
 
     const auto selection = rig.app.workspace.selection();
     rig.click({900, 300});

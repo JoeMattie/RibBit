@@ -5,6 +5,7 @@
 #include "../synth/TextField.h"
 #include "SongList.h"
 #include "SongPictureBox.h"
+#include "SongPreview.h"
 
 namespace iconsequence {
 
@@ -14,20 +15,30 @@ struct AppContext;
 // and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
 // from a file, to show that song in the grid.
 //
+// While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
+// can be changed, and Save still saves the open song.
+//
 // The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename. The title of
 // a song without a file is a part of the song until it has one.
 //
 // Its heading and Close stand above the right half only, so that the left one has the whole height.
-class SongWindow final : public juce::Component, public PanelWithoutTitle, private juce::ChangeListener {
+class SongWindow final : public juce::Component,
+                         public PanelWithoutTitle,
+                         public PanelWithStepBack,
+                         private juce::ChangeListener {
 public:
     SongWindow(AppContext&, SongDesk&);
     ~SongWindow() override;
 
     void focusSongs() { songs.focusRows(); }
+    // Beside another song only while the open one has unsaved changes.
+    bool canSave() const { return !preview.isOn() || desk.hasUnsavedChanges(); }
+    bool goBack() override;
 
     // For tests, which have to wait for it.
     SongBrowser& songBrowser() { return browser; }
     const SongPictureBox& songPicture() const { return picture; }
+    bool isWorking() const { return browser.isWorking() || preview.isWorking(); }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -42,23 +53,33 @@ private:
         Command (*change)(std::string);
         juce::String known; // What the song and the field agreed on last.
         juce::Rectangle<int> labelBounds;
+
+        void place(juce::Rectangle<int>);
     };
 
     void connect(Field&, int longest);
     void connectBrowser();
     void refresh();
-    juce::String typedTitle() const { return title.getText().trim(); }
+    void refreshSaving();
+    juce::String typedTitle() const;
     bool hasNewTitle() const;
     juce::String whyNotRename() const; // Empty when it can be renamed.
-    void refreshSaving();
     void saveOrRename();
+    void showPicture();
+    void refreshMessage();
     void refreshBrowser();
+    void placePicture();
+    juce::String textOf(const Field&) const; // Of the song that is shown.
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     AppContext& context;
     SongDesk& desk;
     SongBrowser browser;
+    SongPreview preview; // Of another song that is selected.
+    bool showsOther = false;
+    std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
+    juce::File titledFile;                // The file that this was for.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
@@ -66,12 +87,13 @@ private:
     std::array<Field, 2> fields;
 
     juce::TextButton newSong{"New"};
-    juce::File shownFile; // Whose title the field shows.
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
     juce::TextButton exportSound{"Export WAV or MP3"};
+    juce::Rectangle<int> pictureArea;
     SongPictureBox picture;
+    juce::Label message; // About the song that is selected, below its picture or in place of it.
 
     juce::Rectangle<int> heading;
     juce::TextButton close{"Close"};
@@ -81,6 +103,7 @@ private:
     SongList songs;
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
+    std::unique_ptr<juce::Component> unsavedNote;
     juce::String note; // Beside Cancel: why Rename is grey.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
