@@ -455,7 +455,7 @@ private:
 
 } // namespace
 
-bool isSameName(std::string_view one, std::string_view other)
+bool isSameFileName(std::string_view one, std::string_view other)
 {
     const auto isAscii = [](std::string_view text) {
         return std::ranges::all_of(text, [](char letter) { return static_cast<unsigned char>(letter) < 0x80; });

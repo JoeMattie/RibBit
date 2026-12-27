@@ -264,6 +264,28 @@ TEST_CASE("Return in the title never renames or overwrites a song")
     CHECK(rig.keeper->allSaves.size() == 1);
 }
 
+TEST_CASE("a title is taken as the drive sees it, whatever its capitals are and however its accents are written")
+{
+    const auto text = [](const char* utf8) { return juce::String{juce::CharPointer_UTF8{utf8}}; };
+    BusRig rig;
+    DeskRig::putOnDisk(rig.song(text("Caf\xC3\xA9")), "a song");
+    rig.songBrowser()->refresh();
+    rig.settle();
+    // The last one ends with an e and an accent of its own.
+    for (const auto* title : {"CAF\xC3\x89", "caf\xC3\xA9", "Cafe\xCC\x81"}) {
+        CAPTURE(title);
+        rig.typeTitle(text(title));
+        CHECK(rig.buttons() == "(Rename), Overwrite");
+    }
+    rig.typeTitle("Cafe"); // Without its accent, it is another name.
+    CHECK(rig.buttons() == "Rename, Save new");
+
+    rig.typeTitle(text("\xC3\x89t\xC3\xA9"));
+    rig.press(*rig.songWindow(), "Rename");
+    rig.typeTitle(text("\xC3\xA9T\xC3\x89"));
+    CHECK(rig.buttons() == "Rename, (Save new)"); // Its own name, with other capitals.
+}
+
 TEST_CASE("signs that no file name can have do not get into a title")
 {
     BusRig rig;

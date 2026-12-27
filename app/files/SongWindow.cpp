@@ -260,7 +260,7 @@ SaveButtons SongWindow::saveButtons() const
                            .canRename = desk.canRename(),
                            .isOtherChosen = showsOther,
                            .hasNewTitle = isOther,
-                           .isSameName = hasFile && isSameName(name, desk.title().toStdString()),
+                           .isSameName = hasFile && isSameFileName(name, desk.title().toStdString()),
                            .problem = problemWithName(name),
                            .folder = browser.folderToSaveIn().empty()   ? Folder::none
                                      : browser.showsFolderOfOpenSong() ? Folder::own

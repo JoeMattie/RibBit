@@ -209,7 +209,7 @@ TEST_CASE("the message about the copy of an old song names the song as it is cal
     end.oldSongReason = OldSongReason::beforeTrackLock;
     rig.keeper->endSave(end);
     rig.settle();
-    CHECK(rig.asked() == questions::quoted("Late bus.rib") + " is saved with other instruments.");
+    CHECK(rig.asked() == questions::quoted("Late bus.rib") + " is saved, and the old song is kept.");
     CHECK(rig.askedText().contains("Bus (before lock mode).rib"));
     rig.answer("OK");
     CHECK(rig.desk.title() == "Late bus");

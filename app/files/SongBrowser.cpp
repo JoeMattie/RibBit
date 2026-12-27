@@ -300,7 +300,7 @@ std::filesystem::path SongBrowser::folderToSaveIn() const
 const SongBrowser::Row* SongBrowser::otherSongCalled(const juce::String& name) const
 {
     const auto found = std::ranges::find_if(all, [&, wanted = name.toStdString()](const Row& row) {
-        return row.kind == Row::Kind::song && !isOpenSong(row) && isSameName(row.name.toStdString(), wanted);
+        return row.kind == Row::Kind::song && !isOpenSong(row) && isSameFileName(row.name.toStdString(), wanted);
     });
     return found != all.end() ? &*found : nullptr;
 }
