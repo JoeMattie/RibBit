@@ -64,10 +64,13 @@ public:
         // Right after the start the window itself has the focus, and when a button goes grey, JUCE takes the focus from
         // it and gives it to nobody. Tab would do nothing then.
         keys.onDown = [this](const juce::KeyPress& key) {
+            if (key == juce::KeyPress{juce::KeyPress::escapeKey})
+                return escapeHadNothingToEnd(key);
             if (key.isKeyCode(juce::KeyPress::tabKey) && !isParentOf(getCurrentlyFocusedComponent()))
                 grid.grabKeyboardFocus();
             return false; // So that JUCE goes on from the grid.
         };
+        keys.onRelease = [this] { lastInput.keyWentUp(); };
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
@@ -145,6 +148,16 @@ public:
     }
 
 private:
+    // Everything on the page has been asked before, and nothing lies over it. Always uses the key, or a Mac would beep.
+    bool escapeHadNothingToEnd(const juce::KeyPress& key)
+    {
+        const auto isHeld = getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key);
+        const auto isPressed = juce::Desktop::getInstance().getNumDraggingMouseSources() > 0; // Or a finger is down.
+        if (!isHeld && !isPressed && !context.workspace.isDragging())
+            files.openSongWindow();
+        return true;
+    }
+
     // A click can close a window, a question or the drawer. The next one of a double click would then land on what
     // comes to the front, and could change a note, open a song or answer the next question. So nothing takes clicks
     // until that time is over. After a key, there is no such click to come.
@@ -246,8 +259,8 @@ private:
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
-        if (getCurrentlyFocusedComponent() == nullptr)
-            lastInput.keyCame();
+        if (getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key))
+            return true;
         auto& inFront = partInFront();
         if (key.isKeyCode(juce::KeyPress::tabKey))
             return tabInto(inFront, key.getModifiers().isShiftDown());

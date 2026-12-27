@@ -145,7 +145,11 @@ void SongWindow::connectBrowser()
     path.setEscapeAndReturnKeysConsumed(false); // Escape closes the window.
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
-    up.onClick = [this] { browser.goUp(); };
+    up.onClick = [this] {
+        browser.goUp();
+        if (!up.hasKeyboardFocus(true)) // Or a second Return there would go back into the folder.
+            focusSongs();
+    };
     open.onClick = [this] { browser.openChosen(); };
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };

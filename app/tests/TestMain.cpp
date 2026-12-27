@@ -8,6 +8,7 @@ int main(int argumentCount, char** arguments)
 {
     const juce::ScopedJuceInitialiser_GUI juceIsReady;
     iconsequence::LastInput::isAppInFront = [] { return true; };
+    iconsequence::LastInput::isEscapeDown = [] { return false; };
     iconsequence::OtherPrograms::openPage = [](const juce::URL& page) {
         FAIL_CHECK("This would open a page in the browser: ", page.toString(true));
     };

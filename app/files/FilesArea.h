@@ -17,9 +17,11 @@ public:
     explicit FilesArea(AppContext&);
     ~FilesArea() override;
 
-    // New, Open, Save and Save as. Open shows the songs in the SONG window. They work wherever the focus is in the
-    // window, except in front of a question.
+    // New, Save and Save as. They work wherever the focus is in the window, except in front of a question.
     static bool isShortcut(const juce::KeyPress&);
+
+    // With the keyboard in the list of songs.
+    void openSongWindow();
 
     // Where the logo and the title are when the area has these bounds.
     static juce::Rectangle<int> logoPlace(juce::Rectangle<int> area);
@@ -37,8 +39,6 @@ private:
 
     void showTitle();
     void showQuestion();
-    void openSongWindow();
-    void chooseSong();
     void saveSong();
     bool useShortcut(const juce::KeyPress&);
     void changeListenerCallback(juce::ChangeBroadcaster*) override

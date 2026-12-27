@@ -54,6 +54,7 @@ END_JUCE_MODULE_DECLARATION
 #include "shell/PageLayout.h"
 #include "shell/LaunchOptions.h"
 #include "shell/DoubleClickTime.h"
+#include "shell/KeyRepeat.h"
 #include "shell/WindowSize.h"
 #include "shell/MainWindow.h"
 #include "shell/PageView.h"

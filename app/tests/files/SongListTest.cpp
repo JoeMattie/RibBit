@@ -435,6 +435,28 @@ TEST_CASE("the arrow leads to the folder above, and Cancel back to the open song
     CHECK(rig.songWindow() != nullptr);
 }
 
+TEST_CASE("after a click on the arrow, the keyboard goes on in the list")
+{
+    SongsPage rig;
+    rig.saveOpenSongAs("Demos/Car");
+    rig.click(rig.placeOf(rig.up()));
+    REQUIRE(rig.chosen() == "Demos");
+    CHECK(rig.list().hasKeyboardFocus(true));
+    rig.type(KeyPress{KeyPress::downKey});
+    CHECK(rig.chosen() == "Bus");
+}
+
+TEST_CASE("Return on the arrow stays there, so that a second Return goes up once more")
+{
+    SongsPage rig;
+    rig.saveOpenSongAs("Demos/Car");
+    rig.up().grabKeyboardFocus();
+    rig.type(returnKey);
+    CHECK(rig.path().getText() == rig.folder());
+    rig.type(returnKey);
+    CHECK(rig.path().getText() == rig.disk.folder.getFullPathName());
+}
+
 TEST_CASE("in the list of drives, there is no way up and nothing to delete")
 {
     auto& disk = test::DrivesInMemory::make();
@@ -475,20 +497,20 @@ TEST_CASE("in the list of drives, there is no way up and nothing to delete")
     CHECK(disk.timesAskedByScreen() == 0);
 }
 
-TEST_CASE("the shortcut for Open leads to the list, and the keyboard goes on from there")
+TEST_CASE("Escape and a click on Song lead to the list, and the keyboard goes on from there")
 {
     SongsPage rig;
-    const KeyPress openKey{'o', test::command, 0};
-    SUBCASE("from the page")
+    const KeyPress escape{KeyPress::escapeKey};
+    rig.type(escape);
+    REQUIRE(rig.songWindow() == nullptr);
+    SUBCASE("Escape")
     {
-        rig.type(KeyPress{KeyPress::escapeKey});
-        REQUIRE(rig.songWindow() == nullptr);
+        rig.type(escape);
     }
-    SUBCASE("from a field in the window")
+    SUBCASE("a click on Song")
     {
-        rig.click(rig.placeOf(test::find<juce::TextEditor>(*rig.songWindow(), "Author")));
+        rig.openSongWindow();
     }
-    rig.type(openKey);
     REQUIRE(rig.songWindow() != nullptr);
     REQUIRE(focused() != nullptr);
     CHECK((focused() == &rig.list() || rig.list().isParentOf(focused())));

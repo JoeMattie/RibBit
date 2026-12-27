@@ -114,8 +114,8 @@ struct Gallery : test::QuickPage {
     // The gallery has the keyboard then.
     void open(int entries)
     {
-        type(KeyPress{'o', juce::ModifierKeys::commandModifier, 0});
-        settle();
+        if (songWindow() == nullptr)
+            type(KeyPress{KeyPress::escapeKey});
         REQUIRE(songWindow() != nullptr);
         REQUIRE(static_cast<int>(songBrowser()->rows().size()) == entries);
     }

@@ -994,9 +994,6 @@ TEST_CASE("the shortcuts work wherever the focus is, also in the SONG window")
         CHECK(rig.windows->heading == "Save the song as");
         rig.windows->cancel();
 
-        rig.type(KeyPress{'o', command, 0});
-        CHECK(rig.songWindow() != nullptr);
-
         rig.edit(133);
         rig.type(KeyPress{'n', command, 0});
         CHECK(rig.asked().contains("Save changes"));

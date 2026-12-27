@@ -189,7 +189,7 @@ TEST_CASE("Escape closes the Song window from its text fields too, and what was 
 {
     FocusPage rig;
     rig.open("Song");
-    rig.type(tab);
+    test::find<juce::TextEditor>(*rig.panel(), "Title").grabKeyboardFocus();
     REQUIRE(dynamic_cast<juce::TextEditor*>(rig.focused()) != nullptr);
     rig.type(juce::String{"Dawn"});
     rig.type(returnKey); // Does nothing here.
@@ -364,7 +364,8 @@ TEST_CASE("right after the start, Tab goes on from the grid, also once something
             rig.openOptions();
         else if (juce::String{name}.isNotEmpty())
             rig.openByScreenReader(name);
-        rig.type(escape);
+        if (juce::String{name}.isNotEmpty())
+            rig.type(escape);
         REQUIRE(rig.panel() == nullptr);
         REQUIRE(partOf<Drawer>(rig.page) == nullptr);
         rig.checkThatTabStartsAtGrid();

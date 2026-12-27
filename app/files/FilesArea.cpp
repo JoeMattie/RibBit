@@ -23,11 +23,6 @@ const juce::String shortcutKey =
 
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
-bool isForOpen(const juce::KeyPress& key)
-{
-    return key == juce::KeyPress{'o', command, 0};
-}
-
 using Action = void (SongDesk::*)();
 
 // Null when this key is no shortcut for the desk.
@@ -83,7 +78,7 @@ FilesArea::FilesArea(AppContext& appContext)
     : context(appContext), desk(appContext.desk), title(std::make_unique<SongTitle>())
 {
     setTitle("Files");
-    song.setTooltip("Title, author and picture, your songs, New and Open");
+    song.setTooltip("Title, author and picture, your songs, New and Open (Esc)");
     save.setTooltip("Saves the song (" + shortcutKey + "S)");
     song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { saveSong(); };
@@ -116,7 +111,7 @@ juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
 
 bool FilesArea::isShortcut(const juce::KeyPress& key)
 {
-    return isForOpen(key) || actionOf(key) != nullptr;
+    return actionOf(key) != nullptr;
 }
 
 void FilesArea::openSongWindow()
@@ -124,14 +119,6 @@ void FilesArea::openSongWindow()
     auto window = std::make_unique<SongWindow>(context, desk);
     songWindow = window.get();
     context.panels.openWindow("Song", std::move(window));
-}
-
-void FilesArea::chooseSong()
-{
-    if (desk.runningExport() != nullptr) // Its progress is in front of everything.
-        return;
-    if (songWindow == nullptr)
-        openSongWindow();
     if (songWindow != nullptr) // Some pages in tests have no windows.
         songWindow->focusSongs();
 }
@@ -145,10 +132,6 @@ void FilesArea::saveSong()
 
 bool FilesArea::useShortcut(const juce::KeyPress& key)
 {
-    if (isForOpen(key)) {
-        chooseSong();
-        return true;
-    }
     const auto action = actionOf(key);
     if (action == &SongDesk::save)
         saveSong();
