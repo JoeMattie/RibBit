@@ -983,6 +983,7 @@ In the copy, the original stop stays on step 3, a stop replaces the break on ste
 
 - It is a drag that copies, without a button held down. So the [red box](#dragging-notes-move-or-copy) at the target, the edges, the gaps and the one step to undo are the same as there. The "Gaps erase" toggle makes no difference.
 - Escape, a right click or a second press on Clone puts the copy away, and the song is as it was. On a Mac, Ctrl with a click is a right click here too.
+- While a finger or the mouse holds the copy on the grid, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 
 The button comes with the new pad of buttons, together with Select. All of these are **Proposal**, for the first version:
 
@@ -1010,6 +1011,7 @@ The button comes with the new pad of buttons, together with Select. All of these
 - The box between the two slots is a [selection box](#dragging-notes-move-or-copy) that is not done yet, so it is red from the first press on, also around a single slot. The second press turns it green (**Decided**).
 - While Select waits, its button is red, with the bar that every lit button has.
 - Escape or a right click brings the old selection back. On a Mac, Ctrl with a click is a right click here too.
+- While a finger or the mouse holds the second corner, a press on Clone or Select puts the gesture away, starts nothing, and lifting the finger changes nothing; during an ordinary drag both do nothing.
 - It changes no notes, and is not a step to undo.
 
 The button comes with the new pad of buttons, together with Clone. Until then, nobody can see anything of it in the app. All of these are **Proposal**, for the first version:

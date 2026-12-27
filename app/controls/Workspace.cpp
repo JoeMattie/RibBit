@@ -140,9 +140,9 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
         return;
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
+        const bool endsHalfDone = forgetHalfDone();
         shown = place;
         heldColumn.reset();
-        const bool endsHalfDone = forgetHalfDone();
         sendPlayOptions();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
         if (endsHalfDone)
@@ -254,14 +254,17 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     if (!identityAt(editor.song().order, place))
         return;
     closeChord();
-    if (shownPlace() != place || chosenRow != row)
+    const bool isOtherColumn = shownPlace() != place;
+    const bool isOtherRow = chosenRow != row;
+    const bool endsHalfDone = (isOtherColumn || isOtherRow) && forgetHalfDone();
+    if (isOtherColumn || isOtherRow)
         choice = ++latestChoice;
-    const bool isOtherRow = std::exchange(chosenRow, row) != row;
+    std::exchange(chosenRow, row);
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
     if (row)
         moveCursorTo(*row);
-    if (isOtherRow || isOtherChoice)
+    if (isOtherRow || isOtherChoice || endsHalfDone)
         tellModeChanged();
 }
 
@@ -317,12 +320,16 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     const auto& order = editor.song().order;
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
+    const bool endsHalfDone = forgetHalfDone();
     followSong();
     earlierGroups.clear();
     groupWasChosenLast = places && (groupWasChosenLast || !selectedGroup);
     if (selectedGroup != places)
         loopBeforeCopy.reset();
+    const bool changesGroup = selectedGroup != places;
     replaceGroup(places);
+    if (endsHalfDone && !changesGroup)
+        tellModeChanged();
 }
 
 void Workspace::correctGroup(const PlaceRange& places)
@@ -771,19 +778,25 @@ bool Workspace::canClone() const
 
 void Workspace::pressClone()
 {
-    if (gridIsHeld)
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
         return;
+    }
     holdTogether();
-    if (isCloning())
+    if (isCloning() || !canClone())
         cancelHalfDone();
-    else if (canClone())
+    else
         beginHalfDone(CopyOnPointer{});
 }
 
 void Workspace::pressSelect()
 {
-    if (gridIsHeld)
+    if (gridIsHeld) {
+        if (isHalfDone())
+            cancelHalfDone();
         return;
+    }
     holdTogether();
     if (const auto* corners = openSelection()) {
         select(corners->box());
@@ -830,7 +843,11 @@ void Workspace::cancelHalfDone()
 /// Returns whether there was something. Then the listeners still have to hear of it.
 bool Workspace::forgetHalfDone()
 {
-    return std::exchange(halfDone, std::nullopt).has_value();
+    if (!halfDone)
+        return false;
+    holdTogether(); // While the gesture still holds, so keys that came during it are only heard.
+    halfDone.reset();
+    return true;
 }
 
 void Workspace::dropSelection(SlotDistance wanted, DragAction action)
@@ -1340,9 +1357,9 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
     closeChord();
+    const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
     selectedSlots = newSelection;
-    const bool endsHalfDone = forgetHalfDone();
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
     if (endsHalfDone)
         tellModeChanged();

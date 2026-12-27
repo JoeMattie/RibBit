@@ -86,7 +86,9 @@ void GridArea::resized()
 
 void GridArea::mouseDown(const juce::MouseEvent& event)
 {
-    const auto otherFingerIsDown = press && press->finger != event.source && press->finger.isDragging();
+    const bool otherFingerIsDown =
+        (press && press->finger != event.source && press->finger.isDragging()) ||
+        (cornerFinger && *cornerFinger != event.source && cornerFinger->isDragging());
     if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
     cancelPress(); // In case the last release never arrived.
@@ -164,8 +166,11 @@ void GridArea::mouseDrag(const juce::MouseEvent& event)
 void GridArea::mouseUp(const juce::MouseEvent& event)
 {
     pointAt(event.source.isTouch() ? std::nullopt : places.slotAt(event.position));
-    if (cornerFinger == event.source)
+    if (cornerFinger == event.source) {
         workspace.setSecondCorner(places.nearestSlot(event.position));
+        cornerFinger.reset();
+        workspace.setDragging(false);
+    }
     if (!isFollowing(event))
         return;
     dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
@@ -278,6 +283,7 @@ void GridArea::beginSecondCorner(const juce::MouseEvent& event)
     if (!slot)
         return;
     cornerFinger = event.source;
+    workspace.setDragging(true);
     workspace.setSecondCorner(*slot);
 }
 
@@ -650,6 +656,10 @@ void GridArea::modeChanged()
         if (!hasCopy)
             cancelPress(); // Or it would still place the copy that has just been put away.
         updateMouseCursor();
+    }
+    if (!workspace.isSelecting() && cornerFinger.has_value()) {
+        cornerFinger.reset();
+        workspace.setDragging(false);
     }
     refresh();
 }

@@ -143,6 +143,7 @@ void SongsArea::tap(int place, std::optional<int> row)
         chosenFirst.reset();
         workspace.setGroup(PlaceRange{std::min(*first, place), std::max(*first, place)});
     } else {
+        workspace.cancelHalfDone();
         chosenFirst = context.editor.song().order[static_cast<size_t>(place)].identity;
     }
 }
@@ -157,7 +158,8 @@ std::optional<int> SongsArea::firstOfNewGroup() const
 bool SongsArea::canTapStrip() const
 {
     const auto& order = context.editor.song().order;
-    return !workspace.isGridHeld() && strip.order() == order && areSamePlaces(strip.order(), order);
+    return (!workspace.isGridHeld() || workspace.isHalfDone()) && strip.order() == order &&
+           areSamePlaces(strip.order(), order);
 }
 
 // What changes the song waits for Clone and Select, but a tap does not: another column ends them.
