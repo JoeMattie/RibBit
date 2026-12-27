@@ -30,26 +30,45 @@ TEST_CASE("arrows move the cursor, round the ends of a track but not past the fi
     CHECK(t.context.workspace.cursor() == test::lastSlot);
 }
 
-TEST_CASE("delete and backspace clear the selection, and undo and redo work")
+TEST_CASE("Delete clears the selection, and undo and redo work")
 {
-    for (const auto key : {KeyPress::deleteKey, KeyPress::backspaceKey}) {
-        TestGrid t;
-        t.put({1, 1}, note);
-        t.put({2, 2}, Stop{});
-        t.selectBox({1, 1}, {2, 2});
+    TestGrid t;
+    t.put({1, 1}, note);
+    t.put({2, 2}, Stop{});
+    t.selectBox({1, 1}, {2, 2});
 
-        t.type(KeyPress{key});
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
-        CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
-        t.type(withCommand('z'));
-        CHECK(t.slots().at({1, 1}) == Slot{note});
-        CHECK(t.grid.shownPicture().slots.at({1, 1}) == Slot{note});
-        t.type(withCommand('y'));
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
-        t.type(withCommand('z'));
-        t.type(withCommand('z', juce::ModifierKeys::shiftModifier));
-        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
-    }
+    t.type(KeyPress{KeyPress::deleteKey});
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+    CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
+    t.type(withCommand('z'));
+    CHECK(t.slots().at({1, 1}) == Slot{note});
+    CHECK(t.grid.shownPicture().slots.at({1, 1}) == Slot{note});
+    t.type(withCommand('y'));
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+    t.type(withCommand('z'));
+    t.type(withCommand('z', juce::ModifierKeys::shiftModifier));
+    CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+}
+
+TEST_CASE("Backspace erases to the left of the selection and moves it there, and Undo brings both back")
+{
+    TestGrid t;
+    for (const int step : {2, 3, 4})
+        t.put({1, step}, note);
+    t.selectBox({1, 4}, {2, 6});
+    const auto selected = [&t] { return t.grid.shownPicture().selection; };
+    t.type(KeyPress{KeyPress::backspaceKey});
+    CHECK(t.slots().at({1, 4}) == Slot{note});
+    CHECK(t.slots().at({1, 3}) == Slot{Empty{}});
+    CHECK(selected() == SlotRect::spanning({1, 3}, {2, 3}));
+    t.type(KeyPress{KeyPress::backspaceKey});
+    CHECK(t.slots().at({1, 2}) == Slot{Empty{}});
+    CHECK(selected() == SlotRect::spanning({1, 2}, {2, 2}));
+    t.type(withCommand('z'));
+    t.type(withCommand('z'));
+    CHECK(t.slots().at({1, 2}) == Slot{note});
+    CHECK(t.slots().at({1, 3}) == Slot{note});
+    CHECK(selected() == SlotRect::spanning({1, 4}, {2, 6}));
 }
 
 TEST_CASE("select all, copy and cut")

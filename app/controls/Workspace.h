@@ -251,6 +251,12 @@ public:
     // The selected slots
     bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
     void clear();
+    /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
+    /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
+    /// A chord whose keys are held is over first, as if they had gone up.
+    /// Undo then selects what was selected before, and Redo what was erased, unless something else has been selected
+    /// since. More calls that have found nothing to erase do not count as that.
+    void eraseToTheLeft();
     void cut();
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
@@ -341,13 +347,20 @@ private:
         Pitch pitch;
     };
 
-    /// What was selected in which song, right before copySelectionTo() and right after it, and the step it made.
-    struct PlacedCopy {
+    struct Selected {
+        SlotPosition cursor;
+        SlotRect slots;
+        bool operator==(const Selected&) const = default;
+    };
+    /// What was selected in which song, right before copySelectionTo() or eraseToTheLeft() and right after it, and the
+    /// step it made.
+    struct MovedSelection {
         std::size_t step;
         struct Side {
             std::shared_ptr<const Song> song;
-            SlotPosition cursor;
-            SlotRect slots;
+            Selected selected;
+            std::vector<Selected> passed{}; ///< Where eraseToTheLeft() has been in this song without erasing anything.
+            bool has(const Selected&) const;
         };
         Side before, after;
     };
@@ -419,8 +432,9 @@ private:
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
-    PlacedCopy::Side selectedNow() const { return {editor.snapshot(), cursorPosition, selectedSlots}; }
-    void crossPlacedCopy(const Song& left, std::size_t step, bool isUndo);
+    Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    void rememberSelection(const MovedSelection::Side& before);
+    void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<SlotRect> landingOfCopyAt(SlotPosition topLeft) const;
@@ -465,7 +479,7 @@ private:
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
-    std::deque<PlacedCopy> placedCopies;
+    std::deque<MovedSelection> movedSelections;
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     const HistoryStep* historyStep = nullptr; // See stepInHistory().
