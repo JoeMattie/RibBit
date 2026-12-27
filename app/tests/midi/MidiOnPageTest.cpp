@@ -181,7 +181,7 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
     CHECK(rig.pitchAt(3, 1) == Pitch(64));
 }
 
-TEST_CASE("one hand holds a MIDI chord while the other turns Width: the chord goes on until Width really changes")
+TEST_CASE("one hand holds a MIDI chord while the other turns Width, and the next key still joins the chord")
 {
     MidiPage rig;
     rig.app.workspace.keyClock = [] { return at(20'000); };
@@ -202,8 +202,8 @@ TEST_CASE("one hand holds a MIDI chord while the other turns Width: the chord go
     rig.hit(52);
     CHECK(pitches() == std::vector{48, 52});
     turn(juce::KeyPress::downKey);
-    rig.hit(55); // At the cursor, as after any change of the song.
-    CHECK(pitches() == std::vector{55, 52});
+    rig.hit(55);
+    CHECK(pitches() == std::vector{48, 52, 55});
     CHECK(rig.undoAll() == 3);
 }
 
