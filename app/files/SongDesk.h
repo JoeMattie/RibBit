@@ -207,7 +207,7 @@ private:
                          bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
     void lookInto(const juce::File&, std::function<void(const Place&)> then);
-
+    void makeSongsFolder(const Then&);
     void finishLook();
 
     void deleteAsAsked(const juce::File& song, const FileThen&);

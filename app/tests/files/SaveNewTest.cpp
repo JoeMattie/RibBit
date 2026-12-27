@@ -234,6 +234,48 @@ TEST_CASE("a song that was never saved goes into the folder that is shown, under
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
+TEST_CASE("a second press while the new file is being written saves into that file and asks nothing")
+{
+    PageRig rig;
+    const auto isNew = [&] {
+        SUBCASE("Save, for a song without a file")
+        {
+            return true;
+        }
+        SUBCASE("Save new")
+        {
+            rig.saveOpenSongAs("Bus");
+        }
+        return false;
+    }();
+    rig.openSongWindow();
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    title.selectAll();
+    title.insertTextAtCaret("Ferry");
+    rig.settle();
+    const auto savesBefore = rig.keeper->allSaves.size();
+    const auto press = [&] {
+        PageRig::button(*rig.songWindow(), isNew ? "Save" : "Save new").onClick();
+        rig.settle();
+    };
+    rig.keeper->holdsSavesBack = true;
+    press();
+    REQUIRE(rig.desk.isSaving());
+    rig.edit(133);
+    press();
+    while (rig.desk.isSaving()) {
+        rig.keeper->endSaveWell();
+        rig.settle();
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Ferry"))).song.tempo == Tempo{133});
+    for (auto save = savesBefore; save < rig.keeper->allSaves.size(); ++save)
+        CHECK(rig.keeper->allSaves[save].file == pathTo(rig.song("Ferry")));
+}
+
 TEST_CASE("Save new puts the song into the folder that is shown, also with the same title")
 {
     BusRig rig;
@@ -333,3 +375,61 @@ TEST_CASE("real files: Save new and Overwrite change one file each, and Cancel n
     CHECK(test::contentOf(songs.bus) == busBefore);
     CHECK(test::contentOf(newSong) == newBefore);
 }
+
+TEST_CASE("real files: the first song is saved although nobody has made the folder Songs yet")
+{
+    const test::TemporaryFolder disk;
+    auto folders = disk.appFolders();
+    folders.songs = disk.folder.getChildFile("RibBit/Songs");
+    SongWindowRig rig{folders};
+    rig.edit(150);
+    rig.settle();
+    REQUIRE_FALSE(folders.songs.getParentDirectory().exists()); // To look at it does not make it.
+
+    rig.click(rig.button("Save"));
+    const auto song = folders.songs.getChildFile("New song.rib");
+    CHECK(rig.waitUntil([&] { return rig.desk.question() != nullptr || rig.desk.file() == song; }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(song.existsAsFile());
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("real files: Save new makes no other folder than the app's own Songs")
+{
+    const TwoSongs songs;
+    const auto band = songs.folders.songs.getChildFile("Band");
+    REQUIRE(band.createDirectory().wasOk());
+    SongWindowRig rig{songs.folders, songs.bus};
+    rig.songWindow()->songBrowser().goTo(pathTo(band));
+    rig.settle();
+    REQUIRE(band.deleteRecursively()); // By another program.
+
+    rig.click(rig.button("Save new"));
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title.contains("was not saved"));
+    CHECK_FALSE(band.exists());
+    CHECK(rig.desk.file() == songs.bus);
+}
+
+#if JUCE_MAC
+TEST_CASE("real files: Songs on a drive that was taken out is not made anew")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    SongWindowRig rig{folders};
+    rig.edit(150);
+    rig.settle();
+    REQUIRE(folders.songs.deleteFile());
+    const auto onStick = std::filesystem::path{"/Volumes/A stick that is not there/Songs"};
+    std::filesystem::create_directory_symlink(onStick, pathTo(folders.songs));
+
+    rig.click(rig.button("Save"));
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title.contains("was not saved"));
+    CHECK(folders.songs.isSymbolicLink());
+    CHECK_FALSE(folders.songs.exists());
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+#endif
