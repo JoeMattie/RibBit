@@ -1,6 +1,7 @@
 #include "../ButtonLook.h"
 #include "../synth/HiddenWindow.h"
 #include "Checks.h"
+#include "KeyboardRig.h"
 
 #include "controls/ControlsArea.h"
 
@@ -125,17 +126,17 @@ struct MessageRig : ControlsRig {
         return message.getRight() == part.getRight();
     }
 
-    // As it is painted, on two lines at the most. A text that is too long ends with dots instead of its last words.
-    bool isWhole() const
+    // As it is painted. A text that is cut has dots in place of its last letters, so it looks the same with another one
+    // at the end. A comma is as wide as a full stop.
+    bool isWhole()
     {
-        const auto room = message.getLocalBounds().reduced(12, 2).toFloat();
-        juce::GlyphArrangement drawn;
-        drawn.addFittedText(look::font::body(), text, room.getX(), room.getY(), room.getWidth(), room.getHeight(),
-                            juce::Justification::centredLeft, 2);
-        juce::String end;
-        for (int glyph = juce::jmax(0, drawn.getNumGlyphs() - 4); glyph < drawn.getNumGlyphs(); ++glyph)
-            end += drawn.getGlyph(glyph).getCharacter();
-        return text.endsWith(end);
+        REQUIRE(text.endsWithChar('.'));
+        const auto whole = text;
+        const auto picture = message.createComponentSnapshot(message.getLocalBounds());
+        say(whole.dropLastCharacters(1) + ",");
+        const auto other = message.createComponentSnapshot(message.getLocalBounds());
+        say(whole);
+        return !isSame(picture, other, picture.getBounds().toFloat());
     }
 
     // In one line, with letters as wide as anywhere else.
@@ -148,7 +149,7 @@ struct MessageRig : ControlsRig {
     const juce::Component& boxOf(const char* title) { return *find<juce::Slider>(area, title).getParentComponent(); }
 
     juce::String text;
-    const juce::Component& message = find<juce::Component>(area, "Message");
+    juce::Component& message = find<juce::Component>(area, "Message");
     const juce::Component& velocity = boxOf("Velocity");
     const juce::Component& glide = find(area, "Glide");
     const juce::Component& tempo = boxOf("Tempo");
