@@ -515,8 +515,16 @@ void Workspace::tryPitches(const std::vector<NotePitch>& notes, const std::optio
             tried.push_back({*pattern, position, pitch, insteadOfStop});
     if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
-    triedPitches = std::move(tried);
-    playTriedPitches();
+    triedChange = [tried = std::move(tried)](Song& song) {
+        for (const auto& each : tried) {
+            if (Note* note = noteToTry(song, each))
+                note->pitch = each.pitch;
+            else if (&each == &tried.front())
+                return false;
+        }
+        return true;
+    };
+    playTriedChange();
     const auto& [position, pitch] = notes.front();
     const auto isStop = std::holds_alternative<Stop>(shownSlot(position));
     const Note* newNote = insteadOfStop && isStop ? &*insteadOfStop : nullptr;
@@ -537,24 +545,33 @@ Note* Workspace::noteToTry(Song& song, const TriedPitch& tried)
     return slot && std::holds_alternative<Stop>(*slot) ? &slot->emplace<Note>(*tried.insteadOfStop) : nullptr;
 }
 
-/// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
-void Workspace::playTriedPitches()
+void Workspace::tryErasing(const SlotRect& slots)
 {
-    if (triedPitches.empty())
+    const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(slots.track)));
+    if (!pattern)
         return;
-    auto song = std::make_shared<Song>(editor.song());
-    for (const auto& tried : triedPitches) {
-        if (Note* note = noteToTry(*song, tried))
-            note->pitch = tried.pitch;
-        else if (&tried == &triedPitches.front())
-            return; // The drag changes nothing any more, and the engine has the open song.
-    }
-    engine.setSong(std::move(song));
+    triedChange = [pattern = *pattern, slots](Song& song) {
+        for (int step = slots.step; step < slots.step + slots.steps; ++step)
+            if (Slot* slot = findSlot(song, pattern, {slots.track, step}))
+                *slot = Empty{};
+        return true;
+    };
+    playTriedChange();
 }
 
-void Workspace::forgetTriedPitches()
+/// Gives the engine a changed copy of the song. Only the engine gets it, so undo and files never see it.
+void Workspace::playTriedChange()
 {
-    if (!std::exchange(triedPitches, {}).empty())
+    if (!triedChange)
+        return;
+    auto song = std::make_shared<Song>(editor.song());
+    if (triedChange(*song))
+        engine.setSong(std::move(song)); // Otherwise it has the open song.
+}
+
+void Workspace::forgetTriedChange()
+{
+    if (std::exchange(triedChange, nullptr))
         engine.setSong(editor.snapshot());
 }
 
@@ -840,7 +857,7 @@ void Workspace::setDragging(bool isDragging)
         closeChord(); // Or the cursor could move on in the middle of the drag.
     } else {
         letGoOfNotes();
-        forgetTriedPitches();
+        forgetTriedChange();
     }
     followPlayback();
     if (hasEnded)
@@ -1422,7 +1439,7 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// tapped during playback or a copy placed by right click then. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
-    playTriedPitches(); // Because the engine has just got the song without them.
+    playTriedChange(); // Because the engine has just got the song without it.
     const auto& order = editor.song().order;
     const int before = shown;
     const bool showsHeldColumn = heldColumn && heldColumn == identityAt(knownOrder, shown);
