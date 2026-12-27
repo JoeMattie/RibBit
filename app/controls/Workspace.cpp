@@ -182,6 +182,7 @@ void Workspace::selectNew(int place, std::optional<int> row)
 
 void Workspace::selectRightClickCopy(OrderSlot slot, OrderSlot source)
 {
+    const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, CopyStep::place};
     const int choiceBefore = choice;
     selectCopy(slot);
     if (const auto step = editor.undoStepNumber())
@@ -893,12 +894,12 @@ void Workspace::crossPlacedCopy(const Song& left, std::size_t step, bool isUndo)
     }
 }
 
-/// The same for a pattern copied by right click. Returns whether Undo has selected the source.
-bool Workspace::selectSourceOrCopy(std::size_t step)
+/// The same for a pattern copied by right click.
+void Workspace::selectSourceOrCopy(std::size_t step)
 {
     const auto copied = std::ranges::find(placedPatterns, step, &PlacedPattern::step);
     if (copied == placedPatterns.end() || (choice != copied->choiceAfter && choice != copied->choiceBefore))
-        return false;
+        return;
     const bool isUndo = choice == copied->choiceAfter;
     if (isUndo) {
         select(copied->source.place, copied->source.row, groupWasChosenLast, loopBeforeCopy);
@@ -907,7 +908,15 @@ bool Workspace::selectSourceOrCopy(std::size_t step)
         selectCopy(copied->copy);
     }
     choice = isUndo ? copied->choiceBefore : copied->choiceAfter;
-    return isUndo;
+}
+
+/// After a step through the history.
+CopyStep Workspace::copyStepOf(const std::optional<HistoryStep>& done) const
+{
+    const auto isIt = [&](const PlacedPattern& copy) { return copy.step == done->number; };
+    if (!done || std::ranges::none_of(placedPatterns, isIt))
+        return CopyStep::none;
+    return editor.undoStepNumber() == done->number ? CopyStep::place : CopyStep::takeBack;
 }
 
 bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
@@ -1256,6 +1265,7 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
     const bool watched = watchesPlayback() && !loopBeforeCopy; // Else it is on screen because it was selected.
     const bool heldEmptySlot = staysAtSlot() && !columnBefore.at(*chosenRow);
     const auto change = step();
+    const juce::ScopedValueSetter<CopyStep> forTheStrip{stepNow, copyStepOf(change)};
     followSong(groupInHistory());
     if (!change)
         return std::nullopt;
@@ -1312,8 +1322,8 @@ std::optional<HistoryStep> Workspace::goThroughHistory(const std::function<std::
         if (const auto place = findPlace(order, columnBefore.identity))
             showPlaceKeepingFollow(*place);
     }
-    if (!selectSourceOrCopy(change->number)) // Stop does not scroll to a source.
-        listeners.call([](Listener& listener) { listener.historyLedHere(); });
+    selectSourceOrCopy(change->number);
+    listeners.call([](Listener& listener) { listener.historyLedHere(); });
     return change;
 }
 
