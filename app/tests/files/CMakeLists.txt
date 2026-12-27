@@ -1,19 +1,20 @@
 # Two of these use the real Recycle Bin, and one of them switches recycling off.
 set(windows_only "")
 if(WIN32)
-    set(windows_only HomeFolderStartTest.cpp RecycleBinTest.cpp RecycleBinOffTest.cpp)
+    set(windows_only HomeFolderStartTest.cpp RecycleBinTest.cpp RecycleBinOffTest.cpp TopOfShareTest.cpp)
 endif()
 
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
-    ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp FindingSongsTest.cpp
-    FoldersInListTest.cpp HeldSoundsTest.cpp HomeFolderTest.cpp NewerSoundsTest.cpp OpeningTest.cpp
-    RememberedPlacesTest.cpp SavingTest.cpp SmallPartsTest.cpp SongFoldersTest.cpp SongsOfUsedFoldersTest.cpp
+    ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
+    HomeFolderTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp SmallPartsTest.cpp
+    SongBrowserTest.cpp TypedPathTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportChoicesTest.cpp ExportMp3Test.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     AnswersBehindTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
-    StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp BringingOverTest.cpp
-    SharedSettingsTest.cpp PicturesTest.cpp RenamedAgainTest.cpp RecoveryTest.cpp TrackLockTest.cpp
+    StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
+    BringingOverTest.cpp SongListTest.cpp SaveKeepsOthersTest.cpp SharedSettingsTest.cpp PicturesTest.cpp
+    RenamedAgainTest.cpp RecoveryTest.cpp TrackLockTest.cpp
     ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
     SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.

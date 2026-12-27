@@ -24,6 +24,8 @@ struct WithBus : Started {
         putOnDisk(bus, "bus");
         saveOpenSongAs("Bus");
         settle();
+        desk.newSong();
+        settle();
     }
 
     const juce::File bus;
@@ -44,16 +46,19 @@ struct StoppedSave {
         SongFolder stopped{realDisk(), RunFolder::make(realDisk(), recovery), home};
         REQUIRE(stopped.copies.write(1, "bus", {.title = "Bus"}));
         REQUIRE(realDisk().makeFolder(stopped.copies.notes()) == DiskResult::done);
-        REQUIRE(writeNewFile(realDisk(), stopped.copies.notes() / "save-1.note",
-                             firstLine(note) + checkedLine(checksumOf("bus")) + savedLine()) == DiskResult::done);
+        noteFile = stopped.copies.notes() / "save-1.note";
+        REQUIRE(writeNewFile(realDisk(), noteFile, firstLine(note) + checkedLine(checksumOf("bus")) + savedLine()) ==
+                DiskResult::done);
         REQUIRE(writeNewFile(realDisk(), note.backupFile(), "the bus before") == DiskResult::done);
     }
     // At the next start.
     std::size_t copiesToAskAbout() const { return findLeftBehind(realDisk(), recovery, home).copies.size(); }
+    std::string noteText() const { return juce::File{toText(textOf(noteFile))}.loadFileAsString().toStdString(); }
 
     const std::filesystem::path recovery;
     const std::filesystem::path home;
     SaveNote note;
+    std::filesystem::path noteFile;
 };
 
 // Somebody takes the stick of the app out and puts another one in, with equal files and a home folder of its own.
@@ -137,6 +142,7 @@ TEST_CASE("Delete: the answer counts only for the song that was there when the a
     }
     SUBCASE("somebody deletes the file in Explorer first")
     {
+        rig.edit(97); // The open song is another one, and it has unsaved work.
         REQUIRE(rig.bus.deleteFile());
         rig.answer("Delete");
         CHECK(rig.asked().isEmpty()); // It is gone, as they wanted.
@@ -334,6 +340,42 @@ TEST_CASE("Delete: a song that is only in the cloud is known by its size and dat
         CHECK(isItStillThere(disk, pathTo(bus), then) == IsItStillThere::gone);
     }
     CHECK(reads == 0);
+}
+
+TEST_CASE("Delete: the question about the open song through another name moves nothing and changes no note")
+{
+    TwoCopies copies;
+    WithBus rig{copies};
+    rig.desk.open(rig.bus);
+    rig.settle();
+    REQUIRE(pathTo(rig.desk.file()) == pathTo(rig.bus));
+
+    auto alias = rig.bus.getSiblingFile("Alias.rib");
+    if (!rig.bus.createSymbolicLink(alias, false)) {
+        alias = rig.bus.getSiblingFile("bus.rib"); // Other capitals, where the drive does not care about them.
+        if (realDisk().look(pathTo(alias)) != Found::file ||
+            realDisk().isSameFile(pathTo(alias), pathTo(rig.bus)) != true) {
+            MESSAGE("Not tested, because this computer does not let the file have another name");
+            return;
+        }
+    }
+    const StoppedSave save{copies, rig.bus};
+    const auto noteBefore = save.noteText();
+    const auto keptBefore = copies.kept();
+    const auto putBefore = copies.songsPutAside();
+
+    rig.askToDelete(alias);
+    REQUIRE(rig.asked().contains("Move"));
+    rig.answer("Delete");
+    CHECK(rig.asked() == questions::couldNotDelete(alias.getFileName()).title);
+    CHECK(rig.recycled.empty());
+    CHECK(rig.bus.existsAsFile());
+    CHECK(realDisk().look(pathTo(alias)) == Found::file);
+    CHECK(save.noteText() == noteBefore);
+    CHECK(realDisk().look(save.note.backupFile()) == Found::file);
+    CHECK(copies.kept() == keptBefore);
+    CHECK(copies.songsPutAside() == putBefore);
+    rig.answer("OK");
 }
 
 #if JUCE_MAC
