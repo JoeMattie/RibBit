@@ -32,7 +32,8 @@ char32_t letterWithShift(HKL keyboard, UINT virtualKey, UINT scanCode)
     std::array<WCHAR, 8> letters{};
     const int count = ToUnicodeEx(virtualKey, scanCode, keysHeld.data(), letters.data(),
                                   static_cast<int>(letters.size()), forgetsAccents, keyboard);
-    return count == 1 || count == -1 ? letters[0] : U'\0'; // -1 for one that waits for the next letter.
+    const bool isLetter = count == 1 || count == -1; // -1 for one that waits for the next letter.
+    return isLetter ? static_cast<char32_t>(letters[0]) : U'\0';
 }
 
 // JUCE asks Windows the same two questions when a key is pressed, so the answers fit together. With Shift, it still
