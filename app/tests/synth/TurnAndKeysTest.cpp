@@ -1244,11 +1244,13 @@ TEST_CASE("random keys write the same notes with such changes, their Undo and th
         const auto turn = [&] {
             for (auto times = turnSeed ? dice() % 3 : 0; times > 0; --times) {
                 const auto before = rig.app.editor.snapshot();
+                const auto hadWaiting = rig.app.workspace.hasWaitingKeys();
                 withChange[dice() % withChange.size()].happens(rig);
                 rig.settle();
-                // Undo would decide about a key that waits, and take back a note that has come after the turn.
+                // Undo would decide about a key that waits. One that has waited until now can come after the turn, and
+                // change no more than a velocity. Then Undo would take back that key, and not the turn.
                 const auto after = rig.app.editor.snapshot();
-                const auto canUndoTurn = !rig.app.workspace.hasWaitingKeys() && *after != *before
+                const auto canUndoTurn = !hadWaiting && *after != *before
                     && withoutVelocities(after->patterns) == withoutVelocities(before->patterns);
                 for (auto way = canUndoTurn ? dice() % 4 : 0; way > 0; --way) {
                     rig.app.editor.canRedo() ? rig.app.workspace.redo() : rig.app.workspace.undo();
