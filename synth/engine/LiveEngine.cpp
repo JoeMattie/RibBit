@@ -162,6 +162,11 @@ bool LiveEngine::setMetronome(bool isOn)
     return inbox.send(SetMetronome{isOn});
 }
 
+bool LiveEngine::setHalfSpeed(bool isOn)
+{
+    return inbox.send(SetHalfSpeed{isOn});
+}
+
 bool LiveEngine::slotDown(int place, SlotPosition position)
 {
     return sound(place, position, {Touch::Kind::slot, position.step});
