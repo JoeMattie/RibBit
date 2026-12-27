@@ -380,6 +380,57 @@ TEST_CASE("with C and E held, Velocity changes only C under the cursor, and G jo
             }
 }
 
+TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, and shows the note when it comes back")
+{
+    enum class Hand { holdsKey, holdsKeyWithoutAutoStep, cameBackToNote };
+    for (const auto keys : {Keys::onScreen, Keys::ofComputer, Keys::midi})
+        for (const auto hand : {Hand::holdsKey, Hand::holdsKeyWithoutAutoStep, Hand::cameBackToNote})
+            for (const auto& before : {Slot{Empty{}}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+                CAPTURE(static_cast<int>(keys));
+                CAPTURE(static_cast<int>(hand));
+                CAPTURE(before.index());
+                MixingPage rig{keys};
+                auto& workspace = rig.app.workspace;
+                const SlotPosition slot{0, 0};
+                const auto slider = [&] { return workspace.velocity().value(); };
+                rig.app.toggles.set(Toggle::moveCursorAfterNote, hand != Hand::holdsKeyWithoutAutoStep);
+                REQUIRE(workspace.change(setSlot(0, slot, before)));
+                rig.typeNumber("Velocity", "96");
+                rig.down(c, 40);
+                rig.after(300);
+                if (hand == Hand::cameBackToNote) {
+                    rig.up(c);
+                    workspace.select(SlotRect::single(slot));
+                }
+                REQUIRE(workspace.cursor() == slot);
+                const int ofNote = keys == Keys::midi ? 40 : 96;
+                REQUIRE(rig.velocitiesOn(0) == std::vector{ofNote});
+                const int shown = slider();
+                CHECK(shown == (hand == Hand::holdsKey ? 96 : ofNote));
+
+                rig.undo();
+                CHECK(workspace.shownSlot(slot) == before);
+                CHECK(slider() == shown);
+                rig.typeNumber("Velocity", "70"); // There is no note, so it changes only the slider.
+                rig.redo();
+                CHECK(rig.velocitiesOn(0) == std::vector{ofNote});
+                CHECK(slider() == ofNote);
+                rig.undo();
+                CHECK(workspace.shownSlot(slot) == before);
+                CHECK(slider() == ofNote);
+                rig.redo();
+
+                workspace.clear();
+                rig.typeNumber("Velocity", "70");
+                rig.undo();
+                CHECK(rig.velocitiesOn(0) == std::vector{ofNote});
+                CHECK(slider() == ofNote);
+                rig.redo(); // This time, Redo takes it away.
+                CHECK(rig.velocitiesOn(0).empty());
+                CHECK(slider() == ofNote);
+            }
+}
+
 TEST_CASE("a new title in the SONG window leaves a held MIDI key in its chord")
 {
     MixingPage rig{Keys::midi};

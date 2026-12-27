@@ -673,7 +673,7 @@ These details are **Proposal**:
 
 **Decided** on 2026-12-27: a change of velocity does not end the chord either. It changes the same notes as without keys: the one under the cursor, or every selected one [if that is switched on](#toggles-and-edit-buttons). The others keep their velocity. Each key that goes down later gets the velocity of that moment, and a MIDI key that of its hit. So a slow drag during a melody makes its notes louder or softer one after the other. What this section says about a turn goes for velocity too.
 
-**Proposal:** while a held chord goes on, the Velocity slider follows Undo and Redo only when they change the note at the cursor. So Undo of a turn or of the tempo leaves the slider where it is, and the next key gets that velocity. When no chord goes on, the slider shows the note at the cursor, as after every Undo and Redo.
+**Decided** on 2026-12-27: while a held chord goes on, the Velocity slider follows Undo and Redo only when they change the note at the cursor. So Undo of a turn or of the tempo leaves the slider where it is, and the next key gets that velocity. When no chord goes on, the slider shows the note at the cursor, as after every Undo and Redo. When Undo or Redo takes that note away, the slider stays where it is.
 
 | Topic | What ours does |
 |---|---|
