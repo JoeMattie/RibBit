@@ -49,7 +49,7 @@ std::string listOf(const NameList& names)
 
 void FileNotes::setFileVersion(int version, const FileKind& kind)
 {
-    fileIsOlder = version < kind.version;
+    fileIsOlder = version < kind.plainVersion;
     fileIsNewer = version > kind.version;
     report.newer = report.newer || fileIsNewer;
 }
@@ -58,7 +58,8 @@ void FileNotes::add(const std::string& part, const FieldReader& fields)
 {
     if (!fields.repaired().empty())
         addRepair(part, listOf(fields.repaired()));
-    // Every version writes all the fields it has, so only an older file can lack one without being damaged.
+    // Every version writes all the fields it has, so only a file from before some of them can lack one without being
+    // damaged.
     if (!fields.missing().empty() && !fileIsOlder)
         addRepair(part, listOf(fields.missing()) + " missing");
     addUnknown(part, fields.unknown());

@@ -4,10 +4,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <ostream>
 #include <set>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -43,7 +46,7 @@ TEST_CASE("a setting of a kind that the control does not have gets its default")
         {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "drawn"}, {"chord", 2.0}}});
     CHECK(sound[Control::volume] == 1.0f);
     CHECK(sound[Control::pan] == 0.0f);
-    CHECK(sound.choice<Waveform>(Control::waveform) == Waveform::square);
+    CHECK(sound.choice<Waveform>(Control::waveform) == Waveform::pulse);
     CHECK(sound.choice<Chord>(Control::chord) == Chord::off);
 }
 
@@ -68,6 +71,39 @@ TEST_CASE("a knob covers the whole range and finds its way back")
     CHECK(valueAt(controlInfo(Control::volume), 0.5) == doctest::Approx(0.5));
 }
 
+TEST_CASE("the knob for Width stops at 50, 25, 12.5 and 6.25% and at whole percents, and others can be typed")
+{
+    const ControlInfo& width = controlInfo(Control::width);
+    CHECK(width.stops.size() == 48);
+    CHECK(std::ranges::is_sorted(width.stops));
+    for (const double wanted : {50.0, 25.0, 12.5, 6.25, 5.0, 6.0, 7.0, 13.0, 49.0})
+        CHECK(std::ranges::count(width.stops, wanted) == 1);
+    const auto last = static_cast<double>(width.stops.size() - 1);
+    for (std::size_t stop = 0; stop < width.stops.size(); ++stop) {
+        const double position = static_cast<double>(stop) / last;
+        CHECK(positionOf(width, width.stops[stop]) == doctest::Approx(position));
+        for (const double beside : {-0.4, 0.0, 0.4})
+            CHECK(valueAt(width, position + beside / last) == width.stops[stop]);
+    }
+
+    CHECK(valueFrom(width, 37.4) == 37.4);
+    CHECK(positionOf(width, 37.4) > positionOf(width, 37));
+    CHECK(positionOf(width, 37.4) < positionOf(width, 38));
+    CHECK(valueFrom(width, 2.0) == 5);
+    CHECK(valueFrom(width, 80.0) == 50);
+}
+
+TEST_CASE("a sound has a pulse of its Width, but only when its wave is Pulse")
+{
+    const auto sound = [](const char* wave, double width) {
+        return InstrumentSound({.name = "Test", .controls = {{"waveform", wave}, {"width", width}}});
+    };
+    CHECK(InstrumentSound().pulse() == pulseOf(50));
+    CHECK(sound("pulse", 12.5).pulse() == pulseOf(12.5));
+    CHECK(sound("pulse", 30).pulse() == pulseOf(30));
+    CHECK(sound("saw", 30).pulse().table == nullptr);
+}
+
 TEST_CASE("every choice of a list has its own id")
 {
     for (const ControlInfo& info : controlTable()) {
@@ -90,7 +126,7 @@ TEST_CASE("a value is stored in the way that it is read")
             CHECK(valueFrom(info, toStore(info, value)) == value);
         }
     }
-    CHECK(toStore(controlInfo(Control::waveform), 5) == ControlValue("square"));
+    CHECK(toStore(controlInfo(Control::waveform), 5) == ControlValue("pulse"));
     CHECK(toStore(controlInfo(Control::tune), -11.8) == ControlValue(-12.0));
     CHECK_FALSE(valueFrom(controlInfo(Control::tune), "square").has_value());
 }
@@ -170,4 +206,16 @@ TEST_CASE("every preset uses only settings that the table knows, in range")
     }
     CHECK(builtInPresets().size() == 21);
     CHECK(builtInPresets().front().sound.controls.empty());
+}
+
+TEST_CASE("the built-in sounds with a pulse have the widths of the waves that they had before")
+{
+    std::map<std::string, double> widths;
+    for (const Preset& preset : builtInPresets()) {
+        const InstrumentSound sound(preset.sound);
+        if (sound.choice<Waveform>(Control::waveform) == Waveform::pulse)
+            widths[preset.sound.name] = double{sound[Control::width]};
+    }
+    CHECK(widths == std::map<std::string, double>{{"New Sound", 50.0}, {"Square Lead", 50.0}, {"Thin Lead", 12.5},
+        {"Pluck", 25.0}, {"Arcade Major", 50.0}, {"Arcade Minor", 50.0}, {"Laser", 25.0}});
 }

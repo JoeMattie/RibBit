@@ -23,7 +23,7 @@ const std::map<std::string, ControlValue> settingsOfSample{
     {"pan", -30.5},            {"release", 789.5},        {"resonance", 41.5},     {"roll", "3_per_step"},
     {"sub_level", 35.5},       {"sub_octave", 2.0},       {"sustain", 62.5},       {"sweep_time", 345.5},
     {"sweep_to_cutoff", 1.75}, {"sweep_to_pitch", -7.25}, {"tune", -5.0},          {"volume", 1.3},
-    {"waveform", "chime"}};
+    {"waveform", "chime"},     {"width", 50.0}};
 
 } // namespace
 

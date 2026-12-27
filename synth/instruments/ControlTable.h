@@ -23,6 +23,7 @@ enum class Control {
     subLevel,
     subOctave,
     glideTime,
+    width,
     filterType,
     cutoff,
     resonance,
@@ -58,6 +59,7 @@ enum class ControlScale {
     squared,     ///< Finer near the bottom, as suits loudness. The lowest value is 0.
     cubed,       ///< Finer near the middle, which is 0. Goes as far down as up.
     whole,       ///< Whole numbers only.
+    stops,       ///< The knob goes through ControlInfo::stops, one after the other. Others can be typed.
     choice       ///< Whole numbers from 0 that pick from ControlInfo::choices. Stored as the id of the choice.
 };
 
@@ -89,6 +91,7 @@ struct ControlInfo {
     std::span<const ControlChoice> choices = {};
     bool choicesInView = false; ///< Give every choice a button of its own.
     std::optional<ShownWhen> shownWhen = std::nullopt;
+    std::span<const double> stops = {}; ///< From the lowest value to the highest, for ControlScale::stops.
     /// For a number that can be off: the highest one. The end of the knob comes after it and means Off. That is
     /// the value `highest`, and it is stored as "off".
     std::optional<double> offAbove = std::nullopt;
@@ -139,6 +142,9 @@ public:
 
     const Wave& wave() const { return *waveToPlay; }
 
+    /// What the wave Pulse plays, as wide as Width says. For other waves there is nothing in it.
+    const WaveSource& pulse() const { return pulseToPlay; }
+
     /// Stays the same when a setting changes, and not when another sound is put in the slot.
     Identity identity() const { return sound; }
 
@@ -147,6 +153,7 @@ public:
 private:
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;
+    WaveSource pulseToPlay;
     Identity sound;
 };
 

@@ -799,6 +799,40 @@ TEST_CASE("recovered song: not all of it could be read, and neither its old file
     }
 }
 
+TEST_CASE("a newer version has written the song: this one opens it, says so, and never replaces the copy in its folder")
+{
+    Releases releases;
+    const auto later = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("later/FourOscillators.rib").loadFileAsString();
+    REQUIRE(releases.old("Lake").replaceWithText(later, false, false, nullptr));
+    REQUIRE(releases.askedAtNextStart() == "Brought over 2 songs.");
+    const auto here = releases.here("Lake");
+    int number = 2;
+    for (const auto& opened : {here, releases.old("Lake")}) {
+        CAPTURE(opened.getFullPathName());
+        NewRelease app{releases.next()};
+        app.settle();
+        app.open(opened);
+        app.waitForQuestion();
+        CHECK(app.desk.question()->text.contains("made with a newer version"));
+        app.readNews();
+        app.edit(77);
+        app.desk.save();
+        app.chooseInVain(here);
+        app.desk.saveAs();
+        app.chooseInVain(here);
+        app.desk.exportProjectFile();
+        app.chooseInVain(here);
+        CHECK(app.desk.hasUnsavedChanges());
+
+        const auto copy = releases.here("Lake " + juce::String{number++});
+        app.desk.save();
+        app.nameBesideTheApp(copy);
+        CHECK(tempoIn(copy) == 77);
+        for (const auto& file : {here, releases.old("Lake")})
+            CHECK(file.loadFileAsString() == later);
+    }
+}
+
 TEST_CASE("recovered song: its file here is written with other capital letters now, and it is still its file")
 {
     Releases releases;

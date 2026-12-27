@@ -233,6 +233,10 @@ public:
     /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
     /// it is held is one step, up to an edit from anywhere else.
     bool change(const Command&, HeldSlider = nullptr);
+    /// Begins the step of a slider already before its first change. Until then, an open chord goes on.
+    void hold(HeldSlider);
+    /// Whether what this slider changes next still goes into the step that it began.
+    bool isHeld(HeldSlider slider) const { return groupedSlider == slider; }
     void letGoOfSlider(HeldSlider);
     /// These show the column that changed.
     void undo();
@@ -441,7 +445,7 @@ private:
     std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
-    HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
+    HeldSlider groupedSlider = nullptr;         // Whose undo group is open, or begins when the chord ends.
 
     // What the listeners were told last.
     bool toldPlaying = false;

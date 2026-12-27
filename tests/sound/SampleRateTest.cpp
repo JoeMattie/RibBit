@@ -81,7 +81,7 @@ TEST_CASE("every note is sane and ends in silence at every sample rate from 8,00
 TEST_CASE("full Resonance is sane at every sample rate, also when the cutoff is pushed past its limit")
 {
     for (const double sampleRate : allSampleRates)
-        for (const std::string wave : {"saw", "square", "hiss"})
+        for (const std::string wave : {"saw", "pulse", "hiss"})
             for (const std::string type : {"low", "band", "high"}) {
                 CAPTURE(sampleRate);
                 CAPTURE(wave);

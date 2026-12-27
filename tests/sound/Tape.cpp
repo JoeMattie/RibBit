@@ -10,12 +10,31 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace iconsequence {
 
 Settings sine(Settings others)
 {
     others["waveform"] = "sine";
+    return others;
+}
+
+void put(Settings& settings, const std::string& control, const ControlValue& value)
+{
+    const std::string pulse = "pulse ";
+    const auto* choice = std::get_if<std::string>(&value);
+    if (control != "waveform" || !choice || !choice->starts_with(pulse)) {
+        settings[control] = value;
+        return;
+    }
+    settings["waveform"] = "pulse";
+    settings["width"] = std::stod(choice->substr(pulse.size()));
+}
+
+Settings withWave(const std::string& wave, Settings others)
+{
+    put(others, "waveform", wave);
     return others;
 }
 
