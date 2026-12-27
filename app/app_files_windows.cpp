@@ -1,4 +1,5 @@
 // Built only for Windows: JUCE goes by the end of this file's name.
+#include "files/EmptyDrives.h"
 #include "files/HomeFolder.h"
 #include "files/RecycleBin.h"
 
@@ -196,6 +197,11 @@ bool isRunByOtherAdministrator()
     // Everybody else has started it as usual, and nobody has to look for their account.
     const auto rights = factOfThisApp<TOKEN_ELEVATION>(TokenElevation);
     return rights && rights->TokenIsElevated != 0 && isAccountOfSession() == false;
+}
+
+void keepEmptyDrivesQuiet()
+{
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
 }
 
 bool moveToRecycleBin(const std::filesystem::path& file)

@@ -1,6 +1,7 @@
 #include "../app.h"
 
 #include "../about/Build.h"
+#include "../files/EmptyDrives.h"
 #include "../files/SharedSettings.h"
 #include "../synth/ToText.h"
 #include "songfile/format/FileKind.h"
@@ -32,6 +33,7 @@ public:
         if (options.buildInfoFile)
             return finish(save(thisBuild(), *options.buildInfoFile));
 
+        keepEmptyDrivesQuiet();
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
         // Checks never read or write anything that belongs to the person.
         model = options.isCheck() ? std::make_unique<AppModel>(std::make_unique<juce::PropertySet>())
