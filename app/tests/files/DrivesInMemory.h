@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app.h"
+#include "songfile/storage/FolderWork.h"
 #include "songfile/storage/SongKeeper.h"
 
 #include <doctest/doctest.h>
@@ -297,7 +298,7 @@ private:
     }
     static Path follow(const Path& path, const std::map<Path, Path>& names)
     {
-        Path at = path;
+        Path at = withoutSeparatorAtEnd(path); // To a real disk, both ways to write a folder are the same.
         for (std::set<Path> seen; seen.insert(at).second;) {
             bool stepped = false;
             for (const auto& [name, leadsTo] : names)
