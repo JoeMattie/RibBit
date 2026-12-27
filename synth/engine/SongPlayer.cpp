@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 
 namespace iconsequence {
@@ -54,6 +55,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
+    , metronome(sampleRateToUse, longestSlice)
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
@@ -68,6 +70,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
+    metronome.setOn(old.metronome.isOn());
     waiting = old.waiting;
 }
 
@@ -96,14 +99,16 @@ Levels SongPlayer::renderSlice(
     const std::size_t firstSongEvent = events.size();
     if (times)
         times->beforePart(sequencer, song.song(), lastCommand);
+    metronome.beforePart(sequencer, song.song());
     sequencer.render(song.song(), out.frames(), events);
     if (times)
         times->afterPart(sequencer, song.song(), out.frames());
+    const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
+    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out, click);
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
@@ -212,20 +217,36 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
+    if (layer != Layer::main)
+        return;
+    sequencer.keepHolding(command.track);
+    if (command.visit)
+        sequencer.leaveOut(command.track, *command.visit);
 }
 
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
-    if (note.by != command.by)
+    if (note.by != command.by || note.state == Sounding::nothing)
         return;
+    const bool waits = command.visit && *command.visit > sequencer.stepsStarted();
+    if (waits && sequencer.state() == PlayState::playing) {
+        sequencer.letGoAt(command.track, *command.visit);
+        note.isLetGo = true;
+        return;
+    }
     if (note.state == Sounding::newNote) {
         note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
     } else if (note.state == Sounding::heldNote) {
         events.push_back({0, command.track, NoteRelease{}, layer});
         note = {};
     }
+}
+
+void SongPlayer::carryOut(const SetMetronome& command, const Song&)
+{
+    metronome.setOn(command.isOn);
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)

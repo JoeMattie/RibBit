@@ -114,7 +114,8 @@ juce::String DeskRig::shown()
     REQUIRE(songBrowser() != nullptr);
     juce::StringArray names;
     for (const auto& row : songBrowser()->rows())
-        names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
+        if (row.kind != SongBrowser::Row::Kind::above)
+            names.add(row.name + (row.kind == SongBrowser::Row::Kind::folder ? "/" : ""));
     names.sort(false);
     return names.joinIntoString(", ");
 }

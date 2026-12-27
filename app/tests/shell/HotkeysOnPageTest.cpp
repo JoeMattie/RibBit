@@ -1,0 +1,171 @@
+#include "PageWithButtons.h"
+#include "controls/TypedNumber.h"
+#include "keyboard/ComputerKeyboard.h"
+#include "keyboard/ComputerKeys.h"
+#include "mixer/VolumeSlider.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+/// Keys go the way that JUCE sends them, as they are on the keyboard that this computer uses now.
+struct HotkeyPage : PageWithButtons {
+    HotkeyPage() { clickSlot(start); }
+
+    void typeAt(char place)
+    {
+        const auto letter = systemLetterAt(place);
+        const auto key = keyAtPlace(place, [](char at) { return systemLetterAt(at); });
+        type(juce::KeyPress{key.keyCode, {}, static_cast<juce::juce_wchar>(letter)});
+        letGo();
+    }
+    void typeKey(int keyCode)
+    {
+        type(keyCode);
+        letGo();
+    }
+    void letGo()
+    {
+        window.getPeer()->handleKeyUpOrDown(false);
+        deliverMessages();
+    }
+
+    void clickText(const juce::String& text)
+    {
+        for (auto* button : all<juce::Button>())
+            if (button->getButtonText() == text)
+                return clickAt(*button, button->getLocalBounds().toFloat().getCentre());
+        FAIL("No button says ", text);
+    }
+
+    /// Whether the key of Clear empties the slot of the cursor. Puts the note back.
+    bool canClear()
+    {
+        const Song before = app.editor.song();
+        typeAt('1');
+        const bool isCleared = app.editor.song() != before;
+        if (isCleared)
+            workspace.undo();
+        deliverMessages();
+        return isCleared;
+    }
+    /// The same for the key of Stop note, in the row under it.
+    bool canStopNote()
+    {
+        const Song before = app.editor.song();
+        typeAt('T');
+        const bool isChanged = app.editor.song() != before;
+        if (isChanged)
+            workspace.undo();
+        deliverMessages();
+        return isChanged;
+    }
+    /// The same for the key of Play. Stops again.
+    bool canPlay()
+    {
+        typeKey(juce::KeyPress::F1Key);
+        const bool isPlaying = workspace.isPlaying();
+        if (isPlaying)
+            workspace.togglePlay();
+        deliverMessages();
+        return isPlaying;
+    }
+};
+
+} // namespace
+
+TEST_CASE("a key does nothing while a panel covers its button")
+{
+    HotkeyPage rig;
+    CHECK(rig.canPlay());
+    CHECK(rig.canClear());
+    CHECK(rig.canStopNote());
+
+    rig.clickText("Edit");
+    REQUIRE(rig.isPanelOpen());
+    CHECK(rig.canPlay());
+    CHECK_FALSE(rig.canClear());
+    CHECK_FALSE(rig.canStopNote());
+
+    rig.clickText("Mixer");
+    REQUIRE(rig.isPanelOpen());
+    CHECK(rig.canPlay());
+    CHECK(rig.canClear());
+    CHECK_FALSE(rig.canStopNote());
+
+    // At once, also while clicks wait because one has just closed something.
+    rig.clickText("Mixer");
+    REQUIRE_FALSE(rig.isPanelOpen());
+    CHECK(rig.canStopNote());
+}
+
+TEST_CASE("no key of the shelf counts in the Song window or while Options is open")
+{
+    for (const char* text : {"Song", "Options"}) {
+        CAPTURE(text);
+        HotkeyPage rig;
+        rig.clickText(text);
+        CHECK_FALSE(rig.canPlay());
+        CHECK_FALSE(rig.canClear());
+        CHECK_FALSE(rig.canStopNote());
+    }
+}
+
+TEST_CASE("while a number is typed, no key of the shelf counts, and then the digits rest until a click into the notes")
+{
+    HotkeyPage rig;
+    auto& number = find<TypedNumber>(rig.page, "Tempo number");
+    rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
+    REQUIRE(number.isBeingEdited());
+    CHECK_FALSE(rig.canPlay());
+    CHECK_FALSE(rig.canStopNote());
+    CHECK_FALSE(rig.canClear());
+
+    rig.typeKey(juce::KeyPress::returnKey);
+    REQUIRE_FALSE(number.isBeingEdited());
+    REQUIRE(number.hasKeyboardFocus(true));
+    CHECK_FALSE(rig.canClear());
+    CHECK(rig.canPlay());
+    CHECK(rig.canStopNote());
+
+    rig.clickSlot(PageWithButtons::start);
+    CHECK(rig.canClear());
+}
+
+TEST_CASE("the digits rest while a fader is chosen with the keyboard, but not after the mouse has dragged it")
+{
+    HotkeyPage rig;
+    rig.clickText("Mixer");
+    auto& fader = find<mixer::VolumeSlider>(rig.page, "Track 3 volume");
+    fader.grabKeyboardFocus();
+    deliverMessages();
+    REQUIRE(fader.hasKeyboardFocus(false));
+    CHECK_FALSE(rig.canClear());
+    CHECK(rig.canPlay());
+
+    const auto middle = fader.getLocalBounds().toFloat().getCentre();
+    rig.window.pressAt(fader, middle, rig.time += 1000);
+    rig.window.dragTo(fader, middle.translated(0, 20), rig.time += 50);
+    deliverMessages();
+    CHECK_FALSE(rig.canClear()); // The mouse still holds it.
+    rig.window.releaseAt(fader, middle.translated(0, 20), rig.time += 50);
+    deliverMessages();
+    REQUIRE(fader.hasKeyboardFocus(false));
+    CHECK(rig.canClear());
+}
+
+TEST_CASE("while a note is dragged, no key of the shelf changes the song")
+{
+    HotkeyPage rig;
+    rig.pressSlot(PageWithButtons::start);
+    rig.window.dragTo(rig.grid, rig.centreOf({6, 12}), rig.time += 1000);
+    deliverMessages();
+    const Song before = rig.app.editor.song();
+    for (const char place : std::string_view{"12345QWERTASDFGZXCVB"})
+        rig.typeAt(place);
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.workspace.isHalfDone());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK(rig.app.editor.song() == rig.song);
+}

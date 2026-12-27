@@ -48,7 +48,13 @@ void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
     }
 }
 
-void HeldNotes::letGo(Press press)
+void HeldNotes::record(Press press, int track, const Note& note, std::optional<std::uint32_t> visit)
+{
+    if (engine.keyDown(track, note, visit))
+        at(track) = {.owners = {press}, .pitch = note.pitch};
+}
+
+void HeldNotes::letGo(Press press, std::optional<std::uint32_t> visit)
 {
     if (press == Press::none)
         return;
@@ -59,7 +65,7 @@ void HeldNotes::letGo(Press press)
             continue;
         here.owners.erase(found);
         if (here.owners.empty())
-            sendKeyUp(place);
+            sendKeyUp(place, visit);
     }
 }
 
@@ -83,9 +89,9 @@ bool HeldNotes::hasOwners() const
     return std::ranges::any_of(places, [](const Place& place) { return !place.owners.empty(); });
 }
 
-void HeldNotes::sendKeyUp(int place)
+void HeldNotes::sendKeyUp(int place, std::optional<std::uint32_t> visit)
 {
-    const bool isSent = place < trackCount ? engine.keyUp(place) : engine.previewUp(place - trackCount);
+    const bool isSent = place < trackCount ? engine.keyUp(place, visit) : engine.previewUp(place - trackCount);
     at(place) = {.owesKeyUp = !isSent};
     if (at(place).owesKeyUp)
         startTimer(millisecondsBetweenChecks);
