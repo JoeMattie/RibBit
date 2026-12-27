@@ -1,5 +1,6 @@
 // The rack of effects in the song file.
 
+#include "songfile/format/FileKind.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
 
@@ -22,6 +23,11 @@ using Lines = std::vector<std::string>;
 bool has(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
+}
+
+std::string numbered(int version)
+{
+    return "\"formatVersion\": " + std::to_string(version);
 }
 
 OpenedSong opened(const std::string& text)
@@ -69,7 +75,7 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
     SUBCASE("an effect that is taken out") { song.effects[0] = NoEffect{}; }
     SUBCASE("another effect") { song.effects[3] = Delay{}; }
     const std::string text = textOfSong(song);
-    CHECK(has(text, "\"formatVersion\": 7,"));
+    CHECK(has(text, numbered(effectsVersion) + ","));
     CHECK(has(text, "\"oldestReader\": 2,"));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
@@ -78,7 +84,7 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
 
 TEST_CASE("an effect of a later version leaves its place empty, and the person is told")
 {
-    const std::string known = with(test::songWithEffects(), "\"formatVersion\": 7", "\"formatVersion\": 8");
+    const std::string known = with(test::songWithEffects(), numbered(effectsVersion), numbered(99));
     const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
     const OpenedSong song = opened(with(known, kindOfLast + "\"delay\"", kindOfLast + "\"reverb\""));
     CHECK(song.song.effects[7] == Effect{NoEffect{}});
