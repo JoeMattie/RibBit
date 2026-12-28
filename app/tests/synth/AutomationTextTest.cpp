@@ -46,6 +46,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
     CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
     CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
+    CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
+    CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
+    CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
     CHECK(linesOf({{"effect.5.compressor.ratio", 3.5}}) == "FX 5 Compressor, Ratio = 3.5:1");
     CHECK(linesOf({{"effect.5.compressor.attack_ms", 33.0}}) == "FX 5 Compressor, Attack = 33 ms");
     CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
@@ -65,6 +68,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
         CAPTURE(name);
         const ControlChanges changes{{name, control.stored(control.highest)}};
         CHECK_FALSE(linesOf(changes).contains("newer"));
+        CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
         CHECK(shortTextOf(changes) != "?");
         CHECK(shortTextOf(changes).length() <= 7);
     }
@@ -81,6 +85,23 @@ TEST_CASE("a note says when the effect that it changes is not there")
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)");
     song.effects[2] = TrackFilter{.isOn = false};
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
+}
+
+TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
+{
+    const auto lines = [](bool isSynced, const ControlChanges& changes) {
+        Song song;
+        song.effects[2] = Reverb{.gapSync = isSynced};
+        juce::StringArray all;
+        for (const auto& change : textOf(changes, song))
+            all.add(inOneLine(change));
+        return all;
+    };
+    const ControlChanges both{{"effect.3.reverb.gap_ms", 25.0}, {"effect.3.reverb.gap_steps", 1.5}};
+    const juce::String inTime{"FX 3 Reverb, Gap: 25 ms"}, inSteps{"FX 3 Reverb, Gap: 1.5 steps"};
+    CHECK(lines(false, both) == juce::StringArray{inTime, inSteps + " (only with Sync on)"});
+    CHECK(lines(true, both) == juce::StringArray{inTime + " (only with Sync off)", inSteps});
+    CHECK(lines(true, {{"effect.3.reverb.length_ms", 1500.0}}) == juce::StringArray{"FX 3 Reverb, Length: 1.5 s"});
 }
 
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
@@ -157,6 +178,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");

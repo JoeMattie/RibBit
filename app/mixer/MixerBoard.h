@@ -12,7 +12,6 @@ public:
     MixerBoard();
 
     void show(const Song&);
-    void showVolumes(const Song&); // And the sends, MUTE and SOLO. Automation can move them, and nothing else here.
     void showMeters(const MeterPlaces&);
     void showPicture(juce::Component&, int place); // Of the effect in this place.
     void showAllSends();                           // Takes the picture away.

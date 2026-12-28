@@ -7,6 +7,12 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int spaceBetween = 4;
 constexpr int namesWidth = 75;
+
+// Beside the sends. While automation moves the settings of an effect, its name stays as it is.
+bool haveSameName(const Effect& one, const Effect& other)
+{
+    return kindOf(one) == kindOf(other) && isSwitchedOn(one) == isSwitchedOn(other);
+}
 } // namespace
 
 MixerBoard::NameLink::NameLink(int number) : Button("FX " + juce::String(number))
@@ -45,19 +51,15 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     addAndMakeVisible(master);
 }
 
-void MixerBoard::showVolumes(const Song& song)
-{
-    for (int track = 0; track < tracks.size(); ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
-    master.show(song.masterVolume);
-}
-
 void MixerBoard::show(const Song& song)
 {
-    showVolumes(song);
-    for (auto* track : tracks)
-        track->showEffects(song.effects);
-    if (std::exchange(shownEffects, song.effects) != song.effects)
+    for (int track = 0; track < tracks.size(); ++track) {
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+        tracks[track]->showEffects(song.effects);
+    }
+    master.show(song.masterVolume);
+    const auto effectsBefore = std::exchange(shownEffects, song.effects);
+    if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
         repaint(getLocalBounds().removeFromLeft(namesWidth));
 }
 

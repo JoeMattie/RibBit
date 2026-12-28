@@ -46,14 +46,15 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 void EffectControls::add(const EffectButton& button)
 {
     const auto placeOnPedal = static_cast<size_t>(buttons.size());
-    auto* added = buttons.add(pedal != nullptr ? new PedalButton(button.text, pedal, placeOnPedal)
-                                               : new juce::TextButton(button.text));
+    const bool isOneOfSeveral = button.choice.has_value();
+    auto* added = buttons.add(
+        pedal != nullptr ? new PedalButton(button.text, button.explanation, isOneOfSeveral, pedal, placeOnPedal)
+                         : new RackButton(button.text, button.explanation, isOneOfSeveral));
     added->setTitle(getTitle() + " " + button.name);
-    added->setTooltip(button.explanation);
-    added->setToggleable(true); // Screen readers say whether it is on.
-    added->setMouseClickGrabsKeyboardFocus(false);
-    look::setSmallWords(*added);
-    added->onClick = [this, &button] { press(button); };
+    if (button.id == nullptr) {
+        added->placeNow = [] { return SwitchPlace{}; };
+        added->onClick = [this, &button] { press(button); };
+    }
     added->setExplicitFocusOrder(getNumChildComponents() + 1);
     addAndMakeVisible(added);
 }
@@ -64,6 +65,15 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     for (const auto& row : kind.rows)
         for (const auto& setting : row.settings)
             all.push_back({*sliders[static_cast<int>(all.size())], kind, setting});
+    return all;
+}
+
+std::vector<ButtonOfSetting> EffectControls::rackButtons() const
+{
+    std::vector<ButtonOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& button : row.buttons)
+            all.push_back({*buttons[static_cast<int>(all.size())], button});
     return all;
 }
 
@@ -130,7 +140,7 @@ void EffectControls::show(const Effect& effect)
                 box->showExactly(setting.exactText(effect));
         }
         for (const auto& button : row.buttons)
-            buttons[nextButton++]->setToggleState(button.isOn(effect), juce::dontSendNotification);
+            buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
 }
 

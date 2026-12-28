@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectSettings.h"
+#include "RackButton.h"
 #include "SliderBox.h"
 #include "pedals/PedalButton.h"
 #include "pedals/PedalSlider.h"
@@ -16,6 +17,12 @@ struct BoxOfSetting {
     const EffectSetting& setting;
 };
 
+// The same for a button.
+struct ButtonOfSetting {
+    RackButton& button;
+    const EffectButton& setting;
+};
+
 // The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
 // there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
@@ -28,9 +35,10 @@ public:
     void forgetInput();
 
     std::vector<BoxOfSetting> boxes() const;
+    std::vector<ButtonOfSetting> rackButtons() const;
     const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
-    // Only for a setting without an id: its box was moved, and this is the effect with it.
+    // Only for what has no id. A box was moved, and this is the effect with it. Or a button was pressed.
     std::function<void(SliderBox&, const Effect&)> onChange;
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;
@@ -56,7 +64,7 @@ private:
     juce::String hint;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
-    juce::OwnedArray<juce::TextButton> buttons;
+    juce::OwnedArray<RackButton> buttons;
     std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)

@@ -23,13 +23,13 @@ public:
     void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
 
-    std::vector<BoxOfSetting> boxes() const; // Of all kinds of effects.
+    // Of all kinds of effects.
+    std::vector<BoxOfSetting> boxes() const;
+    std::vector<ButtonOfSetting> rackButtons();
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void(const EffectButton&)> onPress;
-    std::function<void()> onSwitch;    // On was pressed.
-    std::function<void()> onEdit;      // Edit was pressed, or the same button as the way back.
-    std::function<void()> beforePress; // For a last call of show().
+    std::function<void()> onEdit;                 // Edit was pressed, or the same button as the way back.
+    std::function<void()> beforePress;            // For a last call of show().
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -62,7 +62,7 @@ private:
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
-    FootSwitch onButton{"On"};
+    FootSwitch on{onButton().text, onButton().explanation};
     juce::TextButton edit;
     RemoveButton takeOut;
     PlusButton plus;

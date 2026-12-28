@@ -54,17 +54,29 @@ std::optional<int> placeInRack(const ControlName& name)
 struct SettingInRack {
     const EffectControl& control;
     const mixer::EffectKind& kind;
-    const mixer::EffectSetting& setting;
+    const mixer::EffectSetting* slider; // Null for one that has buttons.
 
-    // As its slider has it. Empty for something that only a newer version has.
+    // Empty for the On button of the effect itself, because "FX 3 Filter: Off" says it all.
+    juce::String name() const
+    {
+        if (slider != nullptr)
+            return slider->name;
+        return control.setting == "on" ? "" : control.setting == "type" ? "Type" : "Gap sync";
+    }
+
+    // Empty for something that only a newer version has.
     std::optional<juce::String> textOf(const ControlValue& stored) const
     {
         const auto value = control.from(stored);
         if (!value)
             return std::nullopt;
+        if (const auto* word = std::get_if<std::string>(&stored))
+            return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
+        if (slider == nullptr)
+            return std::nullopt;
         Effect effect = kind.usual;
         control.write(effect, *value);
-        return setting.exactText != nullptr ? setting.exactText(effect) : setting.text(setting.read(effect));
+        return slider->exactText != nullptr ? slider->exactText(effect) : slider->text(slider->read(effect));
     }
 };
 
@@ -75,12 +87,16 @@ std::optional<SettingInRack> settingInRack(const ControlName& name)
     if (!found)
         return std::nullopt;
     const auto& control = effectControls()[*found];
-    for (const auto& kind : mixer::effectKinds())
-        for (const auto& row : kind.rows)
-            for (const auto& setting : row.settings)
-                if (control.valueIn(kind.usual) && control.setting == setting.id)
-                    return SettingInRack{control, kind, setting};
-    return std::nullopt;
+    const auto& kinds = mixer::effectKinds();
+    const auto kind =
+        std::ranges::find_if(kinds, [&](const auto& each) { return control.valueIn(each.usual).has_value(); });
+    if (kind == kinds.end())
+        return std::nullopt;
+    for (const auto& row : kind->rows)
+        for (const auto& slider : row.settings)
+            if (control.setting == slider.id)
+                return SettingInRack{control, *kind, &slider};
+    return SettingInRack{control, *kind, nullptr};
 }
 
 // From the top of a strip in the Mixer, where the sends stand above the volume.
@@ -124,7 +140,7 @@ juce::String settingText(const ControlName& name)
     if (const auto place = placeInRack(name))
         return "Send to FX " + juce::String{*place + 1};
     if (const auto inRack = settingInRack(name))
-        return inRack->setting.name;
+        return inRack->name();
     if (const auto place = placeInStrip(name); place && name.owner != Owner::instrument)
         return channelSettings.at(*place - effectPlaceCount).name;
     return "a control of a newer version";
@@ -190,10 +206,15 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
 
 juce::String shortNameOf(const SettingInRack& inRack)
 {
-    const juce::String name{inRack.setting.name};
+    const auto name = inRack.name();
+    if (name.isEmpty())
+        return "On/Off";
     if (name == "Resonance")
         return "Reso";
-    return name.replace("High ", "Hi ").replace("Low ", "Lo ").replace("Threshold", "Thresh");
+    return name.replace("High ", "Hi ")
+        .replace("Low ", "Lo ")
+        .replace("Gap sync", "Sync")
+        .replace("Threshold", "Thresh");
 }
 
 juce::String shortNameOf(const std::optional<ControlName>& name)
@@ -210,13 +231,19 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-// Another effect can stand in the place now, or none.
+// Another effect can stand in the place now, or none. And a reverb has two Gaps, of which Sync chooses one.
 juce::String whyWithoutEffect(const std::optional<ControlName>& name, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
-    if (!inRack || inRack->control.valueIn(song.effects.at(static_cast<std::size_t>(name->number - 1))))
+    if (!inRack)
         return {};
-    return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
+    const auto& effect = song.effects.at(static_cast<std::size_t>(name->number - 1));
+    if (!inRack->control.valueIn(effect))
+        return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
+    const auto* reverb = std::get_if<Reverb>(&effect);
+    if (reverb == nullptr || inRack->slider == nullptr || inRack->slider->isShown(effect))
+        return {};
+    return reverb->gapSync ? "only with Sync off" : "only with Sync on"; // Another note can switch Sync over.
 }
 
 } // namespace
@@ -230,8 +257,9 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {
-        const auto control =
-            name ? ownerText(*name) + ", " + settingText(*name) : juce::String{"Something of a newer version"};
+        auto control = name ? ownerText(*name) : juce::String{"Something of a newer version"};
+        if (const auto setting = name ? settingText(*name) : juce::String{}; setting.isNotEmpty())
+            control << ", " << setting;
         texts.push_back({control, valueOf(name, *value, song), name, whyWithoutEffect(name, song)});
     }
     return texts;
