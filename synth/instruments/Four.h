@@ -113,7 +113,7 @@ struct FourPlaces {
     Parts parts() const
     {
         const int64x2_t lowWhole = vcvtq_s64_f64(low), highWhole = vcvtq_s64_f64(high);
-        Parts result{{}, FourPlaces(vsubq_f64(low, vcvtq_f64_s64(lowWhole)), vsubq_f64(high, vcvtq_f64_s64(highWhole))).asFloats()};
+        Parts result{{}, rest().asFloats()};
         vst1q_s32(result.whole.data(), vmovn_high_s64(vmovn_s64(lowWhole), highWhole));
         return result;
     }
@@ -176,10 +176,12 @@ struct FourNeighbours {
 #if defined(__aarch64__)
         const float32x4_t a = vld1q_f32(start + places[0]), b = vld1q_f32(start + places[1]);
         const float32x4_t c = vld1q_f32(start + places[2]), d = vld1q_f32(start + places[3]);
-        const float64x2_t oddAB = vreinterpretq_f64_f32(vtrn1q_f32(a, b)), evenAB = vreinterpretq_f64_f32(vtrn2q_f32(a, b));
-        const float64x2_t oddCD = vreinterpretq_f64_f32(vtrn1q_f32(c, d)), evenCD = vreinterpretq_f64_f32(vtrn2q_f32(c, d));
-        return {Four(vreinterpretq_f32_f64(vtrn1q_f64(oddAB, oddCD))), Four(vreinterpretq_f32_f64(vtrn1q_f64(evenAB, evenCD))),
-                Four(vreinterpretq_f32_f64(vtrn2q_f64(oddAB, oddCD))), Four(vreinterpretq_f32_f64(vtrn2q_f64(evenAB, evenCD)))};
+        const auto inPairs = [](float32x4_t values) { return vreinterpretq_f64_f32(values); };
+        const auto asFour = [](float64x2_t pairs) { return Four(vreinterpretq_f32_f64(pairs)); };
+        const float64x2_t oddAB = inPairs(vtrn1q_f32(a, b)), evenAB = inPairs(vtrn2q_f32(a, b));
+        const float64x2_t oddCD = inPairs(vtrn1q_f32(c, d)), evenCD = inPairs(vtrn2q_f32(c, d));
+        return {asFour(vtrn1q_f64(oddAB, oddCD)), asFour(vtrn1q_f64(evenAB, evenCD)),
+                asFour(vtrn2q_f64(oddAB, oddCD)), asFour(vtrn2q_f64(evenAB, evenCD))};
 #elif !defined(ICONSEQUENCE_FOUR_SINGLE_NUMBERS)
         const __m128 a = _mm_loadu_ps(start + places[0]), b = _mm_loadu_ps(start + places[1]);
         const __m128 c = _mm_loadu_ps(start + places[2]), d = _mm_loadu_ps(start + places[3]);

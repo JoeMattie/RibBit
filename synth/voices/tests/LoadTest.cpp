@@ -1,5 +1,6 @@
 // How much of a processor core many notes take whose sounds have four oscillators each, also when the arpeggiator plays five
-// pitches at once in each of them. This prints it, for computers that nobody here has. A test build is many times slower than the app, so only the numbers of a release build say something.
+// pitches at once in each of them. This prints it, for computers that nobody here has. A test build is many times slower
+// than the app, so only the numbers of a release build say something.
 
 #include "synth/instruments/ControlTable.h"
 #include "synth/mix/Mixer.h"
