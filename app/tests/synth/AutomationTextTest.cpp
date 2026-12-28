@@ -27,8 +27,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"instrument.2.sweep_time", 200.0}}) == "Instrument 2, Sweep time = 200 ms");
     CHECK(linesOf({{"instrument.2.oscillator.4.sweep_time", 200.0}}) ==
           "Instrument 2, oscillator 4, Sweep time = 200 ms");
-    CHECK(linesOf({{"instrument.2.sound_volume", 0.5}}) == "Instrument 2, Volume of all four = 50%");
-    CHECK(linesOf({{"instrument.2.volume", 0.5}}) == "Instrument 2, Volume = 50%");
+    CHECK(linesOf({{"instrument.2.sound_volume", 0.5}}) == "Instrument 2, Volume of all four = -6 dB");
+    CHECK(linesOf({{"instrument.2.volume", 0.5}}) == "Instrument 2, Volume = -6 dB");
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
