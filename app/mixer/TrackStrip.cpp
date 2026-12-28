@@ -17,8 +17,8 @@ TrackStrip::TrackStrip(int number)
                     TrackSettings{}.volume)
 {
     addSends();
-    add(mute, look::colour::muteOn, getName() + " mute", "Silences this track.");
-    add(solo, look::colour::soloOn, getName() + " solo",
+    add(mute, &look::Skin::muteOn, &look::Skin::textOnMute, getName() + " mute", "Silences this track.");
+    add(solo, &look::Skin::soloOn, &look::Skin::textOnSolo, getName() + " solo",
         "Only tracks on solo are heard, and of those only the ones that are not muted.");
     mute.onClick = [this] { onMute(); };
     solo.onClick = [this] { onSolo(); };
@@ -37,11 +37,11 @@ void TrackStrip::addSends()
     }
 }
 
-void TrackStrip::add(juce::TextButton& button, juce::Colour whenOn, const juce::String& name,
-                     const juce::String& explanation)
+void TrackStrip::add(juce::TextButton& button, look::ColourName whenOn, look::ColourName wordWhenOn,
+                     const juce::String& name, const juce::String& explanation)
 {
-    button.setColour(juce::TextButton::buttonOnColourId, whenOn);
-    button.setColour(juce::TextButton::textColourOnId, look::colour::textOnMuteAndSolo);
+    look::setColour(button, juce::TextButton::buttonOnColourId, whenOn);
+    look::setColour(button, juce::TextButton::textColourOnId, wordWhenOn);
     button.setTitle(name);
     button.setTooltip(name + ". " + explanation);
     button.setToggleable(true); // Screen readers say whether it is on.

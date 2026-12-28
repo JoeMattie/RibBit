@@ -10,7 +10,7 @@ MidiSettings::MidiSettings(MidiKeyboards& midiKeyboards) : midi(midiKeyboards)
 {
     for (auto* label : {&heading, &status}) {
         label->setFont(look::font::label());
-        label->setColour(juce::Label::textColourId, look::colour::textQuiet);
+        look::setColour(*label, juce::Label::textColourId, &look::Skin::textQuiet);
         addAndMakeVisible(label);
     }
     heading.setText("MIDI keyboard", juce::dontSendNotification);

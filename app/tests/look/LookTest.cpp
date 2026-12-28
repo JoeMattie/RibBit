@@ -70,8 +70,8 @@ TEST_CASE("text is easy to read on every surface")
     }
     CHECK(contrast(textOnActive, active) >= easyToRead);
     CHECK(contrast(text, boxFill) >= easyToRead);
-    CHECK(contrast(textOnMuteAndSolo, muteOn) >= readable);
-    CHECK(contrast(textOnMuteAndSolo, soloOn) >= easyToRead);
+    CHECK(contrast(textOnMute, muteOn) >= readable);
+    CHECK(contrast(textOnSolo, soloOn) >= easyToRead);
 }
 
 TEST_CASE("selected text is easy to read, also while another window has the focus")

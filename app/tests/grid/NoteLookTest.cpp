@@ -159,7 +159,7 @@ TEST_CASE("a note is filled with the colour for its pitch, and its border has th
                     return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                 };
                 const auto border = look::instrumentColour(number), fill = look::noteFill(Pitch{pitch});
-                CHECK(difference(at(6.0f, 16.0f), fill) <= 2);                      // Left of the name.
+                CHECK(difference(at(6.0f, 12.0f), fill) <= 2);                      // Left of the name.
                 CHECK(difference(at(slot.getWidth() / 2, 5.5f), border) <= 20);     // The lip.
                 CHECK(difference(at(2.0f, 14.0f), border) <= 2);
                 CHECK(difference(at(slot.getWidth() - 3.0f, 14.0f), border) <= 2);
@@ -229,8 +229,8 @@ TEST_CASE("after the end of the pattern, the names can still be read, as far as 
 
 TEST_CASE("the border touches the fill, without a dark line between them")
 {
-    const auto isBetween = [](int value, int fill, int border, int lightBorder) {
-        return value >= std::min(fill, border) - 3 && value <= std::max(fill, lightBorder) + 3;
+    const auto isBetween = [](int value, int fill, int border, int glass, int lightBorder) {
+        return value >= std::min(fill, border) - 3 && value <= std::max(glass, lightBorder) + 3;
     };
     GridPicture picture{.slots = test::fullPattern(), .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     for (const auto scale : everyScale) {
@@ -244,6 +244,7 @@ TEST_CASE("the border touches the fill, without a dark line between them")
             const auto border = look::instrumentColour(note.instrument.value());
             const auto light = border.interpolatedWith(juce::Colours::white, 0.25f); // At the very top.
             const auto fill = look::noteFill(note.pitch);
+            const auto glass = fill.interpolatedWith(juce::Colours::white, 0.46f); // Also at the top.
             const auto slot = places.slot({5, step});
             const auto x = static_cast<int>(slot.getCentreX() * scale);
             const auto lip = 0.75f + 5.5f * static_cast<float>(note.velocity.value() - 1) / 126.0f;
@@ -252,9 +253,10 @@ TEST_CASE("the border touches the fill, without a dark line between them")
             for (auto y = static_cast<int>(std::ceil(top * scale + 1.0f)); y <= lastY; ++y) {
                 const auto pixel = image.getPixelAt(x, y);
                 CAPTURE(y);
-                CHECK(isBetween(pixel.getRed(), fill.getRed(), border.getRed(), light.getRed()));
-                CHECK(isBetween(pixel.getGreen(), fill.getGreen(), border.getGreen(), light.getGreen()));
-                CHECK(isBetween(pixel.getBlue(), fill.getBlue(), border.getBlue(), light.getBlue()));
+                CHECK(isBetween(pixel.getRed(), fill.getRed(), border.getRed(), glass.getRed(), light.getRed()));
+                CHECK(isBetween(pixel.getGreen(), fill.getGreen(), border.getGreen(), glass.getGreen(),
+                                light.getGreen()));
+                CHECK(isBetween(pixel.getBlue(), fill.getBlue(), border.getBlue(), glass.getBlue(), light.getBlue()));
             }
         }
     }

@@ -6,7 +6,7 @@
 namespace iconsequence::grid {
 
 namespace {
-constexpr float sideBorder = 2.0f, topBorder = 1.5f, faceCorner = 3.25f;
+constexpr float sideBorder = 2.0f, topBorder = 1.5f;
 
 // Lit from above, so the top edge is light and the bottom one dark. It is only white and black that let the colour
 // below through, so it fits every instrument.
@@ -39,31 +39,10 @@ void drawShines(juce::Graphics& g, const RaisedKey& key)
     }
 }
 
-// A picture is only quick to draw when its pixels fall exactly on those of the screen. So a key does not lie anywhere
-// inside a pixel, but only at a few places. The larger the keys are, the less a part of a pixel matters.
 int placesInPixel(float pixelsPerUnit)
 {
     return pixelsPerUnit < 2.0f ? 4 : pixelsPerUnit < 4.0f ? 2 : 1;
 }
-
-// Where a key lies on the pixels: the one that holds its corner, and the place in it.
-struct OnPixels {
-    OnPixels(juce::Point<float> corner, const Pixels& pixels) : places{placesInPixel(pixels.perUnit)}
-    {
-        const auto exact = (pixels.origin + corner * pixels.perUnit) * static_cast<float>(places);
-        const juce::Point nearest{std::round(exact.x), std::round(exact.y)};
-        const auto count = static_cast<float>(places);
-        pixel = {std::floor(nearest.x / count), std::floor(nearest.y / count)};
-        place = (nearest - pixel * count).roundToInt();
-    }
-
-    juce::Point<float> inPixel() const { return place.toFloat() / static_cast<float>(places); }
-    int number() const { return place.y * places + place.x; }
-
-    int places;
-    juce::Point<float> pixel;
-    juce::Point<int> place;
-};
 
 // The shading takes too long to draw it anew for every key, so it is kept as pictures: a strip for each height, with
 // one shade for each place inside a pixel. They are only for the size that was drawn last.
@@ -119,6 +98,15 @@ private:
     float perUnit = 0;
 };
 } // namespace
+
+OnPixels::OnPixels(juce::Point<float> corner, const Pixels& pixels) : places{placesInPixel(pixels.perUnit)}
+{
+    const auto exact = (pixels.origin + corner * pixels.perUnit) * static_cast<float>(places);
+    const juce::Point nearest{std::round(exact.x), std::round(exact.y)};
+    const auto count = static_cast<float>(places);
+    pixel = {std::floor(nearest.x / count), std::floor(nearest.y / count)};
+    place = (nearest - pixel * count).roundToInt();
+}
 
 Pixels Pixels::under(const juce::Component& component, const juce::Graphics& g)
 {

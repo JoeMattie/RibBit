@@ -39,6 +39,7 @@ public:
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
     void parentHierarchyChanged() override;
+    void lookAndFeelChanged() override;
 
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
