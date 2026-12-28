@@ -29,7 +29,7 @@ constexpr InstrumentNumber silentSound{2};
 /// Long and short notes, glides and stops. Instrument 2 makes no sound.
 Song busySong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.resize(2);
     song.instruments[0].controls = {{"release", 700.0}, {"glide_time", 2.0}};
     song.instruments[1].controls = {{"volume", 0.0}, {"release", 900.0}};

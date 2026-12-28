@@ -63,7 +63,7 @@ Slot randomSlot(Dice& dice)
 
 Song randomSong(Dice& dice, int tracks)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.shuffle = Shuffle{4 * dice.between(0, 25)};
     song.instruments = {pluckedWithSustain(100 * sustains[0]), pluckedWithSustain(100 * sustains[1])};
     for (int row = 0; row < rowCount; ++row)
@@ -298,7 +298,7 @@ using Edit = std::function<void(Editor&)>;
 /// comes in the middle of step 5. Typing the note on track 1 is the last thing that undo can take back.
 std::vector<float> soundOf16Steps(std::optional<int> stopAt, const Edit& edit = nullptr)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments = {pluckedWithSustain(100)};
     slotIn(song, 0, {5, 0}) = Note{.pitch = Pitch{76}};
     if (stopAt)

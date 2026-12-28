@@ -1,5 +1,6 @@
 #include "TestGrid.h"
 #include "ExamplePatterns.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -77,6 +78,8 @@ TestGrid::TestGrid()
 {
     context.engine.prepare(sampleRate, blockFrames);
     grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
+    REQUIRE(context.workspace.openSong(songWithFourPatterns()).ok());
+    settle();
 }
 
 SevenInstrumentGrid::SevenInstrumentGrid()

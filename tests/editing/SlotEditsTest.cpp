@@ -4,6 +4,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/SlotCommands.h"
 #include "tests/editing/PaperGrid.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -25,7 +26,7 @@ constexpr DragCommand copyByDragging = copySlots; // copySlots() without a dista
 struct Desk {
     Desk()
     {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.instruments.push_back({.name = "Bass", .controls = {}});
         song.instruments.push_back({.name = "Drums", .isDrum = true, .controls = {}});
         song.patterns.push_back({.id = PatternId{5}});
