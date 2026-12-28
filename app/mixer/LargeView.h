@@ -21,6 +21,7 @@ public:
     virtual void close() = 0;
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.
+    virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
     // Something was moved, or a button pressed, and this is the effect with it.
     std::function<void(juce::Component&, const Effect&)> onChange;

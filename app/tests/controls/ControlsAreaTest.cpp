@@ -530,12 +530,7 @@ namespace {
 
 /// The mouse on a slider, while the song in view changes under it.
 struct HeldRig : ControlsRig {
-    HeldRig()
-    {
-        REQUIRE(app.workspace.openSong(songWithNote()).ok());
-        app.workspace.tapSlot({0, 0});
-        deliverChanges();
-    }
+    HeldRig() { open(); }
 
     static Song songWithNote()
     {
@@ -547,6 +542,12 @@ struct HeldRig : ControlsRig {
     void change()
     {
         app.workspace.swapSong(other);
+        deliverChanges();
+    }
+    void open()
+    {
+        REQUIRE(app.workspace.openSong(songWithNote()).ok());
+        app.workspace.tapSlot({0, 0});
         deliverChanges();
     }
 
@@ -588,17 +589,50 @@ TEST_CASE("a hand that still holds a slider changes nothing in another song unti
     }
 }
 
+TEST_CASE("a hand that still holds a slider changes nothing in a song that is opened, until its next press")
+{
+    for (const char* name : {"Tempo", "Shuffle %", "Velocity"}) {
+        CAPTURE(name);
+        HeldRig rig;
+        const auto& slider = find<juce::Slider>(rig.area, name);
+        const auto middle = slider.getLocalBounds().getCentre().toFloat();
+        rig.window.pressAt(slider, middle, 1000);
+        rig.window.dragTo(slider, middle.translated(10, 0), 1100);
+        rig.deliverChanges();
+        REQUIRE(rig.app.editor.canUndo());
+        rig.open();
+        const Song opened = rig.song();
+        rig.window.dragTo(slider, middle.translated(20, 0), 1200);
+        rig.window.releaseAt(slider, middle.translated(20, 0), 1300);
+        rig.deliverChanges();
+        CHECK(rig.song() == opened);
+        CHECK_FALSE(rig.app.editor.canUndo());
+
+        rig.window.clickAt(slider, middle.translated(-30, 0), 3000);
+        rig.deliverChanges();
+        CHECK_FALSE(rig.song() == opened);
+    }
+}
+
 TEST_CASE("a number that is half typed is not meant for another song")
 {
-    HeldRig rig;
-    auto& number = find<juce::Label>(rig.area, "Tempo number");
-    number.showEditor();
-    REQUIRE(number.isBeingEdited());
-    number.getCurrentTextEditor()->setText("97");
-    rig.change();
-    CHECK_FALSE(number.isBeingEdited());
-    CHECK(rig.shown("Tempo") == "120");
-    CHECK_FALSE(rig.app.editor.canUndo());
+    for (const auto& [name, usual] : {std::pair{"Tempo", "120"}, std::pair{"Shuffle %", "0"}}) {
+        for (const auto change : {&HeldRig::change, &HeldRig::open}) {
+            CAPTURE(name);
+            CAPTURE(change == &HeldRig::open);
+            HeldRig rig;
+            auto& number = find<juce::Label>(rig.area, juce::String(name) + " number");
+            number.showEditor();
+            REQUIRE(number.isBeingEdited());
+            number.getCurrentTextEditor()->setText("97");
+            (rig.*change)();
+            CHECK_FALSE(number.isBeingEdited());
+            number.hideEditor(false); // As a click elsewhere does with a field that is still open.
+            rig.deliverChanges();
+            CHECK(rig.shown(name) == usual);
+            CHECK_FALSE(rig.app.editor.canUndo());
+        }
+    }
 }
 
 TEST_CASE("a button for the tempo that is held stops at another song, and its next press counts again")

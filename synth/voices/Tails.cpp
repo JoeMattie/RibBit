@@ -64,9 +64,16 @@ Limit limitAfter(int noteStep, const TrackSlots& track, const EndSteps& ends)
     return {stepCount, TailEnd::endOfPattern};
 }
 
+const InstrumentSound* soundOf(const Note& note, std::span<const InstrumentSound> instruments)
+{
+    const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
+    return index < instruments.size() ? &instruments[index] : nullptr;
+}
+
 /// A sound that plays, and the note where it began. Glide notes after that go on with it.
 struct Sounding {
     NoteLoudness sound;
+    const InstrumentSound* instrument;
     std::int64_t firstTick;
     Tempo tempo;
 
@@ -104,10 +111,10 @@ void forEachNote(const TrackSlots& track, const EndSteps& ends, std::span<const 
     Tempo tempo, Shuffle shuffle, Use use)
 {
     const auto start = [&](const Note& note, std::int64_t tick) -> std::optional<Sounding> {
-        const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
-        if (index >= instruments.size())
+        const InstrumentSound* sound = soundOf(note, instruments);
+        if (!sound)
             return std::nullopt;
-        return Sounding{NoteLoudness(instruments[index], framesPerStep(tempo, 1000)), tick, tempo};
+        return Sounding{NoteLoudness(*sound, note, framesPerStep(tempo, 1000)), sound, tick, tempo};
     };
 
     std::optional<Sounding> playing; // What a glide note could take over.
@@ -119,9 +126,7 @@ void forEachNote(const TrackSlots& track, const EndSteps& ends, std::span<const 
         if (!note)
             continue;
         const std::int64_t tick = stepStartTick(step, shuffle);
-        if (note->glide && playing && playing->sound.isHeldAt(playing->msAt(tick)))
-            playing->sound.glideAt(playing->msAt(tick));
-        else
+        if (!note->glide || !playing || !playing->sound.glideTo(*note, *playing->instrument, playing->msAt(tick)))
             playing = start(*note, tick);
         use(step, playing ? &*playing : nullptr, limitAfter(step, track, ends));
     }

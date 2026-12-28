@@ -489,6 +489,29 @@ TEST_CASE("after a change of type, an EQ sounds exactly like one that always had
     CHECK(different == 0);
 }
 
+TEST_CASE("a change of type under a tone does not click and ends on the new filter, also when it changes again")
+{
+    constexpr int start = 24000, soon = start + 240; // Before the first change is over.
+    const auto withType = [](Type type) { return withBand(0, band(type, 110, 9, 1)); };
+    for (const Type last : {Type::pass, Type::bell, Type::shelf}) {
+        CAPTURE(static_cast<int>(last));
+        EqEffect changed(sampleRate), usual(sampleRate);
+        Tracks one(1), other(1);
+        for (Tracks* tracks : {&one, &other})
+            fillWithTone(tracks->blocks()[0], 110, sampleRate, 0.25);
+        run(changed, one, [&](int frame) {
+            const Type type = frame < start ? Type::shelf : frame < soon ? Type::pass : last;
+            changed.follow(withType(type), allTracks(full));
+        }, 120);
+        run(usual, other, withType(last));
+        float furthest = 0;
+        for (std::size_t frame = 36000; frame < 48000; ++frame)
+            furthest = std::max(furthest, std::abs(one.left(0)[frame] - other.left(0)[frame]));
+        CHECK(furthest < 0.0001f);
+        CHECK(levelOfHighs(one) < -75);
+    }
+}
+
 TEST_CASE("a band that moves gets where it was going, also when the steps begin anew on the way")
 {
     const auto lastOf = [](bool startsAnew) {

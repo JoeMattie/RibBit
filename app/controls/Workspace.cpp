@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "SilentNotes.h"
 #include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
@@ -512,7 +513,8 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
-    if (!stopPlaying())
+    constexpr bool otherGoesOn = true;
+    if (!stopPlaying(otherGoesOn))
         return soundDoesNotStop();
     endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
@@ -521,6 +523,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
     turnOver(PatternSide::notes);
@@ -562,6 +565,7 @@ void Workspace::swapSong(SongAside& other)
         if (clip)
             clip->wasOtherSongInView = true;
 
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     listeners.call([](Listener& listener) { listener.otherSongInView(); });
     followTrackOfCursor();
     followPlayback();
@@ -586,9 +590,10 @@ Status Workspace::openAside(SongAside& other, Song song, std::optional<int> sele
 void Workspace::comeBack(bool stillPlays)
 {
     const auto now = heard.heard();
+    if (!stillPlays)
+        loopBeforeCopy.reset(); // Also when a Stop in the other song has ended this one.
     if (playing && !stillPlays) {
         playing = false;
-        loopBeforeCopy.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
     }
     if (isPlayHeard())
@@ -881,9 +886,14 @@ std::optional<AutomationNoteAt> Workspace::noteFor(const ControlName& control) c
 
 bool Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
 {
-    if (!valueInNote(control))
+    return takeOutOfNote(std::vector{control}, slider);
+}
+
+bool Workspace::takeOutOfNote(const std::vector<ControlName>& controls, HeldSlider slider)
+{
+    if (std::ranges::none_of(controls, [this](const auto& control) { return valueInNote(control).has_value(); }))
         return false;
-    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, control), slider);
+    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, controls), slider);
     return true;
 }
 
@@ -2253,6 +2263,8 @@ void Workspace::paste()
     clip->from.reset();
     const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
     carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, clip->block); silent.isNotEmpty())
+        say(silent);
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
@@ -3077,13 +3089,14 @@ bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
     return true;
 }
 
-bool Workspace::stopPlaying()
+bool Workspace::stopPlaying(bool otherGoesOn)
 {
     if (!playing)
         return true;
-    // Then the other song is about to take over from this one, and nobody hears yet whether it has.
-    const bool endsBoth = background.wasPlayedLast && goesOnInBackground();
-    if (!(endsBoth ? engine.stopBoth() : engine.stop()))
+    // The other song can be about to take over from this one, and nobody hears yet whether it has.
+    const bool endsBoth = !otherGoesOn && background.wasPlayedLast && goesOnInBackground();
+    const bool isSent = otherGoesOn ? engine.stopOnlyThis() : endsBoth ? engine.stopBoth() : engine.stop();
+    if (!isSent)
         return false;
     background.playing = background.playing && !endsBoth;
     waitAt(playhead());

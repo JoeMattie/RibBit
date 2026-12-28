@@ -1,5 +1,7 @@
 #include "synth/mix/EffectRack.h"
 
+#include "synth/mix/Headroom.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -42,8 +44,11 @@ struct Rack {
                 std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step);
+        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen);
         rack.addEndsTo({outLeft, outRight});
+        for (const auto& side : {outLeft, outRight})
+            for (const float sample : side)
+                loudest = std::max(loudest, std::abs(sample));
         left.insert(left.end(), outLeft.begin(), outLeft.end());
     }
 
@@ -56,6 +61,8 @@ struct Rack {
     Song song;
     EffectRack rack{sampleRate, blockFrames};
     TrackBuffers buffers{blockFrames};
+    WatchedPlaces* screen = nullptr;
+    float loudest = 0; ///< On both sides, of all that came back.
 };
 
 bool isAllZero(const std::vector<float>& sound)
@@ -86,9 +93,9 @@ struct SlowCompressor {
     }
 
     /// What is left of one block of track 1.
-    std::vector<float> play(float level) { return playIn(rack, level); }
+    std::vector<float> play(float level, WatchedPlaces* screen = nullptr) { return playIn(rack, level, screen); }
 
-    std::vector<float> playIn(EffectRack& played, float level)
+    std::vector<float> playIn(EffectRack& played, float level, WatchedPlaces* screen = nullptr)
     {
         const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
         const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
@@ -99,7 +106,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted);
+        played.filter(tracks, earlier, wanted, nullptr, screen);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -449,6 +456,102 @@ TEST_CASE("at Play, every amount is there at once while something rings only in 
         one.rack.startAfresh();
         CHECK(one.isLikeNew());
     }
+}
+
+TEST_CASE("the screen gets how much each of two compressors squashes, and nothing from any other place")
+{
+    SlowCompressor one(TrackFilter{}, 2);
+    one.song.effects = {TrackFilter{}, Compressor{.threshold = CompressorThreshold{-36}}, Eq{},
+        Compressor{.threshold = CompressorThreshold{-24}}, Reverb{}, Delay{}, NoEffect{},
+        Compressor{.threshold = CompressorThreshold{-36}}};
+    one.song.tracks[0].sends.fill(Volume{100});
+    one.song.tracks[0].sends[3] = one.song.tracks[0].sends[7] = Volume{0};
+    one.song.tracks[2].sends[3] = Volume{100};
+    WatchedPlaces screen;
+    screen.watch(true);
+    const auto now = [&](float level, int blocks = 300) {
+        for (int block = 0; block < blocks; ++block) {
+            screen.take();
+            one.play(level, &screen);
+        }
+        return screen.take();
+    };
+    const SquashOfPlaces loud = now(0.3f);
+    for (const std::size_t place : {0u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(loud[place] == 0);
+    CHECK(loud[3] > 3);
+    CHECK(loud[1] == doctest::Approx(loud[3] + 9).epsilon(0.01)); // The threshold is 12 dB lower, at 4:1.
+    CHECK(now(0.0001f, 2000) == SquashOfPlaces{});
+
+    now(0.3f);
+    SUBCASE("one is switched off") { std::get<Compressor>(one.song.effects[1]).isOn = false; }
+    SUBCASE("one is taken out") { one.song.effects[1] = NoEffect{}; }
+    SUBCASE("another effect takes the place of one") { one.song.effects[1] = Eq{}; }
+    const SquashOfPlaces after = now(0.3f, 1);
+    CHECK(after[1] == 0);
+    CHECK(after[3] == doctest::Approx(loud[3]).epsilon(0.01));
+}
+
+TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its tail has ended")
+{
+    WatchedPlaces screen;
+    screen.watch(true);
+    Rack one;
+    one.screen = &screen;
+    one.song.effects[0] = NoEffect{};
+    one.song.effects[1] = Reverb{};
+    one.song.tracks[3].sends[1] = Volume{100};
+    one.play(step);
+    CHECK(one.loudest > 0);
+    CHECK(screen.take()[1] * fullLevel == doctest::Approx(one.loudest));
+
+    Rack rack;
+    rack.screen = &screen;
+    rack.song.effects = {oneStep, Reverb{}, Eq{}, Reverb{.volume = Volume{20}}, NoEffect{}, Compressor{}, TrackFilter{},
+        Reverb{}};
+    rack.song.tracks[3].sends.fill(Volume{100});
+    rack.song.tracks[3].sends[7] = Volume{0};
+    screen.watch(false);
+    screen.watch(true);
+    rack.play(step);
+    const LoudnessOfPlaces both = screen.take();
+    for (const std::size_t place : {0u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(both[place] == 0);
+    CHECK(both[3] > 0);
+    CHECK(both[1] > both[3]);
+
+    SUBCASE("one is switched off while its tail can be heard")
+    {
+        std::get<Reverb>(rack.song.effects[1]).isOn = false;
+        CHECK_FALSE(isAllZero(rack.play(Rack::blockFrames, false)));
+        CHECK(rack.rack.isRinging());
+        CHECK(screen.take()[1] == 0);
+    }
+    SUBCASE("another effect takes the place of one")
+    {
+        rack.song.effects[1] = oneStep;
+        rack.play(Rack::blockFrames, false);
+        CHECK(screen.take()[1] == 0);
+    }
+    SUBCASE("no sound comes any more")
+    {
+        rack.play(2 * step, false);
+        const float before = screen.take()[1];
+        CHECK(before > 0);
+        rack.play(8 * step, false);
+        screen.take();
+        rack.play(Rack::blockFrames, false);
+        const float later = screen.take()[1];
+        CHECK(later > 0);
+        CHECK(later < before / 2);
+        for (int second = 0; second < 6; ++second)
+            rack.play(8 * step, false);
+        CHECK_FALSE(rack.rack.isRinging());
+        screen.take();
+        CHECK(screen.take() == LoudnessOfPlaces{});
+        return;
+    }
+    CHECK(screen.take()[3] > 0); // The other one goes on.
 }
 
 TEST_CASE("another song has new compressors")

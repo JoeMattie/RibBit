@@ -114,7 +114,14 @@ private:
     HeardControls::Token typingHand;
     bool hasTyped = false; // Or else the field still holds what was there when it opened.
     std::optional<OpenInstrument::ControlAt> tapSound;
-    std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
+    // For the second half of a double tap, which counts as if there had been no first one. A key ends it, because then
+    // the next tap is a new one.
+    struct Tap {
+        int press; // Its number.
+        std::optional<OpenInstrument::ControlAt> sound;
+        OpenInstrument::Setting before;
+    };
+    std::optional<Tap> lastTap;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)
 };

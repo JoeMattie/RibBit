@@ -1,5 +1,7 @@
 if(APPLE)
     set(tests_for_this_system AccentKeysMacTest.mm)
+elseif(WIN32)
+    set(tests_for_this_system ALONE TouchOnWindowsTest.cpp) # Its window is in front of all others.
 endif()
 iconsequence_app_test(shell SOURCES
     AccentKeysTest.cpp
@@ -11,6 +13,7 @@ iconsequence_app_test(shell SOURCES
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
     HalfSpeedOnPageTest.cpp
+    HeldAtSwitchTest.cpp
     HotkeysOnPageTest.cpp
     KeyGuideTest.cpp
     LargePanelTest.cpp
@@ -18,6 +21,7 @@ iconsequence_app_test(shell SOURCES
     LeftShelfOnPageTest.cpp
     MainWindowTest.cpp
     MetronomeOnPageTest.cpp
+    NoteChangesOnPageTest.cpp
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp

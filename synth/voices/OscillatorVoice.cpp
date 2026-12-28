@@ -1,6 +1,11 @@
 #include "synth/voices/OscillatorVoice.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <span>
+#include <utility>
 
 namespace iconsequence {
 
@@ -18,9 +23,10 @@ void OscillatorVoice::prepare(double newSampleRate)
     held.prepare(newSampleRate);
 }
 
-void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate)
+void OscillatorVoice::start(const PlayedNote& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate)
 {
     settings = sound;
+    isAimed = false;
     tablesOfBefore = {};
     active = true;
     leftSong = false;
@@ -29,6 +35,7 @@ void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std:
     framesLeftInTick = 0;
     output = 0;
     held.start(stepsLate);
+    held.setLength(*settings);
 
     now.start(note, *settings, RandomStream(2 * seed + 1));
     tone.start(now, RandomStream(2 * seed));
@@ -56,6 +63,10 @@ void OscillatorVoice::release()
 {
     if (active && !envelope.hasBegun())
         end();
+    if (isHeld() && now.isPitchOfRun()) {
+        endTick();
+        now.stayOnPitch();
+    }
     envelope.release();
 }
 
@@ -99,26 +110,58 @@ void OscillatorVoice::leaveSong(float faderOfTrack)
 
 void OscillatorVoice::addTo(StereoBlock out)
 {
-    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(*settings) : HeldTime::forever;
+    takeInChanges();
+    const std::int64_t timeIsOver = isHeld() ? held.framesLeft() : HeldTime::forever;
     held.moveOn(out.frames());
-    for (int frame = 0; frame < out.frames() && active; ++frame) {
+    for (int frame = 0; frame < out.frames() && active;) {
         if (frame == timeIsOver)
             release();
+        if (!active)
+            break;
         if (framesLeftInTick == 0)
             beginTick();
-        --framesLeftInTick;
-
-        const double sample = filter.next(static_cast<double>(tone.next())) * static_cast<double>(envelope.next());
-        const float gain = fader * heard.next();
-        const float left = gain * static_cast<float>(sample * leftGain.next());
-        const float right = gain * static_cast<float>(sample * rightGain.next());
-        out.left[frame] += left;
-        out.right[frame] += right;
-        output = std::abs(left) + std::abs(right);
-        active = !envelope.isFinished();
+        int frames = std::min(framesLeftInTick, out.frames() - frame);
+        if (timeIsOver > frame)
+            frames = static_cast<int>(std::min<std::int64_t>(frames, timeIsOver - frame));
+        addPart(out.part(frame, frames));
+        framesLeftInTick -= frames;
+        frame += frames;
     }
     if (!active)
         end();
+}
+
+void OscillatorVoice::addPart(StereoBlock out)
+{
+    const auto frames = static_cast<std::size_t>(out.frames());
+    std::array<float, longestTick> tones, levels;
+    std::array<double, longestTick> samples;
+    tone.fill(tones, frames);
+    std::ranges::copy(std::span(tones).first(frames), samples.begin());
+    filter.process(std::span(samples).first(frames));
+    const std::size_t sounding = envelope.fill(std::span(levels).first(frames));
+
+    Ramp leftNow = leftGain, rightNow = rightGain;
+    float size = output;
+    const auto add = [&](auto nextGain) {
+        for (std::size_t frame = 0; frame < sounding; ++frame) {
+            const double sample = samples[frame] * static_cast<double>(levels[frame]);
+            const float gain = nextGain();
+            const float left = gain * static_cast<float>(sample * leftNow.next());
+            const float right = gain * static_cast<float>(sample * rightNow.next());
+            out.left[frame] += left;
+            out.right[frame] += right;
+            size = std::abs(left) + std::abs(right);
+        }
+    };
+    if (heard.isStill())
+        add([gain = fader * heard.now()] { return gain; });
+    else
+        add([&] { return fader * heard.next(); });
+    output = size;
+    leftGain = leftNow;
+    rightGain = rightNow;
+    active = !envelope.isFinished();
 }
 
 void OscillatorVoice::end()
@@ -141,6 +184,7 @@ void OscillatorVoice::holdSoundingTables()
 
 void OscillatorVoice::endTick()
 {
+    isAimed = false;
     if (framesLeftInTick == 0)
         return;
     // Everything goes back to the start of the tick, and moves on only by what has been heard since.
@@ -149,9 +193,18 @@ void OscillatorVoice::endTick()
     framesLeftInTick = 0;
 }
 
+void OscillatorVoice::takeInChanges()
+{
+    if (std::exchange(isAimed, true))
+        return;
+    now.aimAt(*settings, stepLength);
+    if (!now.isPitchOfRun())
+        held.setLength(*settings);
+}
+
 void OscillatorVoice::beginTick()
 {
-    now.aimAt(*settings, stepLength);
+    takeInChanges();
     const int frames = framesInTick = framesLeftInTick = now.framesInNextTick();
     atTickStart = now;
     now.moveOn(frames);

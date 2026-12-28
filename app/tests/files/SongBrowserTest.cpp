@@ -42,6 +42,8 @@ struct Browsing {
         const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
         while (!test() && juce::Time::getMillisecondCounter() < end) {
             rig.keeper->deliver();
+            if (rig.keeperB != nullptr)
+                rig.keeperB->deliver();
             test::deliverMessages();
             juce::Thread::sleep(1);
         }
@@ -643,6 +645,61 @@ TEST_CASE("browsing: what was pressed for one song is done for that one, also wh
         CHECK(desk.songInView() == WhichSong::b);
         CHECK(desk.file() == fileInB);
     }
+}
+
+TEST_CASE("browsing: Delete that was pressed for one song never means the file of the one that is in view by then")
+{
+    Browsing rig{30, 10'000};
+    auto& desk = rig.rig.desk;
+    const auto car = rig.stick / "Band/Car.rib";
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.addToKeeper(car);
+    desk.show(WhichSong::b);
+    rig.openSong(car);
+    desk.show(WhichSong::a);
+    rig.settle();
+    rig.goTo(rig.stick / "Band");
+    rig.choose(car);
+    rig.disk.stopAnswering(rig.stick);
+    rig.browser.deleteChosen();
+    desk.show(WhichSong::b);
+    rig.rig.settle();
+    REQUIRE(desk.question() == nullptr);
+    rig.disk.letAnswer(rig.stick);
+    REQUIRE(rig.waitUntil([&] { return desk.question() != nullptr; }));
+    CHECK(rig.rig.asked() == questions::quoted("Car.rib") + " was not deleted.");
+    CHECK(rig.rig.askedText() == "It is open in B.");
+    rig.rig.answer("OK");
+    CHECK(desk.file() == fileOf(car));
+}
+
+TEST_CASE("browsing: a move that was pressed for one song takes it along, also when the other one is in view by then")
+{
+    Browsing rig{30, 10'000};
+    auto& desk = rig.rig.desk;
+    const auto bus = rig.songs / "Bus.rib", demos = rig.songs / "Demos";
+    test::DeskRig::putOnDisk(fileOf(bus), "bus");
+    REQUIRE(fileOf(demos).createDirectory().wasOk());
+    rig.openSong(bus);
+    rig.goTo(rig.songs);
+    const auto rowOf = [&rig](const Path& path) {
+        const auto found = std::ranges::find(rig.browser.rows(), path, &SongBrowser::Row::path);
+        REQUIRE(found != rig.browser.rows().end());
+        return *found;
+    };
+    const auto song = rowOf(bus), folder = rowOf(demos);
+    rig.disk.stopAnswering(rig.songs);
+    rig.browser.moveSong(song, folder);
+    desk.show(WhichSong::b);
+    rig.rig.edit(144);
+    rig.rig.settle();
+    REQUIRE_FALSE(rig.browser.moved());
+    rig.disk.letAnswer(rig.songs);
+    REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
+    CHECK_FALSE(rig.browser.moved()->whyNot);
+    CHECK(rig.rig.keeper->file() == demos / "Bus.rib");
+    CHECK(desk.songInView() == WhichSong::b);
+    CHECK(desk.file() == juce::File{});
 }
 
 TEST_CASE("browsing: while the shown folder is read again, its songs stay in sight")

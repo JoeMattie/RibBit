@@ -329,6 +329,24 @@ TEST_CASE("several files: nothing begins when the folder cannot be used")
     }
 }
 
+TEST_CASE("several files: nothing begins when one of them has a second name for its data on a stick")
+{
+    for (const Kind kind : {Kind::move, Kind::rename}) {
+        Rig rig(kind);
+        const std::vector<FileStep> steps = stepsFor(kind);
+        const fs::path second = songs / "Bus x new.rib";
+        rig.disk.drivesThatRenameInSteps = {songs, drafts};
+        rig.disk.keepsBothNames = true;
+        rig.disk.files[second] = rig.disk.files.at(steps.front().file);
+        const SeveralFilesEnd end = rig.change(steps);
+        REQUIRE(end.inTheWay);
+        CHECK(end.inTheWay->step == steps.front());
+        CHECK(end.inTheWay->why.trouble == SaveTrouble::dataHasTwoNames);
+        rig.disk.takeAway(second);
+        rig.checkNothingDone();
+    }
+}
+
 TEST_CASE("several files: nothing begins when only one of the new paths is too long")
 {
     Rig rig(Kind::move);

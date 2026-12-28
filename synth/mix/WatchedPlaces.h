@@ -1,0 +1,46 @@
+#pragma once
+
+#include "core/model/Effects.h"
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+
+namespace iconsequence {
+
+/// For each place of the rack, how many decibels a compressor takes away there. Its Gain does not count. Never below 0,
+/// and 0 where none is at work.
+using SquashOfPlaces = std::array<float, effectPlaceCount>;
+
+/// For each place of the rack, how loud the reverb there is by itself, after its Volume and before Master. 1 is 0 dB on
+/// a track, as for the meters of the tracks. 0 where none is at work.
+using LoudnessOfPlaces = std::array<float, effectPlaceCount>;
+
+/// One number for each place of the rack that changes all the time. It is for a picture, so the sound thread writes on
+/// without a look at who reads.
+class WatchedPlaces {
+public:
+    /// Whether they are on screen from now on. All begin at 0. Screen's thread.
+    void watch(bool areOnScreen);
+    /// While they are not, all this costs the sound thread one look at one number in each block. Any thread.
+    bool areWatched() const { return onScreen.load(std::memory_order_relaxed); }
+
+    /// The most in each place since the last call. When no new sound was worked out since then, the last one still
+    /// counts, because what is heard goes on. Screen's thread.
+    std::array<float, effectPlaceCount> take();
+
+    /// The most in one place while a block was worked out, and what it was at the end. Sound thread, like clear().
+    void show(std::size_t place, float mostOfBlock, float lastOfBlock);
+    void clear();
+
+private:
+    struct Place {
+        std::atomic<float> most{0}; ///< Since take().
+        std::atomic<float> last{0};
+    };
+
+    std::array<Place, effectPlaceCount> places;
+    std::atomic<bool> onScreen{false};
+};
+
+} // namespace iconsequence

@@ -2,6 +2,8 @@
 
 #include "EffectSettings.h"
 #include "SliderBox.h"
+#include "pedals/PedalButton.h"
+#include "pedals/PedalSlider.h"
 
 #include <map>
 
@@ -19,6 +21,7 @@ public:
     void forgetInput();
 
     const juce::OwnedArray<SliderBox>& boxes() const { return sliders; }
+    const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
     std::function<void(SliderBox&, const Effect&)> onChange; // A box was moved, and this is the effect with it.
     std::function<void()> beforePress;                       // For a last call of show().
@@ -28,7 +31,7 @@ public:
     void resized() override;
 
 private:
-    void add(const EffectSetting&);
+    void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
     void changeWith(const EffectSetting&, SliderBox&);
     void takeBack(const EffectSetting&, SliderBox&);
@@ -38,6 +41,7 @@ private:
 
     const EffectKind& kind;
     const int rowsInHeight;
+    const std::shared_ptr<const PedalDesign> pedal;
     Effect shown;
     juce::String hint;
     // Both are in the order of the rows.

@@ -4,7 +4,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <numbers>
 #include <vector>
@@ -85,6 +87,42 @@ TEST_CASE("a harmonic that becomes too high fades out when the pitch rises slowl
     }
     CHECK(before == 0);
     CHECK(steepest < 1e-3);
+}
+
+TEST_CASE("an oscillator plays a whole tick like its samples one by one, to the last bit")
+{
+    const WaveTable first = onlyHarmonic(161), second = onlyHarmonic(3);
+    const WaveSource full{.table = &first}, thin{.table = &second};
+    Oscillator whole, single;
+    whole.start(full, 0.002, 1, 0.3);
+    single.start(full, 0.002, 1, 0.3);
+    float loudest = 0;
+    for (int tick = 0; tick < 400; ++tick) {
+        const double pitch = 0.002 * std::exp2(2 * std::sin(tick / 20.0)); // Through many layers, up and down.
+        const double loudness = tick % 90 < 80 ? 1 : 0;
+        const std::size_t frames = tick % 7 == 0 ? 5 : static_cast<std::size_t>(longestTick);
+        const bool isFading = tick % 50 < 10;
+        for (Oscillator* one : {&whole, &single})
+            if (isFading)
+                one->beginTick(thin, full, pitch, loudness, static_cast<int>(frames));
+            else
+                one->beginTick(full, pitch, loudness, static_cast<int>(frames));
+        FoursOfTick shares, sound;
+        for (std::size_t four = 0; four < sound.size(); ++four) {
+            shares[four] = Four::of(1 - static_cast<float>(four) / 100);
+            sound[four] = Four::of(0);
+        }
+        whole.addTo(sound, frames, isFading ? &shares : nullptr);
+        std::array<float, longestTick> samples;
+        for (std::size_t four = 0; four < sound.size(); ++four)
+            sound[four].to(samples.data() + 4 * four);
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const float wanted = single.next(isFading ? 1 - static_cast<float>(frame / 4) / 100 : 0);
+            CHECK(samples[frame] == wanted);
+            loudest = std::max(loudest, std::abs(wanted));
+        }
+    }
+    CHECK(loudest > 0.5F);
 }
 
 TEST_CASE("a tone that jumps too high fades out at its last pitch, and comes back at the new one")

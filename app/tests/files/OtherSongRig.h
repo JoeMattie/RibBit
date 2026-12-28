@@ -46,6 +46,7 @@ struct TwoSongs {
 struct SongWindowRig : RealRig {
     explicit SongWindowRig(const AppFolders& usedFolders, const juce::File& toOpen = {}) : RealRig(usedFolders)
     {
+        REQUIRE(waitUntil([this] { return desk.canChangeSongs(); })); // First it looks for songs from a crash.
         if (toOpen != juce::File{})
             open(toOpen);
         openSongWindow();

@@ -50,7 +50,10 @@ bool tabInto(juce::Component& inFront, bool isBackwards)
 }
 } // namespace
 
-class PageView::Page final : public juce::Component, public PanelHost, private juce::KeyListener {
+class PageView::Page final : public juce::Component,
+                             public PanelHost,
+                             private Workspace::Listener,
+                             private juce::KeyListener {
 public:
     explicit Page(AppModel& model)
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
@@ -80,10 +83,15 @@ public:
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
+        context.workspace.addListener(this);
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
-    ~Page() override { listenForKeys(nullptr); }
+    ~Page() override
+    {
+        context.workspace.removeListener(this);
+        listenForKeys(nullptr);
+    }
 
     void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) override
     {
@@ -318,6 +326,8 @@ private:
             return *drawer;
         return question != nullptr ? *question : *panel;
     }
+
+    void letGoOfSong() override { lastInput.endPresses(); }
 
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override

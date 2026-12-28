@@ -92,6 +92,18 @@ TEST_CASE("Save during a Save as is not lost when somebody opens the window for 
     rig.isAllInNewFile();
 }
 
+TEST_CASE("Save during a Save as is not lost when somebody cancels Overwrite meanwhile")
+{
+    DuringSaveAs<DeskRig> rig;
+    DeskRig::putOnDisk(rig.song("Ferry"), "ferry");
+    rig.desk.save();
+    rig.desk.overwrite(rig.song("Ferry"), {});
+    rig.settle();
+    rig.answer("Cancel");
+    rig.saveAsWorks();
+    rig.isAllInNewFile();
+}
+
 TEST_CASE("Save during the first Save as of a new song is not lost when somebody cancels a second Save as")
 {
     DeskRig rig;
@@ -190,6 +202,14 @@ TEST_CASE("Save during a Save as that is not finished waits until somebody knows
         rig.answer("Keep trying");
         rig.isNothingWritten();
         SUBCASE("without another word") {}
+        SUBCASE("after Cancel at Overwrite")
+        {
+            DeskRig::putOnDisk(rig.song("Ferry"), "ferry");
+            rig.desk.overwrite(rig.song("Ferry"), {});
+            rig.settle();
+            rig.answer("Cancel");
+            rig.isNothingWritten();
+        }
         SUBCASE("after a second Save, which asks again and writes nothing")
         {
             rig.desk.save();
@@ -352,8 +372,11 @@ TEST_CASE("Save in the question at New, Open and closing the app goes into the n
             rig.settle();
             rig.saveAsWorks();
             CHECK(rig.tempoIn("Bus") == Tempo{97});
-            REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
-            rig.answer(way == Way::open ? "Save and open" : "Save");
+            CHECK((rig.desk.question() == nullptr) == isSavePressedToo); // Nobody is asked about the same twice.
+            if (!isSavePressedToo) {
+                REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
+                rig.answer(way == Way::open ? "Save and open" : "Save");
+            }
             CHECK(rig.tempoIn("Tram") == Tempo{144});
             CHECK(rig.tempoIn("Bus") == Tempo{97});
             CHECK(hasClosed == (way == Way::close));
@@ -467,13 +490,15 @@ TEST_CASE("Save during a Save as to a drive that goes away writes nothing into t
         rig.answer("Keep trying");
         isStillUnsaved();
 
-        save.isGone = false; // The drive is back. The app looks every ten seconds, and there is no Tram.
-        REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }, 30'000));
-        CHECK(rig.desk.question()->title == questions::quoted("Tram.rib") + " was not saved.");
-        CHECK_FALSE(save.tram.exists());
-        isStillUnsaved();
-        rig.answer("Try again");
-        CHECK(rig.waitUntil([&] { return rig.desk.file() == save.tram && !rig.desk.hasUnsavedChanges(); }));
+        save.isGone = false; // The drive is back. The app looks every ten seconds, and then it finishes the Save as.
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == save.tram; }, 30'000));
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(save.tram.existsAsFile());
+        CHECK_FALSE(save.tram.loadFileAsString().contains("144")); // That came after the Save as.
+        save.isOldFileAsItWas();
+        rig.desk.save();
+        CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
         CHECK(save.tram.loadFileAsString().contains("144"));
         save.isOldFileAsItWas();
     }

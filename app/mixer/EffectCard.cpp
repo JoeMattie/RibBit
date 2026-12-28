@@ -1,5 +1,7 @@
 #include "EffectCard.h"
 
+#include <cmath>
+
 namespace iconsequence::mixer {
 
 namespace {
@@ -30,6 +32,24 @@ void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool
     g.drawText(getName(), words.withTrimmedTop(24), juce::Justification::centred, false);
 }
 
+void EffectCard::RemoveButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse)
+{
+    pedal = std::move(pedalToUse);
+    repaint();
+}
+
+void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (pedal == nullptr)
+        return TextButton::paintButton(g, isHovered, isPressed);
+    if (isHovered)
+        drawTouched(g, pedal->lettersOfTitle(), getLocalBounds(), isPressed);
+    g.setFont(look::font::heading());
+    drawOnPedal(g, pedal->lettersOfTitle(), getButtonText(), getLocalBounds(), juce::Justification::centred);
+    if (hasKeyboardFocus(false))
+        drawFocusOnPedal(g, getLocalBounds());
+}
+
 EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 {
     setName("FX " + juce::String(number));
@@ -52,7 +72,7 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = [this] { onEdit(); };
     showLargeViewOpen(false);
-    for (auto* button : {&onButton, &edit, &takeOut}) {
+    for (auto* button : std::initializer_list<juce::TextButton*>{&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
@@ -90,7 +110,7 @@ void EffectCard::openListOfKinds()
 
 void EffectCard::show(const Effect& effect)
 {
-    const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
+    const auto before = std::exchange(shown, effect);
     plus.setVisible(isEmpty());
     onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
@@ -101,15 +121,43 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    if (isOtherKind)
-        repaint();
+    if (before.index() != effect.index())
+        changeKind();
+    else if (pedal != nullptr && before != effect)
+        repaint(pedal->screen);
+}
+
+void EffectCard::changeKind()
+{
+    pedal = nullptr;
+    for (const auto* each : controls)
+        if (each->isVisible())
+            pedal = each->design();
+    onButton.standOn(pedal);
+    takeOut.standOn(pedal);
+    setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
+    resized();
+    repaint();
+}
+
+void EffectCard::showSquashed(float decibels)
+{
+    const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
+    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::setSampleRate(double rate)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
 {
     for (auto* each : controls)
         each->showHint(hint);
-    edit.setButtonText(isOpen ? "All FX" : "Edit");
+    edit.setButtonText(isOpen ? juce::String::charToString(0x2039) + "  All FX" : "Edit"); // As on the page of a skin.
     edit.setTitle(isOpen ? "Back to all effects" : "Edit " + getName());
     edit.setTooltip(isOpen ? "Shows the sends and all effects again." : "Shows all settings of " + getName() + ".");
 }
@@ -124,6 +172,8 @@ void EffectCard::paint(juce::Graphics& g)
 {
     if (plus.isVisible())
         return;
+    if (pedal != nullptr)
+        return paintPedal(g);
     g.setColour(look::colour::divider);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
     g.setColour(look::colour::text);
@@ -134,9 +184,28 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
 }
 
+void EffectCard::paintPedal(juce::Graphics& g)
+{
+    pedal->body.draw(g, {});
+    if (g.clipRegionIntersects(pedal->screen))
+        pedal->paintScreen(g, shown, sound);
+    g.setFont(look::font::heading());
+    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
+    g.setFont(look::font::label());
+    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    pedal->paintName(g);
+}
+
 void EffectCard::resized()
 {
     plus.setBounds(getLocalBounds());
+    if (pedal != nullptr) {
+        onButton.setBounds(pedal->onField);
+        takeOut.setBounds(pedal->remove);
+        for (auto* each : controls)
+            each->setBounds(getLocalBounds());
+        return;
+    }
     auto area = getLocalBounds().reduced(insideEdge, 5);
     auto header = area.removeFromTop(headerHeight);
     onButton.setBounds(header.removeFromLeft(onWidth));

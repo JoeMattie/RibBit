@@ -292,7 +292,7 @@ void ControlsArea::refresh()
 }
 
 /// What a hand has begun here was meant for the song that was in view before.
-void ControlsArea::otherSongInView()
+void ControlsArea::letGoOfSong()
 {
     for (auto* number : {&tempo, &shuffle, &velocity})
         number->forgetInput();
