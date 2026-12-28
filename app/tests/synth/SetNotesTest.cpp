@@ -388,6 +388,39 @@ TEST_CASE("Set notes stands between the right arrow and Copy, and everything in 
     });
 }
 
+TEST_CASE("the longest name of a sound ends before the arrow at the end of its button")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto buttonWithTheName = [&](const std::string& name) {
+            auto sound = test::smallPresets()[0].sound;
+            sound.name = name;
+            REQUIRE(rig.workspace.change(replaceInstrument(InstrumentNumber{1}, sound)));
+            rig.settle();
+            auto& button = test::buttonNamed(row, "Sound: " + toText(name));
+            return button.createComponentSnapshot(button.getLocalBounds(), true, 1.0f);
+        };
+        // How many columns of pixels at the right end look the same.
+        const auto sameAtTheEnd = [](const juce::Image& one, const juce::Image& other) {
+            for (int x = one.getWidth() - 1; x >= 0; --x)
+                for (int y = 0; y < one.getHeight(); ++y)
+                    if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                        return one.getWidth() - 1 - x;
+            return one.getWidth();
+        };
+
+        const auto withoutLetters = buttonWithTheName(".");
+        const auto arrow = withoutLetters.getHeight() / 2 + 6;
+        for (const std::string name :
+             {"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "Warm brass with a slow filter and echoes"}) {
+            INFO(name);
+            REQUIRE(static_cast<int>(name.size()) == longestInstrumentName);
+            const auto same = sameAtTheEnd(buttonWithTheName(name), withoutLetters);
+            CHECK(same >= arrow);
+            CHECK(same < withoutLetters.getWidth() / 2);
+        }
+    });
+}
+
 TEST_CASE("everything that the line for a name says can be read beside Set notes")
 {
     SetNotesRig rig{Place::page};

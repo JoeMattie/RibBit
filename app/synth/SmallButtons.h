@@ -26,6 +26,7 @@ public:
     void showName(const juce::String&);
 
 private:
+    void resized() override;
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundNameButton)
