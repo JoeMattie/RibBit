@@ -37,9 +37,9 @@ struct Rule {
     float blur = 6.5f;
 
     // The instruments have a gradient of their own, which is made in the same way, but with less blur down. It shows in
-    // the lower half of each filled slot. The edges of these halves are blurred, so that they make no stripes.
+    // the lower half of each filled slot. These halves are blurred, and then counted this many times, up to 1.
     float instrumentBlurDown = 3.0f;
-    float edgeAcross = 6.5f, edgeDown = 5.0f;
+    float edgeAcross = 6.5f, edgeDown = 5.0f, halfGain = 1.5f;
 };
 constexpr Rule rule{};
 
@@ -492,7 +492,7 @@ template <int width, int height> struct Points {
             for (const auto channel : channels)
                 for (size_t x = 0; x < width; ++x) {
                     auto& shown = (row.*channel)[x];
-                    shown += std::min(1.0f, strength * filled[x]) * ((other.*channel)[x] - shown);
+                    shown += strength * std::min(1.0f, rule.halfGain * filled[x]) * ((other.*channel)[x] - shown);
                 }
             return row;
         };

@@ -232,7 +232,7 @@ TEST_CASE("the picture of a song changes with the colour of an instrument, also 
         for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x)
                 most = std::max(most, largestDifference(before.getPixelAt(x, y), after.getPixelAt(x, y)));
-        CHECK(most > 40);
+        CHECK(most > 15);
     }
 }
 

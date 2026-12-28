@@ -278,13 +278,13 @@ TEST_CASE("a gradient has the colours that the calculation gives")
         {0xffa45d1a, 0xffa45d1a, 0xffac6d11, 0xffaf8707, 0xffb7782f, 0xff9341ab, 0xffad368d, 0xffc23575, 0xffc23575},
     }};
     constexpr Inside withInstruments{{
-        {0xff045a41, 0xff055a40, 0xff235d39, 0xff205951, 0xff933eaf, 0xff9039b3, 0xff533ebe, 0xff3540bc, 0xff3540bc},
-        {0xff055c42, 0xff065c42, 0xff275d39, 0xff205951, 0xff9142ae, 0xff9039b3, 0xff523ebe, 0xff3440bc, 0xff3440bc},
-        {0xff367b55, 0xff3b7953, 0xff896836, 0xff46684c, 0xff8265a7, 0xff8544b5, 0xff3e42be, 0xff3147bd, 0xff3147bd},
-        {0xff9f6227, 0xffa16229, 0xffae7451, 0xffaa8623, 0xffb36a74, 0xff793fbb, 0xff404dbf, 0xff4f72c3, 0xff4f73c3},
-        {0xffa85f24, 0xffa86024, 0xffb46d26, 0xffb1922e, 0xffb88439, 0xff8144b8, 0xff803fac, 0xffa74290, 0xffa84290},
-        {0xffa45d1b, 0xffa45d1b, 0xffad6d12, 0xffaf8809, 0xffb7792f, 0xff9341ab, 0xffac368e, 0xffa66fbe, 0xffa373c4},
-        {0xffa45d1a, 0xffa45d1a, 0xffac6d11, 0xffaf8707, 0xffb7782f, 0xff9341ab, 0xffad368d, 0xffa471c0, 0xffa174c6},
+        {0xff04573e, 0xff05573e, 0xff235d39, 0xff205850, 0xff9439af, 0xff9038b3, 0xff533ebe, 0xff3540bc, 0xff3540bc},
+        {0xff05573f, 0xff06583e, 0xff275d38, 0xff205850, 0xff943aaf, 0xff9038b3, 0xff523ebe, 0xff3440bc, 0xff3440bc},
+        {0xff3f663f, 0xff43653e, 0xff8a6633, 0xff486348, 0xff934aab, 0xff873db5, 0xff3e41be, 0xff3043bc, 0xff3043bc},
+        {0xffa06226, 0xffa16228, 0xffb96d40, 0xffaa8621, 0xffb46a74, 0xff793fbb, 0xff3e44be, 0xff4451bd, 0xff4551bd},
+        {0xffa85f24, 0xffa86024, 0xffb46d26, 0xffb39223, 0xffb98436, 0xff8144b8, 0xff803eac, 0xffa83f8e, 0xffa83f8e},
+        {0xffa45d1b, 0xffa45d1b, 0xffad6d12, 0xffaf8809, 0xffb7792f, 0xff9341ab, 0xffac368e, 0xffbb4c8b, 0xffbb4d8d},
+        {0xffa45d1a, 0xffa45d1a, 0xffac6d11, 0xffaf8707, 0xffb7782f, 0xff9341ab, 0xffad368d, 0xffbb4c8b, 0xffba4e8d},
     }};
     const auto check = [&](const juce::Image& gradient, const Inside& inside, int tolerance) {
         REQUIRE(gradient.getBounds() == juce::Rectangle{134, 68});
@@ -303,7 +303,7 @@ TEST_CASE("a gradient has the colours that the calculation gives")
     }
     SUBCASE("with those of their instruments") // These are worked out at half the points each way.
     {
-        check(patterns::gradientOf(someNotes()), withInstruments, 4);
+        check(patterns::gradientOf(someNotes()), withInstruments, 3);
     }
 }
 
@@ -337,7 +337,7 @@ TEST_CASE("the same notes with another instrument give another chip, at every si
 {
     const auto with = [](int instrument) {
         Pattern pattern;
-        for (int step = 0; step < stepCount; step += 4)
+        for (int step = 0; step < stepCount; step += 2)
             pattern.at({1, step}) = Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{instrument}};
         return patterns::colouredPattern(pattern, soundsAt({}, {builtIn("Kick"), builtIn("Kick"), builtIn("Kick")}));
     };
@@ -352,7 +352,7 @@ TEST_CASE("the same notes with another instrument give another chip, at every si
         for (int y = 0; y < one.getHeight(); ++y)
             for (int x = 0; x < one.getWidth(); ++x)
                 most = std::max(most, largestDifference(one.getPixelAt(x, y), other.getPixelAt(x, y)));
-        CHECK(most > 15);
+        CHECK(most > 5);
     }
 }
 
@@ -415,9 +415,9 @@ TEST_CASE("a chip has no steps at any size")
         int width, fewNotes, manyNotes, withInstruments;
     };
     // On a page of 1280 x 800, normal and sharp, as large as the picture itself, and on a sharp screen of 6016 pixels.
-    // The colours change faster from the upper to the lower half of a note, as in the approved pictures.
+    // The colours change a little faster from the upper to the lower half of a note, as in the approved pictures.
     for (const auto& limits :
-         {Limits{37, 4, 48, 60}, Limits{74, 2, 24, 34}, Limits{132, 2, 13, 20}, Limits{174, 2, 13, 18}}) {
+         {Limits{37, 4, 48, 52}, Limits{74, 2, 24, 27}, Limits{132, 2, 13, 15}, Limits{174, 2, 13, 15}}) {
         CAPTURE(limits.width);
         const juce::Point size{limits.width, limits.width / 2};
         for (const auto& pattern : {oneNote, kicks})

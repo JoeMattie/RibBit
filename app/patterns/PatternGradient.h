@@ -42,8 +42,9 @@ inline constexpr int slotsForFullColour = 26;
 // How much of these colours a chip has away from its notes, from 0.2 for one filled slot to 1. The rest is dark.
 float brightnessWith(int filled);
 
-// How strongly the colours of the instruments show below those of the notes. With 0, only the notes have colour.
-inline constexpr float usualInstrumentStrength = 1.5f;
+// How far a chip goes from the colours of its notes to those of their instruments, at most: from 0, where only the
+// notes have colour, to 1.
+inline constexpr float usualInstrumentStrength = 0.3f;
 
 // How many points a gradient has: 132 x 66, 24 x 12 or 12 x 6. The fewer, the faster, so a small chip needs only few.
 enum class Fineness { full, small, tiny };
