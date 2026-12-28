@@ -154,6 +154,11 @@ bool hasAudibleNotesOf(InstrumentNumber instrument, const Song& song, const Colu
     return false;
 }
 
+Error soundDoesNotStop()
+{
+    return {ErrorKind::refused, "The sound is not responding right now, so the song was not opened. Try again."};
+}
+
 } // namespace
 
 Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, HeardPlayhead& heardToUse,
@@ -165,10 +170,12 @@ Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, HeardPlayhead
       heardChanges(heardChangesToFollow),
       songChanges(songChangesToFollow),
       toggles(togglesToUse),
+      heardControls(engineToUse),
       held(engineToUse),
       toldPlayhead(startOfSong(editor.song()))
 {
     knownOrder = editor.song().order;
+    heardControls.followSong(editor.snapshot());
     waitAt(startOfSong(editor.song()));
     heardChanges.addChangeListener(this);
     songChanges.addChangeListener(this);
@@ -506,11 +513,11 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
     if (!stopPlaying())
-        return Error{ErrorKind::refused,
-                     "The sound is not responding right now, so the song was not opened. Try again."};
+        return soundDoesNotStop();
     endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
+    heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     followedInHistory.reset();
@@ -547,6 +554,7 @@ void Workspace::swapSong(SongAside& other)
     held.changeSongs();
     editor.swapSong(other.edited);
     comeBack(otherPlays);
+    heardControls.changeSongs(editor.snapshot(), playing);
     waitingPlayhead.step = step;
     for (auto& clip : clipboards)
         if (clip)
@@ -558,6 +566,18 @@ void Workspace::swapSong(SongAside& other)
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
     tellModeChanged();
+}
+
+Status Workspace::openAside(SongAside& other, Song song, std::optional<int> selectedRow)
+{
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    if (goesOnInBackground() && !engine.stopInBackground())
+        return soundDoesNotStop();
+    background.playing = false; // At once, because what is still heard is not the new song.
+    other = SongAside{std::move(song), selectedRow};
+    followPlayback();
+    return Done{};
 }
 
 /// Catches up with what the song has done in the background.
@@ -797,9 +817,27 @@ const Workspace::SettingsWithNote& Workspace::settingsWithNote() const
     return shownSettings;
 }
 
-const Song& Workspace::songOnControls() const
+const Song& Workspace::songWithNote() const
 {
     return noteOnControls() ? *settingsWithNote().shown : editor.song();
+}
+
+const Song& Workspace::songOnControls() const
+{
+    const Song* asHeard = noteOnControls() ? nullptr : heardControls.over(editor.snapshot());
+    return asHeard ? *asHeard : songWithNote();
+}
+
+void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)
+{
+    // An armed note keeps the controls for itself.
+    const bool haveMoved = heardControls.update({.instrument = currentInstrument,
+                                                 .isPlaying = playing && !armed,
+                                                 .playCommand = playCommand,
+                                                 .now = now,
+                                                 .delaySeconds = heard.delaySeconds()});
+    if (haveMoved)
+        listeners.call([](Listener& listener) { listener.heardControlsMoved(); });
 }
 
 bool Workspace::moveControl(const ControlName& control, const ControlValue& value, HeldSlider slider)
@@ -821,8 +859,10 @@ bool Workspace::moveControl(const ControlName& control, const ControlValue& valu
 
 void Workspace::keepByHand(const ControlName& control)
 {
-    if (playing)
-        engine.keepByHand(control);
+    if (!playing)
+        return;
+    engine.keepByHand(control);
+    heardControls.changedByHand(control);
 }
 
 std::optional<ControlValue> Workspace::valueInNote(const ControlName& control) const
@@ -1025,7 +1065,7 @@ void Workspace::sendSong()
 {
     if (!triedChange && !soundInNote && !hearsArmedNote())
         return engine.setSong(editor.snapshot());
-    auto song = std::make_shared<Song>(hearsArmedNote() ? songOnControls() : editor.song());
+    auto song = std::make_shared<Song>(hearsArmedNote() ? songWithNote() : editor.song());
     if (triedChange)
         triedChange(*song);
     if (soundInNote && static_cast<int>(song->instruments.size()) < InstrumentNumber::highest)
@@ -2673,6 +2713,7 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// tapped during playback or a copy placed by right click then. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
+    heardControls.followSong(editor.snapshot());
     const auto& order = editor.song().order;
     const int before = shown;
     const bool showsHeldColumn = heldColumn && heldColumn == identityAt(knownOrder, shown);

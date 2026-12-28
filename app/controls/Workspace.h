@@ -6,6 +6,7 @@
 #include "ChordTracks.h"
 #include "CopyStep.h"
 #include "HalfDone.h"
+#include "HeardControls.h"
 #include "HeardPlace.h"
 #include "HeardSteps.h"
 #include "HeldNotes.h"
@@ -160,6 +161,9 @@ public:
     /// Both songs share the cursor, the selected slots, what copy() holds and the step of the playhead. What a hand has
     /// begun ends in the song where it belongs, such as a drag, a chord or a recording. Record is off then.
     void swapSong(SongAside&);
+    /// Opens another song in place of the one that is not in view, and starts it afresh as openSong() does. The one in
+    /// view goes on. On an Error the other one stays as it was, and plays on.
+    Status openAside(SongAside&, Song, std::optional<int> selectedRow = std::nullopt);
     /// Whether the song that is heard is the one that is not in view. After Play in this one, that one goes on to the
     /// end of its step. Until then, both this and isPlaying() are true.
     bool isPlayingInBackground() const;
@@ -199,15 +203,28 @@ public:
     std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
     /// The note whose changes the controls show: the armed one, or the selected one while the song is stopped.
     std::optional<AutomationNoteAt> noteOnControls() const;
-    /// The settings that the controls show: those of the song, and over them what that note changes. This is for the
-    /// screen. Whatever saves or copies something takes it from the song. The keys sound as an armed note has it while the
-    /// song is stopped, and never as a selected one has it. Good until the song or the note is another one.
+    /// The settings of the song, and over them what that note changes. This is what a hand on a control changes. The
+    /// keys sound as an armed note has it while the song is stopped, and never as a selected one has it. Good until the
+    /// song or the note is another one.
+    const Song& songWithNote() const;
+    /// What the controls show. While the song plays and no note is armed, that is what is heard: the settings of the
+    /// song, and over them what automation has made of them. This is for the screen alone. Whatever saves or copies
+    /// something takes it from the song. Good until the next edit or screen refresh.
     const Song& songOnControls() const;
     /// Moves a control by hand, in the song or in the note that noteFor() gives. See change() about the slider.
     bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
     /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
     /// another one be heard, this brings back the one of the song.
     void keepByHand(const ControlName&);
+    /// Whether an automation note lets another value be heard by now, maybe while a hand is on the control.
+    bool isChangedInPlay(const ControlName& control) const { return playing && heardControls.isChanged(control); }
+    /// For the controls that move while the song plays: keep what this returns for as long as they are in view, and
+    /// listen to heardControlsMoved().
+    HeardControls::Token showInPlay(HeardControls::Part part) { return heardControls.show(part); }
+    /// The same for as long as a hand is on a control. Automation does not move it on screen meanwhile.
+    HeardControls::Token keepStill(const ControlName& control) { return heardControls.hold(control); }
+    /// Call it once per screen refresh, after `heard` is up to date.
+    void refreshHeardControls(HeardPlayhead::Clock::time_point now);
     /// What the note on the controls gives to this one. None also when there is no such note.
     std::optional<ControlValue> valueInNote(const ControlName&) const;
     /// The note that a hand on this control changes. None when that changes the song. When this has become another one
@@ -536,6 +553,9 @@ public:
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void erased() {}              ///< From now on, redness() is above 0 for a moment.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
+        /// Automation has moved a control that is in view, or Stop has brought back what the song has. At most once for
+        /// each screen refresh. See songOnControls().
+        virtual void heardControlsMoved() {}
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void letGoOfKeys() {} ///< After Stop, and for another song. Not when the song ends by itself.
         /// A key that pressKey() has taken is one too many after all. It never sounded, and nothing is held any more.
@@ -775,6 +795,7 @@ private:
     int timesArmed = 0; // Counts the ends, too.
     std::optional<AutomationNoteAt> toldNote; // Was on the controls when their listeners last heard of it.
     mutable SettingsWithNote shownSettings;
+    HeardControls heardControls;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::optional<Erasure> lastErasure;

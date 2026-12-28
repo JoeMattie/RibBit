@@ -29,6 +29,8 @@ public:
     juce::Rectangle<int> boundsOfChosen() const;
 
     void refresh();
+    // Call when automation may have chosen another one, up to once per screen refresh.
+    void followHeard();
     void redrawPictures();
     void letGo() { turn.end(); }
 
@@ -49,6 +51,7 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     int inRow = 1;
+    int shownAsChosen = -1;
     bool isInNote = false; // The automation note on the controls chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;

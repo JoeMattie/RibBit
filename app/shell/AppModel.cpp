@@ -60,8 +60,10 @@ void AppModel::refreshHeardPlayhead()
     const auto inView = engine.playhead();
     if (inBackground.isTakingOver)
         inBackground = engine.playheadInBackground();
-    if (heard.update(inView, HeardPlayhead::Clock::now(), sound.delaySeconds(), inBackground))
+    const auto now = HeardPlayhead::Clock::now();
+    if (heard.update(inView, now, sound.delaySeconds(), inBackground))
         heardChanges.sendSynchronousChangeMessage();
+    workspace.refreshHeardControls(now);
 }
 
 AppContext AppModel::contextWith(PanelHost& panels)
