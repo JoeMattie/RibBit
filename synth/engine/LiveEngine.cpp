@@ -78,7 +78,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     auto next = std::make_unique<SongPlayer>(sampleRate, PlayOptions{}, Limiting::byCaller);
     if (player)
         next->carryOnFrom(*player);
-    next->showEqTo(eqOnScreen);
+    next->showSoundTo(soundOnScreen);
     next->showCompressorsTo(compressorsOnScreen);
     compressorOnScreen.prepare(sampleRate);
     next->showCompressorTo(compressorOnScreen);
@@ -244,16 +244,16 @@ void LiveEngine::changeSongs()
         second = std::move(made);
         heardSecond.store(second.get(), std::memory_order_release);
     }
-    const auto placeOfEq = inView->eqOnScreen.place();
+    const auto placeOfSound = inView->soundOnScreen.place();
     const auto placeOfCompressor = inView->compressorOnScreen.place();
     const bool areCompressorsWatched = inView->compressorsOnScreen.areWatched();
     const bool areReverbsWatched = inView->reverbsOnScreen.areWatched();
-    inView->eqOnScreen.watch(std::nullopt);
+    inView->soundOnScreen.watch(std::nullopt);
     inView->compressorOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
     inView->reverbsOnScreen.watch(false);
     inView = inView == &first ? second.get() : &first;
-    inView->eqOnScreen.watch(placeOfEq);
+    inView->soundOnScreen.watch(placeOfSound);
     inView->compressorOnScreen.watch(placeOfCompressor);
     inView->compressorsOnScreen.watch(areCompressorsWatched);
     inView->reverbsOnScreen.watch(areReverbsWatched);

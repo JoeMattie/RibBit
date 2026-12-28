@@ -3,7 +3,7 @@
 #include "../controls/EscapeWhileHeld.h"
 #include "../controls/RightClick.h"
 #include "../controls/WheelNotches.h"
-#include "EqSpectrum.h"
+#include "TonePlot.h"
 #include "core/model/Eq.h"
 
 namespace iconsequence::mixer {
@@ -22,8 +22,8 @@ public:
     EqCurve();
 
     void show(const Eq&); // When the band of the point that a hand holds has become another one, this ends the drag.
-    void showInNote(const Bands&); // These points get the edge of what an automation note changes.
-    void showSpectrum(const EqSpectrum::Levels&);
+    void showInNote(const Bands&);             // These points get the edge of what an automation note changes.
+    void showTones(const HeardTones::Levels&); // Behind the curve.
     void choose(int band);
     void forgetInput();
 
@@ -36,7 +36,7 @@ public:
     std::function<void()> beforeMove; // For a last call of show().
 
     // Where a tone that gets louder by so much lies in the picture.
-    juce::Point<float> placeOf(double hertz, double decibels) const { return {xOf(hertz), yOf(decibels)}; }
+    juce::Point<float> placeOf(double hertz, double decibels) const { return plot().placeOf(hertz, decibels); }
 
     void setSampleRate(double); // Of the sound device, because very high bands sound a little different with each.
 
@@ -62,9 +62,7 @@ private:
         bool isMoving = false;
     };
 
-    juce::Rectangle<float> plot() const;
-    float xOf(double hertz) const;
-    float yOf(double decibels) const;
+    TonePlot plot() const { return TonePlot{getLocalBounds()}; }
     juce::Point<float> pointOf(int band) const;
     juce::Point<float> visiblePointOf(int band) const;
     void workOut();
@@ -75,8 +73,6 @@ private:
     void change(int band, const EqBand&);
     void takeBack();
 
-    void paintSpectrum(juce::Graphics&) const;
-    void paintScale(juce::Graphics&) const;
     void paintCurves(juce::Graphics&) const;
     void paintPoint(juce::Graphics&, int band) const;
 
@@ -85,7 +81,7 @@ private:
     int chosen = 0;
     double sampleRate = 48000;
     std::vector<Gains> columns; // From the left to the right end of the plot.
-    EqSpectrum::Levels spectrum = EqSpectrum{}.levels();
+    HeardTones::Levels tones = HeardTones{}.levels();
 
     std::optional<Held> held;
     EscapeWhileHeld escape{*this, [this] { takeBack(); }};

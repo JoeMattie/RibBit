@@ -1,4 +1,4 @@
-#include "synth/mix/WatchedEq.h"
+#include "synth/mix/WatchedSound.h"
 
 namespace iconsequence {
 
@@ -6,21 +6,21 @@ static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<int>::is_always_lock_free);
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 
-WatchedEq::WatchedEq() : samples(2 * framesKept) {}
+WatchedSound::WatchedSound() : samples(2 * framesKept) {}
 
-void WatchedEq::watch(std::optional<int> place)
+void WatchedSound::watch(std::optional<int> place)
 {
     watchedSince = framesHeard();
     watchedPlace.store(place.value_or(none), std::memory_order_relaxed);
 }
 
-std::optional<int> WatchedEq::place() const
+std::optional<int> WatchedSound::place() const
 {
     const int place = watchedPlace.load(std::memory_order_relaxed);
     return place == none ? std::nullopt : std::optional(place);
 }
 
-void WatchedEq::copyNewest(StereoBlock out) const
+void WatchedSound::copyNewest(StereoBlock out) const
 {
     const std::uint64_t end = framesHeard();
     const std::size_t frames = out.left.size();
@@ -33,7 +33,7 @@ void WatchedEq::copyNewest(StereoBlock out) const
     }
 }
 
-void WatchedEq::add(std::span<const float> left, std::span<const float> right)
+void WatchedSound::add(std::span<const float> left, std::span<const float> right)
 {
     const std::uint64_t start = written.load(std::memory_order_relaxed); // Nobody else changes it.
     for (std::size_t frame = 0; frame < left.size(); ++frame) {

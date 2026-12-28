@@ -36,7 +36,7 @@ public:
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
-        WatchedEq* watchedEq = nullptr,
+        WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr);
 
@@ -82,7 +82,7 @@ private:
         bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedEq* watchedEq = nullptr,
+            WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);

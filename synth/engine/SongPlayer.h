@@ -155,8 +155,8 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
-    /// What comes out of the EQ on screen goes there too. It has to last as long as the player.
-    void showEqTo(WatchedEq& watched) { watchedEq = &watched; }
+    /// What comes out of the EQ or the filter on screen goes there too. It has to last as long as the player.
+    void showSoundTo(WatchedSound& watched) { watchedSound = &watched; }
     /// The same for how much each compressor squashes.
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
     /// And for what goes through the one that is on screen.
@@ -245,7 +245,7 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
-    WatchedEq* watchedEq = nullptr;
+    WatchedSound* watchedSound = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;

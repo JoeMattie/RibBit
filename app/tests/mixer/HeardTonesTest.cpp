@@ -1,17 +1,17 @@
 #include "../controls/Rig.h"
-#include "mixer/EqSpectrum.h"
+#include "mixer/HeardTones.h"
 
 #include <cmath>
 #include <numbers>
 
 using namespace iconsequence;
 using namespace std::chrono_literals;
-using mixer::EqSpectrum;
+using mixer::HeardTones;
 
 namespace {
-// The spectrum of an EQ that has just been opened.
+// The tones of an EQ that has just been opened.
 struct Watching {
-    explicit Watching(double rate = 48000) : sampleRate(rate) { spectrum.update(sound, sampleRate, now, 0); }
+    explicit Watching(double rate = 48000) : sampleRate(rate) { tones.update(sound, sampleRate, now, 0); }
 
     // The same on both sides.
     void hear(double hertz, double loudness, double seconds = 0.1)
@@ -26,21 +26,21 @@ struct Watching {
     void look(std::chrono::milliseconds later, double delay = 0)
     {
         now += later;
-        hasMoved = spectrum.update(sound, sampleRate, now, delay);
+        hasMoved = tones.update(sound, sampleRate, now, delay);
     }
 
-    float levelOf(double hertz) const { return spectrum.levels()[static_cast<size_t>(columnOf(hertz))]; }
-    static int columnOf(double hertz) { return static_cast<int>(EqSpectrum::columnCount * std::log10(hertz / 20) / 3); }
+    float levelOf(double hertz) const { return tones.levels()[static_cast<size_t>(columnOf(hertz))]; }
+    static int columnOf(double hertz) { return static_cast<int>(HeardTones::columnCount * std::log10(hertz / 20) / 3); }
     int loudestColumn() const
     {
-        const auto& levels = spectrum.levels();
+        const auto& levels = tones.levels();
         return static_cast<int>(std::max_element(levels.begin(), levels.end()) - levels.begin());
     }
 
     const double sampleRate;
-    WatchedEq sound;
-    EqSpectrum spectrum;
-    EqSpectrum::Clock::time_point now{};
+    WatchedSound sound;
+    HeardTones tones;
+    HeardTones::Clock::time_point now{};
     bool hasMoved = false;
 };
 } // namespace
@@ -58,7 +58,7 @@ TEST_CASE("a tone stands where it lies on the curve, and as high as it is loud")
             CHECK(eq.levelOf(hertz) == doctest::Approx(-6).epsilon(0.35)); // A tone between two lines loses 1.4 dB.
             const auto place = Watching::columnOf(hertz);
             CHECK(std::abs(eq.loudestColumn() - place) <= (hertz < 100 ? 25 : 2)); // The lines lie 12 to 23 Hz apart.
-            CHECK(eq.levelOf(hertz < 5000 ? 10 * hertz : hertz / 10) == EqSpectrum::bottom);
+            CHECK(eq.levelOf(hertz < 5000 ? 10 * hertz : hertz / 10) == HeardTones::bottom);
         }
 }
 
@@ -95,7 +95,7 @@ TEST_CASE("a tone falls smoothly when nothing comes any more, and then nothing i
     eq.look(33ms);
     float before = eq.levelOf(1000);
     auto time = 0ms;
-    for (; before > EqSpectrum::bottom; time += 33ms) {
+    for (; before > HeardTones::bottom; time += 33ms) {
         REQUIRE(time < 3s);
         eq.look(33ms);
         CHECK(eq.hasMoved);

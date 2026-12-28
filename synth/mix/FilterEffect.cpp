@@ -94,15 +94,16 @@ void FilterEffect::set(const HeardFilter& wanted)
         typeShares[type].moveTo(type == static_cast<std::size_t>(wanted.type) ? 1.0f : 0.0f, moveFrames);
 }
 
-void FilterEffect::letThrough(const TrackBlocks& tracks)
+void FilterEffect::letThrough(const TrackBlocks& tracks, WatchedSound* watched)
 {
     const std::size_t frames = tracks.front().left.size();
     for (std::size_t done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, done, std::min(mostAtOnce, frames - done));
+        letThrough(tracks, done, std::min(mostAtOnce, frames - done), watched);
 }
 
 /// Goes frame by frame through all tracks together, because the processor can do the same for several values at once.
-void FilterEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames)
+void FilterEffect::letThrough(
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -115,8 +116,14 @@ void FilterEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std:
         return isNothing(tracks[track].left.subspan(start, frames))
             && isNothing(tracks[track].right.subspan(start, frames));
     };
+    std::array<float, mostAtOnce> shownLeft{};
+    std::array<float, mostAtOnce> shownRight{};
+    const auto show = [&] {
+        if (watched != nullptr)
+            watched->add(std::span(shownLeft).first(frames), std::span(shownRight).first(frames));
+    };
     if (isSilent() && !isMoving() && std::ranges::all_of(std::span(used).first(usedCount), hasNoSound))
-        return; // Silence would come out.
+        return show(); // Silence would come out.
 
     std::array<Lanes, mostAtOnce> sounds{};
     std::array<Lanes, mostAtOnce> shares{};
@@ -132,11 +139,19 @@ void FilterEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std:
         filter(sounds[frame], shares[frame]);
     for (std::size_t n = 0; n < usedCount; ++n) {
         const std::size_t track = used[n];
+        const std::span<float> left = tracks[track].left.subspan(start, frames);
+        const std::span<float> right = tracks[track].right.subspan(start, frames);
+        for (std::size_t frame = 0; watched != nullptr && frame < frames; ++frame) {
+            const float past = 1 - shares[frame][2 * track]; // This part has not gone through, so it is not shown.
+            shownLeft[frame] += sounds[frame][2 * track] - past * left[frame];
+            shownRight[frame] += sounds[frame][2 * track + 1] - past * right[frame];
+        }
         for (std::size_t frame = 0; frame < frames; ++frame) {
-            tracks[track].left[start + frame] = sounds[frame][2 * track];
-            tracks[track].right[start + frame] = sounds[frame][2 * track + 1];
+            left[frame] = sounds[frame][2 * track];
+            right[frame] = sounds[frame][2 * track + 1];
         }
     }
+    show();
 }
 
 /// One frame.

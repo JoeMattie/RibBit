@@ -235,28 +235,28 @@ TEST_CASE("the EQ on screen is always one of the song in view")
     };
     const Song song = withEq(songWithNotes(40));
     Rig rig(song);
-    rig.engine.watchedEq().watch(3);
+    rig.engine.watchedSound().watch(3);
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine);
-    const std::uint64_t framesOfFirst = rig.engine.watchedEq().framesHeard();
+    const std::uint64_t framesOfFirst = rig.engine.watchedSound().framesHeard();
     CHECK(framesOfFirst == blockFrames);
 
     rig.openSecond(withEq(songWithNotes(60)));
-    CHECK(rig.engine.watchedEq().place() == 3);
+    CHECK(rig.engine.watchedSound().place() == 3);
     rig.sound.hear(rig.engine, 20); // Long enough to fall asleep.
-    const std::uint64_t whileSilent = rig.engine.watchedEq().framesHeard();
+    const std::uint64_t whileSilent = rig.engine.watchedSound().framesHeard();
     rig.sound.hear(rig.engine);
-    CHECK(rig.engine.watchedEq().framesHeard() == whileSilent);
+    CHECK(rig.engine.watchedSound().framesHeard() == whileSilent);
     rig.engine.keyDown(0, Note{});
     rig.sound.hear(rig.engine);
-    CHECK(rig.engine.watchedEq().framesHeard() == whileSilent + blockFrames);
+    CHECK(rig.engine.watchedSound().framesHeard() == whileSilent + blockFrames);
 
     rig.engine.changeSongs();
-    CHECK(rig.engine.watchedEq().place() == 3);
-    CHECK(rig.engine.watchedEq().framesHeard() == framesOfFirst);
-    rig.engine.watchedEq().watch(std::nullopt);
+    CHECK(rig.engine.watchedSound().place() == 3);
+    CHECK(rig.engine.watchedSound().framesHeard() == framesOfFirst);
+    rig.engine.watchedSound().watch(std::nullopt);
     rig.engine.changeSongs();
-    CHECK_FALSE(rig.engine.watchedEq().place().has_value());
+    CHECK_FALSE(rig.engine.watchedSound().place().has_value());
 }
 
 TEST_CASE("the compressor on screen is always one of the song in view")

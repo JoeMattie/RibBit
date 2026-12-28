@@ -1,4 +1,4 @@
-#include "synth/mix/WatchedEq.h"
+#include "synth/mix/WatchedSound.h"
 
 #include <doctest/doctest.h>
 
@@ -9,7 +9,7 @@ using namespace iconsequence;
 namespace {
 
 /// Adds frames that count up from `first` on the left side, and down on the right one.
-void addCounting(WatchedEq& watched, int first, int count)
+void addCounting(WatchedSound& watched, int first, int count)
 {
     std::vector<float> left;
     std::vector<float> right;
@@ -21,7 +21,8 @@ void addCounting(WatchedEq& watched, int first, int count)
 }
 
 struct Copy {
-    explicit Copy(const WatchedEq& watched, std::size_t frames = WatchedEq::mostFrames) : left(frames, 99), right(left)
+    explicit Copy(const WatchedSound& watched, std::size_t frames = WatchedSound::mostFrames)
+        : left(frames, 99), right(left)
     {
         watched.copyNewest({left, right});
     }
@@ -34,7 +35,7 @@ struct Copy {
 
 TEST_CASE("the newest sound of the watched EQ comes last, also when the memory has begun anew many times")
 {
-    WatchedEq watched;
+    WatchedSound watched;
     watched.watch(3);
     constexpr int blocks = 3000;
     constexpr int framesInBlock = 77;
@@ -54,7 +55,7 @@ TEST_CASE("the newest sound of the watched EQ comes last, also when the memory h
 
 TEST_CASE("what was heard before an EQ is watched does not show")
 {
-    WatchedEq watched;
+    WatchedSound watched;
     watched.watch(3);
     addCounting(watched, 1, 5000);
     watched.watch(4);
@@ -66,7 +67,7 @@ TEST_CASE("what was heard before an EQ is watched does not show")
 
 TEST_CASE("one EQ is watched at a time, and none at first")
 {
-    WatchedEq watched;
+    WatchedSound watched;
     CHECK_FALSE(watched.isWatched(0));
     watched.watch(0);
     CHECK(watched.isWatched(0));

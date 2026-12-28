@@ -520,7 +520,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
         const auto image = rig.curve()->createComponentSnapshot(rig.curve()->getLocalBounds());
         return image.getPixelAt(place.x, place.y) == look::colour::page;
     };
-    const auto& watched = rig.app.engine.watchedEq();
+    const auto& watched = rig.app.engine.watchedSound();
     constexpr double ofTheNote = 262, low = -14; // Near the bottom, between the lines of the scale.
 
     rig.app.workspace.togglePlay();
@@ -565,7 +565,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
     SUBCASE("they begin anew with the sound device")
     {
         const auto isSilent = [&] {
-            std::vector<float> left(WatchedEq::mostFrames), right(left);
+            std::vector<float> left(WatchedSound::mostFrames), right(left);
             watched.copyNewest({left, right});
             return std::ranges::all_of(left, [](float sample) { return juce::exactlyEqual(sample, 0.0f); });
         };

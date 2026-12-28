@@ -106,7 +106,7 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
-        settings.watchedEq,
+        settings.watchedSound,
         settings.watchedCompressors,
         settings.watchedCompressor);
 

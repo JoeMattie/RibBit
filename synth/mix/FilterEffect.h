@@ -3,6 +3,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedSound.h"
 
 #include <array>
 #include <cstddef>
@@ -27,8 +28,8 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `watched` gets what comes out of it, if it is on screen.
+    void letThrough(const TrackBlocks& tracks, WatchedSound* watched = nullptr);
 
     /// Turns down what still rings in it, because all tracks are this much quieter from now on.
     void turnDown(float gain);
@@ -42,7 +43,7 @@ private:
 
     void moveTo(const Amounts& amounts);
     void set(const HeardFilter& filter);
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched);
     bool isMoving() const;
     void filter(Lanes& sounds, const Lanes& shares);
 
