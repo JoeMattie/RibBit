@@ -361,8 +361,13 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isOther = std::exchange(openFile, file) != file;
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
-    if (isOther && !file.empty())
-        return goHome(); // It was saved under a new name.
+    if (isOther && !file.empty()) { // It was saved under a new name.
+        const auto lastMove = lastMoved;
+        goHome();
+        if (lastMove && lastMove->whyNot)
+            lastMoved = lastMove; // Nobody has gone on from there, and may not have seen yet that the song stays.
+        return;
+    }
     const auto chosenBefore = std::exchange(chosenFolder, pathTo(desk.chosenSongsFolder()));
     const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
     if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
@@ -557,7 +562,7 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
     isMoving = true;
     const auto files = song.files();
     // Both the usual and the chosen folder can be called Songs, so those go by the names of their rows.
-    nowMoving = {.song = files.size() > 1 ? song.name : song.fileName(),
+    nowMoving = {.name = files.size() > 1 ? song.name : song.fileName(),
                  .folder = onto.where.isEmpty() ? nameOf(target) : onto.name,
                  .files = static_cast<int>(files.size())};
     lastMoved.reset();
@@ -574,7 +579,7 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
             movesTo = now.folder;
             nowMoving.files = static_cast<int>(now.files.size());
             if (nowMoving.files == 1)
-                nowMoving.song = textFor(now.files.front().stem());
+                nowMoving.name = textFor(now.files.front().stem());
             std::vector<juce::File> songs;
             std::ranges::transform(now.files, std::back_inserter(songs), fileOf);
             desk.moveSongs(songs, fileOf(now.folder), [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
@@ -588,7 +593,7 @@ void SongBrowser::severalMoved(const SeveralFilesEnd& end)
 {
     const auto isOne = nowMoving.files == 1;
     if (end.inTheWay && !isOne && end.inTheWay->why.reason == DiskResult::taken)
-        nowMoving.song = textFor(end.inTheWay->step.file.stem()); // The note says which one it is.
+        nowMoving.name = textFor(end.inTheWay->step.file.stem()); // The note says which one it is.
     if (end.inTheWay)
         return moveEnded(end.inTheWay->why);
     if (end.stayed.empty())
