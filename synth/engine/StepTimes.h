@@ -36,6 +36,8 @@ class StepTimes {
 public:
     /// While nothing plays: goes on counting at this sample rate, from the start of a step.
     void prepare(double newSampleRate);
+    /// Goes on counting where another one is, so that both count the same sound. Before the first part.
+    void countWith(const StepTimes& other) noexcept;
 
     // The sound thread calls these around every part of a block. The song is the one it plays. No more than one
     // step may start in a part, besides one that starts with it.
@@ -43,6 +45,8 @@ public:
     /// Before the part is worked out, when play, stop and changes to the song have taken effect.
     void beforePart(const Sequencer&, const Song&, std::uint64_t lastCommand) noexcept;
     void afterPart(const Sequencer&, const Song&, int frameCount) noexcept;
+    /// In place of both, for sound in which nothing plays.
+    void pass(int frameCount) noexcept { framesMade += frameCount; }
 
     /// Sound thread. How much sound was made so far.
     double secondsMade() const { return secondsAt(framesMade); }

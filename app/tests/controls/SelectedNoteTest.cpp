@@ -6,6 +6,7 @@
 #include "core/edit/AutomationCommands.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -163,6 +164,35 @@ TEST_CASE("a control that is taken out of the selected note belongs to the song 
     REQUIRE(rig.workspace.moveControl(trackVolume, 45.0));
     CHECK(rig.app.editor.song().tracks[6].volume == Volume{45});
     CHECK(rig.changes() == ControlChanges{{"instrument.1.cutoff", 400.0}});
+}
+
+TEST_CASE("each of two songs shows its own selected note, and comes back with the instrument that was open beside it")
+{
+    SelectedRig rig;
+    rig.putNote(place, {{"instrument.2.cutoff", 400.0}});
+    rig.workspace.tapSlot(place);
+    REQUIRE(rig.instrument() == 2);
+    rig.workspace.setInstrument(InstrumentNumber{3});
+    rig.rememberSong();
+
+    SongAside other{songWithFourPatterns()};
+    const auto change = [&] {
+        rig.workspace.swapSong(other);
+        rig.deliverChanges();
+    };
+    change();
+    CHECK_FALSE(rig.workspace.noteOnControls());
+    CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
+    rig.workspace.showSide(PatternSide::automation); // The cursor is at the same place in both.
+    rig.putNote(place, {{"track.7.volume", 30.0}});
+    CHECK(rig.workspace.songOnControls().tracks[6].volume == Volume{30});
+    change();
+    CHECK(rig.instrument() == 3);
+    CHECK(rig.workspace.valueInNote(*ControlName::from("instrument.2.cutoff")));
+    CHECK_FALSE(rig.workspace.valueInNote(trackVolume));
+    CHECK(rig.isSongUntouched());
+    change();
+    CHECK(rig.workspace.valueInNote(trackVolume));
 }
 
 TEST_CASE("a selected note opens the first instrument in its list, unless it changes the one that is open")

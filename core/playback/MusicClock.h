@@ -39,13 +39,14 @@ public:
     }
 
     /// What is due at a tick starts on a whole sample. This says by how much that has moved it, in ticks: less than 0
-    /// when it starts early. The frame counts from now, at this tempo. 0 for what is late for another reason.
+    /// when it starts early. The frame counts from now, at this tempo. 0 for what is late or early for another reason.
     double ticksMovedByRounding(std::int64_t tick, int frame, Tempo tempo) const
     {
         const std::int64_t unitsLate = unitsPlayed + frame * unitsPerFrame(tempo) - tick * unitsPerTick;
         // Half a sample, and the tempo and the speed may have been any other when it was rounded.
         const std::int64_t mostByRounding = unitsPerFrameAtFullSpeed(Tempo{Tempo::highest}) / 2;
-        return unitsLate > mostByRounding ? 0 : static_cast<double>(unitsLate) / static_cast<double>(unitsPerTick);
+        const bool isByRounding = unitsLate >= -mostByRounding && unitsLate <= mostByRounding;
+        return isByRounding ? static_cast<double>(unitsLate) / static_cast<double>(unitsPerTick) : 0;
     }
 
 private:

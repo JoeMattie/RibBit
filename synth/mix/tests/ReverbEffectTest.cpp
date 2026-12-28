@@ -156,12 +156,19 @@ TEST_CASE("nothing comes without a sound, and the end of a reverb is silent to t
 TEST_CASE("Gap is the time before the reverb, and it is not silent in between")
 {
     Reverb reverb = plain;
-    const double start = startOf(reverbOf(reverb, noise(0.4)).left);
-    CHECK(start > 0.005);
-    CHECK(start < 0.02);
-    reverb.gap = ReverbGap{250};
-    CHECK(startOf(reverbOf(reverb, noise(0.4)).left) == doctest::Approx(start + 0.25).epsilon(0.0001));
+    for (const int length : {ReverbLength::lowest, 1800, ReverbLength::highest}) {
+        CAPTURE(length);
+        reverb.length = ReverbLength{length};
+        for (const int gap : {25, 100, ReverbGap::highest}) {
+            reverb.gap = ReverbGap{gap};
+            CHECK(startOf(reverbOf(reverb, noise(0.4)).left) == doctest::Approx(gap / 1000.0).epsilon(0.0001));
+        }
+        reverb.gap = ReverbGap{0};
+        CHECK(startOf(reverbOf(reverb, noise(0.4)).left) < 0.023); // As soon as it can.
+    }
 
+    reverb.length = plain.length;
+    reverb.gap = ReverbGap{250};
     ReverbEffect effect(sampleRate);
     Sound click = silent(0.24);
     click.left[0] = 1;
@@ -181,11 +188,11 @@ TEST_CASE("with Gap sync, the gap is so many steps and follows the tempo")
     const double start = startAt(usualStep);
     CHECK(startAt(2 * usualStep) == start); // Gap sync is off.
     reverb.gapSync = true;
-    CHECK(startAt(usualStep) == doctest::Approx(start + 0.1875).epsilon(0.0001));
-    CHECK(startAt(2 * usualStep) == doctest::Approx(start + 0.375).epsilon(0.0001));
+    CHECK(startAt(usualStep) == doctest::Approx(0.1875).epsilon(0.0001));
+    CHECK(startAt(2 * usualStep) == doctest::Approx(0.375).epsilon(0.0001));
     const double slowest = 2 * framesPerStep(Tempo{Tempo::lowest}, sampleRate); // At half speed.
     reverb.gapSteps = ReverbGapSteps{ReverbGapSteps::highest};
-    CHECK(startAt(slowest) == doctest::Approx(start + 1.5).epsilon(0.0001));
+    CHECK(startAt(slowest) == doctest::Approx(1.5).epsilon(0.0001));
 }
 
 TEST_CASE("Length is the time in which it gets 60 dB quieter")

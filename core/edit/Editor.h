@@ -32,6 +32,8 @@ public:
 
     /// See Editor::snapshot().
     std::shared_ptr<const Song> snapshot() const { return current; }
+    /// Whether there is something to undo or to redo.
+    bool hasHistory() const { return !undoSteps.empty() || !redoSteps.empty(); }
 
 private:
     friend class Editor;
