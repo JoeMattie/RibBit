@@ -46,7 +46,7 @@ struct MixingPage : PlayedPage {
         time += 5000;
         window.getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse,
                                            page.getLocalPoint(&slider, slider.getLocalBounds().getCentre()).toFloat(),
-                                           time, {0.0f, -120.0f / 256.0f, false, false, false});
+                                           time, {0.0f, -60.0f / 256.0f, false, false, false});
         settle();
     }
     /// Each click opens the field with all of its text selected.
