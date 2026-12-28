@@ -46,8 +46,8 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
     CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
 
-    click(*rig.panel, "Track 1 mute");
-    click(*rig.panel, "Track 16 solo");
+    click(rig.board(), "Track 1 mute");
+    click(rig.board(), "Track 16 solo");
     FaderMouse{rig.fader("Master")}.drag(30);
     rig.deliverChanges();
     CHECK(rig.changes().size() == 4);
@@ -57,7 +57,7 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.button(1, "mute").getToggleState());
     rig.checkSettingsStay();
 
-    click(*rig.panel, "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
+    click(rig.board(), "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
     rig.deliverChanges();
     CHECK(rig.changes().at("track.1.mute") == ControlValue{std::string{"off"}});
 

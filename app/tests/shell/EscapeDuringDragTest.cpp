@@ -171,14 +171,18 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 {
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
-    for (const auto* title : {"Tempo", "Volume"}) {
+    // Clone is off while the mixer covers the notes, and the Synth panel covers Tempo.
+    for (const auto& [title, panel] : {Control{"Volume", "Edit"}, Control{"Tempo", "Mixer"},
+                                       Control{"Master volume", "Mixer"}}) {
         CAPTURE(juce::String{title});
-        DragPage rig{"Edit"};
-        rig.workspace.pressClone();
+        DragPage rig{panel};
+        const bool isCloning = juce::String{panel} == "Edit";
+        if (isCloning)
+            rig.workspace.pressClone();
         const auto before = rig.now();
         const auto checkThatAllIsOpen = [&] {
             CHECK(rig.now() == before);
-            CHECK(rig.workspace.isCloning());
+            CHECK(rig.workspace.isCloning() == isCloning);
             CHECK(rig.isPanelOpen());
         };
 
@@ -193,9 +197,11 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 
         isDown = false;
         rig.window.getPeer()->handleKeyUpOrDown(false);
-        rig.escape();
-        CHECK_FALSE(rig.workspace.isCloning());
-        CHECK(rig.isPanelOpen());
+        if (isCloning) {
+            rig.escape();
+            CHECK_FALSE(rig.workspace.isCloning());
+            CHECK(rig.isPanelOpen());
+        }
         rig.escape();
         CHECK_FALSE(rig.isPanelOpen());
     }
