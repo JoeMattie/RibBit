@@ -143,7 +143,8 @@ public:
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read. A message that
-    // is in front goes. For any other question it does nothing, except that isClosingHeldUp() is true from then on.
+    // is in front goes, and one behind it is shown. For any other question it does nothing, except that
+    // isClosingHeldUp() is true from then on.
     void close(std::function<void()> then);
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);

@@ -790,7 +790,8 @@ void SongDesk::close(std::function<void()> then)
 {
     readMessageInFront();
     if (!questions.empty()) {
-        questions.front().holdsUpClosing = true;
+        auto& front = questions.front();
+        front.holdsUpClosing = !front.question.isMessage(); // Closing again takes a message, without an answer.
         return changed();
     }
     if (!isFreeOrSaysWhy())

@@ -366,6 +366,55 @@ TEST_CASE("a message that was behind another one is still shown before the app c
     CHECK(rig.done == juce::StringArray{"read", "read"});
 }
 
+TEST_CASE("behind a message, a question says that the closing waits, and another message does not")
+{
+    const auto otherMessage = questions::soundNotSaved("Air", {ErrorKind::cannotWrite, "The disk is full."});
+    const auto choice = questions::saveChanges("Bus");
+    for (const auto isChoice : {false, true}) {
+        CAPTURE(isChoice);
+        ReadingRig rig;
+        rig.tell(questions::exported(rig.song("Bus"), {}));
+        rig.tell(isChoice ? choice : otherMessage);
+        rig.tryToClose();
+        CHECK_FALSE(rig.hasClosed);
+        CHECK(rig.asked() == (isChoice ? choice : otherMessage).title);
+        CHECK(rig.desk.isClosingHeldUp() == isChoice);
+    }
+}
+
+TEST_CASE("a Save that waits behind a message is done before the app closes")
+{
+    ReadingRig rig;
+    rig.edit(133);
+    rig.tell(questions::exported(rig.song("Bus"), {}));
+    rig.desk.save();
+    REQUIRE(rig.keeper->allSaves.empty());
+    rig.tryToClose();
+    CHECK(rig.closeCount == 1);
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song.tempo.value() == 133);
+}
+
+TEST_CASE("a Save that waits behind a message still gets its name when the app should close")
+{
+    ClosingRig rig;
+    rig.edit(133);
+    rig.desk.ask(questions::soundNotSaved("Air", {ErrorKind::cannotWrite, "The disk is full."}), {});
+    rig.desk.save();
+    REQUIRE_FALSE(rig.windows->isOpen());
+    rig.close();
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.hasClosed);
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->choose(rig.song("Bus"));
+    rig.settle();
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song.tempo.value() == 133);
+    rig.close();
+    rig.settle();
+    CHECK(rig.closeCount == 1);
+}
+
 TEST_CASE("a question with a choice stays when the app should close, and shows that the closing waits")
 {
     ReadingRig rig;
