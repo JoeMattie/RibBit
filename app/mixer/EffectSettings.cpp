@@ -38,11 +38,12 @@ Value valueIn(Value Kind::*);
 
 // A setting that a slider shows just as the effect has it. The member is one such as &Delay::left.
 template <auto member>
-EffectSetting setting(const char* name, const char* explanation, juce::String (*text)(int))
+EffectSetting setting(const char* id, const char* name, const char* explanation, juce::String (*text)(int))
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
-    return {name,
+    return {id,
+            name,
             explanation,
             Value::lowest,
             Value::highest,
@@ -86,12 +87,13 @@ struct Notches {
 };
 
 template <auto member>
-EffectSetting frequency(const char* name, const char* explanation)
+EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    return {name,
+    return {id,
+            name,
             explanation,
             0,
             Scale::highest(),
@@ -107,14 +109,16 @@ EffectKind delay()
         Delay{},
         {
             {{setting<&Delay::left>(
-                "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>(
-                "Right", "The time from a sound to its echo on the right side. Four steps are one beat", steps)}},
-            {{setting<&Delay::repeats>(
-                "Repeats", "How loud each echo is compared with the one before it. At 0% there is only one", percent)}},
-            {{frequency<&Delay::highCut>("High cut",
+                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
+            {{setting<&Delay::right>("right", "Right",
+                                     "The time from a sound to its echo on the right side. Four steps are one beat",
+                                     steps)}},
+            {{setting<&Delay::repeats>("repeats", "Repeats",
+                                       "How loud each echo is compared with the one before it. At 0% there is only one",
+                                       percent)}},
+            {{frequency<&Delay::highCut>("high_cut", "High cut",
                                          "Makes everything above this quieter, and more so with each echo")}},
-            {{setting<&Delay::volume>("Volume", "How loud the echoes are", percent)}},
+            {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
 }
 
@@ -123,7 +127,8 @@ EffectSetting reverbLength()
 {
     constexpr int tenth = 100;
     static_assert(ReverbLength::lowest % tenth == 0 && ReverbLength::highest % tenth == 0);
-    return {"Length",
+    return {"length_ms",
+            "Length",
             "How long the reverb of a sound rings. A longer one is also a larger room",
             ReverbLength::lowest / tenth,
             ReverbLength::highest / tenth,
@@ -136,11 +141,12 @@ EffectSetting reverbLength()
 EffectRow reverbGap()
 {
     auto inTime = setting<&Reverb::gap>(
-        "Gap", "The time from a sound to its reverb. A longer one keeps the sound clear", milliseconds);
+        "gap_ms", "Gap", "The time from a sound to its reverb. A longer one keeps the sound clear", milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
     inTime.perNotch = 5;
     auto inSteps = setting<&Reverb::gapSteps>(
-        "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat", tenthsOfStep);
+        "gap_steps", "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat",
+        tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
     const EffectButton sync{"Sync", "Gap sync",
                             "On, Gap is in steps and follows the tempo. Off, it is in milliseconds.",
@@ -154,15 +160,17 @@ EffectRow reverbGap()
 
 EffectKind reverb()
 {
-    return {"Reverb",
-            Reverb{},
-            {
-                {{reverbLength()}},
-                reverbGap(),
-                {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
-                {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
-                {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
-            }};
+    return {
+        "Reverb",
+        Reverb{},
+        {
+            {{reverbLength()}},
+            reverbGap(),
+            {{frequency<&Reverb::lowCut>("low_cut", "Low cut", "Makes everything below this quieter in the reverb")}},
+            {{frequency<&Reverb::highCut>("high_cut", "High cut",
+                                          "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::volume>("volume", "Volume", "How loud the reverb is", percent)}},
+        }};
 }
 
 template <TrackFilter::Type type>
@@ -175,18 +183,19 @@ EffectButton filterType(const char* name, const char* explanation)
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    return {"Filter",
-            TrackFilter{},
-            {
-                {{},
-                 {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-                  filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-                  filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
-                {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
-                {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
-                                                   percent)}},
-            },
-            "Tracks go through this effect"};
+    return {
+        "Filter",
+        TrackFilter{},
+        {
+            {{},
+             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
+              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
+              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+            {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
+            {{setting<&TrackFilter::resonance>("resonance", "Resonance",
+                                               "Makes what is near Cutoff louder, up to a whistle", percent)}},
+        },
+        "Tracks go through this effect"};
 }
 } // namespace
 

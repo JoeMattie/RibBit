@@ -14,14 +14,18 @@ struct ChangeText {
     juce::String control;            // Such as "Instrument 6, LFO speed" or "Instrument 6, oscillator 2, Pan"
     juce::String value;              // Such as "400 Hz"
     std::optional<ControlName> name; // Empty for what a newer version has put there.
+    juce::String remark{};           // Why it does nothing now, such as "no Filter in FX 3 now". Mostly empty.
 
     friend bool operator==(const ChangeText&, const ChangeText&) = default;
 };
 
 // In the order that the controls have on screen: the instruments, each from left to right as on the Synth panel, then
-// the tracks and the Master. What this version of the app does not know comes last. The song has the names of drawn
-// waves.
+// the tracks, the effects and the Master. What this version of the app does not know comes last. The song has the names
+// of drawn waves, and the effects that stand in the rack now.
 std::vector<ChangeText> textOf(const ControlChanges&, const Song&);
+
+// Such as "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)"
+juce::String inOneLine(const ChangeText&);
 
 // A word that fits into a slot of the grid: the control such as "Cutoff", or how many there are. Empty for none.
 juce::String shortTextOf(const ControlChanges&);

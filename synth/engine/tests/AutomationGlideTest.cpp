@@ -330,6 +330,24 @@ TEST_CASE("a choice and a switch change on the step, also with Glide, and every 
     CHECK((played(song, 20 * framesInStep) != played(jumping, 20 * framesInStep)));
 }
 
+TEST_CASE("a time between echoes would bend their pitch on its way, so it changes on the step")
+{
+    Song song = ringingSong();
+    song.effects[0] = Delay{};
+    song.effects[1] = Reverb{.gapSync = true};
+    song.effects[2] = Reverb{};
+    song.tracks[0].sends.fill(Volume{80});
+    for (const auto& [control, value] : Settings{{"effect.1.delay.left", 5.0}, {"effect.1.delay.right", 1.0},
+             {"effect.2.reverb.gap_steps", 4.0}, {"effect.3.reverb.gap_ms", 180.0}}) {
+        CAPTURE(control);
+        song.patterns[0].automation[{0, 14}] = gliding(control, value);
+        const std::vector<float> sound = played(song, 20 * framesInStep);
+        song.patterns[0].automation[{0, 14}].glide = false;
+        CHECK(isSame(sound, played(song, 20 * framesInStep)));
+        CHECK((sound != played(withoutAutomation(song), 20 * framesInStep)));
+    }
+}
+
 TEST_CASE("Sub octave has nothing between its two values, so it changes on the step")
 {
     Song song = ringingSong();

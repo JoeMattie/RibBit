@@ -12,12 +12,13 @@
 
 namespace iconsequence {
 
-/// The sounds, faders and sends that are heard: the ones of the song, and over them what automation notes have changed.
+/// The sounds, faders and effects that are heard: those of the song, and over them what automation notes have changed.
 /// The song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
-/// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
+/// sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect that is
+/// gone, until it is back. A step that does not simply follow the one before it begins with everything as if the song
+/// had played from its beginning up to there.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class HeardSettings {
@@ -62,6 +63,7 @@ private:
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToTrack(std::size_t control, HeardValue value);
+    void writeToEffect(const automated::EffectSetting& setting, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);

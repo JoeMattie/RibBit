@@ -7,6 +7,7 @@ namespace iconsequence::mixer {
 // One thing that a person can set about an effect, as whole numbers for a slider. The functions need an effect of the
 // kind that the setting belongs to.
 struct EffectSetting {
+    const char* id; // As automation notes call it, in core/model/EffectControls.h.
     const char* name;
     const char* explanation;
     int lowest, highest;

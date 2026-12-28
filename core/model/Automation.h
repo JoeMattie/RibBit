@@ -23,6 +23,8 @@ namespace iconsequence {
 ///   track.3.volume            the fader of track 3, from 0 to 100, and track.3.mute and track.3.solo, "on" or "off"
 ///   track.3.send_5            what track 3 sends to FX 5, from 0 to 100, whatever effect stands there
 ///   master.volume             from 0 to 100
+///   effect.5.filter.cutoff    a setting of the filter in FX 5, by its names in EffectControls.h. While something else
+///                             stands there, it does nothing.
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
 ///
@@ -44,12 +46,15 @@ struct AutomationNote {
 
 /// What a name in ControlChanges says.
 struct ControlName {
-    enum class Owner { instrument, track, master, ownInstrument, ownTrack };
+    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect };
 
     Owner owner = Owner::master;
-    int number = 0; ///< Of the instrument or the track, from 1. For the own ones, it counts in the pattern. 0 for the master.
+    /// Of the instrument, the track or the place in the rack, from 1. For the own ones, it counts in the pattern. 0 for
+    /// the master.
+    int number = 0;
     std::string setting;
     int oscillator = 1; ///< Of an instrument, 1 to 4. Settings of the whole sound stand with the first.
+    std::string kind{}; ///< Of an effect, such as "filter". It may be one that this app does not have.
 
     /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
     /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no

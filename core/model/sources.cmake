@@ -1,8 +1,10 @@
 set(sources
     Automation.cpp
+    EffectControls.cpp
     Identity.cpp
     Pattern.cpp
     Song.cpp)
 set(tests
     tests/AutomationTest.cpp
+    tests/EffectControlsTest.cpp
     tests/SongTest.cpp)

@@ -1,5 +1,7 @@
 #include "synth/mix/HeardEffects.h"
 
+#include "core/model/EffectControls.h"
+
 #include <algorithm>
 
 namespace iconsequence {
@@ -17,7 +19,39 @@ NoEffect asHeard(const NoEffect& nothing)
     return nothing;
 }
 
+template <typename Kind>
+Kind kindWith(HeardValue Kind::*);
+
+template <auto member>
+HeardValue* find(HeardEffect& effect)
+{
+    auto* found = std::get_if<decltype(kindWith(member))>(&effect);
+    return found ? &(found->*member) : nullptr;
+}
+
+/// In the order of effectControls(). A test compares the two.
+constexpr std::array<HeardValue* (*)(HeardEffect&), effectControlCount> settings{
+    find<&HeardDelay::left>,
+    find<&HeardDelay::right>,
+    find<&HeardDelay::repeats>,
+    find<&HeardDelay::highCut>,
+    find<&HeardDelay::volume>,
+    find<&HeardReverb::length>,
+    find<&HeardReverb::gap>,
+    find<&HeardReverb::gapSteps>,
+    find<&HeardReverb::lowCut>,
+    find<&HeardReverb::highCut>,
+    find<&HeardReverb::volume>,
+    find<&HeardFilter::cutoff>,
+    find<&HeardFilter::resonance>,
+};
+
 } // namespace
+
+HeardValue* settingIn(HeardEffect& effect, std::size_t control)
+{
+    return settings[control](effect);
+}
 
 HeardDelay asHeard(const Delay& delay)
 {

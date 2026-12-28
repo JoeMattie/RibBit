@@ -216,6 +216,8 @@ void HeardSettings::write(std::size_t control, HeardValue value)
         faderPlaces.master = placeOfFader(value.now);
     else if (isOfInstrument(control))
         writeSetting(Setting::from(control), value.now);
+    else if (control >= automated::firstOfEffects)
+        writeToEffect(automated::EffectSetting::from(control), value);
     else
         writeToTrack(control - automated::firstOfTracks, value);
 }
@@ -249,6 +251,12 @@ void HeardSettings::writeToTrack(std::size_t control, HeardValue value)
         return;
     }
     faderPlaces.isSilent = silentTracks(switches);
+}
+
+void HeardSettings::writeToEffect(const automated::EffectSetting& setting, HeardValue value)
+{
+    if (HeardValue* heard = settingIn(heardRack.effects[setting.place], setting.control))
+        *heard = value;
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const

@@ -72,19 +72,33 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
 {
     Song song = ringingSong();
     startArpeggiator(song.instruments[1]);
-    song.effects[2] = Reverb{};
-    song.effects[7] = TrackFilter{};
-    song.tracks[1].sends[7] = Volume{40};
     std::vector<std::pair<std::string, ControlValue>> all{
-        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0},
-        {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
+        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
     for (const ControlInfo& info : controlTable())
         if (const std::string name = "instrument.2." + std::string(info.id); ControlName::from(name))
             all.emplace_back(name, anotherValue(info, song.instruments[1]));
-    REQUIRE(all.size() == controlCount - 3 + 7);
+    REQUIRE(all.size() == controlCount - 3 + 4);
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
+}
+
+TEST_CASE("every setting of the effects and every send changes on the first sample of its step in the same way")
+{
+    Song song = ringingSong();
+    song.effects[2] = Reverb{};
+    song.effects[7] = TrackFilter{};
+    song.tracks[0].sends[0] = Volume{60};
+    song.tracks[5].sends[2] = Volume{30};
+    song.tracks[1].sends[7] = Volume{40};
+    std::vector<std::pair<std::string, ControlValue>> all{
+        {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
+    for (const EffectControl& control : effectControls()) {
+        const std::string place = control.kind == "delay" ? "1" : control.kind == "reverb" ? "3" : "8";
+        all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
+                         static_cast<double>((control.lowest + control.highest) / 2));
+    }
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 1); // Gap in steps counts only with Sync.
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
@@ -211,7 +225,7 @@ TEST_CASE("automation that changes nothing here gives the same samples as none")
              {{"instrument.2.cutoff", 3000.0}, {"track.2.volume", 60.0}, {"track.6.mute", "off"}},
              {{"instrument.40.cutoff", 100.0}, {"own_instrument.4.cutoff", 100.0}},
              {{"instrument.2.oscillator.2.cutoff", 100.0}, {"own_instrument.2.oscillator.4.waveform", "pulse"}},
-             {{"effect.1.delay.repeats", UnknownValue{"3"}}, {"instrument.1.later", 5.0}, {"instrument.1.waveform", "later"},
+             {{"effect.1.chorus.depth", UnknownValue{"3"}}, {"instrument.1.later", 5.0}, {"instrument.1.waveform", "later"},
                  {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.mute", "maybe"}, {"instrument.1.chord", "major"}}}) {
         Song automated = song;
         automated.patterns[0].automation[{1, 7}].changes = changes;
@@ -520,6 +534,41 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
     until(byHand, switchedOff, setByHand(plainOn, changes));
     until(byHand, onAgain, setByHand(plainOff, changes));
     until(byHand, end, setByHand(plainOn, changes));
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("an effect that is put in while the song plays has the automation notes that have passed, until it is moved")
+{
+    const Settings changes{{"effect.3.filter.cutoff", 300.0}, {"effect.3.filter.resonance", 80.0},
+                           {"effect.3.reverb.volume", 100.0}};
+    Song song = ringingSong();
+    song.tracks[0].sends[2] = Volume{100};
+    song.patterns[0].automation[{3, 2}].changes = changes;
+    const auto with = [](Song changed, const Effect& effect) {
+        changed.effects[2] = effect;
+        return changed;
+    };
+    const Effect moved = TrackFilter{.cutoff = Cutoff{5000}};
+    const std::vector<std::pair<int, Effect>> until{{9 * framesInStep + 1000, NoEffect{}},
+                                                    {12 * framesInStep, TrackFilter{}},
+                                                    {15 * framesInStep + 10, Reverb{}},
+                                                    {18 * framesInStep, TrackFilter{}},
+                                                    {24 * framesInStep, moved}};
+    Recorder automated;
+    automated.player->play({0, 0});
+    for (const auto& [frame, effect] : until)
+        automated.record(*playable(with(song, effect)), frame - automated.frames());
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const Song plain = withoutAutomation(song);
+    byHand.record(*playable(plain), 2 * framesInStep);
+    for (const auto& [frame, effect] : until) {
+        Song now = setByHand(with(plain, effect), changes);
+        if (effect == moved)
+            now.effects[2] = TrackFilter{.cutoff = Cutoff{5000}, .resonance = Resonance{80}};
+        byHand.record(*playable(now), frame - byHand.frames());
+    }
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
