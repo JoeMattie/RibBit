@@ -155,6 +155,14 @@ HeardCompressor asHeard(const Compressor& compressor)
         .isOn = compressor.isOn};
 }
 
+HeardTubeDrive asHeard(const TubeDrive& drive)
+{
+    return {.drive = valueOf(drive.drive),
+        .tone = valueOf(drive.tone),
+        .volume = halvesOf(drive.volume),
+        .isOn = drive.isOn};
+}
+
 HeardPumper asHeard(const Pumper& pumper)
 {
     return {.sync = pumper.sync,
