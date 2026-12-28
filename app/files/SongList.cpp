@@ -43,7 +43,16 @@ SongList::SongList(SongBrowser& songBrowser)
     : browser(songBrowser),
       drag(*list.getViewport(), *list.getViewport(),
            {.entryOn = [this](auto& press) { return songOn(*press.eventComponent); },
-            .targetAt = [this](auto place) { return folderAt(place); }})
+            .targetAt = [this](auto place) -> std::optional<std::filesystem::path> {
+                const auto* row = rowAt(folderAt(place));
+                return row != nullptr ? std::optional{row->path} : std::nullopt;
+            },
+            .areaAt = [this](auto place) -> std::optional<juce::Rectangle<int>> {
+                const auto row = folderAt(place);
+                if (row < 0)
+                    return std::nullopt;
+                return list.getViewport()->getLocalArea(&list, list.getRowPosition(row, true));
+            }})
 {
     drag.changed = [this] {
         if (drag.takesRelease())
@@ -91,11 +100,12 @@ std::optional<SongDrag::Entry> SongList::songOn(juce::Component& pressed) const
     return SongDrag::Entry{row->path, row->name};
 }
 
-std::optional<std::filesystem::path> SongList::folderAt(juce::Point<int> place) const
+int SongList::folderAt(juce::Point<int> placeInView) const
 {
-    const auto inList = list.getLocalPoint(list.getViewport(), place);
-    const auto* row = rowAt(list.getRowContainingPosition(inList.x, inList.y));
-    return row != nullptr && !browser.folderBehind(*row).empty() ? std::optional{row->path} : std::nullopt;
+    const auto inList = list.getLocalPoint(list.getViewport(), placeInView);
+    const auto number = list.getRowContainingPosition(inList.x, inList.y);
+    const auto* row = rowAt(number);
+    return row != nullptr && !browser.folderBehind(*row).empty() ? number : -1;
 }
 
 void SongList::refresh()

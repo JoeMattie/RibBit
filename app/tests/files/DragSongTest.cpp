@@ -1,5 +1,6 @@
 // A song is dragged onto a folder in the SONG window. The files are real, and presses go the whole way through JUCE.
 
+#include "../TimeGoesBy.h"
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
 #include "files/SynthRules.h"
@@ -372,9 +373,11 @@ TEST_CASE("near an edge the list scrolls during a drag, and the release chooses 
     REQUIRE(rig.names().contains("[Song 39]"));
     rig.press(last);
     rig.moveTo(last.translated(0, -10));
-    const juce::Point nearTop{last.x, area.getY() + 5};
-    rig.moveTo(nearTop);
+    rig.moveTo({last.x, area.getY() + 5});
     REQUIRE(rig.title() != nullptr);
+    CHECK(rig.waitUntil([&] { return rig.areaOf("Drafts").getY() >= area.getY(); }));
+    CHECK(rig.list().getVerticalPosition() > 0); // The first folder that comes stays under the pointer.
+    rig.moveTo({last.x, area.getY() - 5});
     CHECK(rig.waitUntil([&] { return rig.list().getVerticalPosition() == 0; }));
     CHECK(rig.title() != nullptr);
     SUBCASE("onto a folder that was out of sight")
@@ -508,11 +511,47 @@ TEST_CASE("a press on a song that is cut off scrolls to it, which is no drag, an
     CHECK(rig.title() == nullptr);
     rig.moveTo(place.translated(1, 10));
     CHECK(rig.title() != nullptr);
-    rig.moveTo({place.x, edge() + 3});
+    rig.moveTo({place.x, edge() - 3});
     CHECK(rig.waitUntil([&] { return view->getViewPositionY() == 0; }));
     rig.release(rig.placeOf("Drafts"));
     CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());
     CHECK(songs.drafts.getNumberOfChildFiles(juce::File::findFiles) == 1);
+}
+
+TEST_CASE("a folder near the edge does not scroll away under a song, and the song goes into that one")
+{
+    const SongsWithFolder songs;
+    for (int number = 10; number < 40; ++number)
+        REQUIRE(songs.folders.songs.getChildFile("Folder " + juce::String(number)).createDirectory().wasOk());
+    DragPage rig{songs};
+    auto* view = rig.list().getViewport();
+    SUBCASE("in the list") {}
+    SUBCASE("in the gallery")
+    {
+        rig.showGallery();
+        view = test::partOf<juce::Viewport>(rig.gallery());
+    }
+    const juce::String folder = "Folder 20";
+    const auto edge = rig.page.getLocalArea(view, view->getLocalBounds()).getY();
+    const auto scrollTo = [&](const juce::String& name) {
+        view->setViewPosition(0, view->getViewPositionY() + rig.areaOf(name).getY() - edge);
+        rig.settle();
+    };
+    scrollTo("Tram");
+    const auto tram = rig.placeOf("Tram");
+    rig.press(tram);
+    rig.moveTo(tram.translated(10, -10));
+    REQUIRE(rig.title() != nullptr);
+    scrollTo(folder); // As the wheel does.
+    const auto place = rig.areaOf(folder).getCentre().withY(edge + 10);
+    const auto before = view->getViewPositionY();
+    REQUIRE(rig.areaOf(folder).getY() == edge);
+    rig.moveTo(place);
+    test::letTimeGoBy(1000);
+    CHECK(view->getViewPositionY() == before);
+    rig.release(place);
+    CHECK_FALSE(songs.tram.exists());
+    CHECK(songs.folders.songs.getChildFile(folder).getChildFile("Tram.rib").existsAsFile());
 }
 
 TEST_CASE("the gallery stays at the folders after a drop, also when the song that has gone was partly in view")
@@ -534,7 +573,7 @@ TEST_CASE("the gallery stays at the folders after a drop, also when the song tha
     const auto place = rig.areaOf(song).getIntersection(inView()).getCentre();
     rig.press(place);
     rig.moveTo(place.translated(0, -10));
-    rig.moveTo({place.x, inView().getY() + 3});
+    rig.moveTo({place.x, inView().getY() - 3});
     REQUIRE(rig.waitUntil([&] { return view.getViewPositionY() == 0; }));
     rig.release(rig.placeOf("Drafts"));
     CHECK(songs.drafts.getChildFile(song + ".rib").existsAsFile());

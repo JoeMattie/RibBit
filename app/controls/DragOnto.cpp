@@ -8,6 +8,7 @@ constexpr int firstPixels = 10; // Less than this is a click, also at the border
 constexpr int edgeThatScrolls = 40;
 constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
+constexpr int leastStepsForAllInView = 30; // So that nobody misses a folder in a low view.
 constexpr int stepsBeforeScroll = 15; // So that an entry on its way out of the last row in view moves nothing.
 
 // Everything in it has the same scale as the view.
@@ -115,9 +116,30 @@ void MouseCarry::follow()
     scrolledTo = targets.getViewPosition();
     auto& page = *title->getParentComponent();
     title->setTopLeftPosition(page.getLocalPoint(&targets, pointer) + besidePointer);
-    const auto isInView = targets.getLocalBounds().withWidth(targets.getMaximumVisibleWidth()).contains(pointer);
-    if (pointAt(isInView ? std::optional{pointer} : std::nullopt))
+    if (pointAt(isInView() ? std::optional{pointer} : std::nullopt))
         changed();
+}
+
+bool MouseCarry::isInView() const
+{
+    return targets.getLocalBounds().withWidth(targets.getMaximumVisibleWidth()).contains(pointer);
+}
+
+// Pixels for one step, or 0.
+int MouseCarry::mostToScroll() const
+{
+    const auto height = targets.getHeight();
+    const auto isUp = pointer.y < edgeThatScrolls;
+    const auto isNearEdge = isUp || pointer.y >= height - edgeThatScrolls;
+    const auto isBeside = pointer.x < 0 || pointer.x >= targets.getWidth();
+    if (!isNearEdge || isBeside)
+        return 0;
+    const auto most = juce::jlimit(1, fastestScroll, height / leastStepsForAllInView);
+    const auto area = isInView() ? areaAt(pointer) : std::nullopt;
+    if (!area)
+        return most;
+    const auto cutOff = isUp ? -area->getY() : area->getBottom() - height;
+    return juce::jlimit(0, most, cutOff);
 }
 
 void MouseCarry::timerCallback()
@@ -126,11 +148,10 @@ void MouseCarry::timerCallback()
         stop();
         return escape.released();
     }
-    const auto isBeside = pointer.x < 0 || pointer.x >= targets.getWidth();
-    const auto isNearEdge = pointer.y < edgeThatScrolls || pointer.y >= targets.getHeight() - edgeThatScrolls;
-    stepsNearEdge = isNearEdge && !isBeside ? stepsNearEdge + 1 : 0;
+    const auto most = mostToScroll();
+    stepsNearEdge = most > 0 ? stepsNearEdge + 1 : 0;
     if (stepsNearEdge > stepsBeforeScroll)
-        targets.autoScroll(pointer.x, pointer.y, edgeThatScrolls, fastestScroll);
+        targets.autoScroll(pointer.x, pointer.y, edgeThatScrolls, most);
     follow(); // The wheel and a list that is read again move the entries as well.
 }
 

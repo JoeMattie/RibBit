@@ -151,7 +151,14 @@ SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
     : browser(songBrowser), icons(disk), board(std::make_unique<Board>(*this)), view(std::make_unique<View>()),
       drag(*view, *view,
            {.entryOn = [this](auto& press) { return songOn(press); },
-            .targetAt = [this](auto place) { return folderAt(place); }})
+            .targetAt = [this](auto place) -> std::optional<std::filesystem::path> {
+                const auto* row = rowAt(folderAt(place));
+                return row != nullptr ? std::optional{row->path} : std::nullopt;
+            },
+            .areaAt = [this](auto place) -> std::optional<juce::Rectangle<int>> {
+                const auto entry = folderAt(place);
+                return entry < 0 ? std::nullopt : std::optional{view->getLocalArea(board.get(), placeOnBoard(entry))};
+            }})
 {
     drag.changed = [this] { repaint(); };
     drag.dropped = [this](const auto& song, const auto& folder) {
@@ -195,10 +202,11 @@ std::optional<SongDrag::Entry> SongGallery::songOn(const juce::MouseEvent& press
     return SongDrag::Entry{row->path, row->name};
 }
 
-std::optional<std::filesystem::path> SongGallery::folderAt(juce::Point<int> placeInView) const
+int SongGallery::folderAt(juce::Point<int> placeInView) const
 {
-    const auto* row = rowAt(board->entryAt(board->getLocalPoint(view.get(), placeInView)));
-    return row != nullptr && !browser.folderBehind(*row).empty() ? std::optional{row->path} : std::nullopt;
+    const auto entry = board->entryAt(board->getLocalPoint(view.get(), placeInView));
+    const auto* row = rowAt(entry);
+    return row != nullptr && !browser.folderBehind(*row).empty() ? entry : -1;
 }
 
 void SongGallery::refresh()

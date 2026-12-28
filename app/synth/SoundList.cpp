@@ -258,6 +258,12 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
                 if (button == nullptr || button->folder.kind != SoundFolder::Kind::own || button->folder == chosen)
                     return std::nullopt;
                 return button->folder.name;
+            },
+            .areaAt = [this](juce::Point<int> place) -> std::optional<juce::Rectangle<int>> {
+                const auto* button = folders->buttonAt(place);
+                if (button == nullptr)
+                    return std::nullopt;
+                return folders->view().getLocalArea(button->getParentComponent(), button->getBounds());
             }})
 {
     setTitle("Sounds");
