@@ -139,7 +139,7 @@ class SkinPage::ColourField final : public juce::Button {
 public:
     explicit ColourField(const PickedField& pickedField) : Button(pickedField.name), field(pickedField)
     {
-        setTitle(field.name);
+        setTitle(juce::String{"Colour: "} + field.name); // Automation is also the name of a button beside the grid.
         setTooltip(field.explanation);
     }
 
@@ -425,11 +425,9 @@ void SkinPage::paint(juce::Graphics& g)
     heading("NOTES", leftOfNotes, fieldWidth);
     heading("INSTRUMENTS", leftOfInstruments, fieldWidth);
     heading(headingOfNotes, leftOfAllNotes, allNotesWidth);
-    g.drawText(
-        "Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, brings "
-        "back what " +
-            firstOf(skin).name + " has.",
-        placeInGroup(leftOfColours, fieldWidth, 2, 2).withRight(getWidth()), juce::Justification::centredLeft);
+    g.drawText("Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, "
+               "takes back what you changed there.",
+               placeInGroup(leftOfColours, fieldWidth, 2, 2).withRight(getWidth()), juce::Justification::centredLeft);
 }
 
 void SkinPage::resized()
