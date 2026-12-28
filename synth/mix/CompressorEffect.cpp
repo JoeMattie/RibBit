@@ -197,7 +197,7 @@ void CompressorEffect::startAfresh()
 
 bool CompressorEffect::isAtRest() const
 {
-    return squashed == 0 && peak.isNothing();
+    return squashed == 0 && hearsNothing();
 }
 
 void CompressorEffect::turnDown(float by)

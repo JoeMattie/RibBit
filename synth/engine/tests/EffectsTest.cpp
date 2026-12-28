@@ -86,6 +86,20 @@ std::vector<float> soundOf(const Song& song, int frames)
     return playing.record(frames);
 }
 
+/// Plays the song, stops it until all is silent, and plays it again right after a change.
+std::vector<float> soundAfterChange(const Song& song, const Song& changed, int frames)
+{
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    playing.record(2 * step);
+    playing.player.stop();
+    playing.record(step);
+    REQUIRE(playing.player.isSilent());
+    playing.change(changed);
+    playing.player.play(startOfSong(changed));
+    return playing.record(frames);
+}
+
 } // namespace
 
 TEST_CASE("a send adds echoes in time with the song, and leaves the sound of the track itself alone")
@@ -451,15 +465,19 @@ TEST_CASE("Play out of silence has the faders and the settings of a compressor a
     SUBCASE("the amount") { changed.tracks[0].sends[0] = Volume{80}; }
     SUBCASE("the fader") { changed.tracks[0].volume = Volume{20}; }
     SUBCASE("Master") { changed.masterVolume = Volume{20}; }
-    Playing playing(song);
-    playing.player.play(startOfSong(song));
-    playing.record(2 * step);
-    playing.player.stop();
-    playing.record(step);
-    REQUIRE(playing.player.isSilent());
-    playing.change(changed);
-    playing.player.play(startOfSong(changed));
-    CHECK(playing.record(2 * step) == soundOf(changed, 2 * step));
+    CHECK(soundAfterChange(song, changed, 2 * step) == soundOf(changed, 2 * step));
+}
+
+TEST_CASE("Play out of silence has the faders at once, also in a song without any effect")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    Song changed = song;
+    SUBCASE("of a track") { changed.tracks[0].volume = Volume{20}; }
+    SUBCASE("of Master") { changed.masterVolume = Volume{20}; }
+    const std::vector<float> expected = soundOf(changed, 2 * step);
+    REQUIRE(expected != soundOf(song, 2 * step));
+    CHECK(soundAfterChange(song, changed, 2 * step) == expected);
 }
 
 TEST_CASE("the last note of a song that is left stays squashed as it was")

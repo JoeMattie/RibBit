@@ -42,8 +42,8 @@ public:
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
     /// The compressors begin anew with the next block and have their settings and amounts at once, because the song
-    /// starts again and no track sounds. When a filter or an EQ rings on into them, they go on as before, or it would
-    /// click.
+    /// starts again and no track sounds. Only one that a filter or an EQ still rings into goes on as before, or it
+    /// would click.
     void startAfresh() { startsAfresh = true; }
 
     /// Whether anything can still come from addTo() without new sound.

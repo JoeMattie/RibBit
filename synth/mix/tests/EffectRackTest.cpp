@@ -71,14 +71,15 @@ float steepest(const std::vector<float>& sound)
     return most;
 }
 
-/// Behind another effect, a compressor that lets go slowly. It has just squashed a loud sound of track 1.
+/// Behind another effect, a compressor that lets go slowly. It has just squashed a loud sound of track 1. The other
+/// effect is on the same track, or on another one that does not go through the compressor.
 struct SlowCompressor {
-    explicit SlowCompressor(const Effect& before)
+    explicit SlowCompressor(const Effect& before, std::size_t trackOfOther = 0) : other(trackOfOther)
     {
         song.effects.fill(NoEffect{});
         song.effects[0] = before;
         song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
-        song.tracks[0].sends[0] = song.tracks[0].sends[1] = Volume{100};
+        song.tracks[other].sends[0] = song.tracks[0].sends[1] = Volume{100};
         for (int block = 0; block < 100; ++block)
             play(0.3f);
         play(0);
@@ -96,6 +97,7 @@ struct SlowCompressor {
             earlier[track].clear();
         }
         std::ranges::fill(tracks[0].left, level);
+        std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
         played.filter(tracks, earlier, wanted);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
@@ -115,6 +117,7 @@ struct SlowCompressor {
         return true;
     }
 
+    std::size_t other;
     Song song;
     EffectRack rack{sampleRate, Rack::blockFrames};
     TrackBuffers buffers{Rack::blockFrames};
@@ -368,6 +371,21 @@ TEST_CASE("a compressor goes on as before while something rings into it")
     one.rack.startAfresh();
     one.play(0);
     CHECK(one.rack.isAtRest());
+}
+
+TEST_CASE("a compressor starts afresh while something rings on a track that does not go through it")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    for (const bool isTold : {true, false}) {
+        CAPTURE(isTold);
+        SlowCompressor one(ringing, 1);
+        for (int block = 0; block < 10; ++block)
+            one.play(0);
+        REQUIRE(one.rack.isRinging());
+        if (isTold)
+            one.rack.startAfresh();
+        CHECK(one.isLikeNew() == isTold);
+    }
 }
 
 TEST_CASE("another song has new compressors")

@@ -59,14 +59,14 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
 {
     const auto ringsNoMore = [](const Place& place) { return place.passage.isSilent(); };
-    const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, ringsNoMore);
+    const bool isQuiet = std::ranges::all_of(places, ringsNoMore);
     for (std::size_t number = 0; number < places.size(); ++number) {
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
             amounts[track] = shareOf(wanted.sends[track][number]);
         places[number].passage.follow(wanted.effects[number], amounts);
-        if (compressorsStartAfresh)
-            places[number].passage.compressor.startAfresh();
+        if (CompressorEffect& one = places[number].passage.compressor; startsAfresh && (isQuiet || one.hearsNothing()))
+            one.startAfresh();
         places[number].passage.letThrough(tracks);
         places[number].passageOfSongBefore.letThrough(earlier);
     }

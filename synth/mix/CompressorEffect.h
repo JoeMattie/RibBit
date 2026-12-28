@@ -38,6 +38,9 @@ public:
     /// when nothing sounds in it, or it would click.
     void startAfresh();
 
+    /// Whether nothing has gone into it for 12 ms.
+    bool hearsNothing() const { return peak.isNothing(); }
+
     /// Whether it would squash the next sound just as a new one does.
     bool isAtRest() const;
 
