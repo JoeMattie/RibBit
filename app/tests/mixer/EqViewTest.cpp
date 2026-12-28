@@ -234,3 +234,24 @@ TEST_CASE("the curve goes where the sound does")
         CHECK_FALSE(isOnCurve(place.y + 6));
     }
 }
+
+TEST_CASE("the curve ends where the sound device has no more tones")
+{
+    EqRig rig;
+    rig.open();
+    auto& curve = *rig.curve();
+    const auto hasCurveAt = [&](int hertz) {
+        const auto image = curve.createComponentSnapshot(curve.getLocalBounds());
+        const auto x = curve.placeOf(hertz, 0).toInt().x;
+        for (int y = 0; y < image.getHeight(); ++y)
+            if (image.getPixelAt(x, y) == look::colour::active)
+                return true;
+        return false;
+    };
+    curve.setSampleRate(48000);
+    CHECK(hasCurveAt(7000));
+    CHECK(hasCurveAt(15000));
+    curve.setSampleRate(16000); // As with a headset that also has its microphone on.
+    CHECK(hasCurveAt(7000));
+    CHECK_FALSE(hasCurveAt(15000));
+}
