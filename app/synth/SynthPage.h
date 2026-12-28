@@ -58,7 +58,7 @@ private:
     WaveDrawing drawing;
     ControlsView controls;
     SoundList sounds;
-    HeardControls::Token controlsInView; // They move with automation only then.
+    const HeardControls::Token isInView = workspace.showInPlay(HeardControls::Part::instrument);
     std::unique_ptr<TitleRow> title;
     Shows wanted;
     bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.

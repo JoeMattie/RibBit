@@ -355,7 +355,6 @@ void SynthPage::refresh()
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
-    controlsInView = showsSounds ? nullptr : workspace.showInPlay(HeardControls::Part::instrument);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
@@ -366,10 +365,9 @@ void SynthPage::refresh()
 
 void SynthPage::heardControlsMoved()
 {
-    if (!controls.isVisible())
-        return;
-    controls.followHeard();
-    title->followHeard();
+    title->followHeard(); // Also beside the list of sounds.
+    if (controls.isVisible())
+        controls.followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this

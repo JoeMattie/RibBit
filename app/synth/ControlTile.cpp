@@ -73,17 +73,16 @@ ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& cont
 
 ControlTile::~ControlTile()
 {
+    onLetGo = [] {}; // Nothing is left that could change.
     stopTyping(false);
 }
 
 void ControlTile::refresh()
 {
     const auto wasEnabled = isEnabled();
-    setEnabled(instrument.canChange(info));
-    if (wasEnabled && !isEnabled()) {
-        stopTyping(false);
+    setEnabled(instrument.canChange(info) || (wasEnabled && isHeld()));
+    if (wasEnabled && !isEnabled())
         letGo();
-    }
     showNow(getAccessibilityHandler());
 }
 
@@ -93,6 +92,12 @@ void ControlTile::followHeard()
         refresh();
     else if (!shown || shown->value != instrument.value(info))
         showNow(nullptr);
+}
+
+void ControlTile::handIsOff()
+{
+    refresh();
+    onLetGo();
 }
 
 void ControlTile::showNow(juce::AccessibilityHandler* handler)
@@ -132,10 +137,12 @@ void ControlTile::enablementChanged()
 void ControlTile::letGo()
 {
     stopTimer();
-    drag.reset();
+    const auto wasDragged = std::exchange(drag, std::nullopt).has_value();
     tapSound.reset();
     turn.end();
     stopTyping(true);
+    if (wasDragged)
+        handIsOff();
 }
 
 // Input
@@ -146,6 +153,8 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
+    if (!isEnabled())
+        return;
     escape.pressed();
     if (const auto sound = instrument.controlHere(info))
         drag = Drag{event.source, event.position, false, sound, pressesSoFar(), instrument.keepStill(info)};
@@ -184,7 +193,8 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     lastTap = wasTap ? std::optional{press} : std::nullopt;
     drag.reset();
     turn.end();
-    if (!wasTap)
+    handIsOff();
+    if (!wasTap || !isEnabled())
         return;
 
     if (isDoubleTap) {
@@ -205,7 +215,7 @@ void ControlTile::takeBackDrag()
         return;
     drag.reset();
     turn.takeBack();
-    refresh();
+    handIsOff();
     repaint();
 }
 
@@ -339,7 +349,7 @@ void ControlTile::stopTyping(bool keepValue)
     removeChildComponent(closing.get());
     if (hadFocus && isShowing())
         grabKeyboardFocus();
-    refresh();
+    handIsOff();
 }
 
 void ControlTile::endDoubleTapInField()

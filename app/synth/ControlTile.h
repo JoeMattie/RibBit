@@ -31,6 +31,12 @@ public:
     // Ends a drag, a tap that waits and typing. A typed number still counts, unless another sound is open by now.
     void letGo();
 
+    // While a hand is on it or somebody types in it, it stays as it is, although it would go grey or make room for
+    // another box by now. Automation can do that at any time.
+    bool isHeld() const { return drag || isTyping(); }
+    // The hand is off again.
+    std::function<void()> onLetGo = [] {};
+
     void startTyping(const juce::String& firstLetters = {});
     bool isTyping() const { return editor != nullptr; }
     void backToPreset();
@@ -73,6 +79,7 @@ private:
     };
 
     void showNow(juce::AccessibilityHandler*);
+    void handIsOff();
     void takeBackDrag();
     bool takeOutOfNote();
     void tap();

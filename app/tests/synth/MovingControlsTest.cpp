@@ -566,3 +566,90 @@ TEST_CASE("with two songs, the controls show the one in view, and move again whe
     CHECK(rig.app.editor.song() == rig.before);
     CHECK(rig.newUndoSteps() == 0);
 }
+
+TEST_CASE("Arp in the title shows what is heard, also while the list of sounds is open")
+{
+    PlayingSynth rig;
+    rig.putNote(2, {{"instrument.1.arpeggio", std::string{"on"}}});
+    rig.putNote(6, {{"instrument.1.arpeggio", std::string{"off"}}});
+    rig.rememberSong();
+    rig.playTo(2.5);
+    rig.page->show(SynthPage::Shows::sounds);
+    rig.playTo(5.5);
+    CHECK(rig.inTitle("Arp").getToggleState());
+    rig.playTo(6.5);
+    CHECK_FALSE(rig.inTitle("Arp").getToggleState());
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a box that is held or typed in stays when automation of another one would take it away, until it is let go")
+{
+    struct Case {
+        std::string held, start, typed;
+        std::string other, inSong, heard;
+        std::string inItsPlace; ///< Empty when the box only goes grey.
+    };
+    const std::vector<Case> cases{
+        {"width", "25", "30", "waveform", "pulse", "hiss", ""},
+        {"arpeggio_3", "0", "7", "arpeggio", "on", "off", ""},
+        {"lfo_hz", "1", "2", "lfo_sync", "off", "on", "lfo_steps"},
+        {"length_ms", "300", "450", "length_sync", "off", "on", "length_steps"},
+    };
+    for (const auto& each : cases)
+        for (const bool isTyping : {false, true}) {
+            CAPTURE(each.held);
+            CAPTURE(isTyping);
+            const auto rig = std::make_unique<PlayingSynth>();
+            const auto held = *ControlName::from("instrument.1." + each.held);
+            const auto other = *ControlName::from("instrument.1." + each.other);
+            REQUIRE(rig->workspace.moveControl(other, each.inSong));
+            REQUIRE(rig->workspace.moveControl(held, std::stod(each.start)));
+            ControlChanges changes;
+            changes[other.text()] = each.heard;
+            rig->putNote(4, changes);
+            rig->rememberSong();
+
+            rig->playTo(3.5);
+            auto* box = rig->tile(each.held);
+            REQUIRE(box != nullptr);
+            REQUIRE(box->isEnabled());
+            Pointer finger{*box};
+            if (isTyping) {
+                box->startTyping();
+            } else {
+                finger.press();
+                finger.moveBy(0, -20);
+            }
+            const double first = rig->inSong(each.held);
+            rig->playTo(4.5);
+            REQUIRE(rig->workspace.isChangedInPlay(other));
+            REQUIRE(rig->tile(each.held) == box);
+            CHECK(box->isHeld());
+            CHECK(box->isEnabled());
+            CHECK((each.inItsPlace.empty() || rig->tile(each.inItsPlace) == nullptr));
+            if (isTyping) {
+                REQUIRE(box->isTyping());
+                auto& field = find<juce::TextEditor>(*box, box->getTitle());
+                field.insertTextAtCaret(each.typed);
+                field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+            } else {
+                finger.moveBy(0, -20);
+                CHECK(rig->inSong(each.held) > first);
+                finger.release();
+            }
+            rig->settle();
+            if (isTyping)
+                CHECK(rig->inSong(each.held) == std::stod(each.typed));
+            const auto* boxNow = rig->tile(each.held);
+            if (each.inItsPlace.empty()) {
+                REQUIRE(boxNow != nullptr);
+                CHECK_FALSE(boxNow->isEnabled());
+            } else {
+                CHECK(boxNow == nullptr);
+                CHECK(rig->tile(each.inItsPlace) != nullptr);
+            }
+            CHECK(rig->newUndoSteps() == 1);
+            rig->workspace.undo();
+            CHECK(rig->app.editor.song() == rig->before);
+        }
+}
