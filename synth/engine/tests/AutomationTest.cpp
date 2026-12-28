@@ -117,6 +117,8 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     for (const EffectControl& control : effectControls()) {
         if (control.kind == "maximizer") // Only Master can have one.
             continue;
+        if (control.kind == "amp") // No place is left for it here. The next test has one.
+            continue;
         const std::string place = places.at(control.kind);
         const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
         const int middle = (control.lowest + control.highest + 1) / 2;
@@ -127,6 +129,21 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
 }
 
+TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
+{
+    Song song = ringingSong();
+    song.effects[1] = Amp{.gain = AmpGain{80},
+        .bass = AmpBass{90},
+        .mid = AmpMid{10},
+        .treble = AmpTreble{90},
+        .volume = AmpVolume{6}};
+    song.tracks[0].sends[1] = Volume{100};
+    const std::vector<std::pair<std::string, ControlValue>> all{{"effect.2.amp.on", "off"}, {"effect.2.amp.gain", 30.0},
+        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.treble", 20.0},
+        {"effect.2.amp.volume", -4.5}};
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
+}
+
 TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
 {
     Eq eq;
@@ -135,7 +152,12 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}};
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
+        Amp{.gain = AmpGain{80},
+            .bass = AmpBass{90},
+            .mid = AmpMid{10},
+            .treble = AmpTreble{90},
+            .volume = AmpVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

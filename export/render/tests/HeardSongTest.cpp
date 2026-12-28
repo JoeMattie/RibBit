@@ -157,6 +157,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(dirtyAndQuiet.left != dirty.left);
     song.effects[0] = TubeDrive{.isOn = false};
     CHECK(exported(song).left == dry.left);
+    song.effects[0] = Amp{.volume = AmpVolume{AmpVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Amp{.isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }

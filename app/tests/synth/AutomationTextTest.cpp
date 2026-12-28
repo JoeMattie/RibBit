@@ -88,6 +88,10 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
+            if (control.kind == "amp") { // As for the tremolo.
+                CHECK(linesOf(changes).contains("newer"));
+                continue;
+            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");

@@ -105,6 +105,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardPumper>(pumper, wanted, amounts);
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
+    followIfWanted<HeardAmp>(amp, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -127,6 +128,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
         gate.startAfresh();
     arriveIfQuiet(gate);
     arriveIfQuiet(tremolo);
+    isQuiet = isQuiet && amp.isSilent();
+    arriveIfQuiet(amp);
     return isQuiet;
 }
 
@@ -144,6 +147,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     pumper.letThrough(tracks, place, shown);
     gate.letThrough(tracks);
     tremolo.letThrough(tracks, place);
+    amp.letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song and not by the sound, so they stay as they are.
@@ -154,6 +158,7 @@ void EffectRack::Passage::turnDown(float gain)
     compressor.turnDown(gain);
     tubeDrive.turnDown(gain);
     gate.turnDown(gain);
+    amp.turnDown(gain);
 }
 
 void EffectRack::Passage::forgetSound()

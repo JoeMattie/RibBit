@@ -160,7 +160,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedSwitchesVersion > automatedSettingsVersion);
     CHECK(automatedBandsVersion > automatedSwitchesVersion);
     CHECK(tubeDriveVersion > automatedBandsVersion);
-    CHECK(songFile.version >= tubeDriveVersion);
+    CHECK(ampVersion > tubeDriveVersion);
+    CHECK(songFile.version >= ampVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -178,6 +179,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "tube_drive")
             wanted = tubeDriveVersion;
+        if (control.kind == "amp")
+            wanted = ampVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
         if (control.kind == "tremolo")
