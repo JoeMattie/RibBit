@@ -180,6 +180,7 @@ Question saveEndedLater(const SaveEnd&);
 Question soundsNotRead(const Error&);
 Question soundsNotOpened(const juce::StringArray& filesAndReasons);
 Question soundNotSaved(const juce::String& name, const Error&);
+Question soundNotSavedOver(const juce::String& name, const Error&); // The instrument still has the change.
 Question soundGotOtherName(const juce::String& name, const juce::String& newName);
 Question soundNotRenamed(const OwnPresetId&, const Error&);
 Question folderNotMade(const juce::String& name, const Error&);
