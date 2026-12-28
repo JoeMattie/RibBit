@@ -25,7 +25,7 @@ bool isUnchanged(const Song& before, const Song& after)
 
 } // namespace
 
-Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
+EditedSong::EditedSong(Song song)
 {
     if (const auto problem = findProblem(song))
         throw std::invalid_argument(*problem);
@@ -33,15 +33,17 @@ Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
     saved = current;
 }
 
+Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions), edited(std::move(song)) {}
+
 Status Editor::apply(const Command& command)
 {
-    auto next = std::make_shared<Song>(*current);
+    auto next = std::make_shared<Song>(*edited.current);
     if (const Status status = change(*next, command); !status)
         return status;
-    if (isUnchanged(*current, *next))
+    if (isUnchanged(*edited.current, *next))
         return Done{};
 
-    Entry before{current, {command.label, command.place, command.changesOnlyVelocity, nextStepNumber++}};
+    Entry before{edited.current, {command.label, command.place, command.changesOnlyVelocity, nextStepNumber++}};
     if (!groupOpen)
         addUndoStep(std::move(before));
     else if (!groupStart)
@@ -52,7 +54,7 @@ Status Editor::apply(const Command& command)
 
 Status Editor::check(const Command& command) const
 {
-    Song copy = *current;
+    Song copy = *edited.current;
     return change(copy, command);
 }
 
@@ -70,7 +72,7 @@ void Editor::endGroup()
 
 void Editor::takeBackGroup()
 {
-    if (const auto start = std::exchange(groupStart, std::nullopt); start && start->song != current)
+    if (const auto start = std::exchange(groupStart, std::nullopt); start && start->song != edited.current)
         replaceSong(start->song);
 }
 
@@ -79,7 +81,7 @@ std::optional<HistoryStep> Editor::undo()
     if (!canUndo())
         return std::nullopt;
     finishStep();
-    return swapWithHistory(undoSteps, redoSteps);
+    return swapWithHistory(edited.undoSteps, edited.redoSteps);
 }
 
 std::optional<HistoryStep> Editor::redo()
@@ -87,7 +89,7 @@ std::optional<HistoryStep> Editor::redo()
     if (!canRedo())
         return std::nullopt;
     finishStep();
-    return swapWithHistory(redoSteps, undoSteps);
+    return swapWithHistory(edited.redoSteps, edited.undoSteps);
 }
 
 std::optional<std::size_t> Editor::undoStepNumber() const
@@ -96,17 +98,17 @@ std::optional<std::size_t> Editor::undoStepNumber() const
         return std::nullopt;
     if (groupChangedSong())
         return groupStart->step.number;
-    return undoSteps.back().step.number;
+    return edited.undoSteps.back().step.number;
 }
 
 bool Editor::holdsStep(std::size_t number) const
 {
     if (groupChangedSong() && groupStart->step.number == number)
         return true;
-    for (const auto& entry : undoSteps)
+    for (const auto& entry : edited.undoSteps)
         if (entry.step.number == number)
             return true;
-    for (const auto& entry : redoSteps)
+    for (const auto& entry : edited.redoSteps)
         if (entry.step.number == number)
             return true;
     return false;
@@ -117,25 +119,33 @@ Status Editor::open(Song song)
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
     endGroup();
-    undoSteps.clear();
-    redoSteps.clear();
+    edited.undoSteps.clear();
+    edited.redoSteps.clear();
     auto opened = std::make_shared<const Song>(std::move(song));
-    saved = opened;
+    edited.saved = opened;
     replaceSong(std::move(opened));
     return Done{};
 }
 
+void Editor::swapSong(EditedSong& other)
+{
+    endGroup();
+    std::swap(edited, other);
+    if (onChange)
+        onChange();
+}
+
 void Editor::addUndoStep(Entry entry)
 {
-    undoSteps.push_back(std::move(entry));
-    if (undoSteps.size() > options.mostUndoSteps)
-        undoSteps.pop_front();
-    redoSteps.clear();
+    edited.undoSteps.push_back(std::move(entry));
+    if (edited.undoSteps.size() > options.mostUndoSteps)
+        edited.undoSteps.pop_front();
+    edited.redoSteps.clear();
 }
 
 bool Editor::groupChangedSong() const
 {
-    return groupStart && !isUnchanged(*groupStart->song, *current);
+    return groupStart && !isUnchanged(*groupStart->song, *edited.current);
 }
 
 /// Turns what the open group did so far into an undo step, if it did anything.
@@ -150,14 +160,14 @@ HistoryStep Editor::swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& 
 {
     Entry entry = std::move(from.back());
     from.pop_back();
-    to.push_back({current, entry.step});
+    to.push_back({edited.current, entry.step});
     replaceSong(std::move(entry.song));
     return entry.step;
 }
 
 void Editor::replaceSong(std::shared_ptr<const Song> next)
 {
-    current = std::move(next);
+    edited.current = std::move(next);
     if (onChange)
         onChange();
 }
