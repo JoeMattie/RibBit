@@ -209,15 +209,28 @@ TEST_CASE("a Save that waited for a move saves its own song, also when the other
     AAndBRig rig;
     const auto drafts = rig.folders.songs.getChildFile("Drafts");
     REQUIRE(drafts.createDirectory().wasOk());
-    const auto ferry = rig.addSong("Ferry");
+    const auto ferry = rig.addSong("Ferry"), lorry = rig.addSong("Lorry");
     DeskRig::putOnDisk(ferry, "ferry");
+    DeskRig::putOnDisk(lorry, "lorry");
+    auto movesMore = false, hasMovedMore = false;
+    SUBCASE("and nothing else begins there") {}
+    SUBCASE("and a move that begins there holds it up once more")
+    {
+        movesMore = true;
+    }
     rig.edit(133);
-    rig.desk.moveSongs({ferry}, drafts, [&rig](const SeveralFilesEnd&) {
-        rig.keeper->whenNoSaveRuns([&rig] { rig.desk.show(b); }); // Right before the Save goes ahead.
+    rig.desk.moveSongs({ferry}, drafts, [&](const SeveralFilesEnd&) {
+        rig.keeper->whenNoSaveRuns([&] { // Right before the Save goes ahead.
+            rig.desk.show(b);
+            if (movesMore)
+                rig.desk.moveSongs({lorry}, drafts,
+                                   [&](const SeveralFilesEnd& end) { hasMovedMore = end.isWhole(); });
+        });
     });
     rig.desk.save();
     REQUIRE(rig.keeper->allSaves.empty());
     rig.settle();
+    CHECK(hasMovedMore == movesMore);
     REQUIRE(rig.desk.songInView() == b);
     CHECK(rig.tempoIn("Bus") == 133);
     CHECK_FALSE(rig.desk.hasUnsavedChanges(a));
