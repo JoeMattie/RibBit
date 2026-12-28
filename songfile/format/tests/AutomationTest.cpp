@@ -291,7 +291,7 @@ TEST_CASE("a file with more automation than a song can hold opens with the first
     ControlChanges& changes = song.patterns.at(0).automation.at({0, 1}).changes;
     while (changes.size() < 5)
         changes["track." + std::to_string(changes.size()) + ".volume"] = 1.0;
-    song.patterns.at(0).automation.erase({0, 0});
+    song.patterns.at(0).automation.erase(SlotPosition{0, 0});
     const OpenedSong changed = opened(with(textOf(song), back, back + extra));
     CHECK(changed.report.repairs.kept() == Lines{"Left out: 1 change above the limit for automation"});
 }
