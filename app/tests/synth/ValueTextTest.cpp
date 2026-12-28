@@ -82,7 +82,7 @@ TEST_CASE("a value that is rounded to 0 is shown without a minus, and one below 
         CHECK(zero.startsWith("0"));
         for (const auto value : {-0.0, -0.001, -0.0049})
             CHECK(valueText(info, value) == zero);
-        for (const auto value : {-0.01, -1.0, info.lowest})
+        for (const auto value : {-0.01, -1.0, lowestNumber(info)})
             CHECK(valueText(info, value).startsWith("-"));
     }
 }

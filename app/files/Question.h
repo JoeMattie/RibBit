@@ -3,6 +3,7 @@
 #include "../synth/OwnPresets.h"
 #include "AppFolders.h"
 #include "export/render/HeardSong.h"
+#include "songfile/storage/SeveralFiles.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/SongsAtStart.h"
 
@@ -104,6 +105,17 @@ Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 
+// Several versions of a song. Delete, Cancel
+Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy);
+// Try again, OK. Or only OK, when nothing of it can be tried again. `where` is where the others are now, such as "in
+// Drafts" or "renamed".
+Question versionsStayed(const SeveralFilesEnd&, const juce::String& where, bool canTryAgain);
+juce::String inRecycleBin(); // These words, as the system calls it.
+// OK. Nothing was begun.
+Question notDeletedWithoutFolder(const juce::String& name); // Of a file, or the title of several versions.
+Question versionsNotRenamed(const FileThatStays& inTheWay);
+Question versionsAreThere(const juce::String& title);
+
 // Recover, Delete, Later
 Question recoverSong(const LeftCopy&);
 // OK
@@ -149,6 +161,7 @@ Question filesLeft(const SaveEnd&);
 // Overwrite, Cancel. The remark is about what is in that file now, and can be empty.
 Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark);
 Question songNotRenamed(const juce::String& title, const Error&); // It is saved under its old name.
+Question nextVersionTooLong(const juce::String& title);
 Question keptOldSong(const SaveEnd&); // Where the song as it was is now, and why it was kept.
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);

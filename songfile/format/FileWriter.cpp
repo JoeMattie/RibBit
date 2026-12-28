@@ -60,6 +60,7 @@ private:
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
+    void writeArp(const ArpPitches& arp);
     void writeAutomation(const Automation& automation);
     void writeChanges(const ControlChanges& changes);
     void writeColumn(const Column& column);
@@ -424,10 +425,24 @@ void FileWriter::writeCell(SlotPosition position, const Slot& slot)
         whole("instrument", note->instrument.value());
         whole("velocity", note->velocity.value());
         flag("glide", note->glide);
+        if (note->arp)
+            writeArp(*note->arp);
     } else {
         text("type", std::holds_alternative<Stop>(slot) ? "stop" : "break");
     }
     json.endObject();
+}
+
+/// Always all five, so an arp note stays one also when only one of them is left, or none.
+void FileWriter::writeArp(const ArpPitches& arp)
+{
+    std::string list = "[";
+    for (std::size_t place = 0; place < ArpPitches::count; ++place) {
+        const auto semitones = arp.at(place);
+        list += (place > 0 ? "," : "") + (semitones ? std::to_string(*semitones) : "\"off\"");
+    }
+    json.name("arpeggio");
+    json.compact(list + ']', std::string::npos);
 }
 
 void FileWriter::text(std::string_view name, std::string_view value)
@@ -467,6 +482,8 @@ bool hasLateSetting(const SoundSettings& settings, const SoundRules& rules)
 /// The number of the newest thing in the sound, so that older releases open all other files without a message.
 int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules)
 {
+    if (usesArpeggiator(sound.controls, rules))
+        return kind.arpeggiatorVersion;
     const auto hasDrawnWave = [](const SoundSettings& settings) {
         return settings.contains(std::string(drawnWaveSetting));
     };
@@ -484,6 +501,16 @@ int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& 
         break;
     }
     return kind.plainVersion;
+}
+
+bool hasArpNote(const Pattern& pattern)
+{
+    const auto isArpNote = [](const Slot& slot) {
+        const Note* note = std::get_if<Note>(&slot);
+        return note && note->arp;
+    };
+    return std::ranges::any_of(
+        pattern.slots, [&](const TrackSlots& slots) { return std::ranges::any_of(slots, isArpNote); });
 }
 
 bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)
@@ -514,6 +541,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     int version = song.trackLock ? trackLockVersion : songFile.plainVersion;
     if (std::ranges::any_of(song.patterns, [](const Pattern& pattern) { return !pattern.automation.empty(); }))
         version = automationVersion;
+    if (std::ranges::any_of(song.patterns, hasArpNote))
+        version = std::max(version, songFile.arpeggiatorVersion);
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));

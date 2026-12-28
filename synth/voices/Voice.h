@@ -24,6 +24,8 @@ public:
     /// An oscillator whose Length is over does not come back.
     void glideTo(const Note& note, double stepsLate = 0);
 
+    void changeChord(const ArpPitches& pitches);
+
     void release();
     void cutOff();
 

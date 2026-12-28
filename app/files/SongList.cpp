@@ -13,7 +13,9 @@ constexpr int spaceBesideScrollBar = 10;
 constexpr int iconSize = 16;
 constexpr int nameAfterIcon = 24;
 constexpr int dateWidth = 136;
+constexpr int versionsWidth = 84; // Only in Version mode.
 constexpr int openMarkWidth = 72;
+constexpr int gapBeforeMark = 12;
 
 int widthOfName(const SongBrowser::Row& row)
 {
@@ -21,11 +23,19 @@ int widthOfName(const SongBrowser::Row& row)
     return widthOfLine(look::font::body(), row.name) + spaceAfter;
 }
 
-int widthForName(const SongBrowser::Row& row, int width)
+// "Open now" always has room, so that the names end in the same place. What an older version needs is longer.
+int widthForMark(const SongBrowser& browser, const SongBrowser::Row& song)
 {
-    const auto beside = row.kind == Kind::song ? spaceBesideScrollBar + dateWidth + openMarkWidth
-                                               : spaceBesideScrollBar + nameAfterIcon;
-    return width - rowPadding - beside;
+    const auto needed = juce::GlyphArrangement::getStringWidthInt(look::font::label(), openMark(browser, song));
+    return juce::jmax(openMarkWidth, needed + gapBeforeMark);
+}
+
+int widthForName(const SongBrowser& browser, const SongBrowser::Row& row, int width)
+{
+    const auto left = width - rowPadding - spaceBesideScrollBar;
+    if (row.kind != Kind::song)
+        return left - nameAfterIcon;
+    return left - dateWidth - (browser.isVersionMode() ? versionsWidth : 0) - widthForMark(browser, row);
 }
 } // namespace
 
@@ -43,7 +53,8 @@ SongList::SongList(SongBrowser& songBrowser)
     };
     drag.dropped = [this](const auto& song, const auto& folder) {
         if (const auto* onto = entryOf(rows, folder))
-            browser.moveSong(song, *onto);
+            if (const auto* moved = entryOf(rows, song)) // With the files that the row has now, as it is seen.
+                browser.moveSong(*moved, *onto);
     };
     list.setTitle("Folders and songs");
     list.setModel(this);
@@ -168,7 +179,7 @@ juce::String SongList::getTooltipForRow(int row)
     if (shown->where.isNotEmpty())
         return shown->where;
     const auto width = juce::GlyphArrangement::getStringWidthInt(look::font::body(), shown->name);
-    return width > widthForName(*shown, list.getVisibleRowWidth()) ? shown->name : juce::String{};
+    return width > widthForName(browser, *shown, list.getVisibleRowWidth()) ? shown->name : juce::String{};
 }
 
 void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool isChosen)
@@ -196,9 +207,10 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
     if (shown->kind == Kind::song) {
         g.setFont(look::font::label());
         g.drawText(timeSaved(*shown), area.removeFromRight(dateWidth), juce::Justification::centredRight);
-        const auto mark = area.removeFromRight(openMarkWidth);
-        if (browser.isOpenSong(*shown))
-            g.drawText("Open now", mark, juce::Justification::centredRight);
+        if (browser.isVersionMode())
+            g.drawText(versionsOf(*shown), area.removeFromRight(versionsWidth), juce::Justification::centredRight);
+        g.drawText(openMark(browser, *shown), area.removeFromRight(widthForMark(browser, *shown)),
+                   juce::Justification::centredRight);
     } else {
         const auto icon = area.removeFromLeft(nameAfterIcon).removeFromLeft(iconSize);
         drawIcon(g, shown->kind == Kind::drive ? Icon::drive : Icon::folder, icon.toFloat());
