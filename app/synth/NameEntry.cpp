@@ -152,10 +152,10 @@ void NameEntry::showWhatNameMeans()
     else if (isRename)
         say("Renames " + nameWithFolder({shortened(toText(start.name)).toStdString(),
                                          shortened(shownFolderName(start.folder)).toStdString()}) + ".",
-            look::colour::textQuiet);
+            &look::Skin::textQuiet);
     else
         say(isFolder || isWave ? juce::String{} : "Goes into " + shownFolderName(start.folder) + ".",
-            look::colour::textQuiet);
+            &look::Skin::textQuiet);
 }
 
 void NameEntry::accept()
@@ -168,9 +168,9 @@ void NameEntry::accept()
         onClose();
 }
 
-void NameEntry::say(const juce::String& text, juce::Colour colour)
+void NameEntry::say(const juce::String& text, look::ColourName colour)
 {
-    message.setColour(juce::Label::textColourId, colour);
+    look::setColour(message, juce::Label::textColourId, colour);
     message.setText(text, juce::dontSendNotification);
 }
 

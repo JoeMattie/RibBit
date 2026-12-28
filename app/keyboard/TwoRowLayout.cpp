@@ -250,7 +250,7 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
     const SmallKeys small{keys, pixels};
     const juce::Graphics::ScopedSaveState state{g};
     g.addTransform(small.toUnits());
-    g.setColour(look::colour::page);
+    g.setColour(look::colour::behindKeys);
     g.fillRect(0, 0, small.keyWidth * smallKeys, small.height);
 
     const KeySpan inView = wideKeysInView(start);

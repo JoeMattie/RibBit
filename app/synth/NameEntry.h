@@ -44,7 +44,7 @@ private:
     void open(const OwnPresetId& start, Purpose, Accept);
     void showWhatNameMeans();
     void accept();
-    void say(const juce::String&, juce::Colour = look::colour::warning);
+    void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
     const PresetList& presets;
     OwnPresetId start; // The name that the line began with, and the folder.

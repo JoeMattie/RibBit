@@ -46,9 +46,9 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     number.setFont(look::font::heading()); // The next larger one has no room for 100%.
     number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
-    number.setColour(juce::Label::backgroundColourId, look::colour::page);
-    number.setColour(juce::Label::outlineColourId, look::colour::outline);
-    number.setColour(juce::Label::textWhenEditingColourId, look::colour::text);
+    look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
+    look::setColour(number, juce::Label::outlineColourId, &look::Skin::outline);
+    look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
     number.onEditorShow = [this] { editNumber(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);

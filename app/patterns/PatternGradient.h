@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../look/Palette.h"
+
 #include "core/model/Song.h"
 #include "synth/instruments/ControlTable.h"
 
@@ -21,7 +23,7 @@ bool ringAlike(const SongSounds&, const SongSounds&);
 // Where a pattern has colour: that of the fill of its notes in the grid. A note has it in its own slot, and in those
 // after it for as long as Tail::fills() says that it still rings there. A stop has none.
 using ColouredPattern = std::array<std::array<std::optional<juce::Colour>, stepCount>, tracksInPattern>;
-ColouredPattern colouredPattern(const Pattern&, const SongSounds&);
+ColouredPattern colouredPattern(const Pattern&, const SongSounds&, const look::Palette&);
 
 // How many of its 128 slots have colour.
 int filledSlots(const ColouredPattern&);

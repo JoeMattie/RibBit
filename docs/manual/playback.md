@@ -1,6 +1,6 @@
 # Play and loop a song
 
-This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, **Metro**, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md). To record notes while the song plays, see [Record notes while the song plays](recording.md).
+This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, **½ Speed**, **Metro**, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md). To record notes while the song plays, see [Record notes while the song plays](recording.md).
 
 ## Start and stop playback
 
@@ -8,9 +8,9 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 2. Click **Play** in the same first row of the left shelf.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
-The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Sound settings**, or **About** is open.
+The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open.
 
-**Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song.
+When **½ Speed** is on, the button says **Play ½** while stopped and **Stop ½** while playing. **Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song.
 
 Stop lets sounding notes fade out with their own **Release**. A new **Play** cuts off the previous sound and starts from the chosen step.
 
@@ -43,9 +43,17 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 ## Keep time with Metro
 
-**Metro** is in the instrument row, left of **Edit**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
+**Metro** is in the instrument row, left of **½ Speed**, and both are left of **Edit**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
 
-The click follows **Tempo** and **Shuffle %**. **Volume** changes how loud it is; **MUTE**, **SOLO**, and the track faders do not. It sounds only while the song plays, and it never gets into a WAV or MP3 file. How loud and how high the click is are first guesses. Tell us if it is too loud, too soft, or too high, or if a loud song gets quieter for a moment on each click.
+The click follows **Tempo** and **Shuffle %**. **Volume** changes how loud it is; **MUTE**, **SOLO**, and the track faders do not. It sounds only while the song plays, and it never gets into a WAV, MP3 or MIDI file. How loud and how high the click is are first guesses. Tell us if it is too loud, too soft, or too high, or if a loud song gets quieter for a moment on each click.
+
+## Play at half speed
+
+**½ Speed** is in the instrument row, between **Metro** and **Edit**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
+
+The pitch stays the same, and what you record lands on the steps that you hear. **Metro** and **Shuffle %** slow down with the song. The song's **Tempo** does not change, and exported files are always at full speed. Half speed stays on when you open another song. It is off each time you start RibBit.
+
+While half speed is on, **Play** says **Play ½** and **Stop** says **Stop ½**, because the **Mixer** and the Synth panel cover **½ Speed**. Close them to switch half speed off.
 
 ## Choose the playhead style
 
