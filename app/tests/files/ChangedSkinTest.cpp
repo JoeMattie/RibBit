@@ -40,9 +40,10 @@ Song colouredSong()
 {
     auto song = test::tune();
     song.instruments.push_back(song.instruments.front());
+    song.instruments.back().sound = Identity{};
     song.instruments.back().colour = OwnColour{200, 40, 90};
     for (int step = 1; step < stepCount; step += 5)
-        slotIn(song, 0, {5, step}) = Note{.pitch = Pitch{30 + 2 * step}, .instrument = InstrumentNumber{2}};
+        slotIn(song, 0, {5, step}) = Note{.pitch = Pitch{40 + 2 * step}, .instrument = InstrumentNumber{2}};
     song.tracks[1].mute = song.tracks[2].solo = true;
     const auto next = patternWithNumber(rowCount);
     song.patterns.push_back({.id = next, .slots = song.patterns.front().slots});
@@ -80,6 +81,7 @@ struct Page : test::PageRig {
     // With all that is drawn on other threads.
     juce::Image picture()
     {
+        const auto start = juce::Time::getMillisecondCounter();
         for (;;) {
             settle();
             const auto image = page().createComponentSnapshot(page().getLocalBounds());
@@ -88,6 +90,7 @@ struct Page : test::PageRig {
             while (isDrawing()) {
                 juce::Thread::sleep(1);
                 test::deliverMessages();
+                REQUIRE(juce::Time::getMillisecondCounter() - start < 20'000);
             }
         }
     }
