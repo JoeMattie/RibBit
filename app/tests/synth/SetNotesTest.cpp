@@ -194,7 +194,7 @@ TEST_CASE("while the list of sounds is open, a tap on a note leaves the instrume
     rig.workspace.tapSlot(anotherNote);
     CHECK(rig.workspace.instrument() == listed); // The list stays open to try others.
 
-    test::press(*rig.page, "Show controls");
+    test::press(*rig.page, "Edit");
     rig.workspace.tapSlot(anotherNote);
     CHECK(rig.workspace.instrument() == InstrumentNumber{2});
 }
@@ -214,7 +214,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
         rig.page->show(SynthPage::Shows::sounds);
         rig.pressInList("Mine");
         test::press(*rig.page, "Rename");
-        test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
+        test::press(*rig.page, "Edit"); // The line stays, and now only the line keeps the instrument.
     }
     auto& name = test::find<juce::TextEditor>(row, "Name of the sound");
     name.setText("Half a na");

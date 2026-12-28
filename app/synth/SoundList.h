@@ -6,8 +6,8 @@
 
 namespace iconsequence {
 
-// Every sound to choose from: a list of folders, and beside it the sounds in the chosen one. It opens the folder of the
-// sound that is in use, and again whenever that is another one.
+// Every sound to choose from: a list of folders, beside it the sounds in the chosen one, and on the right the buttons.
+// It opens the folder of the sound that is in use, and again whenever that is another one.
 //
 // The folder of the song has two lists. In use has one line for each instrument, and nobody can change what is in
 // there. Saved has what somebody has saved in the song. Every sound in use is in this folder, so it stays open whatever
@@ -66,7 +66,7 @@ private:
     NotePreview& preview;
     juce::Label heading;
     juce::TextButton newFolder{"New folder"};
-    juce::TextButton done{"Show controls"};
+    juce::TextButton done{"Edit"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
     DeliberatePress deleting{remove};
