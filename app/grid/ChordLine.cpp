@@ -106,12 +106,18 @@ struct ChordLines final : KeptPictures<std::string>, private juce::DeletedAtShut
 };
 } // namespace
 
-std::string marksOf(const ArpPitches& pitches)
+std::vector<int> pitchesOf(const ArpPitches& pitches)
 {
     std::vector<int> chord;
     for (size_t place = 0; place < ArpPitches::count; ++place)
         if (const auto semitones = pitches.at(place))
             chord.push_back(*semitones);
+    return chord;
+}
+
+std::string marksOf(const ArpPitches& pitches)
+{
+    const auto chord = pitchesOf(pitches);
     if (std::ranges::adjacent_find(chord, std::ranges::not_equal_to{}) == chord.end())
         return {};
     const auto [lowest, highest] = std::ranges::minmax(chord);

@@ -1,8 +1,8 @@
 #include "Metal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <span>
 
 namespace iconsequence::look {
 
@@ -49,17 +49,17 @@ void drawBands(juce::Graphics& g, const Surface& surface)
     drawLayer(g, surface, down, juce::Colours::white, below);
 }
 
-void drawLights(juce::Graphics& g, const Surface& surface)
+void drawLights(juce::Graphics& g, const Surface& surface, const Lights& all)
 {
-    constexpr size_t count = 33;
-    constexpr float light = 0.12f, shadow = 0.1f;
+    constexpr size_t count = 129; // Enough for lights that are as close together as they can be.
+    const auto light = all.areCalm() ? 0.12f : 0.42f, shadow = 0.85f * light;
     const auto across = acrossMetal(surface.area);
     const auto first = across.at(surface.area.getTopLeft()), last = across.at(surface.area.getBottomRight());
     std::array<Stop, count> lights, shadows;
     for (size_t index = 0; index < count; ++index) {
         const auto at = first + (last - first) * static_cast<float>(index) / static_cast<float>(count - 1);
-        lights[index] = {at, light * std::max(0.0f, lightAt(at))};
-        shadows[index] = {at, shadow * std::max(0.0f, -lightAt(at))};
+        lights[index] = {at, light * std::max(0.0f, all.at(at))};
+        shadows[index] = {at, shadow * std::max(0.0f, -all.at(at))};
     }
     drawLayer(g, surface, across, juce::Colours::white, lights);
     drawLayer(g, surface, across, juce::Colours::black, shadows);
@@ -79,10 +79,35 @@ Slope acrossMetal(juce::Rectangle<float> area)
     return {zero, juce::Point{1.0f, lean} / area.getWidth()};
 }
 
-float lightAt(float across)
+Lights::Lights(std::span<const int> pitches)
 {
-    constexpr float lightsInWidth = 1.5f, firstLight = 0.5f;
-    return std::cos(2 * std::numbers::pi_v<float> * lightsInWidth * across + firstLight);
+    constexpr float fewest = 1.5f, moreForEachSemitone = 0.26f;
+    if (std::ranges::adjacent_find(pitches, std::ranges::not_equal_to{}) == pitches.end()) {
+        places.push_back({.across = 0, .lightsPerWidth = fewest, .lightsBefore = 0});
+        return;
+    }
+    const auto lowest = std::min(0, *std::ranges::min_element(pitches));
+    for (const auto pitch : pitches) {
+        const auto count = static_cast<float>(places.size()), across = (count + 0.5f) / static_cast<float>(pitches.size());
+        const auto lights = fewest + moreForEachSemitone * static_cast<float>(pitch - lowest);
+        const auto before = places.empty() ? Place{0, lights, 0} : places.back();
+        const auto between = (across - before.across) * (before.lightsPerWidth + lights) / 2;
+        places.push_back({across, lights, before.lightsBefore + between});
+    }
+}
+
+// Between two pitches the distance changes evenly. Before the first one and after the last it stays.
+float Lights::at(float across) const
+{
+    const auto after = std::ranges::find_if(places, [&](const Place& place) { return place.across > across; });
+    const auto& from = after == places.begin() ? *after : *std::prev(after);
+    const auto change = after == places.begin() || after == places.end()
+                            ? 0.0f
+                            : (after->lightsPerWidth - from.lightsPerWidth) / (after->across - from.across);
+    const auto distance = across - from.across;
+    const auto lights = from.lightsBefore + distance * (from.lightsPerWidth + change * distance / 2);
+    constexpr float firstLight = 0.5f;
+    return std::cos(2 * std::numbers::pi_v<float> * lights + firstLight);
 }
 
 void drawPolish(juce::Graphics& g, juce::Rectangle<float> area, float corner, const Shine& shine)
@@ -91,7 +116,7 @@ void drawPolish(juce::Graphics& g, juce::Rectangle<float> area, float corner, co
         return;
     const Surface surface{area, corner, shine.strength};
     drawBands(g, surface);
-    drawLights(g, surface);
+    drawLights(g, surface, Lights{shine.pitches});
 }
 
 } // namespace iconsequence::look

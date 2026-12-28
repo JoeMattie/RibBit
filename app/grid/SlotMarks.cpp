@@ -55,8 +55,11 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
 {
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
     const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
-    drawRaisedKey(g, key, instruments.colours[instrument], look::noteFill(note.pitch), pixels,
-                  instruments.arps[instrument].empty() ? Body::plain : Body::metal);
+    const auto body = instruments.colours[instrument], face = look::noteFill(note.pitch);
+    if (const auto& boxes = instruments.arps[instrument]; boxes.empty())
+        drawRaisedKey(g, key, body, face, pixels);
+    else
+        drawMetalKey(g, key, body, face, pixels, note.arp ? pitchesOf(*note.arp) : boxes);
     drawGlass(g, key, pixels);
     const auto marks = note.arp ? marksOf(*note.arp) : std::string{};
     if (!marks.empty())

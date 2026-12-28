@@ -28,9 +28,6 @@ struct OnPixels {
 
 inline constexpr float keyCorner = 4.5f, faceCorner = 3.25f;
 
-// What the body of a key is made of. Its face is always plain.
-enum class Body { plain, metal };
-
 // A note and a stop look like a small raised key that stands on the lower edge of its tile: a body in the colour of
 // the instrument, and on it the face. What shows of the body below the face is the lip. The thicker it is, the higher
 // the face stands. The tile can have any width and height.
@@ -42,7 +39,10 @@ struct RaisedKey {
     juce::Rectangle<float> body, face;
 };
 
-void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&,
-                   Body = Body::plain);
+void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&);
+
+// The same with a body of polished metal. Its lights show these pitches, in semitones.
+void drawMetalKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&,
+                  const std::vector<int>& pitches);
 
 } // namespace iconsequence::grid

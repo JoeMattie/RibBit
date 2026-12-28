@@ -21,7 +21,7 @@ struct InstrumentLooks {
 // told apart without colour:
 //   note   a small raised key with the name on its face, and a rising curve if it glides. The face shows the pitch, and
 //          the key around and below it has the colour of the instrument. The louder the note, the higher the key.
-//          The key is polished metal when the instrument has Arp on.
+//          The key is polished metal when the instrument has Arp on, and its lights show the pitches that play.
 //          The top of the face looks like glass. A chord of its own stands as a tiny line below the name.
 //   stop   a small square, as on a stop button, on a low grey key, whatever note it ends
 //   break  a thick bar on the left, where the pattern ends, and the word END
