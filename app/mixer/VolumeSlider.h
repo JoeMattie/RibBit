@@ -13,6 +13,11 @@ public:
     Volume volume() const { return Volume::clamped(amount()); }
     void show(Volume volume) { showAmount(volume.value()); }
 
+    // How loud it is at the moment, and whether the armed automation note changes it. Only for a slider that shows
+    // them.
+    virtual void showLevel(float) {}
+    virtual void showInNote(bool) {}
+
 protected:
     // From 0 at the lowest amount to 1 at the highest.
     static double positionOf(double amount);
