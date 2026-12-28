@@ -16,6 +16,7 @@ iconsequence_app_test(synth SOURCES
     SynthDisplayTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
+    ThisSongTest.cpp
     TrackLockTest.cpp
     ValueTextTest.cpp
     WidthTest.cpp

@@ -1,5 +1,6 @@
 #include "PageRig.h"
 #include "SoundsRig.h"
+#include "core/edit/SavedSoundCommands.h"
 #include "shell/Picture.h"
 #include "songfile/format/SoundText.h"
 #include "synth/SynthPage.h"
@@ -227,6 +228,18 @@ TEST_CASE("pictures of sounds in folders")
     save("5-defaults");
     rig.press(page.titleRow(), "Save as");
     save("6-save-as");
+    rig.press(page.titleRow(), "Save");
+    page.show(SynthPage::Shows::sounds);
+    save("10-this-song");
+    for (int number = 2; number <= 9; ++number) {
+        const auto& sound = builtInPresets().at(static_cast<size_t>(2 * number)).sound;
+        REQUIRE(rig.app.workspace.change(addInstrument(sound)));
+        if (number % 2 == 0)
+            REQUIRE(rig.app.workspace.change(saveSound(InstrumentNumber{number}, sound.name + " 1")));
+    }
+    rig.settle();
+    save("11-this-song-in-use");
+    rig.press(page.titleRow(), "Save as");
     rig.press(page, "Bass");
     rig.press(page.titleRow(), "Save");
     page.show(SynthPage::Shows::sounds);
@@ -234,5 +247,6 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page, "Delete");
     save("8-really-delete");
     rig.press(page.titleRow(), "Save as");
+    rig.press(page, "Bass");
     save("9-save-as-replaces");
 }

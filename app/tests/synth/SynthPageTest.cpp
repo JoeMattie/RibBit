@@ -51,7 +51,7 @@ TEST_CASE("save as keeps the sound under the name that was typed")
     rig.openPage();
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
     CHECK(name.getText() == "Plain 1");
 
@@ -72,13 +72,13 @@ TEST_CASE("save as keeps the sound under the name that was typed")
         name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
         REQUIRE(rig.own.all().size() == 1);
-        CHECK(rig.instrument.preset()->isOwn);
+        CHECK(rig.instrument.preset()->isOwn());
         CHECK(rig.shownSoundName() == "Plain");
         rig.page->show(SynthPage::Shows::sounds);
         test::press(*rig.page, "Defaults");
         test::press(*rig.page, "Plain");
         rig.settle();
-        CHECK_FALSE(rig.instrument.preset()->isOwn);
+        CHECK_FALSE(rig.instrument.preset()->isOwn());
         CHECK(rig.valueOf("tune") == 0);
     }
     SUBCASE("and Escape only leaves the name, not the page")
@@ -126,7 +126,7 @@ TEST_CASE("an own sound that arrives while its name is suggested makes the butto
     SynthRig rig;
     rig.openPage();
     auto& title = rig.page->titleRow();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     REQUIRE(name.getText() == "Plain 1");
     REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
@@ -152,7 +152,7 @@ TEST_CASE("a click on Save writes nothing when the name has been taken a moment 
     SynthRig rig;
     rig.openPage();
     auto& title = rig.page->titleRow();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     REQUIRE(name.getText() == "Plain 1");
     REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
@@ -177,7 +177,7 @@ TEST_CASE("a press on Save that turns into Replace while it is held writes nothi
     SynthRig rig;
     rig.openPage();
     auto& title = rig.page->titleRow();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     REQUIRE(name.getText() == "Plain 1");
     auto& button = test::buttonNamed(title, "Save");
@@ -206,7 +206,7 @@ TEST_CASE("a press that began before the warning writes nothing, however long it
         SynthRig rig;
         rig.openPage();
         auto& title = rig.page->titleRow();
-        test::press(title, "Save as");
+        rig.pressSaveAs();
         auto& button = dynamic_cast<juce::Button&>(test::buttonNamed(title, "Save"));
         test::HiddenWindow window{title};
         // JUCE asks where the real mouse is, so only a pen can leave the button here.
@@ -246,7 +246,7 @@ TEST_CASE("a double click on Save when the page has not heard of the change yet 
     SynthRig rig;
     rig.openPage();
     auto& title = rig.page->titleRow();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     REQUIRE(name.getText() == "Plain 1");
     REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
@@ -270,7 +270,7 @@ TEST_CASE("a click on Replace right after the warning shows writes nothing, and 
     SynthRig rig;
     rig.openPage();
     auto& title = rig.page->titleRow();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     REQUIRE(name.getText() == "Plain 1");
     REQUIRE(rig.own.save({{.name = "Plain 1", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
@@ -306,7 +306,7 @@ TEST_CASE("a click on Replace writes nothing right after the warning is about an
         name.setText(text);
         rig.settle();
     };
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     type("C");
     test::letTimeGoBy(600);
 
@@ -319,7 +319,7 @@ TEST_CASE("a click on Replace writes nothing right after the warning is about an
         test::press(title, "Cancel");
         rig.instrument.load(rig.own.all()[0].sound);
         rig.settle();
-        test::press(title, "Save as");
+        rig.pressSaveAs();
         REQUIRE(name.getText() == "C");
     }
     auto& replace = test::buttonNamed(title, "Replace");
@@ -418,7 +418,7 @@ TEST_CASE("a Replace click with no press seen waits for the warning")
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     auto& replace = dynamic_cast<juce::TextButton&>(test::buttonNamed(rig.page->titleRow(), "Replace"));
     replace.onClick(); // The page did not see a press begin, so the warning has only just shown.
     rig.settle();
@@ -512,7 +512,7 @@ TEST_CASE("a name that is typed for one sound is never given to another")
     }
     SUBCASE("saving as")
     {
-        test::press(rig.page->titleRow(), "Save as");
+        rig.pressSaveAs();
         typeNameAndChooseAnotherSound("Save");
     }
 }
@@ -520,7 +520,7 @@ TEST_CASE("a name that is typed for one sound is never given to another")
 TEST_CASE("turning a control while a name is typed keeps the name")
 {
     TwoOwnSounds rig;
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     rig.nameField().setText("C");
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
@@ -535,7 +535,7 @@ TEST_CASE("the list loads an own sound as it was saved last")
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     CHECK(rig.nameField().getText() == "A");
     test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
@@ -552,7 +552,7 @@ TEST_CASE("Return and Escape never replace an own sound, and a click on Replace 
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     const juce::KeyPress returnKey{juce::KeyPress::returnKey};
     const auto tuneIn = [&](size_t which) { return rig.own.all()[which].sound.controls.contains("tune"); };
     bool replaces = false;
@@ -815,7 +815,7 @@ TEST_CASE("Really delete? has a warning on it, and Delete before it has none")
 TEST_CASE("Return keeps a sound under a new name")
 {
     TwoOwnSounds rig;
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     rig.nameField().setText("C");
     rig.nameField().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
     rig.settle();
@@ -831,7 +831,7 @@ TEST_CASE("only Replace has a warning on it, and nobody has to see its colour")
         rig.settle();
         return test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(test::buttonNamed(title, name)));
     };
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     CHECK(points("Replace") > 100);
     CHECK(points("Cancel") == 0);
     rig.nameField().setText("C");
@@ -923,7 +923,7 @@ TEST_CASE("save as right after an undo that takes the copy away works on the ins
     rig.settle();
     test::press(rig.page->titleRow(), "Copy");
     rig.app.workspace.undo();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
     auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
     CHECK(name.getParentComponent()->isVisible());
@@ -935,7 +935,7 @@ TEST_CASE("save as right after an undo that takes the copy away works on the ins
     CHECK(rig.app.editor.song().instruments.size() == 1);
     CHECK(rig.sound().name == "Saved again");
     REQUIRE(rig.instrument.preset());
-    CHECK(rig.instrument.preset()->isOwn);
+    CHECK(rig.instrument.preset()->isOwn());
 }
 
 TEST_CASE("rename right after an undo that takes the copy away works on the instrument left")
@@ -1452,10 +1452,12 @@ TEST_CASE("pictures of the page")
             save(sound);
         }
         test::press(view, "Save as");
+        test::press(view, "Custom 1");
         save("naming");
         auto& title = test::find<SynthPage>(view, "Edit instrument").titleRow();
         test::press(title, "Save");
         test::press(title, "Save as");
+        test::press(view, "Custom 1");
         save("naming-taken");
         test::press(title, "Cancel");
         switchView();

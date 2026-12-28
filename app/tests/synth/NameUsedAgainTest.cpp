@@ -153,7 +153,7 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
         SUBCASE("Save as")
         {
             rig.turnTuneTo(5);
-            test::press(rig.page->titleRow(), "Save as");
+            rig.pressSaveAs();
             CHECK(rig.nameField().getText() == "Beta");
             test::letTimeGoBy(600);
             test::press(rig.page->titleRow(), "Replace");
@@ -186,6 +186,7 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
     auto& page = test::find<SynthPage>(view, "Edit instrument");
     auto& field = test::find<juce::TextEditor>(page.titleRow(), "Name of the sound");
     press(page.titleRow(), "Save as");
+    press(page, "Custom 1");
     field.setText("Alfa");
     press(page.titleRow(), "Save");
     const auto listChangesByItself = [&](const char* from, const char* to) { // The drive has refused a name, say.
@@ -223,7 +224,7 @@ TEST_CASE("in an opened song the name decides, and the question before Delete na
     SUBCASE("a copy of the older settings has another name")
     {
         rig.turnTuneTo(2);
-        REQUIRE(rig.instrument.saveAs("Alfa", {}, rig.presets.ownNumber({"Alfa"})).ok());
+        REQUIRE(rig.instrument.saveAs("Alfa", {SoundFolder::Kind::own}, rig.presets.ownNumber({"Alfa"})).ok());
         REQUIRE(rig.own.save({{.name = "Alfa old", .isDrum = false, .controls = alfa(1).controls}}).ok());
         rig.openSongWith({alfa(1)});
         keptAfterDelete = "Alfa old: 1";
@@ -245,7 +246,7 @@ TEST_CASE("in an opened song the name decides, and the question before Delete na
     CHECK(rig.presetName() == "Alfa");
     CHECK(rig.shownSoundName() == "Alfa (changed)");
     CHECK(rig.offers("Rename"));
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     CHECK(rig.nameField().getText() == "Alfa");
     test::buttonNamed(rig.page->titleRow(), "Replace");
     test::press(rig.page->titleRow(), "Cancel");
@@ -390,7 +391,7 @@ TEST_CASE("the question before Delete shows the folder too, and shortens only th
         rig.settle();
         rig.instrument.load(rig.own.all().back().sound, rig.own.all().back().number);
         rig.settle();
-        REQUIRE(rig.instrument.preset()->folder == folder);
+        REQUIRE(rig.instrument.preset()->folder.name == folder);
         test::press(*rig.page, "Delete");
         return aboveRenameAndDelete(rig);
     };

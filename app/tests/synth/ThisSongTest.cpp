@@ -1,0 +1,466 @@
+#include "SynthRig.h"
+#include "core/edit/SavedSoundCommands.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "synth/ToText.h"
+
+using namespace iconsequence;
+using test::SynthRig;
+
+namespace {
+Instrument named(const std::string& name, double tune = 1)
+{
+    return {.name = name, .isDrum = false, .controls = {{"tune", tune}}};
+}
+
+double tuneOf(const Instrument& sound)
+{
+    const auto found = sound.controls.find("tune");
+    return found == sound.controls.end() ? 0 : std::get<double>(found->second);
+}
+
+std::vector<juce::Viewport*> listsIn(juce::Component& page)
+{
+    std::vector<juce::Viewport*> all;
+    for (auto* child : page.getChildren()) {
+        if (!child->isVisible())
+            continue;
+        if (auto* list = dynamic_cast<juce::Viewport*>(child))
+            all.push_back(list);
+        else
+            std::ranges::copy(listsIn(*child), std::back_inserter(all));
+    }
+    return all;
+}
+
+// The list of sounds, on the first instrument of a song with "Plain", "Low" and "Thud" from Defaults.
+struct SongRig : SynthRig {
+    explicit SongRig(const std::vector<Instrument>& saved = {})
+    {
+        auto song = makeNewSong();
+        song.instruments.clear();
+        for (const auto& preset : test::smallPresets())
+            song.instruments.push_back(preset.sound);
+        song.savedSounds = saved;
+        openSong(std::move(song));
+        openPage(SynthPage::Shows::sounds);
+        settle();
+    }
+
+    void openSong(Song song)
+    {
+        REQUIRE(app.workspace.openSong(std::move(song)).ok());
+        settle();
+    }
+    // As after the app was closed and started again.
+    void openAgain()
+    {
+        const auto rules = soundRulesOf(test::smallTable());
+        openSong(songFromText(songToText(app.editor.song(), rules).value(), rules).value().song);
+    }
+
+    void pressHere(const juce::String& name)
+    {
+        test::press(*page, name);
+        settle();
+    }
+    void pressInTitle(const juce::String& name)
+    {
+        test::press(page->titleRow(), name);
+        settle();
+    }
+    void replaceOnceWarned()
+    {
+        test::letTimeGoBy(600);
+        pressInTitle("Replace");
+    }
+    void type(const juce::String& name)
+    {
+        nameField().setText(name);
+        settle();
+    }
+    void undo()
+    {
+        app.workspace.undo();
+        settle();
+    }
+
+    juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the sound"); }
+    bool isNaming() { return nameField().getParentComponent()->isVisible(); }
+    juce::String said()
+    {
+        for (auto* child : nameField().getParentComponent()->getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                return label->getText();
+        return {};
+    }
+
+    // The marked ones have a star, such as "1 Plain*, 2 Low".
+    juce::String namesIn(size_t list)
+    {
+        const auto lists = listsIn(*page);
+        if (list >= lists.size())
+            return "no list";
+        juce::StringArray names;
+        for (auto* child : lists[list]->getViewedComponent()->getChildren())
+            if (auto* button = dynamic_cast<juce::Button*>(child))
+                names.add(button->getButtonText() + (button->getToggleState() ? "*" : ""));
+        return names.joinIntoString(", ");
+    }
+    juce::String folders() { return namesIn(0); }
+    juce::String saved() { return namesIn(1); }
+    juce::String inUse() { return namesIn(2); }
+
+    const std::vector<Instrument>& savedSounds() const { return app.editor.song().savedSounds; }
+    const Instrument& instrumentAt(size_t number) const { return app.editor.song().instruments.at(number - 1); }
+    int undoSteps() { return test::undoStepsIn(app.editor); }
+};
+} // namespace
+
+TEST_CASE("This song has a line for each instrument, and the sounds that somebody saved in it")
+{
+    SongRig rig{{named("Zap"), named("Bass")}};
+    CHECK(rig.folders() == "This song, Defaults*, Custom 1");
+    CHECK(rig.inUse() == "no list");
+    rig.pressHere("This song");
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    CHECK(rig.inUse() == "1 Plain*, 2 Low, 3 Thud");
+    CHECK(rig.saved() == "Zap, Bass"); // In the order in which they were saved.
+    rig.pressHere("Defaults");
+    CHECK(rig.inUse() == "no list");
+}
+
+TEST_CASE("a line under In use gives the open instrument a copy of that sound, and This song stays open")
+{
+    SongRig rig;
+    rig.pressHere("This song");
+    rig.instrument.open(2);
+    rig.instrument.set(test::smallTableControl("tune"), 7);
+    rig.instrument.open(1);
+    rig.settle();
+    const auto theirs = rig.instrumentAt(2);
+    const auto steps = rig.undoSteps();
+
+    rig.pressHere("Instrument 2: Low");
+    CHECK(rig.inUse() == "1 Low*, 2 Low, 3 Thud");
+    CHECK(rig.instrumentAt(1) == theirs);
+    CHECK(rig.shownSoundName() == "Low (changed)");
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    CHECK(rig.undoSteps() == steps + 1);
+
+    rig.pressHere("Instrument 2: Low"); // It has that sound by now.
+    rig.pressHere("Instrument 1: Low");
+    CHECK(rig.undoSteps() == steps + 1);
+
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.settle();
+    CHECK(rig.instrumentAt(2) == theirs);
+    rig.undo();
+    rig.undo();
+    CHECK(rig.inUse() == "1 Plain*, 2 Low, 3 Thud");
+}
+
+TEST_CASE("a line under In use can give a new instrument its sound")
+{
+    SongRig rig{{named("Zap", 5)}};
+    rig.instrument.open(4);
+    rig.settle();
+    REQUIRE(rig.instrument.isEmptySlot());
+    rig.pressHere("This song");
+    rig.pressHere("Instrument 3: Thud");
+    CHECK(rig.inUse() == "1 Plain, 2 Low, 3 Thud, 4 Thud*");
+    CHECK(rig.instrumentAt(4) == rig.instrumentAt(3));
+}
+
+TEST_CASE("a sound under Saved is copied into the instrument, and stays as it was saved")
+{
+    SongRig rig{{named("Zap", 5)}};
+    rig.pressHere("This song");
+    const auto steps = rig.undoSteps();
+    rig.pressHere("Zap");
+    CHECK(rig.saved() == "Zap*");
+    CHECK(rig.inUse() == "1 Zap*, 2 Low, 3 Thud");
+    CHECK(rig.undoSteps() == steps + 1);
+    rig.instrument.set(test::smallTableControl("tune"), 9);
+    rig.settle();
+    CHECK(rig.shownSoundName() == "Zap (changed)");
+    CHECK(tuneOf(rig.savedSounds().front()) == 5);
+    rig.pressHere("Zap");
+    CHECK(tuneOf(rig.sound()) == 5);
+}
+
+TEST_CASE("Save as goes into This song each time, with the next number, and is one Undo step")
+{
+    SongRig rig;
+    const auto before = rig.app.editor.song();
+    const auto steps = rig.undoSteps();
+    rig.pressInTitle("Save as");
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    CHECK(rig.nameField().getText() == "Plain 1");
+    CHECK(rig.said() == "Goes into This song.");
+    rig.pressInTitle("Save");
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.saved() == "Plain 1*");
+    CHECK(rig.inUse() == "1 Plain 1*, 2 Low, 3 Thud");
+    CHECK(rig.undoSteps() == steps + 1);
+    CHECK(rig.app.editor.hasUnsavedChanges());
+    CHECK(rig.own.all().empty());
+
+    rig.pressInTitle("Save as");
+    rig.pressHere("Custom 1");
+    CHECK(rig.nameField().getText() == "Plain 1");
+    rig.pressInTitle("Save");
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.savedSounds().size() == 1);
+
+    rig.pressInTitle("Save as"); // The one in Custom 1 is on the page now.
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    CHECK(rig.nameField().getText() == "Plain 2");
+    rig.pressInTitle("Save");
+    CHECK(rig.saved() == "Plain 1, Plain 2*");
+
+    while (rig.undoSteps() > steps)
+        rig.undo();
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.shownSoundName() == "Plain");
+    CHECK(rig.own.all().size() == 1); // A folder is not a part of the song.
+}
+
+TEST_CASE("a name that This song has already is only replaced after a warning, and Undo brings the old one back")
+{
+    SongRig rig{{named("Zap", 5), named("Bass", 6)}};
+    rig.instrument.set(test::smallTableControl("tune"), 9);
+    rig.settle();
+    rig.pressInTitle("Save as");
+    rig.type("zap"); // Capitals do not count.
+    CHECK(rig.said().startsWith("This folder already has a sound with this name."));
+    rig.pressInTitle("Replace"); // Too early to have read it.
+    CHECK(rig.isNaming());
+    CHECK(tuneOf(rig.savedSounds().front()) == 5);
+    const auto steps = rig.undoSteps();
+    rig.replaceOnceWarned();
+    CHECK(rig.saved() == "zap*, Bass");
+    CHECK(tuneOf(rig.savedSounds().front()) == 9);
+    CHECK(rig.undoSteps() == steps + 1);
+    rig.undo();
+    CHECK(rig.saved() == "Zap, Bass");
+    CHECK(tuneOf(rig.savedSounds().front()) == 5);
+    CHECK(rig.shownSoundName() == "Plain (changed)");
+}
+
+TEST_CASE("an instrument whose saved sound is replaced keeps its own, and counts as changed")
+{
+    SongRig rig{{named("Zap", 5)}};
+    rig.pressHere("This song");
+    rig.pressHere("Zap");
+    rig.instrument.open(2);
+    rig.settle();
+    rig.pressInTitle("Save as");
+    rig.type("Zap");
+    rig.replaceOnceWarned();
+    rig.instrument.open(1);
+    rig.settle();
+    CHECK(tuneOf(rig.instrumentAt(1)) == 5);
+    CHECK(rig.shownSoundName() == "Zap (changed)");
+    CHECK(rig.saved() == "Zap*");
+}
+
+TEST_CASE("a saved sound gets another name together with the open instrument, in one Undo step")
+{
+    SongRig rig{{named("Zap", 5), named("Bass", 6)}};
+    rig.pressHere("This song");
+    rig.pressHere("Zap");
+    const auto steps = rig.undoSteps();
+    rig.pressHere("Rename");
+    REQUIRE(rig.isNaming());
+    CHECK(rig.said() == juce::String::fromUTF8("Renames “Zap” in This song."));
+    rig.type("BASS");
+    CHECK(rig.said() == "This song already has a sound with this name.");
+    CHECK_FALSE(rig.inTitle("Rename").isEnabled());
+    rig.type("Buzz");
+    rig.pressInTitle("Rename");
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.saved() == "Buzz*, Bass");
+    CHECK(rig.sound().name == "Buzz");
+    CHECK(rig.undoSteps() == steps + 1);
+    rig.undo();
+    CHECK(rig.saved() == "Zap*, Bass");
+    CHECK(rig.sound().name == "Zap");
+}
+
+TEST_CASE("Delete takes a sound out of Saved after a question, and no instrument changes")
+{
+    SongRig rig{{named("Zap", 5), named("Bass", 6)}};
+    rig.pressHere("This song");
+    CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible()); // Plain is one of Defaults.
+    rig.pressHere("Zap");
+    const auto instruments = rig.app.editor.song().instruments;
+    const auto steps = rig.undoSteps();
+    rig.pressHere("Delete");
+    CHECK(rig.savedSounds().size() == 2);
+    test::letTimeGoBy(600);
+    rig.pressHere(test::reallyDelete("Zap", "This song"));
+    CHECK(rig.saved() == "Bass");
+    CHECK(rig.app.editor.song().instruments == instruments);
+    CHECK(rig.shownSoundName() == "Zap");
+    CHECK(rig.undoSteps() == steps + 1);
+    rig.undo();
+    CHECK(rig.saved() == "Zap*, Bass");
+}
+
+TEST_CASE("with 200 saved sounds, the line for the name says that there is no room, and nothing changes")
+{
+    std::vector<Instrument> many;
+    for (int index = 1; index <= static_cast<int>(mostSavedSounds); ++index)
+        many.push_back(named("Zap " + std::to_string(index)));
+    SongRig rig{many};
+    const auto before = rig.app.editor.song();
+    rig.pressInTitle("Save as");
+    rig.pressInTitle("Save");
+    CHECK(rig.isNaming());
+    CHECK(rig.said().contains("200 saved sounds"));
+    CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("a sound from another computer opens This song, because no other folder has it")
+{
+    SongRig rig;
+    auto song = rig.app.editor.song();
+    song.instruments = {named("Night bus", 4)};
+    rig.closePage();
+    rig.openSong(std::move(song));
+    rig.openPage(SynthPage::Shows::sounds);
+    rig.settle();
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    CHECK(rig.inUse() == "1 Night bus*");
+}
+
+TEST_CASE("a song takes a default, a saved sound and one from an own folder to a computer that has none of them")
+{
+    SongRig here;
+    REQUIRE(here.own.save({named("Night bus", 4), "Bass"}).ok());
+    here.instrument.open(2);
+    here.settle();
+    here.instrument.set(test::smallTableControl("tune"), 8);
+    here.pressInTitle("Save as");
+    here.pressInTitle("Save");
+    here.instrument.open(3);
+    here.instrument.load(here.own.all().front().sound, here.own.all().front().number);
+    here.settle();
+    const auto rules = soundRulesOf(test::smallTable());
+    const auto file = songToText(here.app.editor.song(), rules).value();
+
+    SongRig there;
+    there.openSong(songFromText(file, rules).value().song);
+    there.pressHere("This song");
+    CHECK(there.folders() == "This song*, Defaults, Custom 1");
+    CHECK(there.inUse() == "1 Plain*, 2 Low 1, 3 Night bus");
+    CHECK(there.saved() == "Low 1");
+    CHECK(there.app.editor.song().instruments == here.app.editor.song().instruments);
+    CHECK(there.savedSounds() == here.savedSounds());
+}
+
+TEST_CASE("after a song was opened again, a sound under Saved counts before one with its name in a folder")
+{
+    SongRig rig{{named("Zap", 5)}};
+    REQUIRE(rig.own.save({named("Zap", 6)}).ok());
+    rig.pressHere("This song");
+    rig.pressHere("Zap");
+    SUBCASE("as it was saved") {}
+    SUBCASE("and also when somebody has changed the instrument")
+    {
+        rig.instrument.set(test::smallTableControl("tune"), 9);
+    }
+    rig.openAgain();
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->folder == SoundFolder{SoundFolder::Kind::song});
+}
+
+TEST_CASE("after a song was opened again, an instrument with exactly the settings of an own sound belongs to that one")
+{
+    SongRig rig{{named("Zap", 5)}};
+    REQUIRE(rig.own.save({named("Zap", 6)}).ok());
+    rig.instrument.load(rig.own.all().front().sound, rig.own.all().front().number);
+    rig.openAgain();
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->isOwn());
+}
+
+TEST_CASE("Undo after saving under the name of an own sound brings back that own sound")
+{
+    SongRig rig;
+    REQUIRE(rig.own.save({named("Zap", 6), "Bass"}).ok());
+    REQUIRE(rig.own.save({named("Zap", 7), "Drums"}).ok());
+    rig.instrument.load(rig.own.all()[1].sound, rig.own.all()[1].number);
+    rig.instrument.set(test::smallTableControl("tune"), 9);
+    rig.settle();
+    REQUIRE(rig.instrument.preset()->folder.name == "Drums");
+    rig.pressInTitle("Save as");
+    CHECK(rig.nameField().getText() == "Zap"); // That name is free in the song.
+    rig.pressInTitle("Save");
+    REQUIRE(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
+    rig.undo();
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->folder.name == "Drums");
+    CHECK(rig.shownSoundName() == "Zap (changed)");
+}
+
+TEST_CASE("Undo while a name is typed takes back the warning about a sound that the song no longer has")
+{
+    SongRig rig;
+    rig.instrument.open(2);
+    rig.settle();
+    rig.pressInTitle("Save as");
+    rig.type("Zap");
+    rig.pressInTitle("Save");
+    rig.instrument.open(1);
+    rig.settle();
+    rig.pressInTitle("Save as");
+    rig.type("Zap");
+    test::buttonNamed(rig.page->titleRow(), "Replace");
+    rig.undo();
+    REQUIRE(rig.isNaming());
+    test::buttonNamed(rig.page->titleRow(), "Save");
+    CHECK(rig.said() == "Goes into This song.");
+}
+
+TEST_CASE("the arrows go through the saved sounds too, before those of Defaults")
+{
+    SongRig rig{{named("Zap", 5), named("Bass", 6)}};
+    rig.pressInTitle("Previous sound");
+    CHECK(rig.shownSoundName() == "Bass");
+    rig.pressInTitle("Previous sound");
+    CHECK(rig.shownSoundName() == "Zap");
+    rig.pressInTitle("Next sound");
+    rig.pressInTitle("Next sound");
+    CHECK(rig.shownSoundName() == "Plain");
+}
+
+TEST_CASE("an own folder that is called This song is told apart from the one of the song")
+{
+    SongRig rig{{named("Zap", 5)}};
+    REQUIRE(rig.own.save({named("Deep", 6), "This Song"}).ok());
+    rig.own.changes.sendChangeMessage();
+    rig.settle();
+    CHECK(rig.folders() == "This song, Defaults*, Custom 1, This Song (yours)");
+    rig.pressHere("This Song (yours)");
+    CHECK(rig.saved() == "Deep");
+    CHECK(rig.inUse() == "no list");
+    rig.pressInTitle("Save as");
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1, This Song (yours)");
+    rig.pressHere("This Song (yours)");
+    CHECK(rig.said().isNotEmpty());
+    rig.pressInTitle("Save");
+    CHECK(rig.savedSounds().size() == 1);
+    CHECK(rig.own.all().size() == 2);
+}
+
+TEST_CASE("New folder cannot have the name of This song")
+{
+    SongRig rig;
+    rig.pressHere("New folder");
+    auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the folder");
+    name.setText("this song");
+    rig.settle();
+    CHECK_FALSE(test::buttonNamed(*name.getParentComponent(), "Create").isEnabled());
+}

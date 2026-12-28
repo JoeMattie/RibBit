@@ -206,7 +206,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     auto& row = rig.row();
     SUBCASE("to save it")
     {
-        test::press(row, "Save as");
+        rig.pressSaveAs();
     }
     SUBCASE("to rename it")
     {
@@ -392,7 +392,7 @@ TEST_CASE("everything that the line for a name says can be read beside Set notes
 {
     SetNotesRig rig{Place::page};
     auto& title = rig.row();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     auto& line = *name.getParentComponent();
     juce::Label* message = nullptr;

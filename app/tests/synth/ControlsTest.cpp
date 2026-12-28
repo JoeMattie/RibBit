@@ -192,7 +192,7 @@ TEST_CASE("every control has a name for screen readers and a tooltip")
     SynthRig rig{controlTable(), builtInPresets()};
     REQUIRE(rig.instrument.saveAs("Mine").ok()); // Also shows the buttons for own sounds.
     rig.openPage();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     int checked = 0;
     const std::function<void(juce::Component&)> check = [&](juce::Component& parent) {
         for (auto* child : parent.getChildren()) {

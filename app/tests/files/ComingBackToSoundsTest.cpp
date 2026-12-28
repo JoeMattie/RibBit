@@ -25,9 +25,14 @@ struct SoundPageBehind : test::PageBehind {
     }
 
     void press(const juce::String& text) { click(placeOf(button(text))); }
+    void startSaving() // Where Bass is.
+    {
+        press("Save as");
+        press("Custom 1");
+    }
     void warn(const juce::String& warning)
     {
-        press(warning == replace ? "Save as" : "Delete");
+        warning == replace ? startSaving() : press("Delete");
         REQUIRE(button(warning).isShowing());
     }
 
@@ -105,7 +110,7 @@ struct SoundPageBehind : test::PageBehind {
 struct NameBeforeReading : SoundPageBehind {
     NameBeforeReading() : SoundPageBehind(true)
     {
-        press("Save as");
+        startSaving();
         typeName("Lead");
         tabTo(button("Save"));
     }
@@ -411,7 +416,7 @@ TEST_CASE("Return never answers a button only because it had the keyboard when t
                 rig.hearOfFocus();
             };
             if (warning == replace) {
-                rig.press("Save as");
+                rig.startSaving();
                 rig.typeName("Lead");
             }
             auto& button = rig.button(warning == replace ? "Save" : "Delete");

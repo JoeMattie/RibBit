@@ -8,28 +8,31 @@ namespace iconsequence {
 
 juce::String SoundFolder::shownName() const
 {
-    return kind == Kind::defaults ? "Defaults" : shownFolderName(name);
+    return kind == Kind::song ? thisSong : (kind == Kind::defaults ? "Defaults" : shownFolderName(name));
 }
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, AppContext& context)
+    : builtInPresets(builtIn), ownPresets(own), songSounds(context)
 {
 }
 
 std::vector<PresetList::Entry> PresetList::all() const
 {
     std::vector<Entry> entries;
+    for (const auto& saved : songSounds.all())
+        entries.push_back({&saved, "Saved in this song", {SoundFolder::Kind::song}, saved.sound});
     for (const auto& preset : builtInPresets)
-        entries.push_back({&preset.sound, preset.purpose, false, {}, false});
+        entries.push_back({&preset.sound, preset.purpose, {}});
     for (const auto& folder : ownPresets.folders())
         for (const auto& own : ownPresets.all())
             if (own.folder == folder)
-                entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
+                entries.push_back({&own.sound, "Your own sound", {SoundFolder::Kind::own, own.folder}, own.number});
     return entries;
 }
 
 std::vector<SoundFolder> PresetList::folders() const
 {
-    std::vector<SoundFolder> all{SoundFolder{}};
+    std::vector<SoundFolder> all{{SoundFolder::Kind::song}, {SoundFolder::Kind::defaults}};
     for (auto& name : ownPresets.folders())
         all.push_back({SoundFolder::Kind::own, std::move(name)});
     return all;
@@ -44,7 +47,7 @@ bool PresetList::hasOwnFolder(const std::string& name) const
 std::vector<PresetList::Entry> PresetList::soundsIn(const SoundFolder& folder) const
 {
     auto entries = all();
-    std::erase_if(entries, [&](const Entry& entry) { return entry.place() != folder; });
+    std::erase_if(entries, [&](const Entry& entry) { return entry.folder != folder; });
     return entries;
 }
 
@@ -61,6 +64,16 @@ OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
     const auto found =
         std::ranges::find_if(own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
     return found == own.end() ? 0 : found->number;
+}
+
+std::optional<SoundId> PresetList::soundNamed(const juce::String& name, const SoundFolder& folder) const
+{
+    if (folder.kind == SoundFolder::Kind::song) {
+        const auto* found = songSounds.find(name);
+        return found != nullptr ? std::optional{SoundId{found->sound}} : std::nullopt;
+    }
+    const auto number = ownNumber({name.toStdString(), folder.name});
+    return number != 0 ? std::optional{SoundId{number}} : std::nullopt;
 }
 
 std::optional<juce::String> PresetList::problemWithName(const juce::String& name)
@@ -108,14 +121,16 @@ juce::String PresetList::suggestFolderName() const
     return nextFreeName(shownFolderName({}), [this](const juce::String& name) { return hasFolder(name); });
 }
 
-juce::String PresetList::suggestName(const Entry& entry, const std::string& folder) const
+juce::String PresetList::suggestName(const Entry& entry, const SoundFolder& folder) const
 {
+    if (folder.kind == SoundFolder::Kind::song)
+        return songSounds.suggestName(entry.sound->name, entry.isBuiltIn());
     const auto isTaken = [&](const juce::String& name) {
-        const auto other = ownNumber({name.toStdString(), folder});
-        return other != 0 && other != entry.number;
+        const auto other = soundNamed(name, folder);
+        return other && other != entry.id;
     };
     const auto name = toText(entry.sound->name);
-    const auto first = entry.isOwn ? name : name + " 1";
+    const auto first = entry.isBuiltIn() ? name + " 1" : name;
     return isTaken(first) ? nextFreeName(first, isTaken) : first;
 }
 
