@@ -1,10 +1,12 @@
 #pragma once
 
+#include "core/playback/PlaceInPattern.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -13,24 +15,27 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ and a compressor, the tracks go themselves. Safe on the sound thread,
-/// apart from the constructor.
+/// of that comes back. Through a filter, an EQ, a compressor and a pumper, the tracks go themselves. Safe on the sound
+/// thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs and compressors, one after the other. Comes before addTo(), so that
-    /// the other effects get what is left. `earlier` is what each track still plays of the song before, and goes
-    /// through those of that song. The last two are for the screen, if there is one.
+    /// Lets the tracks go through the filters, EQs, compressors and pumpers, one after the other. Comes before addTo(),
+    /// so that the other effects get what is left. `earlier` is what each track still plays of the song before, and
+    /// goes through those of that song. `place` is that of the first frame, for the pumpers. No step may begin after
+    /// that frame. It is empty while the song stands still. The last two are for the screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
+        const std::optional<PlaceInPattern>& place,
         WatchedEq* watchedEq = nullptr,
         WatchedPlaces* watchedCompressors = nullptr);
 
@@ -58,28 +63,36 @@ public:
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor has let go completely. That can take longer than the last sound.
+    /// The same, and each compressor and pumper has let go completely. That can take longer than the last sound.
     bool isAtRest() const;
 
 private:
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
     /// leave the one before.
     struct Passage {
-        explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate), compressor(sampleRate) {}
+        explicit Passage(double sampleRate)
+            : filter(sampleRate), eq(sampleRate), compressor(sampleRate), pumper(sampleRate)
+        {
+        }
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
-        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr, Squash* shown = nullptr);
+        void letThrough(const TrackBlocks& tracks,
+            const std::optional<PlaceInPattern>& place,
+            WatchedEq* watched = nullptr,
+            Squash* shown = nullptr);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
-        /// A compressor holds no sound.
+        /// A compressor and a pumper hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
+        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest(); }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
+        PumperEffect pumper;
     };
 
     struct Place {

@@ -387,6 +387,95 @@ TEST_CASE("a setting that a file lacks is as in a new compressor, and the report
     check("\"on\": false,", compressor, {});
 }
 
+TEST_CASE("a song with a pumper opens, and is written back as it is")
+{
+    const std::string text = test::songWithPumper();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Pumper{false, PumperSteps{12}, PumperSpeed{37}, PumperDepth{85}, PumperAttack{7}, PumperHold{13},
+            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, false}});
+}
+
+TEST_CASE("only a song with a pumper gets the number of the later effects, also beside an EQ")
+{
+    CHECK(laterEffectsVersion == 20);
+    CHECK(songFile.version >= laterEffectsVersion);
+    Song song = opened(test::songWithEq()).song;
+    song.effects[3] = Pumper{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(laterEffectsVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
+}
+
+TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (int tenths = PumperSpeed::lowest; tenths <= PumperSpeed::highest; ++tenths) {
+        song.effects[7] = Pumper{.sync = tenths % 2 == 0, .speed = PumperSpeed{tenths}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a pumper that another program has written wrong are repaired")
+{
+    const Pumper good = std::get<Pumper>(opened(test::songWithPumper()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Pumper&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithPumper(), right, wrong));
+        Pumper expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"sync\": false", "\"sync\": 1", "sync", [](Pumper& pumper) { pumper.sync = true; });
+    check("\"speed_steps\": 12", "\"speed_steps\": 0", "speed_steps",
+        [](Pumper& pumper) { pumper.steps = PumperSteps{1}; });
+    check("\"speed_hz\": 3.7", "\"speed_hz\": 3.71", "speed_hz", [](Pumper&) {});
+    check("\"speed_hz\": 3.7", "\"speed_hz\": 1e300", "speed_hz",
+        [](Pumper& pumper) { pumper.speed = PumperSpeed{100}; });
+    check("\"speed_hz\": 3.7", "\"speed_hz\": \"fast\"", "speed_hz",
+        [](Pumper& pumper) { pumper.speed = Pumper{}.speed; });
+    check("\"depth\": 85", "\"depth\": 101", "depth", [](Pumper& pumper) { pumper.depth = PumperDepth{100}; });
+    check("\"attack\": 7", "\"attack\": 51", "attack", [](Pumper& pumper) { pumper.attack = PumperAttack{50}; });
+    check("\"hold\": 13", "\"hold\": 100", "hold", [](Pumper& pumper) { pumper.hold = PumperHold{50}; });
+    check("\"release\": 45", "\"release\": null", "release",
+        [](Pumper& pumper) { pumper.release = Pumper{}.release; });
+    check("\"shape\": 23", "\"shape\": -1", "shape", [](Pumper& pumper) { pumper.shape = PumperShape{0}; });
+    check("\"shift\": -9", "\"shift\": -90", "shift", [](Pumper& pumper) { pumper.shift = PumperShift{-50}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Pumper& pumper) { pumper.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new pumper, and the report names it")
+{
+    const Pumper good = std::get<Pumper>(opened(test::songWithPumper()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Pumper&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithPumper(), leftOut, ""));
+        Pumper expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Pumper usual;
+    check("\"sync\": false,", {"FX 8: sync missing"}, [&](Pumper& pumper) { pumper.sync = usual.sync; });
+    check("\"speed_steps\": 12,", {"FX 8: speed_steps missing"}, [&](Pumper& pumper) { pumper.steps = usual.steps; });
+    check("\"speed_hz\": 3.7,", {"FX 8: speed_hz missing"}, [&](Pumper& pumper) { pumper.speed = usual.speed; });
+    check("\"depth\": 85,", {"FX 8: depth missing"}, [&](Pumper& pumper) { pumper.depth = usual.depth; });
+    check("\"attack\": 7,", {"FX 8: attack missing"}, [&](Pumper& pumper) { pumper.attack = usual.attack; });
+    check("\"hold\": 13,", {"FX 8: hold missing"}, [&](Pumper& pumper) { pumper.hold = usual.hold; });
+    check("\"release\": 45,", {"FX 8: release missing"}, [&](Pumper& pumper) { pumper.release = usual.release; });
+    check("\"shape\": 23,", {"FX 8: shape missing"}, [&](Pumper& pumper) { pumper.shape = usual.shape; });
+    check(",\n        \"shift\": -9", {"FX 8: shift missing"}, [&](Pumper& pumper) { pumper.shift = usual.shift; });
+    check("\"on\": false,", {}, [](Pumper& pumper) { pumper.isOn = true; });
+}
+
 TEST_CASE("a song with an EQ opens, and is written back as it is")
 {
     using Type = EqBand::Type;

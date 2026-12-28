@@ -229,6 +229,7 @@ private:
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
+    std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
     WatchedPlaces* compressorsToShow() const;
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);

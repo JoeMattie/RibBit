@@ -41,6 +41,12 @@ bool isGlide(const NoteEvent& event)
     return start && start->note.glide;
 }
 
+bool isPumperOn(const Effect& effect)
+{
+    const auto* pumper = std::get_if<Pumper>(&effect);
+    return pumper && pumper->isOn;
+}
+
 Layer layerOf(const Touch& touch)
 {
     return touch.kind == Touch::Kind::preview ? Layer::preview : Layer::main;
@@ -128,11 +134,12 @@ void SongPlayer::beginSlice(const Song& song)
     carryOutWaiting(song);
 }
 
-/// With automation, every step begins with a slice, so that all of its changes come exactly on time.
+/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     const int most = std::min(sliceFrames, framesLeft);
-    if (song.automation().isEmpty() || sequencer.state() != PlayState::playing)
+    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn);
+    if (!goesBySteps || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
     if (untilNextStep == 0)
@@ -167,11 +174,20 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
+        .place = placeSince(saved, out.frames()),
         .watchedEq = watchedEq,
         .watchedCompressors = compressorsToShow(),
         .watchedReverbs = ifOnScreen(watchedReverbs)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
+}
+
+/// Empty when the song stands still, or when it has ended in the slice that began so many frames ago.
+std::optional<PlaceInPattern> SongPlayer::placeSince(const Song& song, int framesAgo) const
+{
+    if (sequencer.state() != PlayState::playing)
+        return std::nullopt;
+    return sequencer.placeSince(song, framesAgo);
 }
 
 /// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the

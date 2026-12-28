@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -106,7 +107,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted, nullptr, screen);
+        played.filter(tracks, earlier, wanted, std::nullopt, nullptr, screen);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());

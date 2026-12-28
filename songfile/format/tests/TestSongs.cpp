@@ -263,6 +263,17 @@ void addRandomEffects(Dice& dice, Song& song)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);
+        else if (dice.oneIn(2))
+            effect = Pumper{.sync = dice.oneIn(2),
+                .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
+                .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
+                .depth = PumperDepth(dice.from(PumperDepth::lowest, PumperDepth::highest)),
+                .attack = PumperAttack(dice.from(PumperAttack::lowest, PumperAttack::highest)),
+                .hold = PumperHold(dice.from(PumperHold::lowest, PumperHold::highest)),
+                .release = PumperRelease(dice.from(PumperRelease::lowest, PumperRelease::highest)),
+                .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
+                .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -488,6 +499,23 @@ std::string songWithCompressor()
         "attack_ms": 45,
         "release_ms": 678,
         "gain": 7.5
+      })");
+}
+
+std::string songWithPumper()
+{
+    return songWithEffect(laterEffectsVersion, R"("kind": "pumper",
+      "on": false,
+      "settings": {
+        "sync": false,
+        "speed_steps": 12,
+        "speed_hz": 3.7,
+        "depth": 85,
+        "attack": 7,
+        "hold": 13,
+        "release": 45,
+        "shape": 23,
+        "shift": -9
       })");
 }
 

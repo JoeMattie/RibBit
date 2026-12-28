@@ -499,6 +499,7 @@ TEST_CASE("the first note is sent as its automation note says from its first sam
         byHand.effects[0] = eq;
     }
     SUBCASE("through a compressor") { byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}}; }
+    SUBCASE("through a pumper") { byHand.effects[0] = Pumper{}; }
     Song automated = byHand;
     automated.tracks[0].sends[0] = Volume{0};
     automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
