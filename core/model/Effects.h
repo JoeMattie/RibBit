@@ -4,6 +4,7 @@
 #include "core/model/Eq.h"
 #include "core/model/Reverb.h"
 #include "core/model/TrackFilter.h"
+#include "core/model/TubeDrive.h"
 #include "core/model/Values.h"
 
 #include <array>
@@ -33,7 +34,7 @@ struct NoEffect {
 };
 
 /// What stands in one place of the rack.
-using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor>;
+using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -51,7 +52,8 @@ inline EffectPlaces usualEffects()
     return places;
 }
 
-/// How much of a track goes to each place. For a TrackFilter, an Eq and a Compressor, it is how much goes through them.
+/// How much of a track goes to each place. For a TrackFilter, an Eq, a Compressor and a TubeDrive, it is how much goes
+/// through them.
 using Sends = std::array<Volume, effectPlaceCount>;
 inline constexpr Sends noSends{
     Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}};

@@ -352,6 +352,66 @@ TEST_CASE("nothing that happens to a compressor clicks")
         }
 }
 
+/// Its own overtones do not count as clicks. So the notes are low, and next to nothing of these is left above 8 kHz.
+TEST_CASE("nothing that happens to a tube drive clicks")
+{
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{60}, .tone = TubeDriveTone{40}};
+    Song song = songWithEchoes();
+    song.effects[1] = dirty;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TubeDrive&)>& change) {
+        return edit([=](Song& edited) {
+            TubeDrive drive = dirty;
+            change(drive);
+            edited.effects[1] = drive;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = dirty;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"drive to 0", turn([](TubeDrive& drive) { drive.drive = TubeDriveAmount{0}; })},
+        {"drive to 100", turn([](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; })},
+        {"dark", turn([](TubeDrive& drive) { drive.tone = TubeDriveTone{0}; })},
+        {"bright", turn([](TubeDrive& drive) { drive.tone = TubeDriveTone{100}; })},
+        {"loud", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::highest}; })},
+        {"quiet", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::lowest}; })},
+        {"dragged", [&](Tape& tape) {
+             for (const int amount : {62, 70, 85, 100, 40, 5, 0, 30}) {
+                 turn([=](TubeDrive& drive) { drive.drive = TubeDriveAmount{amount}; })(tape);
+                 tape.recordSeconds(0.011);
+             }
+         }},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off", turn([](TubeDrive& drive) { drive.isOn = false; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](TubeDrive& drive) { drive.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](TubeDrive&) {})(tape);
+         }},
+        {"a filter instead", edit([](Song& edited) { edited.effects[1] = TrackFilter{.cutoff = Cutoff{400}}; })},
+        {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
+        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = dirty; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without a tube drive", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {36, 48}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 TEST_CASE("nothing that happens to a filter clicks")
 {
     constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};

@@ -8,6 +8,7 @@
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/TubeDriveEffect.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -17,16 +18,16 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ and a compressor, the tracks go themselves. Safe on the sound thread,
-/// apart from the constructor.
+/// of that comes back. Through a filter, an EQ, a compressor and a tube drive, the tracks go themselves. Safe on the
+/// sound thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs and compressors, one after the other. Comes before addTo(), so that
-    /// the other effects get what is left. `earlier` is what each track still plays of the song before, and goes
-    /// through those of that song. The last two are for the screen, if there is one.
+    /// Lets the tracks go through the filters, EQs, compressors and tube drives, one after the other. Comes before
+    /// addTo(), so that the other effects get what is left. `earlier` is what each track still plays of the song
+    /// before, and goes through those of that song. The last two are for the screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -60,7 +61,10 @@ private:
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
     /// leave the one before.
     struct Passage {
-        explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate), compressor(sampleRate) {}
+        explicit Passage(double sampleRate)
+            : filter(sampleRate), eq(sampleRate), compressor(sampleRate), tubeDrive(sampleRate)
+        {
+        }
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
@@ -70,11 +74,12 @@ private:
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
         /// A compressor holds no sound.
-        bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
+        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
+        TubeDriveEffect tubeDrive;
     };
 
     struct Place {

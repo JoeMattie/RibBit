@@ -499,6 +499,7 @@ TEST_CASE("the first note is sent as its automation note says from its first sam
         byHand.effects[0] = eq;
     }
     SUBCASE("through a compressor") { byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}}; }
+    SUBCASE("through a tube drive") { byHand.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}}; }
     Song automated = byHand;
     automated.tracks[0].sends[0] = Volume{0};
     automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
@@ -652,6 +653,57 @@ TEST_CASE("a track goes through a filter and a compressor in the order of their 
     const std::vector<float> filterLast = soundOf(song, step);
     std::swap(song.effects[0], song.effects[1]);
     CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("a tube drive makes the tracks that go through it dirty, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    TubeDrive dirty{.drive = TubeDriveAmount{100}};
+    song.effects[4] = dirty;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) != dry);
+    dirty.isOn = false;
+    song.effects[4] = dirty;
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("a track goes through a tube drive in the order of the places, and before all echoes")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    song.effects[1] = TubeDrive{.drive = TubeDriveAmount{100}, .volume = TubeDriveVolume{TubeDriveVolume::lowest}};
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() < 0.7f * before);
+    const std::vector<float> echoFirst = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == echoFirst);
+
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{200}};
+    const std::vector<float> filterLast = soundOf(song, step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("each Play out of silence sounds the same through a tube drive")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = TubeDrive{.drive = TubeDriveAmount{100}};
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(4 * step);
+    REQUIRE(playing.player.isSilent());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
 }
 
 TEST_CASE("each Play out of silence sounds the same, although a compressor takes long to let go")

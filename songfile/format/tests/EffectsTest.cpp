@@ -467,3 +467,58 @@ TEST_CASE("the bands of an EQ that another program has written wrong are repaire
     check(band, band + band, "FX 8: bands", good);
     check(band, ",\n          7", "FX 8, band 5: all of it", usualLast);
 }
+
+TEST_CASE("a song with a tube drive opens, and is written back as it is")
+{
+    const std::string text = test::songWithTubeDrive();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{TubeDrive{TubeDriveAmount{78}, TubeDriveTone{34}, TubeDriveVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a tube drive gets the number of the later effects, also beside an EQ")
+{
+    CHECK(laterEffectsVersion == 20);
+    CHECK(songFile.version >= laterEffectsVersion);
+    Song song = opened(test::songWithEq()).song;
+    song.effects[3] = TubeDrive{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(laterEffectsVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
+}
+
+TEST_CASE("each half decibel of a tube drive comes back from the file as it was")
+{
+    Song song = opened(test::songWithTubeDrive()).song;
+    for (int half = TubeDriveVolume::lowest; half <= TubeDriveVolume::highest; ++half) {
+        song.effects[7] = TubeDrive{.volume = TubeDriveVolume{half}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a tube drive that another program has written wrong are repaired")
+{
+    const TubeDrive good = std::get<TubeDrive>(opened(test::songWithTubeDrive()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(TubeDrive&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithTubeDrive(), right, wrong));
+        TubeDrive expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"drive\": 78", "\"drive\": 101", "drive", [](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; });
+    check("\"drive\": 78,", "", "drive missing", [](TubeDrive& drive) { drive.drive = TubeDrive{}.drive; });
+    check("\"tone\": 34", "\"tone\": -1", "tone", [](TubeDrive& drive) { drive.tone = TubeDriveTone{0}; });
+    check("\"tone\": 34", "\"tone\": \"dark\"", "tone", [](TubeDrive& drive) { drive.tone = TubeDrive{}.tone; });
+    check("\"volume\": -4.5", "\"volume\": -4.4", "volume", [](TubeDrive&) {});
+    check("\"volume\": -4.5", "\"volume\": 1e300", "volume",
+        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](TubeDrive& drive) { drive.isOn = true; });
+}

@@ -2,7 +2,6 @@
 
 #include "core/model/Eq.h"
 #include "core/model/Song.h"
-#include "core/model/TubeDrive.h"
 #include "synth/mix/HeardValue.h"
 
 #include <array>
@@ -82,7 +81,8 @@ struct HeardTubeDrive {
     friend bool operator==(const HeardTubeDrive&, const HeardTubeDrive&) = default;
 };
 
-using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor>;
+using HeardEffect =
+    std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardTubeDrive>;
 
 /// Everything that the rack goes by.
 struct HeardRack {

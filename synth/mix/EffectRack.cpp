@@ -88,6 +88,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
+    followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -103,6 +104,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     if (isQuiet || compressor.hearsNothing())
         compressor.startAfresh();
     arriveIfQuiet(compressor);
+    isQuiet = isQuiet && tubeDrive.isSilent();
+    arriveIfQuiet(tubeDrive);
     return isQuiet;
 }
 
@@ -111,6 +114,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watch
     filter.letThrough(tracks);
     eq.letThrough(tracks, watched);
     compressor.letThrough(tracks, shown);
+    tubeDrive.letThrough(tracks);
 }
 
 void EffectRack::Passage::turnDown(float gain)
@@ -118,6 +122,7 @@ void EffectRack::Passage::turnDown(float gain)
     filter.turnDown(gain);
     eq.turnDown(gain);
     compressor.turnDown(gain);
+    tubeDrive.turnDown(gain);
 }
 
 void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames)

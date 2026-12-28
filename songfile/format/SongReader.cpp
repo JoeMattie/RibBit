@@ -110,6 +110,7 @@ private:
     Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
+    TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -352,6 +353,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readCompressor(part, fields.object("settings")));
     if (kind.text() == "eq")
         return withSwitch(readEq(part, fields.object("settings")));
+    if (kind.text() == "tube_drive")
+        return withSwitch(readTubeDrive(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -454,6 +457,19 @@ void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue sou
     band.gain = readParts(fields, "gain", band.gain, 2);
     band.q = readParts(fields, "q", band.q, 10);
     notes.add(part, fields);
+}
+
+TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
+{
+    TubeDrive drive;
+    if (!source.exists())
+        return drive;
+    FieldReader fields(source, {"drive", "tone", "volume"});
+    drive.drive = fields.bounded("drive", drive.drive);
+    drive.tone = fields.bounded("tone", drive.tone);
+    drive.volume = readParts(fields, "volume", drive.volume, 2);
+    notes.add(part, fields);
+    return drive;
 }
 
 void SongReader::readMaster()
