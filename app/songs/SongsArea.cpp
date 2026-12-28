@@ -123,6 +123,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
+    context.desk.changes.addChangeListener(this);
     refresh();
 }
 
@@ -130,6 +131,7 @@ SongsArea::~SongsArea()
 {
     soundsRest.stopTimer();
     chipsTimer.stopTimer();
+    context.desk.changes.removeChangeListener(this);
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
 }
@@ -279,8 +281,10 @@ void SongsArea::historyLedHere(bool hasArranged)
         strip.showCopy(workspace.shownPlace());
 }
 
-void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
+void SongsArea::changeListenerCallback(juce::ChangeBroadcaster* source)
 {
+    if (source == &context.desk.changes) // The song that a copied group is from can have closed out of view.
+        return refreshButtons();
     arranger.songChanged();
     refresh();
 }

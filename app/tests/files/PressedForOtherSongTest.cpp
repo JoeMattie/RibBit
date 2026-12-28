@@ -1,4 +1,5 @@
 #include "AAndBRig.h"
+#include "songs/SongsArea.h"
 
 using namespace iconsequence;
 using test::a;
@@ -92,6 +93,26 @@ TEST_CASE("A is not saved into the file that is on its way into B")
     CHECK(rig.desk.file() == rig.song("Tram"));
     CHECK(rig.tempoIn("Tram") == rig.tempoOfTram);
     CHECK(rig.desk.hasUnsavedChanges(a));
+}
+
+TEST_CASE("a file opens in A while B is in view, and Paste there forgets the group from the song before")
+{
+    NewSongInView rig;
+    rig.show(a);
+    SongsArea songs{rig.app};
+    rig.app.workspace.setGroup(PlaceRange{0, 0});
+    test::find<juce::Button>(songs, "Copy group").onClick();
+    rig.show(b);
+    auto& paste = test::find<juce::Button>(songs, "Paste group as repeats");
+    CHECK(paste.getTooltip().contains("This group was copied in A. It can only be pasted there."));
+
+    rig.desk.open(rig.song("Tram"), a);
+    rig.settle();
+    rig.answer("Lose changes");
+    REQUIRE(rig.ear.message == "Opened Tram.rib in A.");
+    rig.checkInView();
+    CHECK_FALSE(paste.isEnabled());
+    CHECK(paste.getTooltip().contains("Nothing is copied yet."));
 }
 
 TEST_CASE("Open for the song that is not in view")
