@@ -1,6 +1,6 @@
 #pragma once
 
-#include "SongBrowser.h"
+#include "Moved.h"
 
 namespace iconsequence {
 
@@ -8,15 +8,15 @@ namespace iconsequence {
 // the words around it.
 class MovedNote final : public juce::Component, public juce::SettableTooltipClient {
 public:
-    void show(const std::optional<SongBrowser::Moved>&); // It is only visible while there is one.
+    void show(const std::optional<Moved>&); // It is only visible while there is one.
 
     // One below the other, for this width.
-    static juce::StringArray linesFor(const SongBrowser::Moved&, int width);
+    static juce::StringArray linesFor(const Moved&, int width);
 
     void paint(juce::Graphics&) override;
 
 private:
-    std::optional<SongBrowser::Moved> moved;
+    std::optional<Moved> moved;
 };
 
 } // namespace iconsequence
