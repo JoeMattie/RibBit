@@ -214,6 +214,30 @@ TEST_CASE("until the drive says where a link leads, the file behind it does not 
     CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in A.");
 }
 
+TEST_CASE("a Save as from before song B was opened keeps only its own two files away from B")
+{
+    AAndBRig rig;
+    const auto tram = rig.addSong("Tram");
+    rig.edit(133);
+    rig.beginSaveAs("Quay");
+    for (const auto* name : {"Bus", "Quay"}) {
+        rig.desk.open(rig.song(name), b); // Nothing else opens B during a Save as.
+        rig.settle();
+        CHECK(rig.asked() == questions::quoted(juce::String{name} + ".rib") + " is already open in A.");
+        rig.answer("OK");
+    }
+    rig.desk.open(tram, b);
+    rig.settle();
+    CHECK(rig.asked().isEmpty());
+    REQUIRE(rig.keeperB != nullptr);
+    CHECK(rig.keeperB->file() == pathTo(tram));
+
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.keeper->file() == pathTo(rig.song("Quay")));
+    CHECK(rig.tempoIn("Quay") == 133);
+}
+
 TEST_CASE("with one song, nothing waits for the drive to say where its new file leads")
 {
     AAndBRig rig;
