@@ -384,20 +384,22 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
     }
     SUBCASE("with others, one of which goes at the second try")
     {
-        rig.keeper->files.erase(pathTo(rig.version(3))); // Now it cannot be moved.
+        const auto inTheWay = pathTo(rig.addSong("Drafts/Night v3")); // The desk does not see it before the move.
         move({1, 2, 3});
         CHECK(rig.asked() == "1 of 3 versions are in Drafts.");
         REQUIRE(rig.desk.question() != nullptr);
         CHECK(rig.desk.question()->lines.size() == 2);
-        rig.addSong("Night v3");
         rig.answer("Try again");
-        CHECK(rig.asked() == "2 of 3 versions are in Drafts.");
+        CHECK(rig.asked() == "1 of 3 versions are in Drafts."); // And both that stay are still named.
         REQUIRE(rig.desk.question() != nullptr);
-        CHECK(rig.desk.question()->lines == juce::StringArray{"Night v2.rib: It is open in A."});
-        CHECK(rig.desk.question()->answers.size() == 1);
-        rig.answer("OK");
+        CHECK(rig.desk.question()->lines.size() == 2);
+        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in A."));
+        rig.keeper->files.erase(inTheWay);
+        rig.answer("Try again");
+        CHECK(rig.desk.question() == nullptr); // Everybody knows about the one that stays.
         REQUIRE(ends.size() == 1);
         CHECK(ends.front().done.size() == 2);
+        CHECK(ends.front().stayed.size() == 1);
     }
     rig.checkWaiting();
     CHECK(rig.desk.canChangeSongs());
@@ -407,7 +409,7 @@ TEST_CASE("the other song: after Try again, those that went before still count")
 {
     BesideOther rig{"Another way/Night v3"};
     rig.addVersions({1, 3});
-    rig.keeper->files.erase(pathTo(rig.version(3))); // Now it cannot be moved.
+    rig.addSong("Drafts/Night v3"); // In the way, and the desk does not see it before the move.
     rig.desk.moveSongs({rig.version(1), rig.version(3)}, rig.drafts, [](const SeveralFilesEnd&) {});
     rig.settle();
     REQUIRE(rig.asked() == "1 of 2 versions are in Drafts.");

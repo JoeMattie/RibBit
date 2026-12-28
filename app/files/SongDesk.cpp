@@ -1998,7 +1998,7 @@ void SongDesk::changeFiles(const FileWork& work, const std::vector<FileStep>& do
             [this, work, doneBefore](const OpenElsewhere::Sorted& sorted) {
                 auto rest = work;
                 rest.steps = sorted.steps;
-                rest.leftOut.insert(rest.leftOut.end(), sorted.stay.begin(), sorted.stay.end());
+                rest.leftOut = sorted.stay;
                 changeThese(rest, doneBefore);
             });
     });
@@ -2008,7 +2008,7 @@ void SongDesk::changeThese(const FileWork& work, const std::vector<FileStep>& do
 {
     const auto tell = [this, work, doneBefore](SeveralFilesEnd end) {
         // Nothing more has happened then. When there is more to say than that, each file has a line of its own.
-        if (end.inTheWay && (!doneBefore.empty() || !work.leftOut.empty()))
+        if (end.inTheWay && (!doneBefore.empty() || !work.leftOut.empty() || !work.told.empty()))
             end = allStay(work.steps, *std::exchange(end.inTheWay, std::nullopt));
         end.done.insert(end.done.begin(), doneBefore.begin(), doneBefore.end());
         end.stayed.insert(end.stayed.end(), work.leftOut.begin(), work.leftOut.end());
@@ -2031,13 +2031,15 @@ void SongDesk::changeThese(const FileWork& work, const std::vector<FileStep>& do
 void SongDesk::filesChanged(const FileWork& work, SeveralFilesEnd end)
 {
     filesMayHaveChanged();
+    auto rest = work;
+    rest.steps = end.left();
+    const auto isNews = !end.stayed.empty();
+    end.stayed.insert(end.stayed.end(), work.told.begin(), work.told.end());
     const auto all = end.done.size() + end.stayed.size();
-    if (end.stayed.empty() || all < 2) { // About a single one, everybody has words of their own.
+    if (!isNews || all < 2) { // About a single one, everybody has words of their own.
         work.then(end);
         return finishChangingFile();
     }
-    auto rest = work;
-    rest.steps = end.left();
     // What has changed since the question needs a new one, and what is open in the other place stays anyway.
     std::erase_if(rest.steps, [&](const FileStep& step) {
         const auto isIt = [&step](const FileThatStays& file) { return file.step == step; };
@@ -2045,8 +2047,9 @@ void SongDesk::filesChanged(const FileWork& work, SeveralFilesEnd end)
                    return isIt(file) && file.why.reason == DiskResult::notOurs;
                });
     });
-    rest.leftOut = end.stayed; // So that the next message still names them.
-    std::erase_if(rest.leftOut, [&rest](const FileThatStays& file) {
+    rest.leftOut.clear();
+    rest.told = end.stayed; // If there is another message, it names them again.
+    std::erase_if(rest.told, [&rest](const FileThatStays& file) {
         return std::ranges::find(rest.steps, file.step) != rest.steps.end();
     });
     const auto accept = [then = work.then, end] { then(end); };
