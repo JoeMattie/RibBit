@@ -1,5 +1,7 @@
 #include "synth/mix/Mixer.h"
 
+#include "core/playback/Timing.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -17,7 +19,12 @@ constexpr double sampleRate = 44100;
 /// Eight tracks at volume 80 that all hold the same sound, mixed into memory. The others are turned down.
 struct Desk {
     explicit Desk(int frameCount)
-        : buffers(frameCount), silence(frameCount), left(frameCount), right(frameCount), frames(frameCount)
+        : mixer(sampleRate, frameCount)
+        , buffers(frameCount)
+        , silence(frameCount)
+        , left(frameCount)
+        , right(frameCount)
+        , frames(frameCount)
     {
         settings.fill({.volume = Volume{0}});
         std::fill_n(settings.begin(), 8, TrackSettings{.volume = Volume{80}});
@@ -31,14 +38,22 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(fadersOf(settings, master), tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(settingsNow(), tracks, silence.blocks(frames), {left, right});
     }
 
-    Mixer mixer{sampleRate};
+    MixSettings settingsNow() const { return settingsWith(fadersOf(settings, master)); }
+
+    MixSettings settingsWith(const FaderPlaces& faders) const
+    {
+        return {faders, song.tracks, song.effects, framesPerStep(song.tempo, sampleRate)};
+    }
+
+    Song song;
+    std::array<TrackSettings, trackCount>& settings = song.tracks;
+    Volume& master = song.masterVolume;
+    Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers silence;
-    std::array<TrackSettings, trackCount> settings{};
-    Volume master{100};
     std::vector<float> left;
     std::vector<float> right;
     int frames;
@@ -68,7 +83,9 @@ TEST_CASE("a fader can stand between two whole numbers")
         FaderPlaces places;
         places.tracks[0] = placeOfFader(track);
         places.master = placeOfFader(master);
-        return desk.mixer.mix(places, tracks, desk.silence.blocks(desk.frames), {desk.left, desk.right}).left;
+        return desk.mixer
+            .mix(desk.settingsWith(places), tracks, desk.silence.blocks(desk.frames), {desk.left, desk.right})
+            .left;
     };
     CHECK(levelAt(2.5f, 100) == doctest::Approx((levelAt(2, 100) + levelAt(3, 100)) / 2));
     CHECK(levelAt(80, 0.5f) == doctest::Approx(levelAt(80, 1) / 2));
@@ -81,12 +98,12 @@ TEST_CASE("a jump of a fader takes 20 ms, also when a slide goes on from there a
         CAPTURE(isMaster);
         Desk desk(piece);
         const TrackBlocks tracks = desk.buffers.blocks(piece);
-        std::ranges::fill(tracks[0].left, 0.5f);
         FaderPlaces places = fadersOf(desk.settings, Volume{Volume::highest});
         float& moving = isMaster ? places.master : places.tracks[0];
         moving = 0.9f;
         const auto mix = [&] {
-            desk.mixer.mix(places, tracks, desk.silence.blocks(piece), {desk.left, desk.right});
+            std::ranges::fill(tracks[0].left, 0.5f); // The mix before has put the fader into it.
+            desk.mixer.mix(desk.settingsWith(places), tracks, desk.silence.blocks(piece), {desk.left, desk.right});
             return desk.left.back();
         };
         float open = 0;
@@ -207,7 +224,7 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
     desk.master = Volume{0};
     const auto mixWith = [&desk](float loudness) {
         const std::vector<float> click(2000, loudness);
-        const Levels levels = desk.mixer.mix(fadersOf(desk.settings, desk.master),
+        const Levels levels = desk.mixer.mix(desk.settingsNow(),
             desk.buffers.blocks(2000),
             desk.silence.blocks(2000),
             {desk.left, desk.right},
@@ -231,6 +248,58 @@ TEST_CASE("a moved master volume is followed smoothly and exactly")
     CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
     CHECK(steepest(desk.left) < before / 800);
     CHECK(desk.left.back() == 0.0f);
+}
+
+TEST_CASE("a new start in the same song has its volumes at once, but no jump in the echoes that ring on")
+{
+    Desk desk(2000);
+    desk.song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .highCut = HighCut{HighCut::highest}};
+    const auto steady = [](int) { return 0.1; };
+    const auto nothing = [](int) { return 0.0; };
+    const int latest = Limiter::delayFrames(sampleRate);
+
+    SUBCASE("nothing rings")
+    {
+        desk.mix(steady);
+        const float before = desk.left.back();
+        desk.master = Volume{50};
+        desk.mixer.startAfresh();
+        desk.mix(steady);
+        CHECK(desk.left[static_cast<std::size_t>(latest)] == doctest::Approx(before / 2));
+    }
+    SUBCASE("echoes ring")
+    {
+        desk.settings[0].sends[0] = Volume{100};
+        for (int block = 0; block < 12; ++block) // The echo comes after 22050 samples.
+            desk.mix(steady);
+        desk.mix(nothing);
+        const float echo = desk.left.back();
+        REQUIRE(echo > 0.01f);
+        desk.master = Volume{50};
+        SUBCASE("and go on")
+        {
+            desk.mixer.startAfresh();
+            desk.mix(nothing);
+            CHECK(steepest(desk.left) < echo / 100);
+            CHECK(desk.left.back() == doctest::Approx(echo / 2).epsilon(0.01));
+        }
+        SUBCASE("and end")
+        {
+            desk.mixer.endEffects();
+            desk.mixer.startAfresh();
+            desk.mix(nothing);
+            CHECK(steepest(desk.left) < echo / 100);
+            CHECK(desk.left.back() == 0.0f);
+        }
+        SUBCASE("and end, while a first note starts at its level")
+        {
+            desk.mixer.endEffects();
+            desk.mixer.startAfresh();
+            desk.mix(steady);
+            const int fadeIsOver = latest + 250; // A volume on its way would take 882 samples.
+            CHECK(desk.left[static_cast<std::size_t>(fadeIsOver)] == doctest::Approx(desk.left.back()));
+        }
+    }
 }
 
 TEST_CASE("the limiter leaves a loud mix alone that the master volume turns down enough")
