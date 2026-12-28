@@ -4,6 +4,7 @@
 #include "mixer/EqCurve.h"
 
 #include <cstdlib>
+#include <functional>
 
 namespace iconsequence::test {
 
@@ -61,12 +62,13 @@ public:
         curve.mouseDrag(event(button));
     }
     void release() { curve.mouseUp(event(button)); }
-    void doubleClick(juce::Point<float> place)
+    void doubleClick(juce::Point<float> place, const std::function<void()>& beforeItCounts = [] {})
     {
         for (int click = 0; click < 2; ++click) {
             press(place);
             release();
         }
+        beforeItCounts();
         curve.mouseDoubleClick(event(button));
     }
     void hover(juce::Point<float> place)
@@ -74,9 +76,10 @@ public:
         now = place;
         curve.mouseMove(event({}));
     }
-    void turnWheel(juce::Point<float> place, int notches)
+    void turnWheel(juce::Point<float> place, int notches, const std::function<void()>& beforeItCounts = [] {})
     {
         hover(place);
+        beforeItCounts();
         const float up = notches < 0 ? -WheelNotches::oneNotch : WheelNotches::oneNotch;
         for (int notch = 0; notch < std::abs(notches); ++notch)
             curve.mouseWheelMove(event({}), {0.0f, up, false, false, false});
@@ -108,6 +111,6 @@ private:
     juce::Point<float> now, pressedAt;
 };
 
-inline constexpr float slip = 5.0f; // The first part of a movement can still be a tap.
+inline constexpr float slip = 5.0f; // The first part of a movement does not count, in each direction.
 
 } // namespace iconsequence::test

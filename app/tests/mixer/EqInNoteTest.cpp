@@ -133,6 +133,88 @@ TEST_CASE("a point puts into an armed note only what the hand changes, and one d
     }
 }
 
+namespace {
+
+/// A drag that goes mainly one way, and to the other side in the middle and back again.
+struct Wobble {
+    const char* what;
+    juce::Point<float> way, aside;
+    const char* setting; // The only one that the hand means.
+    bool isSlip;         // So small that it does not count at all.
+};
+const std::vector<Wobble> wobbles{
+    {"sideways with a slip", {80, 0}, {0, -4}, "frequency", true},
+    {"sideways and up between", {80, 0}, {0, -40}, "frequency", false},
+    {"up with a slip", {0, -40}, {4, 0}, "gain", true},
+    {"up and sideways between", {0, -40}, {60, 0}, "gain", false},
+};
+
+} // namespace
+
+TEST_CASE("what a hand brings back to where the drag began is in the note as it was before")
+{
+    const std::string band{"effect.4.eq.band.3."};
+    for (const auto& [what, way, aside, setting, isSlip] : wobbles)
+        for (const bool isInNoteBefore : {false, true}) {
+            CAPTURE(what);
+            CAPTURE(isInNoteBefore);
+            const ControlChanges both{{band + "frequency", 1500.0}, {band + "gain", 3.0}};
+            const auto inNote = isInNoteBefore ? both : ControlChanges{};
+            EqWithNote level{inNote, true}, rig{inNote, true};
+            for (auto* each : {&level, &rig}) {
+                Hand hand{*each->curve()};
+                hand.press(each->point(3));
+                hand.moveBy(way.x / 2, way.y / 2);
+                each->deliverChanges();
+                const auto before = each->changes();
+                if (each == &rig) {
+                    hand.moveBy(aside.x, aside.y);
+                    each->deliverChanges();
+                    CHECK((each->changes() == before) == isSlip);
+                    hand.moveBy(-aside.x, -aside.y);
+                    each->deliverChanges();
+                    CHECK(each->changes() == before);
+                }
+                hand.moveBy(way.x / 2, way.y / 2);
+                hand.release();
+            }
+            auto expected = inNote;
+            expected[band + setting] = rig.changes().at(band + setting);
+            CHECK(expected != inNote);
+            CHECK(rig.changes() == expected);
+            CHECK(rig.changes() == level.changes()); // So the drag went on to its end.
+            CHECK(rig.eq() == Eq{});
+            rig.undo();
+            CHECK(rig.app.editor.song() == rig.before);
+        }
+}
+
+TEST_CASE("the wheel and a double-click on a point change nothing when the EQ has gone a moment before")
+{
+    for (const bool isArmed : {false, true})
+        for (const bool isWheel : {true, false}) {
+            CAPTURE(isArmed);
+            CAPTURE(isWheel);
+            EqWithNote rig{{}, isArmed};
+            Eq eq;
+            eq.bands[2].gain = EqGain{12};
+            rig.change(eq);
+            Song without;
+            const auto place = rig.point(3);
+            const auto takeAway = [&] { // The mixer has not heard of it yet.
+                REQUIRE(rig.workspace.change(setEffect(3, NoEffect{})));
+                without = rig.app.editor.song();
+            };
+            Hand hand{*rig.curve()};
+            if (isWheel)
+                hand.turnWheel(place, 1, takeAway);
+            else
+                hand.doubleClick(place, takeAway);
+            CHECK(rig.app.editor.song() == without);
+            CHECK_FALSE(rig.isOpen());
+        }
+}
+
 TEST_CASE("of what a point changes, a selected note gets what it holds already, and the song gets the rest")
 {
     const ControlChanges inNote{{"effect.4.eq.band.3.gain", 4.0}, {"effect.4.eq.band.2.q", 2.0}};
@@ -517,6 +599,40 @@ TEST_CASE("a point that is held stays with the hand while automation moves its n
     CHECK(rig.eq() == expected);
     rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("while a song plays, what a hand brings back to where the drag began does not get into the song")
+{
+    const auto gain = *ControlName::from("effect.4.eq.band.3.gain");
+    for (const bool isSlip : {true, false}) {
+        CAPTURE(isSlip);
+        PlayingEq rig;
+        rig.playTo(4.5);
+        const int heard = rig.box(3, "Gain").amount();
+        REQUIRE(heard != 0);
+        Hand hand{*rig.curve()};
+        hand.press(rig.point(3));
+        hand.moveBy(40, 0);
+        const float aside = isSlip ? 4 : 40;
+        hand.moveBy(0, aside);
+        rig.playTo(5);
+        CHECK((rig.eq().bands[2].gain == EqGain{0}) == isSlip);
+        hand.moveBy(0, -aside);
+        rig.playTo(5.5);
+        CHECK(rig.eq().bands[2].gain == EqGain{0});
+        CHECK(rig.box(3, "Gain").amount() == heard); // The hand still has it there.
+        CHECK(rig.app.workspace.isChangedInPlay(gain) == isSlip);
+
+        const auto before = rig.eq().bands[2].frequency;
+        hand.moveBy(40, 0);
+        hand.release();
+        Eq expected;
+        expected.bands[2].frequency = rig.eq().bands[2].frequency;
+        CHECK(expected.bands[2].frequency > before); // So the drag went on to its end.
+        CHECK(rig.eq() == expected);
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
 }
 
 TEST_CASE("Escape while a song plays brings back what the song has, and nothing before the first movement")

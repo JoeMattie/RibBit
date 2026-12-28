@@ -91,12 +91,16 @@ private:
     // What a hand on a point of a large view holds.
     struct Held {
         ControlName name;
+        EffectControl control;
         HeardControls::Token still;
         std::optional<AutomationNoteAt> goesInto; // Or else into the song.
         std::optional<ControlValue> before;       // There, or in the song.
+        std::optional<ControlValue> atStart;      // What the point showed. Automation can have made that of it.
         bool wasInNote;
         bool hasMoved = false;
+        bool isBack = false; // At the start, after it had moved.
     };
+    void putBack(Held&);
     std::vector<Held> heldAtPoint;
 
     // Last, because a slider that is held when the panel closes still says that it was let go.

@@ -17,7 +17,7 @@ constexpr float loudestTone = 0;    // At the top, in decibels. The spectrum has
 constexpr float numberRadius = 10.0f;
 constexpr int edgeInNote = 30;                          // The width of the edge around a point.
 constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of a point
-constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip during a tap.
+constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip in any direction.
 constexpr float dragForStepOfQ = 6.0f;
 
 // A hand can go so far beyond the edge that the number would be too large for an int.
@@ -25,6 +25,11 @@ template <typename Amount>
 Amount withinReach(double value)
 {
     return Amount{juce::roundToInt(juce::jlimit<double>(Amount::lowest, Amount::highest, value))};
+}
+
+float withoutSlip(float moved)
+{
+    return moved - juce::jlimit(-tapSlip, tapSlip, moved);
 }
 
 juce::String titleOf(int band)
@@ -193,12 +198,9 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
     if (!isHeldBy(event)) // Also after beforeMove().
         return;
     const auto moved = event.position - event.mouseDownPosition;
-    const auto distance = moved.getDistanceFromOrigin();
-    if (!held->isMoving && distance < tapSlip)
-        return;
-    if (!std::exchange(held->isMoving, true))
-        held->slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
-    change(held->band, movedBy(held->before, moved - held->slipped)); // From where it began, so nothing adds up.
+    held->isMoving = held->isMoving || moved.getDistanceFromOrigin() >= tapSlip;
+    // From where it began, so nothing adds up.
+    change(held->band, movedBy(held->before, {withoutSlip(moved.x), withoutSlip(moved.y)}));
 }
 
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
@@ -265,7 +267,7 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
         return;
     beforeMove();
     const auto band = bandAt(event.position);
-    if (!band)
+    if (!band || getParentComponent() == nullptr) // The EQ may be gone.
         return;
     auto changed = shown.bands[static_cast<size_t>(*band)];
     if (changed.type == EqBand::Type::pass)
@@ -280,6 +282,8 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
     if (held || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
+    if (getParentComponent() == nullptr) // The EQ may be gone.
+        return;
     if (!underWheel)
         if (const auto band = bandAt(event.position))
             underWheel = UnderWheel{*band, event.position};
