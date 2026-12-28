@@ -102,6 +102,7 @@ private:
     void readTracks();
     void readTrack(int track, JsonValue source);
     void readSends(Sends& sends, FieldReader& fields);
+    void readTrackGroups();
     void readEffects();
     Effect readEffect(const std::string& part, FieldReader& fields);
     Delay readDelay(const std::string& part, JsonValue source);
@@ -164,6 +165,7 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readTrackGroups();
     readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
@@ -308,6 +310,31 @@ void SongReader::readSends(Sends& sends, FieldReader& fields)
     }
     if (!isWhole)
         fields.markRepaired("sends");
+}
+
+/// Without the list, all of them are as in a new song.
+void SongReader::readTrackGroups()
+{
+    if (!file.has("trackGroups"))
+        return;
+    const JsonValue list = file.list("trackGroups");
+    if (!list.exists())
+        return;
+    std::size_t row = 0;
+    for (const JsonMember& member : list.members()) {
+        if (row == song.trackGroups.size())
+            break;
+        const std::size_t first = row * tracksInPattern + 1;
+        const std::size_t last = first + tracksInPattern - 1;
+        TrackGroupSettings& settings = song.trackGroups[row++];
+        FieldReader fields(member.value, {"volume", "mute", "solo"});
+        settings.volume = fields.bounded("volume", settings.volume);
+        settings.mute = fields.flag("mute", settings.mute);
+        settings.solo = fields.flag("solo", settings.solo);
+        notes.add("Tracks " + std::to_string(first) + " to " + std::to_string(last), fields);
+    }
+    if (list.members().size() != song.trackGroups.size())
+        file.markRepaired("trackGroups");
 }
 
 /// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
@@ -781,7 +808,8 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "trackGroups", "effects", "master", "instruments", "savedSounds", "patterns",
+                                    "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;

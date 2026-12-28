@@ -155,6 +155,12 @@ TEST_CASE("a song with effects and any damage gives a reason or a song that can 
     damageForAWhile(test::songWithPumper(), withWrongValue);
 }
 
+TEST_CASE("a song with volumes of four tracks and any damage gives a reason or a song that can be saved")
+{
+    damageForAWhile(test::songWithTrackGroups(), damaged);
+    damageForAWhile(test::songWithTrackGroups(), withWrongValue);
+}
+
 TEST_CASE("a sound with random damage gives a reason or a sound that can be saved")
 {
     std::mt19937 random(3);

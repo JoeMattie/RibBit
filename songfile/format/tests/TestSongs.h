@@ -60,6 +60,10 @@ std::string songWithCompressor(); ///< The same with a compressor.
 std::string songWithEq();         ///< The same with an EQ.
 std::string songWithPumper();     ///< The same with a pumper.
 
+/// sampleSong() with the volume, MUTE and SOLO of four tracks together, in the words that a file must have. Not written
+/// by our own code.
+std::string songWithTrackGroups();
+
 /// A file in songfile/format/tests/version7, made with a small script, not by our own code: a song or a sound with four
 /// oscillators.
 std::string fileWithOscillators(std::string_view name);
