@@ -26,6 +26,7 @@ private:
     void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
+    mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);

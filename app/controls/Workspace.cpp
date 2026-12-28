@@ -587,6 +587,7 @@ void Workspace::endWhatHandsDo()
     forgetHalfDone();
     forgetArmed();
     triedChange = nullptr;
+    soundInNote.reset();
 }
 
 SideSlot Workspace::shownContents(SlotPosition position) const
@@ -618,6 +619,7 @@ void Workspace::turnOver(PatternSide side)
     beginOrEndTake();
     lastErasure.reset();
     showVelocityOfNoteAtCursor();
+    takeInstrumentOfFront();
     followNote();
     tellModeChanged();
 }
@@ -719,6 +721,7 @@ bool Workspace::followNote()
     bool isOther = followTrackOfCursor();
     const auto now = noteOnControls();
     if (std::exchange(toldNote, now) != now) {
+        soundInNote.reset();
         controlsChanged();
         isOther = true;
     }
@@ -753,9 +756,22 @@ bool Workspace::openInstrumentInNote()
     }
     if (!first || isInstrumentKept())
         return false;
+    if (!instrumentOfFront)
+        instrumentOfFront = currentInstrument;
     currentInstrument = *first;
     held.letGo(chosenPresetPress);
     return true;
+}
+
+/// Or new notes would get an instrument that nobody has chosen. Whoever draws a wave or types a name for the one that is
+/// open has chosen it.
+void Workspace::takeInstrumentOfFront()
+{
+    const auto before = std::exchange(instrumentOfFront, std::nullopt);
+    if (!before || isInstrumentKept())
+        return;
+    currentInstrument = *before;
+    held.letGo(chosenPresetPress);
 }
 
 /// By the numbers that the controls have in this song.
@@ -1014,7 +1030,7 @@ void Workspace::tryErasing(const SlotRect& slots)
 /// Gives the engine a changed copy of the song. Only the engine gets it, so undo and files never see it.
 void Workspace::playTriedChange()
 {
-    if (triedChange || hearsArmedNote())
+    if (triedChange || soundInNote || hearsArmedNote())
         sendSong();
 }
 
@@ -1024,15 +1040,17 @@ void Workspace::forgetTriedChange()
         sendSong();
 }
 
-/// The open song, unless something is tried or armed. An armed note is heard only while nothing plays. A song that plays
-/// makes the change by itself, when it gets there.
+/// The open song, unless something is tried, previewed or armed. An armed note is heard only while nothing plays. A song
+/// that plays makes the change by itself, when it gets there.
 void Workspace::sendSong()
 {
-    if (!triedChange && !hearsArmedNote())
+    if (!triedChange && !soundInNote && !hearsArmedNote())
         return engine.setSong(editor.snapshot());
     auto song = std::make_shared<Song>(hearsArmedNote() ? songWithNote() : editor.song());
     if (triedChange)
         triedChange(*song);
+    if (soundInNote && static_cast<int>(song->instruments.size()) < InstrumentNumber::highest)
+        song->instruments.push_back(*soundInNote);
     engine.setSong(std::move(song));
 }
 
@@ -2093,6 +2111,7 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
     followedInHistory.reset();
+    instrumentOfFront.reset();
     if (instrument == currentInstrument)
         return;
     if (editor.song().trackLock && !armed && !openedNote)
@@ -2127,8 +2146,17 @@ bool Workspace::followTrackOfCursor()
 
 void Workspace::hearChosenWaveform(const Note& note)
 {
-    if (!playing)
-        hearChosenPreset(note);
+    if (playing)
+        return;
+    const Instrument* shown = noteOnControls() && !armed ? songOnControls().findInstrument(note.instrument) : nullptr;
+    const auto count = static_cast<int>(editor.song().instruments.size());
+    if (!shown || count >= InstrumentNumber::highest)
+        return hearChosenPreset(note);
+    soundInNote = *shown;
+    sendSong();
+    Note inNote = note;
+    inNote.instrument = InstrumentNumber{count + 1};
+    hearChosenPreset(inNote);
 }
 
 void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
@@ -2938,7 +2966,7 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions());
     if (!firstStep)
         return sayNothingToPlay();
-    if (armed)
+    if (armed || soundInNote)
         engine.setSong(editor.snapshot()); // The song begins with its own settings, not with those of the note.
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
         playTriedChange();

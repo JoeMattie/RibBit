@@ -20,7 +20,9 @@ public:
 
     bool canBegin() const;
     void begin();
-    bool isOn() const { return begun.has_value(); }
+    bool isOn() const { return begun && !isCovered; }
+    // Also while a selected automation note shows its own wave instead. The drawing goes on after that.
+    bool hasBegun() const { return begun.has_value(); }
     // Whether the oscillator plays a wave that was drawn since then.
     bool hasWave() const;
     // Whether the stroke made a wave. A flat one leaves everything as it is.
@@ -50,6 +52,7 @@ private:
     Workspace& workspace;
     OpenInstrument& instrument;
     std::optional<Begun> begun;
+    bool isCovered = false; // By the wave of an automation note.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveDrawing)
 };
