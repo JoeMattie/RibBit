@@ -47,7 +47,8 @@ public:
         const double low = lowHertz * tonesPerHertz;
         const double high = highHertz * tonesPerHertz;
         float loudest = std::max(at(low), at(high));
-        for (auto tone = static_cast<size_t>(std::ceil(low)); tone < high && tone < decibels.size(); ++tone)
+        const auto end = std::min(static_cast<size_t>(std::ceil(high)), decibels.size());
+        for (auto tone = static_cast<size_t>(std::ceil(low)); tone < end; ++tone)
             loudest = std::max(loudest, decibels[tone]);
         return loudest;
     }
