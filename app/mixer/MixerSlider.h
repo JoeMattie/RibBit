@@ -7,8 +7,7 @@ namespace iconsequence::mixer {
 // Any slider of the mixer. Its amounts are whole numbers. A subclass sets their range.
 class MixerSlider : public EscapableSlider {
 public:
-    // How much one notch of the mouse wheel changes.
-    MixerSlider(SliderStyle, int amountPerNotch);
+    explicit MixerSlider(SliderStyle);
 
     int amount() const { return juce::roundToInt(getValue()); }
 
@@ -39,8 +38,9 @@ protected:
 private:
     void tellIfItStays(int before);
 
-    const int perNotch;
-    double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole number.
+    // How much this movement of the wheel changes, as JUCE reports it. What does not add up to a whole number waits
+    // for the next one.
+    virtual int changeByWheel(float turned, bool isSmooth) = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
 };

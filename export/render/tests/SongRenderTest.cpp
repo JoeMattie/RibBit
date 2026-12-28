@@ -3,6 +3,7 @@
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "synth/engine/SongPlayer.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -21,7 +22,7 @@ namespace {
 
 Song songOfThreeSteps()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns[0].at({0, 0}) = Note{};
     song.patterns[0].at({0, 3}) = PatternBreak{};
     return song;
@@ -29,7 +30,7 @@ Song songOfThreeSteps()
 
 Song heldNoteSong(double releaseMs)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls["sustain"] = 100.0;
     song.instruments[0].controls["release"] = releaseMs;
     song.patterns[0].at({0, 0}) = Note{};
@@ -39,7 +40,7 @@ Song heldNoteSong(double releaseMs)
 
 Song shortNoteInLastBlock()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{240};
     song.instruments[0].controls["attack"] = 1.0;
     song.instruments[0].controls["decay"] = 40.0;
@@ -187,7 +188,7 @@ TEST_CASE("a song that cannot play is refused")
 
 TEST_CASE("the length of the longest song is right to the sample")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.assign(mostOrderEntries, Column::with(PatternId{1}));
     song.shuffle = Shuffle{100}; // Makes no difference to a pattern with an even number of steps.
     song.tempo = Tempo{40};

@@ -616,7 +616,7 @@ TEST_CASE("a group can be pasted as copies, with one copy of each pattern")
 
 TEST_CASE("copies of empty patterns do not share a number")
 {
-    Editor editor;
+    Editor editor{songWithFourPatterns()};
     REQUIRE(editor.apply(pasteAsCopies(copyAll(editor), 1)).ok());
     CHECK(strip(editor) == "0/1/2/3 4/5/6/7");
 }

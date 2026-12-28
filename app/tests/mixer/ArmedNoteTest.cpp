@@ -129,6 +129,19 @@ TEST_CASE("a fader that stands at its end goes into the note when somebody moves
     CHECK(rig.changes().empty());
 }
 
+TEST_CASE("the wheel writes a volume into an armed note in steps of one percent, and one run of it is one step to undo")
+{
+    ArmedMixer rig;
+    FaderMouse mouse{rig.fader("Track 3")};
+    for (int notch = 1; notch <= 3; ++notch) {
+        mouse.turnWheel(1);
+        CHECK(rig.changes() == ControlChanges{{"track.3.volume", static_cast<double>(startVolume + notch)}});
+    }
+    rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    CHECK(rig.changes().empty());
+}
+
 TEST_CASE("the small Volume slider goes into an armed note from its end, too")
 {
     ArmedMixer rig;
