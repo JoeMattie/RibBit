@@ -162,7 +162,8 @@ private:
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
         Touch by = {};
-        bool isLetGo = false; ///< It sounds on only until a step begins.
+        bool isRecorded = false; ///< Then a glide note of the song carries it on, and does not take its track over.
+        bool isLetGo = false;    ///< It sounds on only until a step begins.
 
         bool isHeldKey() const { return state != Sounding::nothing && !framesLeft && !isLetGo; }
     };

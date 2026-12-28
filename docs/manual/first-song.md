@@ -4,7 +4,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.50. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, and the two rows of controls are under it. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row and piano keyboard are at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.51. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, and the two rows of controls are under it, with Record beside Volume and the small keys field left of Cut. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 

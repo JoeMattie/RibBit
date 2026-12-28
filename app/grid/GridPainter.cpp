@@ -127,10 +127,10 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& ta
             drawTails(g, layout, track, tails[static_cast<size_t>(track)], pixels);
 }
 
-void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots, const Pixels& pixels)
+void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        drawSlotMark(g, bounds, slots.at(position), pixels);
+        drawSlotMark(g, bounds, picture.slots.at(position), picture.instrumentColours, pixels);
     });
 }
 
@@ -141,7 +141,7 @@ void paintFrontBehindBack(juce::Graphics& g, const GridLayout& layout, const Gri
     constexpr float strength = 0.32f;
     g.beginTransparencyLayer(strength);
     paintTails(g, layout, *picture.tails, pixels);
-    paintNotesAndStops(g, layout, picture.slots, pixels);
+    paintNotesAndStops(g, layout, picture, pixels);
     g.endTransparencyLayer();
 }
 
@@ -161,7 +161,7 @@ void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPi
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
             std::holds_alternative<PatternBreak>(picture.slots.at(position)))
-            drawSlotMark(g, layout.slot(position), PatternBreak{}, pixels);
+            drawSlotMark(g, layout.slot(position), PatternBreak{}, picture.instrumentColours, pixels);
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.
@@ -276,7 +276,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         paintBack(g, layout, picture, pixels);
     } else {
         paintTails(g, layout, *picture.tails, pixels);
-        paintNotesAndStops(g, layout, picture.slots, pixels);
+        paintNotesAndStops(g, layout, picture, pixels);
     }
 
     const auto playedSteps = playedStepCount(picture.slots);

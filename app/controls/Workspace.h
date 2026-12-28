@@ -231,7 +231,7 @@ public:
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
     bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
     bool hasOpenChord() const { return chord.has_value(); }
-    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || isRecording(); }
+    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || take.has_value(); }
     bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
@@ -289,10 +289,13 @@ public:
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
     /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
-    /// isRecordOn(), and the notes are in view. All that changes the song meanwhile is one undo step.
-    bool isRecording() const { return take.has_value(); }
-    /// Looks which steps have begun while isRecording(), and writes what waits for them. It happens by itself every few
-    /// milliseconds, so only tests call it.
+    /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
+    /// note or stop that waits for its step is written.
+    bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
+    void finishRecording();
+    /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so
+    /// only tests call it.
     void hearSteps();
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
@@ -311,7 +314,8 @@ public:
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
-    /// its new velocities, and a key that waits keeps its own. See change() about the slider.
+    /// its new velocities, and a key that waits keeps its own. While cursorFollows(), it is only for the next note. See
+    /// change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
@@ -333,8 +337,8 @@ public:
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
 
     // The selected slots
-    /// Whether at least one of them holds a note. On the back, none does.
-    bool isNoteSelected() const { return selectedNotes() > 0; }
+    /// Whether at least one of them holds a note that was chosen, see cursorFollows(). On the back, none does.
+    bool isNoteSelected() const { return !cursorFollows() && selectedNotes() > 0; }
     bool isAnythingSelected() const; ///< The same for anything on the side in view.
     void clear();
     /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
@@ -425,6 +429,9 @@ public:
     PlayPosition playhead() const;
     /// Whether the playhead lies in the column on screen.
     bool isPlayheadShown() const;
+    /// Whether the cursor goes along its row with the playhead, as it does while recording. It only passes the notes
+    /// there, and nobody has chosen them. So the tools for selected slots have to wait.
+    bool cursorFollows() const { return isRecording() && isPlayheadShown(); }
 
     /// Shows the person a short message, such as why something did not happen.
     void say(const juce::String&);
@@ -556,9 +563,12 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void beginOrEndTake();
+    void beginTake();
+    void endTake();
+    void tellTakeOfSteps();
     Press pressToRecord(const Note&, LiveEngine::Clock::time_point when);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
-    void dropRecordedKeys();
+    void letGoOfRecordedKey(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -606,6 +616,12 @@ private:
         return copyOf(sideInView, editor.song(), shownColumn(), slots);
     }
     const std::optional<SideBlock>& clipboard() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
+    /// A key whose note the take has.
+    struct RecordedKey {
+        Press press;
+        int track;
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
@@ -620,6 +636,7 @@ private:
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
@@ -728,7 +745,7 @@ private:
     std::optional<Take> take; // While there is one, all edits belong to its step.
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
-    Press recordedPress = Press::none; // The key that the take follows until it is let go.
+    std::optional<RecordedKey> recorded; // The one that is down.
 
     // What the listeners were told last.
     bool toldPlaying = false;

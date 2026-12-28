@@ -22,7 +22,7 @@ struct Question {
     juce::StringArray lines; // A list that can be long, such as everything that was repaired.
     std::vector<Answer> answers;
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
-    // Only before an export as sound. The box shows them, and what the person picks goes in here.
+    // Only before an export as sound or as MIDI. The box shows them, and what the person picks goes in here.
     std::shared_ptr<ExportOffer> exportOffer = nullptr;
 };
 
@@ -68,13 +68,14 @@ Question savingLosesParts();
 // OK
 Question nothingToExport(const Error& why);
 // Export, Cancel
-Question exportSound(const ExportOffer&);
+Question exportSong(const ExportOffer&);
 // The title of the box while an export runs.
 juce::String exporting(const juce::String& fileName);
 // Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
 juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
 Question exported(const juce::File&, const juce::String& leftOut);
+Question midiExported(const juce::File&, const juce::String& leftOut, int tracksInFile);
 Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
@@ -150,6 +151,9 @@ Question soundNotDeleted(const juce::String& name, const Error&);
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
 // Try again, Cancel, Close anyway
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
+
+// OK. The address is there to copy.
+Question manualNotOpened(const juce::String& address, bool isInNetwork);
 
 } // namespace questions
 

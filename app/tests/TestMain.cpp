@@ -10,7 +10,9 @@ int main(int argumentCount, char** arguments)
     iconsequence::LastInput::isAppInFront = [] { return true; };
     iconsequence::OtherPrograms::openPage = [](const juce::URL& page) {
         FAIL_CHECK("This would open a page in the browser: ", page.toString(true));
+        return true;
     };
+    iconsequence::OtherPrograms::isInNetwork = [] { return true; };
     iconsequence::OtherPrograms::showInFolder = [](const juce::File& file) {
         FAIL_CHECK("This would open a folder on the screen: ", file.getFullPathName());
     };

@@ -267,9 +267,10 @@ void ControlsArea::refresh()
     record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
-    const auto isGliding = workspace.glideAtCursor();
     const bool canEdit = !workspace.isHalfDone();
+    const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
+    const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
     record.setEnabled(showsNotes);
     automation.setOn(!showsNotes);
     automation.setEnabled(canEdit);
@@ -277,12 +278,12 @@ void ControlsArea::refresh()
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
     arm.refresh();
-    glide.setEnabled(canEdit && isGliding);
+    glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
-        button->setEnabled(canEdit);
+        button->setEnabled(canSelect);
     if (message->isVisible())
         placeMessage(); // The side can be another one now.
 }

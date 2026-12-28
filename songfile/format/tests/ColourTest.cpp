@@ -60,6 +60,19 @@ TEST_CASE("an empty pattern that never plays stays in the song when it has a col
     CHECK(back.value().song.findPattern(patternWithNumber(7))->colour == green);
 }
 
+TEST_CASE("the colour of an instrument comes back, and a song without one opens as before")
+{
+    Song song = makeNewSong();
+    song.instruments.push_back({.name = "Bass", .controls = {}, .colour = green});
+    const auto text = songToText(song, test::synthRules());
+    REQUIRE(text.ok());
+    const auto back = songFromText(text.value(), test::synthRules());
+    REQUIRE(back.ok());
+    CHECK(back.value().song.instruments[1].colour == green);
+    CHECK_FALSE(back.value().song.instruments[0].colour);
+    CHECK(back.value().report.repairs.empty());
+}
+
 TEST_CASE("a sound on its own has no colour")
 {
     Instrument sound{.name = "Bass"};

@@ -11,6 +11,7 @@ namespace iconsequence::grid {
 //   Delete               clear
 //   Backspace            erase to the left of the selection
 //   Ctrl or Cmd with     X cut, C copy, V paste, A select all, Z undo, Y or Shift+Z redo
+// While the cursor follows a recording, only up, down, paste, undo and redo do something.
 bool handleKey(const juce::KeyPress&, Workspace&);
 // Whether it would do something with this key.
 bool isShortcut(const juce::KeyPress&);

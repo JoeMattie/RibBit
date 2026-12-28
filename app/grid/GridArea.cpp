@@ -627,7 +627,8 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
-                              .isSilent = silentTracks(editor.song().tracks)};
+                              .isSilent = silentTracks(editor.song().tracks),
+                              .instrumentColours = look::instrumentColours(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
         picture.armed = workspace.armedSlot();
@@ -839,7 +840,8 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     if ((arrow || wayToCarry) && arrowsAtRest.contains(key.getKeyCode()))
         return true;
     if (wayToCarry && !workspace.isDragging()) {
-        carry(*wayToCarry);
+        if (workspace.isCarrying() || !workspace.cursorFollows())
+            carry(*wayToCarry);
         return true;
     }
     if (arrow && workspace.isCloning()) {

@@ -29,11 +29,12 @@ struct Choice {
     std::array<Option<Value>, count> options;
 };
 
-constexpr Choice<SoundFormat, 2> soundFormat{
-    .key = "files.soundFormat",
-    .label = "Kind of file",
-    .chosen = &ExportChoices::format,
-    .options = {{{SoundFormat::wav, "wav", "WAV"}, {SoundFormat::mp3, "mp3", "MP3, a much smaller file"}}}};
+constexpr Choice<ExportFormat, 3> exportFormat{.key = "files.soundFormat",
+                                               .label = "Kind of file",
+                                               .chosen = &ExportChoices::format,
+                                               .options = {{{ExportFormat::wav, "wav", "WAV"},
+                                                            {ExportFormat::mp3, "mp3", "MP3, a much smaller file"},
+                                                            {ExportFormat::midi, "midi", "MIDI, only the notes"}}}};
 
 constexpr Choice<WavQuality, 2> qualityOfWav{
     .key = "files.wavQuality",
@@ -80,7 +81,7 @@ void store(const Choice<Value, count>& choice, const ExportChoices& offered, con
 ExportChoices rememberedExportChoices(const juce::PropertySet& settings)
 {
     ExportChoices choices;
-    load(soundFormat, settings, choices);
+    load(exportFormat, settings, choices);
     load(qualityOfWav, settings, choices);
     load(qualityOfMp3, settings, choices);
     load(endOfSong, settings, choices);
@@ -89,7 +90,7 @@ ExportChoices rememberedExportChoices(const juce::PropertySet& settings)
 
 void rememberExportChoices(const ExportChoices& offered, const ExportChoices& chosen, juce::PropertySet& settings)
 {
-    store(soundFormat, offered, chosen, settings);
+    store(exportFormat, offered, chosen, settings);
     store(qualityOfWav, offered, chosen, settings);
     store(qualityOfMp3, offered, chosen, settings);
     store(endOfSong, offered, chosen, settings);
@@ -100,7 +101,8 @@ ExportOffer::ExportOffer(const ExportChoices& toBeginWith, const std::optional<E
 {
     if (!noMp3Encoder)
         return;
-    choices.format = SoundFormat::wav;
+    if (choices.format == ExportFormat::mp3)
+        choices.format = ExportFormat::wav;
     whyNoMp3 = toText(noMp3Encoder->message);
 #if JUCE_WINDOWS
     if (noMp3Encoder->kind == ErrorKind::encoderMissing)
@@ -176,9 +178,12 @@ public:
         const auto isBack = key == KeyPress::leftKey || key == KeyPress::upKey;
         if (!isBack && key != KeyPress::rightKey && key != KeyPress::downKey)
             return false;
-        auto* next = buttons[juce::jlimit(0, buttons.size() - 1, chosen() + (isBack ? -1 : 1))];
-        if (next->isEnabled())
-            next->onClick();
+        const auto step = isBack ? -1 : 1;
+        auto next = chosen() + step;
+        while (juce::isPositiveAndBelow(next, buttons.size()) && !buttons[next]->isEnabled())
+            next += step;
+        if (juce::isPositiveAndBelow(next, buttons.size()))
+            buttons[next]->onClick();
         return true;
     }
 
@@ -231,15 +236,21 @@ private:
 
 ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
     : offer(toFill),
-      format(std::make_unique<Row>(soundFormat, offer.choices)),
+      format(std::make_unique<Row>(exportFormat, offer.choices)),
       wavQuality(std::make_unique<Row>(qualityOfWav, offer.choices)),
       mp3Quality(std::make_unique<Row>(qualityOfMp3, offer.choices)),
       songEnd(std::make_unique<Row>(endOfSong, offer.choices))
 {
     for (auto* row : {format.get(), wavQuality.get(), mp3Quality.get(), songEnd.get()})
         addAndMakeVisible(row);
-    format->onPick = [this] { showQualityOfFormat(); };
-    showQualityOfFormat();
+    midiNote.setText("MIDI carries the notes, not the sounds.", juce::dontSendNotification);
+    midiNote.setFont(look::font::body());
+    midiNote.setColour(juce::Label::textColourId, look::colour::text);
+    midiNote.setBorderSize({});
+    midiNote.setJustificationType(juce::Justification::topLeft);
+    addChildComponent(midiNote);
+    format->onPick = [this] { showChoicesOfFormat(); };
+    showChoicesOfFormat();
 
     if (offer.whyNoMp3.isNotEmpty())
         format->disable(1, offer.whyNoMp3);
@@ -254,11 +265,13 @@ ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
 
 ExportChoicesView::~ExportChoicesView() = default;
 
-void ExportChoicesView::showQualityOfFormat()
+void ExportChoicesView::showChoicesOfFormat()
 {
-    const auto isMp3 = offer.choices.format == SoundFormat::mp3;
-    wavQuality->setVisible(!isMp3);
-    mp3Quality->setVisible(isMp3);
+    const auto chosen = offer.choices.format;
+    wavQuality->setVisible(chosen == ExportFormat::wav);
+    mp3Quality->setVisible(chosen == ExportFormat::mp3);
+    songEnd->setVisible(chosen != ExportFormat::midi);
+    midiNote.setVisible(chosen == ExportFormat::midi);
 }
 
 int ExportChoicesView::reasonHeight(int width) const
@@ -298,6 +311,7 @@ void ExportChoicesView::resized()
     const auto quality = area.removeFromTop(rowHeight);
     wavQuality->setBounds(quality);
     mp3Quality->setBounds(quality);
+    midiNote.setBounds(quality);
     area.removeFromTop(gapBetweenRows);
     songEnd->setBounds(area.removeFromTop(rowHeight));
 }

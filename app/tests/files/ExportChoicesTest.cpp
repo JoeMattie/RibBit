@@ -40,7 +40,7 @@ float furthestFromCutOff(const test::Wav& wav, const test::Wav& whole)
 }
 constexpr float roundingAndDither = 4.0f / 32768;
 
-constexpr ExportChoices atFirst{.format = SoundFormat::wav,
+constexpr ExportChoices atFirst{.format = ExportFormat::wav,
                                 .wavQuality = WavQuality::bits16,
                                 .mp3Quality = Mp3Quality::high,
                                 .songEnd = SongEnd::soundsFadeOut};
@@ -54,7 +54,7 @@ TEST_CASE("the export first asks what kind of file to make, and offers the usual
         rig.openWindow();
         CHECK_FALSE(rig.windows->isOpen());
         REQUIRE(rig.box() != nullptr);
-        CHECK(rig.box()->getTitle() == "Export WAV or MP3");
+        CHECK(rig.box()->getTitle() == "Export WAV, MP3 or MIDI");
         CHECK(rig.isOn(bits16));
         CHECK_FALSE(rig.isOn(bits24));
         CHECK(rig.isOn(fadeOut));
@@ -221,14 +221,14 @@ TEST_CASE("a Return that is held down since the button before does not export")
 {
     const UsualDoubleClick doubleClick;
     ExportPage rig;
-    PageRig::button(*rig.songWindow(), "Export WAV or MP3").grabKeyboardFocus();
+    PageRig::button(*rig.songWindow(), "Export WAV, MP3 or MIDI").grabKeyboardFocus();
     for (int number = 1; number <= 5; ++number) {
         CAPTURE(number);
         rig.window->getPeer()->handleKeyPress(returnKey);
         rig.settle();
         REQUIRE(rig.box() != nullptr);
         CHECK_FALSE(rig.windows->isOpen());
-        juce::Thread::sleep(250);
+        test::letTimeGoBy(250);
     }
     rig.window->getPeer()->handleKeyUpOrDown(false);
     rig.rest();
@@ -279,10 +279,10 @@ TEST_CASE("Escape and Cancel close the window and change nothing")
     });
 }
 
-TEST_CASE("the next click of a double click on Export WAV or MP3 picks nothing")
+TEST_CASE("the next click of a double click on Export WAV, MP3 or MIDI picks nothing")
 {
     ExportPage rig;
-    const auto& button = PageRig::button(*rig.songWindow(), "Export WAV or MP3");
+    const auto& button = PageRig::button(*rig.songWindow(), "Export WAV, MP3 or MIDI");
     for (const auto side : {-1, 0, 1}) {
         CAPTURE(side);
         const juce::Point<int> place{side * (button.getWidth() / 2 - 4), 0};
