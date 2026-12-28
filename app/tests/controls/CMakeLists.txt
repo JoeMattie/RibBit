@@ -22,6 +22,7 @@ iconsequence_app_test(controls SOURCES
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp
+    SelectedNoteTest.cpp
     SelectionAfterChordTest.cpp
     ShelfHotkeysTest.cpp
     TimeGoesByTest.cpp
