@@ -27,7 +27,7 @@ void Motion::prepare(double newSampleRate)
     lfo.prepare(sampleRate);
 }
 
-void Motion::start(const Note& note, const InstrumentSound& sound, RandomStream forLfo)
+void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream forLfo)
 {
     controls.jumpTo(sound);
     glide.jumpTo(note);
@@ -49,7 +49,7 @@ void Motion::start(const Note& note, const InstrumentSound& sound, RandomStream 
     movePitches(true, true, [](MovingPitch&, const MovingPitch::Wanted&) {});
 }
 
-void Motion::aimAt(const InstrumentSound& sound, double framesPerStep)
+void Motion::aimAt(const OscillatorSound& sound, double framesPerStep)
 {
     controls.aimAt(sound);
     nextWave = &sound.wave();
@@ -175,7 +175,8 @@ Motion::Gains Motion::sideGains() const
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
     const double side = std::clamp(controls[Control::pan] / 100 + lfo.pan(), -1.0, 1.0);
     const double angle = (side + 1) * pi / 4;
-    const double atSides = std::numbers::sqrt2 * glide.loudness() * controls[Control::volume] * lfo.loudness();
+    const double atSides = std::numbers::sqrt2 * glide.loudness() * controls[Control::volume] * lfo.loudness()
+        * controls[Control::soundVolume];
     return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
 }
 

@@ -323,3 +323,17 @@ TEST_CASE("by hand, a control changes the settings of the song")
     CHECK(song.tracks[4].solo);
     CHECK(song.instruments[0].controls.at("cutoff") == ControlValue(56.0));
 }
+
+TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")
+{
+    Song song = songWithNotes();
+    song.instruments[0].controls = {{"cutoff", 100.0}};
+    song.instruments[0].otherOscillators[1] = {{"cutoff", 200.0}, {"oscillator", std::string("off")}};
+    Editor editor(song);
+    REQUIRE(editor.apply(setControl(ControlName::from("instrument.1.oscillator.3.cutoff").value(), 300.0)).ok());
+    const Instrument& instrument = editor.song().instruments[0];
+    CHECK(instrument.controls == song.instruments[0].controls);
+    CHECK(instrument.otherOscillators[1] == ControlValues{{"cutoff", 300.0}, {"oscillator", std::string("off")}});
+    checkRefused(editor, setControl(ControlName::from("instrument.1.oscillator.2.cutoff").value(), 300.0));
+    checkRefused(editor, setControl(ControlName::from("instrument.9.oscillator.2.cutoff").value(), 300.0));
+}

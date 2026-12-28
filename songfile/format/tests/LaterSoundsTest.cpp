@@ -14,21 +14,26 @@ using namespace iconsequence;
 using test::laterFile;
 using test::with;
 
-// Four oscillators and drawn waves are only planned, and so are their names here. Songs that have them must survive in
-// this version, which will be out there by then.
+// Drawn waves and a setting called detune are only planned, and so are their names here. Songs that have them must
+// survive in this version, which will be out there by then.
 
 namespace {
 
 const SoundRules& rules = test::synthRules();
-const std::string newerParts = "Instrument 1: drawn_wave, oscillators, waveform, synthVersion";
+const std::vector<std::string> newerParts{
+    "Instrument 1: drawn_wave, waveform, synthVersion",
+    "Instrument 1, oscillator 2: detune, drawn_wave, waveform",
+    "Instrument 1, oscillator 3: detune, drawn_wave, waveform",
+    "Instrument 1, oscillator 4: detune, drawn_wave, waveform"};
 
 /// The text of the file as this version writes it: with its own version number and name. When asked, after a change to
 /// a setting that it knows.
 std::string writtenByUs(const std::string& laterText, bool isChanged = false)
 {
     const bool isSong = laterText.find("\"format\": \"pattern-song\"") != std::string::npos;
+    const int version = (isSong ? songFile : soundFile).oscillatorVersion;
     const std::string text =
-        with(laterText, "\"formatVersion\": 99", isSong ? "\"formatVersion\": 2" : "\"formatVersion\": 1");
+        with(laterText, "\"formatVersion\": 99", "\"formatVersion\": " + std::to_string(version));
     return test::withoutAppVersion(isChanged ? with(text, "\"cutoff\": 4321.5", "\"cutoff\": 987.5") : text);
 }
 
@@ -54,21 +59,15 @@ UnknownValue pointsOf(const std::string& point)
     return {list + "]"};
 }
 
-/// Four drawn waves, in which every point is this one. The three new oscillators have all the settings that a sound has
-/// today.
+/// Four drawn waves, in which every point is this one.
 Instrument soundWithPoint(const std::string& point)
 {
     Instrument sound = openedSound(test::versionOneFile("Sample.bit")).sound;
     const std::string points = pointsOf(point).json;
-    std::string oscillator = "{\"drawn_wave\":" + points;
-    for (const auto& [id, value] : sound.controls) {
-        const auto* choice = std::get_if<std::string>(&value);
-        oscillator += ",\"" + id + "\":" + (choice ? '"' + *choice + '"' : std::string("-1234.5"));
-    }
-    oscillator += "}";
-    sound.controls["waveform"] = "drawn";
-    sound.controls["drawn_wave"] = UnknownValue{points};
-    sound.controls["oscillators"] = UnknownValue{"[" + oscillator + "," + oscillator + "," + oscillator + "]"};
+    const ControlValues drawn{{"waveform", "drawn"}, {"drawn_wave", UnknownValue{points}}};
+    for (const auto& [id, value] : drawn)
+        sound.controls[id] = value;
+    sound.otherOscillators = {drawn, drawn, drawn};
     return sound;
 }
 
@@ -97,7 +96,7 @@ TEST_CASE("a song from a later version, with four oscillators and drawn waves: i
     CHECK(opened.report.keepOriginal());
     CHECK_FALSE(opened.report.losesParts);
     CHECK(opened.report.repairs.empty());
-    CHECK(opened.report.newerParts.kept() == std::vector{newerParts});
+    CHECK(opened.report.newerParts.kept() == newerParts);
     CHECK(openingMessage(opened.report, songFile) ==
           "This song was made with a newer version. Some of it will be missing or sound different.");
 
@@ -135,20 +134,21 @@ TEST_CASE("a sound from a later version, with four oscillators and drawn waves: 
     // In a song, it is the same sound.
     const Song song = openedSong(laterFile("FourOscillators.rib")).song;
     CHECK(song.instruments[0].controls == openedSound(text).sound.controls);
+    CHECK(song.instruments[0].otherOscillators == openedSound(text).sound.otherOscillators);
 }
 
 TEST_CASE("four drawn waves of 1,024 points leave room for other settings, however many digits a point has")
 {
     const Instrument sample = openedSound(laterFile("FourOscillators.bit")).sound;
-    CHECK(hasRoomFor(sample, 170'937));
-    CHECK_FALSE(hasRoomFor(sample, 170'938));
+    CHECK(hasRoomFor(sample, 171'269));
+    CHECK_FALSE(hasRoomFor(sample, 171'270));
 
     const Instrument tenCharacters = soundWithPoint("-0.1234567");
-    CHECK(hasRoomFor(tenCharacters, 156'526));
-    CHECK_FALSE(hasRoomFor(tenCharacters, 156'527));
+    CHECK(hasRoomFor(tenCharacters, 159'456));
+    CHECK_FALSE(hasRoomFor(tenCharacters, 159'457));
 
     // No number needs more characters than this one.
     const Instrument longest = soundWithPoint("-1.2345678901234567e-100");
-    CHECK(hasRoomFor(longest, 99'182));
-    CHECK_FALSE(hasRoomFor(longest, 99'183));
+    CHECK(hasRoomFor(longest, 102'112));
+    CHECK_FALSE(hasRoomFor(longest, 102'113));
 }

@@ -13,8 +13,9 @@ namespace iconsequence::test {
 
 // The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
 struct QuickPage : DeskRig {
-    explicit QuickPage(const BrowsedDisk& browsed = {}, std::optional<AppFolders> otherFolders = std::nullopt)
-        : DeskRig(std::make_unique<juce::PropertySet>(), std::move(otherFolders), browsed)
+    explicit QuickPage(const BrowsedDisk& browsed = {}, std::optional<AppFolders> otherFolders = std::nullopt,
+                       const juce::PropertySet& settings = {})
+        : DeskRig(std::make_unique<juce::PropertySet>(settings), std::move(otherFolders), browsed)
     {
         juce::MouseEvent::setDoubleClickTimeout(1000);
         window.setWantsKeyboardFocus(true); // As the real one does.

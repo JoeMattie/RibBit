@@ -68,7 +68,7 @@ void stroke(juce::Graphics& g, const juce::Path& line, float thickness)
 } // namespace
 
 SynthDisplay::SynthDisplay(const OpenInstrument& openInstrument)
-    : instrument(openInstrument), sound(openInstrument.soundHere()), wave(waveNow()), envelope(envelopeNow())
+    : instrument(openInstrument), sound(openInstrument.oscillatorHere()), wave(waveNow()), envelope(envelopeNow())
 {
     setTitle("Display");
     refresh();
@@ -82,15 +82,13 @@ SynthDisplay::ShownWave SynthDisplay::waveNow() const
 
 EnvelopeShape SynthDisplay::envelopeNow() const
 {
-    const auto* now = instrument.sound();
-    return envelopeShape(InstrumentSound{now != nullptr ? *now : Instrument{}}, instrument.msPerStep(),
-                         pointsInEnvelope);
+    return envelopeShape(InstrumentSound{instrument.oscillatorAlone()}, instrument.msPerStep(), pointsInEnvelope);
 }
 
 void SynthDisplay::refresh()
 {
     setEnabled(!instrument.isEmptySlot());
-    const auto soundNow = instrument.soundHere();
+    const auto soundNow = instrument.oscillatorHere();
     const auto isOtherSound = std::exchange(sound, soundNow) != soundNow;
     const auto nextWave = waveNow();
     auto nextEnvelope = envelopeNow();

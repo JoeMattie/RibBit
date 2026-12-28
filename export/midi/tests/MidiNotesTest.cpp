@@ -179,6 +179,24 @@ TEST_CASE("a glide note starts a note of its own when the Length of the note bef
     CHECK(notesOf(song) == "1: 60 0-400; 2: 64 400-800");
 }
 
+TEST_CASE("a glide note goes on with a note while any oscillator of its sound is still held")
+{
+    const ControlValues shortOne{{"length_sync", "on"}, {"length_steps", "1_steps"}}, longOne{{"waveform", "saw"}};
+    const std::string together = "1: 60 0-425, 64 400-800", apart = "1: 60 0-400; 2: 64 400-800";
+    Song song = songWith("60(1) . ~64(2) .");
+    Instrument& instrument = song.instruments[0];
+    instrument.controls = shortOne;
+    instrument.otherOscillators[1] = longOne;
+    CHECK(notesOf(song) == together);
+    std::swap(instrument.controls, instrument.otherOscillators[1]);
+    CHECK(notesOf(song) == together);
+    instrument.controls = shortOne;
+    CHECK(notesOf(song) == apart);
+    instrument.otherOscillators[1] = longOne;
+    instrument.otherOscillators[1]["oscillator"] = "off";
+    CHECK(notesOf(song) == apart);
+}
+
 TEST_CASE("a note that is held goes on into the next pattern, and a glide there goes on with it")
 {
     Song song = songWith("60(1) .");
