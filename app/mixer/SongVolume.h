@@ -27,6 +27,7 @@ private:
 
     AppContext& context;
     Identity shownSong;
+    int shownArmings = context.workspace.armings();
     bool isHeld = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongVolume)

@@ -44,7 +44,18 @@ Note randomNote(Dice& dice)
         pick(dice, 3) == 0};
 }
 
-/// Two columns with notes, glides, stops and a break, and a delay that every track sends to.
+/// Changes one control of an instrument, which may be one that counts in steps, and the volume of a track.
+AutomationNote randomAutomation(Dice& dice)
+{
+    const auto& infos = controlTable();
+    const ControlInfo& info = infos[static_cast<std::size_t>(pick(dice, static_cast<int>(infos.size())))];
+    const std::string instrument = "instrument." + std::to_string(1 + pick(dice, 4)) + "." + std::string(info.id);
+    return {.changes = {{instrument, toStore(info, valueAt(info, pick(dice, 101) / 100.0))},
+                {"track." + std::to_string(1 + pick(dice, 4)) + ".volume", 40.0 + pick(dice, 61)}},
+        .glide = pick(dice, 2) == 0};
+}
+
+/// Two columns with notes, glides, stops, a break and automation, and a delay that every track sends to.
 Song randomSong(Dice& dice)
 {
     Song song = makeNewSong();
@@ -61,6 +72,9 @@ Song randomSong(Dice& dice)
                 if (const int kind = pick(dice, 8); kind < 2)
                     pattern.at({track, step}) = kind == 0 ? Slot{Stop{}} : Slot{randomNote(dice)};
     song.patterns.back().at({0, 20}) = PatternBreak{};
+    for (Pattern& pattern : song.patterns)
+        for (int step = pick(dice, 6); step < stepCount; step += 1 + pick(dice, 8))
+            pattern.automation[{pick(dice, tracksInPattern), step}] = randomAutomation(dice);
     song.effects[0] = Delay{.left = EchoSteps{1 + pick(dice, EchoSteps::highest)},
         .right = EchoSteps{1 + pick(dice, EchoSteps::highest)},
         .repeats = Repeats{pick(dice, Repeats::highest + 1)}};
@@ -163,6 +177,69 @@ TEST_CASE("half speed sounds exactly like half the tempo, also when it is switch
         }
         CHECK(isSame);
         CHECK(loudest > 0.01f);
+    }
+}
+
+namespace {
+
+std::vector<float> leftSide(const Song& song, bool isSlow, int frames)
+{
+    Rig rig(song);
+    rig.engine.setHalfSpeed(isSlow);
+    rig.engine.play({0, 0});
+    std::vector<float> sound = rig.hear(frames);
+    sound.resize(static_cast<std::size_t>(frames));
+    return sound;
+}
+
+} // namespace
+
+TEST_CASE("at half speed, automation slides for twice as long and arrives at the same step")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 0}) = Note{};
+    song.patterns[0].automation[{0, 4}].changes = {{"track.1.volume", 70.0}};
+    song.patterns[0].automation[{0, 12}] = {.changes = {{"track.1.volume", 20.0}}, .glide = true};
+    Song jumping = song;
+    jumping.patterns[0].automation[{0, 12}].glide = false;
+    for (const bool isSlow : {false, true}) {
+        CAPTURE(isSlow);
+        const int step = framesInStep * (isSlow ? 2 : 1);
+        const std::vector<float> slide = leftSide(song, isSlow, 16 * step), jump = leftSide(jumping, isSlow, 16 * step);
+        const auto first = std::ranges::mismatch(slide, jump).in1 - slide.begin();
+        auto last = static_cast<std::ptrdiff_t>(slide.size()) - 1;
+        while (last > 0 && slide[static_cast<std::size_t>(last)] == jump[static_cast<std::size_t>(last)])
+            --last;
+        CHECK(first >= 4 * step);
+        CHECK(first < 4 * step + framesInStep / 2); // The volume moves by whole numbers.
+        CHECK(last >= 12 * step);
+        CHECK(last < 12 * step + 1200); // The jump takes 20 ms, and the limiter has a delay of 2 ms.
+    }
+}
+
+TEST_CASE("at half speed, the Glide of a note takes twice as long and arrives at the same step")
+{
+    Song song = makeNewSong();
+    song.instruments.resize(1);
+    song.instruments[0].controls = {{"waveform", "sine"}, {"glide_time", 4.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{45}};
+    song.patterns[0].at({0, 4}) = Note{.pitch = Pitch{57}, .glide = true};
+    for (const bool isSlow : {false, true}) {
+        CAPTURE(isSlow);
+        const int step = framesInStep * (isSlow ? 2 : 1);
+        const std::vector<float> sound = leftSide(song, isSlow, 12 * step);
+        std::vector<std::ptrdiff_t> rises; // Where each wave begins.
+        for (std::size_t frame = 1; frame < sound.size(); ++frame)
+            if (sound[frame - 1] < 0 && sound[frame] >= 0)
+                rises.push_back(static_cast<std::ptrdiff_t>(frame));
+        REQUIRE(rises.size() > 20);
+        const auto lengthOfWave = [&rises](std::size_t index) { return rises[index] - rises[index - 1]; };
+        std::size_t last = rises.size() - 1;
+        const auto usual = lengthOfWave(last);
+        while (last > 1 && lengthOfWave(last) <= usual + 1)
+            --last;
+        CHECK(rises[last] > 8 * step - framesInStep / 4);
+        CHECK(rises[last] < 8 * step + framesInStep / 4);
     }
 }
 

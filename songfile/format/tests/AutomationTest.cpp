@@ -274,7 +274,7 @@ TEST_CASE("a file with more automation than a song can hold opens with the first
     ControlChanges& changes = song.patterns.at(0).automation.at({0, 1}).changes;
     while (changes.size() < 5)
         changes["track." + std::to_string(changes.size()) + ".volume"] = 1.0;
-    song.patterns.at(0).automation.erase({0, 0});
+    song.patterns.at(0).automation.erase(SlotPosition{0, 0});
     const OpenedSong changed = opened(with(textOf(song), back, back + extra));
     CHECK(changed.report.repairs.kept() == Lines{"Left out: 1 change above the limit for automation"});
 }
@@ -305,6 +305,11 @@ TEST_CASE("changes that this app does not know have a limit, which counts for re
     CHECK(mostUnknownAutomationBytes - fits < 100);
     const std::string text = textOf(songWith(noteOf(fits)));
     CHECK(opened(text).song == finishedSong(songWith(noteOf(fits)), rules));
+
+    // Changes that this app knows do not count, also when they come after the others.
+    AutomationNote both = noteOf(fits);
+    both.changes["track.3.volume"] = 40.0;
+    CHECK(opened(textOf(songWith(both))).song == finishedSong(songWith(both), rules));
 
     // The file of another program, with a little more.
     const auto result = songFromText(with(text, "\"later\": \"", "\"later\": \"" + std::string(200, 'a')), rules);

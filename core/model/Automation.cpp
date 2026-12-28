@@ -27,6 +27,9 @@ constexpr std::array<OwnerWord, 5> ownerWords{{
     {Owner::ownTrack, "own_track.", tracksInPattern},
 }};
 
+/// The first two make other notes, and the last one only keeps older chords as they were.
+constexpr std::array<std::string_view, 3> settingsWithoutName{"chord", "roll", "wave_start"};
+
 } // namespace
 
 std::optional<ControlName> ControlName::from(std::string_view text)
@@ -47,6 +50,9 @@ std::optional<ControlName> ControlName::from(std::string_view text)
     if (rest.empty() || rest.find('.') != std::string_view::npos)
         return std::nullopt;
     name.setting = rest;
+    const bool isOfInstrument = name.owner == Owner::instrument || name.owner == Owner::ownInstrument;
+    if (isOfInstrument && std::ranges::count(settingsWithoutName, rest) > 0)
+        return std::nullopt;
     return name.text() == text ? std::optional(name) : std::nullopt; // Such as track.03.volume.
 }
 

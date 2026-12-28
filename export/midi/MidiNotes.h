@@ -35,7 +35,8 @@ struct MidiNotes {
 };
 
 /// The notes of the grid as the song plays them, once from its start to its end. A note lasts up to the next note or
-/// stop of its track, whatever its sound does until then. Tracks that MUTE or SOLO silences are left out.
+/// stop of its track, whatever its sound does until then. Tracks that MUTE or SOLO silences are left out. When an
+/// automation note opens such a track somewhere, all of its notes are in.
 ///
 /// A glide note belongs to the instrument that it goes on with, and the note before overlaps it a little. With the same
 /// pitch, it only makes that note longer. As in playback, it is a note like any other when nothing is held any more.

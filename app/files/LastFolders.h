@@ -16,8 +16,12 @@ public:
     LastFolders(juce::PropertySet&, const AppFolders&);
 
     void remember(const juce::String& setting, const juce::File& used);
+    void forget(const juce::String& setting);
     // Empty when there is none. It looks at the disk, so call what this gives on another thread.
     std::function<juce::File()> find(const juce::String& setting) const;
+    // The same, but only for a folder inside this one, and it stays there whatever home folder that is in. Empty for
+    // any other. This asks no disk.
+    juce::File findInside(const juce::File& folder, const juce::String& setting) const;
     // The folder for new files that takes the place of this one: the same one in the home folder that counts now, or in
     // the one in Documents if the other takes no files. Call it on another thread.
     juce::File forNewFiles(const juce::File& folder) const;
@@ -25,6 +29,12 @@ public:
     juce::File besides(const juce::File&) const;
 
 private:
+    struct Kept {
+        juce::File folder; // Empty when none counts here.
+        bool isFromHome;   // It was kept as the way from the home folder.
+    };
+    Kept read(const juce::String& setting) const;
+
     juce::PropertySet& settings;
     const juce::File home;
     const juce::File homeInDocuments;

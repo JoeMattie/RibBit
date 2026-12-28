@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 
+#include "AutomationText.cpp"
 #include "ChoiceButtons.cpp"
 #include "ColourPicker.cpp"
 #include "ControlLayout.cpp"

@@ -12,10 +12,24 @@ void moveCursorToTrack(Workspace& workspace, int distance)
     workspace.select(SlotRect::single(cursor));
 }
 
+/// As the button that does the same.
+enum class Needs {
+    nothing,
+    grid,       ///< See Workspace::isGridCovered().
+    chosenSlots ///< And the grid. See Workspace::cursorFollows().
+};
+
+bool isThere(Needs needs, const Workspace& workspace)
+{
+    if (needs == Needs::nothing)
+        return true;
+    return !workspace.isGridCovered() && (needs == Needs::grid || !workspace.cursorFollows());
+}
+
 struct Shortcut {
     juce::KeyPress key;
     void (*action)(Workspace&);
-    bool worksWhileCovered = false;
+    Needs needs = Needs::nothing;
 };
 
 const std::vector<Shortcut>& shortcuts()
@@ -24,19 +38,19 @@ const std::vector<Shortcut>& shortcuts()
     using Mods = juce::ModifierKeys;
     constexpr auto command = Mods::commandModifier; // Ctrl on Windows, Cmd on a Mac.
     static const std::vector<Shortcut> list{
-        {Key{Key::leftKey}, [](Workspace& w) { w.stepBack(); }},
-        {Key{Key::rightKey}, [](Workspace& w) { w.stepForward(); }},
-        {Key{Key::upKey}, [](Workspace& w) { moveCursorToTrack(w, -1); }},
-        {Key{Key::downKey}, [](Workspace& w) { moveCursorToTrack(w, 1); }},
-        {Key{Key::deleteKey}, [](Workspace& w) { w.clear(); }},
-        {Key{Key::backspaceKey}, [](Workspace& w) { w.eraseToTheLeft(); }},
-        {Key{'x', command, 0}, [](Workspace& w) { w.cut(); }},
-        {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }},
-        {Key{'v', command, 0}, [](Workspace& w) { w.paste(); }},
-        {Key{'a', command, 0}, [](Workspace& w) { w.selectAll(); }},
-        {Key{'z', command, 0}, [](Workspace& w) { w.undo(); }, true},
-        {Key{'y', command, 0}, [](Workspace& w) { w.redo(); }, true},
-        {Key{'z', command | Mods::shiftModifier, 0}, [](Workspace& w) { w.redo(); }, true},
+        {Key{Key::leftKey}, [](Workspace& w) { w.stepBack(); }, Needs::chosenSlots},
+        {Key{Key::rightKey}, [](Workspace& w) { w.stepForward(); }, Needs::chosenSlots},
+        {Key{Key::upKey}, [](Workspace& w) { moveCursorToTrack(w, -1); }, Needs::grid},
+        {Key{Key::downKey}, [](Workspace& w) { moveCursorToTrack(w, 1); }, Needs::grid},
+        {Key{Key::deleteKey}, [](Workspace& w) { w.clear(); }, Needs::chosenSlots},
+        {Key{Key::backspaceKey}, [](Workspace& w) { w.eraseToTheLeft(); }, Needs::chosenSlots},
+        {Key{'x', command, 0}, [](Workspace& w) { w.cut(); }, Needs::chosenSlots},
+        {Key{'c', command, 0}, [](Workspace& w) { w.copy(); }, Needs::chosenSlots},
+        {Key{'v', command, 0}, [](Workspace& w) { w.paste(); }, Needs::grid},
+        {Key{'a', command, 0}, [](Workspace& w) { w.selectAll(); }, Needs::chosenSlots},
+        {Key{'z', command, 0}, [](Workspace& w) { w.undo(); }},
+        {Key{'y', command, 0}, [](Workspace& w) { w.redo(); }},
+        {Key{'z', command | Mods::shiftModifier, 0}, [](Workspace& w) { w.redo(); }},
     };
     return list;
 }
@@ -71,7 +85,7 @@ bool handleKey(const juce::KeyPress& key, Workspace& workspace)
 {
     for (const auto& shortcut : shortcuts())
         if (key == shortcut.key) {
-            if (shortcut.worksWhileCovered || !workspace.isGridCovered())
+            if (isThere(shortcut.needs, workspace))
                 shortcut.action(workspace);
             return true;
         }

@@ -4,10 +4,14 @@
 #include "core/support/Result.h"
 #include "export/render/SongRender.h"
 
+#include <array>
 #include <optional>
 #include <vector>
 
 namespace iconsequence {
+
+/// The tracks that MUTE and SOLO silence from the first step to the last. No automation note opens them.
+std::array<bool, trackCount> alwaysSilentTracks(const Song& song);
 
 /// The tracks that a file leaves out, although they have notes that play. They count from 0, the first one first.
 struct LeftOutTracks {
