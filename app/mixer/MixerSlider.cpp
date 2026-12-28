@@ -53,7 +53,7 @@ void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
     if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
-    const int turned = notches.add(movementUp(wheel, event.mods), wheel.isSmooth);
+    const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
     if (turned == 0)
         return;
     const int before = amount();
