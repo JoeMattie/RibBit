@@ -493,6 +493,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
+    REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());

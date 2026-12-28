@@ -23,6 +23,8 @@ constexpr std::array controls{
     Control{"Velocity", ""},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
+    Control{"Track 3 send to FX 1", "Mixer"},
+    Control{"FX 1 Delay Repeats", "Mixer"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
     Control{"Filter Type", "Edit"},
@@ -140,7 +142,7 @@ TEST_CASE("Escape takes out of an armed automation note what the drag has put th
 {
     for (const auto& [title, panel] : controls) {
         const juce::String name{title};
-        if (name == "Tempo" || name == "Shuffle %" || name == "Velocity")
+        if (name == "Tempo" || name == "Shuffle %" || name == "Velocity" || name.contains("FX 1"))
             continue; // An automation note has none of them.
         CAPTURE(name);
         CAPTURE(juce::String{panel});
@@ -205,6 +207,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     Eq eq;
     eq.bands[1] = {.frequency = EqFrequency{441}, .gain = EqGain{-1}, .q = EqQ{17}};
     const Reverb reverb{.length = ReverbLength{2345}, .lowCut = LowCut{123}, .highCut = HighCut{4321}};
+    const Compressor compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{43},
+                                CompressorRelease{678}, CompressorGain{15}};
     const std::vector<std::pair<const char*, Effect>> boxes{
         {"Band 2 Frequency", eq},
         {"Band 2 Gain", eq},
@@ -212,6 +216,11 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Reverb Length", reverb},
         {"FX 4 Reverb Low cut", reverb},
         {"FX 4 Reverb High cut", reverb},
+        {"FX 4 Compressor Threshold", compressor},
+        {"FX 4 Compressor Ratio", compressor},
+        {"FX 4 Compressor Attack", compressor},
+        {"FX 4 Compressor Release", compressor},
+        {"FX 4 Compressor Gain", compressor},
     };
     for (const auto& [name, effect] : boxes)
         for (const bool comesBack : {false, true}) {
@@ -427,6 +436,58 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
     CHECK(rig.noteAt(3, 3) != nullptr);
     rig.release();
     CHECK(rig.now().tempo == tempo);
+}
+
+TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
+{
+    using Source = juce::MouseInputSource::InputSourceType;
+    std::vector others{Source::pen};
+#if !JUCE_MAC
+    others.push_back(Source::touch); // A Mac has no touch mouse source.
+#endif
+    for (const auto other : others)
+        for (const auto& [title, panel] : controls) {
+            CAPTURE(static_cast<int>(other));
+            CAPTURE(juce::String{title});
+            CAPTURE(juce::String{panel});
+            DragPage rig{panel};
+            rig.drag(title);
+            rig.moveTo(40);
+            rig.release();
+            const auto alone = rig.now();
+            rig.workspace.undo();
+            rig.deliverChanges();
+            REQUIRE(rig.now() != alone);
+
+            auto& control = find<juce::Component>(rig.page, title);
+            rig.window.release(control, rig.time += 1000, {}, other); // JUCE drops the first event of a pen.
+            rig.drag(title);
+            const auto before = rig.now();
+            const auto middle = control.getLocalBounds().toFloat().getCentre();
+            const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), 5);
+            const auto* touched = rig.page.getComponentAt(rig.page.getLocalPoint(&control, beside));
+            REQUIRE((touched == &control || control.isParentOf(touched))); // And not what is next to it.
+            for (int tap = 0; tap < 2; ++tap) {
+                rig.window.pressAt(control, beside, rig.time += 20, other);
+                rig.window.releaseAt(control, beside, rig.time += 20, other);
+            }
+            rig.window.pressAt(control, beside, rig.time += 20, other);
+            rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
+            deliverMessages();
+            CHECK(rig.now() == before);
+
+            rig.moveTo(40);
+            rig.release();
+            CHECK(rig.now() == alone);
+            rig.window.dragTo(control, middle.translated(-60, 50), rig.time += 20, other); // It is still down.
+            rig.window.releaseAt(control, middle.translated(-60, 50), rig.time += 20, other);
+            rig.waitForTimers(300); // A tap on a synth control waits this long.
+            rig.deliverChanges();
+            CHECK(rig.now() == alone);
+
+            rig.workspace.undo();
+            CHECK(rig.now() == rig.song); // The drag is one step, as without the other one.
+        }
 }
 
 TEST_CASE("Escape goes to whatever is there when the panel has closed during the drag")

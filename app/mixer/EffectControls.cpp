@@ -85,10 +85,11 @@ void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
 // Exactly, where the box itself can only go to the nearest of its amounts.
 void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
 {
-    if (!isHere())
+    const Effect& before = beforeDrag[&box];
+    if (!isHere() || before.index() != shown.index())
         return;
     Effect changed = shown;
-    setting.copy(changed, beforeDrag[&box]);
+    setting.copy(changed, before);
     if (changed == shown)
         return;
     show(changed);

@@ -79,12 +79,10 @@ std::optional<PreparedChange> changeOfEffect(const ControlName& name, const Cont
     const auto control = findEffectControl(name.kind, name.setting);
     if (!control)
         return std::nullopt;
-    const EffectControl& info = effectControls()[*control];
-    const auto value = info.words.empty() ? wholeFrom(stored, info.lowest, info.highest)
-                                          : std::optional<float>(info.from(stored));
+    const auto value = effectControls()[*control].from(stored);
     if (!value)
         return std::nullopt;
-    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, *value};
+    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, static_cast<float>(*value)};
 }
 
 /// Empty for a control or a value that only a newer app has. The song keeps it, and whoever opened it was told.

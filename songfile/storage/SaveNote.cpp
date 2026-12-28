@@ -27,6 +27,8 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.name = value;
     else if (name == "temporary")
         note.temporary = value;
+    else if (name == "whole")
+        note.whole = value;
     else if (name == "backup")
         note.backup = value;
     else if (name == "replaces")
@@ -48,6 +50,8 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.wasRead = note.saved && value == "yes";
     else if (name == "mayGo")
         note.mayGo = note.wasRead && value == "yes";
+    else if (name == "twoNames")
+        note.hadTwoNames = value == "yes";
 }
 
 } // namespace
@@ -60,6 +64,8 @@ std::string firstLine(const SaveNote& note)
         .add("temporary", note.temporary)
         .add("backup", note.backup)
         .add("replaces", note.replaced ? note.replaced->toText() : std::string(noFile));
+    if (!note.whole.empty())
+        line.add("whole", note.whole);
     if (note.newestCopy)
         line.add("newestCopy", std::to_string(*note.newestCopy));
     if (!note.mark.empty())
@@ -87,6 +93,11 @@ std::string mayGoLine()
 std::string notSavedLine()
 {
     return NoteLine().add("result", "not saved").finish();
+}
+
+std::string twoNamesLine()
+{
+    return NoteLine().add("result", "not saved").add("twoNames", "yes").finish();
 }
 
 std::optional<SaveNote> noteFromText(std::string_view text)

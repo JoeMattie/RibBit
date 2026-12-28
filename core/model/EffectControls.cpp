@@ -16,7 +16,7 @@ template <typename Kind, typename Value>
 Value valueWith(Value Kind::*);
 
 template <auto member>
-constexpr EffectControl control(std::string_view kind, std::string_view setting, SlideBy slides)
+constexpr EffectControl control(std::string_view kind, std::string_view setting, SlideBy slides, int partsInOne = 1)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
@@ -28,7 +28,8 @@ constexpr EffectControl control(std::string_view kind, std::string_view setting,
         [](Effect& effect, int value) {
             if (auto* found = std::get_if<Kind>(&effect))
                 found->*member = Value::clamped(value);
-        }};
+        },
+        partsInOne};
 }
 
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
@@ -51,7 +52,7 @@ constexpr EffectControl choice(std::string_view kind, std::string_view setting)
             if (auto* found = std::get_if<Kind>(&effect))
                 found->*member = static_cast<Value>(std::clamp(value, 0, lastOf<words>));
         },
-        words};
+        1, words};
 }
 
 constexpr std::array<EffectControl, effectControlCount> all{
@@ -64,7 +65,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Reverb::isOn, offAndOn>("reverb", "on"),
     control<&Reverb::length>("reverb", "length_ms", SlideBy::even),
     control<&Reverb::gap>("reverb", "gap_ms", SlideBy::jump),
-    control<&Reverb::gapSteps>("reverb", "gap_steps", SlideBy::jump),
+    control<&Reverb::gapSteps>("reverb", "gap_steps", SlideBy::jump, 10),
     choice<&Reverb::gapSync, offAndOn>("reverb", "gap_sync"),
     control<&Reverb::lowCut>("reverb", "low_cut", SlideBy::octaves),
     control<&Reverb::highCut>("reverb", "high_cut", SlideBy::octaves),
@@ -74,6 +75,12 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
+    choice<&Compressor::isOn, offAndOn>("compressor", "on"),
+    control<&Compressor::threshold>("compressor", "threshold", SlideBy::even),
+    control<&Compressor::ratio>("compressor", "ratio", SlideBy::even, 2),
+    control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
+    control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
+    control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
 };
 
 } // namespace
@@ -81,7 +88,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
 ControlValue EffectControl::stored(int value) const
 {
     if (words.empty())
-        return static_cast<double>(value);
+        return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
 }
 
@@ -92,8 +99,9 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
     const auto* number = std::get_if<double>(&stored);
-    const bool fits = number && words.empty() && *number >= lowest && *number <= highest;
-    return fits ? std::optional(static_cast<int>(std::lround(*number))) : std::nullopt;
+    const double parts = number ? *number * partsInOne : 0.0;
+    const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
+    return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;
 }
 
 std::span<const EffectControl, effectControlCount> effectControls()

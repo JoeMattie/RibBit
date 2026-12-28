@@ -95,6 +95,20 @@ std::vector<float> soundOf(const Song& song, int frames)
     return playing.record(frames);
 }
 
+/// Plays the song, stops it until all is silent, and plays it again right after a change.
+std::vector<float> soundAfterChange(const Song& song, const Song& changed, int frames)
+{
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    playing.record(2 * step);
+    playing.player.stop();
+    playing.record(step);
+    REQUIRE(playing.player.isSilent());
+    playing.change(changed);
+    playing.player.play(startOfSong(changed));
+    return playing.record(frames);
+}
+
 } // namespace
 
 TEST_CASE("a send adds echoes in time with the song, and leaves the sound of the track itself alone")
@@ -248,12 +262,16 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     automation[{1, 9}] = {.changes = {{"track.1.send_1", 95.0}}, .glide = true};
     song.effects[1] = Delay{.left = EchoSteps{1}};
     song.effects[2] = TrackFilter{};
-    song.tracks[0].sends[1] = song.tracks[0].sends[2] = Volume{50};
+    song.effects[3] = Compressor{.threshold = CompressorThreshold{-30}};
+    song.tracks[0].sends[1] = song.tracks[0].sends[2] = song.tracks[0].sends[3] = Volume{50};
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
-                                      {"effect.1.reverb.gap_steps", 2.0}, {"effect.1.reverb.volume", 60.0},
+                                      {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
                                       {"effect.2.delay.repeats", 90.0}, {"effect.2.delay.high_cut", 700.0},
-                                      {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0}},
+                                      {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0},
+                                      {"effect.4.compressor.threshold", -12.0}, {"effect.4.compressor.ratio", 12.5},
+                                      {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
+                                      {"effect.4.compressor.release_ms", 900.0}},
                           .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -432,7 +450,7 @@ TEST_CASE("only on the way of a slide is a send quick, and what jumps there take
         sendOnStep(still, 0, 0); // It does nothing, because the one on the next track counts.
         sendOnStep(still, 20, 0);
         options.loopPattern = true;
-        changeNothing = [](Song& song) { song.patterns[0].automation.erase({0, 0}); };
+        changeNothing = [](Song& song) { song.patterns[0].automation.erase(SlotPosition{0, 0}); };
     }
     SUBCASE("in a song that starts over")
     {
@@ -524,6 +542,44 @@ TEST_CASE("a send that has left its slide takes 20 ms to the note where that end
     CHECK(std::abs(last) < 0.001);
 }
 
+TEST_CASE("a slide that Undo brings back takes 20 ms to where it is by then, or it would click")
+{
+    Song song = longNoteThroughFilter();
+    sendOnStep(song, 4, 100);
+    sendOnStep(song, 12, 0, true);
+    Song without = song;
+    SUBCASE("Glide was switched off for a while") { sendOnStep(without, 12, 0); }
+    SUBCASE("the note was taken out for a while") { without.patterns[0].automation.erase(SlotPosition{0, 12}); }
+    const auto heard = [](const Song& first, const Song& second) {
+        Playing playing(first);
+        playing.player.play(startOfSong(first));
+        std::vector<float> sound = playing.record(6 * step);
+        for (const Song* next : {&second, &first}) {
+            playing.change(*next);
+            const std::vector<float> rest = playing.record(2 * step);
+            sound.insert(sound.end(), rest.begin(), rest.end());
+        }
+        return sound;
+    };
+    const auto withSend = [&](int amount) {
+        std::array<Song, 2> songs{withoutAutomation(song), withoutAutomation(without)};
+        for (Song& each : songs)
+            each.tracks[0].sends[0] = Volume{amount};
+        return heard(songs[0], songs[1]);
+    };
+    const std::vector<float> dry = withSend(0), filtered = withSend(100), sound = heard(song, without);
+    const auto shareAt = [&](int frame) { return shareOfFilter(sound, dry, filtered, frame); };
+    double last = shareAt(8 * step - 64);
+    CHECK(last == doctest::Approx(0.75).epsilon(0.02)); // Where it was when the slide went away.
+    for (int frame = 8 * step; frame < 8 * step + 1200; frame += 64) {
+        CAPTURE(frame);
+        const double share = shareAt(frame);
+        CHECK(std::abs(share - last) < 0.04); // An even way of 20 ms goes about 0.02 in this time.
+        last = share;
+    }
+    CHECK(last == doctest::Approx(0.475).epsilon(0.02));
+}
+
 TEST_CASE("a send slides on to its note as if nothing were when an edit elsewhere comes on the way")
 {
     Song song = longNoteThroughFilter();
@@ -573,6 +629,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         Eq eq;
         eq.bands[0].gain = EqGain{24};
         byHand.effects[0] = eq;
+        sendsByNote();
+    }
+    SUBCASE("a send through a compressor")
+    {
+        byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
         sendsByNote();
     }
     SUBCASE("the settings of a filter")
@@ -692,6 +753,111 @@ TEST_CASE("the echoes of a track have the sound of its EQ, wherever that stands"
     const std::vector<float> eqLast = soundOf(song, 6 * step);
     std::swap(song.effects[0], song.effects[1]);
     CHECK(soundOf(song, 6 * step) == eqLast);
+}
+
+TEST_CASE("a compressor squashes the tracks that go through it, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    const auto held = [](const std::vector<float>& sound) { return loudest(std::span(sound).subspan(600)); };
+    Compressor strong{
+        .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .attack = CompressorAttack{1}};
+    song.effects[4] = strong;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(held(soundOf(song, 2 * step)) < 0.2f * held(dry));
+    strong.isOn = false;
+    song.effects[4] = strong;
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.effects[4] = Compressor{.threshold = strong.threshold, .ratio = CompressorRatio{CompressorRatio::lowest}};
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("a track goes through a filter and a compressor in the order of their places, and before all echoes")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .attack = CompressorAttack{1}};
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() < 0.5f * before);
+    const std::vector<float> echoFirst = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == echoFirst);
+
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{200}};
+    const std::vector<float> filterLast = soundOf(song, step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("each Play out of silence sounds the same, although a compressor takes long to let go")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(step);
+    REQUIRE(playing.player.isSilent());
+    REQUIRE_FALSE(playing.player.isAtRest());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
+}
+
+TEST_CASE("Play out of silence has the faders and the settings of a compressor at once, as an export does")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .gain = CompressorGain{48}};
+    song.tracks[0].sends[0] = Volume{40};
+    Song changed = song;
+    SUBCASE("the settings") { changed.effects[0] = Compressor{.threshold = CompressorThreshold{-20}}; }
+    SUBCASE("the amount") { changed.tracks[0].sends[0] = Volume{80}; }
+    SUBCASE("the fader") { changed.tracks[0].volume = Volume{20}; }
+    SUBCASE("Master") { changed.masterVolume = Volume{20}; }
+    CHECK(soundAfterChange(song, changed, 2 * step) == soundOf(changed, 2 * step));
+}
+
+TEST_CASE("Play out of silence has the faders at once, also in a song without any effect")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    Song changed = song;
+    SUBCASE("of a track") { changed.tracks[0].volume = Volume{20}; }
+    SUBCASE("of Master") { changed.masterVolume = Volume{20}; }
+    const std::vector<float> expected = soundOf(changed, 2 * step);
+    REQUIRE(expected != soundOf(song, 2 * step));
+    CHECK(soundAfterChange(song, changed, 2 * step) == expected);
+}
+
+TEST_CASE("the last note of a song that is left stays squashed as it was")
+{
+    Song song = shortNoteWithEchoes();
+    song.instruments[0].controls = {{"release", 2000.0}};
+    song.masterVolume = Volume{20};
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+    const auto lastNote = [&](bool isLeft) {
+        Playing playing(song);
+        playing.player.play(startOfSong(song));
+        playing.record(step);
+        playing.player.stop();
+        if (isLeft)
+            playing.change(songWithFourPatterns());
+        return playing.record(4 * step);
+    };
+    const std::vector<float> stays = lastNote(false);
+    const std::vector<float> isLeft = lastNote(true);
+    REQUIRE(loudest(stays) > 0.001f);
+    float difference = 0;
+    for (std::size_t frame = 0; frame < stays.size(); ++frame)
+        difference = std::max(difference, std::abs(stays[frame] - isLeft[frame]));
+    CHECK(difference < 0.01f * loudest(stays));
 }
 
 TEST_CASE("Play from a step and another song end the echoes that still ring")

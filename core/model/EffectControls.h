@@ -15,11 +15,11 @@ enum class SlideBy {
     jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend. The
           ///< same goes for switches and choices.
     even,
-    octaves ///< For a frequency, so that it moves evenly for the ear, as its slider does.
+    octaves ///< For a frequency, or how fast something is, so that it moves evenly for the ear, as its slider does.
 };
 
 /// One setting of an effect that automation notes can change. The song file, the sound and the app all go by these. Its
-/// value is a whole number, also for a switch or a choice, where it counts the words from 0.
+/// value is a whole number, as in the song, also for a switch or a choice, where it counts the words from 0.
 struct EffectControl {
     std::string_view kind;    ///< The effect, as the song file calls it: "filter".
     std::string_view setting; ///< The same for the setting: "cutoff".
@@ -32,15 +32,16 @@ struct EffectControl {
 
     std::optional<int> (*valueIn)(const Effect&); ///< Empty when no effect of this kind stands there.
     void (*write)(Effect&, int);                  ///< Does nothing then.
-    std::span<const std::string_view> words{};    ///< What a note holds instead of a number, such as "off" and "on".
+    int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
+    std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
 
-    /// What a note holds for this value.
+    /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
     /// The way back. Empty for anything that the setting cannot be.
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 19;
+inline constexpr std::size_t effectControlCount = 25;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

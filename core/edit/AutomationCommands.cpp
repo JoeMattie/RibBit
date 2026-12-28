@@ -149,7 +149,7 @@ std::optional<Volume> asVolume(const ControlValue& value)
     return fits ? std::optional(Volume(static_cast<int>(std::lround(*number)))) : std::nullopt;
 }
 
-/// As a note holds it. In the Mixer, all numbers are whole.
+/// As a note holds it. A setting in the Mixer has no numbers in between.
 ControlValue rounded(const ControlName& control, const ControlValue& value)
 {
     if (const EffectControl* ofEffect = effectControlFor(control))

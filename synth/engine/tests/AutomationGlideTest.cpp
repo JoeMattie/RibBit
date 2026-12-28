@@ -338,7 +338,7 @@ TEST_CASE("a time between echoes would bend their pitch on its way, so it change
     song.effects[2] = Reverb{};
     song.tracks[0].sends.fill(Volume{80});
     for (const auto& [control, value] : Settings{{"effect.1.delay.left", 5.0}, {"effect.1.delay.right", 1.0},
-             {"effect.2.reverb.gap_steps", 4.0}, {"effect.3.reverb.gap_ms", 180.0}}) {
+             {"effect.2.reverb.gap_steps", 0.4}, {"effect.3.reverb.gap_ms", 180.0}}) {
         CAPTURE(control);
         song.patterns[0].automation[{0, 14}] = gliding(control, value);
         const std::vector<float> sound = played(song, 20 * framesInStep);

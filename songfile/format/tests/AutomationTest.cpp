@@ -96,7 +96,7 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
         return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
-                control.stored(control.lowest + static_cast<int>(below(2)))};
+                control.stored(std::min(control.lowest + static_cast<int>(below(4)), control.highest))};
     }
     case 5:
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
@@ -272,7 +272,10 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
              {R"("track.1.send_1": "on")", {}},
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
-             {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 20.0}}},
+             {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},
+             {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
+             {R"("effect.3.compressor.ratio": 4.4)", {{"effect.3.compressor.ratio", 4.5}}},
+             {R"("effect.3.compressor.gain": 1e300)", {{"effect.3.compressor.gain", 24.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

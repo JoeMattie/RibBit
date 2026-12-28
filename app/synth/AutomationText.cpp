@@ -67,14 +67,16 @@ struct SettingInRack {
     // Empty for something that only a newer version has.
     std::optional<juce::String> textOf(const ControlValue& stored) const
     {
-        if (const auto* word = std::get_if<std::string>(&stored); word && control.from(stored))
+        const auto value = control.from(stored);
+        if (!value)
+            return std::nullopt;
+        if (const auto* word = std::get_if<std::string>(&stored))
             return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
-        const auto* number = std::get_if<double>(&stored);
-        if (!number || slider == nullptr)
+        if (slider == nullptr)
             return std::nullopt;
         Effect effect = kind.usual;
-        control.write(effect, juce::roundToInt(*number));
-        return slider->text(slider->read(effect));
+        control.write(effect, *value);
+        return slider->exactText != nullptr ? slider->exactText(effect) : slider->text(slider->read(effect));
     }
 };
 
@@ -209,7 +211,10 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "On/Off";
     if (name == "Resonance")
         return "Reso";
-    return name.replace("High ", "Hi ").replace("Low ", "Lo ").replace("Gap sync", "Sync");
+    return name.replace("High ", "Hi ")
+        .replace("Low ", "Lo ")
+        .replace("Gap sync", "Sync")
+        .replace("Threshold", "Thresh");
 }
 
 juce::String shortNameOf(const std::optional<ControlName>& name)

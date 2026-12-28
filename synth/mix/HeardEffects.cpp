@@ -15,6 +15,12 @@ HeardValue valueOf(Setting setting)
     return {static_cast<float>(setting.value())};
 }
 
+template <typename Setting>
+HeardValue halvesOf(Setting setting)
+{
+    return {static_cast<float>(setting.value()) / 2};
+}
+
 NoEffect asHeard(const NoEffect& nothing)
 {
     return nothing;
@@ -25,7 +31,8 @@ Kind kindWith(Value Kind::*);
 template <typename Kind, typename Value>
 Value valueWith(Value Kind::*);
 
-template <auto member>
+/// Some effects hear a number itself that the song has in halves.
+template <auto member, int partsInOne = 1>
 void write(HeardEffect& effect, HeardValue value)
 {
     using Value = decltype(valueWith(member));
@@ -33,7 +40,7 @@ void write(HeardEffect& effect, HeardValue value)
     if (!found)
         return;
     if constexpr (std::is_same_v<Value, HeardValue>)
-        found->*member = value;
+        found->*member = {value.now / partsInOne, value.slides};
     else // A switch or a choice.
         found->*member = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -59,6 +66,12 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
     write<&HeardEq::isOn>,
+    write<&HeardCompressor::isOn>,
+    write<&HeardCompressor::threshold>,
+    write<&HeardCompressor::ratio, 2>,
+    write<&HeardCompressor::attack>,
+    write<&HeardCompressor::release>,
+    write<&HeardCompressor::gain, 2>,
 };
 
 } // namespace
@@ -108,6 +121,16 @@ HeardEq asHeard(const Eq& eq)
             .q = {static_cast<float>(band.q.value()) / 10}};
     });
     return heard;
+}
+
+HeardCompressor asHeard(const Compressor& compressor)
+{
+    return {.threshold = valueOf(compressor.threshold),
+        .ratio = halvesOf(compressor.ratio),
+        .attack = valueOf(compressor.attack),
+        .release = valueOf(compressor.release),
+        .gain = halvesOf(compressor.gain),
+        .isOn = compressor.isOn};
 }
 
 HeardRack rackOf(const Song& song)

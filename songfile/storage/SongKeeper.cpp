@@ -618,7 +618,7 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
     parts.saves([this, file, origin = std::move(origin), then = std::move(then)] {
         const auto opened = openSongFile(parts.disk, file, *rules);
         const bool canBeSavedThere =
-            !opened || origin || parts.disk.canRenameSafely(opened.value().file.parent_path());
+            !opened || origin || parts.disk.canSaveSafely(opened.value().file.parent_path());
         post([origin, then, opened, canBeSavedThere] {
             if (!opened) {
                 then(opened.error());
@@ -1293,6 +1293,11 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
                            .home = home,
                            .user = user,
                            .openAs = openAs});
+}
+
+bool belongsToSave(Disk& disk, const fs::path& folder, const fs::path& file)
+{
+    return isNewFileOfSave(disk, RunFolder::notesOfAll(disk, folder).value_or(std::vector<fs::path>{}), file);
 }
 
 } // namespace iconsequence

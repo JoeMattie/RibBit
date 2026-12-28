@@ -90,6 +90,43 @@ TEST_CASE("what a crash leaves of an export is settled at the next start, and to
     }
 }
 
+TEST_CASE("only the new file of an export is left and another file has the name: it stays, and is told once")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target)
+            throw Stopped{};
+    };
+    {
+        FileSaver saver(rig.disk, all);
+        CHECK_THROWS_AS(static_cast<void>(saver.save(rig.file("sound"))), Stopped);
+    }
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+    fs::path newFile;
+    for (const fs::path& path : rig.disk.filesIn(exports))
+        if (path.extension() == ".saving")
+            newFile = path;
+        else
+            rig.disk.takeAway(path);
+    REQUIRE(rig.disk.at(newFile) == "sound");
+    rig.disk.put(target, "from somebody else");
+
+    FileSaver saver(rig.disk, all);
+    const auto told = saver.settle();
+    REQUIRE(told.size() == 1);
+    CHECK(told.front().leftThere == std::vector{newFile});
+    CHECK(saver.settle().empty());
+    CHECK(saver.save(rig.file("sound once more")).saved);
+    CHECK(saver.settle().empty());
+    CHECK(rig.disk.at(newFile) == "sound");
+    saver.filesWereShown(told.front());
+    CHECK(saver.settle().empty());
+    CHECK(rig.disk.at(newFile) == "sound");
+    CHECK(rig.disk.at(target) == "sound once more");
+}
+
 TEST_CASE("a save that cannot finish is told once, and again when it has ended")
 {
     Rig rig;

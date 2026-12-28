@@ -20,10 +20,10 @@ struct EffectSetting {
     int perNotch = 1;                                                   // Of the mouse wheel.
     bool (*counts)(const Effect&) = [](const Effect&) { return true; }; // False while it changes nothing.
 
-    // For a setting without an id that can also stand between two amounts of the slider: how to copy it as it is, and
-    // what the box shows then instead of the nearest amount.
-    void (*copy)(Effect& to, const Effect& from) = nullptr;
+    // For a setting that can also stand between two amounts of the slider: what the box shows then instead of the
+    // nearest amount. Without an id, it also needs to say how to copy it as it is.
     juce::String (*exactText)(const Effect&) = nullptr;
+    void (*copy)(Effect& to, const Effect& from) = nullptr;
 };
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
@@ -54,14 +54,17 @@ struct EffectKind {
     const char* note = "";
     // For an effect with more settings than its box has room for. The box has the button Edit then.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    int width = 149; // On the shelf. Eight of these stand there side by side without sliding.
+    int width = 149;                 // On the shelf. Eight of these stand there side by side without sliding.
+    const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
 };
 
 const std::vector<EffectKind>& effectKinds();
 const EffectButton& onButton(); // Every kind has it.
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
-juce::String nameOf(const Effect&);      // Empty for an empty place.
+juce::String shortNameOf(const Effect&); // Empty for an empty place.
+
+juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
 
 // What automation notes change with this setting of the effect. Null when it has no such setting.
 const EffectControl* controlOf(const Effect&, std::string_view id);

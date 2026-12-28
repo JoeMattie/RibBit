@@ -116,8 +116,9 @@ HeardControls::Values HeardControls::valuesInView() const
 /// Something that has just come into view shows at once what the engine has. It would jump otherwise.
 void HeardControls::look(const Moment& moment)
 {
-    const View viewNow{instrumentInView.expired() ? std::nullopt : std::optional{moment.instrument},
-                       !mixerInView.expired()};
+    const bool showsInstrument = !moment.isCovered && !instrumentInView.expired();
+    const View viewNow{showsInstrument ? std::optional{moment.instrument} : std::nullopt,
+                       !moment.isCovered && !mixerInView.expired()};
     const bool isOtherView = std::exchange(view, viewNow) != viewNow;
     const bool wasPlaying = std::exchange(isPlaying, moment.isPlaying);
     if (isOtherView || !isPlaying)

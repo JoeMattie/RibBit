@@ -32,8 +32,8 @@ juce::Image chipWith(PatternMetal metal, juce::Colour fill = grey)
     constexpr int width = 74, height = 42;
     juce::Image image{juce::Image::ARGB, width, height, true, juce::SoftwareImageType{}};
     juce::Graphics g{image};
-    songs::ChipMetals metals{std::make_unique<juce::SoftwareImageType>()};
-    songs::paintChip(g, image.getBounds().toFloat(), {fill, metal}, metals);
+    auto tools = songs::ChipTools::with<juce::SoftwareImageType>(songs::digitShapes());
+    songs::paintChip(g, image.getBounds().toFloat(), {fill, metal}, tools);
     return image;
 }
 

@@ -67,6 +67,11 @@ public:
     /// Called while readPatiently() waits for a file that another program has.
     std::function<void()> whileWaiting;
 
+    /// The drive in this folder goes out, but the folder is still there and empty, as in /Volumes for a moment. It has
+    /// the number of the computer's own drive then, and nobody can make a file in it.
+    void takeOutOf(const std::filesystem::path& folder);
+    void putBackIn(const std::filesystem::path& folder);
+
     void put(const std::filesystem::path& path, std::string contents);
     void takeAway(const std::filesystem::path& path) { files.erase(path); }
     bool has(const std::filesystem::path& path) const { return files.contains(path); }
@@ -78,6 +83,15 @@ public:
     std::set<std::filesystem::path> readOnly;
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
+    /// As a stick in ExFAT or FAT32 format on a Mac. A file has no name any more when the app stops during its rename.
+    std::set<std::filesystem::path> drivesThatRenameInSteps;
+    /// Then it has both names instead, and they lead to the same data. That is spoilt when one of them is deleted.
+    bool keepsBothNames = false;
+    /// What macOS does as soon as it finds that: one of the two names, in their order, keeps the data, and the other one
+    /// leads to an empty file.
+    void giveDataToOneName(bool toTheFirst);
+    /// As some systems do it on such a stick, because an empty file has no place there. isSameFile() goes by that.
+    bool emptyFilesHaveOneNumber = false;
     std::map<std::filesystem::path, std::string> driveNumbers;
     std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
@@ -113,7 +127,14 @@ public:
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     std::vector<std::filesystem::path> drives() override { return driveFolders; }
     std::string numberOfDrive(const std::filesystem::path& folder) override;
-    bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
+    bool canRenameSafely(const std::filesystem::path& folder) override
+    {
+        return canSaveSafely(folder) && !drivesThatRenameInSteps.contains(folder);
+    }
+    bool canSaveSafely(const std::filesystem::path& folder) override
+    {
+        return !drivesThatCannotRename.contains(folder);
+    }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
     std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
     bool isLink(const std::filesystem::path& path) override { return links.contains(path) || notJudged.contains(path); }
@@ -134,6 +155,7 @@ private:
     using Work = std::function<void()>;
 
     void moveFolder(const std::filesystem::path& from, const std::filesystem::path& to);
+    void deleteFile(const std::filesystem::path& path);
 
     struct Failing {
         std::string kind;       ///< Empty for every kind.
@@ -160,6 +182,8 @@ private:
     /// The path as it is spelled on the disk, if something is there.
     std::filesystem::path there(const std::filesystem::path& asked) const;
 
+    std::set<std::filesystem::path> emptyPlaces; ///< See takeOutOf().
+    std::map<std::filesystem::path, FakeFile> filesOut;
     int callCount = 0;
     std::vector<std::string> history;
     int stopCall = 0;

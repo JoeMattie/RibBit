@@ -44,11 +44,14 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
-    CHECK(linesOf({{"effect.8.reverb.gap_steps", 15.0}}) == "FX 8 Reverb, Gap = 1.5 steps");
+    CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
     CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
+    CHECK(linesOf({{"effect.5.compressor.ratio", 3.5}}) == "FX 5 Compressor, Ratio = 3.5:1");
+    CHECK(linesOf({{"effect.5.compressor.attack_ms", 33.0}}) == "FX 5 Compressor, Attack = 33 ms");
+    CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -100,14 +103,21 @@ TEST_CASE("a note that chooses a drawn wave has the name of that wave in its lis
 
 TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
 {
-    const ControlChanges changes{{"master.volume", 50.0},       {"track.2.volume", 10.0},
-                                 {"track.10.volume", 20.0},     {"instrument.10.cutoff", 400.0},
-                                 {"instrument.2.volume", 1.0},  {"instrument.2.cutoff", 400.0},
-                                 {"instrument.2.attack", 10.0}, {"something else", 1.0},
-                                 {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0},
-                                 {"track.2.send_2", 10.0},      {"track.2.send_1", 10.0},
+    const ControlChanges changes{{"master.volume", 50.0},
+                                 {"track.2.volume", 10.0},
+                                 {"track.10.volume", 20.0},
+                                 {"instrument.10.cutoff", 400.0},
+                                 {"instrument.2.volume", 1.0},
+                                 {"instrument.2.cutoff", 400.0},
+                                 {"instrument.2.attack", 10.0},
+                                 {"something else", 1.0},
+                                 {"instrument.2.oscillator.3.cutoff", 400.0},
+                                 {"instrument.2.glide_time", 1.0},
+                                 {"track.2.send_2", 10.0},
+                                 {"track.2.send_1", 10.0},
                                  {"track.2.mute", std::string("on")},
-                                 {"effect.2.reverb.volume", 1.0}, {"effect.2.reverb.gap_ms", 1.0}};
+                                 {"effect.2.reverb.volume", 1.0},
+                                 {"effect.2.reverb.gap_ms", 1.0}};
     juce::StringArray controls;
     for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
