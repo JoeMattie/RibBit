@@ -256,6 +256,44 @@ TEST_CASE("whoever goes back and presses Play or Stop there takes back the Play 
     }
 }
 
+TEST_CASE("a song can be stopped while the other one is in view")
+{
+    const Song a = songWithNotes(40), b = songWithNotes(60);
+    constexpr int before = 8000, after = 20000;
+    SUBCASE("it plays")
+    {
+        TakeoverRig both(a, b);
+        both.sound.hearFrames(both.engine, before);
+        CHECK(both.engine.stopInBackground());
+        both.sound.hearFrames(both.engine, after);
+        CHECK(both.a().state == PlayState::stopped);
+        Alone first(a);
+        first.playAt(0, {0, 0});
+        first.stopAt(before);
+        first.hearUntil(before + after);
+        CHECK(both.sound == first.sound);
+    }
+    SUBCASE("its Play waits for the step of the other one to end")
+    {
+        TakeoverRig both(a, b);
+        both.sound.hearFrames(both.engine, before);
+        both.engine.play({0, 0});
+        both.engine.changeSongs();
+        CHECK(both.engine.stopInBackground());
+        both.sound.hearFrames(both.engine, after);
+        CHECK(both.engine.playhead().state == PlayState::playing);
+        CHECK(both.engine.playheadInBackground().state == PlayState::stopped);
+    }
+    SUBCASE("there is only one")
+    {
+        Rig one(a);
+        one.engine.play({0, 0});
+        CHECK(one.engine.stopInBackground());
+        one.sound.hearFrames(one.engine, before);
+        CHECK(one.engine.playhead().state == PlayState::playing);
+    }
+}
+
 TEST_CASE("the first song goes on as if nothing had happened when the second one cannot play")
 {
     const Song a = songWithNotes(40);
