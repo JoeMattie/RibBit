@@ -43,7 +43,7 @@ private:
         std::deque<Change> waiting;
         Playhead current;
 
-        bool update(const Playhead& workedOut, Clock::time_point now, double delay);
+        bool update(const Playhead& workedOut, Clock::time_point now, double secondsToEars);
     };
 
     OneSong inView, inBackground;
