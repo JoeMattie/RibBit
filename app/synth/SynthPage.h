@@ -47,12 +47,6 @@ private:
     WaveDrawing drawing;
     ControlsView controls;
     SoundList sounds;
-    // Nobody keeps a list of drawn waves yet. A song and a sound keep theirs.
-    struct NoOwnWaves : OwnPresetsInMemory {
-        bool areKeptForNextTime() const override { return true; }
-    };
-    NoOwnWaves ownWaves;
-    PresetList waves;
     std::unique_ptr<TitleRow> title;
     Shows wanted;
     bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.

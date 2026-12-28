@@ -80,26 +80,25 @@ public:
     const ControlValues& settingsIn(int oscillator) const;
     WaveLook waveIn(int oscillator) const;
     juce::String nameOfWave(int oscillator) const;
-    // What the song holds for the wave of an oscillator, and for the drawn one that stays when another is chosen.
-    struct Waves {
-        std::optional<ControlValue> chosen, drawn;
-
-        bool operator==(const Waves&) const = default;
-    };
-    // Of a sound that may not be open any more. Nothing when the song has it no longer.
-    std::optional<Waves> wavesOf(const OscillatorAt&) const;
-    void putWaves(const OscillatorAt&, const Waves&); // An undo step of its own.
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
     double presetValue(const ControlInfo&) const;
     // An armed note also takes the value that the control has already. So a song can come back to it.
     void set(const ControlInfo&, double value);
-    // What the song holds for it. Nothing when it is at its default because nobody has changed it. While an automation
-    // note is armed, what that holds, and nothing when it leaves the control alone.
-    std::optional<ControlValue> setting(const ControlInfo&) const;
+    // What the song holds for it. While an automation note is armed, the value is what that holds.
+    struct Setting {
+        std::optional<ControlValue> value; // Nothing when it is at its default because nobody has changed it.
+        std::optional<ControlValue> drawnWave = {}; // For the wave only. It can be there while another one plays.
+
+        bool operator==(const Setting&) const = default;
+    };
+    Setting setting(const ControlInfo&) const;
     bool isInNote(const ControlInfo&) const;
     bool isNoteArmed() const { return workspace.isArmed(); }
+    // The wave of a sound that may not be open any more. Nothing when the song has it no longer.
+    std::optional<Setting> waveOf(const OscillatorAt&) const;
+    void putWave(const OscillatorAt&, const Setting&); // An undo step of its own.
 
     // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go, up to a note
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
@@ -109,8 +108,9 @@ public:
     // False for good after any other change of the song, such as Undo, and while another sound or oscillator is open.
     // Notes that keys write do not end it.
     bool isOpen(const Turn&) const;
-    // Makes the song hold exactly this, or the armed note. Outside a turn that is an undo step of its own.
-    void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
+    // Makes the song hold exactly this, or the armed note, which refuses another drawn wave than the one that the sound
+    // has. Outside a turn that is an undo step of its own.
+    void put(const ControlInfo&, const Setting&, const Turn* = nullptr);
 
     // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
     juce::Colour colour() const;
@@ -119,10 +119,25 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
-    // How many choices of a list the open oscillator has. The last wave is a drawn one, and there is none until somebody
-    // has drawn it.
+    // The choices of a list count from 0, and the place of one is also its value. Only the list of waves goes on after
+    // the built-in ones: with the person's own by name, and then with the drawn one of the open oscillator when it is
+    // none of them.
     int choicesNow(const ControlInfo&) const;
-    juce::String nameOfChoice(const ControlInfo&, int choice) const;
+    double placeNow(const ControlInfo&) const;
+    std::optional<int> placeInPreset(const ControlInfo&) const;
+    juce::String nameOfChoice(const ControlInfo&, int place) const;
+    WaveLook lookOfWave(int place) const;
+    // What the song holds once this is chosen instead of that. Other waves leave a drawn one in the sound, unless the
+    // person keeps it in the list or has deleted it there.
+    Setting settingAt(const ControlInfo&, double place, const Setting& before) const;
+
+    // The person's own waves. A sound has a copy of its wave, so it stays when they change or go.
+    const PresetList& waves() const { return allWaves; }
+    std::optional<OwnPresetNumber> ownWaveHere() const; // That the open oscillator plays.
+    // `seen` are the own waves with this name when the person agreed to replace one, or none for a new wave.
+    Status saveWave(const DrawnWave&, const std::vector<OwnPresetNumber>& seen);
+    Status deleteWave(OwnPresetNumber);
+
     // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;
     bool isDrum() const;
@@ -155,6 +170,18 @@ public:
     const PresetList& presets() const { return allPresets; }
 
 private:
+    // One of the drawn waves in the list.
+    struct DrawnChoice {
+        std::string name;
+        const std::vector<std::int16_t>* points; // Good until the song or the list changes.
+        OwnPresetNumber number = 0;              // Of the person's own ones.
+
+        bool isSameAs(const DrawnWave& wave) const { return isSameName(name, wave.name) && *points == wave.points; }
+    };
+
+    std::vector<DrawnChoice> drawnChoices() const;
+    std::optional<int> placeOf(const DrawnWave&) const;
+    bool isInListOrDeleted(const DrawnWave&) const;
     bool canPlay(const ControlInfo&) const;
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
@@ -185,6 +212,8 @@ private:
     Workspace& workspace;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
+    const PresetList allWaves;
+    std::vector<DrawnWave> deletedWaves; // Since the app started.
     // Which of the person's sounds those in the song came from, as far as this class knows it, or 0 for the built-in
     // ones. The name is part of the key, because undo can bring back the one before SAVE AS.
     std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;

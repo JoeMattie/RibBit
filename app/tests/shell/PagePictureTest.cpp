@@ -1,6 +1,8 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "files/OwnPresetsOnDisk.h"
+#include "files/Paths.h"
 #include "keyboard/Piano.h"
 
 using namespace iconsequence;
@@ -40,7 +42,8 @@ void pressText(juce::Component& parent, const juce::String& text) { buttonThatSa
 
 // The whole page with a few notes, one of them selected.
 struct PageWithNotes : Rig {
-    PageWithNotes()
+    explicit PageWithNotes(SongFiles files = SongFiles::none())
+        : Rig(std::make_unique<juce::PropertySet>(), std::move(files))
     {
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         page = std::make_unique<PageView>(model);
@@ -68,6 +71,37 @@ struct PageWithNotes : Rig {
     look::AppLookAndFeel look;
     std::unique_ptr<PageView> page;
 };
+
+// A folder for a person's own sounds that is there for one test, so that the page says nothing about losing them.
+struct FolderForSounds {
+    FolderForSounds() { REQUIRE(folder.createDirectory().wasOk()); }
+    ~FolderForSounds() { folder.deleteRecursively(); }
+    FolderForSounds(const FolderForSounds&) = delete;
+    FolderForSounds& operator=(const FolderForSounds&) = delete;
+
+    SongFiles files() const
+    {
+        auto files = SongFiles::none();
+        const auto place = fileOf(realDisk().resolved(pathTo(folder))); // On a Mac, the way to it leads through a link.
+        files.folders.sounds = place.getChildFile("Sounds");
+        files.folders.saves = place.getChildFile("Saves");
+        return files;
+    }
+
+    juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("iconsequence-test-" + juce::Uuid{}.toString());
+};
+
+void waitForSoundsOnDisk(Rig& rig)
+{
+    const auto& sounds = dynamic_cast<OwnPresetsOnDisk&>(rig.app.ownPresets);
+    const auto end = juce::Time::getMillisecondCounter() + 5000;
+    do {
+        deliverMessages();
+        juce::Thread::sleep(1);
+        REQUIRE(juce::Time::getMillisecondCounter() < end);
+    } while (sounds.isWorking());
+}
 } // namespace
 
 TEST_CASE("pictures of the page to check by eye")
@@ -208,7 +242,9 @@ TEST_CASE("pictures of the page at half speed")
 
 TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in the middle of it, after it and once saved")
 {
-    PageWithNotes rig;
+    const FolderForSounds folder;
+    PageWithNotes rig{folder.files()};
+    waitForSoundsOnDisk(rig);
     HiddenWindow window{*rig.page};
     pressText(*rig.page, "Edit");
     REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "waveform", "organ")));
@@ -237,6 +273,7 @@ TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in t
     CHECK(drawnWaveIn(rig.app.editor.song().instruments.at(0).controls) != nullptr);
 
     find<juce::TextEditor>(*rig.page, "Name of the wave").onReturnKey();
+    waitForSoundsOnDisk(rig);
     PageWithNotes::waitForTimers(700); // Until the light of the display is out.
     deliverMessages();
     rig.keepInEverySize("draw-4-saved");

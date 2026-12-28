@@ -65,7 +65,7 @@ public:
 juce::String nextFreeName(const juce::String& name, const std::function<bool(const juce::String&)>& isTaken);
 
 // Forgets everything when the app closes. For tests and checks, which leave the person's files alone.
-class OwnPresetsInMemory : public OwnPresets {
+class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }
     Status save(OwnPreset) override;

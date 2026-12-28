@@ -10,18 +10,6 @@ constexpr int saveWidth = 84;
 constexpr int drumWidth = 88;
 constexpr int holdWidth = 124;
 
-// Their names are taken, as those of the built-in sounds are.
-const std::vector<Preset>& builtInWaves()
-{
-    static const auto waves = [] {
-        std::vector<Preset> made;
-        for (const auto& wave : controlInfo(Control::waveform).choices)
-            made.push_back({.purpose = {}, .sound = {.name = std::string{wave.name}}});
-        return made;
-    }();
-    return waves;
-}
-
 class DrumButton final : public juce::ToggleButton {
 public:
     using juce::ToggleButton::ToggleButton;
@@ -47,10 +35,10 @@ public:
 
 class SynthPage::TitleRow final : public juce::Component {
 public:
-    TitleRow(OpenInstrument& openInstrument, AppContext& context, NotePreview& notePreview, const PresetList& waves,
+    TitleRow(OpenInstrument& openInstrument, AppContext& context, NotePreview& notePreview,
              const WaveDrawing& waveDrawing)
         : naming(openInstrument.presets()),
-          namingWave(waves),
+          namingWave(openInstrument.waves()),
           instrument(openInstrument),
           drawing(waveDrawing),
           picker(openInstrument, context),
@@ -114,8 +102,9 @@ public:
 
     void ownPresetsChanged()
     {
-        if (naming.isVisible())
-            naming.ownPresetsChanged();
+        for (auto* line : {&naming, &namingWave})
+            if (line->isVisible())
+                line->ownPresetsChanged();
     }
 
     // False once another sound was chosen. The name that is being typed was not meant for that one.
@@ -182,8 +171,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       drawing(context, openInstrument),
       controls(openInstrument, preview, drawing),
       sounds(openInstrument, preview),
-      waves(builtInWaves(), ownWaves, "wave"),
-      title(std::make_unique<TitleRow>(openInstrument, context, preview, waves, drawing)),
+      title(std::make_unique<TitleRow>(openInstrument, context, preview, drawing)),
       wanted(showsFirst)
 {
     setTitle("Edit instrument");
@@ -318,10 +306,10 @@ void SynthPage::drawingBeganOrEnded()
 {
     title->showNaming(false);
     if (drawing.isOn())
-        title->namingWave.openBesideWork(drawing.suggestName(), [this](const juce::String& name, const auto&) -> Status {
-            drawing.save(name);
-            return Done{};
-        });
+        title->namingWave.openBesideWork(drawing.suggestName(),
+                                         [this](const juce::String& name, const auto& toReplace) {
+                                             return drawing.save(name, toReplace);
+                                         });
     refresh();
 }
 

@@ -16,15 +16,13 @@ public:
 
     // Somebody clicked a choice, also the one that is chosen already, or got to another one by keys.
     std::function<void()> onChoose = [] {};
-    // The keyboard has gone to the button for a new one, which can be out of view.
-    std::function<void(juce::Rectangle<int>)> onGoToNew = [](juce::Rectangle<int>) {};
 
-    // One more button after the last choice, with a plus sign. It chooses nothing.
-    void addButtonForNew(const juce::String& name, const juce::String& tooltip, std::function<void()> onClick);
+    // One more button after the last choice, for as long as it is visible. It chooses nothing.
+    void addButton(juce::Button&);
 
     const ControlInfo& control() const { return info; }
     void setButtonsInRow(int);
-    int buttonCount() const { return shownChoices + (forNew != nullptr ? 1 : 0); }
+    int buttonCount() const;
     // Empty when no button is the chosen one.
     juce::Rectangle<int> boundsOfChosen() const;
 
@@ -41,20 +39,18 @@ public:
 
 private:
     class ChoiceButton;
-    class NewButton;
 
     // -1 when the song holds a choice that only a newer version of the app has.
-    int chosen() const { return instrument.isReadable(info) ? juce::roundToInt(instrument.value(info)) : -1; }
+    int chosen() const { return instrument.isReadable(info) ? juce::roundToInt(instrument.placeNow(info)) : -1; }
 
     OpenInstrument& instrument;
     const ControlInfo& info;
     ControlTurn turn;
     int inRow = 1;
-    int shownChoices = 0; // Those that the open oscillator has.
     bool isInNote = false; // The armed automation note chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;
-    std::unique_ptr<juce::Button> forNew;
+    std::vector<juce::Button*> others;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChoiceButtons)
 };

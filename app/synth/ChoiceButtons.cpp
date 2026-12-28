@@ -1,14 +1,14 @@
 #include "ChoiceButtons.h"
 #include "ToText.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
 namespace {
 constexpr int choiceGap = 4;
 constexpr int choiceMargin = 3;
 constexpr float presetDotSize = 6.0f;
-constexpr float sizeOfPlus = 13.0f;
-constexpr float thicknessOfPlus = 2.0f;
 constexpr int anyRadioGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
 } // namespace
 
@@ -94,54 +94,25 @@ private:
     std::optional<OpenInstrument::OscillatorAt> pressedSound; // Empty for a screen reader, which presses at once.
 };
 
-class ChoiceButtons::NewButton final : public juce::Button {
-public:
-    NewButton(ChoiceButtons& ownerToUse, const juce::String& name) : Button(name), owner(ownerToUse)
-    {
-        setMouseClickGrabsKeyboardFocus(false);
-    }
-
-    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
-    {
-        getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
-        g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : 0.6f));
-        auto area = getLocalBounds().reduced(choiceMargin);
-        g.setFont(look::font::label());
-        g.drawFittedText(getButtonText(), area.removeFromBottom(juce::roundToInt(look::font::label().getHeight())),
-                         juce::Justification::centred, 1);
-        const auto middle = area.toFloat().getCentre();
-        g.fillRect(juce::Rectangle{sizeOfPlus, thicknessOfPlus}.withCentre(middle));
-        g.fillRect(juce::Rectangle{thicknessOfPlus, sizeOfPlus}.withCentre(middle));
-    }
-
-private:
-    void focusGained(FocusChangeType cause) override
-    {
-        juce::Button::focusGained(cause);
-        owner.onGoToNew(getBounds());
-    }
-
-    ChoiceButtons& owner;
-};
-
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
     : instrument(openInstrument), info(control), turn(openInstrument, control), drawPicture(std::move(picture))
 {
     setTitle(toText(info.group));
     setDescription(toText(info.explanation));
     setWantsKeyboardFocus(true);
-    for (int choice = 0; choice < static_cast<int>(info.choices.size()); ++choice)
-        addChildComponent(buttons.add(std::make_unique<ChoiceButton>(*this, choice)));
     refresh();
 }
 
-void ChoiceButtons::addButtonForNew(const juce::String& name, const juce::String& tooltip, std::function<void()> onClick)
+void ChoiceButtons::addButton(juce::Button& button)
 {
-    forNew = std::make_unique<NewButton>(*this, name);
-    forNew->setTooltip(tooltip);
-    forNew->onClick = std::move(onClick);
-    addAndMakeVisible(*forNew);
+    others.push_back(&button);
+    addChildComponent(button);
     resized();
+}
+
+int ChoiceButtons::buttonCount() const
+{
+    return buttons.size() + static_cast<int>(std::ranges::count_if(others, &juce::Button::isVisible));
 }
 
 void ChoiceButtons::setButtonsInRow(int count)
@@ -153,14 +124,16 @@ void ChoiceButtons::setButtonsInRow(int count)
 void ChoiceButtons::refresh()
 {
     setEnabled(instrument.canChange(info));
-    const auto fromPreset = juce::roundToInt(instrument.presetValue(info));
-    shownChoices = instrument.choicesNow(info);
+    const auto fromPreset = instrument.placeInPreset(info);
+    buttons.removeLast(std::max(buttons.size() - instrument.choicesNow(info), 0));
+    while (buttons.size() < instrument.choicesNow(info))
+        addAndMakeVisible(buttons.add(std::make_unique<ChoiceButton>(*this, buttons.size())));
     for (int choice = 0; choice < buttons.size(); ++choice) {
-        buttons[choice]->setVisible(choice < shownChoices);
         buttons[choice]->showName(instrument.nameOfChoice(info, choice));
         buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);
         buttons[choice]->showAsPreset(choice == fromPreset);
     }
+    resized(); // One button can go as another one comes, and then the size stays the same.
     const bool isInNoteNow = instrument.isInNote(info);
     if (std::exchange(isInNote, isInNoteNow) || isInNoteNow || hasKeyboardFocus(true))
         repaint(); // The ring around the chosen one.
@@ -188,8 +161,10 @@ void ChoiceButtons::resized()
     };
     for (int choice = 0; choice < buttons.size(); ++choice)
         buttons[choice]->setBounds(boundsOf(choice));
-    if (forNew != nullptr)
-        forNew->setBounds(boundsOf(shownChoices));
+    int place = buttons.size();
+    for (auto* button : others)
+        if (button->isVisible())
+            button->setBounds(boundsOf(place++));
 }
 
 void ChoiceButtons::paintOverChildren(juce::Graphics& g)

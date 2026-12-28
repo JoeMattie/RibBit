@@ -23,21 +23,21 @@ void WaveDrawing::begin()
     if (!canBegin() || workspace.refusesWhileArmed()) // An automation note has no room for a drawing.
         return;
     const auto place = *instrument.oscillatorHere();
-    begun = Begun{place, *instrument.wavesOf(place)};
+    begun = Begun{place, *instrument.waveOf(place)};
     onBeginOrEnd();
 }
 
-bool WaveDrawing::isDrawing(const OpenInstrument::Waves& waves, const Begun& since)
+bool WaveDrawing::isDrawing(const OpenInstrument::Setting& wave, const Begun& since)
 {
-    const auto* drawn = waves.drawn ? std::get_if<DrawnWave>(&*waves.drawn) : nullptr;
-    return drawn != nullptr && drawn->name.empty() && waves.chosen == ControlValue{std::string{drawnWaveform}}
-        && waves != since.before;
+    const auto* drawn = wave.drawnWave ? std::get_if<DrawnWave>(&*wave.drawnWave) : nullptr;
+    return drawn != nullptr && drawn->name.empty() && wave.value == ControlValue{std::string{drawnWaveform}}
+        && wave != since.before;
 }
 
 bool WaveDrawing::hasWave() const
 {
-    const auto waves = begun ? instrument.wavesOf(begun->place) : std::nullopt;
-    return waves && isDrawing(*waves, *begun);
+    const auto wave = begun ? instrument.waveOf(begun->place) : std::nullopt;
+    return wave && isDrawing(*wave, *begun);
 }
 
 bool WaveDrawing::add(const WaveStroke& stroke)
@@ -46,23 +46,27 @@ bool WaveDrawing::add(const WaveStroke& stroke)
     if (!begun || points.empty())
         return false;
     const auto stepBefore = editor.undoStepNumber();
-    instrument.putWaves(begun->place, {std::string{drawnWaveform}, DrawnWave{{}, std::move(points)}});
+    instrument.putWave(begun->place, {std::string{drawnWaveform}, DrawnWave{{}, std::move(points)}});
     const auto step = editor.undoStepNumber();
     if (step && step != stepBefore && !workspace.hasOpenTake()) // Or else recorded notes are in the same step.
         begun->strokes.push_back(*step);
     return true;
 }
 
-void WaveDrawing::save(const juce::String& name)
+Status WaveDrawing::save(const juce::String& name, const std::vector<OwnPresetNumber>& toReplace)
 {
     if (!hasWave())
-        return;
+        return Done{};
+    auto setting = *instrument.waveOf(begun->place);
+    auto& wave = std::get<DrawnWave>(*setting.drawnWave);
+    wave.name = name.toStdString();
+    if (auto kept = instrument.saveWave(wave, toReplace); !kept)
+        return kept;
     const auto drawing = *std::exchange(begun, std::nullopt); // From here on, a change of the song ends nothing.
-    auto waves = *instrument.wavesOf(drawing.place);
-    std::get<DrawnWave>(*waves.drawn).name = name.toStdString();
     takeBackStrokes(drawing);
-    instrument.putWaves(drawing.place, waves);
+    instrument.putWave(drawing.place, setting);
     onBeginOrEnd();
+    return Done{};
 }
 
 void WaveDrawing::cancel()
@@ -72,8 +76,8 @@ void WaveDrawing::cancel()
     const auto drawing = *std::exchange(begun, std::nullopt);
     takeBackStrokes(drawing);
     // Something else was changed between two strokes, and that stays.
-    if (const auto waves = instrument.wavesOf(drawing.place); waves && isDrawing(*waves, drawing))
-        instrument.putWaves(drawing.place, drawing.before);
+    if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing))
+        instrument.putWave(drawing.place, drawing.before);
     onBeginOrEnd();
 }
 
@@ -106,7 +110,8 @@ juce::String WaveDrawing::suggestName() const
                 taken.push_back(drawn->name);
     for (int number = 1;; ++number) {
         const auto name = "Mine " + juce::String(number);
-        if (std::ranges::none_of(taken, [&](const auto& other) { return isSameName(other, name.toStdString()); }))
+        const auto isTaken = [&](const auto& other) { return isSameName(other, name.toStdString()); };
+        if (std::ranges::none_of(taken, isTaken) && instrument.waves().allNamed(name.toStdString()).empty())
             return name;
     }
 }

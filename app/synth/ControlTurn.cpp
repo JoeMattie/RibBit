@@ -34,6 +34,11 @@ ControlTurn::~ControlTurn()
     end();
 }
 
+bool ControlTurn::isList() const
+{
+    return info.scale == ControlScale::choice;
+}
+
 double ControlTurn::stepDistance() const
 {
     if (info.scale == ControlScale::stops)
@@ -55,8 +60,7 @@ void ControlTurn::moveTo(double position, bool isDrag)
     // Only a finger can be past the end, and has to come back from there. The wheel and the keys turn at once.
     if (!isDrag || stepDistance() == 0) {
         const auto first = -running->toStepAbove;
-        const auto lastPlace = info.scale == ControlScale::choice ? (instrument.choicesNow(info) - 1) * stepDistance() : 1;
-        const auto last = lastPlace + running->toStepBelow;
+        const auto last = lastPlace() + running->toStepBelow;
         position = std::clamp(position, first, last);
         if (position == first || position == last)
             running->wheel.reset();
@@ -65,9 +69,10 @@ void ControlTurn::moveTo(double position, bool isDrag)
     const auto value = valueNow();
     running->hasChangedValue |= value != running->value;
     // An automation note that somebody turned away and back again keeps the value, so the song comes back to it there.
-    const auto isForNote = instrument.isNoteArmed() && !running->setting && running->hasChangedValue;
+    const auto isForNote = instrument.isNoteArmed() && !running->setting.value && running->hasChangedValue;
     const auto isAsBefore = value == running->value && !isForNote;
-    instrument.put(info, isAsBefore ? running->setting : toStore(info, value), running->turn.get());
+    const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
+    instrument.put(info, setting, running->turn.get());
 }
 
 bool ControlTurn::beginMovement(double movement, bool isDrag)
@@ -84,14 +89,14 @@ bool ControlTurn::start(bool isDrag)
     auto turn = instrument.beginTurn(isDrag);
     if (!turn)
         return false;
-    const auto value = instrument.value(info);
-    const auto position = positionOf(info, value);
+    const auto value = instrument.placeNow(info);
+    const auto position = isList() ? value * stepDistance() : positionOf(info, value);
     running = Running{.turn = std::move(turn),
                       .setting = instrument.setting(info),
                       .value = value,
                       .start = position,
                       .position = position};
-    if (const auto step = stepDistance(); step > 0 && valueAt(info, position) != value) {
+    if (const auto step = stepDistance(); step > 0 && !isList() && valueAt(info, position) != value) {
         running->toStepBelow = position - std::floor(position / step) * step;
         running->toStepAbove = step - running->toStepBelow;
     }
@@ -106,8 +111,17 @@ double ControlTurn::valueNow() const
     const auto isBetweenSteps = running->toStepBelow > 0;
     if (std::abs(way) < (isBetweenSteps ? stepDistance() - rounding : rounding))
         return running->value;
+    if (isList())
+        return std::round(std::clamp(running->position, 0.0, lastPlace()) / stepDistance());
     const auto position = running->position + (way > 0 ? -running->toStepBelow : running->toStepAbove);
     return valueAt(info, std::clamp(position, 0.0, 1.0));
+}
+
+// The list of waves can go on after the choices in the table. A drawn wave that the person does not keep is the last one
+// there, and gone from it as soon as another one is chosen. This turn can still lead back to it.
+double ControlTurn::lastPlace() const
+{
+    return isList() ? std::max((instrument.choicesNow(info) - 1) * stepDistance(), running->start) : 1;
 }
 
 void ControlTurn::end()

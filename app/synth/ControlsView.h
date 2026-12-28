@@ -6,6 +6,7 @@
 #include "NotePreview.h"
 #include "OscillatorChoice.h"
 #include "SynthDisplay.h"
+#include "WaveListButtons.h"
 
 namespace iconsequence {
 
@@ -24,6 +25,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void focusOfChildComponentChanged(FocusChangeType) override;
 
 private:
     // The controls that count now. LFO speed has one for its speed in Hz and one for its length in steps.
@@ -38,7 +40,7 @@ private:
     void showListOrDrawing();
     void scrollToChosenWave();
     void scrollTo(juce::Rectangle<int> wave);
-    WaveLook lookOf(int waveform) const; // In the list.
+    std::vector<WaveLook> looksNow() const;
     void redrawWaves();
 
     OpenInstrument& instrument;
@@ -49,13 +51,14 @@ private:
     std::vector<std::unique_ptr<ControlTile>> tiles;
     std::vector<std::unique_ptr<ChoiceButtons>> buttons;
     OscillatorChoice oscillators;
+    NewWaveButton newWave;
+    DeleteWaveButton deleteWave;
     juce::Viewport waveList;
     SynthDisplay display;
     juce::Rectangle<int> displayPlace; // Beside the list.
     juce::Rectangle<int> displayHeading;
     int wavesInList = 0;
-    double width; // In the pictures of the waves.
-    std::vector<std::int16_t> drawnPoints; // Of the drawn wave in the list.
+    std::vector<WaveLook> looks; // Of the waves in the list.
     std::optional<double> waveInView; // The last one that the list scrolled to.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)
