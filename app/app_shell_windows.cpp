@@ -18,6 +18,14 @@ bool isTouchOrPen(WPARAM pointer)
     return GetPointerType(GET_POINTERID_WPARAM(pointer), &type) != 0 && (type == PT_TOUCH || type == PT_PEN);
 }
 
+// Windows still knows it while it takes a finger or a pen away. JUCE reads the place of a pen from the message.
+LPARAM lastPlaceOf(WPARAM pointer)
+{
+    POINTER_INFO info{};
+    GetPointerInfo(GET_POINTERID_WPARAM(pointer), &info);
+    return MAKELPARAM(info.ptPixelLocation.x, info.ptPixelLocation.y);
+}
+
 bool isLastButtonUp(UINT message, WPARAM buttons)
 {
     const auto isUp = message == WM_LBUTTONUP || message == WM_RBUTTONUP || message == WM_MBUTTONUP;
@@ -36,9 +44,9 @@ LRESULT CALLBACK watchReleases(HWND window, UINT message, WPARAM first, LPARAM s
 {
     if (message == WM_NCDESTROY)
         RemoveWindowSubclass(window, watchReleases, id);
-    // JUCE asks Windows where the finger is, and Windows still knows its last place during this message.
     const auto isFingerLost = message == WM_POINTERCAPTURECHANGED && isTouchOrPen(first);
-    const auto result = DefSubclassProc(window, isFingerLost ? WM_POINTERUP : message, first, second);
+    const auto result = isFingerLost ? DefSubclassProc(window, WM_POINTERUP, first, lastPlaceOf(first))
+                                     : DefSubclassProc(window, message, first, second);
     if (isLastButtonUp(message, first))
         if (auto* peer = peerOf(window))
             iconsequence::releaseMouse(*peer);

@@ -17,11 +17,20 @@ namespace {
 class Pad final : public juce::Component {
 public:
     juce::StringArray heard;
+    juce::Point<float> lastDown, lastUp;
 
 private:
-    void mouseDown(const juce::MouseEvent& event) override { note("down", event); }
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        lastDown = event.position;
+        note("down", event);
+    }
     void mouseDrag(const juce::MouseEvent& event) override { note("drag", event); }
-    void mouseUp(const juce::MouseEvent& event) override { note("up", event); }
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        lastUp = event.position;
+        note("up", event);
+    }
 
     void note(const juce::String& what, const juce::MouseEvent& event)
     {
@@ -140,6 +149,51 @@ int pointersDown()
     return juce::Desktop::getInstance().getNumDraggingMouseSources();
 }
 
+/// A pen in the middle of the window.
+class Pen {
+public:
+    explicit Pen(HWND windowBelow) : window(windowBelow) {}
+    ~Pen()
+    {
+        if (device == nullptr)
+            return;
+        send(POINTER_FLAG_UP);
+        DestroySyntheticPointerDevice(device);
+    }
+
+    /// Returns false when Windows makes no pen here.
+    bool put()
+    {
+        constexpr auto held = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+        if (device == nullptr || !send(POINTER_FLAG_DOWN | held))
+            return false;
+        for (int time = 0; time < 10 && pointersDown() == 0; ++time)
+            send(POINTER_FLAG_UPDATE | held);
+        return true;
+    }
+
+private:
+    bool send(POINTER_FLAGS flags)
+    {
+        RECT inside{};
+        GetClientRect(window, &inside);
+        POINT place{inside.right / 2, inside.bottom / 2};
+        ClientToScreen(window, &place);
+        POINTER_TYPE_INFO info{};
+        info.type = PT_PEN;
+        info.penInfo.pointerInfo.pointerType = PT_PEN;
+        info.penInfo.pointerInfo.ptPixelLocation = place;
+        info.penInfo.pointerInfo.pointerFlags = flags;
+        const auto isSent = InjectSyntheticPointerInput(device, &info, 1) != 0;
+        Sleep(10);
+        test::deliverMessages();
+        return isSent;
+    }
+
+    HWND window;
+    HSYNTHETICPOINTERDEVICE device = CreateSyntheticPointerDevice(PT_PEN, 1, POINTER_FEEDBACK_NONE);
+};
+
 constexpr auto noTouches = "Not tested, because Windows makes no touches here.";
 
 } // namespace
@@ -179,6 +233,20 @@ TEST_CASE("a finger that Windows takes away goes up at once, and the mouse works
     CHECK(rig.pad->heard.contains("mouse down"));
     rig.mouse(WM_LBUTTONUP, 0);
     CHECK(rig.pad->heard.contains("mouse up"));
+}
+
+TEST_CASE("a pen that Windows takes away goes up where it was")
+{
+    ShownWindow rig;
+    Pen pen{rig.handle()};
+    if (!pen.put()) {
+        MESSAGE(noTouches);
+        return;
+    }
+    REQUIRE(pointersDown() == 1);
+    SendMessageW(rig.handle(), WM_POINTERCAPTURECHANGED, ShownWindow::lastPointer, 0);
+    CHECK(pointersDown() == 0);
+    CHECK(rig.pad->lastUp.getDistanceFrom(rig.pad->lastDown) < 2.0f);
 }
 
 TEST_CASE("the mouse goes up also while a finger is down")
