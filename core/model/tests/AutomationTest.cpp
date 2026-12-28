@@ -34,6 +34,8 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("master.volume", {Owner::master, 0, "volume"});
     check("own_instrument.4.pan", {Owner::ownInstrument, 4, "pan"});
     check("own_track.1.mute", {Owner::ownTrack, 1, "mute"});
+    check("instrument.6.oscillator.2.cutoff", {Owner::instrument, 6, "cutoff", 2});
+    check("own_instrument.4.oscillator.4.pan", {Owner::ownInstrument, 4, "pan", 4});
 }
 
 TEST_CASE("a name of another form is not one that this app knows")
@@ -42,7 +44,10 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.0.cutoff", "instrument.100.cutoff", "instrument.-1.cutoff", "instrument.+6.cutoff",
              "instrument.06.cutoff", "instrument. 6.cutoff", "instrument.6 .cutoff", "instrument.99999999999.cutoff",
              "Instrument.6.cutoff", "track.0.volume", "track.17.volume", "track.3.send.1", "master.", "master.1.volume",
-             "own_track.5.volume", "own_instrument.0.cutoff", "instrument.6.oscillator.2.cutoff", "effect.1.delay.repeats",
+             "own_track.5.volume", "own_instrument.0.cutoff", "effect.1.delay.repeats", "instrument.6.oscillator.1.cutoff",
+             "instrument.6.oscillator.5.cutoff", "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2",
+             "instrument.6.oscillator.2.", "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
+             "track.3.oscillator.2.volume", "master.oscillator.2.volume",
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
         CHECK(ControlName::from(text) == std::nullopt);
@@ -56,6 +61,9 @@ TEST_CASE("an own name means the track of the row that the pattern plays in, and
     CHECK(cutoff.inRow(0).text() == "instrument.2.cutoff");
     CHECK(cutoff.inRow(3).text() == "instrument.14.cutoff");
     CHECK(volume.inRow(1).text() == "track.8.volume");
+    const ControlName third{Owner::ownInstrument, 2, "cutoff", 3};
+    CHECK(third.inRow(3).text() == "instrument.14.oscillator.3.cutoff");
+    CHECK(third.inRow(3).ownOf(3) == third);
     for (int row = 0; row < rowCount; ++row) {
         CHECK(cutoff.inRow(row).ownOf(row) == cutoff);
         CHECK(volume.inRow(row).ownOf(row) == volume);

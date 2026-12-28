@@ -57,6 +57,8 @@ juce::String textForScreenReader(const SongBrowser& browser, const Row& row)
 {
     if (row.kind == Row::Kind::above)
         return "Folder above";
+    if (row.where.isNotEmpty())
+        return row.name + ", " + row.where;
     if (row.kind != Row::Kind::song)
         return row.name + (row.kind == Row::Kind::folder ? ", folder" : ", drive");
     const auto mark = openMark(browser, row);

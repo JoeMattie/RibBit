@@ -20,7 +20,7 @@ namespace iconsequence {
 // wave has a name of its own for it, such as "sine_width", which they keep. It counts only beside that wave, because
 // they keep it when a person chooses another one.
 
-using SoundSettings = decltype(Instrument::controls);
+using SoundSettings = ControlValues;
 
 /// Whether this is the wave setting, and the value one of the four old names.
 bool isOldPulse(const SettingRule& rule, const ControlValue& value);
@@ -43,7 +43,7 @@ void finishWidth(SoundSettings& settings, const SoundRules& rules);
 enum class WidthInFile { inNameOfWave, besidePulse, besideOtherWave };
 WidthInFile widthInFile(const SoundSettings& finished, const SoundRules& rules);
 
-/// The settings of a finished sound with the names that they have in a file.
+/// The settings of a finished sound with the names that they have in a file. Those that a file leaves out are gone.
 SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules);
 
 } // namespace iconsequence

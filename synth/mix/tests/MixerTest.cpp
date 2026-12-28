@@ -31,7 +31,7 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(settings, master, tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(fadersOf(settings, master), tracks, silence.blocks(frames), {left, right});
     }
 
     Mixer mixer{sampleRate};
@@ -58,6 +58,48 @@ float steepest(const std::vector<float>& sound)
 }
 
 } // namespace
+
+TEST_CASE("a fader can stand between two whole numbers")
+{
+    const auto levelAt = [](float track, float master) {
+        Desk desk(2000);
+        const TrackBlocks tracks = desk.buffers.blocks(desk.frames);
+        std::ranges::fill(tracks[0].left, 0.5f);
+        FaderPlaces places;
+        places.tracks[0] = placeOfFader(track);
+        places.master = placeOfFader(master);
+        return desk.mixer.mix(places, tracks, desk.silence.blocks(desk.frames), {desk.left, desk.right}).left;
+    };
+    CHECK(levelAt(2.5f, 100) == doctest::Approx((levelAt(2, 100) + levelAt(3, 100)) / 2));
+    CHECK(levelAt(80, 0.5f) == doctest::Approx(levelAt(80, 1) / 2));
+}
+
+TEST_CASE("a jump of a fader takes 20 ms, also when a slide goes on from there at once")
+{
+    constexpr int piece = 64;
+    for (const bool isMaster : {false, true}) {
+        CAPTURE(isMaster);
+        Desk desk(piece);
+        const TrackBlocks tracks = desk.buffers.blocks(piece);
+        std::ranges::fill(tracks[0].left, 0.5f);
+        FaderPlaces places = fadersOf(desk.settings, Volume{Volume::highest});
+        float& moving = isMaster ? places.master : places.tracks[0];
+        moving = 0.9f;
+        const auto mix = [&] {
+            desk.mixer.mix(places, tracks, desk.silence.blocks(piece), {desk.left, desk.right});
+            return desk.left.back();
+        };
+        float open = 0;
+        for (int block = 0; block < 10; ++block)
+            open = mix() / moving;
+        moving = 0.2f;
+        for (int frame = 0; frame < static_cast<int>(0.024 * sampleRate); frame += piece) {
+            mix();
+            moving += 0.001f;
+        }
+        CHECK(mix() == doctest::Approx(open * moving).epsilon(0.02));
+    }
+}
 
 TEST_CASE("everything comes out 2 ms late, and unchanged when it is not too loud")
 {
@@ -165,8 +207,7 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
     desk.master = Volume{0};
     const auto mixWith = [&desk](float loudness) {
         const std::vector<float> click(2000, loudness);
-        const Levels levels = desk.mixer.mix(desk.settings,
-            desk.master,
+        const Levels levels = desk.mixer.mix(fadersOf(desk.settings, desk.master),
             desk.buffers.blocks(2000),
             desk.silence.blocks(2000),
             {desk.left, desk.right},

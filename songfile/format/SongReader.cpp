@@ -533,6 +533,8 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
         return read;
     OpenedSong opened = std::move(read).value();
     opened.song = finishedSong(std::move(opened.song), rules);
+    if (rules.bringSongUpToDate)
+        opened.song = finishedSong(rules.bringSongUpToDate(std::move(opened.song)), rules);
     if (!writeFinishedSong(opened.song, rules))
         return tooBigToOpen(songFile);
     if (findProblem(opened.song))

@@ -131,6 +131,10 @@ WidthInFile widthInFile(const SoundSettings& finished, const SoundRules& rules)
 
 SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules)
 {
+    for (const SettingRule& rule : rules.settings)
+        if (const auto setting = finished.find(rule.id);
+            rule.leftOutUnlessChanged && setting != finished.end() && setting->second == rule.startingValue)
+            finished.erase(setting);
     const double* width = widthOf(finished);
     if (!width)
         return finished;

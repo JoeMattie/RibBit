@@ -1,5 +1,6 @@
 #include "SongList.h"
 #include "../controls/Icons.h"
+#include "PathText.h"
 
 namespace iconsequence {
 
@@ -15,6 +16,12 @@ constexpr int dateWidth = 136;
 constexpr int versionsWidth = 84; // Only in Version mode.
 constexpr int openMarkWidth = 72;
 constexpr int gapBeforeMark = 12;
+
+int widthOfName(const SongBrowser::Row& row)
+{
+    constexpr int spaceAfter = 24;
+    return widthOfLine(look::font::body(), row.name) + spaceAfter;
+}
 
 // "Open now" always has room, so that the names end in the same place. What an older version needs is longer.
 int widthForMark(const SongBrowser& browser, const SongBrowser::Row& song)
@@ -168,6 +175,8 @@ juce::String SongList::getTooltipForRow(int row)
     const auto* shown = rowAt(row);
     if (shown == nullptr)
         return {};
+    if (shown->where.isNotEmpty())
+        return shown->where;
     const auto width = juce::GlyphArrangement::getStringWidthInt(look::font::body(), shown->name);
     return width > widthForName(browser, *shown, list.getVisibleRowWidth()) ? shown->name : juce::String{};
 }
@@ -204,6 +213,9 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
     } else {
         const auto icon = area.removeFromLeft(nameAfterIcon).removeFromLeft(iconSize);
         drawIcon(g, shown->kind == Kind::drive ? Icon::drive : Icon::folder, icon.toFloat());
+        g.setFont(look::font::label());
+        g.drawText(endThatFits(shown->where, look::font::label(), area.getWidth() - widthOfName(*shown)), area,
+                   juce::Justification::centredRight);
     }
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::text);
     g.setFont(look::font::body());

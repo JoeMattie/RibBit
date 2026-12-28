@@ -106,6 +106,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
     : desk(songDesk),
       disk(songDesk.diskToBrowse()),
       openFile(pathTo(songDesk.file())),
+      chosenFolder(pathTo(songDesk.chosenSongsFolder())),
       filesChanged(songDesk.filesChanged()),
       songsOpened(songDesk.songsOpened()),
       reader(partsOf(disk)),
@@ -121,21 +122,27 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
         moveEnded(notMoved(DiskResult::unreachable));
     };
     desk.changes.addChangeListener(this);
+    desk.chosenFolders().front()->changes.addChangeListener(this);
 }
 
 SongBrowser::~SongBrowser()
 {
+    desk.chosenFolders().front()->changes.removeChangeListener(this);
     desk.changes.removeChangeListener(this);
 }
 
 void SongBrowser::goHome()
 {
     goTo(homeFolder(), Path{openFile});
+    desk.lookForSongsFolder();
 }
 
 SongBrowser::Path SongBrowser::homeFolder() const
 {
-    return openFile.empty() ? pathTo(desk.songsFolder()) : openFile.parent_path();
+    if (!openFile.empty())
+        return openFile.parent_path();
+    const auto chosen = desk.chosenSongsFolder();
+    return pathTo(chosen == juce::File{} ? desk.usualSongsFolder() : chosen);
 }
 
 bool SongBrowser::isAway() const
@@ -150,7 +157,7 @@ void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
     folder = newFolder;
     chosenPath = toChoose;
     followsOpenSong = !toChoose.empty() && toChoose == openFile;
-    showWayUp();
+    showWaysOut();
     lookBesideOpenSong();
     if (folder.empty()) { // The app has no folder for songs.
         isRead = true;
@@ -174,7 +181,7 @@ void SongBrowser::goToTyped(const juce::String& typed)
     visited = visitsBefore;
     trouble = notThere;
     isLost = isRead = true;
-    showWayUp();
+    showWaysOut();
 }
 
 void SongBrowser::goUp()
@@ -188,10 +195,20 @@ void SongBrowser::goUp()
         showDrives(from);
 }
 
-void SongBrowser::showWayUp()
+void SongBrowser::showWaysOut()
 {
     parent = folderAbove(folder, disk.disk.drives()).value_or(Path{});
-    wayUp = {{Row::Kind::above, folder / "..", ".."}};
+    waysOut = {{Row::Kind::above, folder / "..", ".."}};
+    const auto usual = pathTo(desk.usualSongsFolder()), chosen = pathTo(desk.chosenSongsFolder());
+    if (chosen.empty() || (folder != usual && folder != chosen))
+        return;
+    const auto isUsual = folder == usual;
+    const auto& other = isUsual ? chosen : usual;
+    if (other.parent_path() != folder) // Else it has a row of its own already.
+        waysOut.push_back({.kind = Row::Kind::folder,
+                           .path = other,
+                           .name = isUsual ? "Chosen folder" : "Usual folder",
+                           .where = textFor(other)});
 }
 
 void SongBrowser::showDrives(const Path& toChoose)
@@ -219,7 +236,7 @@ void SongBrowser::leave()
     showsDrives = isLost = isReading = isRead = false;
     trouble.clear();
     parent.clear();
-    wayUp.clear();
+    waysOut.clear();
     inFolder.clear();
     all.clear();
     chosenPath.clear();
@@ -263,7 +280,7 @@ void SongBrowser::setVersionMode(bool isOn)
 
 void SongBrowser::makeRows()
 {
-    all = wayUp;
+    all = waysOut;
     std::ranges::move(isGrouped ? withVersions(inFolder) : inFolder, std::back_inserter(all));
 }
 
@@ -276,8 +293,8 @@ void SongBrowser::show(const FolderContents& contents)
         forSong.end();
     isReading = false;
     isRead = true;
-    // The app makes the Songs folder when it first saves a song.
-    const auto isYetToCome = contents.state == State::notThere && folder == pathTo(desk.songsFolder());
+    // The app makes the usual folder when it first saves a song there.
+    const auto isYetToCome = contents.state == State::notThere && folder == pathTo(desk.usualSongsFolder());
     trouble = isYetToCome ? juce::String{} : troubleWith(contents.state);
     inFolder = rowsOf(contents);
     makeRows();
@@ -295,11 +312,11 @@ juce::String SongBrowser::message() const
     for (const auto& text : {forFolder.text(), forSong.text()})
         if (text.isNotEmpty())
             return text;
-    if (!isRead || all.size() > wayUp.size())
+    if (!isRead || all.size() > waysOut.size())
         return {};
     if (trouble.isNotEmpty())
         return trouble;
-    if (desk.isLookingForOldSongs() && folder == pathTo(desk.songsFolder()))
+    if (desk.isLookingForOldSongs() && folder == pathTo(desk.usualSongsFolder()))
         return juce::String::fromUTF8("Looking for your songs\xe2\x80\xa6\nYou can work meanwhile.");
     return "No folders or songs here.";
 }
@@ -346,6 +363,14 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
     if (isOther && !file.empty())
         return goHome(); // It was saved under a new name.
+    const auto chosenBefore = std::exchange(chosenFolder, pathTo(desk.chosenSongsFolder()));
+    const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
+    if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
+        return goHome(); // The chosen folder is back, and nobody has gone on from here.
+    if (chosenBefore != chosenFolder && isAtUsual) {
+        showWaysOut(); // The row that leads there comes or goes.
+        refresh();
+    }
     if (isOtherSong) { // A new one, which has no row.
         chosenPath.clear();
         followsOpenSong = false;
@@ -531,8 +556,9 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
         return;
     isMoving = true;
     const auto files = song.files();
+    // Both the usual and the chosen folder can be called Songs, so those go by the names of their rows.
     nowMoving = {.song = files.size() > 1 ? song.name : song.fileName(),
-                 .folder = nameOf(target),
+                 .folder = onto.where.isEmpty() ? nameOf(target) : onto.name,
                  .files = static_cast<int>(files.size())};
     lastMoved.reset();
     changes.sendChangeMessage();
