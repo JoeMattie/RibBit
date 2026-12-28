@@ -887,9 +887,14 @@ std::optional<AutomationNoteAt> Workspace::noteFor(const ControlName& control) c
 
 bool Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
 {
-    if (!valueInNote(control))
+    return takeOutOfNote(std::vector{control}, slider);
+}
+
+bool Workspace::takeOutOfNote(const std::vector<ControlName>& controls, HeldSlider slider)
+{
+    if (std::ranges::none_of(controls, [this](const auto& control) { return valueInNote(control).has_value(); }))
         return false;
-    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, control), slider);
+    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, controls), slider);
     return true;
 }
 

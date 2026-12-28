@@ -7,6 +7,7 @@
 #include "ControlsArea.cpp"
 #include "DeliberatePress.cpp"
 #include "DragOnto.cpp"
+#include "EndedPress.cpp"
 #include "EscapableSlider.cpp"
 #include "EscapeWhileHeld.cpp"
 #include "HeardControls.cpp"

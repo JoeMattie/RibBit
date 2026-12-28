@@ -193,6 +193,97 @@ TEST_CASE("a value stays while another note switches back to it without one of i
     }
 }
 
+namespace {
+
+constexpr auto otherPattern = patternWithNumber(7);
+
+void changeSong(SyncRig& rig, const std::function<void(Song&)>& change)
+{
+    const auto apply = [change](Song& song) -> Status {
+        change(song);
+        return Done{};
+    };
+    REQUIRE(rig.app.workspace.change({.label = "Test", .place = 0, .change = apply}));
+    rig.settle();
+}
+
+void addPattern(Song& song, const ControlChanges& changes, const std::vector<int>& rows)
+{
+    song.patterns.push_back({.id = otherPattern, .automation = {{SlotPosition{2, 8}, {.changes = changes}}}});
+    for (const int row : rows)
+        song.order.push_back(Column::with(otherPattern, row));
+}
+
+} // namespace
+
+TEST_CASE("a note in another pattern that switches back counts too, wherever its pattern stands in the song")
+{
+    for (const auto& kind : bothKinds) {
+        const auto id = std::string{controlInfo(kind.sync).id};
+        const struct {
+            std::string sync; // As the pattern calls it. An own name depends on the row.
+            std::vector<int> rows;
+            bool stays;
+        } cases[]{{nameOf(kind.sync), {0}, true},
+                  {nameOf(kind.sync), {3, 3, 3}, true},
+                  {"own_instrument.1." + id, {0}, true},
+                  {"own_instrument.1." + id, {1}, false},
+                  {"own_instrument.1." + id, {1, 1, 0}, true}};
+        for (const auto& other : cases) {
+            CAPTURE(other.sync);
+            CAPTURE(other.rows.size());
+            CAPTURE(other.rows.front());
+            const auto rig = std::make_unique<SyncRig>();
+            rig->set(kind.asTime, kind.time);
+            const ControlChanges changes{{other.sync, asStored(kind.sync, off)}};
+            changeSong(*rig, [&](Song& song) { addPattern(song, changes, other.rows); });
+            rig->set(kind.sync, on);
+            CHECK(rig->inArmedNote().contains(nameOf(kind.asTime)) == other.stays);
+            CHECK(rig->inArmedNote().contains(nameOf(kind.sync)));
+        }
+    }
+}
+
+TEST_CASE("a note that switches back does not count in a pattern that has no place in the song")
+{
+    for (const auto& kind : bothKinds) {
+        CAPTURE(nameOf(kind.sync));
+        SyncRig rig;
+        rig.set(kind.asTime, kind.time);
+        changeSong(rig, [&](Song& song) { addPattern(song, {{nameOf(kind.sync), asStored(kind.sync, off)}}, {}); });
+        rig.set(kind.sync, on);
+        CHECK(rig.inArmedNote() == ControlChanges{{nameOf(kind.sync), asStored(kind.sync, on)}});
+    }
+}
+
+TEST_CASE("Sync of one instrument has nothing to do with the same oscillator of another one")
+{
+    const auto of = [](int instrument, Control control) {
+        return "instrument." + std::to_string(instrument) + "." + std::string{controlInfo(control).id};
+    };
+    for (const auto& kind : bothKinds)
+        for (const int open : {1, 2})
+            for (const int switched : {1, 2}) {
+                CAPTURE(of(open, kind.sync));
+                CAPTURE(switched);
+                const auto rig = std::make_unique<SyncRig>();
+                changeSong(*rig, [](Song& song) {
+                    song.instruments.push_back(song.instruments.front());
+                    song.instruments.back().sound = Identity{};
+                });
+                rig->instrument.open(open);
+                rig->settle();
+                rig->set(kind.asTime, kind.time);
+                REQUIRE(rig->inArmedNote().contains(of(open, kind.asTime)));
+                changeSong(*rig, [&](Song& song) {
+                    addPattern(song, {{of(switched, kind.sync), asStored(kind.sync, off)}}, {0});
+                });
+                rig->set(kind.sync, on);
+                CHECK(rig->inArmedNote().contains(of(open, kind.asTime)) == (open == switched));
+                CHECK(rig->inArmedNote().contains(of(open, kind.sync)));
+            }
+}
+
 TEST_CASE("Sync leaves everything else in the note, also the same control of another oscillator")
 {
     for (const auto& kind : bothKinds) {

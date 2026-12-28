@@ -28,6 +28,7 @@ private:
     class OnButton;
 
     void open(int oscillator);
+    bool takeOutOfNote(int oscillator);
     void openCopyMenu();
     std::vector<int> othersThatAreOn() const;
 
