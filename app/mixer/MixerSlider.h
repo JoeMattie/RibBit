@@ -2,13 +2,15 @@
 
 #include "../controls/EscapableSlider.h"
 #include "../controls/RightClick.h"
+#include "../controls/WheelNotches.h"
 
 namespace iconsequence::mixer {
 
 // Any slider of the mixer. Its amounts are whole numbers. A subclass sets their range.
 class MixerSlider : public EscapableSlider {
 public:
-    explicit MixerSlider(SliderStyle);
+    // One notch of the mouse wheel goes to the next multiple of this.
+    MixerSlider(SliderStyle, int amountPerNotch);
 
     int amount() const { return juce::roundToInt(getValue()); }
 
@@ -41,9 +43,8 @@ protected:
 private:
     void tellIfItStays(int before);
 
-    // How much this movement of the wheel changes, as JUCE reports it. What does not add up to a whole number waits
-    // for the next one.
-    virtual int changeByWheel(float turned, bool isSmooth) = 0;
+    const int perNotch;
+    WheelNotches notches;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
 };
