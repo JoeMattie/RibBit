@@ -121,6 +121,7 @@ public:
                sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
                lookingForLeftCopies;
     }
+    bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
 
 private:
     using Then = std::function<void()>;
