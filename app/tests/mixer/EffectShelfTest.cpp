@@ -20,9 +20,11 @@ int wide(const mixer::EffectKind& kind)
     return name == "Delay" ? 438 : name == "Reverb" ? 394 : name == "EQ" ? 149 : 358;
 }
 
+const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
+
 // The mixer with a Delay in FX 1, a Reverb in FX 2 and a Filter in FX 3.
 struct ShelfRig : test::MixerRig {
-    ShelfRig()
+    explicit ShelfRig(EffectShelf::WidthOf widthOfKind = wide) : widthOf(std::move(widthOfKind))
     {
         put(1, Delay{});
         put(2, Reverb{});
@@ -34,7 +36,7 @@ struct ShelfRig : test::MixerRig {
     {
         window.reset();
         panel.reset(); // As in the app, the old one is gone before the next one opens.
-        panel = std::make_unique<MixerPanel>(app, positions, wide);
+        panel = std::make_unique<MixerPanel>(app, positions, widthOf);
         panel->setSize(room, 165);
         board().setSize(room, 377);
         window = std::make_unique<test::HiddenWindow>(*panel);
@@ -97,12 +99,30 @@ struct ShelfRig : test::MixerRig {
         test::find(*panel, name).onClick();
         settle();
     }
+    // The finger lets go while it still moves, so the shelf goes on by itself.
+    void flickToTheLeft()
+    {
+        flick(card(2), besideName);
+        const int letGoAt = shelf().position();
+        test::letTimeGoBy(50);
+        REQUIRE(shelf().position() > letGoAt);
+    }
+    void clickName(int place) { test::find(board(), "Show FX " + juce::String(place)).onClick(); }
+    void openSong(const Song& song)
+    {
+        REQUIRE(app.workspace.openSong(song).ok());
+        settle();
+    }
+    void press(const juce::KeyPress& key)
+    {
+        window->getPeer()->handleKeyPress(key);
+        settle();
+    }
 
+    const EffectShelf::WidthOf widthOf;
     juce::int64 time = 1000;
     std::unique_ptr<test::HiddenWindow> window;
 };
-
-const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
 } // namespace
 
 TEST_CASE("empty places share the room that the effects leave")
@@ -601,4 +621,220 @@ TEST_CASE("while automation moves a fader, the shelf slides away and back like a
         CHECK(rig.shelf().position() == position);
         CHECK(rig.app.editor.song().effects == effects);
     }
+}
+
+TEST_CASE("the wheel over a slider waits until it is clear where it goes")
+{
+    ShelfRig rig;
+    constexpr bool isSmooth = true;
+    const int before = rig.left().amount();
+    SUBCASE("a swipe up that begins a little sideways")
+    {
+        rig.turn(rig.left(), -0.006f, 0.004f, 0, isSmooth);
+        for (int event = 0; event < 4; ++event)
+            rig.turn(rig.left(), -0.002f, 0.03f, 0, isSmooth);
+        CHECK(rig.left().amount() > before);
+        CHECK(rig.shelf().position() == 0);
+    }
+    SUBCASE("a swipe sideways after two fingers came to rest")
+    {
+        rig.turn(rig.left(), 0, 0, 0, isSmooth);
+        rig.turn(rig.left(), -oneNotch, 0, 0, isSmooth);
+        CHECK(rig.left().amount() == before);
+        CHECK(rig.shelf().position() > 0);
+    }
+    SUBCASE("a swipe up after they came to rest beside it")
+    {
+        rig.turnAt(rig.card(1), besideName, 0, 0, 0, isSmooth);
+        rig.turn(rig.left(), 0, oneNotch, 0, isSmooth);
+        CHECK(rig.left().amount() > before);
+        CHECK(rig.shelf().position() == 0);
+    }
+    SUBCASE("an ordinary wheel does not wait")
+    {
+#if JUCE_MAC
+        constexpr float slowNotch = 1.0f / 256.0f; // There, each event is a notch, and a slow one reports very little.
+#else
+        constexpr float slowNotch = oneNotch;
+#endif
+        rig.turn(rig.left(), 0, slowNotch);
+        CHECK(rig.left().amount() == before + 1);
+    }
+}
+
+TEST_CASE("when nothing can slide, a slider changes right after a turn beside it")
+{
+    ShelfRig rig{EffectShelf::usualWidth};
+    REQUIRE_FALSE(rig.shelf().canSlide());
+    const int before = rig.left().amount();
+    rig.turnAt(rig.card(1), besideName, 0, oneNotch);
+    rig.turn(rig.left(), 0, oneNotch);
+    CHECK(rig.left().amount() == before + 1);
+}
+
+TEST_CASE("the wheel over the bar slides the shelf, and a swipe need not be quite straight")
+{
+    ShelfRig rig;
+    constexpr int mostOfNotch = 40;
+    SUBCASE("over the bar")
+    {
+        rig.turn(rig.shelf().getHorizontalScrollBar(), 0, -oneNotch);
+        CHECK(rig.shelf().position() > mostOfNotch);
+    }
+    SUBCASE("beside the controls")
+    {
+        rig.turnAt(rig.card(1), besideName, -0.01f, -oneNotch);
+        CHECK(rig.shelf().position() > mostOfNotch);
+    }
+}
+
+TEST_CASE("a flick ends when anything slides the shelf on purpose")
+{
+    ShelfRig rig;
+    SUBCASE("the keyboard")
+    {
+        rig.flickToTheLeft();
+        rig.setting(1, "Volume").grabKeyboardFocus();
+        rig.settle();
+    }
+    SUBCASE("Undo")
+    {
+        rig.turn(rig.left(), 0, oneNotch);
+        rig.flickToTheLeft();
+        rig.app.workspace.undo();
+        rig.settle();
+    }
+    SUBCASE("a name beside the sends")
+    {
+        rig.flickToTheLeft();
+        rig.clickName(1);
+    }
+    SUBCASE("a new effect")
+    {
+        rig.flickToTheLeft();
+        rig.add("Delay", 4);
+        test::letTimeGoBy(1000);
+        CHECK(rig.placeOf(4).getEnd() == room);
+        return;
+    }
+    test::letTimeGoBy(1000);
+    CHECK(rig.shelf().position() == 0);
+}
+
+TEST_CASE("each song keeps its own place, also when another one comes during a flick")
+{
+    ShelfRig rig;
+    const auto song = rig.app.editor.song();
+    auto other = song;
+    other.identity = Identity{};
+    rig.openSong(other);
+    rig.shelf().slideTo(90);
+    rig.openSong(song);
+    REQUIRE(rig.shelf().position() == 0);
+    rig.flickToTheLeft();
+    const int position = rig.shelf().position();
+    rig.openSong(other);
+    test::letTimeGoBy(1000);
+    CHECK(rig.shelf().position() == 90);
+    rig.openSong(song);
+    CHECK(rig.shelf().position() >= position);
+    rig.openSong(other);
+    CHECK(rig.shelf().position() == 90);
+}
+
+TEST_CASE("what a trackpad still reports of a flick does not pull the shelf away")
+{
+    ShelfRig rig;
+    const auto swipe = [&rig](bool isInertial) {
+        constexpr bool isReversed = false, isSmooth = true;
+        rig.window->turnWheelAt(rig.card(3), besideName, {-oneNotch, 0, isReversed, isSmooth, isInertial},
+                                rig.time += 10);
+        rig.settle();
+    };
+    swipe(false);
+    const int first = rig.shelf().position();
+    swipe(true);
+    CHECK(rig.shelf().position() > first);
+    rig.clickName(1);
+    test::letTimeGoBy(300);
+    swipe(true);
+    CHECK(rig.shelf().position() == 0);
+    swipe(false);
+    CHECK(rig.shelf().position() == first);
+}
+
+TEST_CASE("the last effect that is asked for is in view in the end")
+{
+    ShelfRig rig;
+    rig.clickName(8);
+    rig.clickName(1);
+    test::letTimeGoBy(300);
+    CHECK(rig.shelf().position() == 0);
+}
+
+TEST_CASE("the wheel over a slider ends a slide, so the slider stays below the pointer")
+{
+    ShelfRig rig;
+    rig.clickName(8);
+    test::letTimeGoBy(50);
+    const int onTheWay = rig.shelf().position();
+    REQUIRE(onTheWay > 0);
+    const int before = rig.cutoff().amount();
+    rig.turn(rig.cutoff(), 0, -oneNotch);
+    test::letTimeGoBy(300);
+    CHECK(rig.cutoff().amount() < before);
+    CHECK(rig.shelf().position() == onTheWay);
+}
+
+TEST_CASE("a control does not change out of view when the keyboard is on it")
+{
+    ShelfRig rig;
+    const auto focusAndSlideTo = [&rig](int position, juce::Component& control) {
+        control.grabKeyboardFocus();
+        rig.settle();
+        rig.shelf().slideTo(position);
+        REQUIRE(rig.shelf().position() == position);
+    };
+    auto& volume = rig.setting(1, "Volume");
+    const int before = volume.amount();
+    SUBCASE("an arrow key on a slider brings its effect into view")
+    {
+        focusAndSlideTo(200, volume);
+        rig.press(juce::KeyPress{juce::KeyPress::leftKey});
+        CHECK(volume.amount() == before - 1);
+        CHECK(rig.shelf().position() == 0);
+    }
+    SUBCASE("and so does Return on a button")
+    {
+        focusAndSlideTo(200, test::find(*rig.panel, "FX 1 on"));
+        rig.press(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+        CHECK(rig.shelf().position() == 0);
+    }
+    SUBCASE("a key that changes nothing there does not")
+    {
+        focusAndSlideTo(200, volume);
+        rig.press(juce::KeyPress{juce::KeyPress::spaceKey});
+        CHECK(rig.shelf().position() == 200);
+    }
+    SUBCASE("nor does an arrow key while only the edge of the effect is out of view")
+    {
+        focusAndSlideTo(5, volume);
+        rig.press(juce::KeyPress{juce::KeyPress::leftKey});
+        CHECK(volume.amount() == before - 1);
+        CHECK(rig.shelf().position() == 5);
+    }
+}
+
+TEST_CASE("a control that takes no focus from a click still comes into view when the keyboard reaches it")
+{
+    ShelfRig rig;
+    auto& on = test::find(*rig.panel, "FX 1 on");
+    rig.window->click(on, rig.time);
+    rig.settle();
+    REQUIRE_FALSE(on.hasKeyboardFocus(false));
+    rig.shelf().slideTo(200);
+    on.grabKeyboardFocus();
+    rig.settle();
+    CHECK(rig.shelf().position() == 0);
 }
