@@ -231,8 +231,8 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-// Another effect can stand in the place now, or none. A reverb has two Gaps, of which Sync chooses one. And a band of an
-// EQ can be a Pass.
+// Another effect can stand in the place now, or none. A reverb has two Gaps, of which Sync chooses one. And a band of
+// an EQ can be a Pass.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
