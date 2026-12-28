@@ -61,10 +61,11 @@ class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
 
-    /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders,
-    /// and stay like that. `earlier` is what each track still plays of a song that was open before. It has its faders
-    /// in it already, so the settings leave it alone. Only its own volume and the limiter change `click`, and it shows
-    /// on no track and goes to no effect. A caller that limits the result also measures its left and right level.
+    /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders and
+    /// filters, and stay like that. `earlier` is what each track still plays of a song that was open before. It has its
+    /// faders in it already, so the settings leave it alone, and it goes through the filters of its own song. Only
+    /// its own volume and the limiter change `click`, and it shows on no track and goes to no effect. A caller that
+    /// limits the result also measures its left and right level.
     Levels mix(const MixSettings& settings,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,

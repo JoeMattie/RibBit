@@ -512,13 +512,16 @@ template <int width, int height> struct Points {
 } // namespace
 
 SongSounds::SongSounds(const Song& song)
-    : tempo(song.tempo), shuffle(song.shuffle), instruments(song.instruments.begin(), song.instruments.end())
+    : tempo(song.tempo),
+      shuffle(song.shuffle),
+      instruments(song.instruments.begin(), song.instruments.end()),
+      arps(look::instrumentArps(song))
 {
     for (const auto& instrument : song.instruments)
         ownColours.push_back(instrument.colour);
 }
 
-bool colourAlike(const SongSounds& one, const SongSounds& other)
+bool patternsLookAlike(const SongSounds& one, const SongSounds& other)
 {
     constexpr std::array controls{Control::attack,     Control::decay,    Control::sustain,    Control::release,
                                   Control::lengthSync, Control::lengthMs, Control::lengthSteps};
@@ -535,7 +538,7 @@ bool colourAlike(const SongSounds& one, const SongSounds& other)
         return true;
     };
     return one.tempo == other.tempo && one.shuffle == other.shuffle && one.ownColours == other.ownColours &&
-           std::ranges::equal(one.instruments, other.instruments, haveSameTimes);
+           one.arps == other.arps && std::ranges::equal(one.instruments, other.instruments, haveSameTimes);
 }
 
 namespace {
