@@ -1,5 +1,7 @@
 #include "synth/mix/EffectRack.h"
 
+#include "synth/mix/Headroom.h"
+
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -60,7 +62,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
     WatchedEq* watchedEq,
-    WatchedCompressors* watchedCompressors)
+    WatchedPlaces* watchedCompressors)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -78,7 +80,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         Squash squash;
         passage.letThrough(tracks, isEqOnScreen ? watchedEq : nullptr, showsSquash ? &squash : nullptr);
         if (watchedCompressors != nullptr)
-            watchedCompressors->show(number, squash);
+            watchedCompressors->show(number, squash.most, squash.last);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
 }
@@ -120,31 +122,39 @@ void EffectRack::Passage::turnDown(float gain)
     compressor.turnDown(gain);
 }
 
-void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames)
+void EffectRack::addTo(StereoBlock out,
+    const TrackBlocks& heard,
+    const HeardRack& wanted,
+    double stepFrames,
+    WatchedPlaces* watchedReverbs)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
         follow(place, wanted.effects[number]);
         followSends(place, number, wanted);
-        if (!takesSends(place.effect))
-            continue;
+        // One that is switched off rings out, but its picture shows that it is off.
+        const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
+            && isSwitchedOn(place.effect);
+        float loudest = 0;
         const StereoBlock in = twoSides(incoming, out.frames());
-        if (collect(place, heard, in) || !place.isSilent())
-            place.addTo(out, in, stepFrames);
+        if (takesSends(place.effect) && (collect(place, heard, in) || !place.isSilent()))
+            place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        if (watchedReverbs != nullptr)
+            watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }
     leftovers.addTo(out);
     isFirstBlock = false;
     startsAfresh = false;
 }
 
-void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames)
+void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb)
 {
     if (const auto* settings = std::get_if<HeardDelay>(&effect)) {
         delay.follow(*settings, stepFrames);
         delay.addTo(out, in);
     } else if (const auto* room = std::get_if<HeardReverb>(&effect)) {
         reverb.follow(*room, stepFrames);
-        reverb.addTo(out, in);
+        reverb.addTo(out, in, loudestOfReverb);
     }
 }
 

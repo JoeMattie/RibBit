@@ -236,6 +236,12 @@ public:
     /// over. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
+    /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
+    /// track. After Stop it goes on until the reverb has ended. One that is switched off is 0 at once, although it
+    /// still rings out.
+    void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
+    LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
+
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
     /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
@@ -295,7 +301,8 @@ private:
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::atomic<float> songLevel{0};
         WatchedEq eqOnScreen; ///< Watched only while its song is in view.
-        WatchedCompressors compressorsOnScreen; ///< The same.
+        WatchedPlaces compressorsOnScreen; ///< The same.
+        WatchedPlaces reverbsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;
