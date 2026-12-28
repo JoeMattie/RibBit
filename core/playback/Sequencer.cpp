@@ -31,6 +31,7 @@ void Sequencer::carryOnFrom(const Sequencer& old)
     *this = old;
     sampleRate = ownSampleRate;
     clock = MusicClock(sampleRate);
+    clock.setHalfSpeed(old.clock.isAtHalfSpeed());
     releaseRequested = false; // Nothing sounds yet at the new sample rate.
     playedByHand = {};
     restartRequested = playState == PlayState::playing;
@@ -49,24 +50,14 @@ void Sequencer::play(const PlayPosition& from, RingingNotes ringing)
 
 void Sequencer::jumpTo(const PlayPosition& to)
 {
-    if (playState != PlayState::playing)
-        return;
-    jumpRequest = {to.place, to.step};
-    leaveNothingOut();
+    if (playState == PlayState::playing)
+        jumpRequest = {to.place, to.step};
 }
 
 void Sequencer::jumpToPlace(int place)
 {
-    if (playState != PlayState::playing)
-        return;
-    jumpRequest = {place, std::nullopt};
-    leaveNothingOut();
-}
-
-void Sequencer::leaveNothingOut()
-{
-    for (PlayedByHand& track : playedByHand)
-        track.leftOut.reset();
+    if (playState == PlayState::playing)
+        jumpRequest = {place, std::nullopt};
 }
 
 void Sequencer::stop()
@@ -85,6 +76,11 @@ void Sequencer::setOptions(const PlayOptions& newOptions)
 {
     options = newOptions;
     groupIsNew = true;
+}
+
+double Sequencer::stepLength(const Song& song) const
+{
+    return framesPerStep(song.tempo, sampleRate) * (clock.isAtHalfSpeed() ? 2 : 1);
 }
 
 void Sequencer::leaveOut(int track, std::uint32_t visit)
@@ -365,19 +361,23 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
     ++startedSteps;
     const std::int64_t tick = columnStartTick + stepStartTick(current.step, song.shuffle);
     const double stepsLate = clock.ticksMovedByRounding(tick, frame, song.tempo) / ticksPerStep;
-    const double stepLength = framesPerStep(song.tempo, sampleRate);
+    const double framesNow = stepLength(song);
     for (int track = 0; track < trackCount; ++track) {
         PlayedByHand& byHand = playedByHand[static_cast<std::size_t>(track)];
         if (byHand.leftOut == startedSteps)
             continue;
         const Slot& slot = playingSlots.at({track, current.step});
-        if (!std::holds_alternative<Empty>(slot))
+        const auto* note = std::get_if<Note>(&slot);
+        const bool isGlide = note && note->glide;
+        if (isGlide && byHand.letsGo == startedSteps)
+            byHand.letsGo = startedSteps + 1;
+        else if (!isGlide && !std::holds_alternative<Empty>(slot))
             byHand.letsGo.reset();
         const bool letsGo = byHand.letsGo == startedSteps;
         if (std::holds_alternative<Stop>(slot) || endsHeldNotes || letsGo)
             events.push_back({frame, track, NoteRelease{}});
-        if (const auto* note = std::get_if<Note>(&slot)) {
-            NoteStart start{*note, stepLength, current.step, stepsLate};
+        if (note) {
+            NoteStart start{*note, framesNow, current.step, stepsLate};
             start.note.instrument = instrumentInColumn(song, track, *note);
             events.push_back({frame, track, start});
         }

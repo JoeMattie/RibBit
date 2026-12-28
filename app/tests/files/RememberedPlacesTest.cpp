@@ -266,20 +266,20 @@ TEST_CASE("remembered places: WAV and MP3 begin beside the app and share the las
     DeskRig rig{std::move(settings), homes.in(homes.newer)};
     REQUIRE(rig.app.workspace.openSong(tune()));
     rig.settle();
-    const auto askForName = [&rig](SoundFormat format) {
+    const auto askForName = [&rig](ExportFormat format) {
         rig.desk.exportSound();
         offeredBy(rig).format = format;
         rig.answer("Export");
         REQUIRE(rig.windows->isOpen());
         return rig.windows->startedAt;
     };
-    CHECK(askForName(SoundFormat::wav) == homes.newer.getChildFile("Exports/Night bus.wav"));
+    CHECK(askForName(ExportFormat::wav) == homes.newer.getChildFile("Exports/Night bus.wav"));
     const auto forSam = homes.make(homes.newer.getChildFile("Exports/For Sam"));
     rig.windows->choose(forSam.getChildFile("Night bus.wav"));
     rig.settle();
     REQUIRE(rig.asked().contains("Exported"));
     rig.answer("OK");
-    CHECK(askForName(SoundFormat::mp3) == forSam.getChildFile("Night bus.mp3"));
+    CHECK(askForName(ExportFormat::mp3) == forSam.getChildFile("Night bus.mp3"));
     rig.windows->cancel();
     CHECK(homes.used().empty());
 }

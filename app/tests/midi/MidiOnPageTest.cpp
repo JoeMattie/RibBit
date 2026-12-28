@@ -4,7 +4,6 @@
 #include "files/ExportBox.h"
 #include "shell/Picture.h"
 #include "shell/LastInput.h"
-#include "sound/SoundSettings.h"
 #include "synth/ControlTile.h"
 
 #include <chrono>
@@ -112,13 +111,13 @@ struct MidiPage : Exporting<QuickPage> {
     }
 
     juce::Label& midiLine() { return find<juce::Label>(page, "MIDI keyboard"); }
-    void openSoundSettings()
+    void openMidiSettings()
     {
-        button("Options").onClick();
-        settle();
-        button("Sound settings").onClick();
-        settle();
-        REQUIRE(panel() == "Sound settings");
+        for (const auto* text : {"Options", "Settings", "MIDI"}) {
+            button(text).onClick();
+            settle();
+        }
+        REQUIRE(panel() == "Settings");
     }
 
     const juce::String name;
@@ -188,7 +187,7 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
         CHECK(rig.playsKey(60));
     }
     rig.type(escape);
-    rig.openSoundSettings();
+    rig.openMidiSettings();
     CHECK(rig.playsKey(60));
 
     rig.app.workspace.setWriting(true);
@@ -500,12 +499,12 @@ TEST_CASE("a held MIDI key survives a menu or dialog, and ends when another prog
     }
 }
 
-TEST_CASE("Sound settings has a line about MIDI keyboards, which follows what they send")
+TEST_CASE("the settings have a line about MIDI keyboards, which follows what they send")
 {
     LiveEngine::Clock::time_point keyTime{};
     MidiPage rig;
     rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
-    rig.openSoundSettings();
+    rig.openMidiSettings();
     auto& line = rig.midiLine();
     CHECK(line.getText() == "Connected: Keyboard A. Nothing has come from there yet.");
     rig.hit(48);
@@ -521,7 +520,7 @@ TEST_CASE("the line about MIDI keyboards lies inside the panel, below everything
     MidiPage rig{"A keyboard whose name has forty letters."};
     atEachPageSize([&rig](juce::Point<int> size) {
         rig.page.setSize(size.x, size.y);
-        rig.openSoundSettings();
+        rig.openMidiSettings();
         rig.send(juce::MidiMessage::controllerEvent(16, 127, 127));
         const auto& line = rig.midiLine();
         const auto& panel = *line.getParentComponent();
@@ -548,7 +547,7 @@ TEST_CASE("pictures of the line about MIDI keyboards")
         MidiPage rig;
         rig.app.workspace.keyClock = [&keyTime] { return keyTime; };
         rig.page.setSize(1280, 800);
-        rig.openSoundSettings();
+        rig.openMidiSettings();
         CHECK(savePicture(rig.page, juce::File{folder}.getChildFile("midi-connected.png")).wasOk());
         rig.hit(48);
         CHECK(savePicture(rig.page, juce::File{folder}.getChildFile("midi-last.png")).wasOk());

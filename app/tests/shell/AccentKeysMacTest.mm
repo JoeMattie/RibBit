@@ -269,7 +269,7 @@ TEST_CASE("on a Mac, a key press is a repeat only when the system says so about 
 {
     @autoreleasepool {
         CurrentEvent now;
-        CHECK_FALSE(isRepeatOfHeldKey());
+        CHECK_FALSE(isRepeatOfHeldKey().has_value());
         NSEvent* const move = [NSEvent mouseEventWithType:NSEventTypeMouseMoved
                                                  location:NSZeroPoint
                                             modifierFlags:0
@@ -281,12 +281,14 @@ TEST_CASE("on a Mac, a key press is a repeat only when the system says so about 
                                                  pressure:0];
         for (NSEvent* const other :
              {move, keyEvent(NSEventTypeFlagsChanged, keyOfCmd, @"", NSEventModifierFlagCommand),
-              keyEvent(NSEventTypeKeyUp, keyOfX, @"x"), keyEvent(NSEventTypeKeyDown, keyOfX, @"x")}) {
+              keyEvent(NSEventTypeKeyUp, keyOfX, @"x")}) {
             now.event = other;
-            CHECK_FALSE(isRepeatOfHeldKey());
+            CHECK_FALSE(isRepeatOfHeldKey().has_value());
         }
-        now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, true);
-        CHECK(isRepeatOfHeldKey());
+        for (const bool isRepeat : {false, true}) {
+            now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, isRepeat);
+            CHECK(isRepeatOfHeldKey() == std::optional{isRepeat});
+        }
     }
 }
 

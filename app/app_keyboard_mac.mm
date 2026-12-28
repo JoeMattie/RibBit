@@ -114,11 +114,11 @@ AccentKeys::~AccentKeys()
     [NSEvent removeMonitor:static_cast<id>(listener)];
 }
 
-bool isRepeatOfHeldKey()
+std::optional<bool> isRepeatOfHeldKey()
 {
     NSEvent* const event = NSApp.currentEvent;
     if (event == nil || event.type != NSEventTypeKeyDown)
-        return false;
+        return std::nullopt;
     return event.isARepeat;
 }
 

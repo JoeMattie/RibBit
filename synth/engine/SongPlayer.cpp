@@ -1,7 +1,5 @@
 #include "synth/engine/SongPlayer.h"
 
-#include "core/playback/Timing.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -34,6 +32,12 @@ bool isStartOrStop(const PlayerCommand& command)
 bool isNoteStart(const NoteEvent& event)
 {
     return std::holds_alternative<NoteStart>(event.action);
+}
+
+bool isGlide(const NoteEvent& event)
+{
+    const auto* start = std::get_if<NoteStart>(&event.action);
+    return start && start->note.glide;
 }
 
 Layer layerOf(const Touch& touch)
@@ -107,7 +111,7 @@ Levels SongPlayer::renderSlice(
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    synth.render(events, song.instruments(), sequencer.stepLength(song.song()), tracks, earlier);
     return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out, click);
 }
 
@@ -212,7 +216,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (note.state == Sounding::shortTap)
         events.push_back({0, command.track, NoteRelease{}, layer});
 
-    const double stepFrames = framesPerStep(song.tempo, sampleRate);
+    const double stepFrames = sequencer.stepLength(song);
     events.push_back({0, command.track, NoteStart{command.note, stepFrames}, layer});
     note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
@@ -220,6 +224,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (layer != Layer::main)
         return;
     sequencer.keepHolding(command.track);
+    note.isRecorded = command.visit.has_value();
     if (command.visit)
         sequencer.leaveOut(command.track, *command.visit);
 }
@@ -247,6 +252,11 @@ void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 void SongPlayer::carryOut(const SetMetronome& command, const Song&)
 {
     metronome.setOn(command.isOn);
+}
+
+void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
+{
+    sequencer.setHalfSpeed(command.isOn);
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
@@ -290,8 +300,9 @@ void SongPlayer::releaseSounded(Layer layer, int track, std::size_t firstSongEve
 
     const std::ranges::subrange songEvents(
         events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
-    const auto takeover = std::ranges::find_if(
-        songEvents, [&](const NoteEvent& event) { return event.track == track && event.layer == layer; });
+    const auto takeover = std::ranges::find_if(songEvents, [&](const NoteEvent& event) {
+        return event.track == track && event.layer == layer && !(note.isRecorded && isGlide(event));
+    });
     const bool isTakenOver = takeover != songEvents.end();
     const int end = isTakenOver ? takeover->frame : frameCount;
 

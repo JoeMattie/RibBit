@@ -1,6 +1,7 @@
 #include "SongDesk.h"
 #include "HomeNews.h"
 #include "Paths.h"
+#include "export/midi/MidiFile.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/RunFolder.h"
@@ -60,8 +61,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       browsed(std::move(files.browsed)),
       savedPlaces(realDisk(), folders),
       spare(folders, files.disk),
-      pictures(folders.saves, files.disk,
-               [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
+      smallFiles(folders.saves, files.disk,
+                 [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -302,6 +303,7 @@ void SongDesk::showNotOpened(const Source& source, const Error& error)
 // Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
 bool SongDesk::isStillAgreed(const Leaving& leaving)
 {
+    workspace.finishRecording();
     if (editor.snapshot() == leaving.song)
         return true;
     tellKeeper(); // It needs its recovery copies again.
@@ -392,6 +394,7 @@ void SongDesk::leaveSong(const AskToSave& askToSave, std::function<void(const Le
             afterFailedSaves = [this, askToSave, then] { leaveSong(askToSave, then); };
             return;
         }
+        workspace.finishRecording(); // Or its last note could come after the song was saved.
         if (!keeper->hasUnsavedChanges())
             return then({.song = editor.snapshot(), .isSaved = true});
 
@@ -821,12 +824,17 @@ void SongDesk::exportSound()
     if (!isFree() || sound->isRunning())
         return;
     const auto song = songIn(file());
-    if (const auto why = whyNothingToExport(*song))
+    if (const auto why = whyNoNotesToExport(*song))
         return ask(questions::nothingToExport(*why), {});
-    const auto question = questions::exportSound({rememberedExportChoices(settings), sound->whyNoMp3()});
+    const auto question = questions::exportSong({rememberedExportChoices(settings), sound->whyNoMp3()});
     ask(question, {[this, song, offer = question.exportOffer, offered = question.exportOffer->choices] {
             rememberExportChoices(offered, offer->choices, settings);
-            exportSoundAs(offer->choices, song);
+            if (offer->choices.format == ExportFormat::midi)
+                exportMidi(song);
+            else if (const auto why = whyNothingToExport(*song)) // For sound, the volumes count too.
+                ask(questions::nothingToExport(*why), {});
+            else
+                exportSoundAs(offer->choices, song);
         }});
 }
 
@@ -843,12 +851,37 @@ void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song
     const auto tell = [this](const juce::File& file) {
         ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
     };
-    const auto isMp3 = choices.format == SoundFormat::mp3;
+    const auto isMp3 = choices.format == ExportFormat::mp3;
     startExport({{.heading = isMp3 ? "Export MP3" : "Export WAV",
                   .folderSetting = exportFolderSetting,
                   .usualFolder = folders.exports,
                   .title = nameForSound(),
                   .ending = isMp3 ? ".mp3" : ".wav"},
+                 write,
+                 tell});
+}
+
+void SongDesk::exportMidi(const SongState& song)
+{
+    const auto tracksInFile = std::make_shared<int>(0);
+    const auto write = [this, song, tracksInFile](const Place& place, const ThenEnd& then) {
+        const auto saveIt = [song, tracksInFile, place](FileSaver& saver) {
+            const auto midi = makeMidiFile(*song);
+            *tracksInFile = midi.tracksWithNotes;
+            return saveBytes(saver, midi.bytes, place.file, place.agreed);
+        };
+        smallFiles.save(place.file, saveIt, then);
+    };
+    const auto tell = [this, song, tracksInFile](const juce::File& file) {
+        ask(questions::midiExported(file, questions::leftOut(leftOutTracks(*song)), *tracksInFile),
+            {{}, [this, file] { showInFolder(file); }});
+    };
+    // The tempo is in the name for programs that do not take it from the file.
+    startExport({{.heading = "Export MIDI",
+                  .folderSetting = exportFolderSetting,
+                  .usualFolder = folders.exports,
+                  .title = nameForSound(),
+                  .ending = " " + juce::String(song->tempo.value()) + " BPM.mid"},
                  write,
                  tell});
 }
@@ -863,7 +896,7 @@ void SongDesk::savePicture(const juce::File& song, std::function<juce::Image()> 
         const auto saveIt = [draw, place](FileSaver& saver) {
             return savePng(saver, draw(), place.file, place.agreed);
         };
-        pictures.save(place.file, saveIt, then);
+        smallFiles.save(place.file, saveIt, then);
     };
     const auto tell = [this](const juce::File& file) {
         ask(questions::pictureSaved(file), {{}, [this, file] { showInFolder(file); }});
