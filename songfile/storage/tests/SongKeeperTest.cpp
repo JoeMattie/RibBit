@@ -262,6 +262,20 @@ TEST_CASE("Don't save, and deleting fails")
     CHECK(rig.offered().empty());
 }
 
+TEST_CASE("Don't save, and then the song stays open after all: it has a copy again, without an edit")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    CHECK(rig.app->dropCopies());
+    rig.app->wait(8);
+    CHECK(rig.offered().empty());
+    rig.keeper().songChanged(rig.keeper().songToExport().song);
+    rig.app->wait(8);
+    CHECK(rig.dot());
+    CHECK(rig.offered() == Names{"B"});
+}
+
 TEST_CASE("Close anyway: the next song has no dot, and the copy goes as soon as that works")
 {
     SavedRig rig;
