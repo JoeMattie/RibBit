@@ -38,8 +38,9 @@ struct FolderContents {
 };
 
 /// Give it a whole path, from the drive on. It changes nothing, and stops early when goOn says no. A slow drive can hold
-/// it up for as long as it likes, so see FolderReader.
-FolderContents readFolder(Disk& disk, const std::filesystem::path& folder, const GoOn& goOn = {});
+/// it up for as long as it likes, so see FolderReader. It leaves out the files for which isNoSong says yes.
+FolderContents readFolder(Disk& disk, const std::filesystem::path& folder, const GoOn& goOn = {},
+                          const std::function<bool(const std::filesystem::path& file)>& isNoSong = {});
 
 /// Where the way up leads. Nothing at the top of a drive, because only the list of drives is above it. The drives are
 /// those that the reader has, so that it also works for a drive that is not under /Volumes. No disk is asked, so it
@@ -78,6 +79,8 @@ public:
         std::function<void(std::function<void()>)> screen;
         /// What the person's system calls the drive. It can take as long as the drive does, and has a thread of its own.
         std::function<std::string(const std::filesystem::path& drive)> nameOfDrive;
+        /// For a file that is called like a song. Runs on the thread that reads the folder.
+        std::function<bool(const std::filesystem::path& file)> isNoSong = {};
     };
 
     explicit FolderReader(Parts parts);

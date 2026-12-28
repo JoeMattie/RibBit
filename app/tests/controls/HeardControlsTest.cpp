@@ -60,7 +60,8 @@ struct HeardRig {
                              .isPlaying = isPlaying,
                              .playCommand = playCommand,
                              .now = now,
-                             .delaySeconds = delay});
+                             .delaySeconds = delay,
+                             .isCovered = isCovered});
     }
     /// So many steps of an eighth of a second. The screen looks every hundredth of a second.
     void run(double steps)
@@ -93,6 +94,7 @@ struct HeardRig {
     double delay = 0;
     std::uint64_t playCommand = 0;
     bool isPlaying = false;
+    bool isCovered = false;
 };
 
 } // namespace
@@ -125,7 +127,10 @@ TEST_CASE("a change by hand is on the screen at once and stays there, although o
     rig.run(5);
     REQUIRE(rig.shownCutoff() == 4000);
     double wanted = 1000;
-    SUBCASE("another value") { rig.change(cutoff, 1000.0); }
+    SUBCASE("another value")
+    {
+        rig.change(cutoff, 1000.0);
+    }
     SUBCASE("the value that the song has already")
     {
         wanted = 400;
@@ -288,4 +293,21 @@ TEST_CASE("a song that comes back while it plays shows at once what is heard, an
     CHECK(rig.shownCutoff() == 4000);
     rig.run(1.6);
     CHECK(rig.shownCutoff() == 800);
+}
+
+TEST_CASE("when an armed note gives the controls back, they show at once what is heard")
+{
+    HeardRig rig;
+    const auto view = rig.heard.show(HeardControls::Part::instrument);
+    rig.delay = 0.2;
+    rig.play();
+    rig.run(4);
+    REQUIRE(rig.shownCutoff() == 4000);
+    rig.isCovered = true;
+    CHECK(rig.refresh());
+    rig.run(0.5);
+    CHECK(rig.shownCutoff() == 400);
+    rig.isCovered = false;
+    CHECK(rig.refresh());
+    CHECK(rig.shownCutoff() == 4000);
 }

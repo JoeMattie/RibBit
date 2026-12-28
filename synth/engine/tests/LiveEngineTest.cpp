@@ -133,6 +133,38 @@ TEST_CASE("the level of the song has what still fades of the song that was open 
     CHECK(levels.song == doctest::Approx(levels.tracks[2]));
 }
 
+TEST_CASE("what comes out of an EQ goes to the screen only while that one is watched, also after another sample rate")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedEq& watched = rig.engine.watchedEq();
+    rig.engine.play({0, 0});
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 0);
+    watched.watch(4);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 0);
+
+    watched.watch(3);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(watched.framesHeard() == 480);
+    std::vector<float> left(480), right(480);
+    watched.copyNewest({left, right});
+    CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+
+    rig.engine.prepare(44100.0, 480);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 960);
+    watched.watch(std::nullopt);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 960);
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;

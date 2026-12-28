@@ -34,6 +34,7 @@ public:
         InstrumentNumber number;
         Identity sound;
         int armings;
+        int songsShown;
 
         bool operator==(const SoundAt&) const = default;
         bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }
@@ -96,6 +97,7 @@ public:
     };
     std::optional<ControlAt> controlHere(const ControlInfo&) const;
     bool isStillOn(const std::optional<ControlAt>& control) const;
+    int historySteps() const { return workspace.historySteps(); }
 
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
@@ -112,9 +114,9 @@ public:
     void followSong();
 
     // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
-    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and what
-    // somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show what
-    // is heard while the song plays, and what somebody does to them goes into the song. See
+    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and
+    // what somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show
+    // what is heard while the song plays, and what somebody does to them goes into the song. See
     // Workspace::songOnControls().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
