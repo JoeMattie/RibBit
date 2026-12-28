@@ -643,7 +643,7 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
 TEST_CASE("the name of the stereo shines on the glass in place of the number, and is darker while it is off")
 {
     StereoRig rig;
-    const juce::Rectangle glass{108, 18, 110, 11}; // Above the dolphins, up to the value at the right.
+    const juce::Rectangle glass{105, 18, 115, 11}; // Above the dolphins, from the dial to the value.
     const auto placeOf = [](const juce::Image& picture, int brightness) {
         juce::Rectangle<int> seen;
         for (int y = 0; y < picture.getHeight(); ++y)
@@ -655,8 +655,11 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
     const auto lit = placeOf(rig.picture(glass), 180);
     CAPTURE(lit.toString());
     CHECK(lit.getWidth() > 2 * 92);
-    CHECK(lit.getWidth() < 2 * 98);
+    CHECK(lit.getWidth() < 2 * 99);
     CHECK(lit.getHeight() > 2 * 7);
+    const auto& dial = rig.stereo().dial;
+    const auto dialField = rig.card().getLocalArea(&dial, dial.getLocalBounds());
+    CHECK(2 * glass.getX() + lit.getX() > 2 * dialField.getRight()); // Or its light would cut off the first letter.
     CHECK(rig.value() == "Depth 70%");
 
     rig.set(Pumper{.isOn = false});

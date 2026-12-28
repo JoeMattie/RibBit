@@ -158,7 +158,7 @@ std::shared_ptr<const PedalDesign> stereoPumper()
     design.paintScreen = [name, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
                                                            const SoundNow& sound) {
         constexpr int left = 109, top = 23, width = 232, height = 56; // With the glow around the points.
-        const juce::Point<float> placeOfName{105, 16};
+        const juce::Point<float> placeOfName{108, 16}; // The light of the dial covers what is left of it.
         constexpr float withoutLight = 0.6f; // It can still be read.
         if (!isSwitchedOn(effect))
             return name.draw(g, placeOfName, withoutLight);
