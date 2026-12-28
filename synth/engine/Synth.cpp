@@ -27,7 +27,7 @@ void Synth::render(std::span<const NoteEvent> events,
         const int frames = end - rendered;
         for (std::size_t track = 0; frames > 0 && track < tracks.size(); ++track) {
             for (TrackVoices* voices : {&tracks[track], &previews[track]}) {
-                voices->addTo(out[track].part(rendered, frames), instruments, framesPerStep);
+                voices->addTo(out[track].part(rendered, frames), instruments, framesPerStep, solo);
                 voices->addEarlierSongTo(earlier[track].part(rendered, frames));
             }
         }

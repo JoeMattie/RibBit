@@ -299,7 +299,7 @@ void playsAsTheSpecSays(int sessions, int blocks)
 /// Four places of one step, one after the other.
 Song fourShortPlaces()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     while (song.order.size() < 4)
         addTo(song);
     for (int place = 0; place < 4; ++place)
@@ -394,7 +394,7 @@ TEST_CASE("a looped group goes on when it is deleted and brought back before the
 TEST_CASE("a waiting jump goes to its place, whatever plays there by then")
 {
     constexpr PatternId tapped{5};
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     addTo(song).at({0, 9}) = Note{};
     REQUIRE(song.order[1].at(0) == tapped);
     addTo(song);

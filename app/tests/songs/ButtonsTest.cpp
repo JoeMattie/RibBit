@@ -205,6 +205,21 @@ TEST_CASE("NEW, CLONE and REPEAT on one pattern go into the slot to the right")
     CHECK(rig.selectedInView() == "2:2");
 }
 
+TEST_CASE("in a new song, NEW puts pattern 01 to the right of 00, and leaves the rows below empty")
+{
+    SongRig rig;
+    REQUIRE(rig.app.workspace.openSong(makeNewSong(), 0).ok());
+    rig.deliverChanges();
+    CHECK(rig.order() == "00");
+    CHECK(rig.selected() == "1:1");
+    rig.press("New");
+    CHECK(rig.order() == "00 01");
+    CHECK(rig.selected() == "2:1");
+    rig.undo();
+    CHECK(rig.order() == "00");
+    CHECK(rig.selected() == "1:1");
+}
+
 TEST_CASE("when the slot to the right is taken, NEW, CLONE and REPEAT put a new column in between")
 {
     SongRig rig({{0, 1}, {2, 3}});

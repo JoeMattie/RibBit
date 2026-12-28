@@ -186,7 +186,7 @@ TEST_CASE("Clone and Select end when other patterns come into the column or anot
         rig.put(0, 0, note);
         rig.workspace.select(SlotRect::single({0, 0}));
         rig.begin(button);
-        REQUIRE(rig.workspace.openSong(makeNewSong()).ok());
+        REQUIRE(rig.workspace.openSong(songWithFourPatterns()).ok());
         CHECK_FALSE(rig.workspace.isHalfDone());
     }
 }

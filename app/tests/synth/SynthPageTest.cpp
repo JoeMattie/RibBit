@@ -1412,6 +1412,10 @@ TEST_CASE("pictures of the page")
                 save("list");
             switchView();
             save(sound);
+            if (sound == sounds[2]) {
+                test::press(view, "Oscillator 1 solo");
+                save("solo");
+            }
         }
         test::press(view, "Save as");
         test::press(view, "Custom 1");

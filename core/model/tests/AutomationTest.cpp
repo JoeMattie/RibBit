@@ -1,4 +1,5 @@
 #include "core/model/Song.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -107,7 +108,7 @@ TEST_CASE("a pattern with an automation note is another one, and not an empty on
 
 TEST_CASE("a song says when it has too much automation, or some that is not right")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     Automation& automation = song.patterns.front().automation;
 
     SUBCASE("changes in one note")

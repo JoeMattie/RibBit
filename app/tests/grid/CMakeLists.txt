@@ -42,6 +42,7 @@ iconsequence_app_test(grid SOURCES
     PitchDragPlayingTest.cpp
     PlayingTest.cpp
     RaisedNoteTest.cpp
+    RowWithoutPatternTest.cpp
     SelectedPitchesPlayingTest.cpp
     TailEditsTest.cpp
     WheelTest.cpp
