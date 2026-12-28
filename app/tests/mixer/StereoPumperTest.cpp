@@ -182,6 +182,9 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
     for (int click = 0; click < 5; ++click)
         rig.click(padRight); // The pad leaves the keyboard where it is.
     REQUIRE(rig.value() == "Shape 50%");
+    rig.window.setSize(1248, 165 + 377); // As in the app, the sends are in the same window.
+    rig.window.addAndMakeVisible(rig.board());
+    rig.board().setTopLeftPosition(0, 165);
     auto& send = rig.send(3, 1);
     send.grabKeyboardFocus();
     REQUIRE(send.hasKeyboardFocus(false));
