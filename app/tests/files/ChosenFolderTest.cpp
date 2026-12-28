@@ -315,6 +315,11 @@ TEST_CASE("chosen folder: a drive that does not answer holds nobody up, and coun
     }
     SUBCASE("when somebody chooses it")
     {
+        const auto isTried = std::make_shared<std::atomic<bool>>(false);
+        disk.insteadOfMakeFile = [isTried](const auto&) {
+            *isTried = true; // Nothing else is asked after this, and saving into a full folder counts as allowed.
+            return std::optional{DiskResult::full};
+        };
         ExportsRig rig{{}, std::nullopt, disk};
         rig.openFolderWindow();
         slow.stop();
@@ -323,8 +328,10 @@ TEST_CASE("chosen folder: a drive that does not answer holds nobody up, and coun
         CHECK(rig.asked() == cannotBeUsed);
         CHECK(rig.askedText().contains("The drive does not answer."));
         rig.answer("Cancel");
+        CHECK_FALSE(*isTried);
         slow.answer();
-        juce::Thread::sleep(20);
+        rig.waitFor([&] { return isTried->load(); });
+        juce::Thread::sleep(20); // The other thread only has to hand over its answer now.
         rig.settle();
         CHECK(rig.begins() == rig.folders.exports); // Too late, because the app has said that nothing has changed.
     }
