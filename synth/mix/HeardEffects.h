@@ -72,7 +72,7 @@ struct HeardCompressor {
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
 };
 
-using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardCompressor>;
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor>;
 
 /// Everything that the rack goes by.
 struct HeardRack {

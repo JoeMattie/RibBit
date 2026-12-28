@@ -346,6 +346,45 @@ TEST_CASE("the echoes of a track have its filtered sound, wherever the filter st
     CHECK(soundOf(song, 6 * step) == filterLast);
 }
 
+TEST_CASE("an EQ changes only the tracks that go through it, and with all bands at 0 dB no sample at all")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    Eq quieter;
+    for (EqBand& band : quieter.bands)
+        band = {.frequency = EqFrequency{400}, .gain = EqGain{EqGain::lowest}, .q = EqQ{EqQ::lowest}};
+    song.effects[4] = quieter;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(loudest(soundOf(song, 2 * step)) < 0.5f * loudest(dry));
+    quieter.isOn = false;
+    song.effects[4] = quieter;
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.effects[4] = Eq{};
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("the echoes of a track have the sound of its EQ, wherever that stands")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    Eq louder;
+    louder.bands[2] = {.frequency = EqFrequency{400}, .gain = EqGain{EqGain::highest}, .q = EqQ{EqQ::lowest}};
+    song.effects[1] = louder;
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() > 2 * before);
+
+    const std::vector<float> eqLast = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == eqLast);
+}
+
 TEST_CASE("a compressor squashes the tracks that go through it, and changes no sample of the others")
 {
     Song song = shortNoteWithEchoes();

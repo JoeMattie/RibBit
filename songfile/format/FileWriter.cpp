@@ -35,6 +35,8 @@ int versionFor(const Effect& effect)
         return filterVersion;
     if (std::holds_alternative<Compressor>(effect))
         return compressorVersion;
+    if (std::holds_alternative<Eq>(effect))
+        return eqVersion;
     return effectsVersion;
 }
 
@@ -60,6 +62,7 @@ private:
     void writeEffect(const Reverb& reverb);
     void writeEffect(const TrackFilter& filter);
     void writeEffect(const Compressor& compressor);
+    void writeEffect(const Eq& eq);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
@@ -290,6 +293,27 @@ void FileWriter::writeEffect(const Compressor& compressor)
     whole("release_ms", compressor.release.value());
     json.name("gain");
     json.number(compressor.gain.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Eq& eq)
+{
+    writeKind("eq", eq.isOn);
+    json.name("settings");
+    json.beginObject();
+    json.name("bands");
+    json.beginList();
+    for (const EqBand& band : eq.bands) {
+        json.beginObject();
+        text("type", nameInFile(band.type));
+        whole("frequency", band.frequency.value());
+        json.name("gain");
+        json.number(band.gain.value() / 2.0);
+        json.name("q");
+        json.number(band.q.value() / 10.0);
+        json.endObject();
+    }
+    json.endList();
     json.endObject();
 }
 

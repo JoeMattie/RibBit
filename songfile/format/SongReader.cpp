@@ -57,11 +57,11 @@ std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* r
     return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
 }
 
-TrackFilter::Type readFilterType(FieldReader& fields, TrackFilter::Type fallback)
+template <typename Type>
+Type readType(FieldReader& fields, std::initializer_list<Type> all, Type fallback)
 {
-    using Type = TrackFilter::Type;
     const JsonValue source = fields.any("type");
-    for (const Type type : {Type::low, Type::band, Type::high})
+    for (const Type type : all)
         if (source.text() == nameInFile(type))
             return type;
     if (source.exists())
@@ -108,6 +108,8 @@ private:
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
     Compressor readCompressor(const std::string& part, JsonValue source);
+    Eq readEq(const std::string& part, JsonValue source);
+    void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -348,6 +350,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readFilter(part, fields.object("settings")));
     if (kind.text() == "compressor")
         return withSwitch(readCompressor(part, fields.object("settings")));
+    if (kind.text() == "eq")
+        return withSwitch(readEq(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -392,11 +396,12 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
 
 TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
 {
+    using Type = TrackFilter::Type;
     TrackFilter filter;
     if (!source.exists())
         return filter;
     FieldReader fields(source, {"type", "cutoff", "resonance"});
-    filter.type = readFilterType(fields, filter.type);
+    filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
     notes.add(part, fields);
@@ -416,6 +421,39 @@ Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
     compressor.gain = readParts(fields, "gain", compressor.gain, 2);
     notes.add(part, fields);
     return compressor;
+}
+
+/// A band that is not in the list stays as in a new EQ.
+Eq SongReader::readEq(const std::string& part, JsonValue source)
+{
+    Eq eq;
+    if (!source.exists())
+        return eq;
+    FieldReader fields(source, {"bands"});
+    if (const JsonValue list = fields.list("bands"); list.exists()) {
+        if (list.members().size() != eq.bands.size())
+            fields.markRepaired("bands");
+        std::size_t number = 0;
+        for (const JsonMember& member : list.members()) {
+            if (number == eq.bands.size())
+                break;
+            EqBand& band = eq.bands.at(number++);
+            readEqBand(band, part + ", band " + std::to_string(number), member.value);
+        }
+    }
+    notes.add(part, fields);
+    return eq;
+}
+
+void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue source)
+{
+    using Type = EqBand::Type;
+    FieldReader fields(source, {"type", "frequency", "gain", "q"});
+    band.type = readType(fields, {Type::bell, Type::shelf, Type::pass}, band.type);
+    band.frequency = fields.bounded("frequency", band.frequency);
+    band.gain = readParts(fields, "gain", band.gain, 2);
+    band.q = readParts(fields, "q", band.q, 10);
+    notes.add(part, fields);
 }
 
 void SongReader::readMaster()

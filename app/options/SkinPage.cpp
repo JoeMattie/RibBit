@@ -17,7 +17,14 @@ constexpr int headingHeight = 18, fieldWidth = 152, tileWidth = 148, fieldHeight
               gapBelowField = 4;
 constexpr int heightOfGroup = 2 * fieldHeight + gapBelowField;
 constexpr int leftOfColours = 8, leftOfNotes = 482, leftOfInstruments = 798, leftOfAllNotes = 940;
-constexpr int strengthWidth = 128, allNotesWidth = 302, hintHeight = 20, spaceAboveHint = 12;
+constexpr int strengthWidth = 128, allNotesWidth = 302;
+
+// There is room for three rows. The last one is for two colours and the hint.
+juce::Rectangle<int> placeInGroup(int left, int width, int column, int row)
+{
+    return {left + column * (width + gapBesideField), headingHeight + row * (fieldHeight + gapBelowField), width,
+            fieldHeight};
+}
 
 struct PickedField {
     const char *name, *explanation;
@@ -29,7 +36,10 @@ constexpr std::array pickedFields{
     PickedField{"Buttons", "Buttons and fields. Their edges and the quiet words go along", &OwnSkin::buttons},
     PickedField{"Words", "Words. The edges of buttons and the quiet words go along", &OwnSkin::words},
     PickedField{"On and chosen", "Whatever is on, chosen or filled", &OwnSkin::on},
-    PickedField{"Record, Clear", "Record, Clear and what they mark", &OwnSkin::record}};
+    PickedField{"Record, Clear", "Record, Clear and what they mark", &OwnSkin::record},
+    PickedField{"Automation", "Automation notes, and the edges of the controls that a note changes",
+                &OwnSkin::automation},
+    PickedField{"Automation page", "What is behind the automation notes of a pattern", &OwnSkin::automationPage}};
 
 const look::NamedSkin& firstOf(const OwnSkin& skin)
 {
@@ -144,7 +154,8 @@ public:
 private:
     void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
     {
-        constexpr float spaceAround = 7.0f, besidePatch = 9.0f, spaceOnTheRight = 3.0f;
+        constexpr float spaceAround = 7.0f, besidePatch = 9.0f, spaceOnTheRight = 3.0f, neverSquashed = 1.0f;
+        constexpr int mostLines = 2;
         look::drawButtonBody(g, *this, getLocalBounds(), look::colour::control,
                              getToggleState() ? look::colour::active : look::colour::outline, isHovered, isPressed);
         auto area = getLocalBounds().toFloat().reduced(spaceAround);
@@ -155,9 +166,8 @@ private:
         g.drawRoundedRectangle(patch, look::size::corner, 1.0f);
         g.setColour(look::colour::text);
         g.setFont(look::font::body());
-        g.drawText(getName(),
-                   area.withTrimmedLeft(besidePatch).withRight(static_cast<float>(getWidth()) - spaceOnTheRight),
-                   juce::Justification::centredLeft);
+        area = area.withTrimmedLeft(besidePatch).withRight(static_cast<float>(getWidth()) - spaceOnTheRight);
+        g.drawFittedText(getName(), area.toNearestInt(), juce::Justification::centredLeft, mostLines, neverSquashed);
     }
 
     juce::Colour colour;
@@ -419,25 +429,17 @@ void SkinPage::paint(juce::Graphics& g)
         "Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, brings "
         "back what " +
             firstOf(skin).name + " has.",
-        getLocalBounds()
-            .withTrimmedTop(headingHeight + heightOfGroup + spaceAboveHint)
-            .withLeft(leftOfColours)
-            .removeFromTop(hintHeight),
-        juce::Justification::centredLeft);
+        placeInGroup(leftOfColours, fieldWidth, 2, 2).withRight(getWidth()), juce::Justification::centredLeft);
 }
 
 void SkinPage::resized()
 {
-    const auto place = [](int left, int width, int column, int row) {
-        return juce::Rectangle<int>{left + column * (width + gapBesideField),
-                                    headingHeight + row * (fieldHeight + gapBelowField), width, fieldHeight};
-    };
     for (int index = 0; index < colourFields.size(); ++index)
-        colourFields[index]->setBounds(place(leftOfColours, fieldWidth, index % 3, index / 3));
-    tiles[0].tile->setBounds(place(leftOfNotes, tileWidth, 0, 0));
-    tiles[1].tile->setBounds(place(leftOfNotes, tileWidth, 1, 0));
-    tiles[2].tile->setBounds(place(leftOfNotes, tileWidth, 0, 1));
-    tiles[3].tile->setBounds(place(leftOfInstruments, strengthWidth, 0, 0));
+        colourFields[index]->setBounds(placeInGroup(leftOfColours, fieldWidth, index % 3, index / 3));
+    tiles[0].tile->setBounds(placeInGroup(leftOfNotes, tileWidth, 0, 0));
+    tiles[1].tile->setBounds(placeInGroup(leftOfNotes, tileWidth, 1, 0));
+    tiles[2].tile->setBounds(placeInGroup(leftOfNotes, tileWidth, 0, 1));
+    tiles[3].tile->setBounds(placeInGroup(leftOfInstruments, strengthWidth, 0, 0));
     allNotes->setBounds(leftOfAllNotes, headingHeight, allNotesWidth, heightOfGroup);
 }
 

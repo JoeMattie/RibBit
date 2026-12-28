@@ -344,9 +344,16 @@ TEST_CASE("a compressor starts afresh once, and only when it is told to")
     CHECK_FALSE(notTold.isLikeNew());
 }
 
-TEST_CASE("a compressor goes on as before while a filter rings into it")
+TEST_CASE("a compressor goes on as before while something rings into it")
 {
-    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    Effect ringing;
+    SUBCASE("a filter") { ringing = TrackFilter{.cutoff = Cutoff{100}, .resonance = Resonance{100}}; }
+    SUBCASE("an EQ")
+    {
+        Eq eq;
+        eq.bands[1] = {.frequency = EqFrequency{100}, .gain = EqGain{EqGain::highest}, .q = EqQ{EqQ::highest}};
+        ringing = eq;
+    }
     SlowCompressor one(ringing);
     SlowCompressor other(ringing);
     REQUIRE(one.rack.isRinging());

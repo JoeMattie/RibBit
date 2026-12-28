@@ -344,3 +344,84 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
     check("\"gain\": 7.5", "\"gain\": 1e300", "gain",
         [](Compressor& compressor) { compressor.gain = CompressorGain{48}; });
 }
+
+TEST_CASE("a song with an EQ opens, and is written back as it is")
+{
+    using Type = EqBand::Type;
+    const std::string text = test::songWithEq();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    const Eq expected{.bands = {{{Type::pass, EqFrequency{20}, EqGain{0}, EqQ{3}},
+                          {Type::bell, EqFrequency{345}, EqGain{-15}, EqQ{13}},
+                          {Type::bell, EqFrequency{1000}, EqGain{1}, EqQ{10}},
+                          {Type::bell, EqFrequency{6789}, EqGain{36}, EqQ{100}},
+                          {Type::shelf, EqFrequency{20000}, EqGain{-36}, EqQ{7}}}},
+        .isOn = false};
+    CHECK(song.song.effects[7] == Effect{expected});
+}
+
+TEST_CASE("only a song with an EQ gets the number of the EQ, also beside a filter")
+{
+    CHECK(eqVersion > filterVersion);
+    CHECK(songFile.version >= eqVersion);
+    Song song = opened(test::songWithFilter()).song;
+    song.effects[3] = Eq{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+}
+
+TEST_CASE("each gain and each Q of an EQ comes back from the file as it was")
+{
+    Song song = opened(test::songWithEq()).song;
+    for (int step = 0; step <= EqQ::highest - EqQ::lowest; ++step) {
+        const EqGain gain{EqGain::lowest + step % (EqGain::highest - EqGain::lowest + 1)};
+        Eq eq;
+        eq.bands.fill({.gain = gain, .q = EqQ{EqQ::lowest + step}});
+        song.effects[7] = eq;
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the bands of an EQ that another program has written wrong are repaired")
+{
+    const Eq good = std::get<Eq>(opened(test::songWithEq()).song.effects[7]);
+    const auto check = [](const std::string& right, const std::string& wrong, const std::string& what, const Eq& eq) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithEq(), right, wrong));
+        CHECK(song.song.effects[7] == Effect{eq});
+        CHECK(song.report.repairs.kept() == Lines{what});
+    };
+    const auto withSecond = [&](const std::function<void(EqBand&)>& change) {
+        Eq eq = good;
+        change(eq.bands[1]);
+        return eq;
+    };
+    check("\"gain\": -7.5", "\"gain\": -7.4", "FX 8, band 2: gain", good);
+    check("\"gain\": -7.5", "\"gain\": 1e300", "FX 8, band 2: gain",
+        withSecond([](EqBand& band) { band.gain = EqGain{36}; }));
+    check("\"gain\": -7.5", "\"gain\": \"loud\"", "FX 8, band 2: gain",
+        withSecond([](EqBand& band) { band.gain = EqGain{0}; }));
+    check("\"q\": 1.3", "\"q\": 0", "FX 8, band 2: q", withSecond([](EqBand& band) { band.q = EqQ{3}; }));
+    check("\"frequency\": 345", "\"frequency\": 19", "FX 8, band 2: frequency",
+        withSecond([](EqBand& band) { band.frequency = EqFrequency{20}; }));
+
+    Eq usualType = good;
+    usualType.bands[0].type = EqBand::Type::shelf;
+    check("\"type\": \"pass\"", "\"type\": \"wall\"", "FX 8, band 1: type", usualType);
+
+    const std::string text = test::songWithEq();
+    const std::size_t lastBand = text.find(",\n          {\n            \"type\": \"shelf\"");
+    REQUIRE(lastBand != std::string::npos);
+    const std::size_t end = text.find("\n        ]", lastBand);
+    const std::string band = text.substr(lastBand, end - lastBand);
+    Eq usualLast = good;
+    usualLast.bands[4] = Eq{}.bands[4];
+    check(band, "", "FX 8: bands", usualLast);
+    check(band, band + band, "FX 8: bands", good);
+    check(band, ",\n          7", "FX 8, band 5: all of it", usualLast);
+}

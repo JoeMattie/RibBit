@@ -28,6 +28,10 @@ public:
     // come.
     std::function<void()> onStay = [] {};
 
+    // Whether something around it takes this movement of the wheel.
+    std::function<bool(const juce::MouseEvent&, const juce::MouseWheelDetails&)> leavesWheel =
+        [](const auto&, const auto&) { return false; };
+
     RightClick rightClick;
 
     void mouseDown(const juce::MouseEvent&) override;

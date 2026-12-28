@@ -27,6 +27,9 @@ public:
     /// Screen's thread.
     std::uint64_t commandsSent() const { return sent; }
 
+    /// Screen's thread. How many songs were sent so far, which is also the number of the last one.
+    std::uint64_t songsSent() const { return sentSongs; }
+
     /// Screen's thread. How many more commands will fit at least.
     std::size_t room() const noexcept { return commands.room(); }
 
@@ -38,19 +41,26 @@ public:
     /// Sound thread.
     std::uint64_t commandsTaken() const { return taken; }
 
+    /// Sound thread. The number of the song from newestSong(). Those before it are out of use.
+    std::uint64_t songsTaken() const { return takenSong; }
+
 private:
     struct SentSong {
         PlayableSong song;
         std::uint64_t commandsBefore;
+        std::uint64_t number;
     };
 
     Handover<SentSong> songs;
     CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
 
-    std::uint64_t sent = 0; // Screen's thread only.
+    // Screen's thread only.
+    std::uint64_t sent = 0;
+    std::uint64_t sentSongs = 0;
 
     // Sound thread only.
     std::uint64_t taken = 0;
+    std::uint64_t takenSong = 0;
     std::uint64_t due = 0; ///< How many of all commands to take before the song is used.
 };
 

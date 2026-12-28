@@ -73,7 +73,7 @@ TEST_CASE("the other song: nothing is saved or exported over it")
     }
     rig.settle();
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().startsWith(isOpen("Bus", "A")));
+    CHECK(rig.askedText().contains(isOpen("Bus", "A")));
     rig.answer("Other place");
     rig.windows->choose(rig.song("Ferry"));
     rig.settle();
@@ -204,7 +204,7 @@ TEST_CASE("the other song: a song that waits cannot be saved over the one in vie
     rig.answer("Other place");
     rig.windows->choose(rig.song("Tram"));
     rig.settle();
-    CHECK(rig.askedText().startsWith(isOpen("Tram", "B")));
+    CHECK(rig.askedText().contains(isOpen("Tram", "B")));
     rig.answer("Cancel");
     CHECK(rig.tempoIn("Tram") == 144);
     CHECK(rig.desk.hasUnsavedChanges(a));
@@ -227,7 +227,7 @@ TEST_CASE("the other song: the file that it is being saved into belongs to it al
 
     rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
     rig.settle();
-    CHECK(rig.askedText().startsWith(isOpen("Ferry", "A")));
+    CHECK(rig.askedText().contains(isOpen("Ferry", "A")));
     CHECK(rig.keeperB->allSaves.empty());
     rig.answer("Cancel");
     rig.keeper->endSaveWell();
@@ -244,7 +244,7 @@ TEST_CASE("the other song: no song gets its name, and a new title for all versio
         BesideOther rig;
         rig.desk.rename("Bus");
         rig.settle();
-        CHECK(rig.asked() == questions::quoted("Tram") + " was not renamed.");
+        CHECK(rig.asked() == questions::quoted("Tram (B)") + " was not renamed.");
         CHECK(rig.askedText() == isOpen("Bus", "A"));
         rig.answer("OK");
         CHECK(rig.desk.title() == "Tram");
@@ -265,7 +265,8 @@ TEST_CASE("the other song: no song gets its name, and a new title for all versio
                                       {pathTo(rig.version(2)), pathTo(rig.song("Day v2"))}});
         rig.settle();
         CHECK(rig.asked() == "No version was renamed.");
-        CHECK(rig.askedText() == isOpen("Night v2", "A"));
+        CHECK(rig.askedText() ==
+              "This is about " + questions::quoted("Night v1 (B)") + ".\n" + isOpen("Night v2", "A"));
         rig.answer("OK");
         CHECK(rig.desk.file() == rig.version(1));
         CHECK(rig.keeperB->allSaves.empty());

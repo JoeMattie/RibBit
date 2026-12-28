@@ -2,6 +2,7 @@
 
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/ReverbEffect.h"
@@ -16,16 +17,16 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter and a compressor, the tracks go themselves. Safe on the sound thread, apart
-/// from the constructor.
+/// of that comes back. Through a filter, an EQ and a compressor, the tracks go themselves. Safe on the sound thread,
+/// apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters and compressors, one after the other. Comes before addTo(), so that the
-    /// other effects get what is left. `earlier` is what each track still plays of the song before, and goes through
-    /// those of that song.
+    /// Lets the tracks go through the filters, EQs and compressors, one after the other. Comes before addTo(), so that
+    /// the other effects get what is left. `earlier` is what each track still plays of the song before, and goes
+    /// through those of that song.
     void filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
@@ -33,7 +34,7 @@ public:
     void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo().
+    /// addEndsTo(). What begins now sounds the same each time, also in an export.
     void end(float masterGain);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there.
@@ -41,7 +42,8 @@ public:
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
     /// The compressors begin anew with the next block and have their settings and amounts at once, because the song
-    /// starts again and no track sounds. When a filter rings on into them, they go on as before, or it would click.
+    /// starts again and no track sounds. When a filter or an EQ rings on into them, they go on as before, or it would
+    /// click.
     void startAfresh() { startsAfresh = true; }
 
     /// Whether anything can still come from addTo() without new sound.
@@ -54,15 +56,17 @@ private:
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
     /// leave the one before.
     struct Passage {
-        explicit Passage(double sampleRate) : filter(sampleRate), compressor(sampleRate) {}
+        explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate), compressor(sampleRate) {}
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
         void letThrough(const TrackBlocks& tracks);
         void turnDown(float gain);
+        void beginSteps() { eq.beginSteps(); }
         /// A compressor holds no sound.
-        bool isSilent() const { return filter.isSilent(); }
+        bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
 
         FilterEffect filter;
+        EqEffect eq;
         CompressorEffect compressor;
     };
 

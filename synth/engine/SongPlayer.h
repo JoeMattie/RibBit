@@ -39,6 +39,7 @@ struct JumpToPlace {
 };
 struct StopPlaying {
     std::uint64_t press = 0; ///< See PlayFromStep.
+    bool endsBoth = false;   ///< See LiveEngine::stopBoth().
 };
 struct SetPlayOptions {
     PlayOptions options;
@@ -117,6 +118,9 @@ public:
 
     explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
+    /// See HeardSettings. Call it while nothing is rendered.
+    void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
+
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
     void carryOnFrom(const SongPlayer& old);
@@ -160,7 +164,7 @@ public:
     /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
     std::optional<std::int64_t> framesUntilNextStep(const PlayableSong& song);
     /// Which step that is. Only while playing.
-    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStepInColumn(song.song()); }
+    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStep(song.song()); }
 
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }

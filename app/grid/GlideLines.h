@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GridLayout.h"
+#include "core/model/Column.h"
 #include "core/model/Song.h"
 #include "synth/instruments/ControlTable.h"
 
@@ -33,6 +34,30 @@ private:
     std::shared_ptr<const Song> song;
     int place = 0;
     GlideLines lines;
+};
+
+// The lines while something is dragged. The song as it will be after the drag is made anew at each screen refresh, also
+// while the pointer rests, so this goes by what the column has in it.
+class GlideLinesOfDrag {
+public:
+    struct Contents {
+        SlotGrid slots;
+        Automation back;
+
+        friend bool operator==(const Contents&, const Contents&) = default;
+    };
+    // `after` is the song `before` with a change that anybody can see in this column.
+    const GlideLines& of(std::shared_ptr<const Song> before, const Song& after, std::span<const InstrumentSound>,
+                         int place, Contents);
+
+    int timesWorkedOut() const { return times; } // So that a test notices when this happens more often than needed.
+
+private:
+    std::shared_ptr<const Song> song;
+    int place = 0;
+    Contents contents;
+    GlideLines lines;
+    int times = 0;
 };
 
 // Along the track of the first note, and just before the second one to the track of that.

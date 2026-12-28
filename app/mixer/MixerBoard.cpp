@@ -9,23 +9,54 @@ constexpr int spaceBetween = 4;
 constexpr int namesWidth = 75;
 } // namespace
 
+MixerBoard::NameLink::NameLink(int number) : Button("FX " + juce::String(number))
+{
+    setTitle("Show " + getName());
+    setTooltip("Slides to the settings of " + getName() + ".");
+    setMouseClickGrabsKeyboardFocus(false);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void MixerBoard::NameLink::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    const auto area = getLocalBounds().toFloat().withTrimmedRight(3);
+    if (isHovered || isPressed) {
+        g.setColour(look::colour::text.withAlpha(isPressed ? 0.2f : 0.1f));
+        g.fillRoundedRectangle(area, look::size::corner / 2);
+    }
+    if (hasKeyboardFocus(false)) {
+        g.setColour(look::colour::focus);
+        g.drawRoundedRectangle(area.reduced(look::size::focusRing / 2), look::size::corner / 2, look::size::focusRing);
+    }
+}
+
 MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume)
 {
     setTitle("Mixer");
     setFocusContainerType(FocusContainerType::focusContainer);
     for (int number = 1; number <= trackCount; ++number)
         addAndMakeVisible(tracks.add(new TrackStrip(number)));
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        auto* link = links.add(new NameLink(place + 1));
+        link->onClick = [this, place] { onShowEffect(place); };
+        addChildComponent(link);
+    }
     master.explain("Volume of the song, also in exports");
     addAndMakeVisible(master);
 }
 
+void MixerBoard::showVolumes(const Song& song)
+{
+    for (int track = 0; track < tracks.size(); ++track)
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+    master.show(song.masterVolume);
+}
+
 void MixerBoard::show(const Song& song)
 {
-    for (int track = 0; track < tracks.size(); ++track) {
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
-        tracks[track]->showEffects(song.effects);
-    }
-    master.show(song.masterVolume);
+    showVolumes(song);
+    for (auto* track : tracks)
+        track->showEffects(song.effects);
     if (std::exchange(shownEffects, song.effects) != song.effects)
         repaint(getLocalBounds().removeFromLeft(namesWidth));
 }
@@ -35,6 +66,12 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     for (int track = 0; track < tracks.size(); ++track)
         tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
     master.showLevel(places.master);
+}
+
+void MixerBoard::linkNames(bool areLinks)
+{
+    for (auto* link : links)
+        link->setVisible(areLinks);
 }
 
 void MixerBoard::forgetInput()
@@ -73,6 +110,9 @@ void MixerBoard::paint(juce::Graphics& g)
 
 void MixerBoard::resized()
 {
+    for (int place = 0; place < links.size(); ++place)
+        links[place]->setBounds(0, TrackStrip::aboveSends + place * TrackStrip::sendStep, namesWidth,
+                                TrackStrip::sendStep - 3);
     auto area = getLocalBounds().withTrimmedLeft(namesWidth);
     const auto place = [&area](VolumeControl& control) {
         control.setBounds(area.removeFromLeft(VolumeControl::width));

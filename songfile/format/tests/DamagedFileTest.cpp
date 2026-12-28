@@ -149,6 +149,8 @@ TEST_CASE("a song with effects and any damage gives a reason or a song that can 
     damageForAWhile(test::songWithFilter(), withWrongValue);
     damageForAWhile(test::songWithCompressor(), damaged);
     damageForAWhile(test::songWithCompressor(), withWrongValue);
+    damageForAWhile(test::songWithEq(), damaged);
+    damageForAWhile(test::songWithEq(), withWrongValue);
 }
 
 TEST_CASE("a sound with random damage gives a reason or a sound that can be saved")

@@ -58,8 +58,8 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 
 void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
 {
-    const auto holdsNoFilter = [](const Place& place) { return place.passage.isSilent(); };
-    const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, holdsNoFilter);
+    const auto ringsNoMore = [](const Place& place) { return place.passage.isSilent(); };
+    const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, ringsNoMore);
     for (std::size_t number = 0; number < places.size(); ++number) {
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
@@ -75,18 +75,21 @@ void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, c
 void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
     followIfWanted<HeardFilter>(filter, wanted, amounts);
+    followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
 }
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks)
 {
     filter.letThrough(tracks);
+    eq.letThrough(tracks);
     compressor.letThrough(tracks);
 }
 
 void EffectRack::Passage::turnDown(float gain)
 {
     filter.turnDown(gain);
+    eq.turnDown(gain);
     compressor.turnDown(gain);
 }
 
@@ -181,8 +184,10 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
 
 void EffectRack::end(float masterGain)
 {
-    for (Place& place : places)
+    for (Place& place : places) {
         end(place);
+        place.passage.beginSteps();
+    }
     if (!leftovers.isEmpty())
         leftovers.addTo(endsAfterMaster.roomForAnother(), masterGain);
 }

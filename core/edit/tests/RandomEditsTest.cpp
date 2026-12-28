@@ -152,6 +152,11 @@ Effect anyEffect(Dice& dice)
         return NoEffect{};
     if (dice.oneIn(3))
         return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3)) {
+        Eq eq{.isOn = dice.oneIn(2)};
+        eq.bands[1].gain = EqGain{dice.between(EqGain::lowest, EqGain::highest)};
+        return eq;
+    }
     if (dice.oneIn(3))
         return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))

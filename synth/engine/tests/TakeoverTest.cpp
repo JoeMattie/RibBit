@@ -2,6 +2,7 @@
 
 #include "core/playback/Timing.h"
 #include "synth/engine/tests/TwoSongsRig.h"
+#include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
 
@@ -376,6 +377,124 @@ TEST_CASE("of two songs that are started before there is any sound, only the lat
         CHECK(rig.engine.playhead().state == PlayState::playing);
         CHECK(rig.engine.playheadInBackground().state != PlayState::playing);
     }
+}
+
+TEST_CASE("presses that come all at once count in their order, whichever of the two songs the engine looks at first")
+{
+    // The song in view is the first one of the engine, or the second one.
+    const auto inBothRoles = [](const auto& check) {
+        for (const bool isFirst : {true, false}) {
+            CAPTURE(isFirst);
+            Rig rig(songWithNotes(40));
+            rig.openSecond(songWithNotes(60));
+            if (isFirst)
+                rig.engine.changeSongs();
+            check(rig);
+        }
+    };
+    SUBCASE("Play in one song, Play in the other one and Stop there")
+    {
+        inBothRoles([](Rig& rig) {
+            rig.engine.play({0, 4});
+            rig.engine.changeSongs();
+            rig.engine.play({0, 0});
+            rig.engine.stop();
+            rig.sound.hearFrames(rig.engine, 100);
+            CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
+            CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 4});
+            CHECK(rig.engine.playhead().state == PlayState::stopped);
+        });
+    }
+    SUBCASE("Play from another step in the song that plays, and Play in the other one")
+    {
+        inBothRoles([](Rig& rig) {
+            rig.engine.play({0, 0});
+            rig.sound.hearFrames(rig.engine, 13000);
+            rig.engine.play({0, 20});
+            rig.engine.changeSongs();
+            rig.engine.play({0, 0});
+            rig.sound.hearFrames(rig.engine, 100);
+            CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 20});
+            CHECK(rig.engine.playhead().isTakingOver);
+            rig.sound.hearFrames(rig.engine, 6000);
+            CHECK(rig.engine.playheadInBackground().state == PlayState::stopped);
+            CHECK(rig.engine.playhead().state == PlayState::playing);
+            CHECK(rig.engine.playhead().position == PlayPosition{0, 21});
+        });
+    }
+    SUBCASE("Play in one song, and Stop in the other one, which plays")
+    {
+        inBothRoles([](Rig& rig) {
+            rig.engine.play({0, 0});
+            rig.sound.hearFrames(rig.engine, 13000);
+            rig.engine.changeSongs();
+            rig.engine.play({0, 0});
+            rig.engine.changeSongs();
+            rig.engine.stop();
+            rig.sound.hearFrames(rig.engine, 10000);
+            CHECK(rig.engine.playhead().state == PlayState::stopped);
+            CHECK(rig.engine.playheadInBackground().state == PlayState::stopped);
+        });
+    }
+}
+
+TEST_CASE("a Stop for both songs works as long as one of them has room for it, whichever of them plays or waits")
+{
+    for (const bool isOver : {false, true}) {
+        for (const bool isFirstFull : {false, true}) {
+            CAPTURE(isOver);
+            CAPTURE(isFirstFull);
+            TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+            rig.sound.hearFrames(rig.engine, 13000);
+            rig.engine.play({0, 0});
+            rig.sound.hearFrames(rig.engine, isOver ? 6000 : 100);
+            REQUIRE((rig.b().state == PlayState::playing) == isOver);
+            const auto fillQueue = [&] {
+                while (rig.engine.keyUp(0))
+                    ;
+            };
+            if (isFirstFull)
+                rig.engine.changeSongs();
+            fillQueue();
+            if (isFirstFull)
+                rig.engine.changeSongs();
+            CHECK(rig.engine.stopBoth());
+
+            std::vector<float> left(blockFrames), right(blockFrames);
+            const auto before = allocationsOnThisThread();
+            rig.engine.process(left.data(), right.data(), blockFrames);
+            CHECK(allocationsOnThisThread() == before);
+            rig.sound.hearFrames(rig.engine, 10000);
+            CHECK(rig.a().state == PlayState::stopped);
+            CHECK(rig.b().state == PlayState::stopped);
+            CHECK_FALSE(rig.b().isTakingOver);
+
+            fillQueue();
+            rig.engine.changeSongs();
+            fillQueue();
+            CHECK_FALSE(rig.engine.stopBoth());
+        }
+    }
+}
+
+TEST_CASE("after a jump that waits, the second song comes in with the step to which the first one was going")
+{
+    const Song a = songWithNotes(40), b = songWithNotes(60);
+    const auto stepAfterJump = [&](const auto& jump) {
+        TakeoverRig rig(a, b);
+        rig.sound.hearFrames(rig.engine, 13000);
+        rig.engine.changeSongs();
+        jump(rig.engine);
+        rig.engine.changeSongs();
+        rig.engine.play({1, 0});
+        rig.sound.hearFrames(rig.engine, 5001);
+        CHECK(rig.a().state == PlayState::stopped);
+        REQUIRE(rig.b().state == PlayState::playing);
+        CHECK(rig.b().position.place == 1);
+        return rig.b().position.step;
+    };
+    CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpTo({0, 20}); }) == 20);
+    CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpToPlace(1); }) == 3);
 }
 
 TEST_CASE("the first song can take over again while its echoes still ring")
