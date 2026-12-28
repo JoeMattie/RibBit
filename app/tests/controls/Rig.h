@@ -14,8 +14,9 @@ namespace iconsequence::test {
 
 /// The app without a window or a sound device. The test turns the handle of the sound engine itself.
 struct Rig {
-    explicit Rig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>())
-        : model(std::move(settings))
+    explicit Rig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>(),
+                 SongFiles files = SongFiles::none())
+        : model(std::move(settings), std::move(files))
     {
         app.engine.prepare(sampleRate, 480);
         app.workspace.keyClock = [this] { return clock; };

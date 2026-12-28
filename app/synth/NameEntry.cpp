@@ -6,12 +6,14 @@
 namespace iconsequence {
 
 namespace {
-constexpr int nameWidth = 212;   // A longer name scrolls. The message beside it has to be read in full.
+constexpr int nameWidth = 212; // A longer name scrolls. The message beside it has to be read in full.
+constexpr int leastNameWidth = 130;
+constexpr int messageWidth = 190;
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
 } // namespace
 
-NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
+NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets), name("Name of the " + allPresets.noun())
 {
     name.setJustification(juce::Justification::centredLeft);
     name.setInputRestrictions(PresetList::longestName);
@@ -44,20 +46,40 @@ void NameEntry::openForSaving(const juce::String& suggestion, Accept whatToDo)
 {
     renamedFrom.reset();
     open(suggestion, std::move(whatToDo));
+    takeKeyboard();
 }
 
 void NameEntry::openForRenaming(const juce::String& oldName, Accept whatToDo)
 {
     renamedFrom = oldName;
     open(oldName, std::move(whatToDo));
+    takeKeyboard();
+}
+
+void NameEntry::openBesideWork(const juce::String& suggestion, Accept whatToDo)
+{
+    renamedFrom.reset();
+    open(suggestion, std::move(whatToDo));
+    setReady(false);
+}
+
+void NameEntry::setReady(bool ready)
+{
+    if (std::exchange(isReady, ready) != ready)
+        showWhatNameMeans();
 }
 
 void NameEntry::open(const juce::String& suggestion, Accept whatToDo)
 {
     acceptName = std::move(whatToDo);
+    isReady = true;
     toReplace.clear(); // Nobody has been warned yet since the line is open.
     name.setText(suggestion, false);
     showWhatNameMeans();
+}
+
+void NameEntry::takeKeyboard()
+{
     if (isShowing())
         name.grabKeyboardFocus();
     name.selectAll();
@@ -78,17 +100,17 @@ void NameEntry::showWhatNameMeans()
             replacing.moveOldFocusTo(name);
     }
     look::setWarning(acceptButton, !toReplace.empty());
-    acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
+    acceptButton.setEnabled(isReady && !problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
-    acceptButton.setTooltip(renamedFrom ? "Gives your sound this name" : "Keeps this sound under this name");
+    const auto noun = presets.noun();
+    acceptButton.setTooltip((renamedFrom ? "Gives your " + noun : "Keeps this " + noun + " under") + " this name");
 
     if (problem)
         say(typed.isEmpty() ? juce::String{} : *problem);
     else if (isTaken)
-        say(renamedFrom ? "You already have a sound with this name."
-                        : "You already have a sound with this name. This replaces it.");
+        say("You already have a " + noun + " with this name." + (renamedFrom ? "" : " This replaces it."));
     else if (!presets.own().areKeptForNextTime())
-        say("For now, your own sounds are gone when the app closes. The song keeps the ones it uses.");
+        say("For now, your own " + noun + "s are gone when the app closes. The song keeps the ones it uses.");
     else
         say({});
 }
@@ -111,7 +133,8 @@ void NameEntry::say(const juce::String& text)
 void NameEntry::resized()
 {
     auto area = getLocalBounds();
-    name.setBounds(area.removeFromLeft(nameWidth));
+    const auto besideMessage = area.getWidth() - acceptWidth - cancelWidth - 3 * look::size::gap - messageWidth;
+    name.setBounds(area.removeFromLeft(juce::jlimit(leastNameWidth, nameWidth, besideMessage)));
     area.removeFromLeft(look::size::gap);
     acceptButton.setBounds(area.removeFromLeft(acceptWidth));
     area.removeFromLeft(look::size::gap);

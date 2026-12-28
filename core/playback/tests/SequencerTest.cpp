@@ -550,6 +550,14 @@ TEST_CASE("a track is let go on the sample where the step begins")
         sequencer.render(song, 60000, events);
         CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
     }
+    SUBCASE("also when the note that stands there is left out")
+    {
+        song.patterns[0].at({3, 2}) = Note{};
+        sequencer.leaveOut(3, 3);
+        sequencer.render(song, 60000, events);
+        CHECK(releasesIn(events) == std::vector{ReleaseAt{11900, 3}});
+        CHECK(events.size() == 1);
+    }
     SUBCASE("and only once when a stop stands there")
     {
         song.patterns[0].at({3, 2}) = Stop{};

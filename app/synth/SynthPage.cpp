@@ -35,9 +35,12 @@ public:
 
 class SynthPage::TitleRow final : public juce::Component {
 public:
-    TitleRow(OpenInstrument& openInstrument, AppContext& context, NotePreview& notePreview)
+    TitleRow(OpenInstrument& openInstrument, AppContext& context, NotePreview& notePreview,
+             const WaveDrawing& waveDrawing)
         : naming(openInstrument.presets()),
+          namingWave(openInstrument.waves()),
           instrument(openInstrument),
+          drawing(waveDrawing),
           picker(openInstrument, context),
           hold(notePreview)
     {
@@ -67,6 +70,7 @@ public:
              std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &hold})
             addAndMakeVisible(component);
         addChildComponent(naming);
+        addChildComponent(namingWave);
     }
 
     void refresh(bool listIsOpen)
@@ -83,20 +87,24 @@ public:
         drum.setEnabled(sound != nullptr);
         drum.setToggleState(instrument.isDrum(), juce::dontSendNotification);
         hold.setEnabled(sound != nullptr);
+        namingWave.setReady(drawing.hasWave());
     }
 
     void showNaming(bool isNaming)
     {
         soundToName = isNaming ? openSound() : std::nullopt;
         naming.setVisible(isNaming);
-        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &hold})
-            component->setVisible(!isNaming);
+        namingWave.setVisible(!isNaming && drawing.isOn());
+        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum})
+            component->setVisible(!isNaming && !drawing.isOn());
+        hold.setVisible(!isNaming); // One wants to hear what one draws.
     }
 
     void ownPresetsChanged()
     {
-        if (naming.isVisible())
-            naming.ownPresetsChanged();
+        for (auto* line : {&naming, &namingWave})
+            if (line->isVisible())
+                line->ownPresetsChanged();
     }
 
     // False once another sound was chosen. The name that is being typed was not meant for that one.
@@ -117,6 +125,7 @@ public:
             area.removeFromRight(gapBefore);
         };
         placeLast(hold, holdWidth, look::size::gap);
+        namingWave.setBounds(area);
         placeLast(drum, drumWidth, gapBetweenGroups);
         placeLast(saveAs, saveWidth, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
@@ -129,6 +138,7 @@ public:
     SoundNameButton name;
     juce::TextButton saveAs{"Save as"};
     NameEntry naming;
+    NameEntry namingWave;
 
 private:
     // Two sounds may have the same name.
@@ -143,6 +153,7 @@ private:
     }
 
     OpenInstrument& instrument;
+    const WaveDrawing& drawing;
     std::optional<NamedSound> soundToName;
     std::optional<OpenInstrument::SoundAt> drumSound;
     InstrumentPicker picker;
@@ -157,9 +168,10 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       workspace(context.workspace),
       songChanges(context.songChanges),
       preview(context),
-      controls(openInstrument, preview),
+      drawing(context, openInstrument),
+      controls(openInstrument, preview, drawing),
       sounds(openInstrument, preview),
-      title(std::make_unique<TitleRow>(openInstrument, context, preview)),
+      title(std::make_unique<TitleRow>(openInstrument, context, preview, drawing)),
       wanted(showsFirst)
 {
     setTitle("Edit instrument");
@@ -167,6 +179,9 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->saveAs.onClick = [this] { startSavingAs(); };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
+    title->namingWave.onClose = [this] { drawing.cancel(); };
+    controls.onDraw = [this] { refresh(); };
+    drawing.onBeginOrEnd = [this] { drawingBeganOrEnded(); };
     addChildComponent(controls);
     addChildComponent(sounds);
 
@@ -178,6 +193,8 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 
 SynthPage::~SynthPage()
 {
+    drawing.onBeginOrEnd = [] {};
+    drawing.cancel();
     workspace.removeListener(this);
     instrument.presets().own().changes.removeChangeListener(this);
     songChanges.removeChangeListener(this);
@@ -186,6 +203,13 @@ SynthPage::~SynthPage()
 juce::Component& SynthPage::titleRow()
 {
     return *title;
+}
+
+bool SynthPage::goBack()
+{
+    const auto wasDrawing = drawing.isOn();
+    drawing.cancel();
+    return wasDrawing;
 }
 
 void SynthPage::show(Shows view)
@@ -205,6 +229,7 @@ void SynthPage::changeListenerCallback(juce::ChangeBroadcaster* source)
 void SynthPage::refresh()
 {
     instrument.followSong();
+    drawing.followSong();
     const auto number = instrument.number();
     const auto* sound = instrument.sound();
     const auto identity = sound != nullptr ? std::optional{sound->sound} : std::nullopt;
@@ -233,10 +258,11 @@ void SynthPage::refresh()
         controls.refresh();
 }
 
-// The next sound that somebody picks, or the name that they are typing, is meant for this instrument.
+// The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this
+// instrument.
 bool SynthPage::keepsInstrument() const
 {
-    return sounds.isVisible() || title->naming.isVisible();
+    return sounds.isVisible() || title->naming.isVisible() || drawing.isOn();
 }
 
 void SynthPage::startSavingAs()
@@ -274,6 +300,17 @@ void SynthPage::startRenaming()
         refresh();
         return renamed;
     });
+}
+
+void SynthPage::drawingBeganOrEnded()
+{
+    title->showNaming(false);
+    if (drawing.isOn())
+        title->namingWave.openBesideWork(drawing.suggestName(),
+                                         [this](const juce::String& name, const auto& toReplace) {
+                                             return drawing.save(name, toReplace);
+                                         });
+    refresh();
 }
 
 void SynthPage::resized()

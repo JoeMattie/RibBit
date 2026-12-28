@@ -26,7 +26,6 @@
 #include "SongBrowser.cpp"
 #include "SongCover.cpp"
 #include "SongDesk.cpp"
-#include "SongDrag.cpp"
 #include "SongEntries.cpp"
 #include "SongFiles.cpp"
 #include "SongGallery.cpp"

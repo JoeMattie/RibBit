@@ -108,6 +108,9 @@ Drawing drawingOf(Icon icon)
     case Icon::twoRowsOfKeys:
         return {.solid = "M6.5 4 H10.5 V11 H6.5 Z M13.5 4 H17.5 V11 H13.5 Z "
                          "M2 13 H8 V20 H2 Z M9 13 H15 V20 H9 Z M16 13 H22 V20 H16 Z"};
+    case Icon::recordingWipes:
+        return {.lines = "M14.5 8.5 L21.5 15.5 M21.5 8.5 L14.5 15.5",
+                .solid = "M2 12 A4.5 4.5 0 1 0 11 12 A4.5 4.5 0 1 0 2 12 Z"};
     case Icon::trackLock:
         return {.lines = "M7.5 11 V7.5 A4.5 4.5 0 0 1 16.5 7.5 V11", .solid = "M4 11 H20 V21.5 H4 Z"};
     case Icon::playheadLine:
