@@ -1,21 +1,18 @@
 #pragma once
 
-#include "../controls/RightClick.h"
+#include "SwitchPlace.h"
 
 namespace iconsequence::mixer {
 
 // A button on the card of an effect that an automation note can change: On, Sync, or one of several choices. It only
 // lights up or goes out when the song or the note says so.
-class RackButton final : public WithRightClick<juce::TextButton> {
+class RackButton final : public MeantSwitch<juce::TextButton, SwitchPlace> {
 public:
     RackButton(const juce::String& text, const juce::String& explanation, bool isOneOfSeveral = false);
 
     // The automation note on the controls changes what this stands for. Of several choices, only the one that it
     // chooses gets the purple edge.
     void showInNote(bool);
-
-    // Whether a hand holds the button down. This comes before the click.
-    std::function<void(bool isHeld)> onHold = [](bool) {};
 
     void paintOverChildren(juce::Graphics&) override;
 

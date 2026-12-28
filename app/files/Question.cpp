@@ -514,6 +514,24 @@ Question couldNotOpen(const juce::String& fileName, const Error& error)
                    toText(error.message) + "\nThe song that was open is still open.");
 }
 
+juce::String letterOf(WhichSong song)
+{
+    return song == WhichSong::a ? "A" : "B";
+}
+
+Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain)
+{
+    const auto letter = letterOf(place);
+    auto question = isCertain ? message(quoted(fileName) + " is already open in " + letter + ".",
+                                        "A song cannot be open in both places. To go on with a copy of it, save it "
+                                        "under another name in " + letter + " first.")
+                              : message(quoted(fileName) + " was not opened.",
+                                        "It may be the song that is open in " + letter +
+                                            ". RibBit cannot tell, because its drive does not answer.");
+    question.answers.push_back({"Show " + letter});
+    return question;
+}
+
 bool hasSomethingToSay(const ReadReport& report)
 {
     return report.keepOriginal() || !report.differentSounds.empty();

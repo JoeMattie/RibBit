@@ -1,12 +1,12 @@
 #pragma once
 
+#include "../sound/UntilHeard.h"
 #include "core/model/Automation.h"
 #include "core/model/Song.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -49,6 +49,9 @@ public:
     void changedByHand(const ControlName&);
     /// For another song. All that was heard until now belongs to the one before.
     void forget();
+    /// The same for a song that was open already. If it plays, the screen shows at once what is heard. Call it after
+    /// LiveEngine::changeSongs().
+    void changeSongs(std::shared_ptr<const Song>, bool isPlayingNow);
 
     /// This song, with the controls as they are heard. Null while all in view are as the song has them. Good until the
     /// next call of anything here.
@@ -68,7 +71,6 @@ private:
         friend bool operator==(const View&, const View&) = default;
     };
     struct Look {
-        Clock::time_point heardAt;
         News news;
         Values values;
     };
@@ -91,7 +93,7 @@ private:
     bool isPlaying = false;
 
     std::optional<News> seen; ///< At the last look.
-    std::deque<Look> waiting;
+    UntilHeard<Look> waiting;
     Look heard;
     std::map<std::size_t, News> byHand; ///< What the engine has to take in before its values count again.
     std::map<std::size_t, std::weak_ptr<Held>> hands;

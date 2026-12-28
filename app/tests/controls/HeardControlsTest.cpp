@@ -226,3 +226,36 @@ TEST_CASE("a new start shows nothing from before it")
     rig.run(1);
     CHECK(rig.shownCutoff() == 4000);
 }
+
+TEST_CASE("a song that comes back while it plays shows at once what is heard, and the other one nothing of it")
+{
+    HeardRig rig;
+    const auto view = rig.heard.show(HeardControls::Part::instrument);
+    rig.delay = 0.2;
+    rig.play();
+    rig.run(5);
+    REQUIRE(rig.shownCutoff() == 4000);
+    const auto change = [&](std::shared_ptr<const Song> next, bool isPlaying) {
+        rig.engine.changeSongs();
+        rig.engine.setSong(next);
+        rig.song = next;
+        rig.isPlaying = isPlaying;
+        rig.heard.changeSongs(next, isPlaying);
+    };
+    const auto first = rig.song;
+    Song second = *first;
+    REQUIRE(setControl(cutoff, 1000.0).change(second).ok());
+    change(std::make_shared<const Song>(second), false);
+    CHECK(rig.shownCutoff() == 1000);
+    rig.run(0.5);
+    CHECK(rig.shownCutoff() == 1000);
+
+    change(first, true);
+    CHECK(rig.refresh());
+    CHECK(rig.shownCutoff() == 4000);
+    rig.run(1.7); // The note on step 7 is worked out, and not heard yet.
+    REQUIRE(rig.engine.heardValues().at(automated::numberOf(cutoff).value()) == 800.0f);
+    CHECK(rig.shownCutoff() == 4000);
+    rig.run(1.6);
+    CHECK(rig.shownCutoff() == 800);
+}

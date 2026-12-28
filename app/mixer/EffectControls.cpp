@@ -69,7 +69,7 @@ void EffectControls::show(const Effect& effect)
             auto* box = sliders[nextBox++];
             box->setVisible(setting.isShown(effect));
             if (!box->isVisible())
-                box->endDrag();
+                box->forgetInput();
             box->showAmount(setting.read(effect));
         }
         for (const auto& button : row.buttons)
@@ -80,7 +80,7 @@ void EffectControls::show(const Effect& effect)
 void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
-        box->endDrag();
+        box->forgetInput();
 }
 
 int EffectControls::rowHeight() const

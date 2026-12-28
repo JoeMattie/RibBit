@@ -421,6 +421,27 @@ TEST_CASE("lists and Arp move too, and a click on what the song has lets that be
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("Arp that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingSynth rig;
+    rig.putNote(4, {{"instrument.1.arpeggio", std::string{"on"}}});
+    rig.rememberSong();
+    HiddenWindow window{rig.page->titleRow()};
+    auto& arp = rig.inTitle("Arp");
+    rig.playTo(3.5);
+    window.press(arp, 1'000'000);
+    rig.playTo(4.5);
+    CHECK(rig.workspace.isChangedInPlay(*ControlName::from("instrument.1.arpeggio")));
+    CHECK_FALSE(arp.getToggleState());
+    window.release(arp, 1'000'500);
+    rig.settle();
+    CHECK(arp.getToggleState());
+    CHECK(rig.instrument.isArpeggiatorOn());
+    CHECK(rig.newUndoSteps() == 1);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
 TEST_CASE("what automation moves opens no other oscillator, scrolls no list and lights up nothing in the display")
 {
     PlayingSynth rig;
@@ -496,4 +517,23 @@ TEST_CASE("another song shows its own settings, and nothing moves for a page tha
     rig.openPage();
     rig.run(480); // It shows it with the next screen refresh, and does not wait for the next note.
     CHECK(rig.valueOf("cutoff") == 4000);
+}
+
+TEST_CASE("with two songs, the controls show the one in view, and move again when the one that plays comes back")
+{
+    PlayingSynth rig;
+    rig.playTo(4.5);
+    REQUIRE(rig.valueOf("cutoff") == 4000);
+    SongAside other{songWithFourPatterns()};
+    rig.workspace.swapSong(other);
+    rig.settle();
+    rig.run(480);
+    CHECK(rig.valueOf("cutoff") == cutoff.defaultValue);
+    CHECK(&rig.workspace.songOnControls() == &rig.app.editor.song());
+    rig.workspace.swapSong(other);
+    rig.run(480);
+    rig.settle();
+    CHECK(rig.valueOf("cutoff") == 4000);
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK(rig.newUndoSteps() == 0);
 }

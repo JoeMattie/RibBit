@@ -64,15 +64,12 @@ void MixerPanel::connectTrack(int track)
     };
     auto& strip = *board.strips()[track];
     connect(strip, ofTrack(track, "volume"));
+    strip.placeOfMute = [this, track, settings] { return placeOf(ofTrack(track, "mute"), settings().mute); };
+    strip.placeOfSolo = [this, track, settings] { return placeOf(ofTrack(track, "solo"), settings().solo); };
     strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), switched(!settings().mute)); };
     strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), switched(!settings().solo)); };
-    const auto keepStillWhileHeld = [this](const ControlName& name) {
-        return [this, name, hand = HeardControls::Token{}](bool isHeld) mutable {
-            hand = isHeld ? context.workspace.keepStill(name) : nullptr;
-        };
-    };
-    strip.onHoldMute = keepStillWhileHeld(ofTrack(track, "mute"));
-    strip.onHoldSolo = keepStillWhileHeld(ofTrack(track, "solo"));
+    strip.keepMuteStill = [this, track] { return context.workspace.keepStill(ofTrack(track, "mute")); };
+    strip.keepSoloStill = [this, track] { return context.workspace.keepStill(ofTrack(track, "solo")); };
     strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
     strip.onRightClickSolo = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "solo")); };
     for (int place = 0; place < effectPlaceCount; ++place)
@@ -105,16 +102,32 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 
 void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
 {
-    auto& [button, setting] = each;
-    button.onClick = [this, place, &pressed = setting] { press(place, pressed); };
-    button.onHold = [this, place, &held = setting, hand = HeardControls::Token{}](bool isHeld) mutable {
-        const auto* control = isHeld ? controlOf(place, held) : nullptr;
-        hand = control != nullptr ? context.workspace.keepStill(ofEffect(place, *control)) : nullptr;
+    auto& button = each.button;
+    const auto& setting = each.setting;
+    button.placeNow = [this, place, &setting]() -> mixer::SwitchPlace {
+        const auto* control = controlOf(place, setting);
+        if (control == nullptr)
+            return {};
+        const bool isLit = mixer::isLit(setting, effectIn(context.workspace.songOnControls(), place));
+        return placeOf(ofEffect(place, *control), isLit);
     };
-    button.rightClick.action = [this, place, &pressed = setting] {
-        const auto* control = controlOf(place, pressed);
+    button.keepStill = [this, place, &setting]() -> HeardControls::Token {
+        const auto* control = controlOf(place, setting);
+        return control != nullptr ? context.workspace.keepStill(ofEffect(place, *control)) : nullptr;
+    };
+    button.onClick = [this, place, &button, &setting] {
+        if (button.isStillMeant())
+            press(place, setting);
+    };
+    button.rightClick.action = [this, place, &setting] {
+        const auto* control = controlOf(place, setting);
         return control != nullptr && context.workspace.takeOutOfNote(ofEffect(place, *control));
     };
+}
+
+mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
+{
+    return {context.editor.song().identity.value, name, context.workspace.noteFor(name), isOn};
 }
 
 void MixerPanel::addCard(int place)
@@ -237,7 +250,7 @@ void MixerPanel::endUndoStep()
 void MixerPanel::heardControlsMoved()
 {
     const auto& song = context.workspace.songOnControls();
-    board.showLevels(song);
+    board.show(song);
     showEffects(song);
 }
 

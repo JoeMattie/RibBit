@@ -3,8 +3,6 @@
 #include "core/model/EffectControls.h"
 #include "synth/engine/SongAutomation.h"
 
-#include <algorithm>
-#include <chrono>
 #include <tuple>
 #include <utility>
 
@@ -124,17 +122,10 @@ void HeardControls::look(const Moment& moment)
         return;
 
     const News news = engine.heardValues().news();
-    if (std::exchange(seen, news) != news) {
-        const auto delay = std::chrono::duration<double>(isOtherView && wasPlaying ? 0 : moment.delaySeconds);
-        auto heardAt = moment.now + std::chrono::duration_cast<Clock::duration>(delay);
-        if (!waiting.empty()) // They stay in order when the delay shrinks.
-            heardAt = std::max(heardAt, waiting.back().heardAt);
-        waiting.push_back({heardAt, news, valuesInView()});
-    }
-    while (!waiting.empty() && waiting.front().heardAt <= moment.now) {
-        heard = std::move(waiting.front());
-        waiting.pop_front();
-    }
+    if (std::exchange(seen, news) != news)
+        waiting.add({news, valuesInView()}, moment.now, isOtherView && wasPlaying ? 0.0 : moment.delaySeconds);
+    while (auto next = waiting.next(moment.now))
+        heard = std::move(*next);
 }
 
 bool HeardControls::isTakenIn(std::size_t control, const News& news) const
@@ -202,7 +193,7 @@ void HeardControls::changedByHand(std::size_t control)
 
 void HeardControls::forgetLooks()
 {
-    waiting.clear();
+    waiting = {};
     heard = {};
     seen.reset();
 }
@@ -214,6 +205,14 @@ void HeardControls::forget()
     byHand.clear();
     hands.clear();
     shown.clear();
+}
+
+void HeardControls::changeSongs(std::shared_ptr<const Song> now, bool isPlayingNow)
+{
+    forget();
+    song = std::move(now); // Or all that is different in it would look like a change by hand.
+    view = {};
+    isPlaying = isPlayingNow;
 }
 
 const Song* HeardControls::over(const std::shared_ptr<const Song>& original) const

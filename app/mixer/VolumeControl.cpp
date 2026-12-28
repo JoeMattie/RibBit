@@ -78,8 +78,6 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 
 void VolumeControl::show(Volume volume)
 {
-    if (volume != slider->volume())
-        isNumberOutdated = true;
     slider->show(volume);
     showNumber();
 }
@@ -108,8 +106,7 @@ void VolumeControl::paintOverChildren(juce::Graphics& g)
 
 void VolumeControl::forgetInput()
 {
-    isNumberOutdated = true;
-    slider->endDrag();
+    slider->forgetInput();
     number.hideEditor(true);
 }
 
@@ -138,10 +135,9 @@ void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    isNumberOutdated = false;
-    beforeMove(); // The field is closed by now, so only the flag can tell that the amount or the song changed.
-    const auto isAnother = volume != slider->volume() || (hasTyped && volume != ownVolume());
-    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && isAnother) {
+    const bool isUpToDate = slider->isInputUpToDate();
+    const bool isAnother = volume != slider->volume() || (hasTyped && volume != ownVolume());
+    if (isUpToDate && typed.isNotEmpty() && typed.containsOnly(digits) && isAnother) {
         slider->show(volume);
         onType(volume);
     }

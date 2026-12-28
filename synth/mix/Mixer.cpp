@@ -1,6 +1,7 @@
 #include "synth/mix/Mixer.h"
 
 #include "core/playback/SilentTracks.h"
+#include "synth/mix/Headroom.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,9 +12,6 @@ namespace {
 
 constexpr double gainSeconds = 0.02;
 
-/// Makes eight square waves at full velocity, with the faders where they start, just fit below full scale.
-constexpr float headroom = 0.3125f;
-
 /// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
 constexpr float smallMove = placeOfFader(0.5f);
 
@@ -22,15 +20,15 @@ float placeOf(Volume volume)
     return placeOfFader(static_cast<float>(volume.value()));
 }
 
-float loudestIn(std::span<const float> samples)
+} // namespace
+
+float loudestSample(std::span<const float> samples)
 {
     float loudest = 0;
     for (const float sample : samples)
         loudest = std::max(loudest, std::abs(sample));
     return loudest;
 }
-
-} // namespace
 
 FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master)
 {
@@ -50,9 +48,11 @@ MeterPlaces metersOf(const Levels& levels)
     return places;
 }
 
-Mixer::Mixer(double sampleRate, int mostFrames)
-    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames), limiter(sampleRate)
+Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
+    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames)
 {
+    if (limiting == Limiting::byMixer)
+        limiter.emplace(sampleRate);
 }
 
 void Mixer::leaveSong()
@@ -128,7 +128,7 @@ Levels Mixer::mix(const MixSettings& settings,
         }
     }
     effects.addEndsTo(out);
-    levels.song = std::max(loudestIn(out.left), loudestIn(out.right));
+    levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
@@ -139,9 +139,11 @@ Levels Mixer::mix(const MixSettings& settings,
     }
     isFirstMix = false;
 
-    limiter.process(out);
-    levels.left = loudestIn(out.left);
-    levels.right = loudestIn(out.right);
+    if (!limiter)
+        return levels;
+    limiter->process(out);
+    levels.left = loudestSample(out.left);
+    levels.right = loudestSample(out.right);
     return levels;
 }
 

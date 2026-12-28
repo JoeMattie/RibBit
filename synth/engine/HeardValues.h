@@ -19,7 +19,8 @@ public:
     HeardValues();
 
     /// How far the sound thread was when it last published. It has taken in so many of the songs and commands that were
-    /// sent. See LiveEngine::songsSent() and commandsSent().
+    /// sent. See LiveEngine::songsSent() and commandsSent(). A Play that waits for the other song to end its step is not
+    /// among them yet.
     struct News {
         std::uint64_t songs = 0;
         std::uint64_t commands = 0;

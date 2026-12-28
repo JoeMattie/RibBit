@@ -11,7 +11,6 @@ public:
     MixerBoard();
 
     void show(const Song&);
-    void showLevels(const Song&); // Only the volumes, MUTE and SOLO. Automation can move them, and nothing else here.
     void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }

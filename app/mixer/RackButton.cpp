@@ -3,13 +3,12 @@
 namespace iconsequence::mixer {
 
 RackButton::RackButton(const juce::String& text, const juce::String& whatItDoes, bool isOneOfSeveral)
-    : WithRightClick(text), explanation(whatItDoes), isChoice(isOneOfSeveral)
+    : MeantSwitch(text), explanation(whatItDoes), isChoice(isOneOfSeveral)
 {
     setTooltip(explanation);
     setToggleable(true); // Screen readers say whether it is on.
     setMouseClickGrabsKeyboardFocus(false);
     look::setSmallWords(*this);
-    onStateChange = [this] { onHold(isDown()); };
 }
 
 void RackButton::showInNote(bool isNowInNote)
