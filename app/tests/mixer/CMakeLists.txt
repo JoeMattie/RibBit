@@ -6,6 +6,7 @@ iconsequence_app_test(mixer SOURCES
     EqInNoteTest.cpp
     EqSpectrumTest.cpp
     EqViewTest.cpp
+    FaintZeroTest.cpp
     HeardSquashTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
@@ -19,5 +20,6 @@ iconsequence_app_test(mixer SOURCES
     ReverbNeedlesTest.cpp
     SelectedNoteTest.cpp
     SquashHistoryTest.cpp
+    StereoPumperTest.cpp
     VolumeFaderTest.cpp
     ALONE MixerPanelTest.cpp)

@@ -20,7 +20,7 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         const auto inside = face.getSmallestIntegerContainer();
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
-        g.setFont(look::font::label());
+        g.setFont(design->fontOfButtons());
         drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
     if (hasKeyboardFocus(false))

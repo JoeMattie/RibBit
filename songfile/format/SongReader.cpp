@@ -111,6 +111,7 @@ private:
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
+    Pumper readPumper(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -355,6 +356,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readEq(part, fields.object("settings")));
     if (kind.text() == "tube_drive")
         return withSwitch(readTubeDrive(part, fields.object("settings")));
+    if (kind.text() == "pumper")
+        return withSwitch(readPumper(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -470,6 +473,26 @@ TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
     drive.volume = readParts(fields, "volume", drive.volume, 2);
     notes.add(part, fields);
     return drive;
+}
+
+Pumper SongReader::readPumper(const std::string& part, JsonValue source)
+{
+    Pumper pumper;
+    if (!source.exists())
+        return pumper;
+    FieldReader fields(
+        source, {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift"});
+    pumper.sync = fields.flag("sync", pumper.sync);
+    pumper.steps = fields.bounded("speed_steps", pumper.steps);
+    pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
+    pumper.depth = fields.bounded("depth", pumper.depth);
+    pumper.attack = fields.bounded("attack", pumper.attack);
+    pumper.hold = fields.bounded("hold", pumper.hold);
+    pumper.release = fields.bounded("release", pumper.release);
+    pumper.shape = fields.bounded("shape", pumper.shape);
+    pumper.shift = fields.bounded("shift", pumper.shift);
+    notes.add(part, fields);
+    return pumper;
 }
 
 void SongReader::readMaster()

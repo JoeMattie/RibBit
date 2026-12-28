@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/TubeDrive.h"
+#include "core/model/EffectControls.h"
 
 #include <string_view>
 
@@ -52,8 +52,7 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
-// After it come the numbers for automated effects, up to automatedBandsVersion. EffectControls.h has them. Then comes
-// tubeDriveVersion, which TubeDrive.h has, because the notes need it too.
+// The numbers after it are in EffectControls.h, because automation notes can change the effects.
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.

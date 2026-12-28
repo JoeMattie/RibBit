@@ -39,6 +39,8 @@ int versionFor(const Effect& effect)
         return eqVersion;
     if (std::holds_alternative<TubeDrive>(effect))
         return tubeDriveVersion;
+    if (std::holds_alternative<Pumper>(effect))
+        return pumperVersion;
     return effectsVersion;
 }
 
@@ -66,6 +68,7 @@ private:
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
+    void writeEffect(const Pumper& pumper);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
@@ -329,6 +332,24 @@ void FileWriter::writeEffect(const TubeDrive& drive)
     whole("tone", drive.tone.value());
     json.name("volume");
     json.number(drive.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Pumper& pumper)
+{
+    writeKind("pumper", pumper.isOn);
+    json.name("settings");
+    json.beginObject();
+    flag("sync", pumper.sync);
+    whole("speed_steps", pumper.steps.value());
+    json.name("speed_hz");
+    json.number(pumper.speed.value() / 10.0);
+    whole("depth", pumper.depth.value());
+    whole("attack", pumper.attack.value());
+    whole("hold", pumper.hold.value());
+    whole("release", pumper.release.value());
+    whole("shape", pumper.shape.value());
+    whole("shift", pumper.shift.value());
     json.endObject();
 }
 

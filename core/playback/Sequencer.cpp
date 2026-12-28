@@ -157,6 +157,13 @@ int Sequencer::stepAfterThis(const Song& song) const
     return canPlay(song, {jump->place.index, next}) ? next : 0;
 }
 
+/// Whether neither a jump nor the end of the column comes after the step that plays now.
+bool Sequencer::goesOnAfterThis(const Song& song) const
+{
+    const auto jump = newestJump(song);
+    return !(jump && canHappen(*jump, song)) && current.step + 1 < playedStepCount(playingSlots);
+}
+
 double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
 {
     const double ticks = clock.ticksAgo(framesAgo, song.tempo) - static_cast<double>(columnStartTick);
@@ -167,6 +174,8 @@ PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo) const
 {
     return {.step = current.step,
         .nextStep = endsAfterThis(song) ? std::nullopt : std::optional(stepAfterThis(song)),
+        .goesOn = goesOnAfterThis(song),
+        .stretch = startedStretches,
         .shuffle = song.shuffle,
         .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo)};
 }
@@ -415,6 +424,7 @@ bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& so
 {
     if (!position)
         return false;
+    ++startedStretches;
     endsHeldNotes = std::exchange(wasSwitched, false);
     playingPlace = placeAt(song, position->place.value_or(-1));
     playingPatterns = {};

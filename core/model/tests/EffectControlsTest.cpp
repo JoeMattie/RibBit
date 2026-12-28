@@ -13,7 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 7> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}};
+const std::array<Effect, 8> kinds{
+    NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}};
 
 } // namespace
 
@@ -70,7 +71,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        CHECK(control.from(on).has_value() == (control.setting == "on" || control.setting == "gap_sync"));
+        const bool isSwitch = std::set<std::string_view>{"on", "gap_sync", "sync"}.contains(control.setting);
+        CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
         for (const int value : {control.lowest - 1, control.highest + 1})
             CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
@@ -89,16 +91,19 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
+    CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
 }
 
-TEST_CASE("the times of echoes change on the step, and frequencies, speeds and the Q of a band slide in octaves")
+TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
-        const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps"}.contains(control.setting);
+        const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps", "speed_steps"}.contains(
+            control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency");
-        const bool isSpeed = control.setting == "attack_ms" || control.setting == "release_ms";
+        const bool isSpeed = control.setting == "speed_hz" || control.setting == "attack_ms"
+            || control.setting == "release_ms";
         const bool isWidth = control.setting.ends_with(".q");
         CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));

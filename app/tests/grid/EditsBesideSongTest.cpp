@@ -1,5 +1,6 @@
 // While the song plays, an edit in the grid is heard beside it. The song itself loses nothing.
 
+#include "../TimeGoesBy.h"
 #include "TestGrid.h"
 
 #include "tests/support/Songs.h"
@@ -74,8 +75,7 @@ struct Player : TestGrid {
     static void waitForABeat()
     {
         juce::Timer::callPendingTimersSynchronously();
-        juce::Thread::sleep(600); // It lasts 500 ms.
-        juce::Timer::callPendingTimersSynchronously();
+        test::letTimeGoBy(600); // It lasts 500 ms.
     }
 
     std::vector<float> heard;

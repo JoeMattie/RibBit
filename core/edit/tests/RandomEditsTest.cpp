@@ -162,6 +162,8 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{

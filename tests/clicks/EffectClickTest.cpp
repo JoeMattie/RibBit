@@ -55,12 +55,14 @@ Change turnDelay(const std::function<void(Delay&)>& change)
 
 /// The loudest sample above 8 kHz, in dBFS, when this happens while a sine is held and its echoes sound. Each change
 /// comes a little later in every run, so at other places in the wave.
-double worstClick(const Song& song, const Change& change, int pitch)
+double worstClick(const Song& song, const Change& change, int pitch, bool songPlays = false)
 {
     double worst = 0;
     const int runs = IS_THREAD_CHECK ? 1 : 6;
     for (int run = 0; run < runs; ++run) {
         Tape tape(song);
+        if (songPlays)
+            tape.player.play(startOfSong(song));
         tape.player.sound(0, {.pitch = Pitch{pitch}});
         tape.record(tape.framesIn(5 * stepSeconds) + 17 * run);
         const auto from = static_cast<std::size_t>(tape.length() - tape.framesIn(0.005));
@@ -410,6 +412,72 @@ TEST_CASE("nothing that happens to a tube drive clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+}
+
+TEST_CASE("nothing that happens to a pumper clicks, and it does not click by itself")
+{
+    constexpr Pumper strong{.steps = PumperSteps{1},
+        .depth = PumperDepth{100},
+        .attack = PumperAttack{0},
+        .release = PumperRelease{0},
+        .shape = PumperShape{0}};
+    Song song = songWithEchoes();
+    song.effects[1] = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(Pumper&)>& change) {
+        return edit([=](Song& edited) {
+            Pumper pumper = strong;
+            change(pumper);
+            edited.effects[1] = pumper;
+        });
+    };
+    const Change play = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = strong;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"depth", turn([](Pumper& pumper) { pumper.depth = PumperDepth{0}; })},
+        {"attack", turn([](Pumper& pumper) { pumper.attack = PumperAttack{50}; })},
+        {"hold", turn([](Pumper& pumper) { pumper.hold = PumperHold{50}; })},
+        {"release", turn([](Pumper& pumper) { pumper.release = PumperRelease{100}; })},
+        {"shape", turn([](Pumper& pumper) { pumper.shape = PumperShape{100}; })},
+        {"shift", turn([](Pumper& pumper) { pumper.shift = PumperShift{-50}; })},
+        {"longer than a round", turn([](Pumper& pumper) {
+             pumper.attack = PumperAttack{50};
+             pumper.hold = PumperHold{20};
+             pumper.release = PumperRelease{100};
+         })},
+        {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
+        {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](Pumper&) {})(tape);
+         }},
+        {"a filter instead", edit([](Song& edited) { edited.effects[1] = TrackFilter{.cutoff = Cutoff{400}}; })},
+        {"tempo", edit([](Song& edited) { edited.tempo = Tempo{93}; })},
+        {"shuffle", edit([](Song& edited) { edited.shuffle = Shuffle{70}; })},
+        {"a jump", [](Tape& tape) { tape.player.jumpTo({0, 11}); }},
+        {"Play again", play},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without a pumper", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+        }
+        CHECK(worstClick(song, play, pitch) < limit);
+    }
 }
 
 TEST_CASE("nothing that happens to a filter clicks")

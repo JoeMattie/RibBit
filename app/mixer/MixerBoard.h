@@ -14,6 +14,10 @@ public:
     MixerBoard();
 
     void show(const Song&);
+    // As long as no track has an amount for an effect, each box of its row says 0%, to show where to drag. This takes the
+    // song itself, without what automation has made of it. An amount in any automation note counts too, or the row would
+    // come and go while the song plays. Call it before show().
+    void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
     // Of the effect in this place. Without All FX when there is another way back beside the settings of that effect.
     void showPicture(juce::Component&, int place, bool hasWayBack);
@@ -40,6 +44,7 @@ private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
+    void showWhereToDrag();
     int topOfName(int place) const;
     void placeLinks();
 
@@ -49,6 +54,7 @@ private:
     juce::TextButton wayBack;
     VolumeControl master;
     EffectPlaces shownEffects;
+    std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
     int placeOfPicture = 0;
 

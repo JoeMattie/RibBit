@@ -45,9 +45,9 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
     if (pedal == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, pedal->lettersOfTitle(), getLocalBounds(), isPressed);
+        drawTouched(g, pedal->lettersOfCross(), getLocalBounds(), isPressed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getButtonText(), getLocalBounds(), juce::Justification::centred);
+    drawOnPedal(g, pedal->lettersOfCross(), getButtonText(), getLocalBounds(), juce::Justification::centred);
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
 }
@@ -60,6 +60,7 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
 
+    addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
         addChildComponent(each);
@@ -81,7 +82,6 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     }
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
-    addChildComponent(takeOut);
     plus.onClick = [this] { openListOfKinds(); };
     addAndMakeVisible(plus);
 }

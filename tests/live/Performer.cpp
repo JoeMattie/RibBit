@@ -60,6 +60,15 @@ Effect randomEffect(std::mt19937& dice)
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
             CompressorAttack{pick(dice, CompressorAttack::lowest, CompressorAttack::highest)},
             CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)}};
+    if (pick(dice, 0, 3) == 0)
+        return Pumper{pick(dice, 0, 1) == 1, PumperSteps{pick(dice, PumperSteps::lowest, PumperSteps::highest)},
+            PumperSpeed{pick(dice, PumperSpeed::lowest, PumperSpeed::highest)},
+            PumperDepth{pick(dice, PumperDepth::lowest, PumperDepth::highest)},
+            PumperAttack{pick(dice, PumperAttack::lowest, PumperAttack::highest)},
+            PumperHold{pick(dice, PumperHold::lowest, PumperHold::highest)},
+            PumperRelease{pick(dice, PumperRelease::lowest, PumperRelease::highest)},
+            PumperShape{pick(dice, PumperShape::lowest, PumperShape::highest)},
+            PumperShift{pick(dice, PumperShift::lowest, PumperShift::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

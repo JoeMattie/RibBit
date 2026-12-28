@@ -172,8 +172,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
-        const int numberOfEarlier = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
-        const int wanted = control.kind == "tube_drive" ? tubeDriveVersion : numberOfEarlier;
+        const int numberOfChange = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
+        const int numberOfOlder = control.kind == "pumper" ? pumperVersion : numberOfChange;
+        const int wanted = control.kind == "tube_drive" ? tubeDriveVersion : numberOfOlder;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);

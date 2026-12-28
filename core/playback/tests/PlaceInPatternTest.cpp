@@ -90,3 +90,33 @@ TEST_CASE("the place in the song says which step comes next, and when none does"
     sequencer.jumpTo({0, 5});
     CHECK(sequencer.placeSince(song, 0).nextStep == 5);
 }
+
+TEST_CASE("the place in the song tells a step that simply follows from a jump to the same number")
+{
+    const Song song = shortSong();
+    Sequencer sequencer(sampleRate);
+    const auto playUpTo = [&](int step) {
+        while (sequencer.position().step != step)
+            playSlice(sequencer, song, 512);
+        return sequencer.placeSince(song, 0);
+    };
+    sequencer.play({0, 2});
+    const auto before = playUpTo(3);
+    CHECK(before.goesOn);
+    CHECK(playUpTo(4).stretch == before.stretch);
+
+    sequencer.jumpToPlace(1);
+    const auto asked = sequencer.placeSince(song, 0);
+    CHECK(asked.nextStep == 5);
+    CHECK_FALSE(asked.goesOn);
+    CHECK(asked.stretch == before.stretch);
+    const auto after = playUpTo(5);
+    CHECK(sequencer.position().place == 1);
+    CHECK(after.goesOn);
+    CHECK(after.stretch != before.stretch);
+
+    const auto last = playUpTo(7);
+    CHECK_FALSE(last.goesOn); // The next pattern comes.
+    CHECK(last.stretch == after.stretch);
+    CHECK(playUpTo(0).stretch != last.stretch);
+}

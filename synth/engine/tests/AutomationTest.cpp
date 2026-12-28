@@ -94,24 +94,31 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
         band.gain = EqGain{12};
     song.effects[3] = eq;
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
-    song.effects[5] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
+    song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
+    song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
     song.effects[7] = TrackFilter{};
     song.tracks[0].sends[0] = Volume{60};
     song.tracks[0].sends[3] = Volume{50};
     song.tracks[0].sends[4] = Volume{100};
     song.tracks[1].sends[3] = Volume{100};
     song.tracks[5].sends[2] = Volume{30};
-    song.tracks[0].sends[5] = Volume{100};
+    song.tracks[1].sends[5] = Volume{100};
+    song.tracks[0].sends[6] = Volume{100};
     song.tracks[1].sends[7] = Volume{40};
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
     const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"tube_drive", "6"}, {"filter", "8"}};
-    for (const EffectControl& control : effectControls())
-        all.emplace_back(
-            "effect." + places.at(control.kind) + "." + std::string(control.kind) + "." + std::string(control.setting),
-            control.stored(control.setting == "on" ? 0 : (control.lowest + control.highest + 1) / 2));
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 1); // Gap in steps counts only with Sync.
+        {"delay", "1"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"}, {"tube_drive", "7"},
+        {"filter", "8"}};
+    for (const EffectControl& control : effectControls()) {
+        const std::string place = places.at(control.kind);
+        const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
+        const int middle = (control.lowest + control.highest + 1) / 2;
+        all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
+            control.stored(control.words.size() == 2 ? 1 - now : middle));
+    }
+    // Gap in steps counts only with Sync, and Speed in hertz only without.
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
