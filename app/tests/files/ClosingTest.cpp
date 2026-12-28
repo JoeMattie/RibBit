@@ -26,6 +26,14 @@ struct ClosingRig : DeskRig {
         });
     }
 
+    // A sound that fails before the closing gets to the sounds has a message of its own, and the question comes after
+    // it. A busy computer decides which one is first.
+    void readMessageOfEarlyFailure()
+    {
+        if (asked().contains("was not saved as a file"))
+            answer("OK");
+    }
+
     bool hasClosed = false;
     int closeCount = 0;
     int soundFilesThen = 0;
@@ -125,10 +133,13 @@ TEST_CASE("a sound that is saved while the song's last save runs is not lost eit
     rig.answer("Save");
     rig.blockSounds();
     rig.saveSound("Air");
+    SUBCASE("at once") {}
+    SUBCASE("long after the sound has failed") { rig.settle(); }
     rig.keeper->endSaveWell();
     rig.settle();
+    rig.readMessageOfEarlyFailure();
     CHECK_FALSE(rig.hasClosed);
-    REQUIRE(rig.asked().contains("Air"));
+    REQUIRE(rig.asked().contains(juce::String::fromUTF8("“Air” is not saved as a file")));
     rig.answer("Close anyway");
     CHECK(rig.hasClosed);
 }
@@ -143,10 +154,13 @@ TEST_CASE("a song that stays open after all, because of a sound, has its recover
     rig.answer("Don't save");
     rig.blockSounds();
     rig.saveSound("Air");
+    SUBCASE("at once") {}
+    SUBCASE("long after the sound has failed") { rig.settle(); }
     rig.keeper->letDropGo();
     rig.settle();
+    rig.readMessageOfEarlyFailure();
     CHECK_FALSE(rig.hasClosed);
-    REQUIRE(rig.asked().contains("Air"));
+    REQUIRE(rig.asked().contains(juce::String::fromUTF8("“Air” is not saved as a file")));
     CHECK(rig.keeper->writesCopies); // Also for as long as the question is open.
     SUBCASE("the person cancels")
     {

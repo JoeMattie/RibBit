@@ -47,6 +47,7 @@ enum class Icon {
     velocityToAll,
     tapJumps,
     twoRowsOfKeys,
+    recordingWipes,
     trackLock,
     playheadLine,
     playheadBox,

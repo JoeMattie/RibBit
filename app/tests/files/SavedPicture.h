@@ -9,7 +9,7 @@ inline bool isPictureOf(const Song& song, const juce::File& file)
 {
     constexpr int side = 936;
     const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), side, 2);
-    const auto expected = songs::songPicture(song, layout, songs::digitShapes());
+    const auto expected = songs::songPicture(song, layout, songs::digitShapes(), *look::palette());
     const auto saved = juce::PNGImageFormat::loadFrom(file);
     if (saved.getBounds() != expected.getBounds())
         return false;

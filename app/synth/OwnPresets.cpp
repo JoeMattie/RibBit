@@ -77,6 +77,8 @@ Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newN
     const auto found = placeOf(presets, id);
     if (found == presets.end())
         return noSuchSound();
+    if (const auto* other = find(OwnPresetId{newName, id.folder}); other != nullptr && other->number != found->number)
+        return Error{ErrorKind::refused, "You already have a sound or a wave with this name."};
     found->sound.name = newName;
     sortByName();
     return Done{};

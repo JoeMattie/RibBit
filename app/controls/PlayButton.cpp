@@ -4,7 +4,7 @@ namespace iconsequence {
 
 PlayButton::PlayButton(Workspace& workspaceToPlay) : ToolButton(Icon::play, "", ""), workspace(workspaceToPlay)
 {
-    setSignColour(look::colour::ribbitGreen);
+    setSignColour(&look::Skin::ribbitGreen);
     onClick = [this] { workspace.togglePlay(); };
     workspace.addListener(this);
     refresh();

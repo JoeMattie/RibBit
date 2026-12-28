@@ -15,6 +15,7 @@
 #include <numbers>
 #include <ostream>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -85,6 +86,71 @@ TEST_CASE("a pulse of any width makes no tone that does not belong to it")
             CAPTURE(pitch);
             const std::vector<float> sound = heldNote(with({{Control::width, width}}), pitch, 0.4);
             CHECK(cleannessOf(sound, hertzOf(Pitch{pitch})) > 80);
+        }
+}
+
+namespace {
+
+DrawnWave randomWave(std::size_t points)
+{
+    std::mt19937 dice(static_cast<unsigned>(points));
+    DrawnWave wave{"Random " + std::to_string(points), {}};
+    for (std::size_t point = 0; point < points; ++point)
+        wave.points.push_back(static_cast<std::int16_t>(static_cast<int>(dice() % 20'001) - DrawnWave::highest));
+    return wave;
+}
+
+/// Some with corners, with a jump, with a constant part, very low, and as wild as can be.
+const std::vector<DrawnWave> drawnWaves{{"Hills", {0, 9'000, 2'000, 7'000, 0, -4'000, 0}}, {"Saw", {-10'000, 10'000}},
+    {"High up", {9'000, 9'000, 9'900, 9'000, 9'100}}, {"Low", {3, 4, 3, 3, 5}}, {"Spike", {0, 0, 0, 0, 0, 0, 0, 0, 10'000, 0}},
+    randomWave(17), randomWave(DrawnWave::mostPoints)};
+
+Settings drawnWith(const DrawnWave& wave, double width)
+{
+    return {{"waveform", "drawn"}, {"drawn_wave", wave}, {"width", width}};
+}
+
+std::vector<float> heldDrawing(const DrawnWave& wave, double width, int pitch, double seconds)
+{
+    Recorder recorder({drawnWith(wave, width)});
+    recorder.start({.pitch = Pitch{pitch}, .velocity = Velocity{127}});
+    recorder.recordSeconds(0.1 + seconds);
+    const auto sound = recorder.sound(0.1);
+    return {sound.begin(), sound.end()};
+}
+
+} // namespace
+
+TEST_CASE("a drawn wave makes no tone that does not belong to it")
+{
+    for (const DrawnWave& wave : drawnWaves)
+        for (const double width : {50.0, 12.5})
+            for (const int pitch : {60, 95, 113, 120}) {
+                CAPTURE(wave.name);
+                CAPTURE(width);
+                CAPTURE(pitch);
+                CHECK(cleannessOf(heldDrawing(wave, width, pitch, 0.4), hertzOf(Pitch{pitch})) > 80);
+            }
+}
+
+TEST_CASE("a drawn wave is as loud as the others, or quieter when its peak would get too high, and rests around zero")
+{
+    constexpr double highestPeak = 1.25;
+    for (const DrawnWave& wave : drawnWaves)
+        for (const double width : {50.0, 12.5}) {
+            CAPTURE(wave.name);
+            CAPTURE(width);
+            const auto sound = heldDrawing(wave, width, Pitch::lowest, 1);
+            const double level = decibels(powerOf(sound) / usualPower);
+            CHECK(level < 0.2);
+            // The wildest one has a part of its peak in harmonics that are too high for the sample rate.
+            CHECK((level > -0.5 || peakOf(sound) > 0.8 * highestPeak));
+            double sum = 0;
+            for (const float sample : sound)
+                sum += double{sample};
+            CHECK(std::abs(sum / static_cast<double>(sound.size())) < 0.01);
+            for (const int pitch : {48, 72, 96, 120})
+                CHECK(peakOf(heldDrawing(wave, width, pitch, 0.1)) < 1.1 * highestPeak);
         }
 }
 

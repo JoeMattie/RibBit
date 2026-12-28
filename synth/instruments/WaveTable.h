@@ -76,7 +76,8 @@ public:
     /// How far a pitch may rise until its layer is no longer safe, as a factor.
     static constexpr double usualRoomToRise = 1.03;
 
-    /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
+    /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored. A wave without
+    /// any sound stays silent.
     explicit WaveTable(std::span<const Harmonic> harmonics, double roomToRise = usualRoomToRise);
 
     /// The number of the fullest layer that is safe at this pitch, and a little above it, so that it can still fade

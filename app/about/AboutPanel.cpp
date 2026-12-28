@@ -59,7 +59,7 @@ AboutPanel::AboutPanel()
     addAndMakeVisible(build);
 
     list.setRowHeight(rowHeight);
-    list.setColour(juce::ListBox::backgroundColourId, look::colour::page);
+    look::setColour(list, juce::ListBox::backgroundColourId, &look::Skin::page);
     list.getViewport()->setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
     addAndMakeVisible(list);
     texts.front().button.setToggleState(true, juce::dontSendNotification);

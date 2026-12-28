@@ -128,7 +128,6 @@ TEST_CASE("a pattern keeps the very same picture until one of its colours change
         pictures.change(setVelocity(place, SlotRect{0, 4, 1, 1}, Velocity{20}));
         pictures.change(setSlot(place, inSecond, Note{.pitch = Pitch{50}})); // Another pattern.
         pictures.change(repeatPattern({place, 0}));
-        pictures.change(setSlot(place, inFirst, Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}}));
         CHECK(pictures.of(first) == before);
         pictures.rest();
         CHECK(pictures.of(first) == before);
@@ -136,6 +135,11 @@ TEST_CASE("a pattern keeps the very same picture until one of its colours change
     SUBCASE("a pitch")
     {
         pictures.change(transposeSlots(place, SlotRect{0, 4, 1, 1}, 12));
+        CHECK_FALSE(lookAlike(pictures.of(first), before));
+    }
+    SUBCASE("another instrument, with the same sound")
+    {
+        pictures.change(setSlot(place, inFirst, Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}}));
         CHECK_FALSE(lookAlike(pictures.of(first), before));
     }
     SUBCASE("one more note, also of the same pitch")
@@ -211,6 +215,31 @@ TEST_CASE("the tempo, the shuffle and each control of the envelope count when th
         pictures.rest();
         CHECK(pictures.of(first) == after);
     }
+}
+
+TEST_CASE("a new colour of an instrument changes every chip with that instrument when it rests, and no other")
+{
+    Song song = threePatterns();
+    song.patterns[1].at({0, 4}) = Note{.pitch = Pitch{80}, .instrument = InstrumentNumber{2}};
+    song.patterns[2].at({3, 0}) = Note{.pitch = Pitch{60}};
+    Pictures pictures{song};
+    const auto before = pictures.of(first), other = pictures.of(second), third = pictures.of(empty);
+    for (const int red : {40, 90, 250}) { // Somebody drags in the colour picker.
+        pictures.change(setInstrumentColour(InstrumentNumber{1}, OwnColour{static_cast<std::uint8_t>(red), 20, 20}));
+        CHECK(pictures.waitsForRest);
+        CHECK(pictures.of(first) == before);
+    }
+    pictures.rest();
+    CHECK_FALSE(lookAlike(pictures.of(first), before));
+    CHECK_FALSE(lookAlike(pictures.of(empty), third));
+    CHECK(looksAsWhenOpened(pictures, first));
+    CHECK(pictures.of(second) == other);
+
+    pictures.editor.undo(); // Each colour was a step of its own here.
+    pictures.editor.undo();
+    pictures.editor.undo();
+    pictures.rest();
+    CHECK(lookAlike(pictures.of(first), before));
 }
 
 TEST_CASE("a control that does not change how long notes ring has nothing to wait for")
@@ -470,7 +499,7 @@ TEST_CASE("the time for 80 full chips that change at once")
     const auto tails = millisecondsFor(
         [&] {
             for (const auto& pattern : pictures.editor.song().patterns)
-                coloured.push_back(patterns::colouredPattern(pattern, sounds));
+                coloured.push_back(patterns::colouredPattern(pattern, sounds, *look::palette()));
         },
         [&] { coloured.clear(); });
     CHECK(std::ranges::all_of(coloured, [](const auto& one) { return patterns::filledSlots(one) == 128; }));
