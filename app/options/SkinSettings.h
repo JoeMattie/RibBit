@@ -8,7 +8,8 @@ struct AppContext;
 
 // The section of the settings for the colours of the app. Each card shows a skin in its own colours. A click on one
 // changes the whole app at once. The skins that somebody made come after those of the app, and the row scrolls sideways
-// when there are many. The last card makes a new one from the skin that the app has.
+// when there are many. The last card makes a new one from the skin that the app has. The switch below the cards is for
+// all skins.
 class SkinSettings final : public juce::Component, private juce::ChangeListener {
 public:
     explicit SkinSettings(AppContext&);
@@ -30,6 +31,7 @@ private:
     };
 
     void addCard(std::unique_ptr<Card>);
+    void switchInstrumentInNotes();
     std::vector<Own> ownSkinsNow() const;
     void showOwnSkins();
     void showChosen();
@@ -49,6 +51,7 @@ private:
     std::vector<Own> shownOwn; // The last cards, in the same order.
     std::unique_ptr<MakeCard> make;
     juce::Viewport rowInView;
+    juce::ToggleButton instrumentInNotes{"Instrument colour in the notes"};
     juce::TextButton change{"Change this skin...", "Opens the colours and sliders of your own skin"};
     juce::TextButton showFile{"Show in folder"};
     juce::File fileOfChosen; // Empty for a skin of the app, and for an own one that has no file yet.

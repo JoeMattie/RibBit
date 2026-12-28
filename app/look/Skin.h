@@ -23,6 +23,9 @@ struct ColourRule {
     std::array<double, 3> instrumentBrightness{74.0, 51.5, 29.0};
     std::array<double, 3> instrumentSaturation{1.0, 0.5, 0.2}; // Shares of the full one.
     double fullSaturation = 0.235;                             // The same as for a section.
+
+    // How far the hue of a note lies on the way to that of its instrument, from 0 to 1.
+    double instrumentInNotes = 0.0;
 };
 
 // The colours of the app in one value. Without a change it is the look of RibBit. Everything that draws takes them by

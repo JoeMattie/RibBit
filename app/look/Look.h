@@ -111,9 +111,11 @@ void changeSkin(const Skin&);
 // again.
 void changeSkin(const Skin&, juce::Component& window);
 
-// What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
-// light, in steps of two octaves, and neighbours have different hues.
-juce::Colour noteFill(Pitch);
+// What fills a note. It shows the pitch: low notes are dark and high ones light, in steps of two octaves, and
+// neighbours have different hues. At first it is the same with every instrument. With `instrumentInNotes` in the
+// skin, its hue lies a little nearer to that of the instrument.
+juce::Colour noteFill(Pitch, juce::Colour ofInstrument);
+juce::Colour noteFill(Pitch); // Without any instrument in it.
 
 // The default colour of an instrument. Instruments count from 1, as on screen. Each has a colour of its own, but some
 // are nearly alike, so always show the number as well.
@@ -160,6 +162,9 @@ bool hasWarning(const juce::Button&);
 
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);
+
+// Keeps the words of a button out of its right end, where a sign stands. A text that is too long ends with dots.
+void setFreeAtRight(juce::TextButton&, int width);
 
 // Draws a button less high than what a finger can hit.
 void setMarginsAboveAndBelow(juce::TextButton&, int margin);

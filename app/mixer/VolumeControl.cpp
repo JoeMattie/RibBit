@@ -20,11 +20,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 {
     setName(label);
 
-    const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     slider->setTitle(name);
-    tooltipOfSlider = name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".";
-    tooltipOfNumber = name + ". Click to type a number from 0 to 100.";
-    describe();
     slider->rightClick.action = number.rightClick.action = [this] { return onRightClick(); };
     slider->onValueChange = [this] {
         showNumber();
@@ -55,7 +51,17 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     number.onEditorShow = [this] { editNumber(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
+    explain(name);
     showNumber();
+}
+
+void VolumeControl::explain(const juce::String& what, const juce::String& note)
+{
+    const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
+    const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
+    tooltipOfSlider = what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".";
+    tooltipOfNumber = what + "." + after + "Click to type a number from 0 to 100.";
+    describe();
 }
 
 void VolumeControl::show(Volume volume)

@@ -1,11 +1,11 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     EffectsTest.cpp
+    ListeningVolumeTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp
     MuteSoloTest.cpp
     PictureTest.cpp
     SelectedNoteTest.cpp
-    SongVolumeTest.cpp
     VolumeFaderTest.cpp
     ALONE MixerPanelTest.cpp)
