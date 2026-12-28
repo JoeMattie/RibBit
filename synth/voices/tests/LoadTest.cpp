@@ -80,7 +80,7 @@ public:
             voices[index].follow(&sounds[track], framesInStep);
             voices[index].addTo(tracks[track]);
         }
-        mixer.mix(settings, Volume{Volume::highest}, tracks, earlier, {left, right});
+        mixer.mix(fadersOf(settings, Volume{Volume::highest}), tracks, earlier, {left, right});
     }
 
     bool areAllHeld() const { return std::ranges::all_of(voices, &Voice::isHeld); }
