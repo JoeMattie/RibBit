@@ -13,11 +13,17 @@ namespace {
 
 constexpr float silent = 0.0001f;
 
-/// Two columns of four steps, with notes on each step. The first one has patterns in all rows.
-Song songNamed(const char* name)
+Song emptySong(const char* name)
 {
     Song song = songWithFourPatterns();
     song.name = name;
+    return song;
+}
+
+/// Two columns of four steps, with notes on each step. The first one has patterns in all rows.
+Song songNamed(const char* name)
+{
+    Song song = emptySong(name);
     song.order.push_back(Column::with(PatternId{2}));
     for (const std::size_t pattern : {0u, 1u}) {
         for (int step = 0; step < 4; ++step)
@@ -154,8 +160,7 @@ TEST_CASE("both songs share the cursor, the selection and the step of the playhe
 TEST_CASE("with Track Lock, the instrument of a song is the one of the track where the shared cursor is")
 {
     TwoSongs rig;
-    Song locked = songWithFourPatterns();
-    locked.name = "B";
+    Song locked = emptySong("B");
     locked.trackLock = true;
     rig.other = SongAside(locked);
     rig.workspace.select(SlotRect::single({6, 0}));
@@ -466,4 +471,122 @@ TEST_CASE("both songs can paste what was copied in one of them")
     const Note* pasted = rig.noteAt(6, 3);
     REQUIRE(pasted);
     CHECK(pasted->pitch == Pitch{61});
+}
+
+TEST_CASE("the first paste in the other song lands where the copy was taken, wherever the cursor stands")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    rig.other = SongAside(emptySong("B"));
+    workspace.tapSlot({0, 3});
+    int track = 0;
+    SUBCASE("a track")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+    }
+    SUBCASE("a track, into a pattern of another row")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+        workspace.goToSlot({0, 2});
+        track = 2 * tracksInPattern;
+    }
+    SUBCASE("all rows, with a pattern of another row selected there")
+    {
+        workspace.selectAll();
+        workspace.copy();
+        rig.change();
+        workspace.goToSlot({0, 2});
+    }
+    SUBCASE("into a song that is opened there")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+        REQUIRE(workspace.openSong(emptySong("C")).ok());
+    }
+    SUBCASE("after a recording has moved the cursor")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        workspace.setRecordOn(true);
+        workspace.togglePlay();
+        rig.playStepByStep(2);
+        REQUIRE(workspace.cursor() == SlotPosition{0, 1});
+        rig.change();
+    }
+    workspace.paste();
+    for (int step = 0; step < 4; ++step) {
+        CAPTURE(step);
+        const Note* pasted = rig.noteAt(track, step);
+        REQUIRE(pasted);
+        CHECK(pasted->pitch == Pitch{60 + step});
+    }
+}
+
+TEST_CASE("a paste goes to the cursor after the first one, once the person has moved it, and without another song")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    rig.other = SongAside(emptySong("B"));
+    workspace.tapSlot({0, 3});
+    SlotPosition expected{2, 5};
+    SUBCASE("moved before the switch")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        workspace.tapSlot(expected);
+        rig.change();
+    }
+    SUBCASE("moved after it")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+        workspace.select(SlotRect::single(expected));
+    }
+    SUBCASE("pasted already")
+    {
+        workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+        workspace.copy();
+        rig.change();
+        workspace.paste();
+        expected = {0, 4};
+    }
+    SUBCASE("in the same song")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        workspace.showPlace(1);
+        expected = {0, 3};
+    }
+    workspace.paste();
+    for (int step = 0; step < 4; ++step) {
+        CAPTURE(step);
+        const Note* pasted = rig.noteAt(expected.track, expected.step + step);
+        REQUIRE(pasted);
+        CHECK(pasted->pitch == Pitch{60 + step});
+    }
+}
+
+TEST_CASE("the notes and the automation notes of a place both land there in the other song")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    rig.other = SongAside(emptySong("B"));
+    workspace.tapSlot({0, 1});
+    workspace.copy();
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({0, 1});
+    workspace.copy();
+    rig.change();
+    workspace.paste();
+    CHECK(rig.noteAt(0, 1));
+    REQUIRE(workspace.cursor() == SlotPosition{0, 2});
+    workspace.showSide(PatternSide::automation);
+    workspace.paste();
+    CHECK(workspace.shownAutomation().contains({0, 1}));
 }

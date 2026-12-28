@@ -41,6 +41,22 @@ public:
         grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
     }
 
+    // Beside this one. It has one short pattern, and its steps last twice as long.
+    void openOther(int stepsInPattern)
+    {
+        Song song = makeNewSong();
+        song.tempo = Tempo{60};
+        song.patterns.at(0).at({0, stepsInPattern}) = PatternBreak{};
+        other = SongAside(song);
+    }
+
+    void change()
+    {
+        const auto before = lineStep();
+        workspace.swapSong(other);
+        CHECK(shownLineStep() == before); // Also before the next refresh of the screen.
+    }
+
     // Until a quarter of the first step is heard.
     void play()
     {
@@ -53,7 +69,7 @@ public:
         for (int block = juce::roundToInt(steps * framesPerStep / blockFrames); block > 0; --block) {
             std::vector<float> left(blockFrames), right(blockFrames);
             engine.process(left.data(), right.data(), blockFrames, now());
-            if (heard.update(engine.playhead(), now(), delay))
+            if (heard.update(engine.playhead(), now(), delay, engine.playheadInBackground()))
                 heardChanges.sendSynchronousChangeMessage();
             ++blocksPlayed;
         }
@@ -86,12 +102,17 @@ public:
     std::optional<double> lineStep()
     {
         grid.playheadLine().follow(now());
+        return shownLineStep();
+    }
+
+private:
+    std::optional<double> shownLineStep()
+    {
         const auto x = grid.playheadLine().x();
         const auto slots = grid.slotPlaces().allSlots();
         return x ? std::optional(stepCount * (*x - slots.getX()) / slots.getWidth()) : std::nullopt;
     }
 
-private:
     static constexpr double secondsPerStep = framesPerStep / sampleRate;
 
     void openPanel(const juce::String&, std::unique_ptr<juce::Component>) override {}
@@ -116,6 +137,7 @@ public:
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
 
 private:
+    SongAside other;
     EngineSource engineSource{engine};
     SoundOutput sound{engineSource};
     MidiKeyboards midi;
@@ -246,5 +268,40 @@ TEST_CASE("the line goes round a group in a loop, also after a move inside it")
         t.checkGlide(1, 3.25, patternSteps);
         t.checkGlide(0, 0.25, patternSteps);
         t.checkGlide(1, 0.25, 3);
+    });
+}
+
+TEST_CASE("the line crosses the song in view as the one in the background plays, also past an END")
+{
+    forEverySong([](PlayingSong& t, int) {
+        t.openOther(3);
+        t.play();
+        t.checkGlide(0, 0.25, 2);
+        t.change();
+        t.checkGlide(0, 2.25, patternSteps);
+        t.checkGlide(0, 0.25, patternSteps);
+        t.checkGlide(0, 0.25, 3);
+        t.change();
+        t.checkGlide(2, 3.25, patternSteps);
+    });
+}
+
+TEST_CASE("the line glides on without a break when the song in view takes over, and then at its tempo")
+{
+    forEverySong([](PlayingSong& t, int stepsOfDelay) {
+        t.openOther(patternSteps);
+        t.play();
+        t.checkGlide(0, 0.25, 1);
+        t.change();
+        t.workspace.togglePlay();
+        const double takeover = 2 + stepsOfDelay; // The step that the engine works on ends first.
+        for (double steps = 1.25; steps < takeover + 4; steps += 0.25) {
+            CAPTURE(steps);
+            const auto line = t.lineStep();
+            REQUIRE(line);
+            const double expected = steps < takeover ? steps : takeover + (steps - takeover) / 2;
+            CHECK(*line == doctest::Approx(expected).epsilon(0.001));
+            t.hear(0.25);
+        }
     });
 }

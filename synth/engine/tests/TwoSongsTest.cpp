@@ -297,6 +297,34 @@ TEST_CASE("both songs count the time of the sound alike")
     CHECK(rig.engine.soundClock().secondsMade == doctest::Approx(begins + blockFrames / sampleRate));
 }
 
+TEST_CASE("the screen gets the steps of both songs, whichever is in view")
+{
+    Rig rig(songWithNotes(40));
+    std::vector<int> steps;
+    const auto look = [&] {
+        while (const auto step = rig.engine.nextStepCrossingInBackground())
+            steps.push_back(step->position.step);
+    };
+    look(); // There is no other song yet.
+    rig.engine.play({0, 0});
+    rig.sound.hear(rig.engine, blocksInStep);
+    rig.openSecond(songWithNotes(60));
+    look();
+    CHECK(steps == std::vector{0, 1});
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK_FALSE(rig.engine.nextStepCrossing());
+    look();
+    CHECK(steps == std::vector{0, 1, 2});
+
+    rig.engine.changeSongs();
+    rig.sound.hear(rig.engine, blocksInStep);
+    look();
+    CHECK(steps.size() == 3);
+    const auto next = rig.engine.nextStepCrossing();
+    REQUIRE(next.has_value());
+    CHECK(next->position.step == 3);
+}
+
 TEST_CASE("the sound thread never allocates with two songs")
 {
     const Song song = songWithNotes(40);
@@ -346,7 +374,7 @@ TEST_CASE("a second song can be opened and used while another thread plays")
                 rig.engine.play({0, action % stepCount});
             rig.engine.setHalfSpeed(action % 2 == 0);
             rig.engine.takeLevels();
-            while (rig.engine.nextStepCrossing()) {
+            while (rig.engine.nextStepCrossing() || rig.engine.nextStepCrossingInBackground()) {
             }
             static_cast<void>(rig.engine.playheadInBackground());
             while (blocks == before)
