@@ -31,6 +31,11 @@ struct PedalDesign {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
     };
+    struct Hatch {
+        PedalPicture up, pressed;
+        juce::Point<float> corner;        // Of both pictures.
+        juce::Rectangle<int> field, face; // The word stands on the face.
+    };
 
     PedalPicture body, cap, switchUp, switchPressed, lampOn, lampOff;
     std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {}; // For a pedal that has such a thing.
@@ -51,6 +56,11 @@ struct PedalDesign {
     // A design has to say how both are drawn, also when there is nothing to draw. Without that it fits no effect.
     std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
     std::function<void(juce::Graphics&)> paintName = {};
+
+    // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
+    // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
+    juce::Path glass = {};
+    std::optional<Hatch> hatch = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
@@ -73,7 +83,10 @@ void drawTouched(juce::Graphics&, const PedalLetters&, juce::Rectangle<int> fiel
 // The ring for the keyboard. A line around it, dark or light, shows it on a pedal of any colour in every skin.
 void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field);
 
-// The same for the mark of an automation note.
+// A ring like that along any line, such as the edge of a glass.
+void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);
+
+// The same as for the keyboard, for the mark of an automation note.
 void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field);
 
 } // namespace iconsequence::mixer

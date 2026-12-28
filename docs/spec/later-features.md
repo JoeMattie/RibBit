@@ -77,11 +77,11 @@ In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crush
 
 **Decided by Louie**
 
-- A rack like the one in iSequence, with **EQ, filter, delay, reverb and compressor**, comes in a **later version**. Built by test 57.
+- A rack like the one in iSequence, with **EQ, filter, delay, reverb and compressor**, comes in a **later version**. Built by test 57; drawn as pedals in test 58.
 - The synth's **LFO is in the first version**, with a switch that locks it to the tempo. See [synth-proposal.md](synth-proposal.md).
 - The **bitcrusher comes later**. It is not in the first version.
 
-**Built by test 57: a delay in test 54, a reverb and a filter in test 55, then an EQ and a compressor**
+**Built by test 57: a delay in test 54, a reverb and a filter in test 55, then an EQ and a compressor. Test 58 gives the delay, filter, compressor and reverb the look of pedals, without changing their sound or kind.**
 
 - **Eight places, FX 1 to FX 8.** Each is empty or holds one effect, and all tracks share them. An effect place is empty or holds a **Delay**, a **Reverb**, a **Filter**, an **EQ** or a **Compressor**.
 - **Eight sends for each track.** Every track sends 0 to 100% to each of the eight places. Sends come after the volume, MUTE and SOLO of the track, also when automation moves them. What comes back goes in before the master volume and the limiter. The metronome gets no effects.

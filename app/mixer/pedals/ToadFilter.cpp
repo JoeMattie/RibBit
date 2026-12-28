@@ -27,6 +27,14 @@ double toneAt(float x)
     return Cutoff::lowest * std::pow(static_cast<double>(Cutoff::highest) / Cutoff::lowest, part);
 }
 
+juce::Path edgeOfGlass()
+{
+    juce::Path edge;
+    edge.addRoundedRectangle(glass.getX(), glass.getY(), glass.getWidth(), glass.getHeight(), endOfGlassWidth,
+                             glass.getHeight() / 2);
+    return edge;
+}
+
 void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 {
     const juce::Colour line{0xffe3f25a};
@@ -41,10 +49,7 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
     below.closeSubPath();
 
     const juce::Graphics::ScopedSaveState withoutClip{g};
-    juce::Path window;
-    window.addRoundedRectangle(glass.getX(), glass.getY(), glass.getWidth(), glass.getHeight(), endOfGlassWidth,
-                               glass.getHeight() / 2);
-    g.reduceClipRegion(window);
+    g.reduceClipRegion(edgeOfGlass());
     g.setColour(line.withAlpha(0.3f));
     g.fillPath(below);
     const auto draw = [&](juce::Colour colour, float width) {
@@ -145,6 +150,7 @@ std::shared_ptr<const PedalDesign> toadFilter()
         shine.draw(g, {46, 33});
     };
 
+    design.glass = edgeOfGlass();
     const juce::PathStrokeType pen{2.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt};
     design.paintName = [name = outlineOf(lineFrom({filtername_svg, filtername_svgSize}), pen)](juce::Graphics& g) {
         g.setColour(juce::Colour{0xff1f8a68});

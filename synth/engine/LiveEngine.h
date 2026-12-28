@@ -237,6 +237,10 @@ public:
     /// last number stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
+    /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedEq(). After
+    /// Stop, nothing more comes as soon as the last note is over.
+    WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
+
     /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
     /// track. After Stop it goes on until the reverb has ended. One that is switched off is 0 at once, although it
     /// still rings out.
@@ -303,6 +307,7 @@ private:
         std::atomic<float> songLevel{0};
         WatchedEq eqOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.
+        WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
 
     private:

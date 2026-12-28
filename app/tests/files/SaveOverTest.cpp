@@ -332,7 +332,8 @@ TEST_CASE("Save writes an own sound where it has gone to, without a question")
         rig.start();
         rig.chooseBass();
         constexpr OwnPresetNumber onlyOne = 1;
-        test::partOf<SoundList>(rig.page())->onMove(onlyOne, "Drums"); // As when the mouse has dragged it there.
+        // As when the mouse has dragged it there.
+        test::partOf<SoundList>(rig.page())->onDrop(SoundId{onlyOne}, {SoundFolder::Kind::own, "Drums"});
         rig.app->settle();
         rig.bass = drums.getChildFile(name);
     }

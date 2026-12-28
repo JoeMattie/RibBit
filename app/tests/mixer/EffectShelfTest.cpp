@@ -292,6 +292,54 @@ TEST_CASE("a slider that moves away below a hand is let go")
     hand.release();
 }
 
+TEST_CASE("a hand on Gap lets go when Sync puts another Gap in its place")
+{
+    ShelfRig rig;
+    rig.put(1, Reverb{});
+    test::FaderMouse hand{gapOf(rig, 1)};
+    hand.press(20);
+    hand.moveTo(0);
+    rig.settle();
+    auto reverb = std::get<Reverb>(rig.app.editor.song().effects[0]);
+    REQUIRE(reverb.gap != Reverb{}.gap);
+    reverb.gapSync = true;
+    rig.put(1, reverb);
+    hand.moveTo(-100);
+    hand.release();
+    rig.settle();
+    CHECK(rig.app.editor.song().effects[0] == Effect{reverb});
+}
+
+TEST_CASE("the keyboard stays on Gap when Sync changes in the song, as with Undo")
+{
+    ShelfRig rig;
+    Reverb reverb;
+    rig.put(1, reverb);
+    gapOf(rig, 1).grabKeyboardFocus();
+    for (const bool isSynced : {true, false, true}) {
+        CAPTURE(isSynced);
+        reverb.gapSync = isSynced;
+        rig.put(1, reverb);
+        CHECK(gapOf(rig, 1).hasKeyboardFocus(false));
+        rig.press(juce::KeyPress{juce::KeyPress::upKey});
+        if (isSynced)
+            reverb.gapSteps = ReverbGapSteps{reverb.gapSteps.value() + 1};
+        else
+            reverb.gap = ReverbGap{reverb.gap.value() + 1};
+        CHECK(rig.app.editor.song().effects[0] == Effect{reverb});
+    }
+}
+
+TEST_CASE("Sync takes the keyboard from no other setting")
+{
+    ShelfRig rig;
+    rig.put(1, Reverb{});
+    auto& volume = rig.setting(1, "Volume", "Reverb");
+    volume.grabKeyboardFocus();
+    rig.put(1, Reverb{.gapSync = true});
+    CHECK(volume.hasKeyboardFocus(false));
+}
+
 TEST_CASE("the shelf follows the keyboard, and not a click")
 {
     ShelfRig rig;
@@ -326,6 +374,74 @@ TEST_CASE("the shelf follows the keyboard, and not a click")
         rig.settle();
         CHECK(rig.shelf().position() == 200);
     }
+}
+
+TEST_CASE("the shelf stays when Sync puts another Gap below the keyboard")
+{
+    ShelfRig rig;
+    const auto putNote = [&](int step, const char* sync) {
+        const AutomationNote note{.changes = {{"effect.1.reverb.gap_sync", std::string{sync}}}};
+        REQUIRE(rig.app.workspace.change(setAutomationNote(rig.app.workspace.shownPlace(), {0, step}, note)));
+    };
+    rig.put(1, Reverb{});
+    putNote(2, "on");
+    putNote(4, "off");
+    rig.settle();
+    gapOf(rig, 1).grabKeyboardFocus();
+    rig.settle();
+    rig.shelf().slideTo(200);
+    REQUIRE_FALSE(rig.isWhole(1));
+    const auto* before = &gapOf(rig, 1);
+    const auto checkThatItStays = [&] {
+        rig.settle();
+        test::letTimeGoBy(300);
+        CHECK(&gapOf(rig, 1) != before);
+        CHECK(gapOf(rig, 1).hasKeyboardFocus(false));
+        CHECK(rig.shelf().position() == 200);
+    };
+    SUBCASE("by a click")
+    {
+        rig.window->click(rig.effectButton("FX 1 Reverb Gap sync"), rig.time);
+        REQUIRE(std::get<Reverb>(rig.app.editor.song().effects[0]).gapSync);
+        checkThatItStays();
+    }
+    SUBCASE("by automation notes, each time")
+    {
+        rig.app.workspace.togglePlay();
+        rig.run(ShelfRig::framesPerStep * 5 / 2);
+        checkThatItStays();
+        before = &gapOf(rig, 1);
+        rig.run(ShelfRig::framesPerStep * 2);
+        checkThatItStays();
+    }
+    SUBCASE("by another song that was left like this")
+    {
+        const auto first = rig.app.editor.song();
+        auto other = first;
+        other.identity = Identity{};
+        other.effects[0] = Reverb{.gapSync = true};
+        REQUIRE(rig.app.workspace.openSong(other).ok());
+        rig.settle();
+        rig.shelf().slideTo(200);
+        before = &gapOf(rig, 1);
+        REQUIRE(rig.app.workspace.openSong(first).ok());
+        checkThatItStays();
+    }
+}
+
+TEST_CASE("the shelf follows somebody who came to Gap just before Sync changed")
+{
+    ShelfRig rig;
+    rig.put(1, Reverb{});
+    rig.setting(1, "Length", "Reverb").grabKeyboardFocus();
+    rig.settle();
+    rig.shelf().slideTo(200);
+    REQUIRE_FALSE(rig.isWhole(1));
+    gapOf(rig, 1).grabKeyboardFocus();
+    rig.effectButton("FX 1 Reverb Gap sync").onClick();
+    rig.settle();
+    CHECK(gapOf(rig, 1).hasKeyboardFocus(false));
+    CHECK(rig.isWhole(1));
 }
 
 TEST_CASE("the arrow keys that a control does not use are not for the shelf")

@@ -1,15 +1,18 @@
 #pragma once
 
+#include "../RackButton.h"
 #include "PedalDesign.h"
 
 namespace iconsequence::mixer {
 
 // A button on a pedal with a word on it, such as Low, Band and High. A lit one has another colour.
-class PedalButton final : public juce::TextButton {
+class PedalButton final : public RackButton {
 public:
-    PedalButton(const juce::String& text, std::shared_ptr<const PedalDesign>, size_t place);
+    PedalButton(const juce::String& text, const juce::String& explanation, bool isOneOfSeveral,
+                std::shared_ptr<const PedalDesign>, size_t place);
 
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+    void paintOverChildren(juce::Graphics&) override;
 
 private:
     const std::shared_ptr<const PedalDesign> design;

@@ -26,6 +26,24 @@ Error noSuchSound()
     return refused("This song does not have that saved sound any more.");
 }
 
+Status checkCanAdd(Song& song, const std::string& name)
+{
+    if (savedSound(song, name) != song.savedSounds.end())
+        return nameIsTaken();
+    if (song.savedSounds.size() >= mostSavedSounds)
+        return refused("This song already has " + std::to_string(mostSavedSounds)
+            + " saved sounds, and no room for more. Delete one first.");
+    return Done{};
+}
+
+/// To keep. It is another sound from now on, whatever becomes of the first one.
+Instrument copyOf(Instrument sound)
+{
+    sound.sound = Identity();
+    sound.colour.reset(); // It belongs to the number of an instrument.
+    return sound;
+}
+
 /// Renames the instrument, and gives back its sound to keep. Nothing when there is no such instrument.
 std::optional<Instrument> nameAndCopy(Song& song, InstrumentNumber number, const std::string& name)
 {
@@ -33,10 +51,7 @@ std::optional<Instrument> nameAndCopy(Song& song, InstrumentNumber number, const
         return std::nullopt;
     Instrument& instrument = song.instruments.at(number.value() - 1);
     instrument.name = name;
-    Instrument copy = instrument;
-    copy.sound = Identity();
-    copy.colour.reset(); // It belongs to the number.
-    return copy;
+    return copyOf(instrument);
 }
 
 } // namespace
@@ -44,15 +59,22 @@ std::optional<Instrument> nameAndCopy(Song& song, InstrumentNumber number, const
 Command saveSound(InstrumentNumber number, std::string name)
 {
     return {"Save sound", std::nullopt, [number, newName = std::move(name)](Song& song) -> Status {
-                if (savedSound(song, newName) != song.savedSounds.end())
-                    return nameIsTaken();
-                if (song.savedSounds.size() >= mostSavedSounds)
-                    return refused("This song already has " + std::to_string(mostSavedSounds)
-                        + " saved sounds, and no room for more. Delete one first.");
+                if (const Status allowed = checkCanAdd(song, newName); !allowed.ok())
+                    return allowed;
                 auto sound = nameAndCopy(song, number, newName);
                 if (!sound)
                     return refused("There is no such instrument.");
                 song.savedSounds.push_back(std::move(*sound));
+                return Done{};
+            }};
+}
+
+Command addSavedSound(Instrument sound)
+{
+    return {"Copy sound", std::nullopt, [added = std::move(sound)](Song& song) -> Status {
+                if (const Status allowed = checkCanAdd(song, added.name); !allowed.ok())
+                    return allowed;
+                song.savedSounds.push_back(copyOf(added));
                 return Done{};
             }};
 }

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <span>
@@ -288,6 +289,29 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     }
 }
 
+TEST_CASE("Sync chooses which Gap of a reverb counts, and that one is as the last note left it")
+{
+    const auto soundWith = [](const std::map<int, ControlChanges>& notes) {
+        Song song = shortNoteWithEchoes();
+        song.effects[0] = Reverb{};
+        for (const int again : {5, 9})
+            slotIn(song, 0, {0, again}) = Note{};
+        for (const auto& [at, changes] : notes)
+            song.patterns[0].automation[{0, at}].changes = changes;
+        return soundOf(song, 14 * step);
+    };
+    const std::pair<const std::string, ControlValue> inSteps{"effect.1.reverb.gap_steps", 1.5},
+        inTime{"effect.1.reverb.gap_ms", 200.0}, on{"effect.1.reverb.gap_sync", std::string("on")},
+        off{"effect.1.reverb.gap_sync", std::string("off")};
+    CHECK(soundWith({{0, {inSteps}}}) == soundWith({}));
+    CHECK(soundWith({{0, {on, inTime}}}) == soundWith({{0, {on}}}));
+
+    CHECK(soundWith({{0, {inSteps}}, {4, {on}}}) == soundWith({{4, {on, inSteps}}}));
+    CHECK(soundWith({{0, {inSteps}}, {4, {on}}}) != soundWith({{4, {on}}}));
+    CHECK(soundWith({{0, {on, inTime}}, {8, {off}}}) == soundWith({{0, {on}}, {8, {off, inTime}}}));
+    CHECK(soundWith({{0, {on, inTime}}, {8, {off}}}) != soundWith({{0, {on}}, {8, {off}}}));
+}
+
 TEST_CASE("when a slide moves a track or its send, the echo gets quieter or louder just as evenly, and on time")
 {
     constexpr int echo = 4; // How many steps it comes after the note.
@@ -358,6 +382,17 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
         stillAt = [&](double share) {
             const auto cutoff = Cutoff::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
             return still(TrackFilter{.cutoff = cutoff, .resonance = Resonance{40}});
+        };
+    }
+    SUBCASE("the frequency of a band of an EQ, in octaves too")
+    {
+        control = "effect.1.eq.band.2.frequency";
+        last = 12800;
+        stillAt = [&](double share) {
+            Eq eq;
+            eq.bands[1] = {.frequency = EqFrequency{static_cast<int>(std::lround(200 * std::pow(64, share)))},
+                .gain = EqGain{EqGain::highest}};
+            return still(eq);
         };
     }
     SUBCASE("Resonance")

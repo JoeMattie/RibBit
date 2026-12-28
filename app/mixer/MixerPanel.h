@@ -11,11 +11,11 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. All of a track and each slider of an
-// effect can go into an automation note. See Workspace::noteFor(). It cannot hold the buttons of the effects, nor any
-// setting of an EQ.
+// grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
+// note, see Workspace::noteFor(). It cannot hold which effects there are, nor what kind each band of an EQ is.
 //
-// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
+// An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
+// the place of all other effects. Only one is open at a time.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -36,22 +36,26 @@ public:
 
 private:
     void connect(mixer::VolumeControl&, const ControlName&);
-    void connect(mixer::SliderBox&);
     // The functions say what a song has there, and what the control holds for an amount.
     void connect(mixer::SliderBox&, const ControlName&, std::function<std::optional<ControlValue>(const Song&)> valueIn,
                  std::function<ControlValue(int)> stored);
     void connectTrack(int track);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
+    void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void openLargeView(int place);
-    void connect(mixer::LargeView&);
+    void openOrClose(int place);
+    void connect(mixer::LargeView&, int place);
+    void grabPoint(int place, const mixer::LargeView::Settings&);
+    void movePoint(mixer::LargeView&, int place, const mixer::LargeView::Settings&, const Effect&);
+    void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
-    void change(const juce::Component& slider, const Command&);
-    void press(const Command&);
-    void press(const ControlName&, bool isOn);
+    void putIntoRack(int place, const Effect&);
+    void press(const ControlName&, const ControlValue&);
+    void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
     void grab();
@@ -70,6 +74,7 @@ private:
     void followReverbs(LiveEngine::Clock::time_point now);
     void showNeedles();
     void useSampleRate();
+    const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
     AppContext& context;
     mixer::ShelfPositions& positions;
@@ -81,7 +86,22 @@ private:
     // or every small move would be a step of its own.
     int heldSliders = 0;
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
-    HeardControls::Token handOnTurned;
+    std::vector<HeardControls::Token> handOnTurned;
+
+    // What a hand on a point of a large view holds.
+    struct Held {
+        ControlName name;
+        EffectControl control;
+        HeardControls::Token still;
+        std::optional<AutomationNoteAt> goesInto; // Or else into the song.
+        std::optional<ControlValue> before;       // There, or in the song.
+        std::optional<ControlValue> atStart;      // What the point showed. Automation can have made that of it.
+        bool wasInNote;
+        bool hasMoved = false;
+        bool isBack = false; // At the start, after it had moved.
+    };
+    void putBack(Held&);
+    std::vector<Held> heldAtPoint;
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
@@ -94,7 +114,8 @@ private:
         const mixer::EffectKind& kind;
         int place;
     };
-    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    using KindInPlace = std::pair<const mixer::EffectKind*, int>;
+    std::map<KindInPlace, std::unique_ptr<mixer::LargeView>> largeViews; // Of each one that was open.
     std::optional<OpenView> open;
 
     mixer::LevelMeters meters;

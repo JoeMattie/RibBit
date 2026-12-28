@@ -1,11 +1,10 @@
 #pragma once
 
 #include "EffectSettings.h"
+#include "RackButton.h"
 #include "SliderBox.h"
 #include "pedals/PedalButton.h"
 #include "pedals/PedalSlider.h"
-
-#include <map>
 
 namespace iconsequence::mixer {
 
@@ -14,6 +13,12 @@ struct BoxOfSetting {
     SliderBox& box;
     const EffectKind& kind;
     const EffectSetting& setting;
+};
+
+// The same for a button.
+struct ButtonOfSetting {
+    RackButton& button;
+    const EffectButton& setting;
 };
 
 // The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
@@ -28,13 +33,11 @@ public:
     void forgetInput();
 
     std::vector<BoxOfSetting> boxes() const;
+    std::vector<ButtonOfSetting> rackButtons() const;
     const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
-    // Only for a setting without an id: its box was moved, and this is the effect with it.
-    std::function<void(SliderBox&, const Effect&)> onChange;
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;
-    const Effect& effect() const { return shown; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -42,10 +45,8 @@ public:
 private:
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
-    void connect(const EffectSetting&, SliderBox&);
-    void changeWith(const EffectSetting&, SliderBox&);
-    void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
+    void handOverKeyboard(const EffectRow&, int firstBox);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 
@@ -56,8 +57,7 @@ private:
     juce::String hint;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
-    juce::OwnedArray<juce::TextButton> buttons;
-    std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
+    juce::OwnedArray<RackButton> buttons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };

@@ -51,6 +51,9 @@ struct MixerRig : Rig {
         return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
     }
 
+    // Such as "FX 1 on" and "FX 2 Filter Low".
+    juce::TextButton& effectButton(const juce::String& name) { return find<juce::TextButton>(*panel, name); }
+
     // Chooses it from the list that the plus of an empty place opens.
     void add(const juce::String& kind, int place)
     {
@@ -99,6 +102,17 @@ struct MixerRig : Rig {
     mixer::ShelfPositions positions;
     std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
+
+// Edges are drawn a little differently on each system.
+inline bool isNear(juce::Colour drawn, juce::Colour expected)
+{
+    const auto areNear = [](int one, int other) {
+        constexpr int mostApart = 40; // Of 255.
+        return std::abs(one - other) <= mostApart;
+    };
+    return areNear(drawn.getAlpha(), expected.getAlpha()) && areNear(drawn.getRed(), expected.getRed()) &&
+           areNear(drawn.getGreen(), expected.getGreen()) && areNear(drawn.getBlue(), expected.getBlue());
+}
 
 // The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
 // be seen.
