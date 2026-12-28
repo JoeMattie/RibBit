@@ -795,7 +795,7 @@ TEST_CASE("browsing: a song that could not move during Save as is still named wh
     REQUIRE_FALSE(rig.browser.moved()->end.renamed);
 
     const auto ferry = rig.songs / "Demos/Ferry 2.rib";
-    rig.disk.addSong(ferry);
+    rig.disk.addSong(ferry, 1);
     rig.rig.windows->choose(fileOf(ferry));
     rig.settle();
     REQUIRE(rig.shown() == "Ferry, [Ferry 2]*");
