@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "SilentNotes.h"
 #include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
@@ -2255,6 +2256,8 @@ void Workspace::paste()
     clip->from.reset();
     const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
     carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, clip->block); silent.isNotEmpty())
+        say(silent);
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
