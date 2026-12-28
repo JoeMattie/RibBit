@@ -28,6 +28,8 @@ struct SongFiles {
     std::function<void(const juce::File&)> showInFolder;
     // Returns whether it is gone. If not, it is still there. Runs on another thread.
     std::function<bool(const juce::File&)> moveToRecycleBin;
+    // Comes before that, because somebody can hold the file for a moment. Runs on the same thread.
+    std::function<void(const juce::File&)> waitUntilFree = [](const juce::File&) {};
     // Removes what a crash has left behind beside the app. Runs on another thread, because it can take seconds.
     std::function<void()> tidyUp = [] {};
     BrowsedDisk browsed = {};
