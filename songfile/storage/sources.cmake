@@ -39,6 +39,7 @@ if(APPLE)
     set(libraries "-framework CoreServices")
 endif()
 set(tests
+    tests/AutomationSaveTest.cpp
     tests/BringOverTest.cpp
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp

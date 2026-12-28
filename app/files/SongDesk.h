@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "ChosenFolder.h"
 #include "FileThen.h"
 #include "LastFolders.h"
 #include "OtherFiles.h"
@@ -80,6 +81,9 @@ public:
     void savePicture(const juce::File& song, std::function<juce::Image()> draw);
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
+    ChosenFolder& exportFolder() { return forExports; } // For all three, when somebody has chosen one.
+    // Asks for another folder in the system's window.
+    void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
     // Asks once for all versions of a song. They go one after the other, so the newest belongs at the end. Only these
     // files go, and only if they have not changed since the question. None of them can be the open song.
@@ -104,8 +108,8 @@ public:
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const
     {
-        return background.isRunning() || noting.isRunning() || sound->isWorking() || smallFiles.isWorking() ||
-               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
+        return background.isRunning() || noting.isRunning() || forExports.isWorking() || sound->isWorking() ||
+               smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 || lookingForLeftCopies;
     }
 
 private:
@@ -151,7 +155,7 @@ private:
     struct NameToSuggest {
         juce::String heading;
         juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
-        juce::File usualFolder;
+        ChosenFolder::Places folder;
         juce::String title;
         juce::String ending;     // All that comes after the title.
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
@@ -228,6 +232,8 @@ private:
     void showFilesLeft(const SaveEnd&, const Then& then = {});
     void tellAboutOldSong(const SaveEnd&, const Then& then);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
+    void tellIfGone(ChosenFolder&);
+    void openFolderWindow(ChosenFolder&);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
                          bool afterUnreadable = false);
@@ -301,6 +307,7 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    ChosenFolder forExports;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
