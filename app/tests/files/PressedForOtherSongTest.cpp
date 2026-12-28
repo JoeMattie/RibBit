@@ -103,7 +103,7 @@ TEST_CASE("a file opens in A while B is in view, and Paste there forgets the gro
     rig.app.workspace.setGroup(PlaceRange{0, 0});
     test::find<juce::Button>(songs, "Copy group").onClick();
     rig.show(b);
-    const auto& paste = test::find<juce::Button>(songs, "Paste group as repeats");
+    auto& paste = test::find<juce::Button>(songs, "Paste group as repeats");
     CHECK(paste.getTooltip().contains("This group was copied in A. It can only be pasted there."));
 
     rig.desk.open(rig.song("Tram"), a);
