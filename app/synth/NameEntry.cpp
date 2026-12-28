@@ -9,6 +9,14 @@ namespace {
 constexpr int nameWidth = 212;   // A longer name scrolls. The message beside it has to be read in full.
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
+constexpr int longestInMessage = 24; // Letters, so that the words around a name are still there.
+
+juce::String shortened(const juce::String& longName)
+{
+    return longName.length() <= longestInMessage
+               ? longName
+               : longName.substring(0, longestInMessage - 1).trimEnd() + juce::String::fromUTF8("…");
+}
 } // namespace
 
 NameEntry::NameEntry(const PresetList& allPresets, Names names)
@@ -114,14 +122,18 @@ void NameEntry::showWhatNameMeans()
 
     if (problem)
         say(typed.isEmpty() ? juce::String{} : *problem);
+    else if (other > 0 && isRename) // The list can show another folder.
+        say(shortened(shownFolderName(start.folder)) + " already has a sound with this name.");
     else if (other > 0)
-        say(isRename ? "This folder already has a sound with this name."
-                     : "This folder already has a sound with this name. This replaces it.");
+        say("This folder already has a sound with this name. This replaces it.");
     else if (!presets.own().areKeptForNextTime())
         say("For now, your own sounds are gone when the app closes. The song keeps the ones it uses.");
-    else
-        say(isRename || isFolder ? juce::String{} : "Goes into " + shownFolderName(start.folder) + ".",
+    else if (isRename)
+        say("Renames " + nameWithFolder({shortened(toText(start.name)).toStdString(),
+                                         shortened(shownFolderName(start.folder)).toStdString()}) + ".",
             look::colour::textQuiet);
+    else
+        say(isFolder ? juce::String{} : "Goes into " + shownFolderName(start.folder) + ".", look::colour::textQuiet);
 }
 
 void NameEntry::accept()

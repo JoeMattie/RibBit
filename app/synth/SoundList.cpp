@@ -13,14 +13,32 @@ constexpr int shelfHeadingHeight = 15;
 constexpr int gapBetweenLists = 14;
 constexpr int secondsToConfirm = 4;
 
-juce::String quoted(const juce::String& name)
-{
-    return juce::String::fromUTF8("“") + name + juce::String::fromUTF8("”");
-}
-
 juce::String askToDelete(const OwnPresetId& id)
 {
-    return "Really delete " + quoted(toText(id.name)) + "?";
+    return "Really delete " + nameWithFolder(id) + "?";
+}
+
+// The name of the sound is there in full, so that nobody takes "Bass 12" for "Bass 13". When the room is too small, the
+// letters get smaller, and then the name of the folder shorter.
+juce::TextLayout questionIn(juce::Rectangle<float> room, const juce::String& question)
+{
+    const auto dots = juce::String::fromUTF8("…");
+    const auto layoutOf = [&](const juce::String& words, const juce::Font& font) {
+        juce::AttributedString text{words};
+        text.setFont(font);
+        text.setColour(look::colour::text);
+        text.setJustification(juce::Justification::centredLeft);
+        text.setWordWrap(juce::AttributedString::byChar); // Between words, and inside those longer than a line.
+        juce::TextLayout layout;
+        layout.createLayout(text, room.getWidth());
+        return layout;
+    };
+    auto layout = layoutOf(question, look::font::body());
+    if (layout.getHeight() > room.getHeight())
+        layout = layoutOf(question, look::font::label());
+    for (auto letters = question.length() - 2; layout.getHeight() > room.getHeight() && letters > 0; --letters)
+        layout = layoutOf(question.substring(0, letters) + dots + "?", look::font::label());
+    return layout;
 }
 } // namespace
 
@@ -216,12 +234,8 @@ void SoundList::paint(juce::Graphics& g)
 {
     if (!soundToDelete)
         return;
-    juce::AttributedString question{askToDelete(*soundToDelete)};
-    question.setFont(look::font::body());
-    question.setColour(look::colour::text);
-    question.setJustification(juce::Justification::centredLeft);
-    question.setWordWrap(juce::AttributedString::byChar); // Between words, and inside those longer than a line.
-    question.draw(g, heading.getBorderSize().subtractedFrom(questionArea).toFloat());
+    const auto room = heading.getBorderSize().subtractedFrom(questionArea).toFloat();
+    questionIn(room, askToDelete(*soundToDelete)).draw(g, room);
 }
 
 void SoundList::resized()
@@ -322,7 +336,7 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
     repaint();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTitle(isAsking ? askToDelete(*soundToDelete) : juce::String{}); // For a screen reader.
-    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(toText(soundToDelete->name))
+    remove.setTooltip(isAsking ? "Tap again to delete " + nameWithFolder(*soundToDelete)
                                : "Deletes your own sound from this list. Songs that use it keep it.");
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);

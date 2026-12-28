@@ -382,6 +382,28 @@ TEST_CASE("the question before Delete shows every part of the name")
     }
 }
 
+TEST_CASE("the question before Delete shows the folder too, and shortens only the name of that")
+{
+    const auto questionAbout = [](const std::string& name, const std::string& folder) {
+        AlfaRig rig;
+        REQUIRE(rig.own.save({{.name = name}, folder}).ok());
+        rig.settle();
+        rig.instrument.load(rig.own.all().back().sound, rig.own.all().back().number);
+        rig.settle();
+        REQUIRE(rig.instrument.preset()->folder == folder);
+        test::press(*rig.page, "Delete");
+        return aboveRenameAndDelete(rig);
+    };
+    const std::string longName = "Slow and very wide sounds for an ending1";
+    REQUIRE(longName.size() == PresetList::longestName);
+    CHECK_FALSE(looksTheSame(questionAbout("Zoom", "Drums"), questionAbout("Zoom", "Pads")));
+    CHECK_FALSE(looksTheSame(questionAbout(longName, "Drums"), questionAbout(longName, "Pads")));
+    const std::string zName = "Z" + longName.substr(1);
+    const auto inLongFolder = questionAbout(zName, longName);
+    CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName, "Pads")));
+    CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName.substr(0, zName.size() - 1) + "2", longName)));
+}
+
 TEST_CASE("saving a sound again after it was deleted is no step for Undo")
 {
     AlfaRig rig;
