@@ -62,6 +62,15 @@ TEST_CASE("a name of another form is not one that this app knows")
     }
 }
 
+TEST_CASE("what four tracks have together has a name to change it by hand, but none in an automation note")
+{
+    const ControlName volume{.owner = ControlName::Owner::trackGroup, .number = 2, .setting = "volume"};
+    CHECK(volume.text() == "group.2.volume");
+    CHECK(ControlName::from(volume.text()) == std::nullopt);
+    CHECK(volume.inRow(3) == volume);
+    CHECK(volume.ownOf(0) == volume);
+}
+
 TEST_CASE("a send is called by the number of its place on screen, and by nothing else")
 {
     CHECK(nameOfSend(0) == "send_1");

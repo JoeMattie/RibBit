@@ -138,7 +138,8 @@ bool isAmount(const ControlName& control)
 {
     using Owner = ControlName::Owner;
     const bool isOfTrack = control.owner == Owner::track || control.owner == Owner::ownTrack;
-    return ((isOfTrack || control.owner == Owner::master) && control.setting == "volume")
+    const bool hasVolume = isOfTrack || control.owner == Owner::trackGroup || control.owner == Owner::master;
+    return (hasVolume && control.setting == "volume")
         || (isOfTrack && placeOfSend(control.setting));
 }
 
@@ -167,6 +168,15 @@ bool canHave(const ControlName& control, const ControlValue& value)
         return ofEffect->from(value).has_value();
     const bool isSwitch = control.setting == "mute" || control.setting == "solo";
     return isSwitch && control.owner != ControlName::Owner::master && asSwitch(value).has_value();
+}
+
+Command setOfTrackGroup(const ControlName& control, const ControlValue& value)
+{
+    const int row = control.number - 1;
+    if (control.setting == "volume")
+        return setTrackGroupVolume(row, *asVolume(value));
+    const bool isOn = *asSwitch(value);
+    return control.setting == "mute" ? setTrackGroupMuted(row, isOn) : setTrackGroupSolo(row, isOn);
 }
 
 Error notForThisControl()
@@ -301,6 +311,8 @@ Command setControl(const ControlName& control, const ControlValue& value)
                     : setOscillatorControl(*number, control.oscillator, control.setting, value);
         if (control.owner == Owner::master)
             return setMasterVolume(*asVolume(value));
+        if (control.owner == Owner::trackGroup)
+            return setOfTrackGroup(control, value);
         if (const EffectControl* ofEffect = effectControlFor(control))
             return setEffectControl(control.number - 1, *ofEffect, *ofEffect->from(value));
         if (control.owner == Owner::track && control.setting == "volume")

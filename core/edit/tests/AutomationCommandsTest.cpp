@@ -346,6 +346,29 @@ TEST_CASE("by hand, a control changes the settings of the song")
     CHECK(editor.song().effects[3] == Effect{eq});
 }
 
+TEST_CASE("by hand, a control of four tracks together changes the song, and has no value that it cannot have")
+{
+    Editor editor;
+    const auto ofGroup = [](int number, const char* setting) {
+        return ControlName{.owner = ControlName::Owner::trackGroup, .number = number, .setting = setting};
+    };
+    const ControlValue on = std::string("on"), off = std::string("off");
+    REQUIRE(editor.apply(setControl(ofGroup(2, "volume"), 40.0)).ok());
+    REQUIRE(editor.apply(setControl(ofGroup(2, "mute"), on)).ok());
+    REQUIRE(editor.apply(setControl(ofGroup(4, "solo"), on)).ok());
+    CHECK(editor.song().trackGroups[1] == TrackGroupSettings{.volume = Volume{40}, .mute = true});
+    CHECK(editor.song().trackGroups[3] == TrackGroupSettings{.solo = true});
+    CHECK(editor.song().tracks == Song{}.tracks);
+    REQUIRE(editor.apply(setControl(ofGroup(2, "mute"), off)).ok());
+    CHECK_FALSE(editor.song().trackGroups[1].mute);
+
+    checkRefused(editor, setControl(ofGroup(2, "volume"), 101.0));
+    checkRefused(editor, setControl(ofGroup(2, "volume"), on));
+    checkRefused(editor, setControl(ofGroup(2, "mute"), 1.0));
+    checkRefused(editor, setControl(ofGroup(2, "send_1"), 50.0));
+    checkRefused(editor, setControl(ofGroup(5, "mute"), on));
+}
+
 TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")
 {
     Song song = songWithNotes();

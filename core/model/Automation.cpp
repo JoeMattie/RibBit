@@ -20,13 +20,14 @@ struct OwnerWord {
     int highest; ///< 0 when there is only one, without a number.
 };
 
-constexpr std::array<OwnerWord, 6> ownerWords{{
+constexpr std::array<OwnerWord, 7> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::master, "master.", 0},
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
+    {Owner::trackGroup, "group.", rowCount},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -58,7 +59,7 @@ std::optional<ControlName> ControlName::from(std::string_view text)
 {
     const auto starts = [&](const OwnerWord& word) { return text.starts_with(word.start); };
     const auto word = std::ranges::find_if(ownerWords, starts);
-    if (word == ownerWords.end())
+    if (word == ownerWords.end() || word->owner == Owner::trackGroup)
         return std::nullopt;
     std::string_view rest = text.substr(word->start.size());
     ControlName name{.owner = word->owner};

@@ -47,11 +47,11 @@ struct AutomationNote {
 
 /// What a name in ControlChanges says.
 struct ControlName {
-    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect };
+    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect, trackGroup };
 
     Owner owner = Owner::master;
-    /// Of the instrument, the track or the place in the rack, from 1. For the own ones, it counts in the pattern. 0 for
-    /// the master.
+    /// Of the instrument, the track, the row of four tracks or the place in the rack, from 1. For the own ones, it
+    /// counts in the pattern. 0 for the master.
     int number = 0;
     std::string setting; ///< Only that of an effect can have dots, as in "band.2.gain".
     int oscillator = 1; ///< Of an instrument, 1 to 4. Settings of the whole sound stand with the first.
@@ -59,7 +59,7 @@ struct ControlName {
 
     /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
     /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no
-    /// name, such as Chord and Roll, because automation notes cannot change them.
+    /// name, such as Chord and Roll, because automation notes cannot change them. Four tracks together have none.
     static std::optional<ControlName> from(std::string_view text);
     std::string text() const;
 
