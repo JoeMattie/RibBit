@@ -294,8 +294,8 @@ TEST_CASE("Delete folder asks with the number of sounds, and deletes them too")
         rig.press(question);
         CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Pads");
         CHECK(rig.kept() == "Kick in Bass 3");
-        CHECK(rig.inList("Defaults").getToggleState());
-        CHECK(rig.sound().name == "Kick"); // The song keeps it.
+        CHECK(rig.sound().name == "Kick"); // The song keeps it, and only there it still is.
+        CHECK(rig.inList("This song").getToggleState());
         CHECK(std::get<double>(rig.sound().controls.at("tune")) == 1);
     }
     SUBCASE("and a double click is none")
