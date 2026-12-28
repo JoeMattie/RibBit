@@ -9,5 +9,6 @@ iconsequence_app_test(mixer SOURCES
     MovedByHandTest.cpp
     MuteSoloTest.cpp
     PictureTest.cpp
+    SelectedNoteTest.cpp
     VolumeFaderTest.cpp
     ALONE MixerPanelTest.cpp)

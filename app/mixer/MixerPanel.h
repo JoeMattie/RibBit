@@ -8,8 +8,8 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. While an automation note is armed,
-// the volumes, MUTE and SOLO go into the note. See Workspace::setArmed(). It cannot hold what belongs to the effects.
+// grid, and the settings of the effects under the controls. MixerButton opens it. The volumes, MUTE and SOLO can go into
+// an automation note. See Workspace::noteFor(). It cannot hold what belongs to the effects.
 //
 // An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
 class MixerPanel final : public juce::Component,

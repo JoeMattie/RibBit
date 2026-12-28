@@ -21,6 +21,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     setName(label);
 
     slider->setTitle(name);
+    slider->rightClick.action = number.rightClick.action = [this] { return onRightClick(); };
     slider->onValueChange = [this] {
         showNumber();
         onChange(slider->volume());
@@ -58,8 +59,9 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 {
     const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
-    slider->setTooltip(what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".");
-    number.setTooltip(what + "." + after + "Click to type a number from 0 to 100.");
+    tooltipOfSlider = what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".";
+    tooltipOfNumber = what + "." + after + "Click to type a number from 0 to 100.";
+    describe();
 }
 
 void VolumeControl::show(Volume volume)
@@ -70,11 +72,22 @@ void VolumeControl::show(Volume volume)
     showNumber();
 }
 
-void VolumeControl::showInNote(bool isNowInNote)
+void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
 {
-    slider->showInNote(isNowInNote);
-    if (std::exchange(isInNote, isNowInNote) != isNowInNote)
-        repaint();
+    if (std::exchange(noteToChange, goesInto) != goesInto)
+        forgetInput();
+    if (std::exchange(isInNote, isNowInNote) == isNowInNote)
+        return;
+    slider->showInNote(isInNote);
+    describe();
+    repaint();
+}
+
+void VolumeControl::describe()
+{
+    const auto* more = isInNote ? howToTakeOutOfNote : "";
+    slider->setTooltip(tooltipOfSlider + more);
+    number.setTooltip(tooltipOfNumber + more);
 }
 
 void VolumeControl::paintOverChildren(juce::Graphics& g)
