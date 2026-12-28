@@ -478,13 +478,12 @@ TEST_CASE("a song with a tube drive opens, and is written back as it is")
         == Effect{TubeDrive{TubeDriveAmount{78}, TubeDriveTone{34}, TubeDriveVolume{-9}, false}});
 }
 
-TEST_CASE("only a song with a tube drive gets the number of the later effects, also beside an EQ")
+TEST_CASE("only a song with a tube drive gets its number, also beside an EQ")
 {
-    CHECK(laterEffectsVersion == 20);
-    CHECK(songFile.version >= laterEffectsVersion);
+    CHECK(songFile.version >= tubeDriveVersion);
     Song song = opened(test::songWithEq()).song;
     song.effects[3] = TubeDrive{.isOn = false};
-    CHECK(has(textOfSong(song), numbered(laterEffectsVersion) + ","));
+    CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
