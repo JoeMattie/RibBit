@@ -130,10 +130,17 @@ TEST_CASE("a fader that is held stays with the hand when the next automation not
         rig.playTo(6.5);
         CHECK(rig.shown("Track 3") == 40);
         CHECK(rig.app.editor.song() == rig.before);
-        mouse.moveTo(75);
-        CHECK(rig.track(2) > 40);
-        mouse.moveTo(80);
-        CHECK(rig.track(2) == 40);
+        const auto still = std::make_unique<MixerRig>(); // The same hand on a fader that stands at 40% in its song.
+        REQUIRE(still->app.workspace.moveControl(*ControlName::from("track.3.volume"), 40.0));
+        still->deliverChanges();
+        FaderMouse other{still->fader("Track 3")};
+        other.press(80);
+        for (const float place : {75.0f, 60.0f, 80.0f}) {
+            CAPTURE(place);
+            mouse.moveTo(place);
+            other.moveTo(place);
+            CHECK(rig.track(2) == still->track(2));
+        }
         mouse.release();
     }
     SUBCASE("and after it")
@@ -179,6 +186,7 @@ TEST_CASE("Escape during a drag brings back the volume of the song, and changes 
         mouse.press(80);
         if (hasMoved)
             mouse.moveTo(60);
+        rig->playTo(3); // Long enough to be heard.
         CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
         mouse.releaseAt(50);
         rig->playTo(3.5);

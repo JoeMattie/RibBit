@@ -82,6 +82,7 @@ struct PreparedChange {
     std::uint16_t perRow; ///< How much further on the control is with each row, for one that belongs to the row.
     float value;          ///< As in InstrumentSound or in the effect. A volume or a send goes to 100, a switch to 1.
     bool slides = false;  ///< The control gets to the value on this step, and is on its way before.
+    std::uint8_t track = 0; ///< Where the note stands in its pattern.
 
     std::size_t controlIn(int row) const { return control + static_cast<std::size_t>(row) * perRow; }
 };
@@ -93,6 +94,14 @@ struct Slide {
     float to;
     std::int64_t begins; ///< In ticks from the start of the song.
     std::int64_t ends;
+
+    /// Where an automation note stands. The columns count from the first one of this song, so it can be less than 0.
+    struct NoteAt {
+        std::ptrdiff_t place = 0;
+        SlotPosition slot;
+    };
+    std::optional<NoteAt> fromNote = {}; ///< Empty when the song itself has the value that the slide begins with.
+    NoteAt toNote = {};
 
     bool isUnderWay(double tick) const
     {
@@ -119,6 +128,9 @@ public:
     /// Allocates memory and builds waveforms, so call it away from the sound thread. `sounds` are the ones of the song.
     SongAutomation(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
 
+    /// Only the slides, for a picture of them. That takes much less time than all that the sound thread needs.
+    static std::vector<Slide> slidesOf(const Song& song, std::span<const InstrumentSound> sounds);
+
     bool isEmpty() const { return patterns.empty(); }
 
     /// What the pattern with this index in Song::patterns changes on a step, in the order in which it counts.
@@ -144,8 +156,9 @@ private:
         std::array<std::uint32_t, stepCount + 1> first{}; ///< In changes. The last one is the end of step 32.
     };
 
+    void addPatterns(const Song& song);
     void addPattern(const Pattern& pattern);
-    void addNote(const AutomationNote& note);
+    void addNote(const AutomationNote& note, int track);
     void findControls(const Song& song, const Surroundings& surroundings);
     void workOutColumns(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
     void prepareWaves(const Song& song, std::span<const InstrumentSound> sounds);

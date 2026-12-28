@@ -160,7 +160,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     {
         test::press(*rig.page, "Delete");
         test::letTimeGoBy(600);
-        rig.inList("Soft").onClick();
+        rig.instrument.load(bass(1), numberIn(rig.own, "Soft")); // The page hears of it a moment later.
         test::press(*rig.page, test::reallyDelete("Bass", "Hard"));
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
     }
@@ -175,12 +175,11 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     }
 }
 
-TEST_CASE("Delete and Rename say in which folder the sound is, also while another folder with that name is open")
+TEST_CASE("Delete and Rename say in which folder the sound is, also while Defaults is open")
 {
     TwoBasses rig;
     rig.choose("Hard");
-    test::press(*rig.page, "Soft");
-    REQUIRE_FALSE(test::buttonNamed(*rig.page, "Bass").getToggleState()); // The one in Soft, which is not in use.
+    test::press(*rig.page, "Defaults");
     SUBCASE("deleting")
     {
         auto& remove = test::buttonNamed(*rig.page, "Delete");
@@ -239,6 +238,7 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK(rig.shownSoundName() == "Bass (changed)");
     CHECK_FALSE(rig.inList("Soft").getToggleState());
     CHECK_FALSE(rig.inList("Hard").getToggleState());
+    test::press(*rig.page, "Defaults"); // With one of the person's folders, there would be a button for that.
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
     rig.pressSaveAs("Hard");

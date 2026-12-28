@@ -384,7 +384,7 @@ public:
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
     /// The arp note at the cursor, if there is one that somebody chose. None on the back and while cursorFollows().
     std::optional<Note> chosenArpNote() const;
-    /// Changes one of the five pitches of that note, counted from 0, or of every selected arp note when the toggle for
+    /// Changes one of the ArpPitches of that note but the first, or of every selected arp note when the toggle for
     /// velocity is on. Nothing means Off. Plain notes stay as they are. See change() about the slider.
     void setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed is as it was before, without an undo step.

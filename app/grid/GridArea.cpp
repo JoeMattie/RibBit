@@ -621,6 +621,7 @@ void GridArea::cancelPress()
 
 grid::GridPicture GridArea::pictureNow()
 {
+    tails.follow(editor.snapshot());
     grid::GridPicture picture{.slots = workspace.shownSlots(),
                               .cursor = workspace.cursor(),
                               .selection = workspace.selection(),
@@ -632,6 +633,7 @@ grid::GridPicture GridArea::pictureNow()
                               .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
+        picture.glideLines = glideLines.of(editor.snapshot(), tails.soundsOfSong(), workspace.shownPlace());
         picture.armed = workspace.armedSlot();
     }
     if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
@@ -655,18 +657,21 @@ grid::GridPicture GridArea::pictureNow()
 }
 
 // What the column will hold after the release. The core decides, on a copy that is thrown away.
-void GridArea::showAfter(grid::GridPicture& picture, const Command& command) const
+void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 {
     Song song = editor.song();
     if (!command.change(song))
         return;
     const Column& column = song.order.at(static_cast<size_t>(workspace.shownPlace()));
     picture.slots = slotsOf(song, column);
-    if (picture.back)
+    if (picture.back) {
         picture.back = automationOf(song, column);
+        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(),
+                                                 workspace.shownPlace(), {picture.slots, *picture.back});
+    }
 }
 
-void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
+void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
     if (press->kind == PressKind::pitch) {
         showAfter(picture, changeOfPitch(*press));
@@ -696,7 +701,7 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 }
 
 void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& block, SlotDistance distance,
-                                DragAction action) const
+                                DragAction action)
 {
     picture.landsAsCopy = action == DragAction::copy;
     picture.liftedFrom = block;
