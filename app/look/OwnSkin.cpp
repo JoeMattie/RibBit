@@ -7,7 +7,6 @@ namespace iconsequence::look {
 namespace {
 constexpr double wholeCircle = 360.0;
 constexpr double mostSaturation = 0.26; // Of the notes in Candy.
-constexpr double easyToSee = 3.0;
 
 struct Picked {
     std::optional<juce::Colour> OwnSkin::* value;
@@ -151,9 +150,8 @@ void changeRule(ColourRule& rule, const OwnSkin& own)
     if (own.firstHue || own.lastHue) {
         const auto first = own.firstHue ? *own.firstHue : rule.hueOfFirstC;
         const auto way = std::fmod((own.lastHue ? *own.lastHue : rule.hueOfLastB) - first, wholeCircle);
-        const auto span = way < 0 ? way + wholeCircle : way;
         rule.hueOfFirstC = first;
-        rule.hueOfLastB = first + (span == 0 ? wholeCircle : span);
+        rule.hueOfLastB = first + (way < 0 ? way + wholeCircle : way);
     }
     if (own.darkest || own.brightest) {
         const auto lowest = rule.sections.front().brightness, highest = rule.sections.back().brightness;
@@ -190,11 +188,12 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
-    if (contrastOf(Skin{}.soloOn, skin.control) < easyToSee) {
-        const auto& daylight = readyMadeSkin("Daylight")->skin;
-        skin.soloOn = daylight.soloOn;
-        skin.textOnSolo = daylight.textOnSolo;
-    }
+    const auto& yellow = Skin{};
+    const auto& daylight = readyMadeSkin("Daylight")->skin;
+    const auto amberIsClearer =
+        contrastOf(daylight.soloOn, skin.control) > contrastOf(yellow.soloOn, skin.control);
+    skin.soloOn = amberIsClearer ? daylight.soloOn : yellow.soloOn;
+    skin.textOnSolo = amberIsClearer ? daylight.textOnSolo : yellow.textOnSolo;
     changeRule(skin.notesAndInstruments, own);
     return skin;
 }

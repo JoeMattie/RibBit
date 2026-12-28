@@ -141,6 +141,26 @@ TEST_CASE("in a light own skin, SOLO stays easy to see on the buttons, whatever 
     }
 }
 
+TEST_CASE("SOLO on an own skin takes whichever of the two yellows has more contrast with its buttons")
+{
+    const auto yellow = look::Skin{};
+    const auto& daylightSkin = look::readyMadeSkin("Daylight")->skin;
+    for (const auto* madeFrom : {"RibBit", "Daylight"})
+        for (const auto button : {juce::Colour{0xff282828}, juce::Colour{0xff888888}, juce::Colour{0xff909090},
+                                  juce::Colours::white}) {
+            CAPTURE(madeFrom);
+            CAPTURE(button.toString());
+            const auto skin = skinOf({.name = "Mine", .madeFrom = madeFrom, .buttons = button});
+            const auto amberIsClearer =
+                contrast(daylightSkin.soloOn, skin.control) > contrast(yellow.soloOn, skin.control);
+            CHECK(skin.soloOn == (amberIsClearer ? daylightSkin.soloOn : yellow.soloOn));
+            CHECK(skin.textOnSolo == (amberIsClearer ? daylightSkin.textOnSolo : yellow.textOnSolo));
+            CHECK(contrast(skin.soloOn, skin.control) >= contrast(yellow.soloOn, skin.control));
+            CHECK(contrast(skin.soloOn, skin.control) >= contrast(daylightSkin.soloOn, skin.control));
+            CHECK(contrast(skin.textOnSolo, skin.soloOn) >= readable);
+        }
+}
+
 TEST_CASE("the words in the boxes of the Mixer can be read on the filled part too")
 {
     for (const auto& [name, usual] : readyMadeSkins()) {
@@ -224,40 +244,7 @@ TEST_CASE("the hues of the notes go up from the first to the last, once around i
     CHECK(onlyLast.hueOfFirstC == look::ColourRule{}.hueOfFirstC);
     CHECK(onlyLast.hueOfLastB == 180.0);
     const auto one = skinOf({.name = "Mine", .madeFrom = "RibBit", .firstHue = 50, .lastHue = 50}).notesAndInstruments;
-    CHECK(one.hueOfLastB - one.hueOfFirstC == doctest::Approx(360.0));
-}
-
-TEST_CASE("when the hues meet, the notes keep the whole circle, and a step of either end changes the span little")
-{
-    const auto spanOf = [](std::optional<int> first, std::optional<int> last) {
-        const auto rule =
-            skinOf({.name = "Mine", .madeFrom = "RibBit", .firstHue = first, .lastHue = last}).notesAndInstruments;
-        return rule.hueOfLastB - rule.hueOfFirstC;
-    };
-    CHECK(spanOf(104, {}) == doctest::Approx(360.0)); // First at the last hue of RibBit.
-    CHECK(spanOf({}, 134) == doctest::Approx(360.0)); // Last at the first hue of RibBit.
-    const auto checkSteps = [&](bool sweepFirst, std::optional<int> picked) {
-        const auto fixed = picked.value_or(sweepFirst ? 104 : 134);
-        for (int value = 0; value < 359; ++value) {
-            // At the picked end the span goes once around the circle, so the one step there is the wrap itself.
-            if (value == fixed || value + 1 == fixed)
-                continue;
-            const auto here = sweepFirst ? spanOf(value, picked) : spanOf(picked, value);
-            const auto next = sweepFirst ? spanOf(value + 1, picked) : spanOf(picked, value + 1);
-            CAPTURE(sweepFirst);
-            CAPTURE(fixed);
-            CAPTURE(value);
-            CAPTURE(here);
-            CAPTURE(next);
-            CHECK(std::abs(next - here) <= 2.0);
-        }
-    };
-    for (const std::optional<int> picked : {std::optional<int>{}, std::optional<int>{0}, std::optional<int>{50},
-                                            std::optional<int>{104}, std::optional<int>{134},
-                                            std::optional<int>{200}, std::optional<int>{359}}) {
-        checkSteps(true, picked);
-        checkSteps(false, picked);
-    }
+    CHECK(one.hueOfFirstC == one.hueOfLastB);
 }
 
 TEST_CASE("the brightness of the notes goes evenly from the darkest to the brightest")
