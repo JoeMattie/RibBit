@@ -296,6 +296,7 @@ private:
     // From this one on. Those that are saved have none to drop.
     void dropCopies(const std::vector<Leaving>&, const Then& then, std::size_t first = 0);
     bool isStillAgreed(const Leaving&);
+    bool areStillAgreed(const std::vector<Leaving>&); // Else they all stay, with their recovery copies.
     void stayWith(const std::vector<Leaving>&);
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);

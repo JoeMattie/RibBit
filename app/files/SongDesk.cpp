@@ -642,6 +642,14 @@ bool SongDesk::isStillAgreed(const Leaving& leaving)
     return false;
 }
 
+bool SongDesk::areStillAgreed(const std::vector<Leaving>& all)
+{
+    if (std::ranges::all_of(all, [this](const Leaving& leaving) { return isStillAgreed(leaving); }))
+        return true;
+    stayWith(all);
+    return false;
+}
+
 void SongDesk::close(std::function<void()> then)
 {
     if (!isFreeOrSaysWhy())
@@ -680,6 +688,8 @@ void SongDesk::closeSong(const Then& close)
 {
     isClosing = true;
     leaveAllSongs([this, close](const std::vector<Leaving>& all) {
+        if (!areStillAgreed(all)) // The first one can be edited while the other one is still being saved.
+            return closeSong(close);
         // Not before every answer. After Cancel for the last song, none of them may have lost its copies.
         dropCopies(all, [this, all, close] { noteAtLast([this, all, close] { closeAtLast(all, close); }); });
     });
@@ -730,10 +740,8 @@ void SongDesk::closeAtLast(const std::vector<Leaving>& all, const Then& close)
         afterExports = again;
         return;
     }
-    if (!std::ranges::all_of(all, [this](const Leaving& leaving) { return isStillAgreed(leaving); })) {
-        stayWith(all);
+    if (!areStillAgreed(all))
         return closeSong(close);
-    }
     if (otherFiles != nullptr && !otherFiles->areFinished()) {
         stayWith(all);
         return finishOtherFiles(close);

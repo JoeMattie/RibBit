@@ -238,6 +238,28 @@ TEST_CASE("closing: an edit after both answers is never lost, and both songs hav
     CHECK(rig.hasClosed);
 }
 
+TEST_CASE("closing: an edit while the other song is still being saved never loses its recovery copy")
+{
+    ClosingBoth rig;
+    rig.keeper->holdsSavesBack = true;
+    rig.close();
+    rig.answer("Don't save");
+    rig.answer("Save");
+    rig.edit(155);
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK_FALSE(rig.hasDropped(rig.keeperB));
+    CHECK(rig.keeperB->writesCopies);
+    CHECK_FALSE(rig.hasClosed);
+    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    rig.answer("Save");
+    CHECK(rig.desk.question() == nullptr); // Bus is saved already.
+    CHECK(rig.hasClosed);
+    CHECK(rig.tempoIn("Tram") == 155);
+    CHECK(rig.tempoIn("Bus") == 133);
+}
+
 TEST_CASE("closing: a save of the song that waits fails, and the question about its changes still comes")
 {
     ClosingBoth rig;
