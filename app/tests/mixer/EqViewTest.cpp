@@ -417,6 +417,24 @@ TEST_CASE("the point of a pass goes up and down with its Q, and the wheel does n
     CHECK(rig.eq() == eq);
 }
 
+TEST_CASE("the wheel goes on with the point of a pass while the pointer stands still, however far the point goes")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{7}};
+    rig.change(eq);
+    rig.open();
+    auto& curve = *rig.curve();
+    Hand hand{curve};
+    const auto place = curve.placeOf(100, -3);
+    for (int notch = 0; notch < 12; ++notch)
+        hand.turnWheel(place, 1); // JUCE also says after each turn that the mouse has moved.
+    eq.bands[0].q = EqQ{22};
+    CHECK(rig.eq() == eq);
+    hand.turnWheel(place.translated(60.0f, 0.0f), 1);
+    CHECK(rig.eq() == eq);
+}
+
 TEST_CASE("a double-click on a point sets its gain to 0 dB")
 {
     EqRig rig;

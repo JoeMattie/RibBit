@@ -135,7 +135,6 @@ void EffectShelf::showAll()
 {
     endSlide();
     const auto alone = std::exchange(only, std::nullopt);
-    setScrollOnDragMode(ScrollOnDragMode::all);
     arrange();
     slideTo(alone->position);
     slideTo(positionToShow(alone->place)); // Undo may have put something before it.
@@ -217,6 +216,8 @@ void EffectShelf::letGoOfSliders()
 void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     glideStep.stopTimer();
+    if (!only) // Not before, or a hand that was down when the others came back would take them along.
+        setScrollOnDragMode(ScrollOnDragMode::all);
     Viewport::mouseDown(event);
     pressed = event.eventComponent;
 }
