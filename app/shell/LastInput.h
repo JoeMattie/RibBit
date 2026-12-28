@@ -39,11 +39,13 @@ public:
     // Call right after the page has moved the focus. JUCE tells about it a moment later, and a held Escape that is
     // faster would close what it has just opened.
     void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
-    // Call when another song has come into view, or when a question has gone. A button or a key that is held was meant
-    // for what was there before, so it does nothing more until its next press.
+    // Call when another song has come into view. A button or a key that is held was meant for what was there before, so
+    // it does nothing more until its next press.
     void endPresses();
     // Call when a question has just come and has asked for the focus.
     void questionCame();
+    // Call when a question has gone. The same goes for presses that are held then, and for a quick second Return.
+    void questionWent();
 
     // Whether a click on the page, here and now, would be a further one of a double or triple click on something else.
     bool wouldMissItsTarget(juce::Point<float> place) const;
@@ -61,6 +63,7 @@ private:
     void keyCame();
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
+    bool isSecondAfterAnswer(const juce::KeyPress&);
     bool isForPartBehind(const juce::KeyPress&, const juce::Component&) const;
     void listenTo(juce::Component*);
     void pressWasLost();
@@ -84,7 +87,7 @@ private:
     int clicksBeforeKey = 0;
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
-    bool isHeldKeyOver = false; // Since endPresses().
+    bool isHeldKeyOver = false; // Since endPresses(), or because it was a second one after an answer.
     std::vector<EndedPressOnButton> endedPresses;
     bool isOtherWindowInFront = false; // One of the system or of another program.
 
@@ -97,6 +100,9 @@ private:
     // The same for Return.
     std::optional<juce::uint32> returnedAt;
     juce::Component::SafePointer<juce::Component> questionAtReturn;
+
+    bool wasPressOnQuestion = false;        // The last press of all was a key that can answer one.
+    std::optional<juce::uint32> answeredAt; // When the last question has gone, if such a press came before.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LastInput)
 };
