@@ -31,8 +31,9 @@ int widthForName(const SongBrowser::Row& row, int width)
 
 SongList::SongList(SongBrowser& songBrowser)
     : browser(songBrowser),
-      drag(*list.getViewport(), {.songOn = [this](auto& press) { return songOn(*press.eventComponent); },
-                                 .folderAt = [this](auto place) { return folderAt(place); }})
+      drag(*list.getViewport(), *list.getViewport(),
+           {.entryOn = [this](auto& press) { return songOn(*press.eventComponent); },
+            .targetAt = [this](auto place) { return folderAt(place); }})
 {
     drag.changed = [this] {
         if (drag.takesRelease())
@@ -71,19 +72,19 @@ int SongList::chosenRow() const
     return shown == nullptr ? -1 : static_cast<int>(shown - rows.data());
 }
 
-std::optional<SongDrag::Song> SongList::songOn(juce::Component& pressed) const
+std::optional<SongDrag::Entry> SongList::songOn(juce::Component& pressed) const
 {
     const auto* row = rowAt(list.getRowNumberOfComponent(&pressed));
     if (row == nullptr || row->kind != Kind::song)
         return std::nullopt;
-    return SongDrag::Song{row->path, row->name};
+    return SongDrag::Entry{row->path, row->name};
 }
 
-std::filesystem::path SongList::folderAt(juce::Point<int> place) const
+std::optional<std::filesystem::path> SongList::folderAt(juce::Point<int> place) const
 {
     const auto inList = list.getLocalPoint(list.getViewport(), place);
     const auto* row = rowAt(list.getRowContainingPosition(inList.x, inList.y));
-    return row != nullptr && !browser.folderBehind(*row).empty() ? row->path : std::filesystem::path{};
+    return row != nullptr && !browser.folderBehind(*row).empty() ? std::optional{row->path} : std::nullopt;
 }
 
 void SongList::refresh()
@@ -97,7 +98,7 @@ void SongList::refresh()
         rows = browser.rows();
         list.updateContent();
     }
-    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, carried->path) == nullptr)
+    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, *carried) == nullptr)
         drag.stop();
     if (const auto row = chosenRow(); row < 0)
         list.deselectAllRows();
@@ -179,7 +180,7 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
     if (isChosen) {
         g.setColour(look::colour::active);
         g.fillRect(area);
-    } else if (shown->path == drag.folderUnder()) {
+    } else if (shown->path == drag.target()) {
         g.setColour(look::colour::control);
         g.fillRect(area);
         g.setColour(look::colour::active);

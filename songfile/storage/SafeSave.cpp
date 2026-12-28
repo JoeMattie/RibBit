@@ -72,6 +72,8 @@ SaveProblem cannotRename(DiskResult reason)
     Error error = cannotSave(reason);
     if (reason == DiskResult::notAllowed)
         error.message = "Renaming files is not allowed in this folder.";
+    else if (reason == DiskResult::locked)
+        error.message = "This file is locked.";
     else if (reason == DiskResult::inUse)
         error.message = "This file is in use by another program. Close it there, and try again.";
     else if (reason != DiskResult::missing && reason != DiskResult::unreachable)
@@ -215,6 +217,7 @@ Error cannotSave(DiskResult reason)
     const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
     switch (reason) {
     case DiskResult::notAllowed: return because("Saving here is not allowed. Choose another folder or name.");
+    case DiskResult::locked: return because("This file is locked. Choose another folder or name.");
     case DiskResult::inUse: return because("This file is in use by another program. Close it there, or choose another name.");
     case DiskResult::full: return because("There is not enough space on this drive.");
     case DiskResult::missing:
