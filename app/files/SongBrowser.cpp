@@ -277,8 +277,13 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isOther = std::exchange(openFile, file) != file;
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
-    if (isOther && !file.empty())
-        return goHome(); // It was saved under a new name.
+    if (isOther && !file.empty()) { // It was saved under a new name.
+        const auto lastMove = lastMoved;
+        goHome();
+        if (lastMove && !lastMove->end.renamed)
+            lastMoved = lastMove; // Nobody has gone on from there, and may not have seen yet that the song stays.
+        return;
+    }
     const auto chosenBefore = std::exchange(chosenFolder, pathTo(desk.chosenSongsFolder()));
     const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
     if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
@@ -443,7 +448,7 @@ void SongBrowser::moveSong(const Path& song, const Row& onto)
         return;
     isMoving = true;
     // Both the usual and the chosen folder can be called Songs, so those go by the names of their rows.
-    nowMoving = {.song = textFor(song.stem()), .folder = onto.where.isEmpty() ? nameOf(target) : onto.name, .end = {}};
+    nowMoving = {.name = textFor(song.stem()), .folder = onto.where.isEmpty() ? nameOf(target) : onto.name, .end = {}};
     lastMoved.reset();
     changes.sendChangeMessage();
     forMove.begin(disk, true);

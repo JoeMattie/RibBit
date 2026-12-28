@@ -3,9 +3,11 @@ set(sources
     EffectRack.cpp
     FilterEffect.cpp
     Limiter.cpp
-    Mixer.cpp)
+    Mixer.cpp
+    ReverbEffect.cpp)
 set(tests
     tests/DelayEffectTest.cpp
     tests/EffectRackTest.cpp
     tests/FilterEffectTest.cpp
-    tests/MixerTest.cpp)
+    tests/MixerTest.cpp
+    tests/ReverbEffectTest.cpp)
