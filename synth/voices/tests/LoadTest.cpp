@@ -49,7 +49,8 @@ ControlValues busyOscillator(int number)
 /// On each step, every track starts one note in place of its oldest one. So all of them are held all the time.
 class Band {
 public:
-    explicit Band(int notesOnTrack) : voices(static_cast<std::size_t>(trackCount * notesOnTrack)), mixer(rate)
+    explicit Band(int notesOnTrack)
+        : voices(static_cast<std::size_t>(trackCount * notesOnTrack)), mixer(rate, framesInBlock)
     {
         int number = 0;
         for (int track = 0; track < trackCount; ++track) {
@@ -80,7 +81,8 @@ public:
             voices[index].follow(&sounds[track], framesInStep);
             voices[index].addTo(tracks[track]);
         }
-        mixer.mix(settings, Volume{Volume::highest}, tracks, earlier, {left, right});
+        const FaderPlaces faders = fadersOf(settings, Volume{Volume::highest});
+        mixer.mix({faders, settings, effects, framesInStep}, tracks, earlier, {left, right});
     }
 
     bool areAllHeld() const { return std::ranges::all_of(voices, &Voice::isHeld); }
@@ -98,6 +100,7 @@ private:
     std::vector<InstrumentSound> sounds;
     std::vector<Voice> voices;
     std::array<TrackSettings, trackCount> settings{};
+    EffectPlaces effects = usualEffects(); // No track sends to them.
     Mixer mixer;
     TrackBuffers buffers{framesInBlock}, earlierBuffers{framesInBlock};
     std::vector<float> left = std::vector<float>(framesInBlock), right = left;
