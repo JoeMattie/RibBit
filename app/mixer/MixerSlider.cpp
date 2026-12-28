@@ -1,16 +1,8 @@
 #include "MixerSlider.h"
 
-#include <cmath>
-
 namespace iconsequence::mixer {
 
-namespace {
-// One notch of a wheel on Windows, as JUCE reports it.
-constexpr double wheelNotch = 120.0 / 256.0;
-} // namespace
-
-MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
-    : EscapableSlider(style, NoTextBox), perNotch(amountPerNotch)
+MixerSlider::MixerSlider(SliderStyle style) : EscapableSlider(style, NoTextBox)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
@@ -55,16 +47,13 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
+    if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
-    const auto turned = static_cast<double>(wheel.isReversed ? -wheel.deltaY : wheel.deltaY);
-    notYetScrolled += turned / wheelNotch * perNotch;
-    const auto whole = std::trunc(notYetScrolled);
-    notYetScrolled -= whole;
+    const int change = changeByWheel(wheel.isReversed ? -wheel.deltaY : wheel.deltaY, wheel.isSmooth);
     const int before = amount();
-    setValue(getValue() + whole, juce::sendNotificationSync);
-    if (whole != 0)
+    setValue(getValue() + change, juce::sendNotificationSync);
+    if (change != 0)
         tellIfItStays(before);
 }
 
