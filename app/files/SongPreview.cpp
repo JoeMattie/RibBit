@@ -17,7 +17,9 @@ SeenSong lookAtSong(Disk& disk, const std::filesystem::path& file, const SoundRu
         return {.song = {}, .message = "This song is only in the cloud, not on this computer. Open downloads it."};
     auto read = openSongFile(disk, real, rules);
     if (!read)
-        return {.song = {}, .message = toText(read.error().message), .isUnreadable = true};
+        return {.song = {},
+                .message = toText(read.error().message),
+                .isDamaged = read.error().kind != ErrorKind::fileMissing && read.error().kind != ErrorKind::cannotRead};
     auto& found = read.value();
     return {.song = std::make_shared<const Song>(std::move(found.song)),
             .message = questions::hasSomethingToSay(found.report) ? toText(openingMessage(found.report, songFile))
@@ -80,7 +82,7 @@ juce::String SongPreview::message() const
     const auto waiting = forSong.text();
     if (waiting.isNotEmpty())
         return waiting;
-    const auto hasOlder = seen.isUnreadable && !shown->versions.empty();
+    const auto hasOlder = seen.isDamaged && !shown->versions.empty();
     return hasOlder ? seen.message + " Turn off Version mode to open an older version." : seen.message;
 }
 

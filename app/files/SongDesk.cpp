@@ -525,7 +525,6 @@ void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& 
     warnAboutLostParts([this, write, isInSongs] { isInSongs ? makeSongsFolder(write) : write(); }, {});
 }
 
-// Nobody has made it before the first song. One that is away with its drive stays away, and saving says so.
 void SongDesk::saveNextVersion(const std::vector<std::string>& tried)
 {
     if (savesAsRunning > 0) // As after a double click. The new version also gets what has changed since.
@@ -547,6 +546,7 @@ void SongDesk::saveNextVersion(const std::vector<std::string>& tried)
                    });
 }
 
+// Nobody has made it before the first song. One that is away with its drive stays away, and saving says so.
 void SongDesk::makeSongsFolder(const Then& then)
 {
     ++filesToLookInto;

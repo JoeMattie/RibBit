@@ -46,6 +46,7 @@ void drawLargeSign(juce::Graphics& g, Icon sign, juce::Rectangle<int> area)
     g.addTransform(juce::AffineTransform::scale(larger));
     drawIcon(g, sign, area.withSizeKeepingCentre(signSize, signSize).toFloat() / larger);
 }
+
 // The small line below the name of a song.
 juce::String detailOf(const SongBrowser& browser, const SongBrowser::Row& song)
 {

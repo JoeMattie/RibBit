@@ -11,7 +11,7 @@ namespace iconsequence {
 struct SeenSong {
     SongState song;       // Null when it cannot be shown.
     juce::String message; // Why not, or that not all of it is as it was.
-    bool isUnreadable = false; // It is there, but nothing can be made of it.
+    bool isDamaged = false; // It was read, but it is no song that this app can show.
 };
 
 // Only reads. A song that is only in the cloud stays there. Use another thread than the screen's.
