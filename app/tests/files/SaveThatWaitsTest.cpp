@@ -2,7 +2,8 @@
 #include "files/Paths.h"
 
 // Somebody presses Save while RibBit looks at the disk for something else. The Save is done as soon as that is over,
-// however it ends, and nobody is asked the same twice.
+// however it ends, and nobody is asked the same twice. During a Save as it is meant for the new file, and never goes
+// into the old one.
 
 using namespace iconsequence;
 using test::DeskRig;
@@ -10,10 +11,10 @@ using test::DeskRig;
 namespace {
 // Bus is saved with a tempo of 97, and by now it is 133.
 struct ChangedBus : DeskRig {
-    ChangedBus()
+    explicit ChangedBus(const juce::String& name = "Bus") : oldName(name)
     {
         edit(97);
-        saveOpenSongAs("Bus");
+        saveOpenSongAs(oldName);
         edit(133);
         keeper->allSaves.clear();
     }
@@ -26,6 +27,16 @@ struct ChangedBus : DeskRig {
         CHECK_FALSE(desk.hasUnsavedChanges());
         CHECK(tempoIn(name) == 133);
     }
+    void staysUnsaved()
+    {
+        CHECK(desk.question() == nullptr);
+        CHECK_FALSE(windows->isOpen());
+        CHECK(desk.file() == song(oldName));
+        CHECK(desk.hasUnsavedChanges());
+        CHECK(tempoIn(oldName) == 97);
+    }
+
+    juce::String oldName;
 };
 } // namespace
 
@@ -89,6 +100,68 @@ TEST_CASE("a Save that waits: Overwrite goes ahead, and nothing is written into 
     rig.isSavedIn("Ferry");
     CHECK(rig.keeper->allSaves.size() == 1);
     CHECK(rig.tempoIn("Bus") == 97);
+}
+
+TEST_CASE("a Save that waits: Cancel at Overwrite leaves the old file as it is")
+{
+    ChangedBus rig;
+    DeskRig::putOnDisk(rig.addSong("Ferry"), "ferry");
+    rig.desk.overwrite(rig.song("Ferry"), {});
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.asked().startsWith("Replace " + questions::quoted("Ferry")));
+    rig.answer("Cancel");
+    rig.staysUnsaved();
+    CHECK(rig.keeper->allSaves.empty());
+}
+
+TEST_CASE("a Save that waits: a new file whose name is taken at the last moment never sends it into the old one")
+{
+    for (const juce::String button : {"Save as", "Save new"}) {
+        for (const juce::String answer : {"Cancel", "Other name", "Replace"}) {
+            CAPTURE(button);
+            CAPTURE(answer);
+            ChangedBus rig;
+            rig.keeper->holdsSavesBack = true;
+            const auto ferry = rig.song("Ferry");
+            if (button == "Save as") {
+                rig.desk.saveAs();
+                rig.settle();
+                rig.windows->choose(ferry, false);
+            } else {
+                rig.desk.saveNew(pathTo(ferry.getParentDirectory()), "Ferry");
+            }
+            rig.settle();
+            REQUIRE(rig.keeper->isSaving());
+            rig.keeper->holdsSavesBack = false;
+            rig.keeper->endSaveBadly(SaveTrouble::nameIsTaken);
+            rig.desk.save(); // Just now, RibBit looks at that file.
+            rig.settle();
+            REQUIRE(rig.asked() == questions::nameIsTaken("Ferry.rib").title);
+            rig.answer(answer);
+            if (answer == "Other name") {
+                rig.windows->cancel();
+                rig.settle();
+            }
+            if (answer == "Replace")
+                rig.isSavedIn("Ferry");
+            else
+                rig.staysUnsaved();
+            CHECK(rig.tempoIn("Bus") == 97);
+        }
+    }
+}
+
+TEST_CASE("a Save that waits: when the name of the next version is too long, the old version stays as it is")
+{
+    ChangedBus rig{juce::String::repeatedString("a", 99)};
+    rig.desk.saveNewVersion();
+    rig.desk.save(); // Just now, RibBit looks for the next number.
+    rig.settle();
+    REQUIRE(rig.asked() == "No new version was saved.");
+    rig.answer("OK");
+    rig.staysUnsaved();
+    CHECK(rig.keeper->allSaves.empty());
 }
 
 TEST_CASE("a Save that waits: Don't save is the newer answer")

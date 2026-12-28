@@ -243,7 +243,8 @@ private:
         int savesAsRunning = 0;
         juce::File savingAs = {}; // Where the last one of them goes.
         std::optional<OpenSaveAs> openSaveAs = {};
-        // For whatever else is going on. It goes ahead as soon as that is over, however it ends.
+        // For whatever else is going on. It goes ahead as soon as that is over, however it ends. Only one that belongs
+        // to a Save as ends with that.
         bool saveWaits = false;
         std::optional<NewFile> newFileWaits = {}; // A Save new, for a chosen folder.
         int failedSavesBeingAnswered = 0;
@@ -254,6 +255,10 @@ private:
         // That one, and the file of a Save as that runs, or of which nobody knows yet how it ended.
         std::vector<std::filesystem::path> ownFiles() const;
         std::vector<std::filesystem::path> files() const; // Also the one that is on its way into it.
+        bool isSavingAs() const { return savesAsRunning > 0 || openSaveAs; } // The old file has to stay as it is.
+        // One that comes during a Save as is for the new file. Either that is written, with everything, or the old file
+        // stays as it is, and so does the dot. While another Save as is not over yet, the Save still waits for that.
+        void leaveSaveToSaveAs();
     };
     struct FileToOpen {
         juce::File file;
