@@ -19,7 +19,9 @@ inline constexpr int tubeDriveVersion = 21;
 struct TubeDrive {
     TubeDriveAmount drive{40}; ///< At 0, a sound stays as good as it was.
     TubeDriveTone tone{50};    ///< How bright the dirt is.
-    TubeDriveVolume volume{0}; ///< At 0, a sound stays about as loud as it was, whatever Drive says.
+    /// At 0, Drive changes the loudness of most sounds by 3 dB at most. A loud bass or lead can lose up to 6 dB. A
+    /// hi-hat, or a track with its fader near the bottom, can lose up to 10 dB.
+    TubeDriveVolume volume{0};
     bool isOn = true;
 
     friend bool operator==(const TubeDrive&, const TubeDrive&) = default;

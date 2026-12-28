@@ -1,4 +1,5 @@
 #include "EffectSettings.h"
+#include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/OceanReverb.h"
@@ -211,13 +212,8 @@ EffectRow reverbGap()
         "A long reverb needs up to 22 ms for its first sound",
         tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
-    const EffectButton sync{"Sync", "Gap sync",
-                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds.",
-                            [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; },
-                            [](Effect& effect) {
-                                auto& reverb = std::get<Reverb>(effect);
-                                reverb.gapSync = !reverb.gapSync;
-                            }};
+    const EffectButton sync{"gap_sync", "Sync", "Gap sync",
+                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds."};
     return {{inTime, inSteps}, {sync}};
 }
 
@@ -239,11 +235,9 @@ EffectKind reverb()
     return result;
 }
 
-template <TrackFilter::Type type>
-EffectButton filterType(const char* name, const char* explanation)
+EffectButton filterType(TrackFilter::Type type, const char* name, const char* explanation)
 {
-    return {name, name, explanation, [](const Effect& effect) { return std::get<TrackFilter>(effect).type == type; },
-            [](Effect& effect) { std::get<TrackFilter>(effect).type = type; }};
+    return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
 EffectKind filter()
@@ -254,9 +248,9 @@ EffectKind filter()
         TrackFilter{},
         {
             {{},
-             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+             {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
+              filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
+              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
@@ -352,6 +346,14 @@ const std::vector<EffectKind>& effectKinds()
     return kinds;
 }
 
+const EffectButton& onButton()
+{
+    static const EffectButton button{
+        "on", "On", "on",
+        "Off, you hear the song without the effect. Its settings and what the tracks send here stay."};
+    return button;
+}
+
 const EffectKind* kindOf(const Effect& effect)
 {
     const auto& kinds = effectKinds();
@@ -375,12 +377,38 @@ juce::String gainText(int halfDecibels)
     return sign + juce::String(std::abs(halfDecibels) / 2.0, 1) + " dB";
 }
 
+const EffectSetting* sliderFor(const EffectControl& control)
+{
+    const auto findIn = [&control](const EffectKind& kind) -> const EffectSetting* {
+        for (const auto& row : kind.rows)
+            for (const auto& setting : row.settings)
+                if (control.valueIn(kind.usual) && control.setting == setting.id)
+                    return &setting;
+        return nullptr;
+    };
+    for (const auto& kind : effectKinds())
+        if (const auto* found = findIn(kind))
+            return found;
+    for (const auto& band : eqBandSettings())
+        if (const auto* found = findIn(band.amounts))
+            return found;
+    return nullptr;
+}
+
 const EffectControl* controlOf(const Effect& effect, std::string_view id)
 {
     const auto controls = effectControls();
     const auto found = std::ranges::find_if(
         controls, [&](const EffectControl& each) { return each.setting == id && each.valueIn(effect); });
     return found == controls.end() ? nullptr : &*found;
+}
+
+bool isLit(const EffectButton& button, const Effect& effect)
+{
+    if (button.id == nullptr)
+        return button.isOn(effect);
+    const auto* control = controlOf(effect, button.id);
+    return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }
 
 } // namespace iconsequence::mixer

@@ -3,7 +3,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int besideText = 10, titleHeight = 24, rowHeight = 29, removeWidth = 38;
+constexpr int besideText = 10, titleHeight = 24, rowHeight = 29, remarkHeight = 17, removeWidth = 38;
 } // namespace
 
 class NoteChanges::Row final : public juce::Component, public juce::SettableTooltipClient {
@@ -21,9 +21,15 @@ public:
             addAndMakeVisible(remove);
     }
 
+    // A touch screen shows no tooltip, so a remark has a line of its own.
+    int height() const { return rowHeight + (text.remark.isEmpty() ? 0 : remarkHeight); }
+
     void paint(juce::Graphics& g) override
     {
         auto area = getLocalBounds().withTrimmedLeft(besideText).withTrimmedRight(removeWidth + 6);
+        g.setColour(look::colour::textQuiet);
+        g.setFont(look::font::label());
+        g.drawFittedText(text.remark, area.removeFromBottom(getHeight() - rowHeight), juce::Justification::topLeft, 1);
         g.setFont(look::font::body());
         const auto widthOfValue = juce::GlyphArrangement::getStringWidthInt(look::font::body(), text.value);
         g.setColour(text.remark.isEmpty() ? look::colour::active : look::colour::textQuiet);
@@ -33,7 +39,10 @@ public:
         g.drawFittedText(text.control, area.withTrimmedRight(6), juce::Justification::centredLeft, 1);
     }
 
-    void resized() override { remove.setBounds(getLocalBounds().removeFromRight(removeWidth).reduced(0, 1)); }
+    void resized() override
+    {
+        remove.setBounds(getLocalBounds().removeFromTop(rowHeight).removeFromRight(removeWidth).reduced(0, 1));
+    }
 
 private:
     ChangeText text;
@@ -115,11 +124,16 @@ void NoteChanges::resized()
 void NoteChanges::placeRows()
 {
     viewport.setVisible(!rows.isEmpty());
-    const int height = rowHeight * rows.size();
+    int height = 0;
+    for (const auto* row : rows)
+        height += row->height();
     const int width = viewport.getWidth() - (height > viewport.getHeight() ? viewport.getScrollBarThickness() : 0);
     list.setSize(width, height);
-    for (int index = 0; index < rows.size(); ++index)
-        rows[index]->setBounds(0, index * rowHeight, width, rowHeight);
+    int top = 0;
+    for (auto* row : rows) {
+        row->setBounds(0, top, width, row->height());
+        top = row->getBottom();
+    }
 }
 
 } // namespace iconsequence
