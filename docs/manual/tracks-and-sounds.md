@@ -54,6 +54,6 @@ The master output always goes through a limiter in playback and export. It keeps
 
 ## Note tails and chips
 
-Pattern chips show the colours of notes and instruments, and they and note tails show the sound as it comes from the pattern and the sound's envelope, **Length**, tempo, and shuffle. Another instrument on a note changes its chip at once. The tails do not change with velocity, instrument volume, track volume, master volume, listening **Volume**, **MUTE**, **SOLO**, filter, or LFO. The instrument colours in a chip follow the chosen skin. See [Notes, stops, and tails](notes-and-sound.md#tails-and-pattern-colours).
+Pattern chips show the colours of notes and instruments, and they and note tails show the sound as it comes from the pattern and the sound's envelope, **Length**, tempo, shuffle, **Arp**, its pitches, and **Speed**. Another instrument on a note changes its chip at once. The tails do not change with velocity, instrument volume, track volume, master volume, listening **Volume**, **MUTE**, **SOLO**, filter, or LFO. The instrument colours in a chip follow the chosen skin. See [Notes, stops, and tails](notes-and-sound.md#tails-and-pattern-colours).
 
 [Back to the RibBit manual](../manual.md)

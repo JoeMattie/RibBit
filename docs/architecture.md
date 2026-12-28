@@ -104,4 +104,4 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 
 ## Not built yet
 
-Files that start with `STUB` say what they lack. In test 57, the largest gap is MP3 export on a Mac. The SONG window has Save new, Save New Version, Overwrite, Version mode, Export WAV, MP3 or MIDI and Export project file. The effect places hold a delay, a reverb, a filter, an EQ or a compressor.
+Files that start with `STUB` say what they lack. In test 58, the largest gap is MP3 export on a Mac. The SONG window has Save new, Save New Version, Overwrite, Version mode, Export WAV, MP3 or MIDI and Export project file. The effect places hold a delay, a reverb, a filter, an EQ or a compressor, shown as pedals except for the EQ.
