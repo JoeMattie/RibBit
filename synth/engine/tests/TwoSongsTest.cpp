@@ -31,7 +31,7 @@ constexpr int blocksInStep = 13;   // A little more than one step.
 /// Notes on every track, with echoes. A quiet song leaves the limiter nothing to do.
 Song songWithNotes(int lowestPitch, Volume volume = Volume{10})
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.masterVolume = volume;
     song.instruments[0].controls["release"] = 200.0;
     for (int track = 0; track < trackCount; ++track) {
