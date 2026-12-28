@@ -2,6 +2,7 @@
 
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
+#include "core/edit/InstrumentCommands.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -194,6 +195,12 @@ TEST_CASE("where a folder has the name already, the page asks for another one an
         CHECK(rig.sound().name == "Kick 2"); // It is the one in use.
         CHECK(rig.heading() == "Moved to Bass");
         CHECK(rig.line() == nullptr);
+
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(rig.instrument.number(), "tune", 5.0)));
+        rig.settle();
+        rig.press("Save sound");
+        CHECK(rig.line() == nullptr); // It is the same sound, so nobody is asked.
+        CHECK(rig.kept() == "Kick 2 in Bass 5, Kick in Bass 3, Snare in Drums 2");
     }
     SUBCASE("and not one that is taken as well")
     {

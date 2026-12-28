@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/WheelNotches.h"
 #include "OpenInstrument.h"
 
 namespace iconsequence {
@@ -23,7 +24,9 @@ public:
     // Ends it, and the control is as it was before.
     void takeBack();
 
-    void turnWheel(const juce::MouseWheelDetails&);
+    // Each notch changes a percent by exactly 1, and a list or a control with steps by one of them. The others, such as
+    // times, go on by a small part of their range.
+    void turnWheel(const juce::MouseWheelDetails&, const juce::ModifierKeys& held);
     // Returns whether it was a key for this. Up and down move by a row where the choices stand in rows.
     bool pressKey(const juce::KeyPress&, int choicesInRow = 1);
 
@@ -46,11 +49,14 @@ private:
         double toStepBelow = 0;
         double toStepAbove = 0;
         std::optional<WheelTravel> wheel = std::nullopt;
+        WheelNotches notches = {}; // Only for percents.
     };
 
     void moveBy(double distance, bool isDrag);
     void moveTo(double position, bool isDrag);
-    void moveWheelBy(double movement, double step);
+    void moveWheelBy(double movement);
+    void turnPercents(float movement, bool isSmooth);
+    bool goesByPercents() const;
     bool beginMovement(double movement, bool isDrag);
     bool start(bool isDrag);
     double valueNow() const;

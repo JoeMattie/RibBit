@@ -31,6 +31,7 @@ iconsequence_app_test(synth SOURCES
     ValueTextTest.cpp
     WaveDrawingTest.cpp
     WaveStrokeTest.cpp
+    WheelOnPanelTest.cpp
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp

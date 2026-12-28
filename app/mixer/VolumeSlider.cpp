@@ -4,7 +4,11 @@
 
 namespace iconsequence::mixer {
 
-VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : MixerSlider(style)
+namespace {
+constexpr int percentPerNotch = 1;
+} // namespace
+
+VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : MixerSlider(style, percentPerNotch)
 {
     auto range = squareLaw();
     range.interval = 1; // For the arrow keys and for screen readers.
