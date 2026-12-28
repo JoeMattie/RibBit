@@ -20,6 +20,17 @@ LeadsToOpenSong OpenElsewhere::has(Disk& disk, const std::filesystem::path& file
     return found;
 }
 
+LeadsToOpenSong OpenElsewhere::hasOnceAnswered(Disk& disk, const std::filesystem::path& file) const
+{
+    const auto found = has(disk, file);
+    if (found != LeadsToOpenSong::nobodyKnows || unanswered.empty())
+        return found;
+    OpenElsewhere all{.place = place, .files = files};
+    for (const auto& path : unanswered)
+        all.files.push_back(disk.resolved(path));
+    return all.has(disk, file);
+}
+
 std::optional<OpenElsewhere::Hit> OpenElsewhere::firstOf(Disk& disk, const std::vector<FileStep>& steps) const
 {
     for (const auto& step : steps)

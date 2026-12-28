@@ -94,6 +94,7 @@ TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
     CHECK(rig.desk.hasUnsavedChanges());
     CHECK(rig.desk.question() == nullptr);
 
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.desk.save();
     rig.settle();
     REQUIRE(rig.desk.question() != nullptr);

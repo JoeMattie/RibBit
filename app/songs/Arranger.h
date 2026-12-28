@@ -3,9 +3,11 @@
 #include "../controls/Workspace.h"
 #include "Places.h"
 #include "core/edit/SongCommands.h"
+#include "songfile/storage/WhichSong.h"
 
 namespace iconsequence {
 struct AppContext;
+class SongDesk;
 }
 
 namespace iconsequence::songs {
@@ -77,8 +79,8 @@ public:
     // after the last column. The copy is then selected.
     RightClicked takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
-    // Call this after every change to the song. A group copied from another song cannot be pasted, and neither can one
-    // from before Instrument Track Lock Mode was switched: its notes hold other instruments than they play.
+    // Call this after every change to the song. A group from before Instrument Track Lock Mode was switched cannot be
+    // pasted: its notes hold other instruments than they play.
     void songChanged();
 
 private:
@@ -93,6 +95,8 @@ private:
     Result<Plan> planForSlot(Action, OrderSlot) const;
     Result<Plan> planForColumn(Action) const;
     Result<Plan> planForBlock(Action, const PatternBlock&) const;
+    // A group can only be pasted into its own song. It waits there while the other of two songs is in view.
+    std::optional<Error> whyNotPaste() const;
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
     std::optional<PatternId> patternIn(OrderSlot) const;
@@ -105,8 +109,10 @@ private:
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
+    const SongDesk& desk;
     CopiedColumns copied; // As they were when Copy was pressed
     std::optional<Identity> copiedFrom; // The song
+    WhichSong copiedIn = WhichSong::a;  // Where that song is open
     bool copiedInTrackLock = false;
     bool tookOutCopy = false;
 

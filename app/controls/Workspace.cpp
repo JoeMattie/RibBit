@@ -36,6 +36,7 @@ bool isInControlTable(const ControlName& name, const ControlValue& value)
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
+constexpr auto chooseSoundFirst = "Choose a sound first.";
 constexpr Press chosenPresetPress{-1}; // A press of its own, so that ending it leaves copies, steps and taps alone.
 
 /// Where the order has the same patterns, as close to a place as possible.
@@ -2045,8 +2046,18 @@ bool Workspace::hasSoundFor(const Note& note)
 {
     if (editor.song().findInstrument(note.instrument))
         return true;
-    say("Choose a sound first.");
+    needsSound = note.instrument;
+    say(chooseSoundFirst);
     return false;
+}
+
+/// The message goes as soon as somebody has done what it asks for.
+void Workspace::lookForNeededSound()
+{
+    if (!needsSound || !editor.song().findInstrument(*needsSound))
+        return;
+    needsSound.reset();
+    takeBack(chooseSoundFirst);
 }
 
 std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
@@ -2148,6 +2159,9 @@ void Workspace::setInstrument(InstrumentNumber instrument)
     if (editor.song().trackLock && !armed && !openedNote)
         return goToTrackOf(instrument);
     currentInstrument = instrument;
+    if (needsSound)
+        needsSound = instrument; // The next key is for this one.
+    lookForNeededSound();
     held.letGo(chosenPresetPress);
     tellModeChanged();
 }
@@ -2430,7 +2444,8 @@ void Workspace::transpose(int semitones)
 
 void Workspace::rotate(int steps)
 {
-    change(commands().rotate(shownPlace(), selectedSlots, steps));
+    if (change(commands().rotate(shownPlace(), selectedSlots, steps)))
+        showVelocityOfNoteAtCursor();
 }
 
 void Workspace::setInstrumentOfNotes()
@@ -2758,6 +2773,7 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
     if (endsArmed || isGroupElsewhere || endsHalfDone || isOtherNote)
         tellModeChanged();
+    lookForNeededSound();
 }
 
 /// Where the group is in the order that is about to change. No more of them than there are steps to undo.

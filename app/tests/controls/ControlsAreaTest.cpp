@@ -184,6 +184,38 @@ TEST_CASE("a click reaches Automation and Tempo while a short message is there")
     CHECK(rig.message.isVisible());
 }
 
+TEST_CASE("the message to choose a sound goes as soon as the next key has one")
+{
+    MessageRig rig;
+    auto& workspace = rig.app.workspace;
+    const InstrumentNumber empty{static_cast<int>(rig.song().instruments.size()) + 1};
+    workspace.setInstrument(empty);
+    workspace.pressKey(Pitch{60});
+    REQUIRE(rig.message.isVisible());
+    REQUIRE(rig.message.getDescription() == "Choose a sound first.");
+    REQUIRE(workspace.change(setTempo(Tempo{133})));
+    CHECK(rig.message.isVisible());
+    SUBCASE("a sound for this instrument")
+    {
+        REQUIRE(workspace.change(addInstrument({.name = "Second"})));
+        CHECK_FALSE(rig.message.isVisible());
+    }
+    SUBCASE("another instrument")
+    {
+        workspace.setInstrument(InstrumentNumber{1});
+        CHECK_FALSE(rig.message.isVisible());
+    }
+    SUBCASE("another instrument that has none either, and then a sound for it")
+    {
+        workspace.setInstrument(InstrumentNumber{empty.value() + 1});
+        CHECK(rig.message.isVisible());
+        REQUIRE(workspace.change(addInstrument({.name = "Second"})));
+        CHECK(rig.message.isVisible());
+        REQUIRE(workspace.change(addInstrument({.name = "Third"})));
+        CHECK_FALSE(rig.message.isVisible());
+    }
+}
+
 TEST_CASE("a longer message covers Automation, too, and the longest one also Track, All and Drag, and each is whole")
 {
     MessageRig rig;

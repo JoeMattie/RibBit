@@ -1,3 +1,4 @@
+#include "../TimeGoesBy.h"
 #include "AAndBRig.h"
 
 #include <atomic>
@@ -199,9 +200,10 @@ TEST_CASE("until the drive says where a link leads, the file behind it does not 
     REQUIRE(rig.waitUntil([&rig] { return rig.keeper->isSaving(); }));
 
     rig.desk.open(tram);
+    rig.desk.saveAs(); // This has to wait for it, so after some time the app asks.
     REQUIRE(rig.waitUntil([&rig] { return rig.isAsked(); }));
-    CHECK(rig.asked() == questions::quoted("Tram.rib") + " was not opened.");
-    rig.desk.answer(0, rig.desk.questionNumber());
+    CHECK(rig.asked() == isNotOpenYet("Tram"));
+    rig.desk.answer(1, rig.desk.questionNumber()); // Do not open.
     CHECK(rig.desk.file() == rig.song("Ferry"));
     rig.desk.saveAs(); // The song in view does not have to wait for that drive.
     CHECK(rig.waitUntil([&rig] { return rig.windows->isOpen(); }));
@@ -220,16 +222,28 @@ TEST_CASE("a Save as from before song B was opened keeps only its own two files 
     const auto tram = rig.addSong("Tram");
     rig.edit(133);
     rig.beginSaveAs("Quay");
+    std::unique_ptr<SilentDrive> drive;
+    SUBCASE("at once") {}
+    SUBCASE("or as soon as the drive says where the new file leads")
+    {
+        drive = std::make_unique<SilentDrive>(rig.spareDisk, rig.song("Quay"));
+    }
+    rig.desk.open(tram, b); // Only this opens B during a Save as.
+    if (drive != nullptr) {
+        test::waitInRealTime(50); // The look is on another thread.
+        CHECK(rig.asked().isEmpty());
+        drive->answer();
+    }
+    rig.settle();
+    CHECK(rig.asked().isEmpty());
+    REQUIRE(rig.keeperB != nullptr);
+    CHECK(rig.keeperB->file() == pathTo(tram));
     for (const auto* name : {"Bus", "Quay"}) {
-        rig.desk.open(rig.song(name), b); // Nothing else opens B during a Save as.
+        rig.desk.open(rig.song(name), b);
         rig.settle();
         CHECK(rig.asked() == questions::quoted(juce::String{name} + ".rib") + " is already open in A.");
         rig.answer("OK");
     }
-    rig.desk.open(tram, b);
-    rig.settle();
-    CHECK(rig.asked().isEmpty());
-    REQUIRE(rig.keeperB != nullptr);
     CHECK(rig.keeperB->file() == pathTo(tram));
 
     rig.keeper->endSaveWell();

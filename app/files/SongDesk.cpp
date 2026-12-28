@@ -344,6 +344,11 @@ bool SongDesk::isOpen(WhichSong song) const
     return song == WhichSong::a || isBOpen;
 }
 
+bool SongDesk::hasOpen(Identity song) const
+{
+    return editor.song().identity.value == song || (isBOpen && aside->snapshot()->identity.value == song);
+}
+
 bool SongDesk::hasUnsavedChanges(WhichSong song) const
 {
     return isOpen(song) && (song == WhichSong::a ? songA : *songB).keeper->hasUnsavedChanges();
@@ -446,15 +451,6 @@ void SongDesk::makeSongB()
     }
     isBOpen = true;
     songB->keeper->songOpened(aside->snapshot(), {});
-    lookWhereSaveAsLeads(songA); // One that began while nobody else could get its file.
-}
-
-void SongDesk::lookWhereSaveAsLeads(OpenSong& own)
-{
-    if (!isBOpen || own.savesAsRunning == 0 || own.lookAtNewFile.isWaiting())
-        return;
-    own.lookAtNewFile.ask([&givenDisk = disk, path = pathTo(own.savingAs.file)] { return givenDisk.resolved(path); },
-                          [&own](const std::filesystem::path& real) { own.savingAs.real = real; });
 }
 
 // As if nobody had ever shown it. So it is a new song again next time.
@@ -484,7 +480,7 @@ void SongDesk::openUnlessOther(OpenSong& own, const juce::File& song, const Then
     const auto other = elsewhere(own);
     waitForDrive(song.getFileName());
     lookToOpen.ask([&givenDisk = disk, path = pathTo(song),
-                    other] { return Look{givenDisk.resolved(path), other.has(givenDisk, path)}; },
+                    other] { return Look{givenDisk.resolved(path), other.hasOnceAnswered(givenDisk, path)}; },
                    [this, &own, song, open, place = other.place](const Look& found) {
                        driveHasAnswered();
                        own.opening.real = found.real;
@@ -1311,20 +1307,20 @@ void SongDesk::saveThen(OpenSong& own, const ThenIfSaved& then)
     case NextSave::goesAhead:
         return saveTo(own, {.file = own.file(), .agreed = {}}, then);
     case NextSave::asksToReplace:
-        return askAboutRecoveredReplace(own, then, false);
+        return askAboutRecoveredReplace(own, then);
     case NextSave::asksForName:
         return saveAsThen(own, then);
     }
 }
 
-void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then, bool afterUnreadable)
+void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then)
 {
-    const auto askNow = [this, &own, then, afterUnreadable](const Place& place) {
+    const auto askNow = [this, &own, then](const Place& place) {
         if (place.hasTwoNames) // The save is refused, and that says what to do. Nobody has agreed to anything yet.
             return saveTo(own, {.file = place.file, .agreed = {}}, then);
         if (!place.agreed && place.isThere)
             return tellCouldNotReplace(own, then);
-        if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
+        if (!place.agreed) // The file is gone, so there is nothing to replace.
             return saveTo(own, place, then);
         own.saveWaits = false; // A second Save would only ask the same again.
         askAbout(own, questions::replaceWithRecovered(place.file.getFileName()),
@@ -1345,7 +1341,7 @@ void SongDesk::tellCouldNotReplace(OpenSong& own, const ThenIfSaved& then)
 {
     own.saveWaits = false; // A second Save would only ask the same again.
     askAbout(own, questions::couldNotReplace(own.file().getFileName()),
-             {[this, &own, then] { askAboutRecoveredReplace(own, then, true); },
+             {[this, &own, then] { askAboutRecoveredReplace(own, then); },
               [this, &own, then] { saveAsThen(own, then); }, [then] { then(nullptr); }});
 }
 
@@ -1468,7 +1464,7 @@ void SongDesk::saveTo(OpenSong& own, const Place& place, const ThenIfSaved& then
         if (!isKnown)
             return tellCouldNotReplace(own, then);
         if (place.file != own.file())
-            return askAboutRecoveredReplace(own, then, false);
+            return askAboutRecoveredReplace(own, then);
         unlessOther(own, place.file, [this, &own, place, then] { writeTo(own, place, then, false); },
                     [this, &own, place, then](const SaveEnd& end) {
                         askAfterFailedSave(whenFailed(own, end, place, then, false));
@@ -1485,7 +1481,9 @@ void SongDesk::writeTo(OpenSong& own, const Place& place, const ThenIfSaved& the
         ++own.savesAsRunning;
         own.savingAs = {place.file};
         own.lookAtNewFile.forget();
-        lookWhereSaveAsLeads(own);
+        if (isBOpen) // Else there is no other song that could get the same file.
+            own.lookAtNewFile.ask([&givenDisk = disk, path = pathTo(place.file)] { return givenDisk.resolved(path); },
+                                  [&own](const std::filesystem::path& real) { own.savingAs.real = real; });
     }
     own.saveWaits = false; // What it was for is in here. If this fails, it does not go into the old file.
     own.keeper->songChanged(songIn(own, place.file));
