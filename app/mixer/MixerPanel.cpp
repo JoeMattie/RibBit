@@ -3,8 +3,8 @@
 namespace iconsequence {
 
 namespace {
-// Enough for the eye. On a Mac each new picture takes the app up to 2 ms, however little of it is new.
-constexpr int meterPicturesPerSecond = 30;
+// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
+constexpr int meterPicturesPerSecond = 20;
 
 ControlName ofTrack(int track, const char* setting)
 {
