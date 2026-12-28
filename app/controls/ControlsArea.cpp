@@ -200,8 +200,8 @@ void ControlsArea::connectRecord()
 void ControlsArea::connectNoteTools()
 {
     connectEdit(glide, [this] {
-        if (const auto note = workspace.noteAtCursor())
-            workspace.setGlideAtCursor(!note->glide);
+        if (const auto isGliding = workspace.glideAtCursor())
+            workspace.setGlideAtCursor(!*isGliding);
     });
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
@@ -239,10 +239,12 @@ void ControlsArea::refresh()
 
     const bool canEdit = !workspace.isHalfDone();
     const bool canSelect = canEdit && !workspace.cursorFollows();
-    const auto note = canSelect ? workspace.noteAtCursor() : std::nullopt;
-    velocity.setEnabled(canEdit);
-    glide.setEnabled(note.has_value());
-    glide.setOn(note && note->glide);
+    const bool showsNotes = workspace.side() == PatternSide::notes;
+    const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
+    record.setEnabled(showsNotes);
+    velocity.setEnabled(canEdit && showsNotes);
+    glide.setEnabled(isGliding.has_value());
+    glide.setOn(isGliding.value_or(false));
 
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
