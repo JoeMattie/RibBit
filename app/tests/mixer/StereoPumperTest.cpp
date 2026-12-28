@@ -802,6 +802,7 @@ TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and 
 {
     DancingRig rig{{.depth = PumperDepth{100}, .release = PumperRelease{50}}};
     const auto screen = mixer::stereoPumper()->screen;
+    rig.pass(100); // The sound works nothing out for the bars before the mixer has looked once.
     rig.run(480);
     rig.pass(100);
     CHECK(litSteps(rig.picture(screen)) == 0);
