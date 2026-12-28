@@ -75,7 +75,11 @@ void ControlTurn::moveTo(double position, bool isDrag)
     const auto value = valueNow();
     // An armed note takes the value that the control has already, too. An earlier note can have changed it by then.
     const auto isForNote = instrument.isNoteArmed() && !running->setting.value;
-    const auto isAsBefore = value == running->value && !isForNote;
+    const auto isAtStart = value == running->value && !isForNote;
+    if (isAtStart && !running->hasMoved)
+        return;
+    running->hasMoved = true;
+    const auto isAsBefore = isAtStart && !running->isOnlyHeard;
     const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
     instrument.put(info, setting, running->turn.get());
 }
@@ -94,10 +98,13 @@ bool ControlTurn::start(bool isDrag)
     auto turn = instrument.beginTurn(isDrag, &info);
     if (!turn)
         return false;
+    auto hand = instrument.keepStill(info);
     const auto value = instrument.placeNow(info);
     const auto position = isList() ? value * stepDistance() : positionOf(info, value);
     running = Running{.turn = std::move(turn),
+                      .hand = std::move(hand),
                       .setting = instrument.setting(info),
+                      .isOnlyHeard = instrument.isOnlyHeard(info),
                       .value = value,
                       .start = position,
                       .position = position};
@@ -140,7 +147,7 @@ void ControlTurn::end()
 
 void ControlTurn::takeBack()
 {
-    if (running && instrument.isOpen(*running->turn))
+    if (running && running->hasMoved && instrument.isOpen(*running->turn))
         instrument.takeBack(info, running->setting, *running->turn);
     end();
 }

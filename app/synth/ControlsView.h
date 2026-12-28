@@ -20,7 +20,9 @@ public:
 
     // Call when the song, the presets or the open instrument changed, and when drawing a wave has begun or ended.
     void refresh();
-    // The same for the cursor. An arp note there shows its chord in the pitches of the arpeggiator.
+    // Call when automation may have moved some of them, up to once per screen refresh.
+    void followHeard();
+    // The same as refresh() for the cursor. An arp note there shows its chord in the pitches of the arpeggiator.
     void followCursor();
     // Ends drags, typing and drawing before another instrument is shown.
     void letGo();
@@ -32,6 +34,7 @@ public:
 private:
     // The controls that count now. LFO speed has one for its speed in Hz and one for its length in steps.
     std::vector<const ControlInfo*> shownControls() const;
+    void showAll();
     void makeControls();
     juce::Component& componentFor(const synthpage::ControlPlace&);
     ChoiceButtons& buttonsFor(const synthpage::ControlPlace&);

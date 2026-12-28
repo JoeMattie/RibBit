@@ -25,6 +25,9 @@ public:
 
     // Call when the song or the presets changed.
     void refresh();
+    // Call when automation may have moved it, up to once per screen refresh. While it slides, a screen reader hears
+    // nothing of it.
+    void followHeard();
     // Ends a drag, a tap that waits and typing. A typed number still counts, unless another sound is open by now.
     void letGo();
 
@@ -53,6 +56,7 @@ private:
         bool hasMoved = false;
         std::optional<OpenInstrument::ControlAt> sound;
         int press = 0; // Its number among all presses in the app.
+        HeardControls::Token hand;
     };
 
     class NumberField;
@@ -68,6 +72,7 @@ private:
         bool operator==(const Shown&) const = default;
     };
 
+    void showNow(juce::AccessibilityHandler*);
     void takeBackDrag();
     bool takeOutOfNote();
     void tap();
@@ -94,6 +99,8 @@ private:
     std::optional<Shown> shown;
     std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::ControlAt> typingSound;
+    HeardControls::Token typingHand;
+    bool hasTyped = false; // Or else the field still holds what was there when it opened.
     std::optional<OpenInstrument::ControlAt> tapSound;
     std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 
