@@ -16,8 +16,8 @@ using TubeDriveVolume = Bounded<struct TubeDriveVolumeTag, -24, 24>;
 struct TubeDrive {
     TubeDriveAmount drive{40}; ///< At 0, a sound stays as good as it was.
     TubeDriveTone tone{50};    ///< How bright the dirt is.
-    /// At 0, Drive changes the loudness of most sounds by 3 dB at most. A loud bass or lead can lose up to 6 dB. A
-    /// hi-hat, or a track with its fader near the bottom, can lose up to 10 dB.
+    /// At 0, Drive changes the loudness of most sounds by 3 dB at most. A loud bass or lead can lose up to 6 dB, and a
+    /// quiet lead can gain up to 7 dB. A hi-hat, or a track with its fader near the bottom, can lose up to 10 dB.
     TubeDriveVolume volume{0};
     bool isOn = true;
 
