@@ -16,7 +16,6 @@ constexpr float headroom = 0.3125f;
 
 /// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
 constexpr float smallMove = placeOfFader(0.5f);
-constexpr int framesOfSmallMove = 64;
 
 float placeOf(Volume volume)
 {
@@ -88,7 +87,7 @@ Levels Mixer::mix(const MixSettings& settings,
         if (jumps)
             gain.jumpTo(target);
         else if (std::abs(target - gain.target()) < open * smallMove)
-            gain.followTo(target, framesOfSmallMove);
+            gain.followTo(target, framesPerSlide);
         else
             gain.moveTo(target, gainFrames);
     };
@@ -103,7 +102,7 @@ Levels Mixer::mix(const MixSettings& settings,
             tracks[track].right[frame] *= now;
         }
     }
-    effects.filter(tracks, earlier, settings.effects, settings.tracks);
+    effects.filter(tracks, earlier, settings.rack);
 
     out.clear();
     Levels levels;
@@ -118,7 +117,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.effects, settings.tracks, settings.stepFrames);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
