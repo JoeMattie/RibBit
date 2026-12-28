@@ -168,7 +168,7 @@ public:
         if (getCurrentlyFocusedComponent() == nullptr)
             focusPanel();
         lastInput.followFocus();
-        lastInput.endPresses(); // Or a held Return would press the button that has the keyboard again.
+        lastInput.questionWent(); // Or Return would also press the button that has the keyboard again.
         if (wasCovered)
             keyboard.coverClosed();
     }
