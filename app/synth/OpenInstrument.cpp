@@ -1,6 +1,8 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
+#include "../keyboard/PianoLayout.h"
 #include "ToText.h"
+#include "ValueText.h"
 #include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -39,6 +41,15 @@ bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> con
            });
 }
 
+// For the texts of a pitch in a note, which can be further away than the control goes.
+ControlInfo withPitchesOfNotes(ControlInfo info)
+{
+    info.offBelow = -ArpPitches::furthest;
+    info.lowest = -ArpPitches::furthest - 1;
+    info.highest = ArpPitches::furthest;
+    return info;
+}
+
 // The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
 juce::String newerSoundMessage()
 {
@@ -49,16 +60,23 @@ juce::String newerSoundMessage()
 
 } // namespace
 
+std::optional<size_t> arpPitchOf(const ControlInfo& info)
+{
+    if (info.control < Control::arpeggio1 || info.control > Control::arpeggio5)
+        return std::nullopt;
+    return static_cast<size_t>(info.control) - static_cast<size_t>(Control::arpeggio1);
+}
+
 // To the workspace, each turn is a slider of its own.
 class OpenInstrument::Turn {
 public:
-    Turn(Workspace& changedWorkspace, const OscillatorAt& turned) : oscillator(turned), workspace(changedWorkspace)
+    Turn(Workspace& changedWorkspace, const ControlAt& turned) : control(turned), workspace(changedWorkspace)
     {
         workspace.hold(&slider);
     }
     ~Turn() { workspace.letGoOfSlider(&slider); }
 
-    const OscillatorAt oscillator;
+    const ControlAt control;
     const juce::Component slider;
 
 private:
@@ -135,6 +153,46 @@ std::optional<OpenInstrument::OscillatorAt> OpenInstrument::oscillatorHere() con
 bool OpenInstrument::isStillOn(const std::optional<OscillatorAt>& place) const
 {
     return place && oscillatorHere() == place;
+}
+
+std::optional<OpenInstrument::ArpNoteAt> OpenInstrument::arpNoteHere() const
+{
+    if (!workspace.chosenArpNote())
+        return std::nullopt;
+    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor()};
+}
+
+juce::String OpenInstrument::arpNoteName() const
+{
+    const auto note = workspace.chosenArpNote();
+    return note ? piano::nameOf(note->pitch) : juce::String{};
+}
+
+bool OpenInstrument::showsArpNote(const ControlInfo& info) const
+{
+    return pitchOfNote(info).has_value();
+}
+
+std::optional<OpenInstrument::PitchOfNote> OpenInstrument::pitchOfNote(const ControlInfo& info) const
+{
+    const auto which = arpPitchOf(info);
+    const auto note = which ? workspace.chosenArpNote() : std::nullopt;
+    return note ? std::optional{PitchOfNote{note->arp->at(*which)}} : std::nullopt;
+}
+
+std::optional<OpenInstrument::ControlAt> OpenInstrument::controlHere(const ControlInfo& info) const
+{
+    const auto here = oscillatorHere();
+    if (!here)
+        return std::nullopt;
+    const auto isArpPitch = arpPitchOf(info).has_value();
+    return ControlAt{*here, isArpPitch, isArpPitch ? arpNoteHere() : std::nullopt};
+}
+
+bool OpenInstrument::isStillOn(const std::optional<ControlAt>& control) const
+{
+    return control && oscillatorHere() == control->oscillator
+        && (!control->isArpPitch || arpNoteHere() == control->arpNote);
 }
 
 bool OpenInstrument::isOscillatorOn(int index) const
@@ -275,6 +333,9 @@ void OpenInstrument::openWhatChanged()
 
 double OpenInstrument::value(const ControlInfo& info) const
 {
+    if (const auto pitch = pitchOfNote(info))
+        return pitch->semitones ? std::clamp<double>(*pitch->semitones, lowestNumber(info), highestNumber(info))
+                                : info.lowest;
     return storedValue(info, shownSound()).value_or(info.defaultValue);
 }
 
@@ -287,17 +348,45 @@ double OpenInstrument::valueIn(int index, const ControlInfo& info) const
 
 bool OpenInstrument::isReadable(const ControlInfo& info) const
 {
-    return storedValue(info, shownSound()).has_value();
+    return showsArpNote(info) || storedValue(info, shownSound()).has_value();
+}
+
+juce::String OpenInstrument::text(const ControlInfo& info) const
+{
+    if (const auto pitch = pitchOfNote(info)) {
+        const auto wide = withPitchesOfNotes(info);
+        return valueText(wide, pitch->semitones ? *pitch->semitones : wide.lowest);
+    }
+    return isReadable(info) ? valueText(info, value(info)) : juce::String{};
+}
+
+void OpenInstrument::setText(const ControlInfo& info, const juce::String& typed)
+{
+    if (!showsArpNote(info)) {
+        if (const auto wanted = valueFromText(info, typed, value(info)))
+            set(info, *wanted);
+        return;
+    }
+    const auto wide = withPitchesOfNotes(info);
+    if (const auto wanted = valueFromText(wide, typed, value(info)))
+        put(info, toStore(wide, *wanted));
 }
 
 double OpenInstrument::presetValue(const ControlInfo& info) const
 {
+    if (showsArpNote(info))
+        return value(info);
     const auto from = preset();
     return storedValue(info, from ? from->sound : nullptr).value_or(info.defaultValue);
 }
 
 void OpenInstrument::set(const ControlInfo& info, double newValue)
 {
+    if (showsArpNote(info)) {
+        if (newValue != value(info))
+            put(info, toStore(info, newValue));
+        return;
+    }
     if (isNoteArmed() || newValue != storedValue(info, sound()))
         put(info, toStore(info, newValue));
     else
@@ -313,6 +402,8 @@ std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) con
 {
     if (isEmptySlot())
         return std::nullopt;
+    if (const auto pitch = pitchOfNote(info))
+        return pitch->semitones ? ControlValue{static_cast<double>(*pitch->semitones)} : toStore(info, info.lowest);
     if (isNoteArmed())
         return workspace.valueInNote(nameOf(info));
     const auto& settings = settingsWith(info, *sound(), oscillator());
@@ -324,8 +415,15 @@ void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlVal
 {
     if (!canPlay(info) || wanted == setting(info))
         return;
+    const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
+    if (showsArpNote(info)) {
+        std::optional<int> semitones; // Nothing for "off".
+        if (const auto* number = wanted ? std::get_if<double>(&*wanted) : nullptr)
+            semitones = juce::roundToInt(*number);
+        workspace.setArpPitch(*arpPitchOf(info), semitones, slider);
+        return;
+    }
     if (isNoteArmed()) {
-        const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
         if (wanted)
             workspace.moveControl(nameOf(info), *wanted, slider);
         else
@@ -344,12 +442,22 @@ void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlVal
     changeOscillator(index, std::move(settings), turn);
 }
 
-std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFinger)
+void OpenInstrument::takeBack(const ControlInfo& info, const std::optional<ControlValue>& before, const Turn& turn)
 {
-    const auto here = oscillatorHere();
-    if (!here)
+    if (showsArpNote(info)) // Several notes can have changed, and each of them had its own pitch.
+        workspace.takeBackSlider(&turn.slider);
+    else
+        put(info, before, &turn);
+}
+
+std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFinger, const ControlInfo* info)
+{
+    const auto oscillatorNow = oscillatorHere();
+    if (!oscillatorNow)
         return nullptr;
-    if (auto other = turnByFinger.lock(); byFinger && other && isOpen(*other))
+    const auto here = info != nullptr ? controlHere(*info) : std::optional{ControlAt{*oscillatorNow}};
+    if (auto other = turnByFinger.lock();
+        byFinger && other && isOpen(*other) && other->control.arpNote == here->arpNote)
         return other;
     auto turn = std::make_shared<const Turn>(workspace, *here);
     if (byFinger)
@@ -359,7 +467,7 @@ std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFin
 
 bool OpenInstrument::isOpen(const Turn& turn) const
 {
-    return workspace.isHeld(&turn.slider) && isStillOn(std::optional{turn.oscillator});
+    return workspace.isHeld(&turn.slider) && isStillOn(std::optional{turn.control});
 }
 
 juce::Colour OpenInstrument::colour() const
@@ -394,9 +502,10 @@ bool OpenInstrument::isShown(const ControlInfo& info) const
 
 bool OpenInstrument::canChange(const ControlInfo& info) const
 {
+    if (showsArpNote(info))
+        return !isEmptySlot() && !workspace.isHalfDone();
     // While Arp is off, nobody hears the pitches of the arpeggiator. They still count as a part of the sound.
-    const auto isPitchOfArpeggiator = info.control >= Control::arpeggio1 && info.control <= Control::arpeggio5;
-    const auto isIdle = isPitchOfArpeggiator && !isArpeggiatorOn();
+    const auto isIdle = arpPitchOf(info) && !isArpeggiatorOn();
     return !isIdle && canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
 }
 

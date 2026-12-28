@@ -16,6 +16,8 @@ public:
 
     // Call when the song, the presets or the open instrument changed.
     void refresh();
+    // The same for the cursor. An arp note there shows its chord in the pitches of the arpeggiator.
+    void followCursor();
     // Ends drags and typing before another instrument is shown.
     void letGo();
 
@@ -33,6 +35,7 @@ private:
     void placeWavesAndDisplay(const synthpage::ControlPlace&, int order);
     void scrollToChosenWave();
     void showWidth();
+    juce::String headingOf(const synthpage::ControlBlock&) const;
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -45,6 +48,8 @@ private:
     SynthDisplay display;
     juce::Rectangle<int> displayHeading;
     double width; // In the pictures of the waves.
+    std::optional<OpenInstrument::ArpNoteAt> arpNote; // Whose chord is in view.
+    juce::String arpNoteName;
     std::optional<double> waveInView; // The last one that the list scrolled to.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)

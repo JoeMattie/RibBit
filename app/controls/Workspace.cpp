@@ -1501,12 +1501,28 @@ std::optional<Note> Workspace::noteAtCursor() const
 
 void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
-    const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
-    const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
     if (!showsBack() && !cursorFollows())
-        changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
+        changeDuringChord(iconsequence::setVelocity(shownPlace(), slotsOfNoteSliders(), velocity), slider);
     tellModeChanged();
+}
+
+/// Which notes the velocity slider and the boxes of an arp note change.
+SlotRect Workspace::slotsOfNoteSliders() const
+{
+    return toggles.isOn(Toggle::velocityChangesSelection) ? selectedSlots : SlotRect::single(cursorPosition);
+}
+
+std::optional<Note> Workspace::chosenArpNote() const
+{
+    const auto note = showsBack() || cursorFollows() ? std::nullopt : noteAtCursor();
+    return note && note->arp ? note : std::nullopt;
+}
+
+void Workspace::setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider slider)
+{
+    if (chosenArpNote())
+        change(iconsequence::setArpPitch(shownPlace(), slotsOfNoteSliders(), which, semitones), slider);
 }
 
 std::optional<bool> Workspace::glideAtCursor() const
@@ -2021,11 +2037,22 @@ void Workspace::letGoOfSlider(HeldSlider slider)
         hold(nullptr);
 }
 
-void Workspace::takeBackVelocity(Velocity beforeDrag, HeldSlider slider)
+void Workspace::undoWhatSliderDid(HeldSlider slider)
 {
     if (isHeld(slider) && openStep == StepOf::slider)
         editor.takeBackGroup();
     letGoOfSlider(slider);
+}
+
+void Workspace::takeBackSlider(HeldSlider slider)
+{
+    undoWhatSliderDid(slider);
+    followSong();
+}
+
+void Workspace::takeBackVelocity(Velocity beforeDrag, HeldSlider slider)
+{
+    undoWhatSliderDid(slider);
     nextVelocity = beforeDrag;
     followSong();
     showVelocityOfNoteAtCursor();

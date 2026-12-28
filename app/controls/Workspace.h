@@ -321,6 +321,13 @@ public:
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
+    /// The arp note at the cursor, if there is one that somebody chose. None on the back and while cursorFollows().
+    std::optional<Note> chosenArpNote() const;
+    /// Changes one of the five pitches of that note, counted from 0, or of every selected arp note when the toggle for
+    /// velocity is on. Nothing means Off. Plain notes stay as they are. See change() about the slider.
+    void setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider = nullptr);
+    /// Ends the hold of the slider. Every note that it has changed is as it was before, without an undo step.
+    void takeBackSlider(HeldSlider);
     /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
@@ -635,6 +642,8 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
+    SlotRect slotsOfNoteSliders() const;
+    void undoWhatSliderDid(HeldSlider);
     void showVelocityOfNoteAtCursor();
     void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;

@@ -50,6 +50,7 @@ void ControlsView::refresh()
         makeControls();
     }
     oscillators.refresh();
+    followCursor();
     for (const auto& tile : tiles)
         tile->refresh();
     for (const auto& choices : buttons)
@@ -59,6 +60,21 @@ void ControlsView::refresh()
     display.refresh();
     showWidth();
     scrollToChosenWave();
+}
+
+void ControlsView::followCursor()
+{
+    const auto noteBefore = std::exchange(arpNote, instrument.arpNoteHere());
+    const auto nameBefore = std::exchange(arpNoteName, instrument.arpNoteName());
+    if (arpNoteName != nameBefore)
+        repaint(); // The heading.
+    for (const auto& tile : tiles) {
+        if (!arpPitchOf(tile->control()))
+            continue;
+        if (arpNote != noteBefore)
+            tile->letGo();
+        tile->refresh();
+    }
 }
 
 ChoiceButtons* ControlsView::waves() const
@@ -182,12 +198,19 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
     return **found;
 }
 
+juce::String ControlsView::headingOf(const synthpage::ControlBlock& block) const
+{
+    const auto heading = toText(block.heading).toUpperCase();
+    const auto showsNote = arpNote && block.heading == controlInfo(Control::arpeggio1).group;
+    return showsNote ? heading + ": " + arpNoteName : heading;
+}
+
 void ControlsView::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     for (const auto& block : blocks)
-        g.drawText(toText(block.heading).toUpperCase(), block.headingBounds, juce::Justification::centredLeft);
+        g.drawText(headingOf(block), block.headingBounds, juce::Justification::centredLeft);
     g.drawText("DISPLAY", displayHeading, juce::Justification::centredLeft);
 }
 

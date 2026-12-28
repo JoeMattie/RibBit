@@ -35,6 +35,8 @@ private:
     void startRenaming();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
+    void selectionChanged() override { controls.followCursor(); }
+    void shownPlaceChanged() override { controls.followCursor(); }
     bool keepsInstrument() const override;
 
     OpenInstrument& instrument;
