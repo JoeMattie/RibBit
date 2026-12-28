@@ -292,28 +292,36 @@ TEST_CASE("a compressor starts afresh only when no filter rings on into it")
     song.effects[0] = TrackFilter{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
     song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
     song.tracks[0].sends[0] = song.tracks[0].sends[1] = Volume{100};
-    constexpr int blockFrames = 480;
-    EffectRack rack(sampleRate, blockFrames);
-    TrackBuffers buffers(blockFrames);
-    TrackBuffers noBuffers(blockFrames);
-    const auto play = [&](float level) {
-        const TrackBlocks earlier = noBuffers.blocks(blockFrames);
-        const TrackBlocks tracks = buffers.blocks(blockFrames);
-        for (const TrackBlocks* blocks : {&earlier, &tracks})
-            for (const StereoBlock& block : *blocks)
-                block.clear();
+    TrackBuffers buffers(Rack::blockFrames);
+    TrackBuffers earlierBuffers(Rack::blockFrames);
+    const auto play = [&](EffectRack& rack, float level) {
+        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
+        const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
+        for (std::size_t track = 0; track < tracks.size(); ++track) {
+            tracks[track].clear();
+            earlier[track].clear();
+        }
         std::ranges::fill(tracks[0].left, level);
         rack.filter(tracks, earlier, rackOf(song));
+        return std::vector<float>(tracks[0].left.begin(), tracks[0].left.end());
     };
-    for (int block = 0; block < 20; ++block)
-        play(0.3f);
-    play(0);
-    REQUIRE(rack.isRinging());
-    rack.startAfresh();
-    for (int block = 0; block < 1000 && rack.isRinging(); ++block)
-        play(0);
-    REQUIRE(rack.isSilent());
-    CHECK_FALSE(rack.isAtRest());
-    rack.startAfresh();
-    CHECK(rack.isAtRest());
+    const auto afterLoudSound = [&] {
+        EffectRack rack(sampleRate, Rack::blockFrames);
+        for (int block = 0; block < 100; ++block)
+            play(rack, 0.3f);
+        play(rack, 0);
+        return rack;
+    };
+    EffectRack one = afterLoudSound();
+    EffectRack other = afterLoudSound();
+    REQUIRE(one.isRinging());
+    one.startAfresh();
+    CHECK(play(one, 0) == play(other, 0));
+
+    for (int block = 0; block < 5000 && one.isRinging(); ++block)
+        play(one, 0);
+    REQUIRE(one.isSilent());
+    CHECK_FALSE(one.isAtRest());
+    one.startAfresh();
+    CHECK(one.isAtRest());
 }
