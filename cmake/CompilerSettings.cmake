@@ -11,6 +11,13 @@ function(iconsequence_compiler_settings target)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror)
     endif()
+    # A thread on Windows has 1 MB of stack and one on a Mac has 8, so a test with too many large objects at once would
+    # crash only there. If the build stops here, split the test function or put its rigs on the heap. The number is an upper
+    # limit: a Debug build on a Mac counts every object that the function ever makes, and Windows often needs less.
+    # A sanitizer needs more stack, so its builds have no limit.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC AND NOT ICONSEQUENCE_SANITIZER)
+        target_compile_options(${target} PRIVATE -Wframe-larger-than=900000)
+    endif()
     if(ICONSEQUENCE_SANITIZER)
         target_compile_options(${target} PUBLIC
             -fsanitize=${ICONSEQUENCE_SANITIZER} -fno-sanitize-recover=all -fno-omit-frame-pointer)

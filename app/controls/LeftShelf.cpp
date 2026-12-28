@@ -147,16 +147,17 @@ void LeftShelf::addPitchButtons()
 
 void LeftShelf::refresh()
 {
-    const bool canEdit = !workspace.isHalfDone();
-    const bool canSelect = !workspace.cursorFollows();
+    const bool canEdit = workspace.canEditNotes();
+    const bool canSelect = !workspace.isGridCovered() && !workspace.cursorFollows();
     loop.setOn(workspace.isLooping());
-    undo.setEnabled(canEdit && context.editor.canUndo());
-    redo.setEnabled(canEdit && context.editor.canRedo());
+    undo.setEnabled(!workspace.isHalfDone() && context.editor.canUndo());
+    redo.setEnabled(!workspace.isHalfDone() && context.editor.canRedo());
 
     clear.setEnabled(canEdit && canSelect && workspace.isAnythingSelected());
-    clone.setEnabled(workspace.canClone() || workspace.isSelecting()); // A press on it also ends Select.
+    // A press on it also ends Select.
+    clone.setEnabled(!workspace.isGridCovered() && (workspace.canClone() || workspace.isSelecting()));
     clone.setOn(workspace.isCloning());
-    cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
+    cloneToTheRight.setEnabled(!workspace.isGridCovered() && workspace.canCloneToTheRight());
     select.setEnabled(canSelect || workspace.isSelecting());
     select.setOn(workspace.isSelecting());
     for (auto* button : {&stepBack, &stepForward})

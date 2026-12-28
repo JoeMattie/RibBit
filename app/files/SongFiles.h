@@ -19,8 +19,9 @@ struct BrowsedDisk {
 // the Recycle Bin.
 struct SongFiles {
     AppFolders folders;
-    Disk& disk =
-        realDisk(); // For the spare copies, and for songs that come from the folder of another copy of the app.
+    // For the spare copies, for songs that come from the folder of another copy of the app, and to find out where new
+    // files can be saved.
+    Disk& disk = realDisk();
     std::unique_ptr<SongKeeper> keeper;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<FileWindows> windows;

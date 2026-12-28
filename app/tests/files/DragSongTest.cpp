@@ -565,6 +565,46 @@ TEST_CASE("when Windows takes the mouse away, nobody has let go, and no song mov
     CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
 }
 
+TEST_CASE("a finger or a pen that comes down during a drag leaves the song with the mouse")
+{
+    using Source = juce::MouseInputSource::InputSourceType;
+    std::vector others{Source::pen};
+#if !JUCE_MAC
+    others.push_back(finger); // A Mac has no touch mouse source.
+#endif
+    for (const auto other : others)
+        for (const bool isInGallery : {false, true}) {
+            CAPTURE(static_cast<int>(other));
+            CAPTURE(isInGallery);
+            const SongsWithFolder songs;
+            DragPage rig{songs};
+            if (isInGallery)
+                rig.showGallery();
+            const auto bus = rig.placeOf("Bus");
+            const auto drafts = rig.placeOf("Drafts");
+            rig.release(bus, other); // JUCE drops the first event of a pen.
+            rig.carry("Tram", bus.translated(0, 60));
+            REQUIRE(rig.title() != nullptr);
+
+            rig.press(bus, other);
+            CHECK(rig.title() != nullptr);
+            rig.songWindow()->songBrowser().refresh();
+            rig.settle();
+            CHECK(rig.title() != nullptr);
+            rig.moveTo(drafts, other);
+            rig.release(drafts, other);
+            CHECK(rig.title() != nullptr);
+            CHECK(songs.tram.existsAsFile());
+            CHECK(songs.bus.existsAsFile());
+
+            rig.moveTo(drafts);
+            rig.release(drafts);
+            CHECK(rig.title() == nullptr);
+            CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
+            CHECK(songs.bus.existsAsFile());
+        }
+}
+
 TEST_CASE("a slip at the border between a folder and the first song moves nothing")
 {
     const SongsWithFolder songs;

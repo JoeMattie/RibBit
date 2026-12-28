@@ -45,6 +45,7 @@ Song colouredSong()
     for (int step = 1; step < stepCount; step += 5)
         slotIn(song, 0, {5, step}) = Note{.pitch = Pitch{40 + 2 * step}, .instrument = InstrumentNumber{2}};
     song.tracks[1].mute = song.tracks[2].solo = true;
+    song.tracks[3].sends[0] = Volume{40};
     const auto next = patternWithNumber(rowCount);
     song.patterns.push_back({.id = next, .slots = song.patterns.front().slots});
     song.order.push_back(Column::with(next));
