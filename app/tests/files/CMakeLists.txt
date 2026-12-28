@@ -19,7 +19,7 @@ iconsequence_app_test(files SOURCES
     PressedForOtherSongTest.cpp AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
     TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
     BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
-    RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
+    RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp SaveThatWaitsTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp SeveralSongsTest.cpp
     VersionModeTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp SkinSettingsTest.cpp

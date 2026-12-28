@@ -1,0 +1,127 @@
+#include "DeskRig.h"
+#include "files/Paths.h"
+
+// Somebody presses Save while RibBit looks at the disk for something else. The Save is done as soon as that is over,
+// however it ends, and nobody is asked the same twice.
+
+using namespace iconsequence;
+using test::DeskRig;
+
+namespace {
+// Bus is saved with a tempo of 97, and by now it is 133.
+struct ChangedBus : DeskRig {
+    ChangedBus()
+    {
+        edit(97);
+        saveOpenSongAs("Bus");
+        edit(133);
+        keeper->allSaves.clear();
+    }
+    int tempoIn(const juce::String& name) const { return keeper->files.at(pathTo(song(name))).song.tempo.value(); }
+    void isSavedIn(const juce::String& name)
+    {
+        CHECK(desk.question() == nullptr);
+        CHECK_FALSE(windows->isOpen());
+        CHECK(desk.file() == song(name));
+        CHECK_FALSE(desk.hasUnsavedChanges());
+        CHECK(tempoIn(name) == 133);
+    }
+};
+} // namespace
+
+TEST_CASE("a Save that waits: an export finds only at the end that its name is taken")
+{
+    ChangedBus rig;
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.keeper->holdsSavesBack = true;
+    rig.windows->choose(rig.song("Ferry"), false);
+    rig.settle();
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveBadly(SaveTrouble::nameIsTaken);
+    rig.desk.save(); // Just now, RibBit looks at that file.
+    rig.settle();
+    REQUIRE(rig.asked() == questions::nameIsTaken("Ferry.rib").title);
+    CHECK(rig.tempoIn("Bus") == 97);
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Ferry"))));
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.tempoIn("Ferry") == 133);
+    }
+    SUBCASE("Other name, and then no name after all")
+    {
+        rig.answer("Other name");
+        rig.windows->cancel();
+        rig.settle();
+    }
+    rig.isSavedIn("Bus");
+}
+
+TEST_CASE("a Save that waits: a new title for all versions is refused")
+{
+    ChangedBus rig;
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
+    const auto second = rig.song("Bus v2"), taken = rig.song("Ferry v2");
+    DeskRig::putOnDisk(second, "second");
+    DeskRig::putOnDisk(taken, "taken");
+    rig.desk.renameAll("Ferry", {{pathTo(second), pathTo(taken)}});
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.tempoIn("Bus") == 97);
+    rig.answer("OK");
+    rig.isSavedIn("Bus");
+}
+
+TEST_CASE("a Save that waits: Overwrite goes ahead, and nothing is written into the old file")
+{
+    ChangedBus rig;
+    DeskRig::putOnDisk(rig.addSong("Ferry"), "ferry");
+    rig.desk.overwrite(rig.song("Ferry"), {});
+    rig.desk.save();
+    rig.settle();
+    rig.answer("Overwrite");
+    rig.isSavedIn("Ferry");
+    CHECK(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.tempoIn("Bus") == 97);
+}
+
+TEST_CASE("a Save that waits: Don't save is the newer answer")
+{
+    ChangedBus rig;
+    rig.addSong("Ferry");
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.keeper->isSaving());
+    rig.edit(144);
+    rig.desk.open(rig.song("Ferry")); // This waits for the first Save.
+    rig.desk.save();
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveWell();
+    rig.settle();
+    REQUIRE(rig.asked().contains(questions::quoted("Bus")));
+    const auto savesBefore = rig.keeper->allSaves.size();
+    SUBCASE("Lose changes, and the other song cannot be opened")
+    {
+        rig.keeper->files.erase(pathTo(rig.song("Ferry")));
+        rig.answer("Lose changes");
+        rig.answer("OK");
+        CHECK(rig.keeper->allSaves.size() == savesBefore);
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.tempoIn("Bus") == 133);
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        CHECK(rig.tempoIn("Bus") == 144);
+    }
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK(rig.desk.question() == nullptr);
+}

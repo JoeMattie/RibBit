@@ -131,6 +131,9 @@ Question notRenamedHere(const juce::String& title, bool hasVersions, const juce:
 Question recoverSong(const LeftCopy&);
 // OK
 Question couldNotRecover(const juce::String& title, const Error&);
+// OK. For a song whose file is open in the other place, or may be. The title says where the song is, isOpenIn() says
+// why.
+Question cameBackWithoutFile(const juce::String& song, const juce::String& whyNot);
 // Try again, Later
 Question copyNotDeleted();
 

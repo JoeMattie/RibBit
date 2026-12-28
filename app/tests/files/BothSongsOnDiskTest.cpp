@@ -71,10 +71,12 @@ void answer(RealRig& rig, const juce::String& question, const juce::String& labe
     rig.answer(label);
 }
 
-void recoverBoth(RealRig& rig, const juce::String& first, const juce::String& second)
+void recoverBoth(RealRig& rig, const juce::String& first, const juce::String& second, bool isOfOneFile = false)
 {
     answer(rig, recoverQuestion(first), "Recover");
     answer(rig, recoverQuestion(second), "Recover");
+    if (isOfOneFile)
+        answer(rig, questions::quoted(second + " (B)") + " came back without its file.", "OK");
     waitUntilFree(rig);
     REQUIRE(rig.desk.songInView() == b);
 }
@@ -141,7 +143,7 @@ TEST_CASE("with real files, work of the same file in both places comes back, and
     songs.leaveWorkOfBus("Bus of last week", b, 144);
 
     RealRig rig{songs.folders};
-    recoverBoth(rig, "Bus", "Bus of last week");
+    recoverBoth(rig, "Bus", "Bus of last week", true);
     CHECK(rig.desk.file() == juce::File{});
     CHECK(rig.desk.hasUnsavedChanges());
     CHECK(rig.tempo() == Tempo(144));
@@ -200,7 +202,7 @@ TEST_CASE("with real files, a song that comes back without its file still cannot
     songs.leaveWorkOfBus("Bus of last week", b, 144, true);
 
     RealRig rig{songs.folders};
-    recoverBoth(rig, "Bus", "Bus of last week");
+    recoverBoth(rig, "Bus", "Bus of last week", true);
     CHECK(rig.desk.file() == juce::File{});
     show(rig, a);
     rig.desk.newSong(); // Bus is not open in A any more after this.
