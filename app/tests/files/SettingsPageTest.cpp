@@ -201,6 +201,7 @@ TEST_CASE("pictures of the section Folders")
         save("folders-question");
         rig.answer("OK");
         save("folders-gone");
+        rig.wait(1100); // The page refuses clicks for a moment after a question.
         rig.open(chooseText);
         rig.windows->choose(mixes);
         rig.settle();
