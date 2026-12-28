@@ -23,9 +23,9 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 - Up to four oscillators in a sound, so one note can play a chord, and your own drawn waves.
 - One simple **sweep**, which bends the pitch or the filter at the start of each note. Kicks, lasers and plucks need it.
 - Drums are ordinary presets that you can open and change. There are no samples.
-- Later: a small step sequencer inside a sound, then an arpeggiator.
+- Later: a small step sequencer inside a sound.
 
-From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **OSCILLATOR** with four numbered buttons, a switch and **Copy from...**, then the wave list and display, and then the open oscillator's **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO** and **Output** controls.
+From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **ARPEGGIATOR** with **Pitch 1** to **Pitch 5** and **Speed**, then **OSCILLATOR** with four numbered buttons, a switch and **Copy from...**, then the wave list and display, and then the open oscillator's **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO** and **Output** controls. The title row holds the sound's number and name, **Save as**, **Drum**, **Arp** and **Hold to hear**.
 
 ## Making a sound
 
@@ -55,9 +55,9 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 
 **Decided, then changed in test 53.** Up to four oscillators play together in a sound. The note you type is the first oscillator. For a chord from one note, switch on oscillators 2 and 3 and set their **Tune** to +4 and +7 for a major chord, or +3 and +7 for a minor chord. Each oscillator has its own wave and filter, so a change of the sound has to be made in every one. **Copy from...** also takes over **Tune**, **Volume** and **Sub**, so set these again afterwards, or the chord becomes one pitch.
 
-The old **Chord** maker is gone from the panel, and nearly all old songs and sounds with a chord now show an oscillator for each note of it. A few old chords cannot become oscillators, such as those with a high **Sub**, and the same goes for **Arcade Major** and **Arcade Minor**; they sound as before, but the panel shows no control for the chord. Old `chord` and `roll` settings stay in files, and opening a sound with a `chord` but no `roll` turns its chord notes into oscillators and sets `chord` to `off`.
+The old **Chord** maker is gone from the panel, and nearly all old songs and sounds with a chord now show an oscillator for each note of it. A few old chords cannot become oscillators, such as those with a high **Sub**; they sound as before, but the panel shows no control for the chord. Old `chord` and `roll` settings stay in files, and opening a sound with a `chord` but no `roll` turns its chord notes into oscillators and sets `chord` to `off`.
 
-**Roll** is gone from the panel too. Sounds with a Roll play as before, but until the arpeggiator comes, nobody can change a Roll, and old songs keep theirs. **MIDI export** still writes only the note you typed: a chord or a Roll never adds notes to the file.
+**Roll** is gone from the panel too, and stays only as a legacy file setting. An old sound with a Roll becomes an arpeggiator with the same notes and speed when it opens, so it can be changed again. It sounds as before, except that a **Sub** or a second oscillator moves along now. When that changes a sound in a song, RibBit names the sounds when it opens the song, until the song is saved. **MIDI export** still writes only the note you typed: the five pitches of an instrument with **Arp** on stay out, like a chord or a Roll. An arp note is the exception; see [Chords in detail](#chords-in-detail) and [Only the typed note](saving-and-export.md#only-the-typed-note).
 
 ## Later, or somewhere else
 
@@ -75,7 +75,7 @@ Louie has answered these, and may still change any of them.
 
 | No. | Question | Answer | Anything to change? |
 |---|---|---|---|
-| 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes. In test 53 the chord maker became oscillators 2 to 4; a chord is oscillators 2 and 3 at Tune +4 and +7. Roll remains only in old sounds. | |
+| 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes. In test 53 the chord maker became oscillators 2 to 4; a chord is oscillators 2 and 3 at Tune +4 and +7. Roll remains only as a legacy file setting, and an old Roll becomes the arpeggiator. | |
 | 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | **Decided:** yes. | |
 | 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | **Decided:** yes. | |
 | 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, as the first tester asked. | |
@@ -94,12 +94,12 @@ Louie has answered these, and may still change any of them.
 Everything else is our own design. The project owner has approved it, but Louie has not been asked about each detail. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid), and those for files and export in [Saving, the project file and song export](saving-and-export.md).
 
 - **Step:** the plain length of one step, without shuffle: 60 ÷ BPM ÷ 4 seconds. It is rarely a whole number of samples, so keep the fraction and [never round it](#keeping-time).
-- **Voice:** one sounding note, with up to four oscillators. Each oscillator has its own sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** for all four and the **Drum** mark belong to the whole sound.
+- **Voice:** one sounding note, with up to four oscillators. Each oscillator owns its wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound.
 - **Held:** started and not yet let go. **Fading:** let go, but still sounding. **Being cut:** fading out in 5 ms, whatever its Release.
 
 ## The controls
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, and **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 5** and **Speed** for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, and **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**. The row above it holds the sound's number and name, **Set notes**, **Save as**, **Drum**, **Arp** and **Hold to hear**.
 
 The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
@@ -148,6 +148,9 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Volume** `volume` | Loudness of the open oscillator, under **OUTPUT**. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Pan** `pan` | Left or right. | 100% left to 100% right | Centre | Linear | |
 | **Glide** `glide_time` | How long a glide note takes to slide. Belongs to the whole sound, under **ALL FOUR**. | ¼ to 16 steps | 1 step | Log | |
+| **Arp** `arpeggio` | Switch beside **Drum** in the title row. While a note sounds, it runs through the pitches of the arpeggiator, over and over. Belongs to the whole sound. | Off, On | Off | List | |
+| **Pitch 1** to **Pitch 5** `arpeggio_1` to `arpeggio_5` | Where each pitch lies, counted from the note. **Off** leaves it out. Belong to the whole sound. | Off, −24 to +24 semitones | Pitch 1 0; Pitch 2 to 5 Off | List | |
+| **Speed** `arpeggio_speed` | How many pitches come in a step, or all of them together. Belongs to the whole sound. | 1, 2, 3, 4, 6 or 8 notes per step, or All at once | 4 per step | List | |
 
 At 100%, the LFO moves its target this far:
 
@@ -160,7 +163,7 @@ At 100%, the LFO moves its target this far:
 
 ### Sweep, Drum, and old Chord and Roll
 
-Sweep and the Drum mark are on the panel. **Chord** and **Roll** are not on the panel since test 53; their settings remain for old sounds and files.
+Sweep and the Drum mark are on the panel. **Chord** and **Roll** are not on the panel; their settings remain for old sounds and files, and they are only legacy file settings.
 
 | Control | What it does | Range and unit | Default | Response | Keep / change / skip |
 |---|---|---|---|---|---|
@@ -168,8 +171,8 @@ Sweep and the Drum mark are on the panel. **Chord** and **Roll** are not on the 
 | **To cutoff** `sweep_to_cutoff` | The same for the filter. It gives plucks their snap. | −8 to +8 octaves | 0 | Linear | |
 | **Time** `sweep_time` | How long the sweep takes. | 10 ms to 10 s | 200 ms | Log | |
 | **Chord** `chord` | Old setting that adds notes above the one played. Not on the panel since test 53. | Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7, Minor 7 | Off | List | |
-| **Roll** `roll` | Old setting that plays the chord's notes in turn, very fast. Not on the panel since test 53, and it still plays in old sounds; it cannot be changed until the arpeggiator comes. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
-| **Drum** `drum` | Marks the sound as a drum. It changes no sound. | Off, On | Off | List | |
+| **Roll** `roll` | Legacy file setting that plays the chord's notes in turn, very fast. An old sound with a Roll becomes an arpeggiator with the same notes and speed when it opens, and can be changed there. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
+| **Drum** `drum` | Marks the sound as a drum. It changes no sound. Belongs to the whole sound. | Off, On | Off | List | |
 
 The defaults together are the sound of a new instrument: a plain square wave, which is Pulse with a Width of 50%.
 
@@ -189,6 +192,8 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 | `lfo_target` | `pitch`, `cutoff`, `volume`, `pan` |
 | `chord` | `off`, `fifth`, `major`, `minor`, `sus_2`, `sus_4`, `diminished`, `seventh`, `major_7`, `minor_7` |
 | `roll` | `off`, `1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step` |
+| `arpeggio` | `off`, `on` |
+| `arpeggio_speed` | `1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step`, `all_at_once` |
 
 - **An id never changes** and is never used again for something else. The name on screen can change.
 - **An id is only a label.** Do not work out a number from it: `2.67_steps` is exactly 8 ÷ 3 steps, and `1.33_steps` is exactly 4 ÷ 3.
@@ -285,8 +290,8 @@ Our own values. Louie has listened to them, and the two that changed since are m
 | **Slow Choir** | Slow background | Voice, Cutoff 5 kHz, Attack 400 ms, Decay 800 ms, Sustain 80%, Release 900 ms, LFO speed 4 Hz, amount 22% | |
 | **Major Pad** | A full major chord that slowly opens | Saw, Chord Major, Cutoff 2.5 kHz, To cutoff −2 octaves, Time 3 s, Attack 300 ms, Decay 1 s, Sustain 80%, Release 1.5 s | |
 | **Minor Pad** | The same in minor | As Major Pad, with Chord Minor | |
-| **Arcade Major** | A rolled chord, like old games | Chord Major, Roll 4, Cutoff 9 kHz, Decay 800 ms, Sustain 40% | |
-| **Arcade Minor** | The same in minor | As Arcade Major, with Chord Minor | |
+| **Arcade Major** | A chord, one note after the other, like old games | Arp on, Pitch 2 +4, Pitch 3 +7, Cutoff 9 kHz, Decay 800 ms, Sustain 40% | |
+| **Arcade Minor** | The same in minor | As Arcade Major, with Pitch 2 +3 | |
 | **Laser** | An effect | Width 25%, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 200 ms | |
 | **Kick** | Drum | Triangle, Tune −29, To pitch +30, Time 60 ms, Decay 450 ms, Sustain 0%, Release 450 ms, Volume +5 dB, Drum on | |
 | **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise. | |
@@ -313,12 +318,12 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 
 | Event | Exact behaviour | Keep / change / skip |
 |---|---|---|
-| **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, roll, filter and waves. | |
+| **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, arpeggio, filter and waves. | |
 | **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. A stop never cuts another voice. | |
 | **The time of the Length control is over** | **Decided by Louie on 2026-12-23 and 2026-12-24.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. A Length in steps ends on the sample on which the player starts what is due at that place, whatever the tempo has done since the note began. In milliseconds, if the end falls between two samples, the later one counts. | |
 | **Note whose instrument does not exist** | The held voice is let go, and nothing starts. Nothing is held then, so a glide note after it is a normal note. | |
 | **New note over a fading one** | The old voice keeps fading by its own instrument's settings. Neither affects the other. | |
-| **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and roll carry on, and the time of the Length control starts again. | |
+| **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and arpeggio carry on, and the time of the Length control starts again. | |
 | **Glide note right at the end of the Length** | The voice still counts as held, so it slides. With a Length of 1 step, a row of glide notes is one long sound, and with 0.9 steps each of them starts as a new note. | |
 | **Glide note with another instrument** | The same. The sound keeps its instrument, and the glide note's own is ignored, even if it does not exist. | |
 | **Glide note during a glide** | A new slide starts from wherever the pitch and loudness are now. | |
@@ -344,10 +349,10 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
 | **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#no-sudden-jumps). | |
 | **Changing Tune, Fine, old Chord or Roll while a note sounds** | Tune and Fine move to their new values as smoothly as any knob, without restarting anything. If one of them takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Old Chord and Roll apply from the next note. | |
-| **Tempo change** | Glides, synced LFOs, rolls and a Length in steps continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
-| **SLOW** | Doubles the step, so glides, synced LFOs, rolls and a Length in steps take twice as long. Times in ms and speeds in Hz do not change. | |
-| **Shuffle** | Moves the notes only. Glides, synced LFOs, rolls and a Length in steps use the plain step. | |
-| **Trying a sound while stopped** | Glides, synced LFOs, rolls and a Length in steps use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
+| **Tempo change** | Glides, synced LFOs, arpeggios and a Length in steps continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
+| **SLOW** | Doubles the step, so glides, synced LFOs, arpeggios and a Length in steps take twice as long. Times in ms and speeds in Hz do not change. | |
+| **Shuffle** | Moves the notes only. Glides, synced LFOs, arpeggios and a Length in steps use the plain step. | |
+| **Trying a sound while stopped** | Glides, synced LFOs, arpeggios and a Length in steps use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
 | **End of an export** | Every held voice is let go. How long the file then rings out is set in [Length](saving-and-export.md#length). It goes on until [no track has anything left to play](#how-many-voices). | |
 
 ## How one voice is built
@@ -390,14 +395,14 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 |---|---|
 | **Tune, Fine,** Sub, Cutoff, Resonance, Sustain, To pitch, To cutoff, LFO amount, Volume and Pan | Smoothly, with a time constant of 5 ms. It arrives within about 25 ms. Tune and Fine move in semitones and Cutoff in octaves. |
 | The LFO's own jumps, on Cutoff, Volume and Pan | The same, 5 ms |
-| Pitch jumps that belong to the sound: the next note of a Roll, and the LFO on Pitch | Smoothly, with a time constant of 1 ms. This is quick enough to keep them crisp. |
+| Pitch jumps that belong to the sound: the next pitch of an arpeggio, and the LFO on Pitch | Smoothly, with a time constant of 1 ms. This is quick enough to keep them crisp. |
 | Wave and Sub octave | 5 ms out, swap, 5 ms in |
 | Width | A crossfade of 10 ms from the old width to the new one. If it has changed again meanwhile, the next crossfade follows. It does not glide, because that would shift the tone for a moment. A wave that goes out for another one keeps its width. |
 | Type | A crossfade of 10 ms |
 | An oscillator that crosses the top frequency | [A fade of 5 ms](#crossing-the-top-frequency) |
 | A voice that is cut | A fade of 5 ms, also when [another voice takes its place](#how-many-voices). A straight line and half a cosine wave both passed the tests. |
 | Attack, Decay, Release, Time, Glide, LFO speed, LFO sync, tempo and SLOW | At once, because they are speeds. The level, pitch or place in the cycle goes on from where it is. |
-| Old Chord and Roll, as settings | From the next note |
+| Old Chord and Roll, as legacy settings | From the next note |
 
 - **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo of any of these, or automation. Each of these only sets the value to move to. None may set the value that is heard.
 - **Another sound in the slot is not such a change.** A voice follows the controls only while the sound it started with is in the slot. The settings alone do not show whether someone turned a control or used SET, so the app has to tell the synth which one it was.
@@ -406,7 +411,7 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 
 ### Keeping time
 
-Glide, Roll, the synced LFO and a Length in steps count in plain steps.
+Glide, the arpeggiator, the synced LFO and a Length in steps count in plain steps.
 
 - **Use the step length the sequencer gives,** in samples and with its fraction, as described in [its timing rules](../architecture.md#timing). At 120 BPM and 44,100 samples per second it is 5,512.5. Rounding that down would put the LFO 64 samples early after only 128 steps.
 - **Each sample moves the LFO on** by 1 ÷ (cycle in steps × step length), from the exact sample on which the note starts.
@@ -428,7 +433,7 @@ Without this, the filter becomes unstable when the cutoff passes half the sample
 
 ### Crossing the top frequency
 
-Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune changes from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So every chord note, and the sub, does this for itself:
+Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune changes from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So every chord note, and the sub, does this for itself:
 
 | The pitch it should have | What the oscillator does |
 |---|---|
@@ -437,8 +442,8 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 | Comes back to the limit or below | It takes the new pitch at once, and fades in over 5 ms in a straight line. If it was still fading out, it turns round from the level it has, and its pitch moves on smoothly from where it stayed. |
 | Is above the limit when the note starts, or when a new Wave or Sub octave comes in | It is silent from the start, without a fade. |
 
-- **Look at where Tune and Roll are going,** not only at how far their smoothing has got. If the pitch at the end of the move is above the limit, the oscillator stays where it is and fades out at once. So Tune from 0 to +36 never sweeps up through the high tones in between.
-- **Smooth Tune and Roll for each oscillator by itself.** One that is silent takes every new value at once, so it comes back at the right pitch, while the others are still on their way.
+- **Look at where Tune and the arpeggio are going,** not only at how far their smoothing has got. If the pitch at the end of the move is above the limit, the oscillator stays where it is and fades out at once. So Tune from 0 to +36 never sweeps up through the high tones in between.
+- **Smooth Tune and the arpeggio for each oscillator by itself.** One that is silent takes every new value at once, so it comes back at the right pitch, while the others are still on their way.
 - **Never fade out at the new pitch.** 33,488 Hz is more than half the sample rate, so it would come out as a wrong tone of 10,612 Hz.
 - **Its place in the cycle** moves on with the pitch it is playing, or while silent, with the pitch it should have. Coming back does not restart the wave.
 - **Harmonics that cross** need no fade of their own, because the rest of the wave goes on. Whenever a new pitch is worked out, use the table that is safe for the higher of the old and the new one, from that moment on.
@@ -447,7 +452,7 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 
 ## Chords in detail
 
-**Chord and Roll are gone from the panel since test 53.** This table stays for old sounds and files. A chord from one note is now oscillators 2 and 3 at **Tune** +4 and +7 for major, or +3 and +7 for minor. When a sound has a `chord` without a `roll`, opening it turns each chord note into an oscillator and sets `chord` to `off`. A sound with a `roll` plays as before, and old songs keep theirs.
+**Chord and Roll are gone from the panel.** This table stays for old sounds and files. A chord from one note is now oscillators 2 and 3 at **Tune** +4 and +7 for major, or +3 and +7 for minor. When a sound has a `chord` without a `roll`, opening it turns each chord note into an oscillator and sets `chord` to `off`. An old sound with a `roll` becomes an arpeggiator with the same notes and speed when it opens, and sets `roll` to `off`.
 
 | Chord | Semitones above the note | Keep / change / skip |
 |---|---|---|
@@ -466,12 +471,12 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 - **One voice per chord.** The chord notes share one filter, envelope, sweep and LFO. Nothing is lost, because they start, stop and move together.
 - **Starting points.** Chord notes 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
 - **Glide.** Each chord note keeps its ratio to the typed note, so the chord stays in tune all the way.
-- **Roll.** One chord note at a time, lowest first, then round again. The pitch moves to the next one [within a few ms](#no-sudden-jumps), without a new attack. The sub stays on the typed note.
+- **Roll.** Legacy setting: one chord note at a time, lowest first, then round again. The pitch moves to the next one [within a few ms](#no-sudden-jumps), without a new attack. On opening, an old Roll becomes the arpeggiator with the same notes and speed; a Sub or a second oscillator moves along with it.
 - **Crunch, Hiss and Clap** ignore Chord and Roll.
 - **High notes.** Added notes may go above C-7.
-- **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
+- **MIDI export. Decided:** a chord or a Roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note), except that an arp note is written as its whole chord for the length of the note. The export spec also says how glides are written.
 
-**The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
+**The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. `roll` is only a legacy file setting. On opening, an old Roll becomes the arpeggiator; the file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
 
 ## Drawn waves
 
