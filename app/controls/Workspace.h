@@ -404,13 +404,16 @@ public:
     /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
-    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
+    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track. A
+    /// selected automation note can open another one, which stays open for as long as the back is in view, unless a
+    /// person chooses one.
     InstrumentNumber instrument() const { return currentInstrument; }
     /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). The cursor stays
     /// with an automation note that is armed or on the controls, because that can change any instrument.
     void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
-    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either. When a
+    /// selected automation note is on the controls, the sound is as they show it.
     void hearChosenWaveform(const Note&);
     /// The same for a preset, but this one may sound beside the song while that plays. It is silent then when the
     /// column that is heard plays notes of its instrument, because those let it be heard. Not when it is chosen again.
@@ -693,6 +696,7 @@ private:
     bool forgetArmed();
     bool followNote();
     bool openInstrumentInNote();
+    void takeInstrumentOfFront();
     void goToInstrumentOfNote();
     void sendSong();
     bool hearsArmedNote() const { return armed && !playing; }
@@ -802,6 +806,9 @@ private:
     // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
     // returns false once the drag changes nothing any more.
     std::function<bool(Song&)> triedChange;
+    // The open sound as a selected automation note has it, for the preview of a wave. Only the engine gets it, as one
+    // more instrument, so all else sounds as the song has it.
+    std::optional<Instrument> soundInNote;
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;

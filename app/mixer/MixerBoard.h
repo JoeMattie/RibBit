@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TrackStrip.h"
+#include "synth/mix/Mixer.h"
 
 namespace iconsequence::mixer {
 
@@ -11,6 +12,7 @@ public:
     MixerBoard();
 
     void show(const Song&);
+    void showMeters(const MeterPlaces&);
     void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
