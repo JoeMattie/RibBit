@@ -1439,6 +1439,7 @@ TEST_CASE("a group that was copied in A or B stays there, and the other song say
     const auto show = [&rig, &desk](WhichSong song) {
         desk.show(song);
         rig.deliverChanges();
+        desk.changes.dispatchPendingMessages();
         REQUIRE(desk.songInView() == song);
     };
     const auto bothSay = [&rig](const juce::String& words) {
@@ -1470,6 +1471,14 @@ TEST_CASE("a group that was copied in A or B stays there, and the other song say
         CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
         show(WhichSong::a);
         bothSay("This group was copied in B. It can only be pasted there.");
+    }
+    SUBCASE("a group from B is gone with B, which closes when nobody has changed anything there")
+    {
+        rig.app.workspace.setGroup(PlaceRange{0, 0});
+        rig.press("Copy group");
+        show(WhichSong::a);
+        REQUIRE_FALSE(desk.isOpen(WhichSong::b));
+        bothSay("Nothing is copied yet.");
     }
     SUBCASE("once A has another song, it is gone")
     {

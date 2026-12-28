@@ -161,9 +161,12 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
         return SaveProblem{SaveTrouble::other,
                            {ErrorKind::cannotWrite, "A folder has this name. Choose another one."},
                            DiskResult::taken};
-    if (!disk.canSaveSafely(target.parent_path()))
+    if (!disk.canSaveSafely(target.parent_path())) {
+        if (disk.look(target.parent_path()) != Found::folder) // A Mac says the same about a drive and a missing folder.
+            return SaveProblem{SaveTrouble::other, cannotSave(DiskResult::unreachable), DiskResult::unreachable};
         return because(SaveTrouble::driveIsNotSafe, "Files cannot be saved safely on this drive. Save somewhere else, "
                                                     "then copy the finished file here in Finder.");
+    }
     if (there == Found::file && !disk.canChange(target))
         return because(SaveTrouble::mayNotBeChanged, "This file may not be changed. Choose another name.");
     const auto isShared = there == Found::file ? sharesItsData(disk, target) : std::optional(false);
