@@ -21,6 +21,7 @@ iconsequence_app_test(shell SOURCES
     LeftShelfOnPageTest.cpp
     MainWindowTest.cpp
     MetronomeOnPageTest.cpp
+    NoteChangesOnPageTest.cpp
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
