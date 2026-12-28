@@ -9,10 +9,12 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
+    onBringBack = [bringBack = onTakeBack](const ControlValue& own) { bringBack(std::get<double>(own)); };
     onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
-        if (!isInputUpToDate())
-            return;
-        bringBack(ownBeforeDrag.value_or(juce::roundToInt(valueBefore)));
+        if (ownBeforeDrag)
+            onBringBack(*ownBeforeDrag);
+        else
+            bringBack(valueBefore);
         if (!wasInNoteBeforeDrag)
             onTakeOutOfNote();
     };
@@ -22,25 +24,12 @@ bool MixerSlider::showInNote(bool isNowInNote, const std::optional<AutomationNot
 {
     const bool goesElsewhere = std::exchange(noteToChange, goesInto) != goesInto;
     if (goesElsewhere)
-        forgetInput();
+        endDrag();
     if (std::exchange(isChangedByNote, isNowInNote) != isNowInNote) {
         describe();
         repaint();
     }
     return goesElsewhere;
-}
-
-void MixerSlider::forgetInput()
-{
-    isInputOutdated = true;
-    endDrag();
-}
-
-bool MixerSlider::isInputUpToDate()
-{
-    isInputOutdated = false;
-    beforeMove();
-    return !isInputOutdated;
 }
 
 void MixerSlider::explain(const juce::String& text)
@@ -65,13 +54,13 @@ void MixerSlider::startedDragging()
 void MixerSlider::valueChanged()
 {
     if (hand && !ownBeforeDrag)
-        ownBeforeDrag = ownAmount();
+        ownBeforeDrag = ownValue();
 }
 
 void MixerSlider::showAmount(int amountToShow)
 {
     if (amountToShow != amount())
-        forgetInput();
+        endDrag();
     setValue(amountToShow, juce::dontSendNotification);
 }
 
@@ -80,6 +69,7 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
+    onPress();
     EscapableSlider::mouseDown(event);
 }
 

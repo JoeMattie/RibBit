@@ -1,4 +1,5 @@
 #include "EffectSettings.h"
+#include "EqView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -201,11 +202,18 @@ EffectKind filter()
         },
         "Tracks go through this effect"};
 }
+
+EffectKind eq()
+{
+    return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
+                return std::make_unique<EqView>(context);
+            }};
+}
 } // namespace
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter()};
+    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq()};
     return kinds;
 }
 

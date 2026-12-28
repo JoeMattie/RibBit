@@ -74,6 +74,7 @@ protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
     juce::Rectangle<int> labelRow() const;
+    void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);
 
@@ -83,10 +84,13 @@ protected:
 private:
     void editNumber();
     void useTypedNumber();
+    bool isInputUpToDate();
     void showNumber();
     void describe();
 
+    int labelTop = 0;
     juce::String tooltipOfNumber; // While no note changes this.
+    bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
 
     HeardControls::Token handOnNumber;

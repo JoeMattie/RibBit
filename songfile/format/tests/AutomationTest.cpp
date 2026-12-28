@@ -153,8 +153,10 @@ TEST_CASE("only a song with automation gets the new number and the new field, an
 
 TEST_CASE("a song whose notes change sends or effects gets the number of that, so older releases say that it is newer")
 {
-    CHECK(automatedSendsVersion > filterVersion);
-    CHECK(songFile.version >= automatedSendsVersion);
+    // Songs out there have these numbers, so they stay.
+    CHECK(automatedSendsVersion == 14);
+    CHECK(automatedSettingsVersion == 17);
+    CHECK(songFile.version >= automatedSettingsVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -166,9 +168,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        CHECK(numberOf(name, static_cast<double>(control.highest)) == control.songVersion);
-        CHECK(control.songVersion > filterVersion);
-        CHECK(songFile.version >= control.songVersion);
+        CHECK(numberOf(name, static_cast<double>(control.highest)) == automatedSettingsVersion);
     }
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.

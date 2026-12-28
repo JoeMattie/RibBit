@@ -85,26 +85,27 @@ void MixerPanel::connectTrack(int track)
 
 void MixerPanel::connectSend(int track, int place)
 {
-    const auto amountIn = [track, place](const Song& song) {
-        return song.tracks[static_cast<size_t>(track)].sends[static_cast<size_t>(place)].value();
-    };
     const auto stored = [](int amount) { return ControlValue{static_cast<double>(amount)}; };
-    connect(*board.strips()[track]->sendBoxes()[place], ofTrack(track, nameOfSend(place)), amountIn, stored);
+    const auto valueIn = [track, place, stored](const Song& song) {
+        return stored(song.tracks[static_cast<size_t>(track)].sends[static_cast<size_t>(place)].value());
+    };
+    connect(*board.strips()[track]->sendBoxes()[place], ofTrack(track, nameOfSend(place)), valueIn, stored);
 }
 
 void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 {
     const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
-    const auto amountIn = [place, each](const Song& song) {
-        const auto& effect = effectIn(song, place);
-        return mixer::kindOf(effect) == &each.kind ? each.setting.read(effect) : each.box.amount();
+    const auto valueOf = [&control](const Effect& effect) -> std::optional<ControlValue> {
+        const auto value = control.valueIn(effect);
+        return value ? std::optional<ControlValue>{static_cast<double>(*value)} : std::nullopt;
     };
-    const auto stored = [each, &control](int amount) {
+    const auto valueIn = [place, valueOf](const Song& song) { return valueOf(effectIn(song, place)); };
+    const auto stored = [each, valueOf](int amount) {
         Effect effect = each.kind.usual;
         each.setting.write(effect, amount);
-        return ControlValue{static_cast<double>(control.valueIn(effect).value())};
+        return valueOf(effect).value();
     };
-    connect(each.box, ofEffect(place, control), amountIn, stored);
+    connect(each.box, ofEffect(place, control), valueIn, stored);
 }
 
 mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
@@ -127,7 +128,73 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(effectIn(context.editor.song(), place))));
     };
+    card->onEdit = [this, place] {
+        if (!goBack())
+            openLargeView(place);
+    };
     shelf.add(*card);
+}
+
+void MixerPanel::openLargeView(int place)
+{
+    showSong(); // The news of a change from elsewhere may still be on its way.
+    const auto* kind = mixer::kindOf(context.workspace.songOnControls().effects[static_cast<size_t>(place)]);
+    if (kind == nullptr || kind->makeLargeView == nullptr)
+        return;
+    auto& view = largeViews[kind];
+    if (view == nullptr) {
+        view = kind->makeLargeView(context);
+        connect(*view);
+    }
+    open.emplace(OpenView{*view, *kind, place});
+    view->open(place);
+    shelf.showOnly(static_cast<size_t>(place));
+    cards[place]->showLargeViewOpen(true, view->hint());
+    addAndMakeVisible(view->settings());
+    board.showPicture(view->picture(), place);
+    showSong();
+    resized();
+}
+
+bool MixerPanel::goBack()
+{
+    if (!open)
+        return false;
+    const auto closing = *open;
+    open.reset();
+    closing.view.close();
+    cards[closing.place]->showLargeViewOpen(false);
+    if (closing.view.settings().hasKeyboardFocus(true))
+        cards[closing.place]->focusEdit(); // JUCE would give it to On, where Return switches the effect off.
+    removeChildComponent(&closing.view.settings());
+    board.showAllSends();
+    shelf.showAll();
+    resized();
+    return true;
+}
+
+void MixerPanel::connect(mixer::LargeView& view)
+{
+    for (auto* box : view.boxes())
+        connect(*box);
+    view.onChange = [this](juce::Component& part, const Effect& effect) {
+        if (open)
+            change(part, setEffect(open->place, effect));
+    };
+    view.onPress = [this](const Effect& effect) {
+        if (open)
+            press(setEffect(open->place, effect));
+    };
+    view.onGrab = [this] { grab(); };
+    view.onLetGo = [this] { letGo(); };
+    view.beforePress = [this] { showSong(); };
+}
+
+/// Undo can put another effect there, or none.
+void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
+{
+    if (open && mixer::kindOf(song.effects[static_cast<size_t>(open->place)]) != &open->kind)
+        goBack();
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -148,9 +215,18 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     control.onLetGo = [this] { letGo(); };
 }
 
-void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name, std::function<int(const Song&)> amountIn,
+void MixerPanel::connect(mixer::SliderBox& box)
+{
+    box.onDragStart = [this] { grab(); };
+    box.beforeMove = [this] { showSong(); };
+    box.onDragEnd = [this] { letGo(); };
+}
+
+void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
+                         std::function<std::optional<ControlValue>(const Song&)> valueIn,
                          std::function<ControlValue(int)> stored)
 {
+    connect(box);
     boxes.emplace_back(&box, name);
     box.onValueChange = [this, &box, name, stored] { move(box, name, stored(box.amount())); };
     box.onStay = [this, &box, name] {
@@ -162,12 +238,13 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name, std::fu
         showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     };
     box.keepStill = [this, name] { return context.workspace.keepStill(name); };
-    box.ownAmount = [this, amountIn] { return amountIn(context.workspace.songWithNote()); };
+    box.ownValue = [this, valueIn] { return valueIn(context.workspace.songWithNote()); };
+    box.onBringBack = [this, &box, name](const ControlValue& own) {
+        move(box, name, own);
+        showSong();
+    };
     box.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
     box.rightClick.action = [this, name] { return context.workspace.takeOutOfNote(name); };
-    box.onDragStart = [this] { grab(); };
-    box.beforeMove = [this] { showSong(); };
-    box.onDragEnd = [this] { letGo(); };
 }
 
 void MixerPanel::move(const juce::Component& slider, const ControlName& name, const ControlValue& value)
@@ -176,6 +253,18 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     if (turned == &slider) // Until the wheel or the keys have rested. A drag holds it by itself.
         handOnTurned = context.workspace.keepStill(name);
     context.workspace.moveControl(name, value, this);
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
+}
+
+/// For an effect with a large view. An automation note cannot hold its settings yet.
+void MixerPanel::change(const juce::Component& slider, const Command& command)
+{
+    if (context.workspace.refusesWhileArmed()) {
+        showSong(); // Also ends the drag, so the message comes once.
+        return;
+    }
+    beginOrGoOn(slider);
+    context.workspace.change(command, this);
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
 }
 
@@ -250,9 +339,16 @@ void MixerPanel::showSong()
         board.forgetInput();
         for (auto* card : cards)
             card->forgetInput();
+        if (open)
+            open->view.forgetInput();
     }
+    if (isOtherSong)
+        goBack();
+    closeLargeViewUnlessItFits(song);
     board.show(song);
     showEffects(song);
+    if (open)
+        open->view.show(effectIn(song, open->place));
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (isOtherSong)
         shelf.slideTo(position);
@@ -292,6 +388,11 @@ void MixerPanel::resized()
 {
     shelf.setBounds(getLocalBounds());
     board.linkNames(shelf.canSlide());
+    if (open) {
+        constexpr int spaceBetween = 7;
+        const int besideCard = cards[open->place]->getWidth() + spaceBetween;
+        open->view.settings().setBounds(getLocalBounds().withTrimmedLeft(besideCard));
+    }
 }
 
 } // namespace iconsequence
