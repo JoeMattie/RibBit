@@ -45,7 +45,7 @@ inline constexpr int reverbVersion = 11;
 /// Of a song with a filter among its effects.
 inline constexpr int filterVersion = 12;
 /// Of a song with an EQ among its effects.
-inline constexpr int eqVersion = 15;
+inline constexpr int eqVersion = 16;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
