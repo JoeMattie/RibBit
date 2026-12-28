@@ -193,7 +193,9 @@ TEST_CASE("the folders stay where they are under a sound, and scroll when it is 
         const auto& pads = rig.inList("Pads");
         rig.window->dragTo(pads, middleOf(pads).withY(static_cast<float>(pads.getHeight() + 8)), rig.time += 20);
         test::letTimeGoBy(3000);
-        CHECK(topOf("Rack 8") <= top);
+        const auto& last = rig.inList("Rack 8");
+        const auto* view = last.findParentComponentOfClass<juce::Viewport>();
+        CHECK(view->getLocalBounds().contains(view->getLocalArea(&last, last.getLocalBounds())));
         rig.moveTo(rig.inList("Rack 8"));
         test::letTimeGoBy(1000);
         rig.release(rig.inList("Rack 8"));
