@@ -28,6 +28,7 @@ private:
     void choose(int band);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void useSampleRate();
+    void clearSpectrum();
 
     AppContext& context;
     double sampleRate = 48000; // Until there is a sound device.

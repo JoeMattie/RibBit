@@ -1,7 +1,9 @@
 #include "EqSpectrum.h"
+#include "LevelMeters.h"
 #include "core/model/Eq.h"
 #include "synth/instruments/WaveTable.h"
 
+#include <bit>
 #include <cmath>
 #include <complex>
 #include <numbers>
@@ -29,11 +31,12 @@ public:
     {
         const auto size = sound.left.size();
         static const auto window = softEdges(WatchedEq::mostFrames);
-        jassert(window.size() == size);
+        const auto stride = window.size() / size; // A shorter piece takes every second or fourth value of it, or fewer.
+        jassert(stride * size == window.size());
         // Both sides go through together. Afterwards, a tone and its mirror image hold the power of both.
         std::vector<std::complex<double>> values(size);
         for (size_t index = 0; index < size; ++index)
-            values[index] = {window[index] * sound.left[index], window[index] * sound.right[index]};
+            values[index] = window[index * stride] * std::complex<double>{sound.left[index], sound.right[index]};
         addUpHarmonics(values);
         for (size_t tone = 0; tone < decibels.size(); ++tone) {
             const double power = std::norm(values[tone]) + std::norm(values[(size - tone) % size]);
@@ -66,9 +69,15 @@ private:
     std::vector<float> decibels;
 };
 
+// So long that no sound falls between two pictures, and as many as the transform can take.
+size_t framesOfPicture(double sampleRate)
+{
+    return std::min(std::bit_ceil(static_cast<size_t>(sampleRate / meterPicturesPerSecond)), WatchedEq::mostFrames);
+}
+
 EqSpectrum::Levels levelsOfNewest(const WatchedEq& sound, double sampleRate)
 {
-    std::vector<float> left(WatchedEq::mostFrames), right(left.size());
+    std::vector<float> left(framesOfPicture(sampleRate)), right(left.size());
     sound.copyNewest({left, right});
     const ToneLevels tones{{left, right}, sampleRate};
 

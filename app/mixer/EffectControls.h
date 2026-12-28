@@ -2,6 +2,7 @@
 
 #include "EffectSettings.h"
 #include "SliderBox.h"
+#include "pedals/PedalButton.h"
 #include "pedals/PedalSlider.h"
 
 #include <map>

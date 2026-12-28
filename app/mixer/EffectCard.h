@@ -7,7 +7,7 @@ namespace iconsequence::mixer {
 
 // One place of the rack: what stands there with its settings, or a large plus to put an effect there. An effect that
 // has a large view has the button Edit. While that view is open, the card stands beside it, and the button leads back.
-class EffectCard final : public juce::Component {
+class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // The number counts from 1, as on screen.
     explicit EffectCard(int number);
@@ -39,11 +39,11 @@ private:
     class RemoveButton final : public juce::TextButton {
     public:
         RemoveButton() : TextButton(juce::String::charToString(0xd7)) {}
-        void standOnPedal(bool);
+        void standOn(std::shared_ptr<const PedalDesign>); // Null for what is no pedal.
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     private:
-        bool isOnPedal = false;
+        std::shared_ptr<const PedalDesign> pedal;
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }

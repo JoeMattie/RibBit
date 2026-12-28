@@ -39,6 +39,11 @@ void EqView::close()
 {
     context.engine.watchedEq().watch(std::nullopt);
     forgetInput();
+    clearSpectrum();
+}
+
+void EqView::clearSpectrum()
+{
     spectrum = {};
     curve.showSpectrum(spectrum.levels());
 }
@@ -79,6 +84,7 @@ void EqView::changeListenerCallback(juce::ChangeBroadcaster*)
     useSampleRate();
     auto& watched = context.engine.watchedEq();
     watched.watch(watched.place());
+    clearSpectrum();
 }
 
 void EqView::useSampleRate()
