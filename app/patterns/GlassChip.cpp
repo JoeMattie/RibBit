@@ -112,12 +112,14 @@ Channels channelsOf(juce::Colour colour)
 struct GlassPictures {
     GlassPicture hill, light, form, bend;
 
+    // Never destroyed, because a thread for which nobody waits can still draw a song while the app ends.
     static const GlassPictures& all()
     {
-        static const GlassPictures pictures{.hill = GlassPicture::read(GlassData::hill_png, GlassData::hill_pngSize),
-                                            .light = GlassPicture::read(GlassData::light_png, GlassData::light_pngSize),
-                                            .form = GlassPicture::read(GlassData::form_png, GlassData::form_pngSize),
-                                            .bend = GlassPicture::read(GlassData::bend_png, GlassData::bend_pngSize)};
+        static const auto& pictures =
+            *new GlassPictures{.hill = GlassPicture::read(GlassData::hill_png, GlassData::hill_pngSize),
+                               .light = GlassPicture::read(GlassData::light_png, GlassData::light_pngSize),
+                               .form = GlassPicture::read(GlassData::form_png, GlassData::form_pngSize),
+                               .bend = GlassPicture::read(GlassData::bend_png, GlassData::bend_pngSize)};
         return pictures;
     }
 };
@@ -297,7 +299,7 @@ juce::Colour behindGlass(juce::Colour emptyPlace, juce::Colour patternWithoutNot
 
 juce::Image pictureOf(const GlassChip& chip, const juce::ImageType& type)
 {
-    static KeptLayers kept;
+    static auto& kept = *new KeptLayers; // Never destroyed either
     const auto layers = kept.with(chip.size, chip.glass);
     const auto share = chip.glass.share(), left = 1 - share;
     const auto leftOfShape = std::pow(left, glass::exponentOfShape);
