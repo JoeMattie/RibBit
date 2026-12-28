@@ -1,51 +1,13 @@
+#include "FoldersRig.h"
 #include "PageRig.h"
-#include "SoundsRig.h"
 #include "core/edit/SavedSoundCommands.h"
 #include "shell/Picture.h"
-#include "songfile/format/SoundText.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
+using test::FoldersRig;
 using test::soundCalled;
 using test::valueOf;
-
-namespace {
-struct FoldersRig : test::SoundsRig {
-    FoldersRig() { settle(); }
-
-    // Such as "Custom 1, Drums".
-    juce::String shownFolders() const
-    {
-        juce::StringArray names;
-        for (const auto& name : own->folders())
-            names.add(shownFolderName(name));
-        return names.joinIntoString(", ");
-    }
-
-    // Such as "Custom 1/Air, Drums/Kick".
-    juce::String shownSounds() const
-    {
-        juce::StringArray names;
-        for (const auto& preset : own->all())
-            names.add(shownFolderName(preset.folder) + "/" + toText(preset.sound.name));
-        names.sort(false);
-        return names.joinIntoString(", ");
-    }
-
-    juce::File folderOnDisk(const char* name) const { return folders.sounds.getChildFile(name); }
-
-    // As somebody does it with the mouse, outside the app.
-    juce::File putSoundInto(const juce::File& folder, const char* name, double value)
-    {
-        const auto text = soundToText(soundCalled(name, value), soundRulesOf(controlTable()));
-        REQUIRE(text);
-        const auto file = folder.getChildFile(name + toText(soundFile.ending));
-        REQUIRE(folder.createDirectory().wasOk());
-        REQUIRE(file.replaceWithText(toText(text.value()), false, false, nullptr));
-        return file;
-    }
-};
-} // namespace
 
 TEST_CASE("a new folder is in the list at once, and still there after a restart when it is empty")
 {
@@ -226,7 +188,7 @@ TEST_CASE("Rename says which sound gets another name, also while another folder 
     rig.settle();
     rig.press(page, "Hard");
     rig.press(page, "Bass");
-    rig.press(page, "Soft");
+    rig.press(page, "Defaults");
     rig.press(page, "Rename");
     auto& line = *test::find<juce::TextEditor>(page.titleRow(), "Name of the sound").getParentComponent();
     CHECK(test::find<juce::Label>(line, "").getText() == juce::String::fromUTF8("Renames “Bass” in Hard."));
@@ -307,4 +269,11 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page.titleRow(), "Save as");
     rig.press(page, "Bass");
     save("9-save-as-replaces");
+    rig.press(page.titleRow(), "Cancel");
+    rig.press(page, "Drums");
+    rig.press(page, "Rename folder");
+    save("12-rename-folder");
+    rig.press(page.titleRow(), "Cancel");
+    rig.press(page, "Delete folder");
+    save("13-delete-folder");
 }

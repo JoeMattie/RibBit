@@ -36,9 +36,13 @@ private:
     void refresh();
     void save();
     void showSaved(const OpenInstrument::SaveAnswer&, const std::optional<OpenInstrument::SoundAt>& pressedFor);
-    void startSavingAs(const SoundFolder&, const juce::String& suggestion);
+    // `asked` is the answer of the button Save when it has led here.
+    void startSavingAs(const SoundFolder&, const juce::String& suggestion,
+                       const OpenInstrument::SaveAnswer& asked = {});
     void startRenaming();
     void startNewFolder();
+    void startRenamingFolder(const std::string& folder);
+    void moveSound(OwnPresetNumber, const std::string& folder);
     void drawingBeganOrEnded();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }

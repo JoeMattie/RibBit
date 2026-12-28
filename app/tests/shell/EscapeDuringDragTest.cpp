@@ -15,12 +15,11 @@ struct Control {
     const char* panel; // The button that opens it, or nothing.
 };
 
+// Volume is not here, because it is not in the song.
 constexpr std::array controls{
     Control{"Tempo", ""},
     Control{"Shuffle %", ""},
     Control{"Velocity", ""},
-    Control{"Volume", ""},
-    Control{"Volume", "Mixer"},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
     Control{"Sound Tune", "Edit"},
@@ -179,8 +178,10 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
         if (isCloning)
             rig.workspace.pressClone();
         const auto before = rig.now();
+        const auto volume = rig.app.listeningVolume.now();
         const auto checkThatAllIsOpen = [&] {
             CHECK(rig.now() == before);
+            CHECK(rig.app.listeningVolume.now() == volume);
             CHECK(rig.workspace.isCloning() == isCloning);
             CHECK(rig.isPanelOpen());
         };

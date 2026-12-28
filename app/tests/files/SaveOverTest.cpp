@@ -2,6 +2,7 @@
 #include "SoundsRig.h"
 #include "core/edit/InstrumentCommands.h"
 #include "songfile/format/SoundText.h"
+#include "synth/SoundList.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
@@ -130,6 +131,37 @@ TEST_CASE("when a folder cannot be written, the person hears why, and the file a
     CHECK(rig.saveOver(0.75)->end == SavedOver::End::saved);
     CHECK(rig.asked.size() == 1);
     CHECK(rig.bass.loadFileAsString() != before);
+}
+
+TEST_CASE("that a sound is saved is only told once its file holds it")
+{
+    BassRig rig;
+    const auto before = rig.bass.loadFileAsString();
+    int told = 0;
+    const auto replaceWith = [&](double value) {
+        const auto number = rig.inList().number;
+        REQUIRE(rig.own->replace(number, {soundCalled("Bass", value)}));
+        rig.own->whenSaved(number, [&](const OwnPresetId& id) {
+            ++told;
+            CHECK(id.name == "Bass");
+            CHECK(rig.bass.loadFileAsString() != before);
+        });
+        CHECK(told == 0);
+        rig.settle();
+    };
+    SUBCASE("at once")
+    {
+        replaceWith(0.75);
+        CHECK(told == 1);
+    }
+    SUBCASE("never when the folder cannot be written")
+    {
+        rig.theDisk.insteadOfMakeFile = [](const auto&) { return std::optional{DiskResult::notAllowed}; };
+        replaceWith(0.75);
+        CHECK(told == 0);
+        CHECK(rig.asked.size() == 1);
+        CHECK(rig.bass.loadFileAsString() == before);
+    }
 }
 
 TEST_CASE("after two quick presses that could not write, the list shows what is in the file")
@@ -274,4 +306,91 @@ TEST_CASE("when somebody else has changed the file meanwhile, Save asks for a na
     CHECK_FALSE(rig.isNaming());
     CHECK(rig.bass.loadFileAsString() == theirs); // The list has never shown this one, so both stay.
     CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 2);
+}
+
+TEST_CASE("Save writes an own sound where it has gone to, without a question")
+{
+    SavePage rig;
+    const auto drums = rig.folders.sounds.getChildFile("Drums");
+    REQUIRE(drums.createDirectory().wasOk());
+    const auto name = rig.bass.getFileName();
+    SUBCASE("its folder has another name")
+    {
+        REQUIRE(rig.bass.moveFileTo(drums.getChildFile(name)));
+        rig.start();
+        rig.page().show(SynthPage::Shows::sounds);
+        for (const auto* button : {"Drums", "Bass", "Drums", "Rename folder"})
+            rig.app->press(rig.page(), button);
+        auto& field = test::find<juce::TextEditor>(rig.page().titleRow(), "Name of the folder");
+        field.setText("Beats");
+        rig.app->settle();
+        rig.app->press(*field.getParentComponent(), "Rename");
+        rig.bass = rig.folders.sounds.getChildFile("Beats").getChildFile(name);
+    }
+    SUBCASE("it is in another folder")
+    {
+        rig.start();
+        rig.chooseBass();
+        constexpr OwnPresetNumber onlyOne = 1;
+        test::partOf<SoundList>(rig.page())->onMove(onlyOne, "Drums"); // As when the mouse has dragged it there.
+        rig.app->settle();
+        rig.bass = drums.getChildFile(name);
+    }
+    REQUIRE(rig.bass.existsAsFile());
+    CHECK_FALSE(rig.save().isEnabled()); // It is still the same sound.
+    rig.change(0.75);
+    rig.pressSave();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.app->box() == nullptr);
+    CHECK_FALSE(rig.save().isEnabled());
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
+    CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 0); // None in the old place.
+    CHECK(rig.folders.sounds.findChildFiles(juce::File::findFiles, true, "*" + toText(soundFile.ending)).size() == 1);
+    CHECK(rig.app->app.editor.song().savedSounds.empty());
+}
+
+TEST_CASE("when the file of a sound is gone, the button Save offers to save it again, and says when it is there")
+{
+    SavePage rig;
+    test::DeskRig::putOnDisk(rig.folders.sounds.getChildFile("Low" + toText(soundFile.ending)),
+                             textOf(soundCalled("Low", 0.5)));
+    rig.start();
+    rig.chooseBass();
+    rig.change(0.75);
+    REQUIRE(rig.bass.deleteFile());
+    test::Ear ear{rig.app->app.workspace};
+    rig.pressSave();
+    REQUIRE(rig.isNaming());
+    CHECK(ear.message == "The file of this sound is gone. Choose a name for yours.");
+    auto& line = *rig.nameField().getParentComponent();
+    const auto says = [&line] {
+        for (auto* child : line.getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                return label->getText();
+        return juce::String{};
+    };
+    const auto accepts = [&line](const juce::String& words) {
+        return std::ranges::any_of(line.getChildren(), [&](auto* child) {
+            auto* button = dynamic_cast<juce::TextButton*>(child);
+            return button != nullptr && button->getButtonText() == words;
+        });
+    };
+    const auto offersToSaveAgain = [&] {
+        return accepts("Save") && says() == "The file of this sound is gone. This saves it again.";
+    };
+    CHECK(offersToSaveAgain());
+    const auto type = [&rig](const char* name) {
+        rig.nameField().setText(name);
+        rig.app->settle();
+    };
+    type("Low"); // This one has its file, so it would be lost.
+    CHECK(accepts("Replace"));
+    CHECK(says() == "This folder already has a sound with this name. This replaces it.");
+    type("Bass");
+    CHECK(offersToSaveAgain());
+
+    rig.app->press(line, "Save"); // At once, because nothing can be lost.
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
+    CHECK(ear.message == juce::String::fromUTF8("Saved “Bass” in Custom 1."));
 }

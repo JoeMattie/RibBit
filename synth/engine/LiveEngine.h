@@ -198,8 +198,9 @@ public:
     std::optional<StepCrossing> nextStepCrossingInBackground();
     SoundClock soundClock() const;
 
-    /// The loudest sound since the last call: on the tracks of the song in view, and on the left and the right of all
+    /// The loudest sound since the last call: of the song in view and its tracks, and on the left and the right of all
     /// that is heard. For meters: call it from one place only.
+    /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
@@ -254,6 +255,7 @@ private:
         std::atomic<std::uint64_t> commandsCarriedOut{0};
         std::atomic<bool> jumpWasRefused{false};
         std::array<std::atomic<float>, trackCount> trackLevels{};
+        std::atomic<float> songLevel{0};
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

@@ -1046,6 +1046,30 @@ Question folderNotMade(const juce::String& name, const Error& error)
     return message("The folder " + quoted(name) + " was not made.", toText(error.message));
 }
 
+Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error)
+{
+    return message("The sound " + nameWithFolder(id) + " was not moved to " + shownFolderName(folder) + ".",
+                   reasonForSound(error));
+}
+
+Question folderNotRenamed(const juce::String& name, const Error& error)
+{
+    return message("The folder " + quoted(name) + " was not renamed.", toText(error.message));
+}
+
+Question folderNotDeleted(const juce::String& name, const Error& error)
+{
+    return message("The folder " + quoted(name) + " was not deleted.",
+                   toText(error.message) + "\nThe sounds in it that RibBit can read are deleted.");
+}
+
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error)
+{
+    const auto count = names.size() == 1 ? juce::String{"One sound"} : juce::String{names.size()} + " sounds";
+    return message(count + " of " + quoted(folder) + (names.size() == 1 ? " stays" : " stay") + " in there.",
+                   reasonForSound(error), names);
+}
+
 Question soundNotDeleted(const OwnPresetId& id, const Error& error)
 {
     return message("The sound " + nameWithFolder(id) + " was not deleted.", toText(error.message));

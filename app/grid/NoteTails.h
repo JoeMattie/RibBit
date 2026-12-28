@@ -16,9 +16,10 @@ namespace iconsequence::grid {
 // for silence.
 inline constexpr float tailStrength = 1.0f;
 
-// The tail of a note, with the pitch that gives it its colour.
+// The tail of a note, with what gives it its colour.
 struct NoteTail {
     Pitch pitch;
+    InstrumentNumber instrument;
     Tail tail;
 
     friend bool operator==(const NoteTail&, const NoteTail&) = default;
@@ -47,7 +48,11 @@ private:
 // From under the key of the note to where the tail ends. Empty when it does not come out on the other side.
 juce::Rectangle<float> tailBounds(const GridLayout&, int track, const Tail&);
 
+// The fill of its note.
+juce::Colour colourOf(const NoteTail&, const look::InstrumentColours&);
+
 // All tails of a track. Draw the notes and stops after them.
-void drawTails(juce::Graphics&, const GridLayout&, int track, const std::vector<NoteTail>&, const Pixels&);
+void drawTails(juce::Graphics&, const GridLayout&, int track, const std::vector<NoteTail>&,
+               const look::InstrumentColours&, const Pixels&);
 
 } // namespace iconsequence::grid

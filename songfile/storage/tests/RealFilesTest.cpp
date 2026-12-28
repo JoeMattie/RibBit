@@ -15,6 +15,7 @@
 #include "songfile/storage/RunFolder.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/SoundFolders.h"
 #include "songfile/storage/SpareCopies.h"
 #include "songfile/storage/WorkQueue.h"
 #include "songfile/storage/tests/KilledProcess.h"
@@ -561,6 +562,37 @@ TEST_CASE("real files: a song that is locked in Finder does not move, and the re
     CHECK(fs::exists(song));
 }
 #endif
+
+TEST_CASE("real files: a sound moves to a folder, which gets other capitals and goes when only the system is in it")
+{
+    const TemporaryFolder folder;
+    FileSaver saver(realDisk(), folder.path / "private");
+    const fs::path drums = folder.path / "drums";
+    REQUIRE(makeSoundFolder(realDisk(), drums));
+    Instrument kick = makeNewSong().instruments[0];
+    kick.name = "Kick";
+    const auto saved = saveOwnSound(realDisk(), saver, folder.path, kick, synthRules());
+    REQUIRE(saved.sound);
+    const MovedSound moved = moveOwnSound(realDisk(), saver, drums, *saved.sound);
+    REQUIRE(moved.sound);
+    CHECK(contentNow(realDisk(), drums / "Kick.bit") == saved.sound->content);
+    CHECK_FALSE(fs::exists(folder.path / "Kick.bit"));
+
+    REQUIRE(renameSoundFolder(realDisk(), drums, folder.path / "Drums"));
+    std::vector<std::string> names;
+    REQUIRE(realDisk().listFolders(folder.path, names) == DiskResult::done);
+    CHECK(std::ranges::count(names, "Drums") == 1);
+    REQUIRE(makeSoundFolder(realDisk(), folder.path / "Bass"));
+    CHECK_FALSE(renameSoundFolder(realDisk(), folder.path / "Drums", folder.path / "Bass"));
+
+    CHECK_FALSE(removeSoundFolder(realDisk(), folder.path / "Drums"));
+    const auto there = readOwnSounds(realDisk(), folder.path / "Drums", synthRules());
+    REQUIRE(there.value().sounds.size() == 1);
+    REQUIRE(removeOwnSound(realDisk(), there.value().sounds[0]));
+    std::ofstream(folder.path / "Drums/.DS_Store") << "how Finder shows it";
+    CHECK(removeSoundFolder(realDisk(), folder.path / "Drums"));
+    CHECK_FALSE(fs::exists(folder.path / "Drums"));
+}
 
 TEST_CASE("real files: a song that another program has open gets its new name on a Mac, and keeps the old one on Windows")
 {

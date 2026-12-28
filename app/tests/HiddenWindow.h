@@ -14,6 +14,7 @@ public:
         addAndMakeVisible(content);
         setVisible(true);
         addToDesktop(0);
+        letGoOfWhatIsGone();
     }
     ~HiddenWindow() override { juce::ModifierKeys::currentModifiers = {}; }
 
@@ -100,6 +101,17 @@ public:
     juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier; // And the keys that are held.
 
 private:
+    // JUCE has one mouse for all windows, and takes no new press while its button is down. A test may end during a
+    // press, and the first click of the next test would be lost.
+    void letGoOfWhatIsGone()
+    {
+        for (const auto& source : juce::Desktop::getInstance().getMouseSources())
+            if (source.isDragging() && source.getComponentUnderMouse() == nullptr)
+                getPeer()->handleMouseEvent(source.getType(), {-1.0f, -1.0f}, juce::ModifierKeys::noModifiers,
+                                            juce::MouseInputSource::defaultPressure,
+                                            juce::MouseInputSource::defaultOrientation,
+                                            source.getLastMouseDownTime().toMilliseconds(), {}, source.getIndex());
+    }
     static juce::Point<float> fromMiddle(const juce::Component& target, juce::Point<int> offset)
     {
         return (target.getLocalBounds().getCentre() + offset).toFloat();
