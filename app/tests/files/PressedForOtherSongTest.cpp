@@ -318,7 +318,7 @@ TEST_CASE("each question says which of two songs it means")
     {
         rig.desk.newSong();
         rig.settle();
-        CHECK(rig.asked() == "Save changes to " + questions::quoted("Untitled song (B)") + "?");
+        CHECK(rig.asked() == "Save changes to " + questions::quoted("New song (B)") + "?");
         CHECK_FALSE(rig.askedText().contains("(B)"));
     }
     SUBCASE("in the text, when the title has only a file, or none")
