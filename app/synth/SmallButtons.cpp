@@ -30,10 +30,18 @@ void ArrowButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     drawArrow(g, getLocalBounds().toFloat().getCentre(), angle, 1);
 }
 
-void SoundNameButton::showName(const juce::String& name)
+void SoundNameButton::showName(const juce::String& name, const juce::String& whatItDoes)
 {
     setButtonText(name);
     setTitle("Sound: " + name);
+    setTooltip(name + ". " + whatItDoes);
+}
+
+void SoundNameButton::resized()
+{
+    constexpr int halfAnArrow = 6;
+    constexpr int besideTheArrow = 4;
+    look::setFreeAtRight(*this, getHeight() / 2 + halfAnArrow + besideTheArrow);
 }
 
 void SoundNameButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)

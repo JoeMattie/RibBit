@@ -100,6 +100,15 @@ juce::String describe(const NumberFace& face)
     return words.joinIntoString(", ");
 }
 
+// All chips on the page are of one size, so they share their metal.
+class MetalOnPage final : private juce::DeletedAtShutdown {
+public:
+    ~MetalOnPage() override { clearSingletonInstance(); }
+    JUCE_DECLARE_SINGLETON_INLINE(MetalOnPage, false)
+
+    ChipMetals metals{std::make_unique<juce::NativeImageType>()};
+};
+
 std::unique_ptr<juce::AccessibilityHandler> buttonHandler(juce::Component& box, std::function<void()> press)
 {
     auto actions = juce::AccessibilityActions().addAction(juce::AccessibilityActionType::press, std::move(press));
@@ -142,7 +151,7 @@ void SlotBox::paint(juce::Graphics& g)
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
     if (isFull) {
-        paintChip(g, tile, shown.fill);
+        paintChip(g, tile, {shown.fill, shown.metal}, MetalOnPage::getInstance()->metals);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
         g.setColour(shown.isGap && shown.copies ? empty.interpolatedWith(colourOf(shown.copies), 0.5f) : empty);
