@@ -6,6 +6,7 @@
 #include "synth/voices/TrackVoices.h"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -28,6 +29,9 @@ public:
         const TrackBlocks& out,
         const TrackBlocks& earlier);
 
+    /// From the next render() on. Nothing at first.
+    void setSolo(const std::optional<OscillatorSolo>& next) { solo = next; }
+
     /// Another song is opened. What sounds now rings on with these faders, and follows nothing any more.
     void leaveSong(const std::array<float, trackCount>& faders);
 
@@ -38,6 +42,7 @@ private:
     // One for each track. In lists, so that a player fits on a small stack.
     std::vector<TrackVoices> tracks;
     std::vector<TrackVoices> previews;
+    std::optional<OscillatorSolo> solo;
 };
 
 } // namespace iconsequence

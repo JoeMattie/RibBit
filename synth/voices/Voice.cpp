@@ -55,6 +55,12 @@ void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
     }
 }
 
+void Voice::hearOnly(const std::optional<OscillatorSolo>& solo)
+{
+    for (std::size_t index = 0; index < parts.size(); ++index)
+        parts[index].setHeard(!solo || solo->oscillator == index || !parts[index].playsTag(solo->sound));
+}
+
 void Voice::leaveSong(float faderOfTrack)
 {
     for (OscillatorVoice& part : parts)

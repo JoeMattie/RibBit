@@ -65,6 +65,14 @@ struct StickRig : RealRig {
         CHECK_FALSE(desk.hasUnsavedChanges());
     }
 
+    void chooseForSongs(const juce::File& folder)
+    {
+        std::optional<juce::String> whyNot;
+        desk.chosenFolders()[0]->choose(folder, [&whyNot](const juce::String& why) { whyNot = why; });
+        REQUIRE(waitUntil([&] { return whyNot.has_value(); }));
+        CHECK(*whyNot == "");
+    }
+
     juce::File whereTheWindowStarts()
     {
         REQUIRE(waitUntil([this] { return windows->isOpen(); }));
@@ -128,12 +136,40 @@ TEST_CASE("no window for a new file starts on a drive that cannot take it")
     {
         const auto chosen = stick.folder.getChildFile("Chosen");
         REQUIRE(chosen.createDirectory().wasOk());
-        std::optional<juce::String> whyNot;
-        rig.desk.chosenFolders()[0]->choose(chosen, [&whyNot](const juce::String& why) { whyNot = why; });
-        REQUIRE(rig.waitUntil([&] { return whyNot.has_value(); }));
-        CHECK(*whyNot == "");
+        rig.chooseForSongs(chosen);
         rig.desk.saveAs();
         CHECK(rig.whereTheWindowStarts() == chosen.getChildFile("There.rib"));
+    }
+    SUBCASE("Save as, when the folder that somebody has chosen for songs is on that drive by now")
+    {
+        rig.chooseForSongs(stick.drive); // Settings asks another disk here, and that one takes files.
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("There.rib"));
+    }
+    SUBCASE("Save as, after a song was saved in another folder")
+    {
+        const auto own = stick.folder.getChildFile("Own");
+        REQUIRE(own.createDirectory().wasOk());
+        rig.desk.saveAs();
+        rig.whereTheWindowStarts();
+        rig.choose(own.getChildFile("Bus.rib"));
+        rig.openAndRead(stick.song);
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts() == own.getChildFile("There.rib"));
+    }
+    SUBCASE("Save new keeps the new title")
+    {
+        rig.desk.saveNew(pathTo(stick.drive), "Here");
+        rig.answer("Other place");
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("Here.rib"));
+    }
+    SUBCASE("Save new keeps the title of a song that was never saved")
+    {
+        rig.desk.newSong();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == juce::File{}; }));
+        rig.desk.saveNew(pathTo(stick.drive), "Here");
+        rig.answer("Other place");
+        CHECK(rig.whereTheWindowStarts() == songs.getChildFile("Here.rib"));
     }
     SUBCASE("a new song, after one from that drive")
     {
@@ -155,6 +191,7 @@ TEST_CASE("no window for a new file starts on a drive that cannot take it")
         CHECK(rig.whereTheWindowStarts() == rig.folders.exports.getChildFile("There.png"));
     }
     CHECK(stick.isAsBefore());
+    CHECK_FALSE(stick.drive.getChildFile("Here.rib").exists());
 }
 
 TEST_CASE("a song that has to get another name anyway says nothing about its drive")
