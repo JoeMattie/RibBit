@@ -73,6 +73,7 @@ void LiveEngine::prepare(double sampleRate, int)
     auto next = std::make_unique<SongPlayer>(sampleRate);
     if (player)
         next->carryOnFrom(*player);
+    next->showHeardOn(&heard);
     player = std::move(next);
     framesOfDelay.store(player->delayFrames(), std::memory_order_relaxed);
     stepTimes.prepare(sampleRate);
@@ -93,6 +94,7 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
     player->setSolo(unpackSolo(packedSolo.load(std::memory_order_acquire)));
     const double secondsBefore = stepTimes.secondsMade();
     publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
+    heard.publish(inbox.songsTaken(), inbox.commandsTaken());
     publishSoundClock(now, secondsBefore);
     publishPlayhead();
     if (player->takeRefusal())
