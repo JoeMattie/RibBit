@@ -19,8 +19,8 @@ using ShelfPositions = std::map<Identity, int>;
 // them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
 //
 // A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
-// shelf sideways.
-class EffectShelf final : public juce::Viewport, private juce::FocusChangeListener {
+// shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose.
+class EffectShelf final : public juce::Viewport, private juce::FocusChangeListener, private juce::KeyListener {
 public:
     using WidthOf = std::function<int(const EffectKind&)>;
     static int usualWidth(const EffectKind& kind) { return kind.width; }
@@ -57,16 +57,20 @@ public:
 private:
     void visibleAreaChanged(const juce::Rectangle<int>&) override;
     void globalFocusChanged(juce::Component*) override;
+    bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
     void arrange();
-    void endSlide();
     int positionToShow(size_t place) const;
+    void slideToEffectWith(const juce::Component& control);
     void glide();
+    void stopSliding();
     void letGoOfSliders();
-    bool slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
+    bool takeWheel(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
+    std::optional<bool> slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
 
     // Movements of the wheel without a pause between them.
     struct WheelTurn {
-        bool slides;
+        std::optional<bool> slides; // Or it changes the slider below it. Nothing until that is clear.
+        float sideways = 0, upAndDown = 0;
         juce::Time last;
     };
 
@@ -89,7 +93,8 @@ private:
     } gliding{};
     juce::TimedCallback glideStep{[this] { glide(); }};
     std::optional<WheelTurn> turn;
-    SafePointer<juce::Component> pressed;  // The last press was here, and the focus may follow it.
+    bool isFlickOver = false;              // What a trackpad still reports of it does not count.
+    SafePointer<juce::Component> pressed;  // The last press was here, and it takes the focus with it.
     SafePointer<juce::Component> followed; // It had the focus when the shelf looked last.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectShelf)
