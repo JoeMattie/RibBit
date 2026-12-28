@@ -42,6 +42,7 @@ inline constexpr std::array everyColour{&look::Skin::page,
                                         &look::Skin::emptyPlace,
                                         &look::Skin::behindSongPicture,
                                         &look::Skin::behindKeys,
+                                        &look::Skin::behindSmallKeys,
                                         &look::Skin::whiteKey,
                                         &look::Skin::blackKey,
                                         &look::Skin::textOnWhiteKey,
@@ -53,7 +54,8 @@ inline constexpr std::array everyColour{&look::Skin::page,
                                         &look::Skin::goldOfC,
                                         &look::Skin::goldOfCEdge,
                                         &look::Skin::hotkey,
-                                        &look::Skin::textOnHotkey};
+                                        &look::Skin::textOnHotkey,
+                                        &look::Skin::logoPlate};
 // A new colour has to come into the list too. The room for them ends at a multiple of 8 bytes.
 static_assert((everyColour.size() * sizeof(juce::Colour) + 7) / 8 * 8 + sizeof(look::ColourRule) == sizeof(look::Skin));
 

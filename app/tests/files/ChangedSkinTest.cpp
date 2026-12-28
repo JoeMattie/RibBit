@@ -148,7 +148,7 @@ private:
         click(page(), "Options");
         look("options");
         press(page(), "Settings");
-        for (const auto* section : {"MIDI", "Folders", "Sound"}) {
+        for (const auto* section : {"MIDI", "Folders", "Skins", "Sound"}) {
             press(page(), section);
             look(juce::String{"settings: "} + section);
         }
@@ -204,5 +204,5 @@ TEST_CASE("wherever somebody is in the app, a page with new colours looks like o
         look::changeSkin({}, page.window);
         CHECK(areSame(page.picture(), before));
     });
-    CHECK(expected.size() == 19);
+    CHECK(expected.size() == 20);
 }

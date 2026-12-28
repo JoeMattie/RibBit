@@ -54,6 +54,7 @@ inline const juce::Colour& pattern = detail::current.pattern;
 inline const juce::Colour& emptyPlace = detail::current.emptyPlace;
 inline const juce::Colour& behindSongPicture = detail::current.behindSongPicture;
 inline const juce::Colour& behindKeys = detail::current.behindKeys;
+inline const juce::Colour& behindSmallKeys = detail::current.behindSmallKeys;
 inline const juce::Colour& whiteKey = detail::current.whiteKey;
 inline const juce::Colour& blackKey = detail::current.blackKey;
 inline const juce::Colour& textOnWhiteKey = detail::current.textOnWhiteKey;
@@ -66,6 +67,7 @@ inline const juce::Colour& goldOfC = detail::current.goldOfC;
 inline const juce::Colour& goldOfCEdge = detail::current.goldOfCEdge;
 inline const juce::Colour& hotkey = detail::current.hotkey;
 inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
+inline const juce::Colour& logoPlate = detail::current.logoPlate;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
