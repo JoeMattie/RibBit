@@ -43,6 +43,13 @@ std::vector<ControlName> behindEdit(int place, const Effect& effect)
     return names;
 }
 
+/// Empty when the keyboard is somewhere else.
+std::string_view settingWithKeyboard(const std::vector<mixer::BoxOfSetting>& boxes)
+{
+    const auto found = std::ranges::find_if(boxes, [](const auto& each) { return each.box.hasKeyboardFocus(true); });
+    return found != boxes.end() ? std::string_view{found->setting.id} : std::string_view{};
+}
+
 const Effect& effectIn(const Song& song, int place)
 {
     return song.effects[static_cast<size_t>(place)];
@@ -201,14 +208,20 @@ void MixerPanel::openLargeView(int place)
     open.emplace(OpenView{*view, *kind, place});
     view->open(place);
     cards[place]->showLargeViewOpen(true, view->hint());
+    std::string_view withKeyboard;
     if (auto* settings = view->settings()) {
-        shelf.showOnly(static_cast<size_t>(place));
+        withKeyboard = settingWithKeyboard(cards[place]->boxes());
+        cards[place]->standAsBox(true);
+        shelf.showOnly(static_cast<size_t>(place), mixer::boxWidth);
         addAndMakeVisible(settings);
     }
     const bool hasWayBack = view->settings() == nullptr; // Or the button beside the settings leads back.
     board.showPicture(view->picture(), place, hasWayBack);
     showSong();
     resized();
+    for (const auto& each : view->boxes())
+        if (each.setting.id == withKeyboard)
+            each.box.grabKeyboardFocus(); // Its slider on the pedal has gone.
 }
 
 bool MixerPanel::goBack()
@@ -225,6 +238,7 @@ bool MixerPanel::goBack()
     board.showAllSends();
     if (settings != nullptr) {
         removeChildComponent(settings);
+        cards[closing.place]->standAsBox(false);
         shelf.showAll();
     }
     resized();
@@ -531,19 +545,22 @@ void MixerPanel::showSong()
 /// All in one go, because each picture of the window costs time, however little of it is new.
 void MixerPanel::moveWithSound()
 {
-    const auto now = mixer::LevelMeters::Clock::now();
+    const auto now = clock();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
     followReverbs(now);
+    followPumpers(now);
     if (open)
         open->view.moveWithSound();
 }
 
 void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
 {
-    const auto isRadarInView = [this](const auto* card) { return card->hasRadar() && shelf.isInView(*card); };
-    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isRadarInView));
+    const auto isOneInView = [this](const auto* card) {
+        return (card->hasRadar() || card->hasStereo()) && shelf.isInView(*card);
+    };
+    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isOneInView));
     // Without a sound device, the engine would give the last number for ever.
     const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
     if (squash.update(workedOut, now, context.heard.delaySeconds()))
@@ -573,6 +590,20 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
     for (auto* card : cards)
         if (isOceanInView(card))
             card->swimOn(seconds);
+}
+
+// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
+void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
+{
+    // Also while none is in view, so that it is right at once when one comes.
+    motion.update(context.engine, now, context.heard.delaySeconds());
+    const auto& heard = context.heard.heard();
+    const bool dances =
+        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
+    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
+    for (auto* card : cards)
+        if (card->hasStereo() && shelf.isInView(*card))
+            card->danceTo(halfSteps);
 }
 
 void MixerPanel::showNeedles()

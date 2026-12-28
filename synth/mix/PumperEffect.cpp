@@ -31,6 +31,13 @@ HeardValue withinRange(HeardValue value, float partsInOne = 1)
     return {std::min(std::max(lowest, value.now), highest), value.slides};
 }
 
+/// Silence has no number of decibels, so it counts as 100. A gain can be a hair below 0 while Depth slides to 100%.
+float decibelsBelowWhole(float gain)
+{
+    constexpr float quietest = 0.00001f;
+    return std::clamp(-20 * std::log10(std::max(gain, quietest)), 0.0f, 100.0f);
+}
+
 /// From 0 to 1 without a corner at either end.
 double curve(double share)
 {
@@ -108,12 +115,23 @@ void PumperEffect::arrive()
     stretch.reset();
 }
 
-void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place)
+void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, Squash* shown)
 {
     const int frames = tracks.front().frames();
     followRounds(place);
-    for (int done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, place, done, std::min(mostAtOnce, frames - done));
+    const bool isHeard = std::ranges::any_of(amountOf, isUsed);
+    float lowest = 1;
+    float last = 1;
+    for (int done = 0; done < frames; done += mostAtOnce) {
+        const int count = std::min(mostAtOnce, frames - done);
+        letThrough(tracks, place, done, count);
+        if (shown == nullptr || !isIn)
+            continue;
+        last = isHeard ? gain : gainUnheard(place, done + count - 1);
+        lowest = std::min(lowest, last); // Between two of these looks is less than a thousandth of a second.
+    }
+    if (shown != nullptr && isIn)
+        *shown = {.most = decibelsBelowWhole(lowest), .last = decibelsBelowWhole(last)};
 }
 
 /// Without Sync, the place in a round is the time since the pattern began. When Speed or the tempo changes late in a
@@ -171,6 +189,13 @@ float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
     else
         gain += std::copysign(most, aim - gain);
     return gain;
+}
+
+/// The same for a picture while nothing goes through. No jump clicks then.
+float PumperEffect::gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const
+{
+    const Duck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+    return place ? 1 - depth.now() * static_cast<float>(1 - openness(*place, frame, duck)) : 1.0f;
 }
 
 /// How far the sound is back, from 0 to 1. It goes by nothing but the place, so it is the same each time.

@@ -15,8 +15,8 @@ inline juce::String wordsOfWayBack()
 // hold something in it.
 //
 // Most have only the picture. The rack stays below it, and the button on the glass of the pedal closes the view, as the
-// one above Master does. For an effect that has no pedal, the view can bring settings of its own instead. They take the
-// place of the rack.
+// one above Master does. A view can also bring settings of its own. They take the place of the rack, and the effect
+// stands beside them as a small box instead of its pedal.
 class LargeView {
 public:
     virtual ~LargeView() = default;

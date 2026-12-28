@@ -206,7 +206,7 @@ TEST_CASE("keys for a step cost the sound thread no memory")
     }
 }
 
-TEST_CASE("keys for a step can be sent, and both readers can follow, while another thread plays")
+TEST_CASE("keys for a step can be sent, and all readers can follow, while another thread plays")
 {
     Rig rig;
     std::atomic<bool> finished{false};
@@ -214,12 +214,14 @@ TEST_CASE("keys for a step can be sent, and both readers can follow, while anoth
         while (!finished)
             rig.hear(64);
     });
-    std::uint32_t seenByLine = 0, seenByRecording = 0;
+    std::uint32_t seenByLine = 0, seenByRecording = 0, seenByMixer = 0;
     const auto follow = [&] {
         while (const auto step = rig.engine.nextStepCrossing(StepReader::line))
             seenByLine = step->visit;
         while (const auto step = rig.engine.nextStepCrossing(StepReader::recording))
             seenByRecording = step->visit;
+        while (const auto step = rig.engine.nextStepCrossing(StepReader::mixer))
+            seenByMixer = step->visit;
     };
     while (seenByRecording < 200) {
         follow();
@@ -234,6 +236,7 @@ TEST_CASE("keys for a step can be sent, and both readers can follow, while anoth
     soundThread.join();
     follow();
     CHECK(seenByLine == seenByRecording);
+    CHECK(seenByMixer == seenByRecording);
 }
 
 TEST_CASE("keys that are added to a key change its chord, and never a note of the song or of another track")

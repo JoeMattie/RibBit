@@ -1134,15 +1134,40 @@ TEST_CASE("behind the SONG window, no shortcut changes the song")
     CHECK(rig.app.editor.song() != before); // The key does work when the grid can be seen.
 }
 
-TEST_CASE("the keys that close the app get past the SONG window")
+TEST_CASE("the keys that close the app get past the SONG window, a message and a question")
 {
-    PageRig rig;
-    rig.openSongWindow();
-    for (const auto& key : {KeyPress{'q', command, 0}, KeyPress{'w', command, 0},
-                            KeyPress{KeyPress::F4Key, juce::ModifierKeys::altModifier, 0}}) {
-        CAPTURE(key.getTextDescription());
-        // When nothing in the window uses a key, the system does.
-        CHECK_FALSE(rig.window.getPeer()->handleKeyPress(key));
+#if JUCE_MAC
+    constexpr int keyOfWindow = 'w'; // macOS does nothing with Cmd+W here.
+#else
+    constexpr int keyOfWindow = 0;
+#endif
+    const auto message = questions::nothingToExport({ErrorKind::refused, "No notes."});
+    const auto choice = questions::saveChanges("Bus");
+    for (const auto& inFront : {std::optional<Question>{}, std::optional{message}, std::optional{choice}}) {
+        for (const auto& key : {KeyPress{'q', command, 0}, KeyPress{'w', command, 0},
+                                KeyPress{KeyPress::F4Key, juce::ModifierKeys::altModifier, 0}}) {
+            CAPTURE(key.getTextDescription());
+            CAPTURE(inFront.value_or(Question{}).title);
+            PageRig rig;
+            int closed = 0;
+            rig.window.onClose = [&] { rig.desk.close([&closed] { ++closed; }); };
+            rig.openSongWindow();
+            if (inFront) {
+                rig.desk.ask(*inFront, {});
+                rig.settle();
+                REQUIRE(rig.box() != nullptr);
+            }
+
+            const auto isUsed = rig.window.getPeer()->handleKeyPress(key);
+            CHECK(isUsed == key.isKeyCode(keyOfWindow));
+            if (!isUsed)
+                rig.window.closeButtonPressed(); // When nothing in the window uses a key, the system does.
+            rig.settle();
+            const auto isChoice = inFront && !inFront->isMessage();
+            CHECK(closed == (isChoice ? 0 : 1));
+            CHECK(rig.desk.isClosingHeldUp() == isChoice);
+            CHECK((rig.box() != nullptr) == isChoice);
+        }
     }
 }
 

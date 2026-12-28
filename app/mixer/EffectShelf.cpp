@@ -156,11 +156,11 @@ void EffectShelf::arrange()
         cards[place]->setBounds(places[place].getStart(), 0, places[place].getLength(), row.getHeight());
 }
 
-void EffectShelf::showOnly(size_t place)
+void EffectShelf::showOnly(size_t place, int width)
 {
     takeFromHand();
     letGoOfSliders();
-    only = Only{place, places[place].getLength(), position()};
+    only = Only{place, width, position()};
     arrange();
 }
 
