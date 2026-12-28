@@ -241,7 +241,7 @@ TEST_CASE("while the song plays, another sound is left to its audible notes, and
          false},
         {"notes of the instrument on four tracks that are muted together",
          [&](ChoosingRig& rig) {
-             changeAll(rig, {addPatternIn({0, 1}), setSlot(0, {5, 1}, below), setInstrumentOfNotes(0, topRow, two),
+             changeAll(rig, {setSlot(0, {5, 1}, below), setInstrumentOfNotes(0, topRow, two),
                              setTrackGroupMuted(1, true)});
          },
          false},
