@@ -50,11 +50,6 @@ float dirtAt(float drive)
     return way * way * (3 - 2 * way);
 }
 
-float restOf(float bias)
-{
-    return bias / std::sqrt(1 + bias * bias);
-}
-
 } // namespace
 
 TubeRates::TubeRates(double sampleRate)
@@ -69,7 +64,7 @@ TubeRates::TubeRates(double sampleRate)
     roundStep = stepAt(roundedAbove);
     coupleStep = stepAt(coupledAbove);
     directStep = stepAt(letOutAbove);
-    secondRest = restOf(secondBias);
+    secondRest = SoftBend::of(secondBias);
 }
 
 TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
@@ -83,7 +78,7 @@ TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
     knobs.dirty = gain * dirt * gainOf(makeupAt(drive));
     knobs.firstGain = 1.5f * std::pow(20.0f, drive);
     knobs.firstBias = leastBias + coldness * knobs.firstGain;
-    knobs.firstRest = restOf(knobs.firstBias);
+    knobs.firstRest = SoftBend::of(knobs.firstBias);
     knobs.secondGain = 1 + 3 * drive;
     knobs.toneStep = static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
     return knobs;
@@ -186,15 +181,8 @@ void Tubes::forget(std::size_t lane)
 void Tubes::warmUp(State& state, TubeKnobs knobs)
 {
     const auto warm = [](Tube& tube, float gain, float bias) {
-        const Lanes rounded = tube.rounded;
-        Lanes bent;
-        Lanes root;
-        for (std::size_t lane = 0; lane < laneCount; ++lane) {
-            bent[lane] = gain * rounded[lane] + bias;
-            root[lane] = std::sqrt(1 + bent[lane] * bent[lane]);
-        }
-        tube.bent = bent;
-        tube.root = root;
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            tube.bend.startAt(lane, gain * tube.rounded[lane] + bias);
     };
     warm(state.first, knobs.firstGain, knobs.firstBias);
     warm(state.second, knobs.secondGain, secondBias);
@@ -204,14 +192,6 @@ void Tubes::warmUp(State& state, TubeKnobs knobs)
 void Tubes::glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const TubeKnobs> knobs,
     const TubeRates& rates)
 {
-    // The average of x / sqrt(1 + x * x) between two values is their sum, divided by the sum of the two roots.
-    const auto bend = [](Tube& tube, std::size_t lane, float value) {
-        const float root = std::sqrt(1 + value * value);
-        const float average = (tube.bent[lane] + value) / (tube.root[lane] + root);
-        tube.bent[lane] = value;
-        tube.root[lane] = root;
-        return average;
-    };
     State now = state;
     const TubeRates steps = rates;
     const std::size_t inFrame = rates.isFourTimes ? 4 : 2;
@@ -229,14 +209,14 @@ void Tubes::glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::
                 now.low[lane] += steps.lowStep * (sound[lane] - now.low[lane]);
                 const float thinned = sound[lane] - thinning * now.low[lane];
                 now.first.rounded[lane] += steps.roundStep * (thinned - now.first.rounded[lane]);
-                const float warm
-                    = bend(now.first, lane, all.firstGain * now.first.rounded[lane] + all.firstBias) - all.firstRest;
+                const float intoFirst = all.firstGain * now.first.rounded[lane] + all.firstBias;
+                const float warm = now.first.bend.next(lane, intoFirst) - all.firstRest;
 
                 now.coupled[lane] += steps.coupleStep * (warm - now.coupled[lane]);
                 now.second.rounded[lane]
                     += steps.roundStep * (warm - now.coupled[lane] - now.second.rounded[lane]);
-                const float square
-                    = bend(now.second, lane, all.secondGain * now.second.rounded[lane] + secondBias) - steps.secondRest;
+                const float intoSecond = all.secondGain * now.second.rounded[lane] + secondBias;
+                const float square = now.second.bend.next(lane, intoSecond) - steps.secondRest;
 
                 now.bright[lane] += all.toneStep * (square - now.bright[lane]);
                 now.direct[lane] += steps.directStep * (now.bright[lane] - now.direct[lane]);
