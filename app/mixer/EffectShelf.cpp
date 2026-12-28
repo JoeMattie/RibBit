@@ -102,6 +102,13 @@ void EffectShelf::arrange()
 {
     if (getWidth() == 0)
         return;
+    for (size_t place = 0; place < cards.size(); ++place)
+        cards[place]->setVisible(!only || place == only->place); // The keyboard cannot reach the others then.
+    if (only) {
+        row.setSize(getWidth(), getHeight());
+        cards[only->place]->setBounds(row.getLocalBounds().withWidth(only->width));
+        return;
+    }
     std::vector<std::optional<int>> widths;
     for (const auto& effect : shown) {
         const auto* kind = kindOf(effect);
@@ -113,6 +120,34 @@ void EffectShelf::arrange()
     row.setSize(end, end > getWidth() ? getHeight() - barHeight - spaceAboveBar : getHeight());
     for (size_t place = 0; place < cards.size(); ++place)
         cards[place]->setBounds(places[place].getStart(), 0, places[place].getLength(), row.getHeight());
+}
+
+void EffectShelf::showOnly(size_t place)
+{
+    endSlide();
+    letGoOfSliders();
+    only = Only{place, places[place].getLength(), position()};
+    setScrollOnDragMode(ScrollOnDragMode::never);
+    arrange();
+}
+
+void EffectShelf::showAll()
+{
+    endSlide();
+    const auto alone = std::exchange(only, std::nullopt);
+    arrange();
+    slideTo(alone->position);
+    slideTo(positionToShow(alone->place)); // Undo may have put something before it.
+}
+
+// JUCE ends the momentum of a drag only when its bar is pressed. So this says that it was.
+void EffectShelf::endSlide()
+{
+    glideStep.stopTimer();
+    auto& bar = getHorizontalScrollBar();
+    const auto now = juce::Time::getCurrentTime();
+    Viewport::mouseDown(
+        {juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0, 0, 0, 0, 0, &bar, &bar, now, {}, now, 1, false});
 }
 
 void EffectShelf::resized()
@@ -134,6 +169,8 @@ void EffectShelf::slideTo(int newPosition)
 
 int EffectShelf::positionToShow(size_t place) const
 {
+    if (only)
+        return position();
     const auto wanted = places[place];
     const auto inView = juce::Range<int>::withStartAndLength(position(), getWidth());
     if (wanted.getStart() < inView.getStart() || wanted.getLength() > getWidth())
@@ -179,6 +216,8 @@ void EffectShelf::letGoOfSliders()
 void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     glideStep.stopTimer();
+    if (!only) // Not before, or a hand that was down when the others came back would take them along.
+        setScrollOnDragMode(ScrollOnDragMode::all);
     Viewport::mouseDown(event);
     pressed = event.eventComponent;
 }

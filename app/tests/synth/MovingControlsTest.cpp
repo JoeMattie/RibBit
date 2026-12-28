@@ -221,7 +221,8 @@ TEST_CASE("a turn begins at the number on the screen, and one Undo brings back t
         {"a notch down", [](ControlTile& tile) { Pointer{tile}.turnWheel(-1); }},
         {"an arrow key", [](ControlTile& tile) { CHECK(tile.keyPressed(up)); }},
         {"an arrow key with Shift", [](ControlTile& tile) { CHECK(tile.keyPressed(shiftUp)); }},
-        {"a drag", [](ControlTile& tile) {
+        {"a drag",
+         [](ControlTile& tile) {
              Pointer finger{tile};
              finger.press();
              finger.moveBy(0, -10);

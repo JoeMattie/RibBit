@@ -38,6 +38,9 @@ protected:
         return isHeld && isFromOther(press) && holder->isDragging(); // If not, its release never arrived.
     }
 
+    /// Escape was pressed. This is the moment to end the drag, if the value was meant for something that is gone.
+    virtual void beforeTakeBack() {}
+
 private:
     void takeBack();
 

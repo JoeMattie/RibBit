@@ -666,8 +666,8 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
     picture.slots = slotsOf(song, column);
     if (picture.back) {
         picture.back = automationOf(song, column);
-        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(),
-                                                 workspace.shownPlace(), {picture.slots, *picture.back});
+        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(), workspace.shownPlace(),
+                                                 {picture.slots, *picture.back});
     }
 }
 

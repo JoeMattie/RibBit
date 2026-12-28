@@ -3,6 +3,7 @@
 
 #include "../DoubleClickTime.h"
 #include "PageWithButtons.h"
+#include "mixer/EqCurve.h"
 #include "synth/ControlTile.h"
 
 using namespace iconsequence;
@@ -74,6 +75,22 @@ struct DragPage : PageWithButtons {
     const bool hasPanel;
     juce::Component* held = nullptr;
     juce::Point<int> at;
+};
+
+// The mixer with this effect in FX 4. An EQ has its large view open.
+struct EffectPage : DragPage {
+    explicit EffectPage(const Effect& effect) : DragPage("Mixer")
+    {
+        REQUIRE(workspace.change(setEffect(3, effect)));
+        deliverChanges();
+        if (std::holds_alternative<Eq>(effect))
+            find(page, "Edit FX 4").onClick();
+        deliverMessages();
+    }
+
+    Eq eq() const { return std::get<Eq>(now().effects[3]); }
+    mixer::EqCurve& curve() { return find<mixer::EqCurve>(page, "Curve of the EQ"); }
+    bool isOpen() { return !all<mixer::EqCurve>().empty(); }
 };
 
 void changeTempoTo(DragPage& rig, int tempo)
@@ -152,6 +169,108 @@ TEST_CASE("Escape takes out of an armed automation note what the drag has put th
         rig.release();
         CHECK(rig.now() == kept); // The note goes back to what it had, and does not lose it.
     }
+}
+
+TEST_CASE(
+    "Escape takes back the drag of a point of an EQ, and after that leaves its large view before the mixer closes")
+{
+    DragPage rig{"Mixer"};
+    REQUIRE(rig.workspace.change(setEffect(3, Eq{})));
+    rig.deliverChanges();
+    find(rig.page, "Edit FX 4").onClick();
+    const auto before = rig.now();
+    auto& curve = find<mixer::EqCurve>(rig.page, "Curve of the EQ");
+    const auto point = curve.placeOf(1000, 0);
+    rig.window.pressAt(curve, point, rig.time += 5000);
+    for (const float distance : {10.0f, 20.0f, 30.0f})
+        rig.window.dragTo(curve, point.translated(distance, -distance), rig.time += 20);
+    deliverMessages();
+    REQUIRE(rig.now() != before);
+    rig.escape();
+    CHECK(rig.now() == before);
+    rig.window.dragTo(curve, point.translated(-20.0f, 20.0f), rig.time += 20);
+    rig.window.releaseAt(curve, point.translated(-20.0f, 20.0f), rig.time += 20);
+    deliverMessages();
+    CHECK(rig.now() == before);
+    CHECK(curve.isShowing());
+
+    rig.escape();
+    CHECK_FALSE(curve.isShowing());
+    CHECK(rig.isPanelOpen());
+    rig.escape();
+    deliverMessages();
+    CHECK_FALSE(rig.isPanelOpen());
+}
+
+TEST_CASE("Escape brings back a setting of an effect exactly, also from between two steps of its box")
+{
+    Eq eq;
+    eq.bands[1] = {.frequency = EqFrequency{441}, .gain = EqGain{-1}, .q = EqQ{17}};
+    const Reverb reverb{.length = ReverbLength{2345}, .lowCut = LowCut{123}, .highCut = HighCut{4321}};
+    const std::vector<std::pair<const char*, Effect>> boxes{
+        {"Band 2 Frequency", eq},
+        {"Band 2 Gain", eq},
+        {"Band 2 Q", eq},
+        {"FX 4 Reverb Length", reverb},
+        {"FX 4 Reverb Low cut", reverb},
+        {"FX 4 Reverb High cut", reverb},
+    };
+    for (const auto& [name, effect] : boxes)
+        for (const bool comesBack : {false, true}) {
+            CAPTURE(juce::String{name});
+            CAPTURE(comesBack);
+            EffectPage rig{effect};
+            const auto before = rig.now();
+            const auto undoStep = rig.app.editor.undoStepNumber();
+            rig.drag(name);
+            REQUIRE(rig.now() != before);
+            if (comesBack)
+                rig.moveTo(0);
+            rig.escape();
+            CHECK(rig.now() == before);
+            CHECK(rig.app.editor.undoStepNumber() == undoStep);
+            rig.release();
+            CHECK(rig.now() == before);
+        }
+}
+
+TEST_CASE("Escape writes nothing into a song that came during the drag of an EQ, and that nobody has shown yet")
+{
+    for (const bool isPoint : {true, false}) {
+        CAPTURE(isPoint);
+        EffectPage rig{Eq{}};
+        const auto point = rig.curve().placeOf(1000, 0);
+        if (isPoint) {
+            rig.window.pressAt(rig.curve(), point, rig.time += 5000);
+            rig.window.dragTo(rig.curve(), point.translated(30.0f, -30.0f), rig.time += 20);
+        } else {
+            rig.drag("Band 3 Frequency");
+        }
+        REQUIRE(rig.eq() != Eq{});
+        Song other = makeNewSong();
+        Eq another;
+        another.bands[4].gain = EqGain{9};
+        other.effects[3] = another;
+        REQUIRE(rig.workspace.openSong(other).ok());
+        rig.escape();
+        CHECK(rig.eq() == another);
+        rig.window.releaseAt(rig.page, {1.0f, 1.0f}, rig.time += 20);
+        deliverMessages();
+        CHECK(rig.eq() == another);
+    }
+}
+
+TEST_CASE("after Escape has closed the large view of an EQ, the keyboard is at Edit")
+{
+    EffectPage rig{Eq{}};
+    auto& box = find<juce::Component>(rig.page, "Band 3 Frequency");
+    rig.clickAt(box, box.getLocalBounds().toFloat().getCentre());
+    REQUIRE(box.hasKeyboardFocus(false));
+    rig.escape();
+    REQUIRE_FALSE(rig.isOpen());
+    rig.type(juce::KeyPress::returnKey);
+    CHECK(rig.eq().isOn);
+    CHECK(rig.isOpen());
 }
 
 TEST_CASE("after Escape, the slider and its number show the value from before the drag")

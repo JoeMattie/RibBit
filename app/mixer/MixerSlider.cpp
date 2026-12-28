@@ -25,6 +25,7 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
+    onPress();
     EscapableSlider::mouseDown(event);
 }
 

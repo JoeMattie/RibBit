@@ -38,6 +38,8 @@ void EscapableSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void EscapableSlider::takeBack()
 {
+    if (!isDragOver)
+        beforeTakeBack();
     if (!std::exchange(isDragOver, true))
         onTakeBack(valueBeforeDrag);
 }
