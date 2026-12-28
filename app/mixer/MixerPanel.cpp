@@ -28,6 +28,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     addAndMakeVisible(shelf);
     shelf.slideTo(positions[shownSong]);
     shelf.onSlide = [this] { positions[shownSong] = shelf.position(); };
+    board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
 
     context.songChanges.addChangeListener(this);
     showSong();
@@ -118,6 +119,7 @@ void MixerPanel::change(const juce::Component& slider, const Command& command)
     }
     beginOrGoOn(slider);
     context.workspace.change(command, this);
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
 }
 
 void MixerPanel::press(const Command& command)
@@ -125,6 +127,7 @@ void MixerPanel::press(const Command& command)
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
         context.workspace.change(command);
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong(); // A screen reader may have switched the button by itself.
 }
 
@@ -179,7 +182,7 @@ void MixerPanel::showSong()
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
-    shelf.show(song.effects);
+    showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (isOtherSong)
         shelf.slideTo(position);
     showWhatIsInNote();
@@ -190,6 +193,12 @@ void MixerPanel::moveMeters()
     const auto now = mixer::LevelMeters::Clock::now();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
+}
+
+void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
+{
+    shelf.show(context.editor.song().effects, by);
+    board.linkNames(shelf.canSlide());
 }
 
 void MixerPanel::showWhatIsInNote()
@@ -209,6 +218,7 @@ void MixerPanel::showWhatIsInNote()
 void MixerPanel::resized()
 {
     shelf.setBounds(getLocalBounds());
+    board.linkNames(shelf.canSlide());
 }
 
 } // namespace iconsequence

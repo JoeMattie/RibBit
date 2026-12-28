@@ -10,6 +10,7 @@ namespace {
 constexpr int spaceBetweenPlaces = 8;
 constexpr int narrowestEmpty = 56, widestEmpty = 150;
 constexpr int barHeight = 12, spaceAboveBar = 3;
+constexpr float glideMilliseconds = 200;
 
 void keepPressesOnControls(juce::Component& parent)
 {
@@ -19,6 +20,14 @@ void keepPressesOnControls(juce::Component& parent)
         else
             keepPressesOnControls(*child);
     }
+}
+
+std::optional<size_t> onlyChange(const EffectPlaces& before, const EffectPlaces& now)
+{
+    const auto change = std::ranges::mismatch(before, now);
+    if (change.in1 == before.end() || !std::equal(change.in1 + 1, before.end(), change.in2 + 1))
+        return std::nullopt;
+    return static_cast<size_t>(change.in1 - before.begin());
 }
 } // namespace
 
@@ -74,19 +83,19 @@ void EffectShelf::add(EffectCard& card)
         };
 }
 
-void EffectShelf::show(const EffectPlaces& effects)
+void EffectShelf::show(const EffectPlaces& effects, ChangedBy by)
 {
-    auto now = kinds;
-    std::ranges::transform(effects, now.begin(), kindOf);
-    const auto before = std::exchange(kinds, now);
-    if (before == now)
+    const auto before = std::exchange(shown, effects);
+    const auto place = onlyChange(before, shown);
+    const bool hasNewKind = !std::ranges::equal(before, shown, {}, kindOf, kindOf);
+    if (hasNewKind)
+        arrange();
+    if (!place || places.empty())
         return;
-    const auto change = std::ranges::mismatch(before, now);
-    const auto place = static_cast<size_t>(change.in1 - before.begin());
-    const bool isOnlyOne = std::equal(change.in1 + 1, before.end(), change.in2 + 1);
-    arrange();
-    if (isOnlyOne && !places.empty())
-        bringIntoView(place);
+    if (hasNewKind)
+        slideTo(positionToShow(*place));
+    else if (by == ChangedBy::elsewhere)
+        glideTo(*place);
 }
 
 void EffectShelf::arrange()
@@ -94,8 +103,10 @@ void EffectShelf::arrange()
     if (getWidth() == 0)
         return;
     std::vector<std::optional<int>> widths;
-    for (const auto* kind : kinds)
+    for (const auto& effect : shown) {
+        const auto* kind = kindOf(effect);
         widths.push_back(kind != nullptr ? std::optional{widthOf(*kind)} : std::nullopt);
+    }
     if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
         letGoOfSliders();
     const int end = places.back().getEnd();
@@ -114,20 +125,38 @@ void EffectShelf::resized()
 
 void EffectShelf::slideTo(int newPosition)
 {
+    glideStep.stopTimer();
     if (getWidth() == 0)
         positionToCome = newPosition;
     else
         setViewPosition(newPosition, 0);
 }
 
-void EffectShelf::bringIntoView(size_t place)
+int EffectShelf::positionToShow(size_t place) const
 {
     const auto wanted = places[place];
-    const auto shown = juce::Range<int>::withStartAndLength(position(), getWidth());
-    if (wanted.getStart() < shown.getStart() || wanted.getLength() > getWidth())
-        slideTo(wanted.getStart());
-    else if (wanted.getEnd() > shown.getEnd())
-        slideTo(wanted.getEnd() - getWidth());
+    const auto inView = juce::Range<int>::withStartAndLength(position(), getWidth());
+    if (wanted.getStart() < inView.getStart() || wanted.getLength() > getWidth())
+        return wanted.getStart();
+    return wanted.getEnd() > inView.getEnd() ? wanted.getEnd() - getWidth() : position();
+}
+
+void EffectShelf::glideTo(size_t place)
+{
+    if (places.empty() || positionToShow(place) == position())
+        return;
+    gliding = {position(), positionToShow(place), juce::Time::getMillisecondCounter()};
+    glideStep.startTimerHz(60);
+}
+
+// Quickly at first, and slower towards the end.
+void EffectShelf::glide()
+{
+    const auto passed = static_cast<float>(juce::Time::getMillisecondCounter() - gliding.began);
+    const auto left = 1.0f - std::min(passed / glideMilliseconds, 1.0f);
+    setViewPosition(gliding.to - juce::roundToInt(static_cast<float>(gliding.to - gliding.from) * left * left), 0);
+    if (passed >= glideMilliseconds)
+        glideStep.stopTimer();
 }
 
 void EffectShelf::visibleAreaChanged(const juce::Rectangle<int>&)
@@ -149,6 +178,7 @@ void EffectShelf::letGoOfSliders()
 
 void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
+    glideStep.stopTimer();
     Viewport::mouseDown(event);
     pressed = event.eventComponent;
 }
@@ -164,7 +194,7 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
     pressed = nullptr;
     const auto card = std::ranges::find_if(cards, [&](const EffectCard* each) { return each->isParentOf(focused); });
     if (hasMoved && !isByPress && card != cards.end() && !places.empty())
-        bringIntoView(static_cast<size_t>(card - cards.begin()));
+        slideTo(positionToShow(static_cast<size_t>(card - cards.begin())));
 }
 
 // The wheel
@@ -172,8 +202,10 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
 void EffectShelf::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     constexpr bool isOverSlider = false;
-    if (slidesWith(event, wheel, isOverSlider))
-        Viewport::mouseWheelMove(event, wheel);
+    if (!slidesWith(event, wheel, isOverSlider))
+        return;
+    glideStep.stopTimer();
+    Viewport::mouseWheelMove(event, wheel);
 }
 
 // A turn goes on with what it has begun. Otherwise the next slider that comes under the pointer would change.

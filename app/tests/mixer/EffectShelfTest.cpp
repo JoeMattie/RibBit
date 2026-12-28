@@ -134,6 +134,7 @@ TEST_CASE("with the boxes of today, eight effects fit and nothing slides")
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
     CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 149, 0, 149, 165});
+    CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
 }
 
 TEST_CASE("the wheel over a slider changes it up and down, and slides the shelf sideways")
@@ -334,4 +335,63 @@ TEST_CASE("the shelf is where it was when the mixer opens again, and at its begi
     REQUIRE(rig.app.workspace.openSong(other).ok());
     rig.settle();
     CHECK(rig.shelf().position() == 0);
+}
+
+TEST_CASE("the name of a place beside the sends leads to its effect")
+{
+    ShelfRig rig;
+    auto& name = test::find(rig.board(), "Show FX 8");
+    REQUIRE(name.isVisible());
+    name.onClick();
+    test::letTimeGoBy(50); // Far from the end, because a busy computer adds some time of its own.
+    const int onTheWay = rig.shelf().position();
+    CHECK(onTheWay > 0);
+    CHECK_FALSE(rig.isWhole(8));
+    SUBCASE("after a moment")
+    {
+        test::letTimeGoBy(300);
+        CHECK(rig.placeOf(8).getEnd() == room);
+    }
+    SUBCASE("unless the wheel says something else")
+    {
+        rig.turnAt(rig.card(3), besideName, 0, oneNotch);
+        const int position = rig.shelf().position();
+        CHECK(position < onTheWay);
+        test::letTimeGoBy(300);
+        CHECK(rig.shelf().position() == position);
+    }
+}
+
+TEST_CASE("a setting that Undo changes comes into view, and one below a hand does not slide away")
+{
+    ShelfRig rig;
+    const auto positionLater = [&] {
+        rig.settle();
+        test::letTimeGoBy(300);
+        return rig.shelf().position();
+    };
+    SUBCASE("Undo")
+    {
+        rig.turn(rig.left(), 0, oneNotch);
+        rig.shelf().slideTo(1000);
+        const int end = rig.shelf().position();
+        CHECK(positionLater() == end);
+        rig.app.workspace.undo();
+        CHECK(positionLater() == 0);
+    }
+    rig.shelf().slideTo(200);
+    REQUIRE_FALSE(rig.isWhole(1));
+    SUBCASE("the wheel")
+    {
+        const int before = rig.setting(1, "Volume").amount();
+        rig.turn(rig.setting(1, "Volume"), 0, -oneNotch);
+        REQUIRE(rig.setting(1, "Volume").amount() < before);
+        CHECK(positionLater() == 200);
+    }
+    SUBCASE("a button")
+    {
+        test::find(*rig.panel, "FX 1 on").onClick();
+        REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+        CHECK(positionLater() == 200);
+    }
 }

@@ -41,6 +41,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
     void showSong();
+    void showOnShelf(mixer::EffectShelf::ChangedBy);
     void moveMeters();
 
     AppContext& context;

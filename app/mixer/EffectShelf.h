@@ -32,10 +32,15 @@ public:
 
     // Gives every effect its width. A place where one has come or gone comes into view as a whole. What is left of it
     // stays, because empty places are as narrow as they get whenever the shelf slides.
-    void show(const EffectPlaces&);
+    //
+    // A setting that changed elsewhere, such as by Undo, comes into view as well. Below a hand, nothing slides away.
+    enum class ChangedBy { hand, elsewhere };
+    void show(const EffectPlaces&, ChangedBy);
 
+    bool canSlide() const { return row.getWidth() > getWidth(); }
     int position() const { return getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
+    void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
 
     void resized() override;
@@ -48,7 +53,8 @@ private:
     void visibleAreaChanged(const juce::Rectangle<int>&) override;
     void globalFocusChanged(juce::Component*) override;
     void arrange();
-    void bringIntoView(size_t place);
+    int positionToShow(size_t place) const;
+    void glide();
     void letGoOfSliders();
     bool slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
 
@@ -61,10 +67,15 @@ private:
     const WidthOf widthOf;
     juce::Component row;
     std::vector<EffectCard*> cards;
-    std::array<const EffectKind*, effectPlaceCount> kinds{};
+    EffectPlaces shown{};
     PlacesOnShelf places;
     std::optional<int> positionToCome; // Once the shelf has a size.
     int lastPosition = 0;
+    struct Glide {
+        int from, to;
+        juce::uint32 began;
+    } gliding{};
+    juce::TimedCallback glideStep{[this] { glide(); }};
     std::optional<WheelTurn> turn;
     SafePointer<juce::Component> pressed;  // The last press was here, and the focus may follow it.
     SafePointer<juce::Component> followed; // It had the focus when the shelf looked last.
