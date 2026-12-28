@@ -557,9 +557,9 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     title.insertTextAtCaret("Night tram"); // Then both buttons that save have something to do.
     rig.settle();
     CHECK(parts() == "Title, Author, New, Rename, Save new, Export project file, Export WAV, MP3 or MIDI, "
-                     "Save picture, Gallery, List, Close, Path, Folders and songs, Cancel");
+                     "Save picture, Version mode, Gallery, List, Close, Path, Folders and songs, Cancel");
     rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
-    CHECK(parts() == "Title, Author, New, Overwrite, Gallery, List, Close, Path, Folders and songs, "
+    CHECK(parts() == "Title, Author, New, Overwrite, Version mode, Gallery, List, Close, Path, Folders and songs, "
                      "Open, Cancel, Delete");
 }
 

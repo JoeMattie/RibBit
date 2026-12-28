@@ -30,7 +30,7 @@ struct AlfaRig : SynthRig {
 
     void choose(const char* name)
     {
-        test::press(*page, name);
+        pressInList(name);
         settle();
     }
 
@@ -107,9 +107,9 @@ struct AlfaRig : SynthRig {
 juce::Image aboveRenameAndDelete(SynthRig& rig)
 {
     const auto& rename = test::buttonNamed(*rig.page, "Rename");
-    const auto& underneath = test::buttonNamed(*rig.page, "Show controls"); // As wide as both.
+    const auto& edit = test::buttonNamed(*rig.page, "Edit"); // As wide as both.
     return rename.getParentComponent()->createComponentSnapshot(
-        underneath.getBounds().withTop(0).withBottom(rename.getY()));
+        edit.getBounds().withTop(0).withBottom(rename.getY()));
 }
 
 bool looksTheSame(const juce::Image& one, const juce::Image& other)
@@ -223,7 +223,7 @@ TEST_CASE("in an opened song the name decides, and the question before Delete na
     SUBCASE("a copy of the older settings has another name")
     {
         rig.turnTuneTo(2);
-        REQUIRE(rig.instrument.saveAs("Alfa", rig.presets.ownNamed("Alfa")).ok());
+        REQUIRE(rig.instrument.saveAs("Alfa", {}, rig.presets.ownNumber({"Alfa"})).ok());
         REQUIRE(rig.own.save({{.name = "Alfa old", .isDrum = false, .controls = alfa(1).controls}}).ok());
         rig.openSongWith({alfa(1)});
         keptAfterDelete = "Alfa old: 1";
@@ -380,6 +380,36 @@ TEST_CASE("the question before Delete shows every part of the name")
             CHECK_FALSE(looksTheSame(question, questionAbout(name.replaceSection(place, 1, "3"))));
         }
     }
+}
+
+TEST_CASE("the question before Delete shows the folder too, and shortens only the name of that")
+{
+    const auto questionAbout = [](const std::string& name, const std::string& folder) {
+        AlfaRig rig;
+        REQUIRE(rig.own.save({{.name = name}, folder}).ok());
+        rig.settle();
+        rig.instrument.load(rig.own.all().back().sound, rig.own.all().back().number);
+        rig.settle();
+        REQUIRE(rig.instrument.preset()->folder == folder);
+        test::press(*rig.page, "Delete");
+        return aboveRenameAndDelete(rig);
+    };
+    const std::string longName = "Slow and very wide sounds for an ending1";
+    REQUIRE(longName.size() == PresetList::longestName);
+    CHECK_FALSE(looksTheSame(questionAbout("Zoom", "Drums"), questionAbout("Zoom", "Pads")));
+    CHECK_FALSE(looksTheSame(questionAbout(longName, "Drums"), questionAbout(longName, "Pads")));
+    const std::string zName = "Z" + longName.substr(1);
+    const auto inLongFolder = questionAbout(zName, longName);
+    CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName, "Pads")));
+    CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName.substr(0, zName.size() - 1) + "2", longName)));
+
+    const std::string wide(PresetList::longestName, 'W'); // Twice, that is more than there is room for.
+    const auto tooLong = questionAbout(wide, wide);
+    CHECK_FALSE(looksTheSame(tooLong, questionAbout(wide.substr(1) + "2", wide)));
+    const auto lastRowOf = [](const juce::Image& image) {
+        return image.getClippedImage(image.getBounds().removeFromBottom(1));
+    };
+    CHECK(looksTheSame(lastRowOf(tooLong), lastRowOf(questionAbout("Zoom", "Pads")))); // Nothing goes over the edge.
 }
 
 TEST_CASE("saving a sound again after it was deleted is no step for Undo")

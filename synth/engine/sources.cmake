@@ -9,9 +9,11 @@ set(sources
     StepTimes.cpp
     Synth.cpp)
 set(tests
+    tests/ArpeggioInSongTest.cpp
     tests/AutomationGlideTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
+    tests/EffectsTest.cpp
     tests/HalfSpeedTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp

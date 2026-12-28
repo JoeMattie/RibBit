@@ -115,6 +115,7 @@ SongFiles SongFiles::ofThisUser()
             .windows = std::make_unique<SystemFileWindows>(),
             .showInFolder = OtherPrograms::showInFolder,
             .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); },
+            .waitUntilFree = [](const juce::File& file) { iconsequence::waitUntilFree(pathTo(file)); },
             .tidyUp =
                 [hasTriedToWrite] {
                     if (hasTriedToWrite)

@@ -2,6 +2,7 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "ArpKeys.h"
 #include "ChordTracks.h"
 #include "CopyStep.h"
 #include "HalfDone.h"
@@ -217,6 +218,8 @@ public:
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
+    /// With Arp on, the keys that are held together are one arp note instead, on the cursor's track. A key that may be
+    /// the next note of a melody sounds alone there until that is known. The first key decides whether Arp counts.
     /// While isRecording(), each key writes on the step where it is heard: see Take. Only those that come together
     /// share a step. RecordedKeys gives each held key a track, and when the cursor has gone to another track, the next
     /// key lets go of those before it.
@@ -229,6 +232,8 @@ public:
     /// The keys that are down now belong together, also one that has just come. Call this before something other than a
     /// hand lets go of all of them.
     void holdTogether();
+    /// The arp note that the held keys make, as it is written, or nothing while fewer than two belong together.
+    std::optional<Note> heldArpNote() const;
     /// For tests, which move the time by hand.
     std::function<WaitingKeys::Time()> keyClock = [] { return LiveEngine::Clock::now(); };
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
@@ -246,6 +251,14 @@ public:
     bool isDragging() const { return gridIsHeld || isHalfDone(); }
     /// Only the first of the two.
     bool isGridHeld() const { return gridIsHeld; }
+
+    /// Something lies over the grid, so nobody sees what happens at the cursor. Until it is gone, a piano key only
+    /// sounds, and the buttons and keys that change or select notes are off. Undo and Redo work, and a recording goes
+    /// on.
+    void setGridCovered(bool);
+    bool isGridCovered() const { return gridIsCovered; }
+    /// For those buttons. Some of them need more than this.
+    bool canEditNotes() const { return !isHalfDone() && !gridIsCovered; }
 
     // Clone and Select. After one press they are half done, and never both. All else then waits as during a drag, and
     // the screen stays at its column. They end without changing anything with cancelHalfDone(), with a press on the
@@ -358,7 +371,8 @@ public:
     /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
     /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
     /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
-    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// nothing when only empty slots are selected, while a finger holds the grid or Clone or Select waits, and while
+    /// something covers the grid.
     /// A chord whose keys are held is over first, as if they had gone up.
     void carrySelection(SlotDistance further);
     /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
@@ -551,13 +565,20 @@ private:
     void endSteps();
     bool isWritingKeys() const
     {
-        return writing && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
     }
+    bool isRecordingKeys() const { return isRecording() && !isDragging() && !isCarrying(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
     void sound(const WaitingKeys::Key&, int track);
+    Note asPlayedOn(int track, Note) const;
+    bool hasArpOn(const Note&) const;
+    void soundInArp(const WaitingKeys::Key&, Press slidFrom, bool beginsChord);
+    void soundWaitingInArp(const WaitingKeys::Key&);
+    void settleArp(const WaitingKeys::Answer&);
+    void tellHeldArp();
     bool needsMoreFingersThanAreDown(Pitch) const;
     void settle(const WaitingKeys::Answer&);
     void settleUntil(WaitingKeys::Time);
@@ -734,12 +755,18 @@ private:
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool gridIsHeld = false;
+    bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
     HeldNotes held;
     ChordTracks heldKeys;
     std::optional<WrittenChord> chord;
     WaitingKeys waitingKeys; // What they are is not known yet, so nothing of them is written.
+    bool keysAreArp = false; // The keys that are down now. Or else each has a track of its own.
+    ArpKeys arpKeys;         // Those that belong together.
+    ArpKeys waitingArpKeys;  // Those of waitingKeys. While there are any, only these are heard.
+    int arpTrack = 0;
+    std::optional<Note> toldArpNote;
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;

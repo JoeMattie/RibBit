@@ -8,7 +8,9 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace iconsequence {
 
@@ -163,14 +165,34 @@ Error emptyGroup()
     return refused("There is nothing to paste. Copy some positions first.");
 }
 
+bool isTrack(int track)
+{
+    return track >= 0 && track < trackCount;
+}
+
+Error noSuchTrack()
+{
+    return refused("There is no such track.");
+}
+
 Command changeTrack(std::string label, int track, std::function<void(TrackSettings&)> change)
 {
     return {std::move(label), std::nullopt, [track, change = std::move(change)](Song& song) -> Status {
-                if (track < 0 || track >= trackCount)
-                    return refused("There is no such track.");
+                if (!isTrack(track))
+                    return noSuchTrack();
                 change(song.tracks.at(track));
                 return Done{};
             }};
+}
+
+bool isInRack(int place)
+{
+    return place >= 0 && place < effectPlaceCount;
+}
+
+Error noSuchEffectPlace()
+{
+    return refused("There is no such place for an effect.");
 }
 
 } // namespace
@@ -237,6 +259,45 @@ Command setMasterVolume(Volume volume)
     return {"Master volume", std::nullopt, [volume](Song& song) -> Status {
                 song.masterVolume = volume;
                 return Done{};
+            }};
+}
+
+Command setSend(int track, int place, Volume amount)
+{
+    return {"Send", std::nullopt, [track, place, amount](Song& song) -> Status {
+                if (!isTrack(track))
+                    return noSuchTrack();
+                if (!isInRack(place))
+                    return noSuchEffectPlace();
+                song.tracks.at(track).sends.at(place) = amount;
+                return Done{};
+            }};
+}
+
+Command setEffect(int place, Effect effect)
+{
+    return {"Effect", std::nullopt, [place, effect](Song& song) -> Status {
+                if (!isInRack(place))
+                    return noSuchEffectPlace();
+                song.effects.at(place) = effect;
+                return Done{};
+            }};
+}
+
+Command switchEffect(int place, bool isOn)
+{
+    return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
+                if (!isInRack(place))
+                    return noSuchEffectPlace();
+                const auto change = [isOn](auto& kind) -> Status {
+                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
+                        return refused("There is no effect in this place.");
+                    } else {
+                        kind.isOn = isOn;
+                        return Done{};
+                    }
+                };
+                return std::visit(change, song.effects.at(place));
             }};
 }
 

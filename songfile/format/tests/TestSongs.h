@@ -20,6 +20,9 @@ SoundRules rulesBeforeDrawnWaves();
 /// What releases knew before the control Width: test 43 and all before it.
 SoundRules rulesBeforeWidth();
 
+/// What releases knew that had four oscillators and no arpeggiator.
+SoundRules rulesBeforeArpeggiator();
+
 /// What releases knew when only a pulse had a width: tests 44 and 45.
 SoundRules rulesBeforeWaveWidth();
 
@@ -43,6 +46,10 @@ std::string songWithTrackLock();
 /// sampleSong() with automation notes in patterns 0 and 3.
 std::string songWithAutomation();
 
+/// The song in songfile/format/tests/version9, made by hand and not by our own code. It is sampleSong() with sends on
+/// two tracks, a delay in FX 1 and one in FX 8 that is off.
+std::string songWithEffects();
+
 /// A file in songfile/format/tests/version7, made with a small script, not by our own code: a song or a sound with four
 /// oscillators.
 std::string fileWithOscillators(std::string_view name);
@@ -50,6 +57,10 @@ std::string fileWithOscillators(std::string_view name);
 /// A file in songfile/format/tests/version8, made with a small script, not by our own code: fileWithOscillators() with
 /// two drawn waves. The first oscillator plays its own, and the second one has one and plays a saw.
 std::string fileWithDrawnWaves(std::string_view name);
+
+/// A file in songfile/format/tests/arpeggiator, made with a small script, not by our own code: those of version 7 with
+/// other settings of the arpeggiator than a new sound has. The song has arp notes, too.
+std::string fileWithArpeggiator(std::string_view name);
 
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);

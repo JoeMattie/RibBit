@@ -132,6 +132,14 @@ TEST_CASE("Delete: the answer counts only for the song that was there when the a
         CHECK(rig.asked().isEmpty());
         CHECK_FALSE(rig.bus.exists());
     }
+    SUBCASE("another program holds the file for a moment, and changes it before it lets go")
+    {
+        rig.whileFileIsHeld = [&rig] { DeskRig::putOnDisk(rig.bus, "bus from another program"); };
+        rig.answer("Delete");
+        CHECK(rig.askedText() == "It has changed since the app asked. The file is still there.");
+        CHECK(rig.bus.loadFileAsString() == "bus from another program");
+        CHECK(rig.recycled.empty());
+    }
     SUBCASE("the same is written again")
     {
         DeskRig::putOnDisk(rig.bus, "bus");
@@ -243,6 +251,50 @@ TEST_CASE("Delete: nothing goes from another stick that came into the place of t
     CHECK(copies.songsPutAside().isEmpty());
 }
 
+TEST_CASE("Delete: when the folder of the app goes away, the app says so, and not that a song has changed")
+{
+    TwoCopies copies;
+    WithBus rig{copies};
+    const auto away = copies.disk.folder.getChildFile("Away");
+    SUBCASE("a song")
+    {
+        rig.askToDelete(rig.bus);
+        REQUIRE(rig.asked().contains("Move"));
+        REQUIRE(copies.newer.moveFileTo(away));
+        rig.answer("Delete");
+        CHECK(rig.asked() == questions::quoted("Bus.rib") + " was not deleted.");
+        CHECK(rig.askedText() == "Its folder or drive is not there any more.");
+        CHECK(rig.recycled.empty());
+        CHECK(away.getChildFile("Songs/Bus.rib").exists());
+    }
+    SUBCASE("several versions, after the first one")
+    {
+        const auto second = rig.bus.getSiblingFile("Bus v2.rib");
+        const auto third = rig.bus.getSiblingFile("Bus v3.rib");
+        DeskRig::putOnDisk(second, "second");
+        DeskRig::putOnDisk(third, "third");
+        rig.realRecycleBin = [&](const juce::File& file) {
+            rig.recycled.push_back(file);
+            const auto isGone = file.deleteFile();
+            if (file == rig.bus)
+                juce::ignoreUnused(copies.newer.moveFileTo(away));
+            return isGone;
+        };
+        rig.desk.deleteVersions("Bus", {rig.bus, second, third});
+        rig.settle();
+        rig.answer("Delete");
+        REQUIRE(away.isDirectory());
+        CHECK(rig.asked().startsWith("1 of 3 versions are in the "));
+        const juce::String why = "The folder cannot be found. Its drive may have been taken out.";
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus v2.rib: " + why, "Bus v3.rib: " + why});
+        REQUIRE(away.moveFileTo(copies.newer));
+        rig.answer("Try again");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.recycled == std::vector{rig.bus, second, third});
+        CHECK_FALSE(third.exists());
+    }
+}
+
 TEST_CASE("Delete: when the copies cannot be reached just now, only the copy of the deleted song goes later")
 {
     TwoCopies copies;
@@ -300,7 +352,7 @@ TEST_CASE("Delete: an own sound of another stick stays, and the app says why")
     stick.putIn();
     REQUIRE(rig.app.ownPresets.remove({"Bass"}));
     rig.settle();
-    CHECK(rig.asked() == "The sound " + questions::quoted("Bass") + " was not deleted.");
+    CHECK(rig.asked() == "The sound " + nameWithFolder({"Bass"}) + " was not deleted.");
     CHECK(rig.askedText() == "It has changed since the app asked. The file is still there.");
     CHECK(copies.newer.getChildFile("Sounds/Bass.bit").exists());
     CHECK(stick.first.getChildFile("Sounds/Bass.bit").exists());

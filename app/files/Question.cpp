@@ -529,6 +529,13 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
+Question openedFromUnsafeDrive(const juce::String& fileName)
+{
+    return message(quotedOrTheSong(fileName) + " is open, but it cannot be saved on this drive.",
+                   "Files cannot be saved safely here. When you save, choose a folder on another drive. Then copy the "
+                   "finished file back in Finder.");
+}
+
 Question deleteSong(const juce::String& fileName, bool hasSpareCopy)
 {
     juce::String text = "You can get it back from there.";
@@ -551,6 +558,62 @@ Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";
     return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
+}
+
+Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy)
+{
+    juce::String text = "You can get them back from there.";
+    if (hasSpareCopy)
+        text += "\nRibBit keeps spare copies in the folder missing.";
+    const auto versions = juce::String{fileNames.size()} + " versions of " + quoted(title);
+    return {.title = "Move " + versions + " to the " + recycleBin + "?",
+            .text = text,
+            .lines = fileNames,
+            .answers = {{"Delete", true}, {"Cancel"}},
+            .escape = 1};
+}
+
+juce::String inRecycleBin()
+{
+    return juce::String{"in the "} + recycleBin;
+}
+
+Question versionsStayed(const SeveralFilesEnd& end, const juce::String& where, bool canTryAgain)
+{
+    const auto done = end.done.size();
+    const auto all = juce::String{done + end.stayed.size()} + " versions are " + where + ".";
+    const auto some = done == 0 ? juce::String{"None"} : juce::String{done};
+    auto question = message(some + " of " + all, "The rest stays as it was:");
+    for (const auto& file : end.stayed)
+        question.lines.add(nameOf(file.step.file) + ": " + toText(file.why.error.message));
+    if (canTryAgain) {
+        question.answers = {{"Try again"}, {"OK"}};
+        question.escape = 1;
+    }
+    return question;
+}
+
+Question notDeletedWithoutFolder(const juce::String& name)
+{
+    return message(quoted(name) + " was not deleted.", "Its folder or drive is not there any more.");
+}
+
+Question versionsNotRenamed(const FileThatStays& inTheWay)
+{
+    const auto& [file, newFile] = inTheWay.step;
+    return message("No version was renamed.", quoted(nameOf(file)) + " cannot be called " + quoted(nameOf(newFile)) +
+                                                  ". " + toText(inTheWay.why.error.message));
+}
+
+Question versionsAreThere(const juce::String& title)
+{
+    return message(quoted(title) + " was not renamed.", "The folder already has versions with the new title.");
+}
+
+Question nextVersionTooLong(const juce::String& title)
+{
+    return message("No new version was saved.", "It would be called " + quoted(title) +
+                                                    ", and that is too long. Give the song a shorter title first.");
 }
 
 Question songIsGone(const juce::String& fileName)
@@ -931,14 +994,19 @@ Question songNotRenamed(const juce::String& title, const Error& error)
     return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
 }
 
-Question soundNotRenamed(const juce::String& name, const Error& error)
+Question soundNotRenamed(const OwnPresetId& id, const Error& error)
 {
-    return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));
+    return message("The sound " + nameWithFolder(id) + " was not renamed.", reasonForSound(error));
 }
 
-Question soundNotDeleted(const juce::String& name, const Error& error)
+Question folderNotMade(const juce::String& name, const Error& error)
 {
-    return message("The sound " + quoted(name) + " was not deleted.", toText(error.message));
+    return message("The folder " + quoted(name) + " was not made.", toText(error.message));
+}
+
+Question soundNotDeleted(const OwnPresetId& id, const Error& error)
+{
+    return message("The sound " + nameWithFolder(id) + " was not deleted.", toText(error.message));
 }
 
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName)

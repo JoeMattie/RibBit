@@ -1,0 +1,80 @@
+#pragma once
+
+#include "core/model/Effects.h"
+#include "synth/mix/SmoothGain.h"
+#include "synth/mix/StereoBlock.h"
+
+#include <memory>
+#include <span>
+
+namespace iconsequence {
+
+/// The echoes of one side.
+class EchoLine {
+public:
+    /// Allocates the memory for the longest time between two echoes.
+    explicit EchoLine(double sampleRate);
+
+    struct Settings {
+        int frames;       ///< From a sound to its echo.
+        float repeats;    ///< What is left of an echo in the next one. Below 1, or the echoes would never end.
+        float brightness; ///< The share of the way to each new sample. A smaller one lets fewer high tones through.
+        float volume;
+    };
+    /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
+    void follow(const Settings& settings);
+
+    void addTo(std::span<float> out, std::span<const float> in);
+
+    /// Forgets everything that would still come.
+    void clear();
+
+    /// Whether nothing would come any more without a new sound, also not after a gap.
+    bool isSilent() const { return framesKept == 0; }
+
+private:
+    float next(float sound);
+    float soundBefore(int frames) const;
+    void arrive(); ///< Ends all moves to new settings, which nobody can hear while nothing sounds.
+
+    int length;
+    int fadeFrames;
+    std::unique_ptr<float[]> line; ///< Used in a circle.
+    int writeAt = 0;
+    int framesKept = 0;  ///< What is further back in the line does not count any more.
+    int quietFrames = 0; ///< Since the last sample that can be heard.
+
+    // Another time fades in over the one before. One that comes meanwhile waits for the end of that.
+    int wantedTime = 1;
+    int time = 1;
+    int timeBefore = 1;
+    int fadeLeft = 0;
+
+    SmoothGain repeats;
+    SmoothGain volume;
+    SmoothGain brightness;
+    float dampened = 0;
+};
+
+/// The sound of a Delay. Safe on the sound thread, apart from the constructor.
+class DelayEffect {
+public:
+    explicit DelayEffect(double sampleRateToUse);
+
+    /// Counts for what comes next. `stepFrames` is the length of a step now, with half speed, also while the song is
+    /// stopped.
+    void follow(const Delay& delay, double stepFrames);
+
+    /// Adds the echoes, and not the sound itself.
+    void addTo(StereoBlock out, StereoBlock in);
+
+    void clear();
+    bool isSilent() const { return left.isSilent() && right.isSilent(); }
+
+private:
+    double sampleRate;
+    EchoLine left;
+    EchoLine right;
+};
+
+} // namespace iconsequence

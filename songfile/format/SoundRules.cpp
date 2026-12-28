@@ -60,6 +60,14 @@ SoundRules rulesOfOscillator(const SoundRules& rules)
     return own;
 }
 
+bool usesArpeggiator(const ControlValues& settings, const SoundRules& rules)
+{
+    return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
+        const auto setting = settings.find(rule.id);
+        return rule.ofArpeggiator && setting != settings.end() && setting->second != rule.startingValue;
+    });
+}
+
 std::optional<std::string> findProblem(const SoundRules& rules)
 {
     std::set<std::string_view> ids;

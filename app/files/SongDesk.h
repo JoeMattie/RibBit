@@ -9,6 +9,7 @@
 #include "SavedPlaces.h"
 #include "SongFiles.h"
 #include "SpareSongs.h"
+#include "songfile/storage/SeveralFiles.h"
 
 #include <deque>
 
@@ -65,11 +66,18 @@ public:
     void saveAs();
     // Goes on with a new file in this folder. A song that is there already is only replaced after a question.
     void saveNew(const std::filesystem::path& folder, const juce::String& title);
+    // Goes on with a new file beside the one that the song has, which stays as it was last saved. Its name has the
+    // number after the highest one that is in the folder by then, so no other file is ever in the way. It does nothing
+    // for a song without a file.
+    void saveNewVersion() { saveNextVersion({}); }
     // Asks, and then puts the open song into the file of another one and goes on with that.
     void overwrite(const juce::File& other, const juce::String& remark);
     // Saves the song and gives its file this title as its name. No other file is ever replaced, and if the file cannot
     // get that name, the song is saved under the old one. It does nothing while canRename() is false.
     void rename(const juce::String& title);
+    // The same, and then the other versions of the song get their new names. Nothing begins if one of all these names
+    // is taken, or if the folder has versions of the new title. The others are not written.
+    void renameAll(const juce::String& newTitle, const std::vector<FileStep>& others);
     // Whether Save has to ask for another place, because the file that the song came from stays as it is.
     bool needsOtherFile() const;
     bool canRename() const; // Not without a file of its own, or with one that Save may not simply replace.
@@ -86,10 +94,15 @@ public:
     // Asks for another folder in the system's window.
     void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
-    // Puts the file of any song into another folder on the same drive. No other file is ever replaced, and a song that
-    // cannot go stays as it is. The open song stays open, with what is not saved. `then` hears where the file is now,
-    // or why it has stayed. It comes once, and it can be at once.
-    void moveSong(const juce::File& song, const juce::File& folder, std::function<void(const RenameEnd&)> then);
+    // Asks once for all versions of a song. They go one after the other, so the newest belongs at the end. Only these
+    // files go, and only if they have not changed since the question. None of them can be the open song.
+    void deleteVersions(const juce::String& title, const std::vector<juce::File>&);
+    // Puts songs into another folder on the same drive. No other file is ever replaced. If something is in the way of
+    // one of them, nothing begins. A song that cannot go stays as it is. The open song stays open, with what is not
+    // saved. When some of several have stayed, the desk asks whether to try again. `then` hears how it went at last. It
+    // comes once, and it can be at once.
+    void moveSongs(const std::vector<juce::File>&, const juce::File& folder,
+                   std::function<void(const SeveralFilesEnd&)> then);
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
@@ -108,12 +121,14 @@ public:
                sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
                lookingForLeftCopies;
     }
+    bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
 
 private:
     using Then = std::function<void()>;
     using ThenIfSaved = std::function<void(const SongState& saved)>; // Null when it was not.
     using GiveSong = std::function<void(Result<ReadSong>)>;
     using ThenEnd = std::function<void(const SaveEnd&)>;
+    using ThenChanged = std::function<void(const SeveralFilesEnd&)>;
 
     struct Asked {
         Question question;
@@ -133,6 +148,9 @@ private:
         juce::File file;
         Agreed agreed;
         bool isThere = false; // Something with this name is there, even when it could not be read.
+        // For a new version: the names that it has tried, with this one. If somebody else has just taken it, the next
+        // number is tried, and nobody is asked.
+        std::vector<std::string> triedVersions = {};
     };
     struct FailedSave {
         SaveEnd end;
@@ -155,6 +173,13 @@ private:
         juce::String title;
         juce::String ending;     // All that comes after the title.
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
+    };
+    // Files that go or get another place, as one piece of work.
+    struct FileWork {
+        std::vector<FileStep> steps;
+        std::function<void(const FileStep&, SeveralFilesParts::Tried)> doStep;
+        juce::String where; // The others are there by then, such as "in Drafts".
+        ThenChanged then;   // Once the person has heard of what has stayed.
     };
     // What the person has agreed to: this song goes, as it was then.
     struct Leaving {
@@ -191,7 +216,8 @@ private:
 
     SongState songIn(const juce::File&) const; // The open song with the title that it has in this file.
     void tellKeeper();
-    void renameTo(const std::filesystem::path& newFile, const Place& now);
+    void renameTo(const std::filesystem::path& newFile, const Place& now, const std::vector<FileStep>& others);
+    void renameOthers(const std::vector<FileStep>&);
     void putTitleBack();
     void saveThen(const ThenIfSaved&);
     void saveAtLast();
@@ -209,6 +235,7 @@ private:
     void saveAsThen(const ThenIfSaved&, const juce::String& suggestedTitle = {});
     Place placeNow(const Place& asked, bool isOwnFile) const;
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void saveNextVersion(const std::vector<std::string>& tried);
     void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
     void exportSoundAs(const ExportChoices&, const SongState&);
@@ -243,7 +270,12 @@ private:
     void makeSongsFolder(const Then&);
     void finishLook();
 
-    void deleteAsAsked(const juce::File& song, const FileThen&);
+    // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
+    void askToDelete(const std::vector<juce::File>&, std::function<Question(bool hasCopy)>, const ThenChanged&);
+    void deleteAsAsked(const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
+    void moveFile(const FileStep&, const SeveralFilesParts::Tried&);
+    void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
+    void filesChanged(const FileWork&, SeveralFilesEnd);
     void finishChangingFile();
 
     void askAboutNextCopy();
@@ -262,9 +294,11 @@ private:
     const AppFolders folders;
     LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
+    const std::function<void(const juce::File&)> waitUntilFree;
     const std::function<void(const juce::File&)> showInFolder;
     const std::function<void()> tidyUp;
     const BrowsedDisk browsed;
+    Disk& disk;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -282,6 +316,7 @@ private:
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int savesAsRunning = 0;
+    juce::File savingAs; // Where the last one of them goes.
     std::optional<OpenSaveAs> openSaveAs;
     bool saveWaits = false; // For a Save as or a move, because it belongs into the new file, or for a chosen folder.
     std::optional<NewFile> newFileWaits; // A Save new, for a chosen folder.

@@ -59,6 +59,7 @@ struct Skin {
     juce::Colour mixerPink{0xffff4b7d};    // These two only for the other faders
     juce::Colour mixerWhite{0xffe8edf2};
     juce::Colour mixerWord{0xffffffff};
+    juce::Colour boxFill{0xff1e5e3c}; // The filled part of a box, behind its words
 
     // The grid. The name and every sign on a note have the same colour.
     juce::Colour textOnNote{0xffffffff};

@@ -19,14 +19,17 @@ struct BrowsedDisk {
 // the Recycle Bin.
 struct SongFiles {
     AppFolders folders;
-    Disk& disk =
-        realDisk(); // For the spare copies, and for songs that come from the folder of another copy of the app.
+    // For the spare copies, for songs that come from the folder of another copy of the app, and to find out where new
+    // files can be saved.
+    Disk& disk = realDisk();
     std::unique_ptr<SongKeeper> keeper;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<FileWindows> windows;
     std::function<void(const juce::File&)> showInFolder;
     // Returns whether it is gone. If not, it is still there. Runs on another thread.
     std::function<bool(const juce::File&)> moveToRecycleBin;
+    // Comes before that, because somebody can hold the file for a moment. Runs on the same thread.
+    std::function<void(const juce::File&)> waitUntilFree = [](const juce::File&) {};
     // Removes what a crash has left behind beside the app. Runs on another thread, because it can take seconds.
     std::function<void()> tidyUp = [] {};
     BrowsedDisk browsed = {};
