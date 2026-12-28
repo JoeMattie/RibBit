@@ -117,10 +117,12 @@ void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
     int next = firstBox;
     for (const auto& setting : row.settings) {
         auto* box = sliders[next++];
-        if (setting.isShown(shown))
+        if (setting.isShown(shown)) {
+            box->showAmount(setting.read(shown)); // Before the keyboard comes, because a screen reader says it then.
             comes = box;
-        else if (box->hasKeyboardFocus(true))
+        } else if (box->hasKeyboardFocus(true)) {
             leaves = box;
+        }
     }
     if (leaves == nullptr || comes == nullptr)
         return;
