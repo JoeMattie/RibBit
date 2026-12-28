@@ -494,14 +494,25 @@ bool LiveEngine::previewUp(int track)
 
 std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
 {
-    while (const auto crossing = inView->stepTimes.next()) {
-        for (auto& waiting : inView->crossings) {
+    return inView->nextStepCrossing(reader);
+}
+
+std::optional<StepCrossing> LiveEngine::nextStepCrossingInBackground()
+{
+    OpenSong* other = inBackground();
+    return other ? other->nextStepCrossing(StepReader::line) : std::nullopt;
+}
+
+std::optional<StepCrossing> LiveEngine::OpenSong::nextStepCrossing(StepReader reader)
+{
+    while (const auto crossing = stepTimes.next()) {
+        for (auto& waiting : crossings) {
             if (waiting.size() == mostCrossingsKept)
                 waiting.pop_front();
             waiting.push_back(*crossing);
         }
     }
-    auto& waiting = inView->crossings.at(static_cast<std::size_t>(reader));
+    auto& waiting = crossings.at(static_cast<std::size_t>(reader));
     if (waiting.empty())
         return std::nullopt;
     const StepCrossing next = waiting.front();
@@ -511,9 +522,8 @@ std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
 
 Playhead LiveEngine::playheadInBackground() const
 {
-    if (!second)
-        return {};
-    return inView == &first ? second->playhead() : first.playhead();
+    const OpenSong* other = inBackground();
+    return other ? other->playhead() : Playhead{};
 }
 
 SoundClock LiveEngine::soundClock() const

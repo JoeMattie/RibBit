@@ -194,6 +194,8 @@ public:
     /// out. Empty when there is no new one. Call it from one place only for each reader, after soundClock(). A reader
     /// that does not look for a long time gets only the latest ones.
     std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
+    /// The same for the song that is not in view. Only for StepReader::line, because no recording goes on there.
+    std::optional<StepCrossing> nextStepCrossingInBackground();
     SoundClock soundClock() const;
 
     /// The loudest sound since the last call: of the song in view and its tracks, and on the left and the right of all
@@ -228,6 +230,7 @@ private:
 
         // Screen's thread.
         Playhead playhead() const;
+        std::optional<StepCrossing> nextStepCrossing(StepReader reader);
 
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
@@ -262,6 +265,9 @@ private:
 
     using Songs = std::array<OpenSong*, 2>; ///< Null for one that has nothing to play.
 
+    /// Null while there is only one song.
+    OpenSong* inBackground() { return inView == &first ? second.get() : &first; }
+    const OpenSong* inBackground() const { return inView == &first ? second.get() : &first; }
     bool sendToAll(const PlayerCommand& command);
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);

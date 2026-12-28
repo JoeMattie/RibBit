@@ -162,6 +162,9 @@ public:
     /// Whether the song that is heard is the one that is not in view. After Play in this one, that one goes on to the
     /// end of its step. Until then, both this and isPlaying() are true.
     bool isPlayingInBackground() const;
+    /// The same, once the ears have got to its last Play. Then heardInBackground() of HeardPlayhead moves the playhead
+    /// in this song too.
+    bool isHeardInBackground() const;
 
     // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
     // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and
@@ -432,8 +435,10 @@ public:
     void cut();
     void copy();
     /// What was copied on one side cannot be pasted on the other. Each keeps its own.
-    bool canPaste() const { return clipboard().has_value(); }
-    void paste(); ///< At the cursor, which then moves right by the width of the block.
+    bool canPaste() const { return copied().has_value(); }
+    /// At the cursor, which then moves right by the width of the block. When the other song has come into view since
+    /// copy(), the first time is where the copy was taken, until the person moves the cursor or the selection.
+    void paste();
     /// Places a copy of the selected slots with its top left here, by the rules of paste(), and selects the part that
     /// fits on the grid. A single note sounds for a beat. Does nothing when neither a note nor a stop is selected. The
     /// selection stays when none of them fits. What copy() holds stays as it is.
@@ -507,6 +512,7 @@ public:
     class Listener {
     public:
         virtual ~Listener() = default;
+        virtual void otherSongInView() {}   ///< After swapSong(). The ones below tell what else is different then.
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
         /// Undo or Redo led to the column on screen, maybe the same as before. True when it is the same and this step
         /// has given it other patterns, but not because of a note.
@@ -639,6 +645,8 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
+    /// The same when it was not the person who moved it. See paste().
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
@@ -682,7 +690,14 @@ private:
     {
         return copyOf(sideInView, editor.song(), shownColumn(), slots);
     }
-    const std::optional<SideBlock>& clipboard() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
+    /// What copy() holds of one side.
+    struct Copied {
+        SideBlock block;
+        /// Its top left. Empty once the person has moved the cursor or the selection, or has pasted it.
+        std::optional<SlotPosition> from;
+        bool wasOtherSongInView = false; ///< Since then.
+    };
+    const std::optional<Copied>& copied() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
@@ -745,7 +760,7 @@ private:
     std::optional<Carried> carried;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
-    std::array<std::optional<SideBlock>, 2> clipboards; // One for each side.
+    std::array<std::optional<Copied>, 2> clipboards; // One for each side.
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
     bool recordOn = false;

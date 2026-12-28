@@ -55,6 +55,13 @@ int afterEdit(int place, const std::vector<Column>& before, const std::vector<Co
     return identity ? findPlace(after, *identity).value_or(place) : place;
 }
 
+/// Whether the block has slots in this row when its top left is here.
+bool coversRow(const SideBlock& block, SlotPosition topLeft, int row)
+{
+    const int tracks = std::visit([](const auto& each) { return each.tracks; }, block);
+    return rowOf(topLeft.track) <= row && row <= rowOf(topLeft.track + tracks - 1);
+}
+
 /// Null when the pattern has gone.
 Slot* findSlot(Song& song, const Identity& pattern, SlotPosition position)
 {
@@ -359,13 +366,20 @@ bool Workspace::isInGroup(int place) const
     return selected && contains(*selected, place);
 }
 
-/// So that the keys write into the pattern that was just selected.
+/// So that the keys write into the pattern that was just selected. A copy that has nothing in this row goes along, so
+/// that paste() writes there too.
 void Workspace::moveCursorTo(int row)
 {
     if (rowOf(cursorPosition.track) == row)
         return;
-    const SlotPosition there{row * tracksInPattern + inPattern(cursorPosition).track, cursorPosition.step};
-    placeCursor(there, SlotRect::single(there));
+    const auto inThatRow = [row](SlotPosition before) {
+        return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
+    };
+    for (auto& clip : clipboards)
+        if (clip && clip->from && !coversRow(clip->block, *clip->from, row))
+            clip->from = inThatRow(*clip->from);
+    const SlotPosition there = inThatRow(cursorPosition);
+    carryCursorTo(there, SlotRect::single(there));
     showVelocityOfNoteAtCursor();
 }
 
@@ -503,7 +517,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     setGroup(std::nullopt);
     turnOver(PatternSide::notes);
     currentInstrument = InstrumentNumber{1};
-    placeCursor({}, SlotRect::single({}));
+    carryCursorTo({}, SlotRect::single({}));
     movedSelections.clear();
     selectInOrder(0, selectedRow);
     backToStart();
@@ -532,7 +546,11 @@ void Workspace::swapSong(SongAside& other)
     editor.swapSong(other.edited);
     comeBack(otherPlays);
     waitingPlayhead.step = step;
+    for (auto& clip : clipboards)
+        if (clip)
+            clip->wasOtherSongInView = true;
 
+    listeners.call([](Listener& listener) { listener.otherSongInView(); });
     followTrackOfCursor();
     followPlayback();
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
@@ -2060,16 +2078,22 @@ void Workspace::copy()
 {
     followedInHistory.reset();
     holdTogether();
-    clipboards.at(static_cast<std::size_t>(sideInView)) = copyFrom(selectedSlots);
+    clipboards.at(static_cast<std::size_t>(sideInView)) =
+        Copied{copyFrom(selectedSlots), SlotPosition{selectedSlots.track, selectedSlots.step}};
     tellModeChanged();
 }
 
 void Workspace::paste()
 {
-    if (!canPaste() || !pasteAt(cursorPosition, *clipboard()))
+    auto& clip = clipboards.at(static_cast<std::size_t>(sideInView));
+    if (!clip)
         return;
-    const SlotPosition next = stepCursor(cursorPosition, stepsOf(*clipboard()));
-    placeCursor(next, SlotRect::single(next));
+    const SlotPosition topLeft = clip->wasOtherSongInView ? clip->from.value_or(cursorPosition) : cursorPosition;
+    if (!pasteAt(topLeft, clip->block))
+        return;
+    clip->from.reset();
+    const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
+    carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
@@ -2404,6 +2428,11 @@ bool Workspace::goesOnInBackground() const
     return background.playing && (!background.isUpToDate(now) || now.state == PlayState::playing);
 }
 
+bool Workspace::isHeardInBackground() const
+{
+    return background.isHeard(heard.heardInBackground()) && !isHeard(heard.heard());
+}
+
 bool Workspace::isPlayheadShown() const
 {
     return playhead().place == shownPlace();
@@ -2593,9 +2622,8 @@ void Workspace::followPlayback()
     if (isHeard)
         followTo(now);
 
-    const Playhead& there = heard.heardInBackground();
-    if (background.isHeard(there) && !isHeard) // Its playhead goes over this song too, wherever one looks in it.
-        waitAt({shownPlace(), there.position.step});
+    if (isHeardInBackground()) // Its playhead goes over this song too, wherever one looks in it.
+        waitAt({shownPlace(), heard.heardInBackground().position.step});
     const bool otherPlays = isPlayingInBackground();
     const bool isOtherSong = std::exchange(toldBackground, otherPlays) != otherPlays;
     if (std::exchange(toldPlaying, playing) != playing || isOtherSong)
@@ -2626,11 +2654,21 @@ void Workspace::followTo(const Playhead& now)
         showPlace(*place);
     if (cursorFollows()) {
         const SlotPosition there{cursorPosition.track, now.position.step};
-        placeCursor(there, SlotRect::single(there));
+        carryCursorTo(there, SlotRect::single(there));
     }
 }
 
 void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
+{
+    if (Selected{position, newSelection} == selectedNow())
+        return;
+    for (auto& clip : clipboards)
+        if (clip)
+            clip->from.reset();
+    carryCursorTo(position, newSelection);
+}
+
+void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection)
 {
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
