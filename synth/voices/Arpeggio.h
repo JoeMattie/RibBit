@@ -11,7 +11,8 @@
 namespace iconsequence {
 
 /// Moves a note through up to five pitches, one after the other and over and over, for as long as it sounds. Or it lets
-/// them all sound at once. They are those of an arp note, or else those of the instrument.
+/// them all sound at once. The first is the note itself, and the others are those of an arp note, or else those of the
+/// instrument.
 ///
 /// It counts from the start of the note, also when a glide note comes, and in steps of the same length, whatever
 /// Shuffle does to the notes. So all oscillators of a note are always at the same pitch of it.

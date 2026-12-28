@@ -83,8 +83,8 @@ Command rotateSlots(int place, const SlotRect& rect, int steps);
 /// These change every note in the rectangle. Use SlotRect::single() for one note.
 Command setVelocity(int place, const SlotRect& rect, Velocity velocity);
 Command setGlide(int place, const SlotRect& rect, bool glide);
-/// Changes one of the five pitches, counted from 0, in every arp note of the rectangle. Nothing means Off. Plain notes
-/// stay plain, and an arp note stays one, also with all five off.
+/// Changes one of the ArpPitches in every arp note of the rectangle. Nothing means Off. The first one is refused, because
+/// that is the note itself. Plain notes stay plain, and an arp note stays one, also with all others off.
 Command setArpPitch(int place, const SlotRect& rect, std::size_t which, std::optional<int> semitones);
 /// Refused when the song does not have this instrument.
 Command setInstrumentOfNotes(int place, const SlotRect& rect, InstrumentNumber instrument);
