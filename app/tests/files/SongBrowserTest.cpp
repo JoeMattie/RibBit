@@ -42,6 +42,8 @@ struct Browsing {
         const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
         while (!test() && juce::Time::getMillisecondCounter() < end) {
             rig.keeper->deliver();
+            if (rig.keeperB != nullptr)
+                rig.keeperB->deliver();
             test::deliverMessages();
             juce::Thread::sleep(1);
         }
