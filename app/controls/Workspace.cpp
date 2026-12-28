@@ -549,7 +549,7 @@ void Workspace::putAutomationNote(SlotPosition position)
 
 bool Workspace::canArm() const
 {
-    return !isDragging() && !isCarrying() && selectedSlots == SlotRect::single(cursorPosition) &&
+    return !isDragging() && !isHalfDone() && !isCarrying() && selectedSlots == SlotRect::single(cursorPosition) &&
            std::holds_alternative<AutomationNote>(shownContents(cursorPosition));
 }
 
@@ -563,6 +563,7 @@ void Workspace::setArmed(bool shouldBeArmed)
     if (shouldBeArmed) {
         const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(cursorPosition.track)));
         armed = ArmedNote{.slot = cursorPosition, .pattern = pattern.value()};
+        ++timesArmed;
     } else {
         forgetArmed();
     }
@@ -588,6 +589,8 @@ bool Workspace::forgetArmed()
 {
     if (!std::exchange(armed, std::nullopt))
         return false;
+    ++timesArmed;
+    hold(nullptr);
     armedSettings = {};
     hasEnteredColumn = false; // The screen stayed here while the song went on. It goes along again from the next column.
     return true;

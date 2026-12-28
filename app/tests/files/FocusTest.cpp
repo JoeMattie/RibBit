@@ -401,7 +401,8 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
                                   "Transpose down a semitone", "Transpose down 2 semitones",
                                   "Transpose down 3 semitones", "Transpose down 5 semitones",
                                   "Transpose down an octave"};
-    const juce::StringArray upperRow{"Velocity number", "Glide", "Tempo number", "Volume number", "Record", "Mixer"};
+    const juce::StringArray upperRow{"Velocity number", "Glide",  "Automation", "Tempo number",
+                                     "Volume number",   "Record", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Shuffle % number", "Slower", "Faster",
                                      "Select track", "Select all", "Dragging moves notes and patterns", "Options"};
     juce::StringArray order{shelf};

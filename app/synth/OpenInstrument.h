@@ -21,12 +21,15 @@ public:
     const Instrument* sound() const; // Null in the empty slot.
     bool isEmptySlot() const { return sound() == nullptr; }
 
-    // The instrument and the sound that an input began on.
+    // The instrument and the sound that an input began on, and whether it goes into an armed automation note. See
+    // Workspace::armings().
     struct SoundAt {
         InstrumentNumber number;
         Identity sound;
+        int armings;
 
         bool operator==(const SoundAt&) const = default;
+        bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }
     };
     std::optional<SoundAt> soundHere() const;
     bool isStillOn(const std::optional<SoundAt>& sound) const;

@@ -155,3 +155,67 @@ TEST_CASE("while the song is stopped, the keys sound as the armed note has it")
     CHECK(loudnessOfKey() > 0.01f);
     rig.checkOnlyTheNoteChanged();
 }
+
+namespace {
+/// What ends the arming while a hand still holds a control.
+const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
+    {"the button Arm, with a second finger", [](Workspace& w) { w.setArmed(false); }},
+    {"a step", [](Workspace& w) { w.stepForward(); }},
+    {"the other side", [](Workspace& w) { w.showSide(PatternSide::notes); }},
+    {"Undo until the note is gone",
+     [](Workspace& w) {
+         for (int step = 0; step < 3 && w.isArmed(); ++step)
+             w.undo();
+     }},
+};
+} // namespace
+
+TEST_CASE("the rest of a drag goes nowhere when its note is not armed any more")
+{
+    const auto checkDrag = [](void (*endArming)(Workspace&), bool withEscape) {
+        ArmedSynth rig;
+        Pointer finger{*rig.tile("cutoff")};
+        finger.press();
+        finger.moveBy(0, 40);
+        REQUIRE(rig.changes().contains("instrument.1.cutoff"));
+        endArming(rig.app.workspace);
+        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        const Song now = rig.app.editor.song();
+        const int steps = undoStepsIn(rig.app.editor);
+
+        finger.moveBy(0, 40); // Before the page has heard of it.
+        rig.settle();
+        finger.moveBy(0, -20);
+        if (withEscape)
+            typeKey(*rig.tile("cutoff"), juce::KeyPress{juce::KeyPress::escapeKey});
+        finger.releaseAfter(0, 40);
+        rig.settle();
+        CHECK(rig.app.editor.song() == now);
+        CHECK(undoStepsIn(rig.app.editor) == steps);
+    };
+    for (const auto& [what, endArming] : endings) {
+        for (const bool withEscape : {false, true}) {
+            CAPTURE(what);
+            CAPTURE(withEscape);
+            checkDrag(endArming, withEscape);
+        }
+    }
+}
+
+TEST_CASE("a drag that began before its note was armed does not go on into the note")
+{
+    ArmedSynth rig;
+    rig.app.workspace.setArmed(false);
+    rig.settle();
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, 40);
+    const Song now = rig.app.editor.song();
+    CHECK(now.instruments != rig.before.instruments);
+    rig.app.workspace.setArmed(true);
+    REQUIRE(rig.app.workspace.isArmed());
+    finger.moveBy(0, 40);
+    finger.release();
+    rig.settle();
+    CHECK(rig.app.editor.song() == now);
+}

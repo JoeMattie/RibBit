@@ -97,7 +97,9 @@ void SongVolume::endUndoStep()
 void SongVolume::showSong()
 {
     const auto& song = context.workspace.songOnControls();
-    if (std::exchange(shownSong, song.identity.value) != song.identity.value)
+    const int armings = context.workspace.armings();
+    const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
+    if (std::exchange(shownArmings, armings) != armings || isOtherSong)
         forgetInput();
     show(song.masterVolume);
     showInNote(context.workspace.valueInNote(mixer::masterVolume()).has_value());

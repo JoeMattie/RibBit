@@ -631,8 +631,12 @@ TEST_CASE("the first row of the left shelf stays in reach beside every panel, an
 {
     PageRig rig;
     auto& shelf = *partOf<LeftShelf>(rig.page);
+    std::vector<juce::Button*> buttons; // The list of what an automation note changes is no part of the rows.
+    for (auto* child : shelf.getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+            buttons.push_back(button);
     std::set<int> rows; // Where they begin.
-    for (const auto* button : shelf.getChildren())
+    for (const auto* button : buttons)
         rows.insert(button->getY());
     REQUIRE(rows.size() == 5);
 
@@ -646,7 +650,7 @@ TEST_CASE("the first row of the left shelf stays in reach beside every panel, an
             rig.pressText(panel);
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             const int rowsInReach = juce::String{panel} == "Mixer" ? 2 : 1;
-            for (auto* button : shelf.getChildren()) {
+            for (auto* button : buttons) {
                 INFO(button->getTitle());
                 const auto row = std::distance(rows.begin(), rows.find(button->getY()));
                 CHECK(rig.pointsInReach(*button) == (row < rowsInReach ? rig.allPoints : 0));

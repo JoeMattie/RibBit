@@ -100,7 +100,7 @@ std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
     const auto* open = sound();
     if (open == nullptr)
         return std::nullopt;
-    return SoundAt{number(), open->sound};
+    return SoundAt{number(), open->sound, workspace.armings()};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
@@ -147,7 +147,7 @@ void OpenInstrument::followSong()
     if (isEmptySlot())
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
-    if (toldIsNewer && !isStillOn(toldIsNewer)) {
+    if (const auto here = soundHere(); toldIsNewer && !(here && here->isSameSound(*toldIsNewer))) {
         toldIsNewer.reset();
         workspace.takeBack(newerSoundMessage());
     }

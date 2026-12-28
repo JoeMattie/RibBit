@@ -266,6 +266,26 @@ TEST_CASE("the Automation button turns the pattern over, and Arm stands where th
     CHECK(find(rig.controls, "Automation").getToggleState());
 }
 
+TEST_CASE("Automation and Arm are grey while Clone or Select waits on the back")
+{
+    for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
+        ArmedPage rig;
+        (rig.workspace.*press)();
+        REQUIRE(rig.workspace.isHalfDone());
+        rig.deliverChanges();
+        for (const char* title : {"Automation", "Arm automation note"}) {
+            CAPTURE(title);
+            CHECK_FALSE(find(rig.controls, title).isEnabled());
+        }
+        rig.workspace.cancelHalfDone();
+        rig.deliverChanges();
+        for (const char* title : {"Automation", "Arm automation note"}) {
+            CAPTURE(title);
+            CHECK(find(rig.controls, title).isEnabled());
+        }
+    }
+}
+
 TEST_CASE("the left shelf lists what the note changes, and takes one of them out")
 {
     ArmedPage rig;

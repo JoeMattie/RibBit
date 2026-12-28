@@ -145,6 +145,9 @@ public:
     /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
     void setArmed(bool);
     bool isArmed() const { return armed.has_value(); }
+    /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
+    /// something else, so the rest of it must go nowhere.
+    int armings() const { return timesArmed; }
     std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
     /// The settings that the controls show: those of the song, and over them what the armed note changes. The keys sound
     /// with them too, but only while the song is stopped. Good until the next edit.
@@ -660,6 +663,7 @@ private:
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     PatternSide sideInView = PatternSide::notes;
     std::optional<ArmedNote> armed;
+    int timesArmed = 0; // Counts the ends, too.
     mutable ArmedSettings armedSettings;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;

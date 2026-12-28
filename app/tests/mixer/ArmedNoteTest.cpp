@@ -1,3 +1,4 @@
+#include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "mixer/SongVolume.h"
@@ -101,4 +102,66 @@ TEST_CASE("the numbers beside the faders go into an armed note")
     rig.number("Track 2").setText("40", juce::sendNotificationSync);
     CHECK(rig.changes() == ControlChanges{{"track.2.volume", 40.0}});
     rig.checkSettingsStay();
+}
+
+namespace {
+/// What ends the arming while a hand still holds a control.
+const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
+    {"the button Arm, with a second finger", [](Workspace& w) { w.setArmed(false); }},
+    {"a step", [](Workspace& w) { w.stepForward(); }},
+    {"the other side", [](Workspace& w) { w.showSide(PatternSide::notes); }},
+    {"Undo until the note is gone",
+     [](Workspace& w) {
+         for (int step = 0; step < 3 && w.isArmed(); ++step)
+             w.undo();
+     }},
+};
+} // namespace
+
+TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not armed any more")
+{
+    for (const auto& [what, endArming] : endings) {
+        CAPTURE(what);
+        ArmedMixer rig;
+        FaderMouse mouse{rig.fader("Track 3")};
+        mouse.press(80);
+        mouse.moveTo(100);
+        REQUIRE(rig.changes().contains("track.3.volume"));
+        endArming(rig.app.workspace);
+        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        const Song now = rig.app.editor.song();
+        mouse.moveTo(110); // Before the mixer has heard of it.
+        rig.deliverChanges();
+        mouse.moveTo(90);
+        mouse.releaseAt(120);
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song() == now);
+    }
+}
+
+TEST_CASE("the rest of a drag of the small Volume slider goes nowhere, too")
+{
+    for (const auto& [what, endArming] : endings) {
+        CAPTURE(what);
+        ArmedMixer rig;
+        SongVolume volume{rig.app};
+        volume.setSize(195, look::size::touchTarget);
+        HiddenWindow window{volume};
+        auto& slider = find<juce::Slider>(volume, "Volume");
+        const auto placeOf = [&slider](double amount) {
+            return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
+        };
+        window.pressAt(slider, placeOf(70), 1000);
+        window.dragTo(slider, placeOf(50), 1010);
+        REQUIRE(rig.changes().contains("master.volume"));
+        endArming(rig.app.workspace);
+        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        const Song now = rig.app.editor.song();
+        window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
+        rig.deliverChanges();
+        window.dragTo(slider, placeOf(60), 1030);
+        window.releaseAt(slider, placeOf(20), 1040);
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song() == now);
+    }
 }

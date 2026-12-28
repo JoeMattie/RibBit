@@ -31,6 +31,7 @@ private:
 
     AppContext& context;
     Identity shownSong;
+    int shownArmings = context.workspace.armings();
 
     // One turn of a fader is one step to undo. Two faders that are held at the same time are one step together,
     // or every small move would be a step of its own.

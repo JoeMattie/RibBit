@@ -63,18 +63,30 @@ public:
         g.setColour(look::colour::warning);
         g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
         g.setFont(look::font::body());
-        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, 2);
+        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, lines);
     }
 
-    /// Whether one line holds all of the text with its letters as wide as usual.
-    bool fitsInOneLine(int width) const
+    /// Whether its lines hold all of the text with the letters as wide as usual. A line ends only between two words.
+    bool fitsIn(int width) const
     {
-        return juce::GlyphArrangement::getStringWidth(look::font::body(), text) <=
-               static_cast<float>(width - 2 * besideText);
+        const auto isTooLong = [room = static_cast<float>(width - 2 * besideText)](const juce::String& words) {
+            return juce::GlyphArrangement::getStringWidth(look::font::body(), words) > room;
+        };
+        int linesNeeded = 1;
+        juce::String line;
+        for (const auto& word : juce::StringArray::fromTokens(text, " ", {})) {
+            if (isTooLong(word))
+                return false;
+            const auto longer = line.isEmpty() ? word : line + " " + word;
+            linesNeeded += isTooLong(longer) ? 1 : 0;
+            line = isTooLong(longer) ? word : longer;
+        }
+        return linesNeeded <= lines;
     }
 
 private:
     static constexpr int besideText = 12;
+    static constexpr int lines = 2;
 
     void mouseDown(const juce::MouseEvent&) override { hide(); }
     void timerCallback() override { hide(); }
@@ -260,6 +272,7 @@ void ControlsArea::refresh()
     const bool showsNotes = workspace.side() == PatternSide::notes;
     record.setEnabled(showsNotes);
     automation.setOn(!showsNotes);
+    automation.setEnabled(canEdit);
     velocity.setVisible(showsNotes);
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
@@ -270,6 +283,8 @@ void ControlsArea::refresh()
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canEdit);
+    if (message->isVisible())
+        placeMessage(); // The side can be another one now.
 }
 
 void ControlsArea::refreshDragAction()
@@ -293,15 +308,17 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
     message->takeBack(text);
 }
 
-/// A short one on the front, as after most Saves, leaves Tempo in reach. None ever covers Volume.
+/// Most of them leave Automation and Tempo in reach, and on the back also Arm, because they can be about that. Only a
+/// long one covers more, and none ever covers Volume.
 void ControlsArea::placeMessage()
 {
-    const auto upToTempo = velocity.getBounds().withRight(tempo.getRight());
-    const auto upToBack = velocity.getBounds().withRight(automation.getRight());
-    if (workspace.side() == PatternSide::automation)
-        message->setBounds(upToTempo.withLeft(glide.getX())); // It can be about Arm, so that stays in reach.
-    else
-        message->setBounds(message->fitsInOneLine(upToBack.getWidth()) ? upToBack : upToTempo);
+    const auto from = [](const juce::Component& first, const juce::Component& last) {
+        return first.getBounds().withRight(last.getRight());
+    };
+    const bool showsNotes = workspace.side() == PatternSide::notes;
+    const auto shortPlace = showsNotes ? from(velocity, glide) : from(shuffle, faster);
+    const auto longPlace = showsNotes ? from(velocity, tempo) : from(glide, tempo);
+    message->setBounds(message->fitsIn(shortPlace.getWidth()) ? shortPlace : longPlace);
 }
 
 void ControlsArea::paint(juce::Graphics& g)

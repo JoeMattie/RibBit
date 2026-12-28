@@ -98,7 +98,9 @@ void MixerPanel::endUndoStep()
 void MixerPanel::showSong()
 {
     const auto& song = context.workspace.songOnControls();
-    if (std::exchange(shownSong, song.identity.value) != song.identity.value) {
+    const int armings = context.workspace.armings();
+    const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
+    if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         for (auto* track : tracks)
             track->forgetInput();
         master.forgetInput();
