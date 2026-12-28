@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../look/Palette.h"
 #include "SongPictureLayout.h"
 #include "core/model/Song.h"
 
@@ -19,11 +20,11 @@ struct DigitShapes {
 DigitShapes digitShapes();
 
 // The whole song as a square of chips. Every other place has a black chip, so the square is always full, and no pixel
-// is transparent. It works out all colours itself and keeps nothing, so that any thread may call it.
-juce::Image songPicture(const Song&, const SongPictureLayout&, const DigitShapes&);
+// is transparent. It takes all colours from the palette and keeps nothing, so that any thread may call it.
+juce::Image songPicture(const Song&, const SongPictureLayout&, const DigitShapes&, const look::Palette&);
 
 // The same for a picture file and for the cover of an MP3: always 936 x 936, as large and sharp as the SONG window has
 // it on a sharp screen.
-juce::Image songPictureForFile(const Song&, const DigitShapes&);
+juce::Image songPictureForFile(const Song&, const DigitShapes&, const look::Palette&);
 
 } // namespace iconsequence::songs

@@ -405,7 +405,7 @@ bool ringAlike(const SongSounds& one, const SongSounds& other)
            std::ranges::equal(one.instruments, other.instruments, haveSameTimes);
 }
 
-ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds)
+ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds, const look::Palette& palette)
 {
     ColouredPattern coloured;
     const auto ends = endSteps(pattern.slots);
@@ -414,7 +414,7 @@ ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds
         const auto filled = filledSlotsOn(slots, ends, sounds.instruments, sounds.tempo, sounds.shuffle);
         for (size_t step = 0; step < filled.size(); ++step)
             if (const auto noteStep = filled[step])
-                coloured[track][step] = look::noteFill(std::get<Note>(slots[static_cast<size_t>(*noteStep)]).pitch);
+                coloured[track][step] = palette.noteFill(std::get<Note>(slots[static_cast<size_t>(*noteStep)]).pitch);
     }
     return coloured;
 }

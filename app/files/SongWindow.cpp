@@ -109,7 +109,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     }
     for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
-    message.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    look::setColour(message, juce::Label::textColourId, &look::Skin::textQuiet);
     message.setFont(look::font::body());
     message.setMinimumHorizontalScale(1.0f);
     message.setBorderSize({});
@@ -257,8 +257,8 @@ void SongWindow::refresh()
         for (const auto& field : fields) {
             context.workspace.letGoOfSlider(&field.editor);
             field.editor.setReadOnly(showsOther);
-            field.editor.setColour(juce::TextEditor::backgroundColourId,
-                                   showsOther ? look::colour::panel : look::colour::page);
+            look::setColour(field.editor, juce::TextEditor::backgroundColourId,
+                            showsOther ? &look::Skin::panel : &look::Skin::page);
         }
     }
     for (auto& field : fields) {
@@ -354,7 +354,8 @@ void SongWindow::refreshSaving()
     save.setTooltip(showsOther ? saveOpenTooltip : isRename ? renameTooltip : saveTooltip);
     saveNew.setButtonText(isOverwrite ? "Overwrite" : "Save new");
     saveNew.setTooltip(isOverwrite ? overwriteTooltip : saveNewTooltip);
-    saveNew.setColour(juce::TextButton::textColourOffId, isOverwrite ? look::colour::ribbitRed : look::colour::text);
+    look::setColour(saveNew, juce::TextButton::textColourOffId,
+                    isOverwrite ? &look::Skin::ribbitRed : &look::Skin::text);
     for (auto [button, isUsable] : {std::pair{&save, buttons.canUseFirst}, {&saveNew, buttons.canUseSecond}}) {
         if (!isUsable && button->hasKeyboardFocus(true))
             focusSongs(); // A button that goes grey would leave the keyboard nowhere.

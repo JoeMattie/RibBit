@@ -47,7 +47,7 @@ bool shows(const juce::Image& image, const Song& song, float pixelsInUnit = 1)
 {
     const auto pixels = juce::roundToInt(side * pixelsInUnit);
     const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), pixels, pixelsInUnit);
-    const auto expected = songs::songPicture(song, layout, songs::digitShapes());
+    const auto expected = songs::songPicture(song, layout, songs::digitShapes(), *look::palette());
     const auto corner = juce::roundToInt(frameAndSpace * pixelsInUnit);
     for (int y = 0; y < pixels; ++y)
         for (int x = 0; x < pixels; ++x)

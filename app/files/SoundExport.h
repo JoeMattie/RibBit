@@ -11,7 +11,7 @@ namespace iconsequence {
 // Makes the encoder for an MP3 file with this many kilobits a second. Tests put another one in its place.
 using Mp3EncoderMaker = std::function<Result<std::unique_ptr<Mp3Encoder>>(int)>;
 // Makes the cover of an MP3 file, which is a JPEG file. Tests put another one in its place.
-using CoverMaker = std::function<std::vector<std::byte>(const Song&, const songs::DigitShapes&)>;
+using CoverMaker = std::function<std::vector<std::byte>(const Song&, const songs::DigitShapes&, const look::Palette&)>;
 
 // Makes a WAV or an MP3 file of a song, one at a time. Deleting it cancels the export that is running.
 class SoundExport final {
@@ -44,10 +44,11 @@ public:
     bool isWorking() const { return exports.isWorking(); }
 
 private:
-    // With the shapes of the digits, the file gets a cover.
-    SaveEnd makeFile(FileSaver&, const Song&, const std::optional<songs::DigitShapes>&, const ExportChoices&,
+    using DrawCover = std::function<std::vector<std::byte>(const Song&)>;
+    // Without `drawCover`, the file gets no cover.
+    SaveEnd makeFile(FileSaver&, const Song&, const DrawCover& drawCover, const ExportChoices&,
                      const juce::File& target, const Agreed&);
-    std::vector<std::byte> coverOf(const Song&, const songs::DigitShapes&) const;
+    DrawCover coverMaker() const;
     Status write(RenderedSong&, const ExportChoices&, const SongTags&, const WriteBytes&, const JobControl&) const;
 
     bool running = false;
