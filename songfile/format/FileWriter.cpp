@@ -4,6 +4,7 @@
 #include "songfile/format/ColourText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
+#include "songfile/format/FilterNames.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/WaveNames.h"
 
@@ -24,10 +25,13 @@ bool usesEffects(const Song& song)
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 
-int versionFor(const EffectPlaces& effects)
+int versionFor(const Effect& effect)
 {
-    const auto isReverb = [](const Effect& effect) { return std::holds_alternative<Reverb>(effect); };
-    return std::ranges::any_of(effects, isReverb) ? reverbVersion : effectsVersion;
+    if (std::holds_alternative<Reverb>(effect))
+        return reverbVersion;
+    if (std::holds_alternative<TrackFilter>(effect))
+        return filterVersion;
+    return effectsVersion;
 }
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
@@ -50,6 +54,7 @@ private:
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
+    void writeEffect(const TrackFilter& filter);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
@@ -249,6 +254,17 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("low_cut", reverb.lowCut.value());
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const TrackFilter& filter)
+{
+    writeKind("filter", filter.isOn);
+    json.name("settings");
+    json.beginObject();
+    text("type", nameInFile(filter.type));
+    whole("cutoff", filter.cutoff.value());
+    whole("resonance", filter.resonance.value());
     json.endObject();
 }
 
@@ -507,7 +523,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));
     if (usesEffects(song))
-        version = std::max(version, versionFor(song.effects));
+        for (const Effect& effect : song.effects)
+            version = std::max(version, versionFor(effect));
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

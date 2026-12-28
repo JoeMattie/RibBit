@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EffectSettings.h"
 #include "SliderBox.h"
 #include "VolumeControl.h"
 
@@ -43,9 +44,11 @@ public:
 
 private:
     void addSends();
+    void explainSend(int place);
     void add(juce::TextButton&, juce::Colour whenOn, const juce::String& name, const juce::String& explanation);
 
     juce::OwnedArray<SliderBox> sends;
+    std::array<const EffectKind*, effectPlaceCount> shownKinds{}; // Null for an empty place.
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};
     SilentSign silentSign;

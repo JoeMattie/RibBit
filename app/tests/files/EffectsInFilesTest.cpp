@@ -99,3 +99,29 @@ TEST_CASE("a reverb from the mixer sounds in the exported file, and just the sam
     later.exportTo(later.wav);
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
+
+TEST_CASE("a track that goes through a filter from the mixer is quieter in the exported file, also after Save and Open")
+{
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, TrackFilter{.type = TrackFilter::Type::high})));
+    rig.settle();
+    rig.exportTo(rig.wav);
+    const auto dry = readWav(rig.wav);
+
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Filter Cutoff", 59);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    const auto wav = readWav(rig.wav);
+    for (const int side : {0, 1}) {
+        const auto loudest = [side](const Wav& file) {
+            return file.sound.getMagnitude(side, 0, file.sound.getNumSamples());
+        };
+        CHECK(loudest(wav) < 0.5f * loudest(dry)); // Nothing of the track is heard beside the filter.
+    }
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}

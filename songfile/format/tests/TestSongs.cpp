@@ -184,6 +184,11 @@ void addRandomEffects(Dice& dice, Song& song)
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
+                .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
+                .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -321,11 +326,13 @@ std::string songWithEffects()
     return testFile("version9/Sample.rib");
 }
 
-std::string songWithReverb()
+namespace {
+
+/// The delay that is off in FX 8 makes way for another effect.
+std::string songWithEffect(int version, const std::string& kindAndSettings)
 {
-    const auto numbered = [](int version) { return "\"formatVersion\": " + std::to_string(version); };
-    const std::string text = with(songWithEffects(), numbered(effectsVersion), numbered(reverbVersion));
-    return with(text, R"("kind": "delay",
+    const auto numbered = [](int number) { return "\"formatVersion\": " + std::to_string(number); };
+    return with(with(songWithEffects(), numbered(effectsVersion), numbered(version)), R"("kind": "delay",
       "on": false,
       "settings": {
         "left": 6,
@@ -334,7 +341,14 @@ std::string songWithReverb()
         "high_cut": 12345,
         "volume": 61
       })",
-        R"("kind": "reverb",
+        kindAndSettings);
+}
+
+} // namespace
+
+std::string songWithReverb()
+{
+    return songWithEffect(reverbVersion, R"("kind": "reverb",
       "on": false,
       "settings": {
         "length_ms": 3210,
@@ -344,6 +358,17 @@ std::string songWithReverb()
         "low_cut": 345,
         "high_cut": 6789,
         "volume": 61
+      })");
+}
+
+std::string songWithFilter()
+{
+    return songWithEffect(filterVersion, R"("kind": "filter",
+      "on": false,
+      "settings": {
+        "type": "band",
+        "cutoff": 2345,
+        "resonance": 67
       })");
 }
 

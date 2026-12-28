@@ -31,7 +31,7 @@ struct FileKind {
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", 11, 2, 3, 4, 7, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 12, 2, 3, 4, 7, 2};
 /// Of a song that has Instrument Track Lock Mode on.
 inline constexpr int trackLockVersion = 5;
 /// Of a song that has automation notes.
@@ -40,6 +40,8 @@ inline constexpr int automationVersion = 6;
 inline constexpr int effectsVersion = 9;
 /// Of a song with a reverb among its effects.
 inline constexpr int reverbVersion = 11;
+/// Of a song with a filter among its effects.
+inline constexpr int filterVersion = 12;
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 4, 1, 2, 3, 4, 1};
 
 } // namespace iconsequence

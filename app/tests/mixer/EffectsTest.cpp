@@ -284,6 +284,51 @@ TEST_CASE("Sync changes Gap between milliseconds and steps, and each keeps its a
     CHECK(textOf(gapOf(rig, 2)) == "1 step");
 }
 
+TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts of the tracks mean")
+{
+    EffectsRig rig;
+    const TrackFilter usual;
+    rig.add("Filter", 5);
+    CHECK(rig.effect(5) == Effect{usual});
+    CHECK(textOf(rig.setting(5, "Cutoff", "Filter")) == "1 kHz");
+    CHECK(textOf(rig.setting(5, "Resonance", "Filter")) == "20%");
+    const auto button = [&](const juce::String& type) -> juce::Button& {
+        return test::find(*rig.panel, "FX 5 Filter " + type);
+    };
+    const auto lit = [&] {
+        juce::StringArray names;
+        for (const juce::String type : {"Low", "Band", "High"})
+            if (button(type).getToggleState())
+                names.add(type);
+        return names.joinIntoString(", ");
+    };
+    CHECK(lit() == "Low");
+    using Type = TrackFilter::Type;
+    for (const auto& [name, type] : {std::pair{"High", Type::high}, {"Band", Type::band}, {"Low", Type::low}}) {
+        rig.press(button(name));
+        CHECK(lit() == name);
+        CHECK(rig.effect(5) == Effect{TrackFilter{.type = type}});
+    }
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(lit() == "Band");
+    const auto before = rig.app.editor.undoStepNumber();
+    rig.press(button("Band")); // It is lit already.
+    CHECK(lit() == "Band");
+    CHECK(rig.app.editor.undoStepNumber() == before);
+
+    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.drag(-500.0f);
+    FaderMouse{rig.setting(5, "Resonance", "Filter")}.drag(-500.0f);
+    CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest}}});
+
+    const juce::String note{"Tracks go through this effect"};
+    CHECK(button("Low").getParentComponent()->getDescription() == note);
+    CHECK(rig.send(3, 5).getTooltip().contains(note));
+    CHECK_FALSE(rig.send(3, 1).getTooltip().contains(note));
+    rig.press(rig.remove(5));
+    CHECK_FALSE(rig.send(3, 5).getTooltip().contains(note));
+}
+
 TEST_CASE("an effect that comes back while the list is open is not written over")
 {
     EffectsRig rig;
@@ -301,8 +346,7 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 TEST_CASE("every setting has room for its name and any amount, and shows again what it has set")
 {
     EffectsRig rig;
-    rig.add("Reverb", 2);
-    const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}};
+    const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -323,9 +367,8 @@ TEST_CASE("every setting has room for its name and any amount, and shows again w
                         widest, juce::GlyphArrangement::getStringWidthInt(look::font::heading(), setting.text(amount)));
                 }
                 const int name = juce::GlyphArrangement::getStringWidthInt(look::font::label(), setting.name);
-                const int place = effect.index() == Effect{Delay{}}.index() ? 1 : 2;
                 constexpr int edges = 12, space = 4;
-                CHECK(name + space + widest + edges <= rig.setting(place, setting.name, kind->name).getWidth());
+                CHECK(name + space + widest + edges <= rig.setting(1, setting.name, kind->name).getWidth());
             }
     }
 }
@@ -420,7 +463,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
 {
     EffectsRig rig;
     for (int place = 2; place <= effectPlaceCount; ++place)
-        rig.add(place % 2 == 0 ? "Reverb" : "Delay", place);
+        rig.add(place > 4 ? "Filter" : place % 2 == 0 ? "Reverb" : "Delay", place);
     const auto check = [](juce::Component& part) {
         std::vector<juce::Rectangle<int>> places;
         const std::function<void(juce::Component&)> collect = [&](juce::Component& component) {
@@ -446,6 +489,6 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
-    // Each effect has On and Remove beside its settings, and a reverb also Sync.
-    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 2) + effectPlaceCount / 2);
+    // Two delays, two reverbs with Sync, and four filters with three types. Each effect has On and Remove.
+    CHECK(check(*rig.panel) == 2 * 7 + 2 * 8 + 4 * 7);
 }
