@@ -206,6 +206,26 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     }
 }
 
+TEST_CASE("pictures of the mixer with a tube drive beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const TubeDrive dirty{TubeDriveAmount{75}, TubeDriveTone{40}, TubeDriveVolume{-6}};
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
+          setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-tube-drive-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
+}
+
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")
 {
     AppLook look;

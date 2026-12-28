@@ -127,3 +127,29 @@ TEST_CASE("a track that goes through a filter from the mixer is quieter in the e
     later.exportTo(later.wav);
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
+
+TEST_CASE(
+    "a track that goes through a tube drive sounds dirty in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, TubeDrive{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(rig.wav) == bytesOf(without.wav));
+
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Tube drive Drive", 100);
+    rig.set("FX 2 Tube drive Tone", 80);
+    rig.set("FX 2 Tube drive Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}

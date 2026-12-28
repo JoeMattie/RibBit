@@ -292,6 +292,23 @@ EffectKind compressor()
     return kind;
 }
 
+EffectKind tubeDrive()
+{
+    EffectKind kind{
+        "Tube drive",
+        TubeDrive{},
+        {
+            {{setting<&TubeDrive::drive>("Drive", "From warm to really dirty. At 0%, a track sounds as it did",
+                                         percent)}},
+            {{setting<&TubeDrive::tone>("Tone", "How bright the dirt is", percent)}},
+            {{setting<&TubeDrive::volume>(
+                "Volume", "How loud a track comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.shortName = "Drive";
+    return kind;
+}
+
 EffectKind eq()
 {
     return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
@@ -323,7 +340,7 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor()};
+    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), tubeDrive()};
     return kinds;
 }
 
