@@ -323,6 +323,17 @@ TEST_CASE("without Sync, the round goes on while Speed moves, and the next patte
         playing.play(step - 100); // The step ends before the jump.
         CHECK(furthestApart(playing.play(4 * step), part(asTheSongHasIt, 5 * step, 4 * step)) < 0.001f);
     }
+    SUBCASE("a jump to a whole column, which goes on with the next number")
+    {
+        Sound rest = playing.play(100);
+        playing.sequencer.jumpToPlace(0);
+        const Sound more = playing.play(step - 100 + 2 * step);
+        rest.insert(rest.end(), more.begin(), more.end());
+        REQUIRE(playing.stepStarts.back().step == 30);
+        CHECK(steepest(rest) < 2.2f / 2400);
+        const Sound expected = part(Playing(quick).play(stepCount * step), 29 * step, 2 * step);
+        CHECK(furthestApart(part(rest, step, 2 * step), expected) < 0.001f);
+    }
     SUBCASE("a track that comes in after silence")
     {
         playing.amounts = {};

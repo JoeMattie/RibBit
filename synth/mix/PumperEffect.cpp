@@ -105,13 +105,13 @@ void PumperEffect::arrive()
     for (SmoothGain& amount : amountOf)
         amount.arrive();
     jumps = true;
-    comesNext.reset();
+    stretch.reset();
 }
 
 void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place)
 {
     const int frames = tracks.front().frames();
-    followRounds(place, frames);
+    followRounds(place);
     for (int done = 0; done < frames; done += mostAtOnce)
         letThrough(tracks, place, done, std::min(mostAtOnce, frames - done));
 }
@@ -120,19 +120,19 @@ void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<Pla
 /// pattern, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where it
 /// is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
 /// it is the same in every run.
-void PumperEffect::followRounds(const std::optional<PlaceInPattern>& place, int frames)
+void PumperEffect::followRounds(const std::optional<PlaceInPattern>& place)
 {
     if (!place) {
-        comesNext.reset();
+        stretch.reset();
         return;
     }
     const double ticks = period * place->ticks.perFrame();
-    if (settings.sync || comesNext != place->ticks.units)
+    if (settings.sync || stretch != place->stretch)
         ahead = 0;
     else if (ticks != ticksBefore)
         ahead += place->tickAt(0) / ticksBefore - place->tickAt(0) / ticks;
     ticksBefore = ticks;
-    comesNext = place->ticks.units + frames * place->ticks.unitsPerFrame;
+    stretch = place->stretch;
 }
 
 void PumperEffect::letThrough(
@@ -182,7 +182,8 @@ double PumperEffect::openness(const PlaceInPattern& place, int frame, const Duck
 {
     const double tick = place.tickAt(frame);
     const double now = openness(place, roundOf(place, place.step, ahead), tick, duck);
-    if (place.nextStep == place.step + 1)
+    const bool isInSameRound = place.goesOn || (place.nextStep == place.step + 1 && ahead == 0);
+    if (isInSameRound)
         return now;
     const auto begins = static_cast<double>(stepStartTick(place.step, place.shuffle));
     const auto ends = static_cast<double>(stepStartTick(place.step + 1, place.shuffle));
