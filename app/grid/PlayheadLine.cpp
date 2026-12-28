@@ -51,7 +51,7 @@ void PlayheadLine::paint(juce::Graphics& g)
     const auto line = lineAt(*shownAt, slots);
     g.setColour(look::colour::page);
     g.fillRect(line.expanded(darkEdge, 0));
-    g.setColour(look::colour::focus);
+    g.setColour(look::colour::playhead);
     g.fillRect(line);
 }
 

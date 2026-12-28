@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace iconsequence {
 
@@ -25,8 +26,10 @@ double placed(double inWave, double width)
 WaveShape curve(juce::Rectangle<float> area, const std::vector<double>& heights, double width)
 {
     const auto [lowest, highest] = std::ranges::minmax(heights);
+    const auto range = highest - lowest;
     const auto heightOf = [&](double value) {
-        return area.getBottom() - static_cast<float>((value - lowest) / (highest - lowest)) * area.getHeight();
+        const auto place = range > 0 ? (value - lowest) / range : 0.5; // A drawn wave can be flat.
+        return area.getBottom() - static_cast<float>(place) * area.getHeight();
     };
     WaveShape shape{.line = {}, .silence = heightOf(0)};
     for (size_t index = 0; index < heights.size(); ++index) {
@@ -99,9 +102,24 @@ std::vector<double> pulseHeights(int points)
     return heights;
 }
 
-// Of the wave at 50%.
-std::vector<double> heightsOf(const Wave& wave, int points)
+// Around the middle that the sound of it rests at, whose constant part nobody hears.
+std::vector<double> drawnHeights(const std::vector<std::int16_t>& points)
 {
+    std::vector<double> heights(points.begin(), points.end());
+    const auto ends = (heights.front() + heights.back()) / 2; // Half of a line belongs to each of them.
+    const auto sum = std::accumulate(heights.begin() + 1, heights.end() - 1, ends);
+    const auto middle = sum / static_cast<double>(heights.size() - 1);
+    for (auto& height : heights)
+        height -= middle;
+    return heights;
+}
+
+// Of the wave at 50%.
+std::vector<double> heightsOf(const WaveLook& look, int points)
+{
+    if (look.points.size() >= DrawnWave::fewestPoints)
+        return drawnHeights(look.points);
+    const auto& wave = waveOf(look.waveform);
     switch (wave.kind) {
     case Wave::Kind::table:
         return oneCycle(wave, points);
@@ -117,34 +135,32 @@ std::vector<double> heightsOf(const Wave& wave, int points)
     return {};
 }
 
-double widthAsPart(Waveform waveform, double width)
+double widthAsPart(const WaveLook& look)
 {
-    return hasWidth(waveform) ? width / 100 : 0.5;
+    return hasWidth(look.waveform) ? look.width / 100 : 0.5;
 }
 } // namespace
 
-WaveShape waveShape(Waveform waveform, double width, juce::Rectangle<float> area)
+WaveShape waveShape(const WaveLook& look, juce::Rectangle<float> area)
 {
-    const auto part = widthAsPart(waveform, width);
-    const auto& wave = waveOf(waveform);
-    if (wave.kind == Wave::Kind::pulse)
-        return pulse(area, part);
+    if (waveOf(look.waveform).kind == Wave::Kind::pulse)
+        return pulse(area, widthAsPart(look));
     const auto points = std::max(fewestPoints, juce::roundToInt(area.getWidth()));
     const auto spikes = std::max(fewestSpikes, juce::roundToInt(area.getWidth() / 3));
-    return curve(area, heightsOf(wave, hasWidth(waveform) ? points : spikes), part);
+    return curve(area, heightsOf(look, hasWidth(look.waveform) ? points : spikes), widthAsPart(look));
 }
 
-std::vector<juce::Point<float>> waveCorners(Waveform waveform, double width, int points)
+std::vector<juce::Point<float>> waveCorners(const WaveLook& look, int points)
 {
-    const auto heights = heightsOf(waveOf(waveform), points);
+    const auto heights = heightsOf(look, points);
     double highest = 0;
     for (const auto height : heights)
         highest = std::max(highest, std::abs(height));
     std::vector<juce::Point<float>> corners;
     for (size_t index = 0; index < heights.size(); ++index) {
         const auto inWave = static_cast<double>(index) / static_cast<double>(heights.size() - 1);
-        corners.emplace_back(static_cast<float>(placed(inWave, widthAsPart(waveform, width))),
-                             static_cast<float>(heights[index] / highest));
+        corners.emplace_back(static_cast<float>(placed(inWave, widthAsPart(look))),
+                             highest > 0 ? static_cast<float>(heights[index] / highest) : 0.0f);
     }
     return corners;
 }

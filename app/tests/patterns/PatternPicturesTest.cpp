@@ -499,7 +499,7 @@ TEST_CASE("the time for 80 full chips that change at once")
     const auto tails = millisecondsFor(
         [&] {
             for (const auto& pattern : pictures.editor.song().patterns)
-                coloured.push_back(patterns::colouredPattern(pattern, sounds));
+                coloured.push_back(patterns::colouredPattern(pattern, sounds, *look::palette()));
         },
         [&] { coloured.clear(); });
     CHECK(std::ranges::all_of(coloured, [](const auto& one) { return patterns::filledSlots(one) == 128; }));

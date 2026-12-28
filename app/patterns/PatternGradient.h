@@ -1,13 +1,14 @@
 #pragma once
 
-#include "../look/Look.h"
+#include "../look/Palette.h"
+
 #include "core/model/Song.h"
 #include "synth/instruments/ControlTable.h"
 
 namespace iconsequence::patterns {
 
 // What decides the colours of the patterns of a song, apart from their notes: how long these ring, and which colours
-// the instruments have.
+// somebody has chosen for the instruments.
 struct SongSounds {
     SongSounds() = default;
     explicit SongSounds(const Song&);
@@ -15,7 +16,7 @@ struct SongSounds {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::vector<InstrumentSound> instruments;
-    look::InstrumentColours instrumentColours = look::instrumentColours(Song{}); // The defaults
+    std::vector<std::optional<OwnColour>> ownColours; // Of the instruments. Those without one have that of the skin.
 };
 
 // Whether every pattern has the same colours with one as with the other. They can differ in all else.
@@ -31,7 +32,7 @@ struct NoteColours {
 // Where a pattern has colour. A note has its colours in its own slot, and in those after it for as long as
 // Tail::fills() says that it still rings there. A stop has none.
 using ColouredPattern = std::array<std::array<std::optional<NoteColours>, stepCount>, tracksInPattern>;
-ColouredPattern colouredPattern(const Pattern&, const SongSounds&);
+ColouredPattern colouredPattern(const Pattern&, const SongSounds&, const look::Palette&);
 
 // How many of its 128 slots have colour.
 int filledSlots(const ColouredPattern&);

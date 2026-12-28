@@ -70,6 +70,11 @@ struct SetMetronome {
 struct SetHalfSpeed {
     bool isOn;
 };
+/// In this visit, the song leaves the track alone.
+struct LeaveOutStep {
+    int track;
+    std::uint32_t visit;
+};
 /// A person has set a control to the value that the song has already, so no other song comes that says so.
 struct KeepByHand {
     std::size_t control; ///< By the numbers in SongAutomation.h.
@@ -81,6 +86,7 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetPlayOptions,
     SoundNote,
     LetGoOfNote,
+    LeaveOutStep,
     SetMetronome,
     SetHalfSpeed,
     KeepByHand>;
@@ -177,6 +183,7 @@ private:
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
+    void carryOut(const LeaveOutStep& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void carryOut(const KeepByHand& command, const Song& song);

@@ -106,6 +106,66 @@ void drawSilentSign(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
     g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
 }
 
+namespace {
+const juce::Identifier colourNamesProperty{"colours of the skin"};
+
+struct ColourNames final : juce::ReferenceCountedObject {
+    std::map<int, ColourName> byId;
+};
+
+ColourNames* colourNamesOf(juce::Component& component)
+{
+    return dynamic_cast<ColourNames*>(component.getProperties()[colourNamesProperty].getObject());
+}
+
+void giveColour(juce::Component& component, int id, juce::Colour colour)
+{
+    component.setColour(id, colour);
+    if (auto* editor = dynamic_cast<juce::TextEditor*>(&component); editor && id == juce::TextEditor::textColourId)
+        editor->applyColourToAllText(colour); // Each letter keeps the colour that it was typed in.
+}
+
+void renewColours(juce::Component& component)
+{
+    if (const auto* names = colourNamesOf(component))
+        for (const auto& [id, name] : names->byId)
+            giveColour(component, id, colourOf(name));
+    for (auto* child : component.getChildren())
+        renewColours(*child);
+}
+} // namespace
+
+juce::Colour colourOf(ColourName name)
+{
+    return detail::current.*name;
+}
+
+void setColour(juce::Component& component, int id, ColourName name)
+{
+    auto* names = colourNamesOf(component);
+    if (names == nullptr) {
+        names = new ColourNames; // The property owns it.
+        component.getProperties().set(colourNamesProperty, juce::var{names});
+    }
+    names->byId.insert_or_assign(id, name);
+    giveColour(component, id, colourOf(name));
+}
+
+void changeSkin(const Skin& skin)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    detail::use(skin);
+    if (auto* appLook = dynamic_cast<AppLookAndFeel*>(&juce::LookAndFeel::getDefaultLookAndFeel()))
+        appLook->takeColours();
+}
+
+void changeSkin(const Skin& skin, juce::Component& window)
+{
+    changeSkin(skin);
+    renewColours(window);
+    window.sendLookAndFeelChange();
+}
+
 void setWarning(juce::Button& button, bool isOn)
 {
     button.getProperties().set(warningProperty, isOn);
@@ -151,6 +211,11 @@ void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce:
 }
 
 AppLookAndFeel::AppLookAndFeel()
+{
+    takeColours();
+}
+
+void AppLookAndFeel::takeColours()
 {
     setColour(juce::ResizableWindow::backgroundColourId, colour::page);
     setColour(juce::Label::textColourId, colour::text);

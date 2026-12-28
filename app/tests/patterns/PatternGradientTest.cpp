@@ -1,3 +1,4 @@
+#include "../OtherSkin.h"
 #include "app.h"
 #include "look/Oklab.h"
 #include "patterns/PatternGradient.h"
@@ -112,7 +113,7 @@ Pattern patternOf(const Tracks& tracks)
 // Each slot of these tracks with the letter of the note that gives it its colour, without the empty ones at the end.
 Tracks colouredSlots(const Tracks& tracks, const SongSounds& sounds)
 {
-    const auto coloured = patterns::colouredPattern(patternOf(tracks), sounds);
+    const auto coloured = patterns::colouredPattern(patternOf(tracks), sounds, *look::palette());
     Tracks shown;
     for (size_t track = 0; track < tracks.size(); ++track) {
         auto& slots = shown.emplace_back();
@@ -339,7 +340,8 @@ TEST_CASE("the same notes with another instrument give another chip, at every si
         Pattern pattern;
         for (int step = 0; step < stepCount; step += 2)
             pattern.at({1, step}) = Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{instrument}};
-        return patterns::colouredPattern(pattern, soundsAt({}, {builtIn("Kick"), builtIn("Kick"), builtIn("Kick")}));
+        return patterns::colouredPattern(pattern, soundsAt({}, {builtIn("Kick"), builtIn("Kick"), builtIn("Kick")}),
+                                         *look::palette());
     };
     using patterns::Fineness;
     for (const auto fineness : {Fineness::full, Fineness::small, Fineness::tiny}) {
@@ -590,8 +592,8 @@ TEST_CASE("the examples of the picture that Louie approved, with the sounds of t
     };
     for (const auto& example : examples) {
         CAPTURE(example.name);
-        const auto coloured =
-            patterns::colouredPattern(patternOf({example.track}), soundsAt({}, {builtIn(example.sound)}));
+        const auto coloured = patterns::colouredPattern(patternOf({example.track}),
+                                                        soundsAt({}, {builtIn(example.sound)}), *look::palette());
         const auto filled = patterns::filledSlots(coloured);
         CHECK(filled == example.filled);
         CHECK(patterns::brightnessWith(filled) == doctest::Approx(example.brightness).epsilon(0.0002));
@@ -601,8 +603,9 @@ TEST_CASE("the examples of the picture that Louie approved, with the sounds of t
 TEST_CASE("up to all 128 slots fill")
 {
     const auto sounds = soundsAt({}, {builtIn("Square Lead")});
-    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({"a", "a", "a", "a"}), sounds)) == 128);
-    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({}), sounds)) == 0);
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({"a", "a", "a", "a"}), sounds, *look::palette())) ==
+          128);
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({}), sounds, *look::palette())) == 0);
 }
 
 TEST_CASE("the colours are those of the notes in the grid, and only these and how long a note rings change them")
@@ -615,14 +618,14 @@ TEST_CASE("the colours are those of the notes in the grid, and only these and ho
     Pattern pattern;
     pattern.at({1, 4}) = low;
     pattern.at({3, 31}) = high;
-    const auto coloured = patterns::colouredPattern(pattern, sounds);
+    const auto coloured = patterns::colouredPattern(pattern, sounds, *look::palette());
     CHECK(coloured[1][4] == NoteColours{look::noteFill(low.pitch), look::instrumentColour(1)});
     CHECK(coloured[3][31] == NoteColours{look::noteFill(high.pitch), juce::Colour{200, 40, 90}});
 
     const auto with = [&](const Note& note) {
         auto changed = pattern;
         changed.at({1, 4}) = note;
-        return patterns::colouredPattern(changed, sounds);
+        return patterns::colouredPattern(changed, sounds, *look::palette());
     };
     CHECK(with({.pitch = low.pitch, .velocity = Velocity{1}, .glide = true}) == coloured);
     const auto withOther = with({.pitch = low.pitch, .instrument = InstrumentNumber{2}});
@@ -633,6 +636,21 @@ TEST_CASE("the colours are those of the notes in the grid, and only these and ho
     CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{99}})[1][4]->instrument ==
           look::instrumentColour(99)); // The song does not have it.
     CHECK(with({.pitch = Pitch{41}}) != coloured);
+}
+
+TEST_CASE("the colours come from the skin that is given, but not the one that somebody chose for an instrument")
+{
+    std::vector<Instrument> instruments{builtIn("Kick"), builtIn("Kick")};
+    instruments[1].colour = OwnColour{200, 40, 90};
+    const auto sounds = soundsAt({}, instruments);
+    Pattern pattern;
+    pattern.at({0, 0}) = Note{.pitch = Pitch{40}};
+    pattern.at({1, 0}) = Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}};
+    const look::Palette other{test::otherSkin()};
+    REQUIRE(other.instrumentColour(1) != look::instrumentColour(1));
+    const auto coloured = patterns::colouredPattern(pattern, sounds, other);
+    CHECK(coloured[0][0] == NoteColours{other.noteFill(Pitch{40}), other.instrumentColour(1)});
+    CHECK(coloured[1][0] == NoteColours{other.noteFill(Pitch{40}), juce::Colour{200, 40, 90}});
 }
 
 TEST_CASE("songs give notes the same colours when their tempo, shuffle, envelopes and instrument colours are the same")
@@ -672,10 +690,10 @@ TEST_CASE("songs give notes the same colours when their tempo, shuffle, envelope
 TEST_CASE("a pattern without a note has no gradient")
 {
     Pattern pattern;
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {}, *look::palette())).isNull());
     pattern.at({0, 4}) = Stop{};
     pattern.at({2, 16}) = PatternBreak{};
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {}, *look::palette())).isNull());
 }
 
 // Says how long it takes. That has no limit here, because other programs can slow it down.
@@ -683,7 +701,7 @@ TEST_CASE("a full pattern has a gradient")
 {
     using Clock = std::chrono::steady_clock;
     const auto pattern = fullPattern();
-    const auto coloured = patterns::colouredPattern(pattern, {});
+    const auto coloured = patterns::colouredPattern(pattern, {}, *look::palette());
     patterns::gradientOf(coloured); // What is prepared once for all of them.
 
     constexpr int repeats = 200;

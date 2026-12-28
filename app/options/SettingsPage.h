@@ -14,7 +14,7 @@ class SoundOutput;
 // To add a section, add it to the list in the constructor. There is room for eight.
 class SettingsPage final : public juce::Component, public PanelTitleRow {
 public:
-    SettingsPage(SoundOutput&, MidiKeyboards&, SongDesk&);
+    SettingsPage(SoundOutput&, MidiKeyboards&, SongDesk&, juce::PropertySet&);
     ~SettingsPage() override;
 
     juce::Component& titleRow() override;

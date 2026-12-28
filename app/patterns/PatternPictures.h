@@ -30,6 +30,8 @@ public:
     // have to wait.
     [[nodiscard]] bool show(std::shared_ptr<const Song>);
     void soundsRest();
+    // The app has another skin. Each picture is drawn again when somebody next asks for it.
+    void coloursChanged();
 
     // Whether a kept picture still waits for the sounds that last rested.
     bool hasWaiting() const;

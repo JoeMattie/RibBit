@@ -18,14 +18,19 @@ SongWindow& PageRig::openSongWindow()
 juce::Button& PageRig::button(juce::Component& parent, const juce::String& text)
 {
     juce::Button* found = nullptr;
-    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+    bool isFoundVisible = false; // Two lines for a name have the same buttons, and at least one of them is hidden.
+    const std::function<void(juce::Component&, bool)> search = [&](juce::Component& component, bool isVisible) {
         for (auto* child : component.getChildren()) {
-            if (auto* match = dynamic_cast<juce::Button*>(child); match != nullptr && match->getButtonText() == text)
+            const auto isChildVisible = isVisible && child->isVisible();
+            if (auto* match = dynamic_cast<juce::Button*>(child);
+                match != nullptr && match->getButtonText() == text && (isChildVisible || !isFoundVisible)) {
                 found = match;
-            search(*child);
+                isFoundVisible = isChildVisible;
+            }
+            search(*child, isChildVisible);
         }
     };
-    search(parent);
+    search(parent, true);
     REQUIRE_MESSAGE(found != nullptr, "No button is called ", text);
     return *found;
 }

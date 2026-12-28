@@ -512,11 +512,10 @@ template <int width, int height> struct Points {
 } // namespace
 
 SongSounds::SongSounds(const Song& song)
-    : tempo(song.tempo),
-      shuffle(song.shuffle),
-      instruments(song.instruments.begin(), song.instruments.end()),
-      instrumentColours(look::instrumentColours(song))
+    : tempo(song.tempo), shuffle(song.shuffle), instruments(song.instruments.begin(), song.instruments.end())
 {
+    for (const auto& instrument : song.instruments)
+        ownColours.push_back(instrument.colour);
 }
 
 bool colourAlike(const SongSounds& one, const SongSounds& other)
@@ -535,12 +534,22 @@ bool colourAlike(const SongSounds& one, const SongSounds& other)
                 return false;
         return true;
     };
-    return one.tempo == other.tempo && one.shuffle == other.shuffle &&
-           one.instrumentColours == other.instrumentColours &&
+    return one.tempo == other.tempo && one.shuffle == other.shuffle && one.ownColours == other.ownColours &&
            std::ranges::equal(one.instruments, other.instruments, haveSameTimes);
 }
 
-ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds)
+namespace {
+juce::Colour colourOf(InstrumentNumber number, const SongSounds& sounds, const look::Palette& palette)
+{
+    const auto index = static_cast<size_t>(number.value() - InstrumentNumber::lowest);
+    if (index >= sounds.ownColours.size() || !sounds.ownColours[index])
+        return palette.instrumentColour(number.value());
+    const auto [red, green, blue] = *sounds.ownColours[index];
+    return {red, green, blue};
+}
+} // namespace
+
+ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds, const look::Palette& palette)
 {
     ColouredPattern coloured;
     const auto ends = endSteps(pattern.slots);
@@ -550,8 +559,7 @@ ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds
         for (size_t step = 0; step < filled.size(); ++step)
             if (const auto noteStep = filled[step]) {
                 const auto& note = std::get<Note>(slots[static_cast<size_t>(*noteStep)]);
-                const auto instrument = static_cast<size_t>(note.instrument.value() - InstrumentNumber::lowest);
-                coloured[track][step] = {look::noteFill(note.pitch), sounds.instrumentColours.at(instrument)};
+                coloured[track][step] = {palette.noteFill(note.pitch), colourOf(note.instrument, sounds, palette)};
             }
     }
     return coloured;
