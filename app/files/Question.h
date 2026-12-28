@@ -26,6 +26,9 @@ struct Question {
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
     // Only before an export as sound or as MIDI. The box shows them, and what the person picks goes in here.
     std::shared_ptr<ExportOffer> exportOffer = nullptr;
+
+    // Whether it only has to be read. What such a message offers besides OK, such as Show in folder, is not needed.
+    bool isMessage() const { return answers.at(static_cast<size_t>(escape)).label == "OK"; }
 };
 
 // Asks the person something. There is one thing to do for each answer, or none.
@@ -37,6 +40,8 @@ using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
 namespace questions {
 
 juce::String quoted(const juce::String&);
+// Not a question. It stands in one that was in front when somebody wanted to close the app.
+juce::String closingWaits();
 juce::String letterOf(WhichSong); // As on the buttons.
 // Why `it` stays as it is. Without an answer from its drive, nobody can say whether it is the same file, and isCertain
 // is false.

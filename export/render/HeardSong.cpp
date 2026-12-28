@@ -1,5 +1,6 @@
 #include "export/render/HeardSong.h"
 
+#include "core/model/EffectControls.h"
 #include "core/playback/SilentTracks.h"
 
 #include <algorithm>
@@ -94,12 +95,12 @@ std::array<TrackSettings, trackCount> mostOpenTracks(const Song& song)
     return tracks;
 }
 
-/// Whether automation notes change the master volume.
-bool masterMoves(const Song& song)
+/// Whether automation notes change this control, which belongs to no track.
+bool moves(const Song& song, const std::string& control)
 {
-    return std::ranges::any_of(song.patterns, [](const Pattern& pattern) {
+    return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
         return std::ranges::any_of(
-            pattern.automation, [](const auto& entry) { return entry.second.changes.contains("master.volume"); });
+            pattern.automation, [&](const auto& entry) { return entry.second.changes.contains(control); });
     });
 }
 
@@ -126,13 +127,16 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-bool isHeard(const Effect& effect)
+/// Whether anything can come from this place of the rack at some time in the song.
+bool isHeard(const Song& song, std::size_t place)
 {
-    if (const auto* delay = std::get_if<Delay>(&effect))
-        return delay->volume.value() > 0;
-    if (const auto* reverb = std::get_if<Reverb>(&effect))
-        return reverb->volume.value() > 0;
-    return isSwitchedOn(effect);
+    // A switch that is off has the value 0, too.
+    return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
+        const bool silencesAt0 = control.setting == "on" || control.setting == "volume";
+        const auto value = control.valueIn(song.effects[place]);
+        const std::string start = "effect." + std::to_string(place + 1) + "." + std::string(control.kind) + ".";
+        return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
+    });
 }
 
 Error because(std::string why)
@@ -162,9 +166,9 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
-    for (Effect& effect : song.effects)
-        if (!isHeard(effect))
-            effect = NoEffect{};
+    for (std::size_t place = 0; place < song.effects.size(); ++place)
+        if (!isHeard(song, place))
+            song.effects[place] = NoEffect{};
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
@@ -217,7 +221,7 @@ std::optional<Error> whyNothingToExport(const Song& song, std::optional<Position
 {
     if (auto why = whyNoNotesToExport(song, positions))
         return why;
-    if (song.masterVolume.value() == 0 && !masterMoves(song))
+    if (song.masterVolume.value() == 0 && !moves(song, "master.volume"))
         return because("Master is at 0 in the Mixer, so nothing can be heard.");
     if (!hasNote(song, positions.value_or(allOf(song)), playsSound(song, neverHeardTracks(song))))
         return because("All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");

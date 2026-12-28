@@ -1,0 +1,106 @@
+#include "core/model/Automation.h"
+#include "core/model/EffectControls.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <set>
+#include <string>
+#include <string_view>
+
+using namespace iconsequence;
+
+namespace {
+
+const std::array<Effect, 6> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}};
+
+} // namespace
+
+TEST_CASE("each setting is read from its own kind of effect and written there, and leaves every other effect alone")
+{
+    for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.kind);
+        CAPTURE(control.setting);
+        int found = 0;
+        for (const Effect& usual : kinds) {
+            const auto before = control.valueIn(usual);
+            const int another = before == control.lowest + 1 ? control.lowest : control.lowest + 1;
+            Effect changed = usual;
+            control.write(changed, another);
+            CHECK((changed == usual) == !before);
+            if (!before)
+                continue;
+            ++found;
+            CHECK(control.valueIn(changed) == another);
+            control.write(changed, control.highest + 1);
+            CHECK(control.valueIn(changed) == control.highest);
+            control.write(changed, *before);
+            CHECK(changed == usual); // So nothing else has moved.
+        }
+        CHECK(found == 1);
+    }
+}
+
+TEST_CASE("each setting has a name of its own that an automation note can hold")
+{
+    std::set<std::string> names;
+    for (std::size_t index = 0; index < effectControls().size(); ++index) {
+        const EffectControl& control = effectControls()[index];
+        const std::string text = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
+        CAPTURE(text);
+        const auto name = ControlName::from(text);
+        REQUIRE(name);
+        CHECK(findEffectControl(name->kind, name->setting) == index);
+        names.insert(text);
+    }
+    CHECK(names.size() == effectControlCount);
+    CHECK(findEffectControl("filter", "volume") == std::nullopt);
+    CHECK(findEffectControl("chorus", "volume") == std::nullopt);
+}
+
+TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
+{
+    const std::string on = "on", band = "band";
+    for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.kind);
+        CAPTURE(control.setting);
+        for (const int value : {control.lowest, control.lowest + 1, control.highest})
+            CHECK(control.from(control.stored(value)) == value);
+        CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
+        const bool isNumber = control.words.empty();
+        CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
+        CHECK(control.from(on).has_value() == (control.setting == "on" || control.setting == "gap_sync"));
+        CHECK(control.from(band).has_value() == (control.setting == "type"));
+        for (const int value : {control.lowest - 1, control.highest + 1})
+            CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
+        CHECK(control.from(static_cast<double>(control.highest) / control.partsInOne).has_value() == isNumber);
+        CHECK((isNumber || control.slides == SlideBy::jump));
+    }
+    const auto called = [](std::string_view kind, std::string_view setting) -> const EffectControl& {
+        return effectControls()[findEffectControl(kind, setting).value()];
+    };
+    CHECK(called("filter", "cutoff").from(400.4) == 400);
+    CHECK(called("filter", "cutoff").stored(400) == ControlValue(400.0));
+    CHECK(called("reverb", "gap_steps").stored(15) == ControlValue(1.5));
+    CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
+    CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
+    CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
+    CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
+    CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
+}
+
+TEST_CASE("the times of echoes change on the step, and frequencies, speeds and the Q of a band slide in octaves")
+{
+    for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.setting);
+        const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps"}.contains(control.setting);
+        const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
+            || control.setting.ends_with(".frequency");
+        const bool isSpeed = control.setting == "attack_ms" || control.setting == "release_ms";
+        const bool isWidth = control.setting.ends_with(".q");
+        CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
+        CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));
+        CHECK((control.slides != SlideBy::octaves || control.lowest > 0)); // There is no octave above 0.
+    }
+}

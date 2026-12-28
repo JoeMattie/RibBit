@@ -248,6 +248,22 @@ TEST_CASE("the Rotate buttons move the selected steps round, and can be pressed 
     CHECK_FALSE(rig.noteAt(0, 3));
 }
 
+TEST_CASE("after Rotate, Velocity is that of the note that is at the cursor now")
+{
+    ShelfRig rig;
+    auto& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60, 120));
+    rig.put(0, 1, noteWith(62, 30));
+    workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
+    REQUIRE(workspace.velocity() == Velocity{120});
+    rig.press("Rotate left");
+    CHECK(workspace.velocity() == Velocity{30});
+    workspace.undo();
+    CHECK(workspace.velocity() == Velocity{120});
+    rig.press("Rotate right");
+    CHECK(workspace.velocity() == Velocity{30});
+}
+
 TEST_CASE("Clone to the right copies the selected note right behind it with each press, up to the last step")
 {
     ShelfRig rig;

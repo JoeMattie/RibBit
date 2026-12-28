@@ -25,7 +25,8 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
 
 void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch};
+    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
+                                 setting.skew};
     auto* box = sliders.add(pedal != nullptr
                                 ? new PedalSlider(setting.name, range, setting.text, pedal, placeOnPedal)
                                 : new SliderBox(setting.name, range, setting.text));
@@ -34,12 +35,8 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
     const char* way = "";
     if (pedal != nullptr)
         way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
-    box->setTooltip(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
-                    usual + ".");
-    box->onValueChange = box->onSetAgain = [this, &setting, box] { changeWith(setting, *box); };
-    box->onPress = [this, box] { beforeDrag[box] = shown; };
-    if (setting.copy != nullptr)
-        box->onTakeBack = [this, &setting, box](double) { takeBack(setting, *box); };
+    box->explain(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
+                 usual + ".");
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
@@ -47,55 +44,42 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 void EffectControls::add(const EffectButton& button)
 {
     const auto placeOnPedal = static_cast<size_t>(buttons.size());
-    auto* added = buttons.add(pedal != nullptr ? new PedalButton(button.text, pedal, placeOnPedal)
-                                               : new juce::TextButton(button.text));
+    const bool isOneOfSeveral = button.choice.has_value();
+    auto* added = buttons.add(
+        pedal != nullptr ? new PedalButton(button.text, button.explanation, isOneOfSeveral, pedal, placeOnPedal)
+                         : new RackButton(button.text, button.explanation, isOneOfSeveral));
     added->setTitle(getTitle() + " " + button.name);
-    added->setTooltip(button.explanation);
-    added->setToggleable(true); // Screen readers say whether it is on.
-    added->setMouseClickGrabsKeyboardFocus(false);
-    look::setSmallWords(*added);
-    added->onClick = [this, &button] { press(button); };
+    if (button.id == nullptr) {
+        added->placeNow = [] { return SwitchPlace{}; };
+        added->onClick = [this, &button] { press(button); };
+    }
     added->setExplicitFocusOrder(getNumChildComponents() + 1);
     addAndMakeVisible(added);
 }
 
-void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
+std::vector<BoxOfSetting> EffectControls::boxes() const
 {
-    if (!isHere())
-        return; // The effect was taken out while a hand held the box.
-    Effect changed = shown;
-    setting.write(changed, box.amount());
-    if (changed == shown)
-        return;
-    shown = changed; // Another setting can change before the next show(), and must not bring back this one.
-    onChange(box, changed);
+    std::vector<BoxOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            all.push_back({*sliders[static_cast<int>(all.size())], kind, setting});
+    return all;
 }
 
-// Exactly, where the box itself can only go to the nearest of its amounts.
-void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
+std::vector<ButtonOfSetting> EffectControls::rackButtons() const
 {
-    const Effect& before = beforeDrag[&box];
-    if (!isHere() || before.index() != shown.index())
-        return;
-    Effect changed = shown;
-    setting.copy(changed, before);
-    if (changed == shown)
-        return;
-    show(changed);
-    onChange(box, changed);
+    std::vector<ButtonOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& button : row.buttons)
+            all.push_back({*buttons[static_cast<int>(all.size())], button});
+    return all;
 }
 
 void EffectControls::press(const EffectButton& button)
 {
     beforePress();
-    if (!isHere())
-        return;
-    Effect changed = shown;
-    button.press(changed);
-    if (changed != shown)
-        onPress(changed);
-    else
-        show(changed); // It was lit already. A screen reader may have switched it by itself.
+    if (isHere())
+        onPress(button);
 }
 
 void EffectControls::show(const Effect& effect)
@@ -108,6 +92,7 @@ void EffectControls::show(const Effect& effect)
     }
     int nextBox = 0, nextButton = 0;
     for (const auto& row : kind.rows) {
+        handOverKeyboard(row, nextBox);
         for (const auto& setting : row.settings) {
             auto* box = sliders[nextBox++];
             box->setVisible(setting.isShown(effect));
@@ -119,8 +104,28 @@ void EffectControls::show(const Effect& effect)
                 box->showExactly(setting.exactText(effect));
         }
         for (const auto& button : row.buttons)
-            buttons[nextButton++]->setToggleState(button.isOn(effect), juce::dontSendNotification);
+            buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
+}
+
+// The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
+// hides, JUCE would give the keyboard to the first setting of the effect, and the next arrow key would change that.
+void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
+{
+    const SliderBox* leaves = nullptr;
+    SliderBox* comes = nullptr;
+    int next = firstBox;
+    for (const auto& setting : row.settings) {
+        auto* box = sliders[next++];
+        if (setting.isShown(shown))
+            comes = box;
+        else if (box->hasKeyboardFocus(true))
+            leaves = box;
+    }
+    if (leaves == nullptr || comes == nullptr)
+        return;
+    comes->setVisible(true);
+    comes->grabKeyboardFocus();
 }
 
 void EffectControls::showHint(const juce::String& hintToShow)

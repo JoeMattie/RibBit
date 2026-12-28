@@ -5,6 +5,7 @@
 #include "../controls/Rig.h"
 #include "look/Skins.h"
 #include "mixer/TrackStrip.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
@@ -97,6 +98,34 @@ Song songToMix()
             if (row == 0 || (place >= 2 * row && place < 14 - row))
                 column.at(row) = patternWithNumber(2 * row + place / 4 % 2);
     }
+    return song;
+}
+
+// A kick on each beat and a bass between them. Both go through the compressor in FX 4.
+Song songForCompressor()
+{
+    const auto builtIn = [](std::string_view name) {
+        const auto& presets = builtInPresets();
+        const auto found = std::ranges::find(presets, name, [](const Preset& each) { return each.sound.name; });
+        REQUIRE(found != presets.end());
+        return found->sound;
+    };
+    Song song = songToMix();
+    song.instruments[0] = builtIn("Kick");
+    song.instruments[1] = builtIn("Round Bass");
+    for (int number = 0; number < 2; ++number) {
+        auto& pattern = song.patterns[static_cast<size_t>(number)];
+        for (int step = 0; step < stepCount; ++step) {
+            pattern.at({0, step}) = step % 4 == 0 ? Slot{Note{.instrument = InstrumentNumber{1}}} : Slot{};
+            pattern.at({1, step}) = step % 4 != 0 && step % 3 != 0
+                                        ? Slot{Note{.pitch = Pitch{36}, .instrument = InstrumentNumber{2}}}
+                                        : Slot{};
+        }
+    }
+    song.effects = {Delay{},      Reverb{},      Compressor{.threshold = CompressorThreshold{-20}},
+                    Compressor{}, TrackFilter{}, Eq{}};
+    song.tracks[0].sends[3] = song.tracks[1].sends[3] = Volume{100};
+    song.tracks[4].sends[1] = Volume{40};
     return song;
 }
 
@@ -205,6 +234,42 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         look::changeSkin(skin, page); // While the mixer is open.
         keepToLookAt(page, "mixer-" + name + "-960x600");
     }
+}
+
+TEST_CASE("pictures of the large view of a compressor while a song plays")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForCompressor()).ok());
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Show FX 4").onClick();
+    test::letTimeGoBy(300);
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    rig.app.workspace.togglePlay();
+    const auto play = [&](int steps) {
+        for (int step = 0; step < steps; ++step) {
+            rig.run(test::Rig::framesPerStep);
+            if (step % 4 == 3)
+                test::letTimeGoBy(60);
+        }
+    };
+    play(44);
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "compressor-large-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "compressor-large-sharp-screen", 2.0f);
+    {
+        const test::SkinForATest usualAfterwards{{}};
+        for (const auto& [name, skin] : look::readyMadeSkins()) {
+            look::changeSkin(skin, page);
+            keepToLookAt(page, "compressor-large-" + name + "-1280x800");
+        }
+    }
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    keepToLookAt(page, "compressor-in-the-rack-1280x800");
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")

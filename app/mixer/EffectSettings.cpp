@@ -1,4 +1,6 @@
 #include "EffectSettings.h"
+#include "CompressorView.h"
+#include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/OceanReverb.h"
@@ -50,11 +52,12 @@ Value valueIn(Value Kind::*);
 
 // A setting that a slider shows just as the effect has it. The member is one such as &Delay::left.
 template <auto member>
-EffectSetting setting(const char* name, const char* explanation, juce::String (*text)(int))
+EffectSetting setting(const char* id, const char* name, const char* explanation, juce::String (*text)(int))
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
-    return {name,
+    return {id,
+            name,
             explanation,
             Value::lowest,
             Value::highest,
@@ -98,21 +101,19 @@ struct Notches {
 };
 
 template <auto member>
-EffectSetting frequency(const char* name, const char* explanation)
+EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    EffectSetting result{
-        name,
-        explanation,
-        0,
-        Scale::highest(),
-        [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-        Scale::text};
-    result.copy = [](Effect& to, const Effect& from) { std::get<Kind>(to).*member = std::get<Kind>(from).*member; };
-    return result;
+    return {id,
+            name,
+            explanation,
+            0,
+            Scale::highest(),
+            [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
+            [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
+            Scale::text};
 }
 
 // The times of a slider. They sound about equally far apart. A song from elsewhere can have any other one.
@@ -138,12 +139,13 @@ int placeNearest(int wanted)
 }
 
 template <auto member, typename Times>
-EffectSetting timeAmong(const char* name, const char* explanation)
+EffectSetting timeAmong(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     static_assert(Times::all.front() == Value::lowest && Times::all.back() == Value::highest);
     EffectSetting result{
+        id,
         name,
         explanation,
         0,
@@ -153,7 +155,6 @@ EffectSetting timeAmong(const char* name, const char* explanation)
             std::get<Kind>(effect).*member = Value{Times::all[static_cast<size_t>(place)]};
         },
         [](int place) { return milliseconds(Times::all[static_cast<size_t>(place)]); }};
-    result.copy = [](Effect& to, const Effect& from) { std::get<Kind>(to).*member = std::get<Kind>(from).*member; };
     result.exactText = [](const Effect& effect) { return milliseconds((std::get<Kind>(effect).*member).value()); };
     return result;
 }
@@ -165,14 +166,16 @@ EffectKind delay()
         Delay{},
         {
             {{setting<&Delay::left>(
-                "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>(
-                "Right", "The time from a sound to its echo on the right side. Four steps are one beat", steps)}},
-            {{setting<&Delay::repeats>(
-                "Repeats", "How loud each echo is compared with the one before it. At 0% there is only one", percent)}},
-            {{frequency<&Delay::highCut>("High cut",
+                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
+            {{setting<&Delay::right>("right", "Right",
+                                     "The time from a sound to its echo on the right side. Four steps are one beat",
+                                     steps)}},
+            {{setting<&Delay::repeats>("repeats", "Repeats",
+                                       "How loud each echo is compared with the one before it. At 0% there is only one",
+                                       percent)}},
+            {{frequency<&Delay::highCut>("high_cut", "High cut",
                                          "Makes everything above this quieter, and more so with each echo")}},
-            {{setting<&Delay::volume>("Volume", "How loud the echoes are", percent)}},
+            {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
     result.width = glassDelayWidth;
     result.pedal = glassDelay;
@@ -184,40 +187,34 @@ EffectSetting reverbLength()
 {
     constexpr int tenth = 100;
     static_assert(ReverbLength::lowest % tenth == 0 && ReverbLength::highest % tenth == 0);
-    EffectSetting result{
-        "Length",
-        "How long the reverb of a sound rings. A longer one is also a larger room",
-        ReverbLength::lowest / tenth,
-        ReverbLength::highest / tenth,
-        [](const Effect& effect) { return juce::roundToInt(std::get<Reverb>(effect).length.value() / 100.0); },
-        [](Effect& effect, int tenths) { std::get<Reverb>(effect).length = ReverbLength{tenths * tenth}; },
-        tenthsOfSecond};
-    result.copy = [](Effect& to, const Effect& from) { std::get<Reverb>(to).length = std::get<Reverb>(from).length; };
-    return result;
+    return {"length_ms",
+            "Length",
+            "How long the reverb of a sound rings. A longer one is also a larger room",
+            ReverbLength::lowest / tenth,
+            ReverbLength::highest / tenth,
+            [](const Effect& effect) { return juce::roundToInt(std::get<Reverb>(effect).length.value() / 100.0); },
+            [](Effect& effect, int tenths) { std::get<Reverb>(effect).length = ReverbLength{tenths * tenth}; },
+            tenthsOfSecond};
 }
 
 // The gap is in milliseconds, or in steps with Sync. Each has an amount of its own, which stays while the other counts.
 EffectRow reverbGap()
 {
-    auto inTime = setting<&Reverb::gap>("Gap",
+    auto inTime = setting<&Reverb::gap>("gap_ms", "Gap",
                                         "The time from a sound to its reverb. A longer one keeps the sound clear. "
                                         "A long reverb needs up to 22 ms for its first sound",
                                         milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
     inTime.perNotch = 5;
+    inTime.skew = 0.6; // A few milliseconds matter in a short gap, and not in a long one.
     auto inSteps = setting<&Reverb::gapSteps>(
-        "Gap",
+        "gap_steps", "Gap",
         "The time from a sound to its reverb. It follows the tempo. Four steps are one beat. "
         "A long reverb needs up to 22 ms for its first sound",
         tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
-    const EffectButton sync{"Sync", "Gap sync",
-                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds.",
-                            [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; },
-                            [](Effect& effect) {
-                                auto& reverb = std::get<Reverb>(effect);
-                                reverb.gapSync = !reverb.gapSync;
-                            }};
+    const EffectButton sync{"gap_sync", "Sync", "Gap sync",
+                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds."};
     return {{inTime, inSteps}, {sync}};
 }
 
@@ -229,20 +226,19 @@ EffectKind reverb()
         {
             {{reverbLength()}},
             reverbGap(),
-            {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
-            {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
-            {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
+            {{frequency<&Reverb::lowCut>("low_cut", "Low cut", "Makes everything below this quieter in the reverb")}},
+            {{frequency<&Reverb::highCut>("high_cut", "High cut",
+                                          "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::volume>("volume", "Volume", "How loud the reverb is", percent)}},
         }};
     result.width = oceanReverbWidth;
     result.pedal = oceanReverb;
     return result;
 }
 
-template <TrackFilter::Type type>
-EffectButton filterType(const char* name, const char* explanation)
+EffectButton filterType(TrackFilter::Type type, const char* name, const char* explanation)
 {
-    return {name, name, explanation, [](const Effect& effect) { return std::get<TrackFilter>(effect).type == type; },
-            [](Effect& effect) { std::get<TrackFilter>(effect).type = type; }};
+    return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
 EffectKind filter()
@@ -253,12 +249,12 @@ EffectKind filter()
         TrackFilter{},
         {
             {{},
-             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
-            {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
-            {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
-                                               percent)}},
+             {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
+              filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
+              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
+            {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
+            {{setting<&TrackFilter::resonance>("resonance", "Resonance",
+                                               "Makes what is near Cutoff louder, up to a whistle", percent)}},
         },
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
@@ -278,22 +274,27 @@ EffectKind compressor()
         Compressor{},
         {
             {{setting<&Compressor::threshold>(
-                "Threshold", "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "threshold", "Threshold",
+                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
                 wholeDecibels)}},
-            {{setting<&Compressor::ratio>("Ratio",
+            {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
                                           "1:1, only Gain changes something",
                                           ratioText)}},
             {{timeAmong<&Compressor::attack, Attacks>(
-                "Attack", "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
-            {{timeAmong<&Compressor::release, Releases>("Release",
+                "attack_ms", "Attack",
+                "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
+            {{timeAmong<&Compressor::release, Releases>("release_ms", "Release",
                                                         "How long it takes to come back after a loud sound")}},
-            {{setting<&Compressor::gain>("Gain", "Makes everything that goes through louder again", gainText)}},
+            {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
     kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
     kind.pedal = sharkCompressor;
+    kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<CompressorView>(context);
+    };
     return kind;
 }
 
@@ -302,6 +303,22 @@ EffectKind eq()
     return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
                 return std::make_unique<EqView>(context);
             }};
+}
+
+const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
+{
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            if (control.valueIn(kind.usual) && control.setting == setting.id)
+                return &setting;
+    return nullptr;
+}
+
+bool isInRack(const EffectKind& kind, const EffectControl& control)
+{
+    const auto isIt = [&](const EffectButton& button) { return button.id != nullptr && control.setting == button.id; };
+    return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
+           std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
 }
 } // namespace
 
@@ -317,7 +334,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
+           hasButtonPictures && canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
@@ -330,6 +347,14 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor()};
     return kinds;
+}
+
+const EffectButton& onButton()
+{
+    static const EffectButton button{
+        "on", "On", "on",
+        "Off, you hear the song without the effect. Its settings and what the tracks send here stay."};
+    return button;
 }
 
 const EffectKind* kindOf(const Effect& effect)
@@ -353,6 +378,42 @@ juce::String gainText(int halfDecibels)
     const auto minus = juce::String::charToString(0x2212);
     const auto sign = halfDecibels > 0 ? juce::String{"+"} : halfDecibels < 0 ? minus : juce::String{};
     return sign + juce::String(std::abs(halfDecibels) / 2.0, 1) + " dB";
+}
+
+const EffectSetting* sliderFor(const EffectControl& control)
+{
+    for (const auto& kind : effectKinds())
+        if (const auto* found = sliderIn(kind, control))
+            return found;
+    for (const auto& band : eqBandSettings())
+        if (const auto* found = sliderIn(band.amounts, control))
+            return found;
+    return nullptr;
+}
+
+const EffectControl* controlOf(const Effect& effect, std::string_view id)
+{
+    const auto controls = effectControls();
+    const auto found = std::ranges::find_if(
+        controls, [&](const EffectControl& each) { return each.setting == id && each.valueIn(effect); });
+    return found == controls.end() ? nullptr : &*found;
+}
+
+bool isLit(const EffectButton& button, const Effect& effect)
+{
+    if (button.id == nullptr)
+        return button.isOn(effect);
+    const auto* control = controlOf(effect, button.id);
+    return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
+}
+
+std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
+{
+    std::vector<const EffectControl*> behind;
+    for (const auto& control : effectControls())
+        if (control.valueIn(effect) && !isInRack(*kindOf(effect), control))
+            behind.push_back(&control);
+    return behind;
 }
 
 } // namespace iconsequence::mixer

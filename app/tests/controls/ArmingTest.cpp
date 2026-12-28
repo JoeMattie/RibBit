@@ -313,6 +313,102 @@ TEST_CASE("the left shelf lists what the note changes, and takes one of them out
     CHECK_FALSE(find<NoteChanges>(rig.shelf, "This note changes").isVisible());
 }
 
+TEST_CASE("the list says in the open why a change may do nothing, and each line keeps its place and its button")
+{
+    ArmedPage rig;
+    const auto put = [&](int fx, const Effect& effect) {
+        rig.workspace.setArmed(false);
+        REQUIRE(rig.workspace.change(setEffect(fx - 1, effect)));
+        rig.workspace.setArmed(true);
+        rig.deliverChanges();
+    };
+    const auto row = [&](const juce::String& title) -> juce::Component& {
+        return find<juce::Component>(rig.shelf, title);
+    };
+    // Whether something is drawn below the name and the value, which every line has.
+    const auto hasReason = [&](const juce::String& title) {
+        const int usual = row("Track 7, Volume: 30%").getHeight();
+        const auto picture = row(title).createComponentSnapshot(row(title).getLocalBounds());
+        for (int y = usual; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                if (picture.getPixelAt(x, y).getAlpha() > 128)
+                    return true;
+        return false;
+    };
+    put(2, Reverb{});
+    put(3, TrackFilter{});
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.7.volume"), 30.0));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_steps"), 1.5));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.3.filter.cutoff"), 800.0));
+    rig.deliverChanges();
+    const juce::String gap{"FX 2 Reverb, Gap: 1.5 steps"}, cutoffThere{"FX 3 Filter, Cutoff: 800 Hz"};
+    CHECK(rig.listed() == juce::StringArray{"Track 7, Volume: 30%", gap + " (only with Sync on)", cutoffThere});
+    CHECK(hasReason(gap + " (only with Sync on)"));
+    CHECK_FALSE(hasReason(cutoffThere));
+
+    put(3, NoEffect{});
+    const auto without = cutoffThere + " (no Filter in FX 3 now)";
+    CHECK(rig.listed() == juce::StringArray{"Track 7, Volume: 30%", gap + " (only with Sync on)", without});
+    CHECK(hasReason(without));
+    int end = 0;
+    for (const auto& title : rig.listed()) {
+        CAPTURE(title.toStdString());
+        CHECK(row(title).getY() == end);
+        end = row(title).getBottom();
+    }
+    CHECK(row(without).getParentComponent()->getHeight() == end);
+    click(rig.shelf, "Take out FX 3 Filter, Cutoff");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK_FALSE(rig.changes().contains("effect.3.filter.cutoff"));
+
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_sync"), std::string{"on"}));
+    rig.deliverChanges();
+    CHECK(rig.listed().contains(gap)); // The note switches Sync by itself now.
+    CHECK_FALSE(hasReason(gap));
+}
+
+TEST_CASE("the list gives a reason for a Gap only when the note itself does not switch Sync, also while the song plays")
+{
+    ArmedPage rig;
+    rig.workspace.setArmed(false);
+    REQUIRE(rig.workspace.change(setEffect(1, Reverb{})));
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_steps"), 1.5));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_sync"), std::string{"on"}));
+    rig.deliverChanges();
+    const juce::String gap{"FX 2 Reverb, Gap: 1.5 steps"}, sync{"FX 2 Reverb, Gap sync: On"};
+    CHECK(rig.listed() == juce::StringArray{gap, sync});
+    rig.workspace.togglePlay();
+    rig.playStepByStep(2); // The note stands later.
+    rig.workspace.setArmed(false);
+    rig.deliverChanges();
+    REQUIRE(rig.workspace.isPlaying());
+    CHECK(rig.listed() == juce::StringArray{gap, sync});
+
+    click(rig.shelf, "Take out FX 2 Reverb, Gap sync");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{gap + " (only with Sync on)"});
+}
+
+TEST_CASE("the button that takes On of an effect out of a note says so, because the effect itself stays")
+{
+    ArmedPage rig;
+    rig.workspace.setArmed(false);
+    REQUIRE(rig.workspace.change(setEffect(2, TrackFilter{})));
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.3.filter.cutoff"), 800.0));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.3.filter.on"), std::string{"off"}));
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{"FX 3 Filter: Off", "FX 3 Filter, Cutoff: 800 Hz"});
+    click(rig.shelf, "Take out FX 3 Filter, On");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.3.filter.cutoff", 800.0}});
+    CHECK(rig.app.editor.song().effects[2] == Effect{TrackFilter{}});
+}
+
 TEST_CASE("the list has the name of a drawn wave, also after somebody has given it another one")
 {
     ArmedPage rig;

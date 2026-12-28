@@ -3,17 +3,17 @@
 namespace iconsequence {
 
 namespace {
-constexpr int besideText = 10, titleHeight = 24, rowHeight = 29, removeWidth = 38;
+constexpr int besideText = 10, titleHeight = 24, rowHeight = 29, remarkHeight = 17, removeWidth = 38;
 } // namespace
 
 class NoteChanges::Row final : public juce::Component, public juce::SettableTooltipClient {
 public:
     Row(const ChangeText& change, std::function<void()> takeOut) : text(change)
     {
-        const auto words = text.control + ": " + text.value;
+        const auto words = inOneLine(text);
         setTitle(words);
         setTooltip(words); // All of it, also when the name is too long for the row.
-        remove.setTitle("Take out " + text.control);
+        remove.setTitle("Take out " + nameWithoutValue(text));
         remove.setTooltip("Takes this out of the note. The control stays then as it was");
         remove.setMouseClickGrabsKeyboardFocus(false);
         remove.onClick = std::move(takeOut);
@@ -21,19 +21,28 @@ public:
             addAndMakeVisible(remove);
     }
 
+    // A touch screen shows no tooltip, so a remark has a line of its own.
+    int height() const { return rowHeight + (text.remark.isEmpty() ? 0 : remarkHeight); }
+
     void paint(juce::Graphics& g) override
     {
         auto area = getLocalBounds().withTrimmedLeft(besideText).withTrimmedRight(removeWidth + 6);
+        g.setColour(look::colour::textQuiet);
+        g.setFont(look::font::label());
+        g.drawFittedText(text.remark, area.removeFromBottom(getHeight() - rowHeight), juce::Justification::topLeft, 1);
         g.setFont(look::font::body());
         const auto widthOfValue = juce::GlyphArrangement::getStringWidthInt(look::font::body(), text.value);
-        g.setColour(look::colour::active);
+        g.setColour(text.remark.isEmpty() ? look::colour::active : look::colour::textQuiet);
         g.drawText(text.value, area.removeFromRight(juce::jmin(widthOfValue + 2, area.getWidth() / 2)),
                    juce::Justification::centredRight);
         g.setColour(look::colour::text);
         g.drawFittedText(text.control, area.withTrimmedRight(6), juce::Justification::centredLeft, 1);
     }
 
-    void resized() override { remove.setBounds(getLocalBounds().removeFromRight(removeWidth).reduced(0, 1)); }
+    void resized() override
+    {
+        remove.setBounds(getLocalBounds().removeFromTop(rowHeight).removeFromRight(removeWidth).reduced(0, 1));
+    }
 
 private:
     ChangeText text;
@@ -115,11 +124,16 @@ void NoteChanges::resized()
 void NoteChanges::placeRows()
 {
     viewport.setVisible(!rows.isEmpty());
-    const int height = rowHeight * rows.size();
+    int height = 0;
+    for (const auto* row : rows)
+        height += row->height();
     const int width = viewport.getWidth() - (height > viewport.getHeight() ? viewport.getScrollBarThickness() : 0);
     list.setSize(width, height);
-    for (int index = 0; index < rows.size(); ++index)
-        rows[index]->setBounds(0, index * rowHeight, width, rowHeight);
+    int top = 0;
+    for (auto* row : rows) {
+        row->setBounds(0, top, width, row->height());
+        top = row->getBottom();
+    }
 }
 
 } // namespace iconsequence

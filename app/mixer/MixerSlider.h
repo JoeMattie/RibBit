@@ -22,9 +22,6 @@ public:
     // Called before a hand or a key changes anything, for a last call of showAmount().
     std::function<void()> beforeMove = [] {};
 
-    // A hand took hold of it, and has not moved it yet.
-    std::function<void()> onPress = [] {};
-
     // A double-click has set the amount that it has already, so onValueChange did not come.
     std::function<void()> onSetAgain = [] {};
 
@@ -39,10 +36,11 @@ public:
     RightClick rightClick;
 
     // For an amount that automation moves while the song plays. A drag keeps what the first one gives, so that the
-    // amount stays under the hand. The second one is the amount that it changes, which is another one than showAmount()
-    // gets then. Escape brings that one back.
+    // amount stays under the hand. The second one gives what the drag changes, which is another value than showAmount()
+    // gets then, and can stand between two amounts. Escape brings back that one with the third.
     std::function<HeardControls::Token()> keepStill = [] { return nullptr; };
-    std::function<int()> ownAmount = [this] { return amount(); };
+    std::function<std::optional<ControlValue>()> ownValue = [] { return std::nullopt; };
+    std::function<void(const ControlValue&)> onBringBack;
     // Escape has taken back a drag that has put this into an automation note.
     std::function<void()> onTakeOutOfNote = [] {};
 
@@ -80,7 +78,7 @@ private:
     bool isChangedByNote = false, wasInNoteBeforeDrag = false;
     std::optional<AutomationNoteAt> noteToChange; // What a hand does here goes into it.
     HeardControls::Token hand;
-    std::optional<int> ownBeforeDrag; // From the first movement on.
+    std::optional<ControlValue> ownBeforeDrag; // From the first movement on.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
 };

@@ -121,6 +121,28 @@ TEST_CASE("with Glide, the screen gets the values on the way")
     CHECK(rig.heard("instrument.1.resonance") == 90.0f);
 }
 
+TEST_CASE("half way to an automation note with Glide, a band of an EQ is in the middle for the ear")
+{
+    Song song = ringingSong();
+    song.effects[3] = Eq{};
+    song.tracks[0].sends[3] = Volume{100};
+    song.patterns[0].automation[{0, 0}] = changing(
+        {{"effect.4.eq.band.2.frequency", 200.0}, {"effect.4.eq.band.2.gain", -12.0}, {"effect.4.eq.band.2.q", 0.5}});
+    song.patterns[0].automation[{0, 8}] = changing(
+        {{"effect.4.eq.band.2.frequency", 12800.0}, {"effect.4.eq.band.2.gain", 12.0}, {"effect.4.eq.band.2.q", 8.0}},
+        true);
+    HeardRig rig(song);
+    rig.run(4);
+    CHECK(rig.heard("effect.4.eq.band.2.frequency") == doctest::Approx(1600).epsilon(0.02));
+    CHECK(std::abs(rig.heard("effect.4.eq.band.2.gain").value()) < 0.3f); // In halves, of the 48 on the way.
+    CHECK(rig.heard("effect.4.eq.band.2.q") == doctest::Approx(20).epsilon(0.02));
+    CHECK_FALSE(rig.heard("effect.4.eq.band.3.frequency"));
+    rig.run(4.1);
+    CHECK(rig.heard("effect.4.eq.band.2.frequency") == 12800.0f);
+    CHECK(rig.heard("effect.4.eq.band.2.gain") == 24.0f);
+    CHECK(rig.heard("effect.4.eq.band.2.q") == 80.0f);
+}
+
 TEST_CASE("a control is as the song has it again after a hand, a new start or another song")
 {
     Song song = ringingSong();
@@ -203,7 +225,7 @@ TEST_CASE("the screen learns when the sound thread has taken in a song and a com
 TEST_CASE("each number of a control leads back to its name, and a value to what a song stores")
 {
     for (const char* name : {"instrument.1.cutoff", "instrument.7.oscillator.3.tune", "instrument.99.sustain",
-             "track.1.volume", "track.16.solo", "track.3.mute", "master.volume"}) {
+             "track.1.volume", "track.16.solo", "track.3.mute", "master.volume", "effect.8.filter.cutoff"}) {
         CAPTURE(name);
         CHECK(automated::nameOf(automated::numberOf(named(name)).value()).text() == name);
     }
@@ -215,6 +237,11 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
     CHECK(stored("track.1.mute", 1.0f) == ControlValue(std::string("on")));
     CHECK(stored("track.1.solo", 0.0f) == ControlValue(std::string("off")));
     CHECK(stored("instrument.1.cutoff", 400.0f) == ControlValue(400.0));
+    CHECK(stored("effect.1.reverb.length_ms", 399.6f) == ControlValue(400.0));
+    CHECK(stored("effect.2.delay.on", 0.0f) == ControlValue(std::string("off")));
+    CHECK(stored("effect.8.filter.type", 2.0f) == ControlValue(std::string("high")));
+    CHECK(stored("effect.8.reverb.gap_steps", 15.0f) == ControlValue(1.5));
+    CHECK(stored("effect.2.compressor.ratio", 6.6f) == ControlValue(3.5));
 }
 
 TEST_CASE("the screen can read while the sound goes on")
