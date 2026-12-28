@@ -112,6 +112,7 @@ TEST_CASE("a note says which of its Gaps counts only with Sync, and which only w
     const auto lines = [](bool isSynced, const ControlChanges& changes) {
         Song song;
         song.effects[2] = Reverb{.gapSync = isSynced};
+        song.effects[3] = Reverb{}; // Another one, with a Sync of its own.
         juce::StringArray all;
         for (const auto& change : textOf(changes, song))
             all.add(inOneLine(change));
