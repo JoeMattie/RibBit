@@ -4,6 +4,7 @@
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "WantsDrawing.h"
 #include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/OceanLife.h"
@@ -52,11 +53,11 @@ const std::vector<Effect> onPedals{Delay{}, Reverb{}, Reverb{.gapSync = true}, T
 constexpr int unseen = 24; // Nobody sees less of a difference, of 255.
 struct Difference {
     int greatest = 0;           // Between two pixels at the same place.
-    int pixels = 0;             // How many differ by more than `unseen`.
+    int pixels = 0;             // How many differ by more than what counts.
     juce::Rectangle<int> where; // Around all of those.
 };
 
-Difference between(const juce::Image& one, const juce::Image& other)
+Difference between(const juce::Image& one, const juce::Image& other, int whatCounts = unseen)
 {
     REQUIRE(one.getBounds() == other.getBounds());
     Difference found;
@@ -68,7 +69,7 @@ Difference between(const juce::Image& one, const juce::Image& other)
                                              std::abs(first.getGreen() - second.getGreen()),
                                              std::abs(first.getBlue() - second.getBlue())});
             found.greatest = std::max(found.greatest, difference);
-            if (difference <= unseen)
+            if (difference <= whatCounts)
                 continue;
             ++found.pixels;
             found.where = found.where.getUnion({x, y, 1, 1});
@@ -159,7 +160,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         }
         auto toLookAt = design->screen; // No control may stand in front of it.
         if (std::holds_alternative<Reverb>(effect))
-            toLookAt = {64, 10, 63, 53}; // The dial. The sea reaches behind the sliders.
+            toLookAt = mixer::oceanGauge; // The sea reaches behind the sliders.
         if (std::holds_alternative<Delay>(effect))
             toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
         fields.push_back(toLookAt);
@@ -1057,6 +1058,43 @@ TEST_CASE("the needle falls and comes to rest when the sound device stops in the
     CHECK_FALSE(areAlike(rig.dial(), resting)); // It does not jump.
     test::letTimeGoBy(2000);
     CHECK(areAlike(rig.dial(), resting));
+}
+
+TEST_CASE("the needle and the settings of a reverb do not draw all of its sea again")
+{
+    OceanRig rig;
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](const std::function<void()>& change) {
+        drawn = {};
+        change();
+        return drawn;
+    };
+    const auto sea = mixer::oceanReverb()->screen;
+    CHECK(drawnBy([&] { rig.card().showNeedle(-20); }) == mixer::oceanGauge);
+    auto& volume = rig.slider("Volume", "Reverb");
+    const auto drawnForVolume = drawnBy([&] { rig.set(Reverb{.volume = Volume{20}}); });
+    CHECK_FALSE(drawnForVolume.isEmpty());
+    CHECK(rig.card().getLocalArea(&volume, volume.getLocalBounds()).contains(drawnForVolume));
+    CHECK(drawnBy([&] { rig.card().swimOn(0.05); }) == sea);
+    CHECK(drawnBy([&] { rig.set(Reverb{.isOn = false}); }).contains(sea));
+    CHECK(drawnBy([&] { rig.card().showNeedle(-30); }) == mixer::oceanGauge);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("the needle stays inside the part of the pedal that is drawn again for it")
+{
+    OceanRig rig;
+    const auto around = mixer::oceanGauge.expanded(10);
+    const auto gauge = (mixer::oceanGauge - around.getPosition()) * 2;
+    const auto resting = rig.picture(around);
+    for (int decibels = -46; decibels <= 12; decibels += 2) {
+        CAPTURE(decibels);
+        rig.card().showNeedle(static_cast<float>(decibels));
+        const auto changed = between(rig.picture(around), resting, 0).where;
+        CHECK_FALSE(changed.isEmpty());
+        CHECK(gauge.contains(changed));
+    }
 }
 
 TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view")
