@@ -102,6 +102,18 @@ TEST_CASE("a note says which of its Gaps counts only with Sync, and which only w
     CHECK(lines(false, both) == juce::StringArray{inTime, inSteps + " (only with Sync on)"});
     CHECK(lines(true, both) == juce::StringArray{inTime + " (only with Sync off)", inSteps});
     CHECK(lines(true, {{"effect.3.reverb.length_ms", 1500.0}}) == juce::StringArray{"FX 3 Reverb, Length: 1.5 s"});
+
+    // A note that switches Sync itself has the last word.
+    auto switched = both;
+    switched["effect.3.reverb.gap_sync"] = std::string{"on"};
+    CHECK(lines(false, switched) ==
+          juce::StringArray{inTime + " (only with Sync off)", inSteps, "FX 3 Reverb, Gap sync: On"});
+    switched["effect.3.reverb.gap_sync"] = std::string{"off"};
+    CHECK(lines(true, switched) ==
+          juce::StringArray{inTime, inSteps + " (only with Sync on)", "FX 3 Reverb, Gap sync: Off"});
+    // The Sync of another reverb is no reason.
+    CHECK(lines(false, {{"effect.3.reverb.gap_steps", 1.5}, {"effect.4.reverb.gap_sync", std::string{"on"}}})[0] ==
+          inSteps + " (only with Sync on)");
 }
 
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")

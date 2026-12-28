@@ -368,6 +368,47 @@ TEST_CASE("the list says in the open why a change may do nothing, and each line 
     CHECK_FALSE(hasReason(gap));
 }
 
+TEST_CASE("the list gives a reason for a Gap only when the note itself does not switch Sync, also while the song plays")
+{
+    ArmedPage rig;
+    rig.workspace.setArmed(false);
+    REQUIRE(rig.workspace.change(setEffect(1, Reverb{})));
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_steps"), 1.5));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.2.reverb.gap_sync"), std::string{"on"}));
+    rig.deliverChanges();
+    const juce::String gap{"FX 2 Reverb, Gap: 1.5 steps"}, sync{"FX 2 Reverb, Gap sync: On"};
+    CHECK(rig.listed() == juce::StringArray{gap, sync});
+    rig.workspace.togglePlay();
+    rig.playStepByStep(2); // The note stands later.
+    rig.workspace.setArmed(false);
+    rig.deliverChanges();
+    REQUIRE(rig.workspace.isPlaying());
+    CHECK(rig.listed() == juce::StringArray{gap, sync});
+
+    click(rig.shelf, "Take out FX 2 Reverb, Gap sync");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{gap + " (only with Sync on)"});
+}
+
+TEST_CASE("the button that takes On of an effect out of a note says so, because the effect itself stays")
+{
+    ArmedPage rig;
+    rig.workspace.setArmed(false);
+    REQUIRE(rig.workspace.change(setEffect(2, TrackFilter{})));
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.3.filter.cutoff"), 800.0));
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("effect.3.filter.on"), std::string{"off"}));
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{"FX 3 Filter: Off", "FX 3 Filter, Cutoff: 800 Hz"});
+    click(rig.shelf, "Take out FX 3 Filter, On");
+    deliverMessages();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.3.filter.cutoff", 800.0}});
+    CHECK(rig.app.editor.song().effects[2] == Effect{TrackFilter{}});
+}
+
 TEST_CASE("the list has the name of a drawn wave, also after somebody has given it another one")
 {
     ArmedPage rig;
