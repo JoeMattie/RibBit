@@ -79,7 +79,8 @@ TEST_CASE("hold to hear sounds for as long as a pen holds it, although no button
     test::HiddenWindow window{rig.page->titleRow()};
     window.click(rig.button(), 1000, {}, pen); // The first event of a new source can be lost.
     window.press(rig.button(), 2000, {}, pen);
-    test::waitInRealTime(300); // The button looks several times whether it is still held.
+    juce::ModifierKeys::currentModifiers = {}; // As Windows answers. Without a real window, JUCE answers from here.
+    test::waitInRealTime(300);                 // The button looks several times whether it is still held.
     CHECK(rig.isHeard());
     window.release(rig.button(), 3000, {}, pen);
     CHECK_FALSE(rig.isStillSounding());
