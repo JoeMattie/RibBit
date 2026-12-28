@@ -59,6 +59,7 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 void EffectRack::filter(
     const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched)
 {
+    bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
         Passage& passage = places[number].passage;
         std::array<HeardValue, trackCount> amounts;
@@ -66,7 +67,7 @@ void EffectRack::filter(
             amounts[track] = shareOf(wanted.sends[track][number]);
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
-            passage.arriveInSilence();
+            isQuiet = passage.arriveInSilence(isQuiet);
         const bool isOnScreen = watched != nullptr && watched->isWatched(number);
         passage.letThrough(tracks, isOnScreen ? watched : nullptr);
         places[number].passageOfSongBefore.letThrough(earlier);
@@ -77,26 +78,37 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
 {
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
+    followIfWanted<HeardCompressor>(compressor, wanted, amounts);
 }
 
-void EffectRack::Passage::arriveInSilence()
+bool EffectRack::Passage::arriveInSilence(bool isQuiet)
 {
-    if (filter.isSilent())
-        filter.arrive();
-    if (eq.isSilent())
-        eq.arrive();
+    const auto arriveIfQuiet = [&](auto& effect) {
+        if (isQuiet)
+            effect.arrive();
+    };
+    isQuiet = isQuiet && filter.isSilent();
+    arriveIfQuiet(filter);
+    isQuiet = isQuiet && eq.isSilent();
+    arriveIfQuiet(eq);
+    if (isQuiet || compressor.hearsNothing())
+        compressor.startAfresh();
+    arriveIfQuiet(compressor);
+    return isQuiet;
 }
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
 {
     filter.letThrough(tracks);
     eq.letThrough(tracks, watched);
+    compressor.letThrough(tracks);
 }
 
 void EffectRack::Passage::turnDown(float gain)
 {
     filter.turnDown(gain);
     eq.turnDown(gain);
+    compressor.turnDown(gain);
 }
 
 void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames)
@@ -238,6 +250,12 @@ bool EffectRack::isSilent() const
 {
     return !isRinging() && endsAfterMaster.isEmpty()
         && std::ranges::all_of(places, [](const Place& place) { return place.passageOfSongBefore.isSilent(); });
+}
+
+bool EffectRack::isAtRest() const
+{
+    return isSilent()
+        && std::ranges::all_of(places, [](const Place& place) { return place.passage.compressor.isAtRest(); });
 }
 
 } // namespace iconsequence

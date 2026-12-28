@@ -102,6 +102,9 @@ public:
     /// Whether the effects have nothing left to play, also not after a gap.
     bool isSilent() const { return effects.isSilent(); }
 
+    /// The same, and whatever comes next is mixed as after a long silence.
+    bool isAtRest() const { return effects.isAtRest(); }
+
     /// How many samples late everything comes out, because the limiter looks ahead.
     int delayFrames() const { return limiter ? limiter->delayFrames() : 0; }
 

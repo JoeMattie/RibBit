@@ -29,6 +29,7 @@ struct EffectsRig : MixerRig {
 
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
+const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
 
 juce::String textOf(mixer::SliderBox& box)
 {
@@ -201,11 +202,12 @@ TEST_CASE("one notch of the wheel changes a send and each percent and number of 
     CHECK(rig.delay() == Delay{});
 }
 
-TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else of a reverb and a filter by 1 amount")
+TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else of the other effects by 1 amount")
 {
     EffectsRig rig;
     rig.add("Reverb", 2);
     rig.add("Filter", 3);
+    rig.add("Compressor", 4);
     const auto check = [&](mixer::SliderBox& box, int step) {
         CAPTURE(box.getTitle());
         FaderMouse mouse{box};
@@ -224,6 +226,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
     check(gapOf(rig, 2), 1);
     for (const char* name : {"Cutoff", "Resonance"})
         check(rig.setting(3, name, "Filter"), 1);
+    for (const auto& name : compressorSettingNames)
+        check(rig.setting(4, name, "Compressor"), 1);
 }
 
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
@@ -431,6 +435,110 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK_FALSE(rig.send(3, 5).getTooltip().contains(note));
 }
 
+TEST_CASE("a compressor from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect together"};
+    rig.add("Compressor", 6);
+    CHECK(rig.effect(6) == Effect{Compressor{}});
+    CHECK_FALSE(rig.plus(6).isVisible());
+    CHECK(rig.remove(6).isVisible());
+    CHECK(rig.onButton(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts;
+    for (const auto& name : compressorSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Compressor")));
+        texts.add(textOf(rig.setting(6, name, "Compressor")));
+    }
+    const auto minus = juce::String::charToString(0x2212);
+    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB");
+    CHECK(rig.setting(6, "Gain", "Compressor").getParentComponent()->getDescription() == note);
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Threshold", "Compressor")));
+}
+
+TEST_CASE("each setting of a compressor changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    const Compressor before{CompressorThreshold{-20}, CompressorRatio{3}, CompressorAttack{20}, CompressorRelease{300},
+                            CompressorGain{5}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+    rig.deliverChanges();
+    const auto check = [&](const juce::String& name, const juce::String& text, const Compressor& expected) {
+        CAPTURE(name);
+        auto& box = rig.setting(1, name, "Compressor");
+        FaderMouse{box}.drag(-500.0f);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    Compressor expected = before;
+    expected.threshold = CompressorThreshold{0};
+    check("Threshold", "0 dB", expected);
+    expected = before;
+    expected.ratio = CompressorRatio{40};
+    check("Ratio", "20:1", expected);
+    expected = before;
+    expected.attack = CompressorAttack{100};
+    check("Attack", "100 ms", expected);
+    expected = before;
+    expected.release = CompressorRelease{2000};
+    check("Release", "2000 ms", expected);
+    expected = before;
+    expected.gain = CompressorGain{48};
+    check("Gain", "+24.0 dB", expected);
+}
+
+TEST_CASE("Attack and Release show any time of a song exactly, and a double-click brings back the usual one")
+{
+    EffectsRig rig;
+    const Compressor between{
+        .ratio = CompressorRatio{7}, .attack = CompressorAttack{11}, .release = CompressorRelease{151}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, between)));
+    rig.deliverChanges();
+    auto& attack = rig.setting(1, "Attack", "Compressor");
+    auto& release = rig.setting(1, "Release", "Compressor");
+    CHECK(textOf(attack) == "11 ms");
+    CHECK(textOf(release) == "151 ms");
+    CHECK(textOf(rig.setting(1, "Ratio", "Compressor")) == "3.5:1");
+    CHECK(rig.effect(1) == Effect{between});
+
+    CHECK(release.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    CHECK(textOf(release) == "160 ms");
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    FaderMouse{attack}.doubleClick();
+    FaderMouse{release}.doubleClick();
+    rig.deliverChanges();
+    CHECK(rig.effect(1) == Effect{Compressor{.ratio = CompressorRatio{7}}});
+    CHECK(textOf(release) == "150 ms");
+}
+
+TEST_CASE("a time of a song just beside an end of its slider can still go to that end")
+{
+    EffectsRig rig;
+    const auto check = [&](const Compressor& before, const juce::String& name, int key, const juce::String& end) {
+        CAPTURE(end);
+        REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+        rig.deliverChanges();
+        auto& box = rig.setting(1, name, "Compressor");
+        CHECK(box.keyPressed(juce::KeyPress{key}));
+        CHECK(textOf(box) == end);
+    };
+    check({.attack = CompressorAttack{99}}, "Attack", juce::KeyPress::upKey, "100 ms");
+    check({.release = CompressorRelease{1999}}, "Release", juce::KeyPress::upKey, "2000 ms");
+    check({.release = CompressorRelease{21}}, "Release", juce::KeyPress::downKey, "20 ms");
+}
+
 TEST_CASE("an effect that comes back while the list is open is not written over")
 {
     EffectsRig rig;
@@ -448,7 +556,7 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 TEST_CASE("every setting has room for its name and any amount, and shows again what it has set")
 {
     EffectsRig rig;
-    const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}};
+    const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -473,6 +581,18 @@ TEST_CASE("every setting has room for its name and any amount, and shows again w
                 CHECK(name + space + widest + edges <= rig.setting(1, setting.name, kind->name).getWidth());
             }
     }
+}
+
+TEST_CASE("the short name of every effect has room in the head of its box and beside the sends")
+{
+    constexpr int roomBesideSends = 41;
+    for (const auto& kind : mixer::effectKinds()) {
+        const auto name = mixer::shortNameOf(kind.usual);
+        CAPTURE(name);
+        CHECK(name.isNotEmpty());
+        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), name) <= roomBesideSends);
+    }
+    CHECK(mixer::shortNameOf(NoEffect{}).isEmpty());
 }
 
 TEST_CASE("On switches an effect off and on, and its settings and sends stay and can still change")
@@ -565,7 +685,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
 {
     EffectsRig rig;
     for (int place = 2; place <= effectPlaceCount; ++place)
-        rig.add(place > 4 ? "Filter" : place % 2 == 0 ? "Reverb" : "Delay", place);
+        rig.add(place == 8 ? "Compressor" : place > 4 ? "Filter" : place % 2 == 0 ? "Reverb" : "Delay", place);
     const auto check = [](juce::Component& part) {
         std::vector<juce::Rectangle<int>> places;
         const std::function<void(juce::Component&)> collect = [&](juce::Component& component) {
@@ -591,6 +711,6 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
-    // Two delays, two reverbs with Sync, and four filters with three types. Each effect has On and Remove.
-    CHECK(check(*rig.panel) == 2 * 7 + 2 * 8 + 4 * 7);
+    // Two delays, two reverbs with Sync, three filters with three types, and a compressor. Each has On and Remove.
+    CHECK(check(*rig.panel) == 2 * 7 + 2 * 8 + 3 * 7 + 7);
 }

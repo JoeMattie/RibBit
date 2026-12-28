@@ -296,6 +296,18 @@ TEST_CASE("a render waits for a filter that rings, and has every sample of playb
     checkEndMatchesPlayback(song, 48000);
 }
 
+TEST_CASE("a render has every sample of playback through a compressor, and does not wait until that lets go")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    song.tracks[0].sends[0] = Volume{100};
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound.size() == renderedLeft(dry, 48000).size());
+    CHECK(sound != renderedLeft(dry, 48000));
+}
+
 TEST_CASE("a render waits for an EQ that rings, and has every sample of playback")
 {
     const Song dry = shortNoteInLastBlock();
