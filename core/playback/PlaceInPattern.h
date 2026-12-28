@@ -4,6 +4,7 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 
 namespace iconsequence {
@@ -14,6 +15,8 @@ struct PlaceInPattern {
     int step; ///< In its pattern, from 0.
     /// The one after it, which is step 0 of the next pattern or where a jump goes. Empty when the song ends.
     std::optional<int> nextStep;
+    bool goesOn;           ///< Whether that step simply follows. Not so before a jump, whatever its number is.
+    std::uint32_t stretch; ///< Of steps that follow on each other. A pattern, a jump and Play each begin a new one.
     Shuffle shuffle;
     MusicClock::Count ticks; ///< From the start of the pattern.
 

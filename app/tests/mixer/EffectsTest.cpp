@@ -31,10 +31,16 @@ const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Vo
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
+const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 
 juce::String textOf(mixer::SliderBox& box)
 {
     return box.getTextFromValue(box.getValue());
+}
+
+mixer::SliderBox& speedOf(MixerRig& rig, int place)
+{
+    return shownOf(rig, place, "Speed", "Pumper");
 }
 } // namespace
 
@@ -596,6 +602,87 @@ TEST_CASE("a time of a song just beside an end of its slider can still go to tha
     check({.release = CompressorRelease{21}}, "Release", juce::KeyPress::downKey, "20 ms");
 }
 
+TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect"};
+    rig.add("Pumper", 6);
+    CHECK(rig.effect(6) == Effect{Pumper{}});
+    CHECK_FALSE(rig.plus(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts{textOf(speedOf(rig, 6))};
+    for (const auto& name : pumperSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Pumper")));
+        texts.add(textOf(rig.setting(6, name, "Pumper")));
+    }
+    CHECK(texts.joinIntoString(", ") == "4 steps, 70%, 2%, 0%, 60%, 50%, 0%");
+    CHECK(speedOf(rig, 6).getParentComponent()->getDescription() == note);
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Depth", "Pumper")));
+}
+
+TEST_CASE("the mixer shows the pumper of a song that opens, and nothing takes its place before somebody takes it out")
+{
+    const Effect pumper{Pumper{.sync = false, .depth = PumperDepth{85}, .shift = PumperShift{-20}}};
+    Song song = makeNewSong();
+    song.effects[2] = pumper;
+    song.tracks[0].sends[2] = Volume{40};
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.deliverChanges();
+    CHECK(rig.isShown(rig.setting(3, "Depth", "Pumper")));
+    CHECK(textOf(rig.setting(3, "Depth", "Pumper")) == "85%");
+    CHECK_FALSE(rig.plus(3).isVisible());
+    CHECK(rig.send(1, 3).isEnabled());
+
+    rig.send(1, 3).setValue(70, juce::sendNotificationSync);
+    rig.deliverChanges();
+    CHECK(rig.sent(1, 3) == 70);
+    CHECK(rig.effect(3) == pumper);
+
+    rig.press(rig.remove(3));
+    CHECK(rig.plus(3).isVisible());
+    rig.add("Delay", 3);
+    CHECK(rig.effect(3) == Effect{Delay{}});
+    CHECK_FALSE(rig.isShown(rig.setting(3, "Depth", "Pumper")));
+
+    for (int undo = 0; undo < 2; ++undo)
+        rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(3) == pumper);
+    CHECK(rig.isShown(rig.setting(3, "Depth", "Pumper")));
+    CHECK(rig.sent(1, 3) == 70);
+}
+
+TEST_CASE("Sync changes Speed of a pumper between steps and hertz, and each keeps its amount")
+{
+    EffectsRig rig;
+    rig.add("Pumper", 2);
+    auto& sync = test::find(*rig.panel, "FX 2 Pumper Speed sync");
+    CHECK(sync.getToggleState());
+    speedOf(rig, 2).setValue(8, juce::sendNotificationSync);
+    rig.press(sync);
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(rig.effect(2) == Effect{Pumper{.sync = false, .steps = PumperSteps{8}}});
+    CHECK(textOf(speedOf(rig, 2)) == "2 Hz");
+    speedOf(rig, 2).setValue(35, juce::sendNotificationSync);
+    CHECK(textOf(speedOf(rig, 2)) == "3.5 Hz");
+    rig.press(sync);
+    CHECK(rig.effect(2) == Effect{Pumper{.steps = PumperSteps{8}, .speed = PumperSpeed{35}}});
+    CHECK(textOf(speedOf(rig, 2)) == "8 steps");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(textOf(speedOf(rig, 2)) == "3.5 Hz");
+}
+
 TEST_CASE("an effect that comes back while the list is open is not written over")
 {
     EffectsRig rig;
@@ -612,8 +699,8 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 
 TEST_CASE("every setting shows again what it has set")
 {
-    const std::vector<Effect> effects{Delay{},       Reverb{},     Reverb{.gapSync = true},
-                                      TrackFilter{}, Compressor{}, TubeDrive{}};
+    const std::vector<Effect> effects{Delay{},     Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{},
+                                      TubeDrive{}, Pumper{}, Pumper{.sync = false}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);

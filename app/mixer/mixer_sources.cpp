@@ -38,4 +38,6 @@
 #include "pedals/PedalPicture.cpp"
 #include "pedals/PedalSlider.cpp"
 #include "pedals/SharkCompressor.cpp"
+#include "pedals/StereoControls.cpp"
+#include "pedals/StereoPumper.cpp"
 #include "pedals/ToadFilter.cpp"

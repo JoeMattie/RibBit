@@ -5,6 +5,8 @@
 
 namespace iconsequence::mixer {
 
+class PedalParts;
+
 struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
@@ -37,12 +39,16 @@ struct PedalDesign {
         juce::Rectangle<int> field, face; // The word stands on the face.
     };
 
-    PedalPicture body, cap, switchUp, switchPressed, lampOn, lampOff;
-    std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {}; // For a pedal that has such a thing.
+    PedalPicture body;
+    std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
+    PedalPicture switchUp, switchPressed, lampOn, lampOff;
+    std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {};
 
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
+    std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
+    bool hasBoldButtons = false;                   // On and Sync, for example.
 
     juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
     juce::Rectangle<int> remove;      // The cross.
@@ -51,6 +57,7 @@ struct PedalDesign {
     bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
+    std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
 
     // What shows the settings, such as a small screen. It draws only in here.
     juce::Rectangle<int> screen = {};
@@ -64,7 +71,9 @@ struct PedalDesign {
     std::optional<Hatch> hatch = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
+    const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
+    juce::Font fontOfButtons() const;
 };
 
 // The line of an SVG file, for a name that is written by hand.

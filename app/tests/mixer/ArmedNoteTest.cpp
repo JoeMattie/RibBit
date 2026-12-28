@@ -278,6 +278,15 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     CHECK(reverb.changes() == ControlChanges{{"effect.1.reverb.gap_sync", on}});
     CHECK(gapOf(reverb, 1).getTextFromValue(gapOf(reverb, 1).getValue()) == "0.5 steps");
     reverb.checkSettingsStay();
+
+    ArmedMixer pumper{Pumper{}};
+    click(*pumper.panel, "FX 1 on");
+    click(*pumper.panel, "FX 1 Pumper Speed sync");
+    pumper.deliverChanges();
+    CHECK(pumper.changes() == ControlChanges{{"effect.1.pumper.on", off}, {"effect.1.pumper.sync", off}});
+    auto& speed = shownOf(pumper, 1, "Speed", "Pumper");
+    CHECK(speed.getTextFromValue(speed.getValue()) == "2 Hz");
+    pumper.checkSettingsStay();
 }
 
 TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")

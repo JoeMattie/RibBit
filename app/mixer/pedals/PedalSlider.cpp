@@ -29,7 +29,7 @@ void PedalSlider::paint(juce::Graphics& g)
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-place().field.getPosition()); // From here on, places are those on the pedal.
-        (place().isUpright() ? design->cap : design->lyingCap.value()).draw(g, capOnPedal());
+        (place().isUpright() ? design->cap : design->lyingCap).value().draw(g, capOnPedal());
         g.setFont(look::font::label());
         drawOnPedal(g, design->letters, name, place().name, place().nameAt);
         g.setFont(look::font::heading());

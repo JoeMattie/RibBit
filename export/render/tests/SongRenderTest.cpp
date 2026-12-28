@@ -308,6 +308,19 @@ TEST_CASE("a render has every sample of playback through a compressor, and does 
     CHECK(sound != renderedLeft(dry, 48000));
 }
 
+TEST_CASE("a render has every sample of playback through a pumper, and is as long as without it")
+{
+    Song song = heldNoteSong(1000);
+    const auto dry = renderedLeft(song, 48000);
+    song.effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.shuffle = Shuffle{40};
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound.size() == dry.size());
+    CHECK(sound != dry);
+}
+
 TEST_CASE("a render waits for an EQ that rings, and has every sample of playback")
 {
     const Song dry = shortNoteInLastBlock();

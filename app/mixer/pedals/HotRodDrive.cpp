@@ -41,7 +41,7 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         .place = {62, 109, 34, 16},
         .kind = {96, 109, 78, 16},
         .remove = {317, 28, 24, 24},
-        .onField = {14, 74, 94, 35},
+        .onField = {14, 74, 94, 40}, // As far down as the shadow of the switch.
         .onWord = {80, 76, 24, 16},
         .footSwitch = {38, 92},
         .lamp = {72, 84},

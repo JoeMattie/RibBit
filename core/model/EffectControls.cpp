@@ -77,6 +77,12 @@ constexpr EffectControl choice(
         1, words};
 }
 
+template <auto member>
+constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int partsInOne = 1)
+{
+    return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
+}
+
 constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     control<&Delay::left>("delay", "left", SlideBy::jump),
@@ -122,6 +128,16 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
+    choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
+    ofPumper<&Pumper::depth>("depth", SlideBy::even),
+    ofPumper<&Pumper::steps>("speed_steps", SlideBy::jump),
+    ofPumper<&Pumper::speed>("speed_hz", SlideBy::octaves, 10),
+    choice<&Pumper::sync, offAndOn>("pumper", "sync", pumperVersion),
+    ofPumper<&Pumper::attack>("attack", SlideBy::even),
+    ofPumper<&Pumper::hold>("hold", SlideBy::even),
+    ofPumper<&Pumper::release>("release", SlideBy::even),
+    ofPumper<&Pumper::shape>("shape", SlideBy::even),
+    ofPumper<&Pumper::shift>("shift", SlideBy::even),
 };
 
 } // namespace

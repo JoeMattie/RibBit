@@ -34,6 +34,11 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType& stroke)
     return outline;
 }
 
+juce::Font PedalDesign::fontOfButtons() const
+{
+    return hasBoldButtons ? look::font::label().boldened() : look::font::label();
+}
+
 void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::String& text,
                  juce::Rectangle<int> area, juce::Justification where)
 {
