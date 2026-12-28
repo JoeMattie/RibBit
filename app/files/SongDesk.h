@@ -224,6 +224,7 @@ private:
         juce::String where; // The others are there by then, such as "in Drafts".
         ThenChanged then;   // Once the person has heard of what has stayed.
         std::vector<FileThatStays> leftOut = {}; // Nobody tries them, such as one that is open in the other place.
+        std::vector<FileThatStays> told = {};    // Before Try again, which leaves them out.
     };
     // What the person has agreed to: this song goes, as it was then.
     struct Leaving {
