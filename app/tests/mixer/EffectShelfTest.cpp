@@ -166,8 +166,23 @@ TEST_CASE("with the boxes of today, eight effects fit and nothing slides")
         REQUIRE(rig.app.workspace.change(setEffect(place, Reverb{})));
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
-    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 149, 0, 149, 165});
+    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 149, 0, 149, 150});
     CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
+}
+
+TEST_CASE("no control moves up or down when the bar below the effects comes or goes")
+{
+    ShelfRig rig;
+    REQUIRE(rig.shelf().canSlide());
+    const auto heightOfVolume = [&rig] {
+        const auto& volume = rig.setting(1, "Volume");
+        return rig.shelf().getLocalArea(&volume, volume.getLocalBounds()).getVerticalRange();
+    };
+    const auto withBar = heightOfVolume();
+    rig.put(2, NoEffect{});
+    rig.put(3, NoEffect{});
+    REQUIRE_FALSE(rig.shelf().canSlide());
+    CHECK(heightOfVolume() == withBar);
 }
 
 TEST_CASE("the wheel over a slider changes it up and down, and slides the shelf sideways")

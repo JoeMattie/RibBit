@@ -134,8 +134,8 @@ void EffectShelf::arrange()
     }
     if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
         letGoOfSliders();
-    const int end = places.back().getEnd();
-    row.setSize(end, end > getWidth() ? getHeight() - barHeight - spaceAboveBar : getHeight());
+    // The room for the bar stays free, so nothing moves up or down when it comes or goes.
+    row.setSize(places.back().getEnd(), getHeight() - barHeight - spaceAboveBar);
     for (size_t place = 0; place < cards.size(); ++place)
         cards[place]->setBounds(places[place].getStart(), 0, places[place].getLength(), row.getHeight());
 }
