@@ -879,7 +879,7 @@ TEST_CASE("each step has two pictures of the same length whenever the mixer look
     constexpr double shortestWithTwo = 114; // In milliseconds, like all here.
     std::map<int, juce::Image> drawn;
     for (const auto& [tempo, shuffle, isHalf] :
-         {Speed{60}, {100}, {120}, {131}, {132}, {200}, {120, 40}, {90, 100}, {140, 0, true}})
+         {Speed{60}, {100}, {120}, {131}, {132}, {140}, {200}, {120, 40}, {90, 100}, {140, 0, true}})
         for (const int firstLook : {5, 30}) {
             CAPTURE(tempo);
             CAPTURE(shuffle);
