@@ -4,6 +4,7 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "look/Skins.h"
+#include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
 #include "tests/support/Songs.h"
 
@@ -225,6 +226,8 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")
