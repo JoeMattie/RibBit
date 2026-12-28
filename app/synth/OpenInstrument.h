@@ -278,7 +278,6 @@ private:
     };
     std::optional<PitchOfNote> pitchOfNote(const ControlInfo&) const; // Nothing unless showsArpNote().
     bool canPlay(const ControlInfo&) const;
-    bool canComeFromEarlierNote(Control) const;
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
     const Instrument* find(const SoundAt&) const;

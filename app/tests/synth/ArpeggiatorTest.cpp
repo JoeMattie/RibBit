@@ -222,7 +222,7 @@ TEST_CASE("a pitch and Speed that somebody turns while a note is armed go into t
     CHECK(rig.sound() == sound);
 }
 
-TEST_CASE("the pitches can go into an armed note when an earlier one switched Arp on, but not when it says Off itself")
+TEST_CASE("the pitches can go into a note when an earlier one switched Arp on, but not when it says Off itself")
 {
     ArpeggioRig rig;
     rig.app.workspace.showSide(PatternSide::automation);
@@ -246,6 +246,12 @@ TEST_CASE("the pitches can go into an armed note when an earlier one switched Ar
     rig.drag("arpeggio_3", 500);
     const ControlChanges onlyPitch{{"instrument.1.arpeggio_3", std::string{"off"}}};
     CHECK(rig.app.workspace.shownAutomation().at(later).changes == onlyPitch);
+    rig.app.workspace.setArmed(false); // It is still selected, so what it changes belongs to it.
+    rig.settle();
+    CHECK(rig.tile("arpeggio_3")->isEnabled());
+    CHECK_FALSE(rig.tile("arpeggio_4")->isEnabled());
+    rig.app.workspace.setArmed(true);
+    rig.settle();
 
     rig.tapArp();
     CHECK(rig.tile("arpeggio_3")->isEnabled());
