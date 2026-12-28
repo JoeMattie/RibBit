@@ -232,3 +232,51 @@ TEST_CASE("the settings of a reverb that another program has written wrong are r
     check("\"length_ms\": 3210", "\"length_ms\": 100", "length_ms",
         [](const Reverb& reverb) { return reverb.length == ReverbLength{ReverbLength::lowest}; });
 }
+
+TEST_CASE("a song with a filter opens, and is written back as it is, with each type")
+{
+    using Type = TrackFilter::Type;
+    for (const auto& [type, name] : {std::pair{Type::low, "low"}, {Type::band, "band"}, {Type::high, "high"}}) {
+        CAPTURE(name);
+        const std::string right = "\"type\": \"" + std::string(name) + "\"";
+        const std::string text = with(test::songWithFilter(), "\"type\": \"band\"", right);
+        const OpenedSong song = opened(text);
+        CHECK_FALSE(song.report.keepOriginal());
+        CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, false}});
+    }
+}
+
+TEST_CASE("only a song with a filter gets the number of the filter, also beside a reverb")
+{
+    CHECK(filterVersion > reverbVersion);
+    CHECK(songFile.version >= filterVersion);
+    Song song = opened(test::songWithReverb()).song;
+    song.effects[3] = TrackFilter{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(reverbVersion) + ","));
+}
+
+TEST_CASE("the settings of a filter that another program has written wrong are repaired")
+{
+    const auto check = [](const std::string& right, const std::string& wrong, const std::string& name,
+                           const TrackFilter& expected) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithFilter(), right, wrong));
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, false};
+    TrackFilter usualType = good;
+    usualType.type = TrackFilter::Type::low;
+    check("\"type\": \"band\"", "\"type\": \"comb\"", "type", usualType);
+    check("\"type\": \"band\"", "\"type\": 1", "type", usualType);
+    TrackFilter lowest = good;
+    lowest.cutoff = Cutoff{Cutoff::lowest};
+    check("\"cutoff\": 2345", "\"cutoff\": -5", "cutoff", lowest);
+    TrackFilter highest = good;
+    highest.resonance = Resonance{100};
+    check("\"resonance\": 67", "\"resonance\": 101", "resonance", highest);
+}
