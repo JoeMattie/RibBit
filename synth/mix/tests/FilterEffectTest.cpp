@@ -29,14 +29,14 @@ constexpr std::array types{Type::low, Type::band, Type::high};
 Amounts allTracks(float amount)
 {
     Amounts amounts;
-    amounts.fill(amount);
+    amounts.fill({amount});
     return amounts;
 }
 
 Amounts onlyTrack(std::size_t track, float amount = 1)
 {
     Amounts amounts{};
-    amounts[track] = amount;
+    amounts[track] = {amount};
     return amounts;
 }
 
@@ -99,7 +99,7 @@ void run(FilterEffect& effect, Tracks& tracks, const std::function<void(int)>& f
 
 void run(FilterEffect& effect, Tracks& tracks, const TrackFilter& filter, const Amounts& amounts)
 {
-    run(effect, tracks, [&](int) { effect.follow(filter, amounts); });
+    run(effect, tracks, [&](int) { effect.follow(asHeard(filter), amounts); });
 }
 
 float loudest(std::span<const float> sound)
@@ -242,14 +242,14 @@ TEST_CASE("each track goes through by its own amount, and that part is no longer
     run(all, wet, TrackFilter{}, allTracks(1));
     FilterEffect some(sampleRate);
     Amounts amounts{};
-    amounts[1] = 0.25f;
-    amounts[15] = 1;
+    amounts[1] = {0.25f};
+    amounts[15] = {1};
     run(some, mixed, TrackFilter{}, amounts);
 
     float furthest = 0;
     for (std::size_t frame = 0; frame < dry.left(0).size(); ++frame)
         for (std::size_t track = 0; track < amounts.size(); ++track) {
-            const float share = amounts[track];
+            const float share = amounts[track].now;
             const auto expected = [&](float before, float after) { return (1 - share) * before + share * after; };
             const float left = expected(dry.left(track)[frame], wet.left(track)[frame]);
             const float right = expected(dry.right(track)[frame], wet.right(track)[frame]);
@@ -301,7 +301,7 @@ TEST_CASE("settings that change while no track goes through count at once")
         Tracks tracks(0.1);
         fillWithNoise(tracks);
         run(effect, tracks, [&](int frame) {
-            effect.follow(frame < 480 ? start : after, frame < 960 ? Amounts{} : allTracks(1));
+            effect.follow(asHeard(frame < 480 ? start : after), frame < 960 ? Amounts{} : allTracks(1));
         });
         return copyOf(tracks.left(0));
     };
@@ -313,7 +313,7 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter
     TrackFilter usual{.cutoff = Cutoff{150}, .resonance = Resonance{0}};
     TrackFilter changed = usual;
     std::function<void(FilterEffect&, bool)> change
-        = [&](FilterEffect& effect, bool isAfter) { effect.follow(isAfter ? changed : usual, allTracks(1)); };
+        = [&](FilterEffect& effect, bool isAfter) { effect.follow(asHeard(isAfter ? changed : usual), allTracks(1)); };
 
     SUBCASE("Type") { changed.type = Type::high; }
     SUBCASE("Type, to Band") { changed.type = Type::band; }
@@ -330,17 +330,21 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter
     }
     SUBCASE("the amount up")
     {
-        change = [&](FilterEffect& effect, bool isAfter) { effect.follow(usual, allTracks(isAfter ? 1.0f : 0.0f)); };
+        change = [&](FilterEffect& effect, bool isAfter) {
+            effect.follow(asHeard(usual), allTracks(isAfter ? 1.0f : 0.0f));
+        };
     }
     SUBCASE("the amount down")
     {
-        change = [&](FilterEffect& effect, bool isAfter) { effect.follow(usual, allTracks(isAfter ? 0.0f : 1.0f)); };
+        change = [&](FilterEffect& effect, bool isAfter) {
+            effect.follow(asHeard(usual), allTracks(isAfter ? 0.0f : 1.0f));
+        };
     }
     SUBCASE("put in")
     {
         change = [&](FilterEffect& effect, bool isAfter) {
             if (isAfter)
-                effect.follow(usual, allTracks(1));
+                effect.follow(asHeard(usual), allTracks(1));
             else
                 effect.leave();
         };
@@ -351,7 +355,7 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter
             if (isAfter)
                 effect.leave();
             else
-                effect.follow(usual, allTracks(1));
+                effect.follow(asHeard(usual), allTracks(1));
         };
     }
 
@@ -364,6 +368,29 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter
         run(effect, tracks, [&](int frame) { change(effect, frame >= when); }, 120);
         CHECK(steepest(tracks.left(0)) < 2 * steepestOfTone);
     }
+}
+
+TEST_CASE("what automation slides has arrived soon after its last value, and what a person moves takes longer")
+{
+    const auto soundAfter = [](int pieces, bool slides) {
+        FilterEffect effect(sampleRate);
+        HeardFilter filter;
+        Amounts amounts{};
+        for (int piece = 0; piece <= pieces; ++piece) { // In silence, so that only where it has got to is heard later.
+            const float way = pieces == 0 ? 1 : static_cast<float>(piece) / static_cast<float>(pieces);
+            filter = {.cutoff = {200 + 7800 * way, slides}, .resonance = {80 * way, slides}};
+            amounts.fill({0.2f + 0.7f * way, slides});
+            Tracks nothing(framesPerSlide / sampleRate);
+            run(effect, nothing, [&](int) { effect.follow(filter, amounts); });
+        }
+        Tracks tracks(0.05);
+        fillWithNoise(tracks);
+        run(effect, tracks, [&](int) { effect.follow(filter, amounts); });
+        return copyOf(tracks.left(0));
+    };
+    const std::vector<float> atRest = soundAfter(0, false);
+    CHECK(soundAfter(100, true) == atRest);
+    CHECK(soundAfter(100, false) != atRest);
 }
 
 TEST_CASE("the highest Resonance never grows, however fast Cutoff moves")
@@ -379,7 +406,8 @@ TEST_CASE("the highest Resonance never grows, however fast Cutoff moves")
         const auto somewhere = [&](int) {
             const int cutoff = dice() % 2 == 0 ? Cutoff::lowest : Cutoff::highest;
             const auto type = types[dice() % types.size()];
-            effect.follow({.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{100}}, allTracks(1));
+            const TrackFilter filter{.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{100}};
+            effect.follow(asHeard(filter), allTracks(1));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 200));
         const std::span<const float> sound = tracks.left(0);
@@ -443,8 +471,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 .resonance = Resonance{static_cast<int>(dice() % 101)}};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
-            for (float& amount : amounts)
-                amount = isUsed && dice() % 2 == 0 ? static_cast<float>(dice() % 101) / 100 : 0.0f;
+            for (HeardValue& amount : amounts)
+                amount.now = isUsed && dice() % 2 == 0 ? static_cast<float>(dice() % 101) / 100 : 0.0f;
             const bool leaves = dice() % 4 == 0;
             const int next = std::min(tracks.frames, done + 1 + static_cast<int>(dice() % 3000));
             while (done < next) {
@@ -452,7 +480,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 if (leaves)
                     effect.leave();
                 else
-                    effect.follow(filter, amounts);
+                    effect.follow(asHeard(filter), amounts);
                 effect.letThrough(tracks.part(done, frames));
                 done += frames;
             }
@@ -475,9 +503,9 @@ TEST_CASE("the filter takes no memory on the sound thread")
     fillWithNoise(tracks);
     const TrackBlocks blocks = tracks.blocks();
     const std::size_t before = allocationsOnThisThread();
-    effect.follow(TrackFilter{}, allTracks(0.5f));
+    effect.follow(asHeard(TrackFilter{}), allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow({.type = Type::high, .cutoff = Cutoff{50}}, allTracks(1));
+    effect.follow(asHeard(TrackFilter{.type = Type::high, .cutoff = Cutoff{50}}), allTracks(1));
     effect.letThrough(blocks);
     effect.leave();
     effect.letThrough(blocks);

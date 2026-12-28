@@ -121,7 +121,7 @@ TEST_CASE("every button and control of the panel is equally wide, and the displa
     for (const auto* part : parts) {
         const auto title = part->getTitle();
         CAPTURE(title);
-        const bool spansTwo = title == "Sound Width" || title == "LFO Amount";
+        const bool spansTwo = title == "Sound Width" || title == "LFO Amount" || title == "Arpeggiator Speed";
         CHECK(part->getWidth() == (spansTwo ? widthOfTwo : buttonWidth));
     }
 

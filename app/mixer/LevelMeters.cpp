@@ -6,7 +6,7 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr double decibelsPerSecond = 40; // On a fader, that is down to half the height in 0.3 seconds.
-constexpr float leastToSee = 0.0001f;    // A hundredth of the height, which is about one pixel.
+constexpr float leastToHear = 0.001f;    // 60 dB below the full level. Whatever is softer counts as silence.
 
 MeterPlaces higherOf(MeterPlaces places, const MeterPlaces& others)
 {
@@ -19,9 +19,18 @@ MeterPlaces higherOf(MeterPlaces places, const MeterPlaces& others)
 MeterPlaces fallen(MeterPlaces places, double seconds)
 {
     const auto left = static_cast<float>(std::pow(10.0, -decibelsPerSecond * seconds / 20));
-    const auto fall = [left](float& place) { place = place * left < leastToSee ? 0.0f : place * left; };
-    std::for_each(places.tracks.begin(), places.tracks.end(), fall);
-    fall(places.master);
+    for (float& place : places.tracks)
+        place *= left;
+    places.master *= left;
+    return places;
+}
+
+// Also for a new sound: a long tail goes on in the engine after nobody hears it any more.
+MeterPlaces withoutWhatIsTooSoft(MeterPlaces places)
+{
+    const auto isTooSoft = [](float place) { return place < leastToHear; };
+    std::replace_if(places.tracks.begin(), places.tracks.end(), isTooSoft, 0.0f);
+    places.master = isTooSoft(places.master) ? 0.0f : places.master;
     return places;
 }
 } // namespace
@@ -36,6 +45,7 @@ bool LevelMeters::update(const Levels& workedOut, Clock::time_point now, double 
     auto places = fallen(shown, std::chrono::duration<double>(now - *before).count());
     while (const auto next = waiting.next(now))
         places = higherOf(places, *next);
+    places = withoutWhatIsTooSoft(places);
     return std::exchange(shown, places) != places;
 }
 

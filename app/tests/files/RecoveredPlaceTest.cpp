@@ -85,7 +85,7 @@ struct NewRelease : RealRig {
                 answer("Replace");
             return asked() == "Nothing was saved.";
         }));
-        CHECK(desk.question()->text.contains("not all of it could be read"));
+        CHECK(desk.question()->text.contains("not everything is as it was"));
         choose("Cancel");
         CHECK(file.loadFileAsString() == before);
     }
@@ -461,6 +461,32 @@ TEST_CASE("recovered song: somebody presses Save while the songs come over, and 
     app.choose("Replace");
     CHECK(tempoIn(releases.here("Lake")) == 133);
     CHECK(releases.oldFolder() == before);
+}
+
+TEST_CASE("recovered song: its file comes over while the other of two songs is in view")
+{
+    Releases releases;
+    releases.leaveWork("Lake", 133);
+    juce::WaitableEvent mayCome{true};
+    NewRelease app{releases.next(),
+                   [&](DiskWithOthers& disk) { disk.beforeMakeFile = [&](const auto&) { mayCome.wait(10'000); }; }};
+    app.waitForQuestion();
+    app.answer("Recover");
+    REQUIRE(app.waitUntil([&] { return app.desk.hasUnsavedChanges() && app.desk.canChangeSongs(); }));
+    CHECK(app.desk.file() == releases.old("Lake"));
+    app.desk.show(WhichSong::b);
+    REQUIRE(app.desk.file() == juce::File{});
+    app.edit(144);
+    mayCome.signal();
+    app.waitForQuestion();
+    CHECK(app.asked() == "Brought over 2 songs.");
+    app.choose("OK");
+    CHECK(app.desk.file() == juce::File{});
+    app.desk.show(WhichSong::a);
+    CHECK(app.desk.file() == releases.here("Lake"));
+    CHECK(app.tempo() == Tempo(133));
+    app.saveAndReplace();
+    CHECK(tempoIn(releases.here("Lake")) == 133);
 }
 
 TEST_CASE("recovered song: Replace is pressed when its file has just come, before the app has noticed that")

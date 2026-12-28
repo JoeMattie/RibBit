@@ -24,7 +24,7 @@ namespace iconsequence {
 struct CopyFacts {
     std::string title;
     std::filesystem::path original; ///< The file the song is suggested to go to. Empty when it is not known.
-    bool keepOriginal = false;      ///< That file is newer or was damaged, and must stay as it is.
+    bool keepOriginal = false;      ///< Of ReadReport::keepOriginalSong(). That file must stay as it is.
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.

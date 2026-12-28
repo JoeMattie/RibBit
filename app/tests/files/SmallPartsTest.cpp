@@ -57,8 +57,11 @@ TEST_CASE("the song files know every control of the synth")
         CHECK(rule.id == info.id);
         CHECK(rule.lowest == lowestNumber(info));
         CHECK(rule.highest == highestNumber(info));
-        CHECK(rule.choices.size() == info.choices.size());
+        REQUIRE(rule.choices.size() == info.choices.size());
+        for (size_t choice = 0; choice < info.choices.size(); ++choice)
+            CHECK(isLaterChoice(rule, rule.choices[choice]) == info.choices[choice].cameLater);
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
+        CHECK(rule.whenMissing == (rule.id == "arpeggio_speed" ? ControlValue{"4_per_step"} : rule.startingValue));
         CHECK(rule.canBeOff == canBeOff(info));
         CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);
@@ -103,7 +106,7 @@ TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a
         CHECK(controls.at("roll") == ControlValue("off"));
         CHECK(controls.at("arpeggio_2") == ControlValue(4.0));
         CHECK(controls.at("arpeggio_speed") == ControlValue("4_per_step"));
-        CHECK_FALSE(opened.report.keepOriginal()); // Save goes to the same file.
+        CHECK(opened.report.keepOriginalSong() == (level > 0)); // Otherwise Save goes to the same file.
         CHECK(questions::hasSomethingToSay(opened.report) == (level > 0));
         const auto saved = songToText(opened.song, rules);
         REQUIRE(saved.ok());
@@ -114,7 +117,7 @@ TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a
     }
     const auto question = questions::openedWithReport("Bus.rib", openedWithSub(40).report);
     CHECK(question.text.contains("arpeggiator"));
-    CHECK_FALSE(question.text.contains("Save will ask"));
+    CHECK(question.text.contains("Save will ask"));
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")

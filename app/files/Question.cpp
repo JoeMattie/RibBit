@@ -308,6 +308,13 @@ Question saveChanges(const juce::String& title)
             .escape = 2};
 }
 
+Question saveChangesIn(const juce::String& title, WhichSong place)
+{
+    auto question = saveChanges(title);
+    question.title = "Save changes to " + quoted(title) + " in " + letterOf(place) + "?";
+    return question;
+}
+
 Question switchTrackLockOn(int changedNotes)
 {
     const auto count = juce::String{changedNotes} + (changedNotes == 1 ? " note." : " notes.");
@@ -514,9 +521,33 @@ Question couldNotOpen(const juce::String& fileName, const Error& error)
                    toText(error.message) + "\nThe song that was open is still open.");
 }
 
+juce::String letterOf(WhichSong song)
+{
+    return song == WhichSong::a ? "A" : "B";
+}
+
+juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain)
+{
+    if (isCertain)
+        return it + " is open in " + letterOf(place) + ".";
+    return it + " may be the song that is open in " + letterOf(place) +
+           ". RibBit cannot tell, because its drive does not answer.";
+}
+
+Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain)
+{
+    const auto letter = letterOf(place);
+    auto question = isCertain ? message(quoted(fileName) + " is already open in " + letter + ".",
+                                        "A song cannot be open in both places. To go on with a copy of it, save it "
+                                        "under another name in " + letter + " first.")
+                              : message(quoted(fileName) + " was not opened.", isOpenIn("It", place, false));
+    question.answers.push_back({"Show " + letter});
+    return question;
+}
+
 bool hasSomethingToSay(const ReadReport& report)
 {
-    return report.keepOriginal() || !report.differentSounds.empty();
+    return report.keepOriginalSong();
 }
 
 Question openedWithReport(const juce::String& fileName, const ReadReport& report)
@@ -525,10 +556,10 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
     addLines(lines, report.newerParts);
     addLines(lines, report.repairs);
     addLines(lines, report.differentSounds);
-    auto text = toText(openingMessage(report, songFile));
-    if (report.keepOriginal())
-        text += "\nThe file stays as it is. Save will ask for a new name.";
-    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.", text, lines);
+    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.",
+                   toText(openingMessage(report, songFile)) +
+                       "\nThe file stays as it is. Save will ask for a new name.",
+                   lines);
 }
 
 Question openedFromUnsafeDrive(const juce::String& fileName)
@@ -560,6 +591,11 @@ Question changedSinceAsked(const juce::String& fileName, bool isThere)
 {
     const juce::String why = "It has changed since the app asked.";
     return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
+}
+
+Question notDeleted(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not deleted.", toText(error.message));
 }
 
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy)
@@ -612,6 +648,11 @@ Question versionsAreThere(const juce::String& title)
     return message(quoted(title) + " was not renamed.", "The folder already has versions with the new title.");
 }
 
+Question notRenamedHere(const juce::String& title, bool hasVersions, const juce::String& why)
+{
+    return message(hasVersions ? juce::String{"No version was renamed."} : quoted(title) + " was not renamed.", why);
+}
+
 Question nextVersionTooLong(const juce::String& title)
 {
     return message("No new version was saved.", "It would be called " + quoted(title) +
@@ -640,6 +681,8 @@ Question recoverSong(const LeftCopy& copy)
                dayAndTime(timeOf(*copy.originalSaved)) + ".";
     else
         file = "It is not known when its file " + quoted(nameOf(copy.original)) + " was last saved. It may be gone.";
+    if (copy.openAs == WhichSong::b)
+        file += "\nIt comes back in B.";
     return {.title = title.isEmpty() ? juce::String{"Recover an unsaved song?"} : "Recover " + quoted(title) + "?",
             .text = "The app stopped before this song was saved. " + made + "\n" + file,
             .lines = {},

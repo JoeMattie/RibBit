@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <tuple>
 #include <vector>
 
 using namespace iconsequence;
@@ -397,6 +398,55 @@ TEST_CASE("after a jump to a late step, the shuffle stays in place")
     CHECK(two.play(1) == std::vector{0});
     two.sequencer.jumpTo({1, 5}); // Step 6 is a short one.
     CHECK(two.play(23000) == std::vector{9000, 12000, 21000});
+}
+
+TEST_CASE("a song says which step another one has to play next to take its place, and how late that is")
+{
+    Song song = songWithNoteOnEveryStep();
+    song.shuffle = Shuffle{40};
+    slotIn(song, 0, {5, 9}) = PatternBreak{};
+    Sequencer sequencer(44100);
+    std::vector<NoteEvent> events;
+    for (const auto& [playing, next, ticksLate] :
+         {std::tuple(0, 1, 40), std::tuple(1, 2, 0), std::tuple(6, 7, 40), std::tuple(8, 0, 0)}) {
+        CAPTURE(playing);
+        sequencer.play({0, playing});
+        sequencer.render(song, 10, events);
+        CHECK(sequencer.nextStepInColumn(song).step == next);
+        CHECK(sequencer.nextStepInColumn(song).ticksLate == ticksLate);
+    }
+}
+
+TEST_CASE("a song that takes the place of a late step makes that one shorter, and then its own shuffle counts")
+{
+    // At 120 beats a minute a step is 6000 samples at this rate, and a tick is 30.
+    Song song = songWithNoteOnEveryStep();
+    song.shuffle = Shuffle{20};
+    struct Case {
+        int from, ticksLate;
+        std::vector<int> expected;
+    };
+    const std::vector<Case> cases{{3, 60, {0, 4200, 10800, 16200}},
+        {3, 0, {0, 6000, 12600, 18000}},
+        {3, 20, {0, 5400, 12000, 17400}},
+        {4, 0, {0, 6600, 12000, 18600}},
+        {0, 100, {0, 3600, 9000, 15600}}};
+    for (const auto& [from, ticksLate, expected] : cases) {
+        CAPTURE(from);
+        CAPTURE(ticksLate);
+        Sequencer sequencer(48000);
+        sequencer.play({0, from}, RingingNotes::letGo, ticksLate);
+        std::vector<NoteEvent> events;
+        sequencer.render(song, 19000, events);
+        std::vector<int> starts;
+        for (const NoteEvent& event : events) {
+            if (const auto* start = std::get_if<NoteStart>(&event.action)) {
+                starts.push_back(event.frame);
+                CHECK(start->stepsLate == 0.0);
+            }
+        }
+        CHECK(starts == expected);
+    }
 }
 
 TEST_CASE("play on or after a break starts at step 1 of the same pattern")

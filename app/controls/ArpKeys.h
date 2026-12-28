@@ -8,8 +8,8 @@
 
 namespace iconsequence {
 
-/// One arp note for keys that are held together: at the lowest of them, with the distances to the five lowest ones as
-/// its chord. One key alone gives a plain note. `note` says the rest, such as the velocity.
+/// One arp note for keys that are held together: at the lowest of them, which is the root, with the distances to the next
+/// four as its chord. One key alone gives a plain note. `note` says the rest, such as the velocity.
 Note noteOfKeys(Note, std::vector<Pitch> keys);
 
 /// Keys that are held together while Arp is on. They sound as one note on one track, which runs through all of them. A

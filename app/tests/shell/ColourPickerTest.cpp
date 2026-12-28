@@ -562,3 +562,22 @@ TEST_CASE("pictures of the pencil on the number")
             save("list");
         }
 }
+
+TEST_CASE("a slider that is held changes nothing in another song, also when the colour there is the same")
+{
+    PickerPage rig;
+    rig.openPicker();
+    rig.press("Hue");
+    SongAside other(rig.app.editor.song());
+    rig.workspace.swapSong(other);
+    rig.deliver();
+    REQUIRE(rig.isPickerOpen());
+    const auto untouched = rig.app.editor.snapshot();
+    rig.moveTo(40);
+    rig.release(40);
+    CHECK(rig.app.editor.snapshot() == untouched);
+    rig.press("Hue");
+    rig.moveTo(60);
+    rig.release(60);
+    CHECK_FALSE(rig.app.editor.snapshot() == untouched);
+}
