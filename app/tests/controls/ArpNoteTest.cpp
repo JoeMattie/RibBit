@@ -211,6 +211,10 @@ TEST_CASE("an arp note has the velocity of its first key, and the slider can sti
     other.app.workspace.setVelocity(Velocity{50});
     other.press(60, 1010, 30);
     CHECK(other.noteAt(0, 0)->velocity == Velocity{50});
+    other.app.workspace.setVelocity(Velocity{70});
+    other.goTo(1200);
+    other.slide(60, 62);
+    CHECK(other.noteAt(0, 0)->velocity == Velocity{70});
 }
 
 TEST_CASE("a finger that slides alone writes plain notes, and one of several fingers changes its key in the chord")
