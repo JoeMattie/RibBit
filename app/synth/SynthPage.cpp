@@ -6,7 +6,8 @@ namespace iconsequence {
 namespace {
 constexpr int titleGap = 4;
 constexpr int gapBetweenGroups = 14;
-constexpr int saveWidth = 84;
+constexpr int saveWidth = 60;
+constexpr int saveAsWidth = 84;
 constexpr int drumWidth = 88;
 constexpr int holdWidth = 124;
 
@@ -63,6 +64,9 @@ public:
             instrument.setDrum(drum.getToggleState());
             drum.setToggleState(instrument.isDrum(), juce::dontSendNotification); // It can be refused.
         };
+        save.setTitle("Save sound"); // The song has a Save too.
+        save.setTooltip("Keeps this sound in the song, in the place of its older version there. Your folders stay as "
+                        "they are.");
         saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         naming.onClose = [this] {
@@ -75,7 +79,7 @@ public:
         };
 
         for (auto* component :
-             std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &hold})
+             std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &save, &saveAs, &drum, &hold})
             addAndMakeVisible(component);
         addChildComponent(naming);
         addChildComponent(folderNaming);
@@ -89,6 +93,7 @@ public:
         name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""));
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         name.setTooltip(listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
+        save.setEnabled(sound != nullptr && !instrument.isSaved());
         saveAs.setEnabled(sound != nullptr);
         drum.setEnabled(sound != nullptr);
         drum.setToggleState(instrument.isDrum(), juce::dontSendNotification);
@@ -140,7 +145,8 @@ public:
         };
         placeLast(hold, holdWidth, look::size::gap);
         placeLast(drum, drumWidth, gapBetweenGroups);
-        placeLast(saveAs, saveWidth, look::size::gap);
+        placeLast(saveAs, saveAsWidth, titleGap);
+        placeLast(save, saveWidth, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
@@ -150,6 +156,7 @@ public:
     std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
     SoundNameButton name;
+    juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     NameEntry naming;
     NameEntry folderNaming;
@@ -170,7 +177,8 @@ private:
     {
         folderNaming.setVisible(isNamingFolder());
         naming.setVisible(soundToName && !isNamingFolder());
-        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &hold})
+        for (auto* component :
+             std::initializer_list<juce::Component*>{&previous, &name, &next, &save, &saveAs, &drum, &hold})
             component->setVisible(!isNaming());
     }
 
@@ -197,6 +205,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 {
     setTitle("Edit instrument");
     title->name.onClick = [this] { show(sounds.isVisible() ? Shows::controls : Shows::sounds); };
+    title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] { startSavingAs(); };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
@@ -282,6 +291,16 @@ void SynthPage::refresh()
 bool SynthPage::keepsInstrument() const
 {
     return sounds.isVisible() || title->isNaming();
+}
+
+void SynthPage::save()
+{
+    refresh();
+    const auto saved = instrument.save();
+    workspace.say(saved ? juce::String::fromUTF8("Saved “") + instrument.shownName() +
+                              juce::String::fromUTF8("” in This song.")
+                        : toText(saved.error().message));
+    refresh();
 }
 
 void SynthPage::startSavingAs()

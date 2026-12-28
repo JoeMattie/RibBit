@@ -617,15 +617,45 @@ juce::String OpenInstrument::suggestName(const SoundFolder& folder) const
     return allPresets.suggestName(preset().value_or(fromElsewhere), folder);
 }
 
+Status OpenInstrument::checkCanBeSaved() const
+{
+    if (isEmptySlot())
+        return Error{ErrorKind::refused, "Choose a sound first."};
+    if (isNoteArmed()) // The page shows the values of the note, and not those of the sound.
+        return Error{ErrorKind::refused, "An automation note is armed. Switch that off first."};
+    return Done{};
+}
+
+bool OpenInstrument::isSaved() const
+{
+    const auto from = preset();
+    return from && from->folder.kind == SoundFolder::Kind::song && !differsFromPreset();
+}
+
+Status OpenInstrument::save()
+{
+    const SoundFolder song{SoundFolder::Kind::song};
+    const auto from = preset();
+    if (!from || from->folder != song)
+        return saveAs(suggestName(song), song);
+    if (const auto allowed = checkCanBeSaved(); !allowed || isSaved())
+        return allowed;
+    const auto name = from->sound->name;
+    rememberAllPresets();
+    remember(from->id); // Undo can give the instrument back another name.
+    const auto saved = allPresets.inSong().saveOver(number(), name, nameCommand(name, from->id).change);
+    if (saved)
+        remember(from->id);
+    return saved;
+}
+
 Status OpenInstrument::saveAs(const juce::String& name, const SoundFolder& folder,
                               const std::optional<SoundId>& toReplace)
 {
     if (const auto problem = PresetList::problemWithName(name))
         return Error{ErrorKind::refused, problem->toStdString()};
-    if (isEmptySlot())
-        return Error{ErrorKind::refused, "Choose a sound first."};
-    if (isNoteArmed()) // The page shows the values of the note, and not those of the sound.
-        return Error{ErrorKind::refused, "An automation note is armed. Switch that off first."};
+    if (const auto allowed = checkCanBeSaved(); !allowed)
+        return allowed;
     if (allPresets.soundNamed(name, folder) != toReplace)
         return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
     return folder.kind == SoundFolder::Kind::song ? saveInSong(name) : saveInFolder(name, folder.name);

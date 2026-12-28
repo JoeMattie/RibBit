@@ -31,6 +31,7 @@ private:
     class TitleRow;
 
     void refresh();
+    void save();
     void startSavingAs();
     void startRenaming();
     void startNewFolder();

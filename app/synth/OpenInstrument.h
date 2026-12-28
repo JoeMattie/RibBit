@@ -130,6 +130,10 @@ public:
     // The same with the sound of another instrument, as it is now. That one stays as it is.
     bool hasSoundOf(InstrumentNumber other) const;
     void loadFrom(InstrumentNumber other);
+    // Keeps the sound in the song without a question. One that the song keeps already goes over that one. Any other is
+    // a new one there, with a number when it is from Defaults or when the song has its name.
+    Status save();
+    bool isSaved() const; // The song keeps it as it is now, so that save() has nothing to do.
     juce::String suggestName(const SoundFolder&) const; // To save the sound in there.
     // Keeps the sound in this folder, or in the song. The instrument takes the new name. `toReplace` is the one with
     // that name in there, when the person has agreed to lose it, or nothing for a new sound. Refused when it is not so
@@ -159,6 +163,7 @@ private:
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     bool putSound(const Instrument&);
+    Status checkCanBeSaved() const;
     Status saveInSong(const juce::String& name);
     Status saveInFolder(const juce::String& name, const std::string& folder);
     void tellIfNewer(const SoundId& loaded);
