@@ -22,6 +22,8 @@ TrackStrip::TrackStrip(int number)
     describeSwitches();
     mute.placeNow = [this] { return placeOfMute(); };
     solo.placeNow = [this] { return placeOfSolo(); };
+    mute.keepStill = [this] { return keepMuteStill(); };
+    solo.keepStill = [this] { return keepSoloStill(); };
     mute.onClick = [this] {
         if (mute.isStillMeant())
             onMute();
