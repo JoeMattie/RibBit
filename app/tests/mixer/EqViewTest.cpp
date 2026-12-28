@@ -73,6 +73,7 @@ public:
     void turnWheel(juce::Point<float> place, int notches)
     {
         now = place;
+        curve.mouseMove(event({}));
         const float up = notches < 0 ? -WheelNotches::oneNotch : WheelNotches::oneNotch;
         for (int notch = 0; notch < std::abs(notches); ++notch)
             curve.mouseWheelMove(event({}), {0.0f, up, false, false, false});
@@ -237,6 +238,21 @@ TEST_CASE("a frequency and a Q between two steps of the box are shown as they ar
     frequency.setValue(frequency.getValue() + 1, juce::sendNotificationSync);
     CHECK(textOf(frequency) == "475 Hz");
     CHECK(rig.eq().bands[1].frequency == EqFrequency{475});
+}
+
+TEST_CASE("a double-click on a box returns to the usual value, also from one that is too near for a step of the box")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[1].frequency = EqFrequency{251};
+    rig.change(eq);
+    rig.open();
+    FaderMouse{rig.box(2, "Frequency")}.doubleClick();
+    CHECK(rig.eq() == Eq{});
+    rig.deliverChanges();
+    CHECK(rig.box(2, "Frequency").getTextFromValue(rig.box(2, "Frequency").getValue()) == "250 Hz");
+    rig.app.workspace.undo();
+    CHECK(rig.eq() == eq);
 }
 
 TEST_CASE("the large view closes when its EQ goes away, also while one of its settings is held")
@@ -411,6 +427,49 @@ TEST_CASE("a double-click on a point sets its gain to 0 dB")
     auto& curve = *rig.curve();
     Hand{curve}.doubleClick(curve.placeOf(4000, 10));
     CHECK(rig.eq() == Eq{});
+}
+
+TEST_CASE("a double-click on the point of a pass leaves its gain, which counts again for another type")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{7}, .q = EqQ{10}};
+    rig.change(eq);
+    rig.open();
+    const auto step = rig.app.editor.undoStepNumber();
+    Hand{*rig.curve()}.doubleClick(rig.curve()->placeOf(100, 0));
+    CHECK(rig.eq() == eq);
+    CHECK(rig.app.editor.undoStepNumber() == step);
+}
+
+TEST_CASE("the wheel over one point is a step to undo of its own, right after another point or a double-click")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[3].gain = EqGain{20};
+    rig.change(eq);
+    rig.open();
+    auto& curve = *rig.curve();
+    Hand hand{curve};
+    Eq between;
+    SUBCASE("another point")
+    {
+        hand.turnWheel(curve.placeOf(1000, 0), 2);
+        between = rig.eq();
+        hand.turnWheel(curve.placeOf(4000, 10), 2);
+    }
+    SUBCASE("a double-click")
+    {
+        hand.doubleClick(curve.placeOf(4000, 10));
+        between = rig.eq();
+        hand.turnWheel(curve.placeOf(4000, 0), 2);
+    }
+    REQUIRE(between != eq);
+    REQUIRE(rig.eq().bands[3].q == EqQ{12});
+    rig.app.workspace.undo();
+    CHECK(rig.eq() == between);
+    rig.app.workspace.undo();
+    CHECK(rig.eq() == eq);
 }
 
 TEST_CASE("a point that is held lets go when something else changes the EQ, and Escape takes a drag back")

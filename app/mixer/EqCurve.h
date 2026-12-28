@@ -63,6 +63,7 @@ private:
     std::optional<int> bandAt(juce::Point<float>) const;
     EqBand movedBy(EqBand, juce::Point<float> distance) const;
     void change(int band, const EqBand&);
+    void beginStep();
     void takeBack();
 
     void paintScale(juce::Graphics&) const;
@@ -77,7 +78,13 @@ private:
     std::optional<Held> held;
     EscapeWhileHeld escape{*this, [this] { takeBack(); }};
     WheelNotches notches;
-    std::optional<int> underWheel; // It stays while the pointer does, because the wheel moves the point of a pass away.
+    struct UnderWheel {
+        int band;
+        juce::Point<float> pointer;
+    };
+    // It stays while the pointer does, because the wheel moves the point of a pass away.
+    std::optional<UnderWheel> underWheel;
+    std::optional<int> lastTurned; // By the wheel.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqCurve)
 };

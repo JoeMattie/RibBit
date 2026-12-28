@@ -118,9 +118,11 @@ bool MixerPanel::goBack()
     const auto closing = *open;
     open.reset();
     closing.view.close();
+    cards[closing.place]->showLargeViewOpen(false);
+    if (closing.view.settings().hasKeyboardFocus(true))
+        cards[closing.place]->focusEdit(); // JUCE would give it to On, where Return switches the effect off.
     removeChildComponent(&closing.view.settings());
     board.showAllSends();
-    cards[closing.place]->showLargeViewOpen(false);
     shelf.showAll();
     resized();
     return true;

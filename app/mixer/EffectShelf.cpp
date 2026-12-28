@@ -125,7 +125,6 @@ void EffectShelf::arrange()
 void EffectShelf::showOnly(size_t place)
 {
     endSlide();
-    slideTo(positionToShow(place));
     letGoOfSliders();
     only = Only{place, places[place].getLength(), position()};
     setScrollOnDragMode(ScrollOnDragMode::never);
@@ -135,11 +134,11 @@ void EffectShelf::showOnly(size_t place)
 void EffectShelf::showAll()
 {
     endSlide();
-    const int before = position();
-    only.reset();
+    const auto alone = std::exchange(only, std::nullopt);
     setScrollOnDragMode(ScrollOnDragMode::all);
     arrange();
-    slideTo(before);
+    slideTo(alone->position);
+    slideTo(positionToShow(alone->place)); // Undo may have put something before it.
 }
 
 // JUCE ends the momentum of a drag only when its bar is pressed. So this says that it was.

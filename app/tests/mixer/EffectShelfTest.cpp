@@ -465,6 +465,20 @@ TEST_CASE("while the large view of an effect is open nothing slides, and afterwa
     CHECK(test::find(rig.board(), "Show FX 8").isVisible());
 }
 
+TEST_CASE("a hand that drags on while a large view closes does not take the shelf along")
+{
+    ShelfRig rig;
+    rig.put(4, Eq{});
+    rig.shelf().slideTo(200);
+    rig.press("Edit FX 4");
+    rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
+    rig.window->dragTo(rig.shelf(), besideControls.translated(-20.0f, 0), rig.time += 10);
+    rig.press("Back to all effects");
+    rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+    CHECK(rig.shelf().position() == 200);
+    rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+}
+
 TEST_CASE("Tab does not reach an effect that has made room for the large view of another")
 {
     ShelfRig rig;
@@ -491,6 +505,47 @@ TEST_CASE("Edit of an effect that is half out of view brings all of it into view
     rig.press("Edit FX 4");
     rig.press("Back to all effects");
     CHECK(rig.placeOf(4).getEnd() == room);
+}
+
+TEST_CASE("an effect is in view as a whole after its large view, also when Undo has put a wide one before it")
+{
+    ShelfRig rig;
+    rig.put(4, Eq{});
+    rig.put(3, NoEffect{});
+    rig.shelf().slideTo(0);
+    REQUIRE(rig.isWhole(4));
+    rig.press("Edit FX 4");
+    rig.app.workspace.undo();
+    rig.settle();
+    rig.press("Back to all effects");
+    CHECK(rig.placeOf(4).getEnd() == room);
+}
+
+TEST_CASE("all effects and the links to them come back when the one with the large view goes")
+{
+    ShelfRig rig;
+    rig.put(4, Eq{});
+    rig.press("Edit FX 4");
+    SUBCASE("with Undo")
+    {
+        rig.app.workspace.undo();
+        rig.settle();
+    }
+    SUBCASE("with its button")
+    {
+        rig.press("Remove FX 4");
+    }
+    CHECK(rig.app.editor.song().effects[3] == Effect{NoEffect{}});
+    for (int place = 1; place <= effectPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(rig.card(place).isVisible());
+        CHECK(test::find(rig.board(), "Show FX " + juce::String(place)).isVisible());
+    }
+    CHECK(rig.isWhole(4));
+    CHECK(rig.placeOf(5).getStart() == rig.placeOf(4).getEnd() + 8);
+    const int position = rig.shelf().position();
+    rig.turnAt(rig.card(3), besideName, 0, -oneNotch);
+    CHECK(rig.shelf().position() > position);
 }
 
 TEST_CASE("each song keeps the position of its shelf, also when the mixer or the song goes away from a large view")
