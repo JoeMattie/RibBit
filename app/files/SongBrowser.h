@@ -29,7 +29,7 @@ public:
     // How it went when somebody moved a song into a folder.
     struct Moved {
         juce::String song, folder; // Their names, as people see them.
-        RenameEnd end;
+        std::optional<SaveProblem> whyNot = {};
     };
 
     explicit SongBrowser(SongDesk&);
@@ -106,7 +106,8 @@ private:
     enum class Reason { open, remove, overwrite };
     void check(const Row* song, std::function<void(const juce::File&)> then, Reason);
     static ToMove lookBeforeMove(Disk&, const Path& song, const Path& target, const Path& open);
-    void moveEnded(const RenameEnd&);
+    void moveEnded(const std::optional<SaveProblem>& whyNot);
+    void followMove();
     void findOpenSong();
     void markOpenSong(std::vector<Path> rows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -131,6 +132,7 @@ private:
     int filesChanged;
     int songsOpened;
     bool isMoving = false;
+    Path movesTo; // This folder, while it is.
     Moved nowMoving;
     std::optional<Moved> lastMoved;
 

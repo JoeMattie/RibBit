@@ -61,9 +61,9 @@ Row rowOf(const Drive& drive)
     return {Row::Kind::drive, drive.folder, drive.name.empty() ? nameOf(drive.folder) : toText(drive.name)};
 }
 
-RenameEnd notMoved(const std::filesystem::path& song, DiskResult reason)
+SaveProblem notMoved(DiskResult reason)
 {
-    return {.before = song, .file = song, .trouble = SaveTrouble::other, .error = cannotSave(reason), .reason = reason};
+    return {SaveTrouble::other, cannotSave(reason), reason};
 }
 
 } // namespace
@@ -87,7 +87,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
     };
     forMove.gaveUp = [this] {
         lookingToMove.forget();
-        moveEnded(notMoved({}, DiskResult::unreachable));
+        moveEnded(notMoved(DiskResult::unreachable));
     };
     desk.changes.addChangeListener(this);
 }
@@ -256,6 +256,7 @@ juce::String SongBrowser::pathText() const
 
 void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
 {
+    followMove();
     const auto file = pathTo(desk.file());
     const auto isOther = std::exchange(openFile, file) != file;
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
@@ -417,7 +418,7 @@ void SongBrowser::moveSong(const Path& song, const Row& onto)
     if (target.empty())
         return;
     isMoving = true;
-    nowMoving = {.song = textFor(song.stem()), .folder = nameOf(target), .end = {}};
+    nowMoving = {.song = textFor(song.stem()), .folder = nameOf(target)};
     lastMoved.reset();
     changes.sendChangeMessage();
     forMove.begin(disk, true);
@@ -427,13 +428,18 @@ void SongBrowser::moveSong(const Path& song, const Row& onto)
             forMove.end();
             if (now.found != DiskResult::done) {
                 refresh();
-                return moveEnded(notMoved(song, now.found));
+                return moveEnded(notMoved(now.found));
             }
-            desk.moveSong(fileOf(now.song), fileOf(now.folder),
-                          [this, isHere = std::weak_ptr{life}](const RenameEnd& end) {
-                              if (!isHere.expired())
-                                  moveEnded(end);
-                          });
+            movesTo = now.folder;
+            desk.moveSongs({fileOf(now.song)}, fileOf(now.folder),
+                           [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
+                               if (isHere.expired())
+                                   return;
+                               auto stays = end.inTheWay;
+                               if (!end.stayed.empty())
+                                   stays = end.stayed.front();
+                               moveEnded(stays ? std::optional{stays->why} : std::nullopt);
+                           });
         });
 }
 
@@ -452,14 +458,22 @@ SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const Path& song, c
     return now;
 }
 
-void SongBrowser::moveEnded(const RenameEnd& end)
+void SongBrowser::moveEnded(const std::optional<SaveProblem>& whyNot)
 {
+    followMove();
     isMoving = false;
-    if (end.renamed && openFile == end.before)
-        openFile = pathTo(desk.file()); // Nobody has gone anywhere, so this is no reason to go there.
+    movesTo.clear();
     lastMoved = nowMoving;
-    lastMoved->end = end;
+    lastMoved->whyNot = whyNot;
     changes.sendChangeMessage();
+}
+
+// Nobody has gone anywhere when the open song gets another place with the others, so this is no reason to go there.
+void SongBrowser::followMove()
+{
+    const auto file = pathTo(desk.file());
+    if (isMoving && !movesTo.empty() && file == movesTo / openFile.filename())
+        openFile = file;
 }
 
 } // namespace iconsequence

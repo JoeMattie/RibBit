@@ -29,19 +29,19 @@ juce::String fitted(Line line, int width)
     return line.whole();
 }
 
-Line whyNot(const SongBrowser::Moved& moved)
+Line wordsFor(const SaveProblem& problem, const juce::String& folder)
 {
-    if (moved.end.trouble == SaveTrouble::driveIsNotSafe)
+    if (problem.trouble == SaveTrouble::driveIsNotSafe)
         return {{}, "RibBit can't move files safely on this drive."};
-    if (!moved.end.reason)
-        return {{}, toText(moved.end.error.message)};
-    switch (*moved.end.reason) {
+    if (!problem.reason)
+        return {{}, toText(problem.error.message)};
+    switch (*problem.reason) {
     case DiskResult::inUse:
         return {{}, "Another program is using it."};
     case DiskResult::notAllowed:
         return {{}, "RibBit isn't allowed to change this folder."};
     case DiskResult::otherDrive:
-        return {moved.folder, " is on another drive."};
+        return {folder, " is on another drive."};
     case DiskResult::missing:
         return {{}, "The song is not there any more."};
     case DiskResult::unreachable:
@@ -54,11 +54,11 @@ Line whyNot(const SongBrowser::Moved& moved)
 
 juce::StringArray MovedNote::linesFor(const SongBrowser::Moved& moved, int width)
 {
-    if (moved.end.renamed)
+    if (!moved.whyNot)
         return {fitted({moved.song, " is in ", moved.folder, " now."}, width)};
-    if (moved.end.reason == DiskResult::taken)
+    if (moved.whyNot->reason == DiskResult::taken)
         return {fitted({moved.folder, " already has a song named ", moved.song, "."}, width), "Nothing was moved."};
-    return {fitted({moved.song, " was not moved."}, width), fitted(whyNot(moved), width)};
+    return {fitted({moved.song, " was not moved."}, width), fitted(wordsFor(*moved.whyNot, moved.folder), width)};
 }
 
 void MovedNote::show(const std::optional<SongBrowser::Moved>& newest)

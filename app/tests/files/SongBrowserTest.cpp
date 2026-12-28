@@ -795,8 +795,8 @@ TEST_CASE("browsing: a move is given up when its drive does not answer, and noth
     REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
     CHECK(rig.browser.moved()->song == "Car");
     CHECK(rig.browser.moved()->folder == "Old");
-    CHECK_FALSE(rig.browser.moved()->end.renamed);
-    CHECK(rig.browser.moved()->end.reason == DiskResult::unreachable);
+    REQUIRE(rig.browser.moved()->whyNot);
+    CHECK(rig.browser.moved()->whyNot->reason == DiskResult::unreachable);
     CHECK_FALSE(rig.browser.folderBehind(old).empty());
 
     rig.disk.letAnswer(rig.stick);
