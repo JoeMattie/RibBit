@@ -127,8 +127,8 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
     };
     solo.setToggleable(true); // For screen readers.
-    solo.setTooltip("You hear only the open oscillator of this instrument, for as long as this panel is open. The song "
-                    "and exports stay as they are.");
+    solo.setTooltip("You hear only the open oscillator of this instrument, for as long as its controls are in view. "
+                    "The song and exports stay as they are.");
     solo.onClick = [this] {
         instrument.setSolo(!instrument.isSolo());
         refresh();

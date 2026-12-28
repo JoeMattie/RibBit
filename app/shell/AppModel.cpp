@@ -54,8 +54,14 @@ void AppModel::openMidi(std::unique_ptr<MidiInputs> inputs)
 
 void AppModel::refreshHeardPlayhead()
 {
+    // Between two looks, one song can take over from the other. The one that takes over is looked at last, or else none
+    // of them would play for a moment.
+    auto inBackground = engine.playheadInBackground();
+    const auto inView = engine.playhead();
+    if (inBackground.isTakingOver)
+        inBackground = engine.playheadInBackground();
     const auto now = HeardPlayhead::Clock::now();
-    if (heard.update(engine.playhead(), now, sound.delaySeconds(), engine.playheadInBackground()))
+    if (heard.update(inView, now, sound.delaySeconds(), inBackground))
         heardChanges.sendSynchronousChangeMessage();
     workspace.refreshHeardControls(now);
 }

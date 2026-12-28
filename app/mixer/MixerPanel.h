@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectCard.h"
+#include "LevelMeters.h"
 #include "MixerBoard.h"
 
 namespace iconsequence {
@@ -46,6 +47,7 @@ private:
     void heardControlsMoved() override;
     void showSong();
     void showEffects(const Song&);
+    void moveMeters();
 
     AppContext& context;
     const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);
@@ -62,6 +64,9 @@ private:
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
+
+    mixer::LevelMeters meters;
+    juce::TimedCallback meterPace{[this] { moveMeters(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

@@ -4,7 +4,14 @@
 
 namespace iconsequence::mixer {
 
-VolumeFader::VolumeFader(Volume usualVolume) : VolumeSlider(LinearVertical, usualVolume), usual(usualVolume.value())
+namespace {
+constexpr float spaceBesideBar = 4.0f; // Between it and the number. A press there moves the fader as well.
+constexpr float barCorner = 3.0f;
+constexpr float barEdge = 1.0f;
+constexpr float insideBar = 2.0f; // From its outside to the blocks.
+} // namespace
+
+VolumeFader::VolumeFader(Volume usual) : VolumeSlider(LinearVertical, usual)
 {
     setSliderSnapsToMousePosition(false);
     setWantsKeyboardFocus(true);
@@ -33,54 +40,86 @@ void VolumeFader::mouseDrag(const juce::MouseEvent& event)
     VolumeSlider::mouseDrag(event.withNewPosition(event.position.translated(0, -slipped)));
 }
 
-// Where the middle of the cap is.
-float VolumeFader::heightOf(double amount) const
+juce::Rectangle<float> VolumeFader::bar() const
 {
-    return static_cast<float>(getHeight()) - capHeight / 2 - static_cast<float>(positionOf(amount)) * travel();
+    return getLocalBounds().toFloat().withTrimmedRight(spaceBesideBar);
+}
+
+// Draws only the blocks that go on or off, over the whole width: beside the blocks, a place would end within the
+// outline of the bar, and in a small window a part of the outline would be missing there.
+void VolumeFader::showLevel(float level)
+{
+    const auto before = std::exchange(shownLevel, level);
+    if (!blocks)
+        return;
+    const auto [lowest, end] = std::minmax({blocks->litAt(before), blocks->litAt(level)});
+    if (lowest == end)
+        return;
+    const auto changed = blocks->block(lowest).getUnion(blocks->block(end - 1)).expanded(1);
+    repaint(changed.getSmallestIntegerContainer().withX(0).withWidth(getWidth()));
+}
+
+juce::String VolumeFader::getTooltip()
+{
+    return VolumeSlider::getTooltip() + " The marks are at -6, -12 and -24 dB.";
 }
 
 void VolumeFader::paint(juce::Graphics& g)
 {
-    const auto area = getLocalBounds().toFloat();
-    constexpr float arrowWidth = 5.0f;
-    const auto besideArrow = area.withTrimmedLeft(arrowWidth + 1.0f);
-    const auto middle = besideArrow.getCentreX();
-    const auto top = heightOf(Volume::highest);
-    const auto bottom = heightOf(Volume::lowest);
-    const auto capY = heightOf(getValue());
+    g.setColour(look::fixed::meterGround);
+    g.fillRoundedRectangle(bar(), barCorner);
 
-    constexpr float slotWidth = 6.0f;
-    const auto slot = juce::Rectangle{middle - slotWidth / 2, top, slotWidth, bottom - top};
-    g.setColour(look::colour::page);
-    g.fillRoundedRectangle(slot, slotWidth / 2);
-    g.setColour(look::colour::outline);
-    g.drawRoundedRectangle(slot, slotWidth / 2, 1.0f);
-    g.setColour(look::colour::active);
-    g.fillRoundedRectangle(slot.withTop(capY), slotWidth / 2);
+    const auto shade = isMouseButtonDown() ? 0.6f : (isMouseOver() ? 0.3f : 0.0f);
+    g.setColour(look::colour::outline.interpolatedWith(look::colour::text, shade));
+    g.drawRoundedRectangle(bar().reduced(barEdge / 2), barCorner, barEdge);
 
-    // A short line for every quarter of the amount, and an arrow at the usual one.
-    constexpr float nearSlot = 4.5f;
-    constexpr float tickLength = 4.0f;
-    g.setColour(look::colour::outline);
-    for (const int amount : {0, 25, 50, 75, 100})
-        for (const auto x : {middle - nearSlot - tickLength, middle + nearSlot})
-            g.fillRect(juce::Rectangle{x, heightOf(amount) - 0.5f, tickLength, 1.0f});
-    juce::Path arrow;
-    const auto usualY = heightOf(usual);
-    arrow.addTriangle({area.getX(), usualY - 4.0f}, {area.getX(), usualY + 4.0f}, {area.getX() + arrowWidth, usualY});
-    g.setColour(look::colour::textQuiet);
-    g.fillPath(arrow);
+    blocks.emplace(bar().reduced(insideBar), grid::Pixels::under(*this, g));
+    const int lit = blocks->litAt(shownLevel);
+    for (int index = 0; index < blocks->count(); ++index) {
+        g.setColour(blocks->colourOf(index, index < lit));
+        g.fillRect(blocks->block(index));
+    }
+    drawMarks(g);
+    drawLine(g);
+}
 
+// At each height two small triangles that point at each other, in the gap between two blocks. Their dark edge shows on
+// blocks that are on.
+void VolumeFader::drawMarks(juce::Graphics& g) const
+{
+    const float length = blocks->atLeastPixels(3.0f), halfHeight = blocks->atLeastPixels(1.8f);
+    constexpr float darkEdge = 1.1f;
+    const float left = blocks->atWholePixel(bar().getX()), right = blocks->atWholePixel(bar().getRight());
+    juce::Path marks, edges;
+    for (const double decibels : {-6, -12, -24}) {
+        const auto y = blocks->gapNearestTo(positionOf(Volume::highest * std::pow(10.0, decibels / 20))).getCentreY();
+        for (const auto& [x, way] : {std::pair{left, 1.0f}, {right, -1.0f}}) {
+            const auto add = [&, from = x, to = way](juce::Path& path, float more) {
+                path.addTriangle({from, y - halfHeight - more}, {from, y + halfHeight + more},
+                                 {from + to * (length + more), y});
+            };
+            add(edges, darkEdge);
+            add(marks, 0);
+        }
+    }
+    g.setColour(look::fixed::meterGround);
+    g.fillPath(edges);
+    g.setColour(look::fixed::meterMark);
+    g.fillPath(marks);
+}
+
+// Its dark edge shows on every block. The ring for the keyboard or for an automation note takes the place of that edge.
+void VolumeFader::drawLine(juce::Graphics& g) const
+{
+    constexpr float darkEdge = 1.0f;
+    const auto across = blocks->lineAt(positionOf(getValue()), lineThickness);
+    const auto line = across.withX(bar().getX()).withWidth(bar().getWidth());
     const bool isFocused = hasKeyboardFocus(false);
-    const auto cap = juce::Rectangle{besideArrow.getWidth() - 1.0f, capHeight}.withCentre({middle, capY});
-    const auto thickness = isFocused ? look::size::focusRing : look::size::outline;
-    const auto shade = isMouseButtonDown() ? 0.25f : (isMouseOver() ? 0.1f : 0.0f);
-    g.setColour(look::colour::control.interpolatedWith(look::colour::text, shade));
-    g.fillRoundedRectangle(cap, 4.0f);
-    g.setColour(isFocused ? look::colour::focus : look::colour::outline);
-    g.drawRoundedRectangle(cap.reduced(thickness / 2), 4.0f, thickness);
-    g.setColour(look::colour::text);
-    g.fillRect(cap.withSizeKeepingCentre(cap.getWidth() - 8.0f, 2.0f));
+    const bool hasRing = isFocused || isInNote();
+    g.setColour(isFocused ? look::colour::focus : isInNote() ? look::colour::automation : look::fixed::meterGround);
+    g.fillRect(line.expanded(0, hasRing ? look::size::focusRing : darkEdge));
+    g.setColour(look::fixed::faderLine);
+    g.fillRect(line.reduced(hasRing ? look::size::focusRing : 0, 0));
 }
 
 } // namespace iconsequence::mixer

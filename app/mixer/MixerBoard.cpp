@@ -19,7 +19,7 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     addAndMakeVisible(master);
 }
 
-void MixerBoard::showLevels(const Song& song)
+void MixerBoard::showVolumes(const Song& song)
 {
     for (int track = 0; track < tracks.size(); ++track)
         tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
@@ -28,11 +28,18 @@ void MixerBoard::showLevels(const Song& song)
 
 void MixerBoard::show(const Song& song)
 {
-    showLevels(song);
+    showVolumes(song);
     for (auto* track : tracks)
         track->showEffects(song.effects);
     if (std::exchange(shownEffects, song.effects) != song.effects)
         repaint(getLocalBounds().removeFromLeft(namesWidth));
+}
+
+void MixerBoard::showMeters(const MeterPlaces& places)
+{
+    for (int track = 0; track < tracks.size(); ++track)
+        tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
+    master.showLevel(places.master);
 }
 
 void MixerBoard::forgetInput()

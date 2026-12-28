@@ -13,6 +13,9 @@ public:
     Volume volume() const { return Volume::clamped(amount()); }
     void show(Volume volume) { showAmount(volume.value()); }
 
+    // How loud it is at the moment. Only for a slider that shows it.
+    virtual void showLevel(float) {}
+
 protected:
     // From 0 at the lowest amount to 1 at the highest.
     static double positionOf(double amount);
