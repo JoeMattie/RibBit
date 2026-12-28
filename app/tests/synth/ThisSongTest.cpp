@@ -349,6 +349,21 @@ TEST_CASE("a sound from another computer opens This song, because no other folde
     CHECK(rig.inUse() == "1 Night bus*");
 }
 
+TEST_CASE("a new song opens Defaults, because nobody has chosen a sound for it yet")
+{
+    SongRig rig;
+    rig.closePage();
+    rig.openSong(makeNewSong());
+    rig.openPage(SynthPage::Shows::sounds);
+    rig.settle();
+    CHECK(rig.folders() == "This song, Defaults*, Custom 1");
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.closePage();
+    rig.openPage(SynthPage::Shows::sounds);
+    rig.settle();
+    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+}
+
 TEST_CASE("a song takes a default, a saved sound and one from an own folder to a computer that has none of them")
 {
     SongRig here;

@@ -470,6 +470,11 @@ bool OpenInstrument::differsFromPreset() const
     return !haveSameSettings(*sound(), *from->sound);
 }
 
+bool OpenInstrument::hasStartingSound() const
+{
+    return !isEmptySlot() && !preset() && haveSameSettings(*sound(), Instrument{});
+}
+
 bool OpenInstrument::hasAlready(const Instrument& chosen, const SoundId& from) const
 {
     const auto now = preset();

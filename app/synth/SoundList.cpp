@@ -245,7 +245,7 @@ void SoundList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
     if (isSaving)
         chosen = *folderToSaveIn;
     else if (!instrument.isEmptySlot() && (wasSaving || !shown || (inUse != lastInUse && shown != ofTheSong)))
-        chosen = preset ? preset->folder : ofTheSong;
+        chosen = preset ? preset->folder : (instrument.hasStartingSound() ? SoundFolder{} : ofTheSong);
     showFolders();
     showInstruments();
     showSounds(inUse);
