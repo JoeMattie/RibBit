@@ -62,6 +62,9 @@ Biquad withPoles(double hertz, double q, double sampleRate)
 // The usual formulas for an EQ squeeze a high band against half of the sample rate. These here follow "Matched Second
 // Order Digital Filters" (Martin Vicanek, 2016), written from its formulas: the poles are those of the analogue filter,
 // and the rest is chosen so that the gain is right at 0 Hz, at the frequency of the band and at half the sample rate.
+// Between these, a high band still sounds a little different at 44.1 and at 96 kHz: by 0.4 dB for a high shelf as in a
+// new EQ, by 3.1 dB for a bell of 18 dB at 20 kHz with a Q of 0.7, and by 4.4 dB for a shelf of 18 dB at 8 kHz with a
+// Q of 10.
 Biquad matched(const Analogue& wanted, double sampleRate)
 {
     // The formulas fit a bell and a low shelf that lift, and a high shelf that lowers. The opposite is the same filter

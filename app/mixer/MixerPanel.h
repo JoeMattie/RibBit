@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EffectCard.h"
+#include "EffectShelf.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 
@@ -16,7 +16,7 @@ class MixerPanel final : public juce::Component,
                          private Workspace::Listener,
                          private juce::Timer {
 public:
-    explicit MixerPanel(AppContext&);
+    MixerPanel(AppContext&, mixer::ShelfPositions&, mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
@@ -47,9 +47,11 @@ private:
     void heardControlsMoved() override;
     void showSong();
     void showEffects(const Song&);
+    void showOnShelf(mixer::EffectShelf::ChangedBy);
     void moveMeters();
 
     AppContext& context;
+    mixer::ShelfPositions& positions;
     const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);
     Identity shownSong;
     int shownArmings = context.workspace.armings();
@@ -64,6 +66,7 @@ private:
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
+    mixer::EffectShelf shelf;
 
     mixer::LevelMeters meters;
     juce::TimedCallback meterPace{[this] { moveMeters(); }};

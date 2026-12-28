@@ -442,6 +442,35 @@ TEST_CASE("Arp that is held stays as it was at the press, and the release switch
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("Undo can take the instrument away whose Arp is held, while something else moves")
+{
+    PlayingSynth rig;
+    rig.putNote(2, {{"instrument.1.cutoff", 4000.0}, {"instrument.2.arpeggio", std::string{"on"}}});
+    rig.putNote(6, {{"instrument.1.cutoff", 8000.0}}, true);
+    rig.rememberSong();
+    rig.instrument.addCopy();
+    rig.settle();
+    REQUIRE(rig.app.editor.song().instruments.size() == 2);
+    HiddenWindow window{rig.page->titleRow()};
+    auto& arp = rig.inTitle("Arp");
+    rig.playTo(2.5);
+    REQUIRE(arp.getToggleState());
+    window.press(arp, 1'000'000);
+    rig.instrument.open(1); // As with the keyboard.
+    rig.playTo(3);
+    rig.workspace.undo();
+    REQUIRE(rig.app.editor.song().instruments.size() == 1);
+    double last = rig.valueOf("cutoff");
+    for (const double step : {3.5, 4.0, 4.5}) {
+        rig.playTo(step);
+        CHECK(rig.valueOf("cutoff") > last);
+        last = rig.valueOf("cutoff");
+    }
+    window.release(arp, 1'000'500);
+    rig.settle();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
 TEST_CASE("what automation moves opens no other oscillator, scrolls no list and lights up nothing in the display")
 {
     PlayingSynth rig;

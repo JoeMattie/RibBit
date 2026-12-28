@@ -40,6 +40,7 @@ struct EffectKind {
     std::vector<EffectRow> rows;
     // Stands under the rows. Says what the amounts of the tracks mean, where that is not what people expect.
     const char* note = "";
+    int width = 149; // On the shelf. Eight of these stand there side by side without sliding.
 };
 
 const std::vector<EffectKind>& effectKinds();
