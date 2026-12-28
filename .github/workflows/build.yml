@@ -1,26 +1,53 @@
-# Only for this branch: what damages the heap when the MP3 encoder of Windows was used, and what repairs that?
+# Only for this branch: how often do the test programs of a finished build end with an error after they have passed?
 name: Build
 
 on:
   workflow_dispatch:
     inputs:
-      run:
-        description: The run whose build is tried
+      old:
         default: "52256833721"
+      new:
+        required: true
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  stacks:
-    name: Stacks ${{ matrix.machine }}
+  ends:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++20 /EHsc /W4 /WX /MT .github\scripts\ends.cpp /Fe:ends_mt.exe || exit 1
+          cl /nologo /std:c++20 /EHsc /W4 /WX /MD .github\scripts\ends.cpp /Fe:ends_md.exe || exit 1
+      - shell: python
+        run: |
+          import subprocess
+          for program in ("ends_mt.exe", "ends_md.exe"):
+              for code in (0, 1, 7):
+                  ran = subprocess.run([program, str(code)], capture_output=True, text=True)
+                  lines = ran.stdout.splitlines()
+                  print("RESULT", program, code, "ended with", ran.returncode, len(lines), "lines, the last:", lines[-2:])
+  count:
+    name: ${{ matrix.build }} ${{ matrix.part }} ${{ matrix.machine }}
+    runs-on: windows-2022
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2]
+        build: [new]
+        part: [encoder, whole, own]
+        machine: [1, 2, 3]
+        include:
+          - {build: old, part: encoder, machine: 1}
+          - {build: old, part: whole, machine: 1}
+          - {build: old, part: own, machine: 1}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,33 +56,8 @@ jobs:
         with:
           name: Files-for-the-tests
           path: build/app-release
-          run-id: ${{ inputs.run }}
+          run-id: ${{ matrix.build == 'new' && inputs.new || inputs.old }}
           github-token: ${{ github.token }}
-      - run: python .github/scripts/stacks.py 4
-
-  variants:
-    name: ${{ matrix.variant }} ${{ matrix.how }} ${{ matrix.wait }}
-    runs-on: windows-2022
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { variant: as-it-is, how: ends, wait: 0 }
-          - { variant: as-it-is, how: ends, wait: 200 }
-          - { variant: as-it-is, how: ends, wait: 5000 }
-          - { variant: as-it-is, how: stays, wait: 20 }
-          - { variant: ended, how: ends, wait: 200 }
-          - { variant: loaded, how: ends, wait: 200 }
-          - { variant: ended-loaded, how: ends, wait: 200 }
-          - { variant: loaded-running, how: ends, wait: 200 }
-          - { variant: com, how: ends, wait: 200 }
-          - { variant: loaded, how: stays, wait: 20 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          python .github\scripts\variants.py ${{ matrix.variant }} ${{ matrix.how }} ${{ matrix.wait }} 2
+      - run: python .github/scripts/count.py ${{ matrix.part }} 8
+        env:
+          BUILD_NAME: ${{ matrix.build }}
