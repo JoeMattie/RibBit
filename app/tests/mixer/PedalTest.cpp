@@ -1,5 +1,6 @@
 // Effects that look like pedals: where their controls are, how they follow the hand, and what they show.
 
+#include "../HiddenWindow.h"
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
@@ -32,7 +33,10 @@ struct PedalRig : test::MixerRig {
         REQUIRE(app.workspace.change(setEffect(0, effect)));
         deliverChanges();
     }
-    juce::Image picture(juce::Rectangle<int> part) { return card().createComponentSnapshot(part, true, 2.0f); }
+    juce::Image picture(juce::Rectangle<int> part, float pixelsForUnit = 2)
+    {
+        return card().createComponentSnapshot(part, true, pixelsForUnit);
+    }
 };
 
 std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
@@ -302,6 +306,27 @@ TEST_CASE("the cross of a pedal stands on the glass, with no plate behind it")
     CHECK(areAlike(rig.picture(besideIt), with));
 }
 
+namespace {
+// Draws each part alone and compares it with its place in the picture of `all`. Both begin and end on whole pixels.
+void checkThatPartsLookAsInTheWhole(PedalRig& rig, juce::Rectangle<int> all,
+                                    std::vector<juce::Rectangle<int>> parts, float pixelsForUnit)
+{
+    const auto whole = rig.picture(all, pixelsForUnit);
+    for (int x = 0; x < all.getWidth(); x += 32)
+        parts.push_back(all.withX(x).withWidth(32).getIntersection(all));
+    for (const auto& part : parts) {
+        CAPTURE(part.toString());
+        const auto alone = rig.picture(part, pixelsForUnit);
+        const auto found = between(alone, whole.getClippedImage((part.toFloat() * pixelsForUnit).toNearestInt()));
+        CAPTURE(found.greatest);
+        CAPTURE(found.pixels);
+        CAPTURE(found.where.toString());
+        CHECK(areAlikeButForEdges(found, alone.getBounds()));
+        WARN(found.greatest <= unseen); // Fails nothing, but says where, because no run on Windows keeps pictures.
+    }
+}
+} // namespace
+
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
     for (const auto& effect : onPedals) {
@@ -309,24 +334,27 @@ TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
         CAPTURE(std::string{kind.name});
         PedalRig rig;
         rig.set(effect);
-        const auto all = rig.card().getLocalBounds();
-        const auto whole = rig.picture(all);
         std::vector<juce::Rectangle<int>> parts{kind.pedal()->screen, rig.on().getBounds()};
         for (const auto& slider : kind.pedal()->sliders)
             parts.push_back(slider.field);
-        for (int x = 0; x < all.getWidth(); x += 32)
-            parts.push_back(all.withX(x).withWidth(32).getIntersection(all));
-        for (const auto& part : parts) {
-            CAPTURE(part.toString());
-            const auto alone = rig.picture(part);
-            const auto found = between(alone, whole.getClippedImage(part * 2));
-            CAPTURE(found.greatest);
-            CAPTURE(found.pixels);
-            CAPTURE(found.where.toString());
-            CHECK(areAlikeButForEdges(found, alone.getBounds()));
-            WARN(found.greatest <= unseen); // Fails nothing, but says where, because no run on Windows keeps pictures.
-        }
+        checkThatPartsLookAsInTheWhole(rig, rig.card().getLocalBounds(), parts, 2);
     }
+}
+
+TEST_CASE("so it does on a screen of Windows that is set to 125% or 150%")
+{
+    for (const float pixelsForUnit : {1.25f, 1.5f})
+        for (const auto& effect : onPedals) {
+            CAPTURE(pixelsForUnit);
+            CAPTURE(std::string{mixer::kindOf(effect)->name});
+            PedalRig rig;
+            rig.set(effect);
+            const auto all = rig.card().getLocalBounds();
+            constexpr int wholePixels = 4; // So many units are 5 pixels, or 6.
+            const auto even = all.withSize(all.getWidth() / wholePixels * wholePixels,
+                                           all.getHeight() / wholePixels * wholePixels);
+            checkThatPartsLookAsInTheWhole(rig, even, {}, pixelsForUnit);
+        }
 }
 
 TEST_CASE("the ring of the keyboard can be seen on dark and on light pedals, in every skin")
@@ -460,6 +488,31 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
 }
 
 // The reverb
+
+TEST_CASE("Sync shows when somebody points at it, presses it or reaches it with the keyboard")
+{
+    PedalRig rig;
+    const test::HiddenWindow window{*rig.panel};
+    for (const bool isOn : {false, true}) {
+        CAPTURE(isOn);
+        rig.set(Reverb{.gapSync = isOn});
+        auto& sync = test::find(*rig.panel, "FX 1 Reverb Gap sync");
+        const auto picture = [&] { return rig.picture(mixer::oceanReverb()->buttons.front().field); };
+        const auto pictureIn = [&](juce::Button::ButtonState state) {
+            sync.setState(state);
+            return picture();
+        };
+        const auto resting = pictureIn(juce::Button::buttonNormal);
+        const auto pointedAt = pictureIn(juce::Button::buttonOver), pressed = pictureIn(juce::Button::buttonDown);
+        CHECK(between(pointedAt, resting).greatest > 0);
+        CHECK(between(pressed, pointedAt).greatest > 0);
+        sync.setState(juce::Button::buttonNormal);
+        sync.grabKeyboardFocus();
+        CHECK(between(picture(), resting).greatest > unseen);
+        juce::Component::unfocusAllComponents();
+        CHECK(areAlike(picture(), resting));
+    }
+}
 
 TEST_CASE("the word on Sync is dark while the button is lit, and light while it is not")
 {
@@ -799,7 +852,11 @@ struct OceanRig : PedalRig {
     }
 
     juce::Image dial() { return picture({78, 17, 36, 34}); } // No water is in its corners.
-    juce::Image sea() { return picture({140, 14, 290, 48}); } // Without the dial.
+    juce::Image sea(int place = 1)                           // Without the dial.
+    {
+        auto& pedal = test::find<mixer::EffectCard>(*panel, "FX " + juce::String(place));
+        return pedal.createComponentSnapshot({140, 14, 290, 48}, true, 2.0f);
+    }
 
     // As when the song goes on for so long, with pictures in between.
     void goOn(int pictures = 6)
@@ -926,9 +983,41 @@ TEST_CASE("two reverbs side by side do not show the same fish")
     OceanRig rig;
     REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
     rig.deliverChanges();
-    const auto second = test::find<mixer::EffectCard>(*rig.panel, "FX 2")
-                            .createComponentSnapshot({140, 14, 290, 48}, true, 2.0f);
-    CHECK_FALSE(areAlike(rig.sea(), second));
+    CHECK_FALSE(areAlike(rig.sea(1), rig.sea(2)));
+}
+
+TEST_CASE("eight reverbs stand on the shelf, each with its own settings, and fish swim only where they can be seen")
+{
+    OceanRig rig;
+    for (int place = 1; place < effectPlaceCount; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Reverb{})));
+    rig.deliverChanges();
+    auto expected = rig.app.editor.song().effects;
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        CAPTURE(place);
+        gapOf(rig, place + 1).setValue(20 + place, juce::sendNotificationSync);
+        rig.deliverChanges();
+        std::get<Reverb>(expected[static_cast<size_t>(place)]).gap = ReverbGap{20 + place};
+        CHECK(rig.app.editor.song().effects == expected);
+    }
+
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    rig.app.workspace.togglePlay();
+    const auto swimmers = [&] {
+        std::vector<juce::Image> before;
+        for (int place = 1; place <= effectPlaceCount; ++place)
+            before.push_back(rig.sea(place));
+        rig.goOn();
+        std::vector<int> found;
+        for (int place = 1; place <= effectPlaceCount; ++place)
+            if (!areAlike(rig.sea(place), before[static_cast<size_t>(place - 1)]))
+                found.push_back(place);
+        return found;
+    };
+    shelf.slideTo(0);
+    CHECK(swimmers() == std::vector{1, 2, 3});
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(swimmers() == std::vector{6, 7, 8});
 }
 
 TEST_CASE("the needle rises when a song plays into the reverb, and rests again when another song comes")

@@ -292,6 +292,54 @@ TEST_CASE("a slider that moves away below a hand is let go")
     hand.release();
 }
 
+TEST_CASE("a hand on Gap lets go when Sync puts another Gap in its place")
+{
+    ShelfRig rig;
+    rig.put(1, Reverb{});
+    test::FaderMouse hand{gapOf(rig, 1)};
+    hand.press(20);
+    hand.moveTo(0);
+    rig.settle();
+    auto reverb = std::get<Reverb>(rig.app.editor.song().effects[0]);
+    REQUIRE(reverb.gap != Reverb{}.gap);
+    reverb.gapSync = true;
+    rig.put(1, reverb);
+    hand.moveTo(-100);
+    hand.release();
+    rig.settle();
+    CHECK(rig.app.editor.song().effects[0] == Effect{reverb});
+}
+
+TEST_CASE("the keyboard stays on Gap when Sync changes in the song, as with Undo")
+{
+    ShelfRig rig;
+    Reverb reverb;
+    rig.put(1, reverb);
+    gapOf(rig, 1).grabKeyboardFocus();
+    for (const bool isSynced : {true, false, true}) {
+        CAPTURE(isSynced);
+        reverb.gapSync = isSynced;
+        rig.put(1, reverb);
+        CHECK(gapOf(rig, 1).hasKeyboardFocus(false));
+        rig.press(juce::KeyPress{juce::KeyPress::upKey});
+        if (isSynced)
+            reverb.gapSteps = ReverbGapSteps{reverb.gapSteps.value() + 1};
+        else
+            reverb.gap = ReverbGap{reverb.gap.value() + 1};
+        CHECK(rig.app.editor.song().effects[0] == Effect{reverb});
+    }
+}
+
+TEST_CASE("Sync takes the keyboard from no other setting")
+{
+    ShelfRig rig;
+    rig.put(1, Reverb{});
+    auto& volume = rig.setting(1, "Volume", "Reverb");
+    volume.grabKeyboardFocus();
+    rig.put(1, Reverb{.gapSync = true});
+    CHECK(volume.hasKeyboardFocus(false));
+}
+
 TEST_CASE("the shelf follows the keyboard, and not a click")
 {
     ShelfRig rig;
