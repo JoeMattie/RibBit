@@ -570,8 +570,6 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
                       static_cast<float>(rig.stereo().value.getWidth()));
             }
     const auto& design = *mixer::stereoPumper();
-    CHECK(widthOf(look::font::heading(), "FX 8") <= static_cast<float>(design.place.getWidth()));
-    CHECK(widthOf(look::font::label(), "Pumper") <= static_cast<float>(design.kind.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Off") <= static_cast<float>(design.onWord.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Sync") <= design.buttons.front().face.getWidth());
 }
@@ -622,25 +620,50 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
 {
     StereoRig rig;
     const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50}, onButton{38, 87, 40, 10};
-    const juce::Rectangle key{108, 82, 31, 15}, title{108, 15, 100, 8}; // Beside the light of dial and screen.
+    const juce::Rectangle key{108, 82, 31, 15};
     const auto screen = mixer::stereoPumper()->screen;
     const std::vector lights{ring, pad, onButton, screen};
     std::vector<juce::Image> lit;
     for (const auto& light : lights)
         lit.push_back(rig.picture(light));
-    const auto chosenKey = rig.picture(key), litTitle = rig.picture(title);
+    const auto chosenKey = rig.picture(key);
 
     rig.click(test::find(rig.card(), "FX 1 on"));
     REQUIRE_FALSE(rig.pumper().isOn);
     for (size_t light = 0; light < lights.size(); ++light)
         CHECK_FALSE(areAlike(rig.picture(lights[light]), lit[light]));
     CHECK(areAlike(rig.picture(key), chosenKey));
-    CHECK(areAlike(rig.picture(title), litTitle)); // No light lies on the letters.
     CHECK(rig.value() == "Depth 70%");
     rig.pressDial(0);
     rig.turnTo(100);
     rig.release();
     CHECK(rig.depth() > 80);
+}
+
+TEST_CASE("the name of the stereo shines whole on the glass, in place of the number, and goes out with the dolphins")
+{
+    StereoRig rig;
+    const juce::Rectangle glass{108, 18, 110, 11}; // Above the dolphins, up to the value at the right.
+    const auto placeOf = [](const juce::Image& picture, int brightness) {
+        juce::Rectangle<int> seen;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                if (picture.getPixelAt(x, y).getGreen() > brightness)
+                    seen = seen.getUnion({x, y, 1, 1});
+        return seen;
+    };
+    const auto lit = placeOf(rig.picture(glass), 180);
+    CAPTURE(lit.toString());
+    CHECK(lit.getWidth() > 2 * 92);
+    CHECK(lit.getWidth() < 2 * 98);
+    CHECK(lit.getHeight() > 2 * 7);
+    CHECK(rig.value() == "Depth 70%");
+
+    rig.set(Pumper{.isOn = false});
+    CHECK(placeOf(rig.picture(glass), 60).isEmpty()); // The number and the kind would be white here.
+    CHECK(rig.value() == "Depth 70%");
+    rig.set(Pumper{});
+    CHECK(placeOf(rig.picture(glass), 180) == lit);
 }
 
 TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is dark while it is off")
