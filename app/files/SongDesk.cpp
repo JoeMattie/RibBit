@@ -2033,7 +2033,7 @@ void SongDesk::withoutOthersFile(const OpenSong& own, const ReadSong& read, cons
 
 void SongDesk::deleteCopy(const LeftCopy& copy)
 {
-    inView->keeper->deleteCopy(copy, [this, copy](bool isGone) {
+    songA.keeper->deleteCopy(copy, [this, copy](bool isGone) { // It has found them all, also those of B.
         if (isGone)
             return finish();
         ask(questions::copyNotDeleted(), {[this, copy] { deleteCopy(copy); }, [this] { finish(); }});
