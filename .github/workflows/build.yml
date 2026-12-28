@@ -1,5 +1,4 @@
-# Only for this branch: how often does one test damage its heap on Windows, and what does it? It uses the files of a
-# build that is there already.
+# Only for this branch: what damages the heap when the MP3 encoder of Windows was used, and what repairs that?
 name: Build
 
 on:
@@ -8,22 +7,19 @@ on:
       run:
         description: The run whose build is tried
         default: "52256833721"
-      minutes:
-        default: "4"
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  heap:
-    name: ${{ matrix.way }} ${{ matrix.machine }}
+  stacks:
+    name: Stacks ${{ matrix.machine }}
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        way: [plain, halves, page-heap, page-heap-encoder, checked]
         machine: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,4 +31,31 @@ jobs:
           path: build/app-release
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
-      - run: python .github/scripts/try_heap.py ${{ matrix.way }} ${{ inputs.minutes }}
+      - run: python .github/scripts/stacks.py 4
+
+  variants:
+    name: ${{ matrix.variant }} ${{ matrix.how }} ${{ matrix.wait }}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: as-it-is, how: ends, wait: 0 }
+          - { variant: as-it-is, how: ends, wait: 200 }
+          - { variant: as-it-is, how: ends, wait: 5000 }
+          - { variant: as-it-is, how: stays, wait: 20 }
+          - { variant: ended, how: ends, wait: 200 }
+          - { variant: loaded, how: ends, wait: 200 }
+          - { variant: ended-loaded, how: ends, wait: 200 }
+          - { variant: loaded-running, how: ends, wait: 200 }
+          - { variant: com, how: ends, wait: 200 }
+          - { variant: loaded, how: stays, wait: 20 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          python .github\scripts\variants.py ${{ matrix.variant }} ${{ matrix.how }} ${{ matrix.wait }} 2
