@@ -52,7 +52,9 @@ struct SelectedMixer : MixerRig {
 bool hasRingInsidePurple(juce::Component& control)
 {
     constexpr int pixelsForUnit = 2, widest = 4 * pixelsForUnit, enough = 2;
-    const auto picture = control.createComponentSnapshot(control.getLocalBounds(), true, pixelsForUnit);
+    // With what stands beside it, because the frames of two keys of the Pumper meet.
+    const auto picture =
+        control.getParentComponent()->createComponentSnapshot(control.getBounds(), true, pixelsForUnit);
     const auto isSideRight = [&](int from, int way) {
         const auto drawnAt = [&](int step) { return picture.getPixelAt(from + way * step, picture.getHeight() / 2); };
         int step = 0;
@@ -278,13 +280,14 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
                         {"effect.4.reverb.gap_sync", std::string{"off"}},
                         {"effect.5.eq.band.1.gain", 3.0},
                         {"effect.5.eq.band.1.q", 3.0},
-                        {"effect.6.pumper.hold", 30.0}});
+                        {"effect.6.pumper.hold", 30.0},
+                        {"effect.6.pumper.release", 30.0}});
     rig.deliverChanges();
     const HiddenWindow window{*rig.panel};
     const std::vector<std::string> names{
         "FX 1 Delay Repeats", "FX 1 on", "FX 2 Filter Cutoff", "FX 2 Filter High", "FX 3 Compressor Threshold",
         "FX 4 Reverb Length", "FX 4 Reverb Gap sync", "FX 5 EQ Band 1", "Edit FX 5, changed by the note",
-        "FX 6 Pumper Hold"};
+        "FX 6 Pumper Hold", "FX 6 Pumper Release"};
     for (const auto& name : names) {
         CAPTURE(name);
         auto& control = find<juce::Component>(*rig.panel, name);

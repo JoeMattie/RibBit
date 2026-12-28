@@ -104,6 +104,7 @@ void StereoKey::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseW
 
 void StereoKey::focusGained(FocusChangeType cause)
 {
+    toFront(false); // The edge that a note gives the next key would lie over the ring.
     if (cause == focusChangedByMouseClick)
         onKeyboardByPress(); // A press on this key chooses it after that.
     else
