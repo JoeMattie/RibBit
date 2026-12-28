@@ -8,8 +8,7 @@ namespace iconsequence::mixer {
 namespace {
 constexpr float besidePlot = 34.0f; // For the decibels at the left.
 constexpr float underPlot = 17.0f;  // For the frequencies.
-constexpr double lowestHertz = 20;
-constexpr double tenfolds = 3;      // From there to 20 kHz.
+constexpr double tenfolds = 3;      // From 20 Hz to 20 kHz.
 constexpr double mostDecibels = 18; // At the top, and as much below 0 at the bottom.
 constexpr float loudestTone = 0;    // At the top, in decibels. What is heard has a scale of its own.
 } // namespace

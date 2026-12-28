@@ -4,6 +4,7 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "mixer/FilterCurve.h"
 #include "mixer/pedals/HotRodDrive.h"
 
 using namespace iconsequence;
@@ -456,6 +457,45 @@ TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ 
     CHECK(rig.song() != expected);
     expected.masterEffects = rig.song().masterEffects;
     CHECK(rig.song() == expected);
+}
+
+TEST_CASE("the point of the filter of Master changes it and not the one in the rack, and an armed note does not get it")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, TrackFilter{}));
+    rig.put(1, TrackFilter{});
+    rig.press("Edit Master 1");
+    CHECK(rig.app.engine.watchedSound().place() == effectPlaceCount); // Its sound stands behind the curve.
+    mixer::FilterCurve* curve = nullptr;
+    for (auto* child : rig.board().getChildren())
+        if (auto* found = dynamic_cast<mixer::FilterCurve*>(child))
+            curve = found;
+    REQUIRE(curve != nullptr);
+    const auto drag = [&] {
+        test::Hand hand{*curve};
+        hand.press(curve->placeOfPoint());
+        hand.moveBy(60.0f, -30.0f);
+        hand.release();
+        rig.settle();
+    };
+    Song expected = rig.song();
+    drag();
+    const auto changed = std::get<TrackFilter>(rig.effect(1));
+    CHECK(changed.cutoff > TrackFilter{}.cutoff);
+    CHECK(changed.resonance > TrackFilter{}.resonance);
+    expected.masterEffects = rig.song().masterEffects;
+    CHECK(rig.song() == expected);
+
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.putAutomationNote({0, 8});
+    rig.app.workspace.setArmed(true);
+    rig.settle();
+    REQUIRE(rig.app.workspace.isArmed());
+    const Song before = rig.song();
+    const auto place = curve->placeOfPoint();
+    drag();
+    CHECK(rig.song() == before);
+    CHECK(curve->placeOfPoint() == place);
 }
 
 TEST_CASE("Undo closes the large view of an effect of Master that it takes out")
