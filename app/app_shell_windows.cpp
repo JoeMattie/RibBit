@@ -2,6 +2,7 @@
 #include "app.h"
 
 #include "shell/DoubleClickTime.h"
+#include "shell/LessMovement.h"
 #include "shell/LostReleases.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -58,6 +59,13 @@ LRESULT CALLBACK watchReleases(HWND window, UINT message, WPARAM first, LPARAM s
 double iconsequence::systemDoubleClickTime()
 {
     return GetDoubleClickTime();
+}
+
+bool iconsequence::systemShowsLessMovement()
+{
+    BOOL movesInWindows = TRUE; // "Animation effects" in the settings of Windows.
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &movesInWindows, 0);
+    return movesInWindows == FALSE;
 }
 
 void iconsequence::catchLostReleases(void* window)

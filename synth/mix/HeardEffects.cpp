@@ -1,5 +1,7 @@
 #include "synth/mix/HeardEffects.h"
 
+#include "core/model/EffectControls.h"
+
 #include <algorithm>
 
 namespace iconsequence {
@@ -23,7 +25,45 @@ NoEffect asHeard(const NoEffect& nothing)
     return nothing;
 }
 
+template <typename Kind>
+Kind kindWith(HeardValue Kind::*);
+
+/// Some effects hear a number itself that the song has in halves.
+template <auto member, int partsInOne = 1>
+void write(HeardEffect& effect, HeardValue value)
+{
+    if (auto* found = std::get_if<decltype(kindWith(member))>(&effect))
+        found->*member = {value.now / partsInOne, value.slides};
+}
+
+/// In the order of effectControls(). A test compares the two.
+constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> writers{
+    write<&HeardDelay::left>,
+    write<&HeardDelay::right>,
+    write<&HeardDelay::repeats>,
+    write<&HeardDelay::highCut>,
+    write<&HeardDelay::volume>,
+    write<&HeardReverb::length>,
+    write<&HeardReverb::gap>,
+    write<&HeardReverb::gapSteps>,
+    write<&HeardReverb::lowCut>,
+    write<&HeardReverb::highCut>,
+    write<&HeardReverb::volume>,
+    write<&HeardFilter::cutoff>,
+    write<&HeardFilter::resonance>,
+    write<&HeardCompressor::threshold>,
+    write<&HeardCompressor::ratio, 2>,
+    write<&HeardCompressor::attack>,
+    write<&HeardCompressor::release>,
+    write<&HeardCompressor::gain, 2>,
+};
+
 } // namespace
+
+void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
+{
+    writers[control](effect, value);
+}
 
 HeardDelay asHeard(const Delay& delay)
 {

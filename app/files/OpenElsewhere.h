@@ -21,6 +21,8 @@ struct OpenElsewhere {
 
     bool isEmpty() const { return files.empty() && unanswered.empty(); }
     LeadsToOpenSong has(Disk&, const std::filesystem::path& file) const;
+    // The same, but where it matters it asks the drives that have not answered, and waits for them.
+    LeadsToOpenSong hasOnceAnswered(Disk&, const std::filesystem::path& file) const;
 
     struct Hit {
         std::filesystem::path file;

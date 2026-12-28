@@ -60,6 +60,7 @@ template <size_t number>
 EffectSetting frequencyOfBand()
 {
     EffectSetting setting{
+        nullptr,
         "Frequency",
         "The tones that this band changes",
         0,
@@ -77,7 +78,8 @@ EffectSetting frequencyOfBand()
 template <size_t number>
 EffectSetting gainOfBand()
 {
-    EffectSetting setting{"Gain",
+    EffectSetting setting{nullptr,
+                          "Gain",
                           "Makes the tones of this band louder or quieter",
                           EqGain::lowest,
                           EqGain::highest,
@@ -92,6 +94,7 @@ template <size_t number>
 EffectSetting widthOfBand()
 {
     EffectSetting setting{
+        nullptr,
         "Q",
         "How narrow the band is. More makes it narrower",
         0,

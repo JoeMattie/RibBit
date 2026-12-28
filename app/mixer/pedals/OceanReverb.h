@@ -4,8 +4,12 @@
 
 namespace iconsequence::mixer {
 
-// A window into the ocean in a frame of brass, with a gauge. It has no name yet, and the place for one is empty.
+// A window into the ocean in a frame of brass, with a gauge for how loud the reverb is at this moment. It has no name
+// yet, and the place for one is empty.
 inline constexpr int oceanReverbWidth = 494;
 std::shared_ptr<const PedalDesign> oceanReverb();
+
+inline constexpr juce::Range<float> oceanDial{-48, 12}; // From the lowest line to the highest, in dB. Red begins at 0.
+float needleAngle(float decibels);                      // In degrees from straight up, to the right.
 
 } // namespace iconsequence::mixer

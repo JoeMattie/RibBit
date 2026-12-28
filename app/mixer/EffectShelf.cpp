@@ -103,8 +103,8 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
-    for (auto* box : card.boxes())
-        box->isWheelTaken = [this](const auto& event, const auto& wheel) {
+    for (const auto& each : card.boxes())
+        each.box.isWheelTaken = [this](const auto& event, const auto& wheel) {
             constexpr bool isOverSlider = true;
             return takeWheel(event, wheel, isOverSlider);
         };

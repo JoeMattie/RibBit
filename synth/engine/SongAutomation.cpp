@@ -42,13 +42,18 @@ std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const 
         static_cast<float>(*value)};
 }
 
-/// For a send, too.
-std::optional<float> volumeFrom(const ControlValue& stored)
+std::optional<float> wholeFrom(const ControlValue& stored, int lowest, int highest)
 {
     const auto* number = std::get_if<double>(&stored);
     if (!number || !std::isfinite(*number))
         return std::nullopt;
-    return static_cast<float>(std::clamp<double>(std::round(*number), Volume::lowest, Volume::highest));
+    return static_cast<float>(std::clamp<double>(std::round(*number), lowest, highest));
+}
+
+/// For a send, too.
+std::optional<float> volumeFrom(const ControlValue& stored)
+{
+    return wholeFrom(stored, Volume::lowest, Volume::highest);
 }
 
 std::optional<float> switchFrom(const ControlValue& stored)
@@ -69,6 +74,17 @@ std::optional<PreparedChange> changeOfTrack(const ControlName& name, const Contr
     return PreparedChange{static_cast<std::uint16_t>(*number), static_cast<std::uint16_t>(perRow), *value};
 }
 
+std::optional<PreparedChange> changeOfEffect(const ControlName& name, const ControlValue& stored)
+{
+    const auto control = findEffectControl(name.kind, name.setting);
+    if (!control)
+        return std::nullopt;
+    const auto value = effectControls()[*control].from(stored);
+    if (!value)
+        return std::nullopt;
+    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, static_cast<float>(*value)};
+}
+
 /// Empty for a control or a value that only a newer app has. The song keeps it, and whoever opened it was told.
 std::optional<PreparedChange> prepared(const std::string& control, const ControlValue& stored)
 {
@@ -82,6 +98,8 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
     case Owner::track:
     case Owner::ownTrack:
         return changeOfTrack(*name, stored);
+    case Owner::effect:
+        return changeOfEffect(*name, stored);
     case Owner::master:
         break;
     }
@@ -104,6 +122,8 @@ bool canSlide(std::size_t control)
         const bool isSwitch = info.scale == ControlScale::whole && info.highest - info.lowest <= 1; // Sub octave.
         return info.scale != ControlScale::choice && !isSwitch && !isOfArpeggiator(info.control);
     }
+    if (control >= automated::firstOfEffects)
+        return effectControls()[automated::EffectSetting::from(control).control].slides != SlideBy::jump;
     const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
     return control == automated::masterVolume || (ofTrack != TrackControl::mute && ofTrack != TrackControl::solo);
 }
@@ -147,6 +167,10 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
     const std::size_t owner = static_cast<std::size_t>(name.number) - 1;
     if (name.owner == Owner::master)
         return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
+    if (name.owner == Owner::effect) {
+        const auto control = findEffectControl(name.kind, name.setting);
+        return control ? std::optional(EffectSetting{owner, *control}.number()) : std::nullopt;
+    }
     if (name.owner == Owner::instrument || name.owner == Owner::ownInstrument) {
         const auto control = findControl(name.setting);
         if (!control || (name.oscillator > 1 && controlInfo(*control).ofWholeSound))
@@ -166,6 +190,14 @@ ControlName automated::nameOf(std::size_t number)
 {
     if (number == masterVolume)
         return {.owner = Owner::master, .setting = "volume"};
+    if (number >= firstOfEffects) {
+        const auto [place, control] = EffectSetting::from(number);
+        const EffectControl& info = effectControls()[control];
+        return {.owner = Owner::effect,
+            .number = static_cast<int>(place) + 1,
+            .setting = std::string(info.setting),
+            .kind = std::string(info.kind)};
+    }
     if (number >= firstOfTracks) {
         const std::size_t ofTracks = number - firstOfTracks;
         const std::size_t inTrack = ofTracks % controlsOfTrack;
@@ -185,6 +217,8 @@ ControlValue automated::toStore(std::size_t number, float value)
 {
     if (number < firstOfTracks)
         return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
+    if (number >= firstOfEffects)
+        return effectControls()[EffectSetting::from(number).control].stored(static_cast<int>(std::lround(value)));
     const auto ofTrack = static_cast<TrackControl>((number - firstOfTracks) % controlsOfTrack);
     if (number != masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
         return std::string(value != 0 ? "on" : "off");
@@ -195,6 +229,11 @@ std::optional<float> valueInSong(std::size_t control, const Song& song, std::spa
 {
     if (control == automated::masterVolume)
         return static_cast<float>(song.masterVolume.value());
+    if (control >= automated::firstOfEffects) {
+        const auto [place, setting] = automated::EffectSetting::from(control);
+        const auto value = effectControls()[setting].valueIn(song.effects[place]);
+        return value ? std::optional(static_cast<float>(*value)) : std::nullopt;
+    }
     if (control >= automated::firstOfTracks) {
         const std::size_t number = control - automated::firstOfTracks;
         return ofTrack(song.tracks[number / automated::controlsOfTrack],
@@ -216,6 +255,10 @@ float Slide::valueAt(double tick) const
             return static_cast<float>(
                 iconsequence::valueAt(info, std::lerp(positionOf(info, from), positionOf(info, to), share)));
     }
+    const bool goesInOctaves = control >= automated::firstOfEffects
+        && effectControls()[automated::EffectSetting::from(control).control].slides == SlideBy::octaves;
+    if (goesInOctaves)
+        return static_cast<float>(from * std::pow(double{to} / from, share));
     return static_cast<float>(std::lerp(double{from}, double{to}, share));
 }
 
