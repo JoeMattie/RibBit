@@ -23,6 +23,8 @@ void VolumeFader::resized()
 
 void VolumeFader::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     isMoving = false;
     slipped = 0;
     VolumeSlider::mouseDown(event);
@@ -30,6 +32,8 @@ void VolumeFader::mouseDown(const juce::MouseEvent& event)
 
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
+    if (isFromOther(event))
+        return;
     const auto moved = event.position.y - event.mouseDownPosition.y;
     if (!isMoving && std::abs(moved) < tapSlip)
         return;

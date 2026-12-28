@@ -28,5 +28,5 @@ iconsequence_app_test(controls SOURCES
     TwoRowKeyboardTest.cpp
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
-    SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp MelodyTest.cpp MovedPlaceTest.cpp
+    SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp FingersTest.cpp MelodyTest.cpp MovedPlaceTest.cpp
     TransportModelTest.cpp WorkspacePlayingTest.cpp WritingChordsTest.cpp)

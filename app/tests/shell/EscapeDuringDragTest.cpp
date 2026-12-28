@@ -304,6 +304,55 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
     CHECK(rig.now().tempo == tempo);
 }
 
+TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
+{
+    using Source = juce::MouseInputSource::InputSourceType;
+    std::vector others{Source::pen};
+#if !JUCE_MAC
+    others.push_back(Source::touch); // A Mac has no touch mouse source.
+#endif
+    for (const auto other : others)
+        for (const auto& [title, panel] : controls) {
+            CAPTURE(static_cast<int>(other));
+            CAPTURE(juce::String{title});
+            CAPTURE(juce::String{panel});
+            DragPage rig{panel};
+            rig.drag(title);
+            rig.moveTo(40);
+            rig.release();
+            const auto alone = rig.now();
+            rig.workspace.undo();
+            rig.deliverChanges();
+            REQUIRE(rig.now() != alone);
+
+            auto& control = find<juce::Component>(rig.page, title);
+            rig.window.release(control, rig.time += 1000, {}, other); // JUCE drops the first event of a pen.
+            rig.drag(title);
+            const auto before = rig.now();
+            const auto middle = control.getLocalBounds().toFloat().getCentre();
+            for (int tap = 0; tap < 2; ++tap) {
+                rig.window.press(control, rig.time += 20, {-15, 8}, other);
+                rig.window.releaseAt(control, middle.translated(-15, 8), rig.time += 20, other);
+            }
+            rig.window.press(control, rig.time += 20, {-15, 8}, other);
+            rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
+            deliverMessages();
+            CHECK(rig.now() == before);
+
+            rig.moveTo(40);
+            rig.release();
+            CHECK(rig.now() == alone);
+            rig.window.dragTo(control, middle.translated(-60, 50), rig.time += 20, other); // It is still down.
+            rig.window.releaseAt(control, middle.translated(-60, 50), rig.time += 20, other);
+            rig.waitForTimers(300); // A tap on a synth control waits this long.
+            rig.deliverChanges();
+            CHECK(rig.now() == alone);
+
+            rig.workspace.undo();
+            CHECK(rig.now() == rig.song); // The drag is one step, as without the other one.
+        }
+}
+
 TEST_CASE("Escape goes to whatever is there when the panel has closed during the drag")
 {
     DragPage rig{"Mixer"};

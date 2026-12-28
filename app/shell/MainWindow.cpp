@@ -1,4 +1,5 @@
 #include "../about/Build.h"
+#include "LostReleases.h"
 
 namespace iconsequence {
 
@@ -13,6 +14,7 @@ juce::BorderSize<int> frameOf(const juce::Component& window)
 MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
     : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME " " + thisBuild().version, look::colour::page, allButtons)
 {
+    setUsingWindowsMultiTouch(true); // Or JUCE lets only one finger through.
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);
 
@@ -69,6 +71,14 @@ void MainWindow::activeWindowStatusChanged()
 {
     DocumentWindow::activeWindowStatusChanged();
     useSystemDoubleClickTime(); // A person can only change it in another program.
+}
+
+// Also comes when JUCE replaces the window of the system by another one.
+void MainWindow::parentHierarchyChanged()
+{
+    DocumentWindow::parentHierarchyChanged();
+    if (auto* window = getWindowHandle())
+        catchLostReleases(window);
 }
 
 } // namespace iconsequence

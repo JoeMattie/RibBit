@@ -42,11 +42,15 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        if (isPressFromOther(event))
+            return;
         onGrab();
         EscapableSlider::mouseDown(event);
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
+        if (isFromOther(event))
+            return;
         mouseDrag(event); // The last movement can arrive with the release alone.
         EscapableSlider::mouseUp(event);
         onLetGo();

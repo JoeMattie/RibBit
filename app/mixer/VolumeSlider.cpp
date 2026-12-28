@@ -64,6 +64,8 @@ void VolumeSlider::mouseUp(const juce::MouseEvent& event)
 
 void VolumeSlider::mouseDoubleClick(const juce::MouseEvent& event)
 {
+    if (isFromOther(event))
+        return;
     const auto before = volume();
     EscapableSlider::mouseDoubleClick(event);
     if (volume() == before && before.value() == juce::roundToInt(getDoubleClickReturnValue()))
