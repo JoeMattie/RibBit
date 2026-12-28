@@ -618,7 +618,7 @@ TEST_CASE("an arp note takes its chord along through every edit, and a note that
              setGlide(shown, both, true), copySlots(shown, both, {.tracks = 0, .steps = 4})})
         REQUIRE(editor.apply(command).ok());
     for (const int step : {1, 5}) {
-        const Note& note = std::get<Note>(gridIn(editor).at({0, step}));
+        const Note note = std::get<Note>(gridIn(editor).at({0, step}));
         CHECK(note == Note{.pitch = Pitch{65}, .velocity = Velocity{9}, .glide = true, .arp = arpNote.arp});
         CHECK_FALSE(std::get<Note>(gridIn(editor).at({0, step - 1})).arp);
     }
@@ -651,7 +651,9 @@ TEST_CASE("one pitch of a chord changes in every selected arp note, and plain no
     for (std::size_t which = 0; which < ArpPitches::count; ++which)
         REQUIRE(editor.apply(setArpPitch(shown, one, which, std::nullopt)).ok());
     CHECK(std::get<Note>(gridIn(editor).at({0, 1})).arp == ArpPitches());
-    checkChangesNothing(editor, setArpPitch(shown, SlotRect::single({0, 0}), 0, 3));
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(setArpPitch(shown, SlotRect::single({0, 0}), 0, 3)).ok()); // A plain note.
+    CHECK(editor.snapshot() == before);
     checkRefused(editor, setArpPitch(shown, one, ArpPitches::count, 3));
 }
 

@@ -277,7 +277,10 @@ TEST_CASE("pitches that sound at once and the chord of an arp note take hold on 
                 CAPTURE(kind);
                 CAPTURE(moment);
                 const Notes& notes = performances[kind];
-                CHECK(worstErrorOf(change, change.from, change.to, moment, 5, notes) < largestGapWhileArpeggioRuns);
-                CHECK(worstErrorOf(change, change.to, change.from, moment, 5, notes) < largestGapWhileArpeggioRuns);
+                // Each pitch that jumps adds its gap. With ticks of one sample there would be none at all. A setting
+                // that takes hold one sample too late gives up to 0.047 while the note is held.
+                const double limit = moment < releaseAt ? 0.025 : 0.045;
+                CHECK(worstErrorOf(change, change.from, change.to, moment, 5, notes) < limit);
+                CHECK(worstErrorOf(change, change.to, change.from, moment, 5, notes) < limit);
             }
 }

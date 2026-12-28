@@ -154,10 +154,13 @@ struct MessageRig : ControlsRig {
     const juce::Component& faster = find(area, "Faster");
 };
 
-const juce::String longName = // 100 letters.
-    "Night train to the city by the sea in early December rain, the long version for the band, take three";
+// Letters are narrower on Windows than on a Mac. Each of these needs the same place on both.
+const juce::String longName = // 100 letters, the most that a song can have.
+    "NIGHT TRAIN TO THE CITY BY THE SEA IN EARLY DECEMBER RAIN, THE LONG VERSION FOR THE BAND, TAKE THREE";
+const juce::String longWord = // The same, but no line can end in it.
+    "Night_train_to_the_city_by_the_sea_in_early_December_rain,_the_long_version_for_the_band,_take_three";
 const juce::String longText =
-    "This sound was made with a newer version. Some of it will be missing or sound different.";
+    "This sound was made with a newer version. Some of it will be missing, or it will sound different.";
 } // namespace
 
 TEST_CASE("a click reaches Automation and Tempo while a short message is there")
@@ -190,7 +193,7 @@ TEST_CASE("a longer message covers Automation, too, and the longest one also Tra
     for (const juce::String& text :
          {juce::String{"Saved Pond at midnight (new version 2).rib, but not in the Songs folder beside the app. It is "
                        "in C:\\Users\\Someone\\Documents\\Music\\Projects 2026\\Album\\Songs."},
-          "Saved " + longName + ".rib.", "Saved " + longName.replaceCharacter(' ', '_') + ".rib."}) {
+          "Saved " + longName + ".rib.", "Saved " + longWord + ".rib."}) {
         CAPTURE(text);
         rig.say(text);
         CHECK(rig.standsFrom(rig.track, rig.automation));
@@ -201,12 +204,13 @@ TEST_CASE("a longer message covers Automation, too, and the longest one also Tra
 TEST_CASE("the name of a song decides how much the message covers, also right after another message")
 {
     REQUIRE(longName.length() == 100);
+    REQUIRE(longWord.length() == 100);
     struct Case {
         juce::String name;
-        int shortest, longest; // The longest one in the short place. Letters are narrower on Windows than on a Mac.
+        int shortest, longest; // The longest one in the short place.
     };
     for (const auto& [name, shortest, longest] :
-         {Case{longName, 45, 95}, Case{longName.replaceCharacter(' ', '_'), 20, 50}}) {
+         {Case{longName, 45, 95}, Case{longWord, 20, 50}}) {
         CAPTURE(name);
         MessageRig rig;
         int longestInShortPlace = 0, longestWithAutomation = 0;

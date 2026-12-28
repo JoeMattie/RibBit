@@ -1,4 +1,5 @@
 #include "FolderSettings.h"
+#include "PathText.h"
 
 namespace iconsequence {
 
@@ -7,32 +8,23 @@ constexpr int spaceAboveFolders = 6, gapBetweenFolders = 4;
 constexpr int nameIndent = 5; // As in a label, so that all texts begin at the same place.
 constexpr int nameWidth = 86, chooseWidth = 110, usualWidth = 138;
 constexpr int explanationHeight = 19;
-const juce::String ellipsis = juce::String::fromUTF8("\xe2\x80\xa6");
 
-int widthIn(const juce::Font& font, const juce::String& text)
+juce::String titleOf(const ChosenFolder& folder)
 {
-    return juce::GlyphArrangement::getStringWidthInt(font, text) + 1;
-}
-
-// The end of a path tells more than its beginning.
-juce::String endThatFits(const juce::String& path, const juce::Font& font, int width)
-{
-    auto shown = path;
-    for (int from = 1; from < path.length() && widthIn(font, shown) > width; ++from)
-        shown = ellipsis + path.substring(from);
-    return shown;
+    return folder.files.substring(0, 1).toUpperCase() + folder.files.substring(1);
 }
 
 // The path of the folder. While it is gone, it also says so.
 class FolderPath final : public juce::Component, public juce::SettableTooltipClient {
 public:
-    void show(const juce::String& name, const ChosenFolder::Places& places)
+    void show(const ChosenFolder& folder)
     {
+        const auto& places = folder.places();
         isUsual = places.chosen == juce::File{};
         path = (isUsual ? places.usual : places.chosen).getFullPathName();
-        note = places.isGone ? "Not there. New " + name.toLowerCase() + " go to the usual folder until it is back."
+        note = places.isGone ? "Not there. New " + folder.files + " go to the usual folder until it is back."
                              : juce::String{};
-        setTitle(name + ": " + path + (note.isEmpty() ? "" : ". " + note));
+        setTitle(titleOf(folder) + ": " + path + (note.isEmpty() ? "" : ". " + note));
         setTooltip(path);
         repaint();
     }
@@ -51,7 +43,7 @@ public:
             look::drawWarningSign(g, area.removeFromLeft(sign).withSizeKeepingCentre(sign, sign).toFloat());
             area.removeFromLeft(look::size::gap);
             g.setFont(look::font::label());
-            g.drawText(note, area.removeFromRight(widthIn(look::font::label(), note)),
+            g.drawText(note, area.removeFromRight(widthOfLine(look::font::label(), note)),
                        juce::Justification::centredRight, false);
             area.removeFromRight(2 * look::size::gap);
         }
@@ -68,15 +60,13 @@ private:
 
 class FolderSettings::Row final : public juce::Component, private juce::ChangeListener {
 public:
-    // Such as "Exports", for its files.
-    Row(const juce::String& name, SongDesk& desk, ChosenFolder& itsFolder) : folder(itsFolder)
+    Row(SongDesk& desk, ChosenFolder& itsFolder) : folder(itsFolder)
     {
-        setName(name);
-        choose.setTitle("Choose another folder for " + name.toLowerCase());
-        choose.setTooltip("Chooses another folder for new " + name.toLowerCase());
+        choose.setTitle("Choose another folder for " + folder.files);
+        choose.setTooltip("Chooses another folder for new " + folder.files);
         choose.onClick = [&desk, this] { desk.chooseFolder(folder); };
-        usual.setTitle("Usual folder for " + name.toLowerCase());
-        usual.setTooltip("New " + name.toLowerCase() + " go to the usual folder again");
+        usual.setTitle("Usual folder for " + folder.files);
+        usual.setTooltip("New " + folder.files + " go to the usual folder again");
         usual.onClick = [this] { folder.useUsual(); };
         for (auto* part : std::initializer_list<juce::Component*>{&path, &choose, &usual})
             addAndMakeVisible(part);
@@ -90,7 +80,7 @@ public:
     {
         g.setColour(look::colour::text);
         g.setFont(look::font::body());
-        g.drawText(getName(), getLocalBounds().removeFromLeft(nameWidth).withTrimmedLeft(nameIndent),
+        g.drawText(titleOf(folder), getLocalBounds().removeFromLeft(nameWidth).withTrimmedLeft(nameIndent),
                    juce::Justification::centredLeft);
     }
 
@@ -109,21 +99,23 @@ private:
 
     void refresh()
     {
-        path.show(getName(), folder.places());
+        path.show(folder);
         usual.setEnabled(folder.places().chosen != juce::File{});
     }
 
     ChosenFolder& folder;
     FolderPath path;
-    juce::TextButton choose{"Choose" + ellipsis}, usual{"Usual folder"};
+    juce::TextButton choose{juce::String::fromUTF8("Choose\xe2\x80\xa6")}, usual{"Usual folder"};
 };
 
-FolderSettings::FolderSettings(SongDesk& desk) : exports(std::make_unique<Row>("Exports", desk, desk.exportFolder()))
+FolderSettings::FolderSettings(SongDesk& desk)
 {
-    explanation.setText("Choosing another folder moves no file.", juce::dontSendNotification);
+    for (auto* folder : desk.chosenFolders())
+        addAndMakeVisible(rows.add(new Row(desk, *folder)));
+    explanation.setText("Choosing another folder moves no file, and songs in the usual folder can still be opened.",
+                        juce::dontSendNotification);
     explanation.setFont(look::font::label());
     explanation.setColour(juce::Label::textColourId, look::colour::textQuiet);
-    addAndMakeVisible(*exports);
     addAndMakeVisible(explanation);
 }
 
@@ -132,8 +124,10 @@ FolderSettings::~FolderSettings() = default;
 void FolderSettings::resized()
 {
     auto area = getLocalBounds().reduced(look::size::gap, 0).withTrimmedTop(spaceAboveFolders);
-    exports->setBounds(area.removeFromTop(look::size::touchTarget));
-    area.removeFromTop(gapBetweenFolders);
+    for (auto* row : rows) {
+        row->setBounds(area.removeFromTop(look::size::touchTarget));
+        area.removeFromTop(gapBetweenFolders);
+    }
     explanation.setBounds(area.removeFromTop(explanationHeight));
 }
 

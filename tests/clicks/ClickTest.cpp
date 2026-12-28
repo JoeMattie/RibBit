@@ -280,12 +280,10 @@ std::vector<Crossing> allCrossings(double tune)
         }});
     }
     all.push_back({"Roll", {{"chord", "major"}, {"roll", "8_per_step"}}});
-    const Settings chord{{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0}};
-    Settings running = chord;
-    running["arpeggio_speed"] = "8_per_step";
-    all.push_back({"arpeggiator", running});
-    Settings together = chord;
-    together["arpeggio_speed"] = "all_at_once";
+    all.push_back({"arpeggiator", {{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0},
+                                   {"arpeggio_speed", "8_per_step"}}});
+    const Settings together{
+        {"arpeggio", "on"}, {"arpeggio_2", -4.0}, {"arpeggio_3", -7.0}, {"arpeggio_speed", "all_at_once"}};
     all.push_back({"arpeggiator, all at once and up", together, setControl("tune", tune + 12)});
     all.push_back({"chord up", {{"chord", "major"}, {"tune", tune - 5}}, setControl("tune", tune), false});
     all.push_back({"chord down", {{"chord", "major"}}, setControl("tune", tune - 5), false});

@@ -217,7 +217,7 @@ void Sequencer::followPattern(int row, const Song& song)
         return;
     const Pattern* pattern = song.findPattern(playing->id);
     if (pattern && pattern->identity == playing->identity)
-        return playingSlots.setRow(row, *pattern);
+        return playingSlots.setRow(row, pattern->slots);
     if (wasUndone(row, song)) {
         playing.reset();
         playingSlots.setRow(row, {});
@@ -269,7 +269,7 @@ void Sequencer::startPattern(int row, const Song& song)
     if (!pattern)
         return;
     playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity, pattern->beganEmpty};
-    playingSlots.setRow(row, *pattern);
+    playingSlots.setRow(row, pattern->slots);
     rowsInPlace.set(static_cast<std::size_t>(row));
 }
 
