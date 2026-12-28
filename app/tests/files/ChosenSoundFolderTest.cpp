@@ -168,6 +168,12 @@ TEST_CASE("chosen folder for sounds: while it is gone, nothing happens to a soun
     {
         REQUIRE(test::replaceOwn(rig.own, {.sound = soundCalled("Air", 0.75)}).ok());
     }
+    bool isRefused = false; // Then the page says so, and not the desk.
+    SUBCASE("saved over its file")
+    {
+        rig.own.saveOver(rig.own.all().front().number, {.sound = soundCalled("Air", 0.75)},
+                         [&](const SavedOver& over) { isRefused = over.end == SavedOver::End::refused; });
+    }
     SUBCASE("renamed")
     {
         REQUIRE(rig.own.rename({"Air"}, "Wind").ok());
@@ -177,7 +183,7 @@ TEST_CASE("chosen folder for sounds: while it is gone, nothing happens to a soun
         REQUIRE(rig.own.remove({"Air"}).ok());
     }
     rig.settle();
-    CHECK(rig.asked().isNotEmpty());
+    CHECK((isRefused || rig.asked().isNotEmpty()));
     CHECK(rig.shownSounds() == "Custom 1/Air");
     CHECK_FALSE(band.exists());
     CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFilesAndDirectories) == 0);
