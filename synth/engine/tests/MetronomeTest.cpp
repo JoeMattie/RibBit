@@ -268,6 +268,33 @@ TEST_CASE("only the volume of the song changes the click, and not the tracks, MU
     CHECK(std::ranges::all_of(none, [](float sample) { return sample == 0.0f; }));
 }
 
+TEST_CASE("the click keeps the volume of the song that is set by hand while automation changes it")
+{
+    const auto clickWith = [](bool isAutomated, Volume volume) {
+        Song song = makeNewSong();
+        song.masterVolume = volume;
+        if (isAutomated) {
+            song.patterns[0].automation[{0, 0}].changes = {{"master.volume", 0.0}};
+            song.patterns[0].automation[{2, 7}] = {.changes = {{"master.volume", 90.0}}, .glide = true};
+        }
+        Rig rig;
+        rig.engine.setSong(std::make_shared<const Song>(song));
+        rig.engine.setMetronome(true);
+        rig.engine.play({0, 0});
+        rig.hear(6 * stepFrames);
+        song.masterVolume = Volume{40}; // While automation still holds it elsewhere.
+        rig.engine.setSong(std::make_shared<const Song>(song));
+        rig.hear(6 * stepFrames);
+        return rig.heard;
+    };
+    for (const int volume : {100, 30}) {
+        const std::vector<float> click = clickWith(true, Volume{volume});
+        CHECK(std::ranges::max(click) > 0.05f);
+        const bool isSame = click == clickWith(false, Volume{volume}); // A failure must not print every sample.
+        CHECK(isSame);
+    }
+}
+
 TEST_CASE("the metronome changes nothing in the song's own sound, and no track shows it")
 {
     constexpr int frames = 40 * stepFrames;

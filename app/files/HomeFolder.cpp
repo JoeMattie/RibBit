@@ -97,19 +97,6 @@ std::vector<fs::path> triesIn(const fs::path& folder)
     return tries;
 }
 
-// Only an attempt shows what rights, a switch on the stick or a protection of folders allow.
-bool canWriteIn(Disk& disk, const fs::path& folder)
-{
-    std::unique_ptr<NewFile> file;
-    auto made = DiskResult::taken;
-    for (const auto& attempt : triesIn(folder))
-        if (made == DiskResult::taken) // By a person, a crash or another copy of the app that is starting, too.
-            made = disk.makeFile(attempt, file);
-    if (file != nullptr)
-        file->discard();
-    return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
-}
-
 // Those that will take songs, exports and sounds. The home folder itself takes the note about them, and it gets the
 // three if they are still missing.
 std::set<fs::path> foldersToWriteIn(Disk& disk, const fs::path& home)
@@ -192,6 +179,18 @@ bool HomeFolder::isLasting() const
     const auto isOnlyThisTime =
         whyDocuments == WhyDocuments::insideZip || whyDocuments == WhyDocuments::asAdministrator;
     return canWrite && !isOnOtherAccount && !isOnlyThisTime;
+}
+
+bool canWriteIn(Disk& disk, const fs::path& folder)
+{
+    std::unique_ptr<NewFile> file;
+    auto made = DiskResult::taken;
+    for (const auto& attempt : triesIn(folder))
+        if (made == DiskResult::taken) // By a person, a crash or another copy of the app that is starting, too.
+            made = disk.makeFile(attempt, file);
+    if (file != nullptr)
+        file->discard();
+    return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
 }
 
 void removeLeftTries(Disk& disk, const PlaceOfApp& place)

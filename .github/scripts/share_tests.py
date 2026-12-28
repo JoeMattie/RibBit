@@ -16,26 +16,31 @@ from pathlib import Path
 
 MACHINES = 3  # The matrix in build.yml has as many. If one of the two changes alone, the check fails.
 
-# Seconds on a machine of GitHub, the average of four runs on 2026-12-27. Only so that no machine waits long for
-# another: a test that is missing here or has become slower still runs. The log of a run has the times of all tests.
+# Seconds on a machine of GitHub with four tests at once, from a run on 2026-12-27. Only so that no machine waits long
+# for another: a test that is missing here or has become slower still runs. The log of a run has the times of all tests.
 SLOW = {
-    "songfile_tests": 54,
-    "app_synth_tests": 53,
-    "app_controls_tests": 41,
-    "app_files_tests": 37,
-    "app_songs_tests_MouseTest": 35,
-    "app_grid_tests_RaisedNoteTest": 33,
-    "app_files_tests_ComingBackToSoundsTest": 32,
-    "synth_tests": 31,
-    "app_songs_tests_SongOnPageTest": 30,
-    "app_controls_tests_MelodyTest": 29,
-    "app_files_tests_FilesPageTest": 25,
-    "app_files_tests_AnswersBehindTest": 24,
-    "app_files_tests_QuickClicksTest": 21,
-    "app_files_tests_RealDiskTest": 21,
-    "app_midi_tests": 20,
+    "app_songs_tests_MouseTest": 54,
+    "app_songs_tests_SongOnPageTest": 50,
+    "app_midi_tests_MixOnPageTest": 42,
+    "synth_tests": 40,
+    "songfile_tests_RealFilesTest": 35,
+    "app_grid_tests_RaisedNoteTest": 34,
+    "app_controls_tests": 32,
+    "app_controls_tests_MelodyTest": 30,
+    "app_grid_tests": 29,
+    "app_files_tests": 28,
+    "songfile_tests_slow_failing_copies": 28,
+    "app_files_tests_FilesPageTest": 27,
+    "app_files_tests_RecoveredPlaceTest": 27,
+    "songfile_tests_SpareCopiesTest": 25,
+    "app_files_tests_OwnSoundsTest": 24,
+    "songfile_tests": 23,
+    "sound_tests": 22,
+    "songfile_tests_slow_more_people": 21,
+    "app_controls_tests_ChosenSoundTest": 20,
+    "app_files_tests_RealDiskTest": 20,
 }
-OTHERS = 8
+OTHERS = 7
 
 Ran = namedtuple("Ran", "test machine seconds result")
 PASSED, LEFT_OUT = "passed", "left out"

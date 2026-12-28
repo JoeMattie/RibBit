@@ -59,6 +59,30 @@ std::optional<std::string> findProblemInSavedSounds(const std::vector<Instrument
     return std::nullopt;
 }
 
+std::optional<std::string> findProblemInAutomation(const std::vector<Pattern>& patterns)
+{
+    std::size_t notes = 0;
+    std::size_t changes = 0;
+    for (const Pattern& pattern : patterns) {
+        notes += pattern.automation.size();
+        for (const auto& [position, note] : pattern.automation) {
+            if (position.track < 0 || position.track >= tracksInPattern || position.step < 0 || position.step >= stepCount)
+                return "An automation note stands outside its pattern.";
+            if (note.changes.size() > mostChangesInNote)
+                return limitReached("An automation note", mostChangesInNote, "changes");
+            changes += note.changes.size();
+            for (const auto& [control, value] : note.changes)
+                if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
+                    return "The change of \"" + control + "\" in an automation note is not a number.";
+        }
+    }
+    if (notes > mostAutomationNotes)
+        return limitReached("A song", mostAutomationNotes, "automation notes");
+    if (changes > mostAutomationChanges)
+        return limitReached("A song", mostAutomationChanges, "changes in its automation notes");
+    return std::nullopt;
+}
+
 void setInstrument(TrackSlots& slots, InstrumentNumber instrument)
 {
     for (Slot& slot : slots)
@@ -81,7 +105,7 @@ SlotGrid slotsOf(const Song& song, const Column& column)
     for (int row = 0; row < rowCount; ++row)
         if (const auto id = column.at(row))
             if (const Pattern* pattern = song.findPattern(*id))
-                grid.setRow(row, *pattern);
+                grid.setRow(row, pattern->slots);
     if (song.trackLock)
         for (int track = 0; track < trackCount; ++track)
             setInstrument(grid.slots.at(track), instrumentOfTrack(track));
@@ -153,6 +177,9 @@ std::optional<std::string> findProblem(const Song& song)
             return "A copied instrument has not got an identity of its own.";
     }
     if (auto problem = findProblemInSavedSounds(song.savedSounds))
+        return problem;
+
+    if (auto problem = findProblemInAutomation(song.patterns))
         return problem;
 
     std::optional<PatternId> before;
