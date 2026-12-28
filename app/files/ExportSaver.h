@@ -8,11 +8,12 @@ namespace iconsequence {
 
 // Saves exports, one after the other, with a thread and a FileSaver of its own. So saving and the recovery copies go on
 // meanwhile. It also tells the person about files that an export leaves behind. It never writes into a file that a link
-// leads to.
+// leads to. Own skins are saved with it too.
 class ExportSaver final : private juce::Timer {
 public:
-    // The folder is the app's private one for saves. Nothing is read or written before the first export.
-    ExportSaver(const juce::File& privateFolder, Disk&, Ask);
+    // The folder is the app's private one for saves. Nothing is read or written before the first export. The home
+    // folder is as for a FileSaver.
+    ExportSaver(const juce::File& privateFolder, Disk&, Ask, const juce::File& home = {});
 
     // The work runs on that thread.
     void save(const juce::File& target, std::function<SaveEnd(FileSaver&)> work,
