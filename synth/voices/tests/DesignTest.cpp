@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <numbers>
 #include <ostream>
@@ -211,6 +212,30 @@ TEST_CASE("a chord sounds all of its notes at the same level, and the sub adds o
     }
     const std::vector<float> withSub = heldNote(with({{Control::waveform, 0}, {Control::subLevel, 100}}), 60, 1);
     CHECK(levelAt(withSub, hertzOf(Pitch{48})) == doctest::Approx(4 / std::numbers::pi * usualPower / std::numbers::sqrt2).epsilon(0.02));
+}
+
+TEST_CASE("the filter works on a whole tick like on its samples one by one, to the last bit")
+{
+    Filter whole, single;
+    for (Filter* one : {&whole, &single}) {
+        one->prepare(sampleRate);
+        one->start(std::array{1.0, 0.0, 0.0}, 800, 0.3);
+    }
+    std::mt19937 dice(5);
+    std::uniform_real_distribution<double> share(0, 1);
+    for (int tick = 0; tick < 300; ++tick) {
+        const std::array shares{share(dice), share(dice), share(dice)};
+        const double cutoff = 30 * std::exp2(9 * share(dice)), resonance = tick % 3 == 0 ? 0.8 : share(dice);
+        std::vector<double> sound(static_cast<std::size_t>(tick % 5 == 0 ? 3 : longestTick)), wanted;
+        for (Filter* one : {&whole, &single})
+            one->beginTick(shares, cutoff, resonance, static_cast<int>(sound.size()));
+        for (double& sample : sound) {
+            sample = 2 * share(dice) - 1;
+            wanted.push_back(single.next(sample));
+        }
+        whole.process(sound);
+        CHECK(sound == wanted);
+    }
 }
 
 TEST_CASE("the filter takes 3 dB away at the cutoff, and 12 dB more with every octave")

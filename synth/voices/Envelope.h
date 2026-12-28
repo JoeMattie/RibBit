@@ -1,7 +1,11 @@
 #pragma once
 
+#include "synth/voices/LastResult.h"
 #include "synth/voices/PlayedControls.h"
 #include "synth/voices/Ramp.h"
+
+#include <cstddef>
+#include <span>
 
 namespace iconsequence {
 
@@ -11,7 +15,11 @@ namespace iconsequence {
 /// Each stage is a factor of its own, so turning any control, at any moment, never makes the level jump.
 class Envelope {
 public:
-    void prepare(double sampleRate) { framesPerMs = sampleRate / 1000; }
+    void prepare(double sampleRate)
+    {
+        framesPerMs = sampleRate / 1000;
+        lastFall = lastFade = {};
+    }
 
     void start(const PlayedControls& controls);
     void release() { released = true; }
@@ -26,6 +34,10 @@ public:
 
     /// The level for the next sample, from 0 to 1.
     float next();
+
+    /// The levels for the next samples, at most those of one tick. It stops behind the last one of the note, and says how
+    /// many there are.
+    std::size_t fill(std::span<float> levels);
 
     float level() const { return current; }
     bool hasBegun() const { return rise > 0; }
@@ -48,6 +60,8 @@ private:
     double riseStep = 0;
     double fallFactor = 1;
     double fadeFactor = 1;
+    LastResult lastFall; ///< Of a decay time.
+    LastResult lastFade; ///< Of a release time.
     float current = 0;
 };
 
