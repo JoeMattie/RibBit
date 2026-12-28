@@ -45,13 +45,18 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     addAndMakeVisible(master);
 }
 
+void MixerBoard::showVolumes(const Song& song)
+{
+    for (int track = 0; track < tracks.size(); ++track)
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+    master.show(song.masterVolume);
+}
+
 void MixerBoard::show(const Song& song)
 {
-    for (int track = 0; track < tracks.size(); ++track) {
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
-        tracks[track]->showEffects(song.effects);
-    }
-    master.show(song.masterVolume);
+    showVolumes(song);
+    for (auto* track : tracks)
+        track->showEffects(song.effects);
     if (std::exchange(shownEffects, song.effects) != song.effects)
         repaint(getLocalBounds().removeFromLeft(namesWidth));
 }
@@ -61,6 +66,25 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     for (int track = 0; track < tracks.size(); ++track)
         tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
     master.showLevel(places.master);
+}
+
+void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
+{
+    picture = &pictureToShow;
+    placeOfPicture = place;
+    addAndMakeVisible(picture);
+    for (auto* track : tracks)
+        track->showOnlySendTo(place);
+    resized();
+    repaint();
+}
+
+void MixerBoard::showAllSends()
+{
+    removeChildComponent(std::exchange(picture, nullptr));
+    for (auto* track : tracks)
+        track->showOnlySendTo({});
+    repaint();
 }
 
 void MixerBoard::linkNames(bool areLinks)
@@ -82,8 +106,11 @@ void MixerBoard::paint(juce::Graphics& g)
         g.drawText(text, x, y, namesWidth - x, TrackStrip::sendStep - 3, juce::Justification::centredLeft, false);
     };
     for (int place = 0; place < effectPlaceCount; ++place) {
+        if (picture != nullptr && place != placeOfPicture)
+            continue;
         constexpr int widthOfNumber = 34;
-        const int y = TrackStrip::aboveSends + place * TrackStrip::sendStep;
+        const int above = picture != nullptr ? TrackStrip::aboveOnlySend : place * TrackStrip::sendStep;
+        const int y = TrackStrip::aboveSends + above;
         const auto& effect = shownEffects[static_cast<size_t>(place)];
         const auto name = nameOf(effect);
         g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
@@ -99,12 +126,15 @@ void MixerBoard::paint(juce::Graphics& g)
         const bool endsGroup = (index + 1) % tracksInPattern == 0;
         const int thickness = endsGroup ? 2 : 1;
         g.setColour(endsGroup ? look::colour::textQuiet : look::colour::divider);
-        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, 0, thickness, getHeight());
+        const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, top, thickness, getHeight() - top);
     }
 }
 
 void MixerBoard::resized()
 {
+    if (picture != nullptr)
+        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceBetween));
     for (int place = 0; place < links.size(); ++place)
         links[place]->setBounds(0, TrackStrip::aboveSends + place * TrackStrip::sendStep, namesWidth,
                                 TrackStrip::sendStep - 3);

@@ -5,7 +5,23 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int faderWidth = VolumeControl::width - look::size::touchTarget;
 constexpr int labelHeight = 17;
+constexpr int mostDigits = 3;
 constexpr auto digits = "0123456789";
+
+// Says when a hand puts something into the field. The listeners of a field hear of it only later.
+class TypedDigits final : public juce::TextEditor::LengthAndCharacterRestriction {
+public:
+    explicit TypedDigits(bool& toTell) : LengthAndCharacterRestriction(mostDigits, digits), hasTyped(toTell) {}
+
+    juce::String filterNewText(juce::TextEditor& editor, const juce::String& text) override
+    {
+        hasTyped = true;
+        return LengthAndCharacterRestriction::filterNewText(editor, text);
+    }
+
+private:
+    bool& hasTyped;
+};
 } // namespace
 
 VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual)
@@ -23,21 +39,28 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->setTitle(name);
     slider->rightClick.action = number.rightClick.action = [this] { return onRightClick(); };
     slider->onValueChange = [this] {
+        if (handOnSlider && !ownBeforeDrag)
+            ownBeforeDrag = ownVolume();
         showNumber();
         onChange(slider->volume());
     };
     slider->onDragStart = [this] {
         wasInNoteBeforeDrag = isInNote;
+        handOnSlider = keepStill();
+        ownBeforeDrag.reset();
         onGrab();
     };
     slider->beforeMove = [this] { beforeMove(); };
-    slider->onDragEnd = [this] { onLetGo(); };
+    slider->onDragEnd = [this] {
+        handOnSlider.reset();
+        onLetGo();
+    };
     slider->onSetAgain = [this] { onType(slider->volume()); };
     slider->onStay = [this] { onStay(slider->volume()); };
     slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
         if (!isInputUpToDate())
             return;
-        bringBack(valueBefore);
+        bringBack(ownBeforeDrag ? ownBeforeDrag->value() : valueBefore);
         if (!wasInNoteBeforeDrag)
             onTakeOutOfNote();
     };
@@ -51,6 +74,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     look::setColour(number, juce::Label::outlineColourId, &look::Skin::outline);
     look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
     number.onEditorShow = [this] { editNumber(); };
+    number.onEditorHide = [this] { handOnNumber.reset(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
     explain(name);
@@ -115,9 +139,10 @@ void VolumeControl::showNumber()
 
 void VolumeControl::editNumber()
 {
-    constexpr int mostDigits = 3;
+    handOnNumber = keepStill();
+    hasTyped = false;
     auto* editor = number.getCurrentTextEditor();
-    editor->setInputRestrictions(mostDigits, digits);
+    editor->setInputFilter(new TypedDigits{hasTyped}, true);
     editor->setKeyboardType(juce::TextInputTarget::numericKeyboard);
     editor->setJustification(juce::Justification::centred);
     editor->setText(juce::String(slider->volume().value()), false);
@@ -138,7 +163,9 @@ void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    if (isInputUpToDate() && typed.isNotEmpty() && typed.containsOnly(digits) && volume != slider->volume()) {
+    const bool isUpToDate = isInputUpToDate();
+    const bool isAnother = volume != slider->volume() || (hasTyped && volume != ownVolume());
+    if (isUpToDate && typed.isNotEmpty() && typed.containsOnly(digits) && isAnother) {
         slider->show(volume);
         onType(volume);
     }
@@ -180,7 +207,13 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().removeFromTop(labelHeight);
+    return getLocalBounds().withY(labelTop).withHeight(labelHeight);
+}
+
+void VolumeControl::placeLabel(int top)
+{
+    if (std::exchange(labelTop, top) != top)
+        repaint();
 }
 
 } // namespace iconsequence::mixer

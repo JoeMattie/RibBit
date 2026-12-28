@@ -657,7 +657,7 @@ grid::GridPicture GridArea::pictureNow()
 }
 
 // What the column will hold after the release. The core decides, on a copy that is thrown away.
-void GridArea::showAfter(grid::GridPicture& picture, const Command& command) const
+void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 {
     Song song = editor.song();
     if (!command.change(song))
@@ -666,11 +666,12 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command) con
     picture.slots = slotsOf(song, column);
     if (picture.back) {
         picture.back = automationOf(song, column);
-        picture.glideLines = grid::glideLinesIn(song, tails.soundsOfSong(), workspace.shownPlace());
+        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(), workspace.shownPlace(),
+                                                 {picture.slots, *picture.back});
     }
 }
 
-void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
+void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
     if (press->kind == PressKind::pitch) {
         showAfter(picture, changeOfPitch(*press));
@@ -700,7 +701,7 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 }
 
 void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& block, SlotDistance distance,
-                                DragAction action) const
+                                DragAction action)
 {
     picture.landsAsCopy = action == DragAction::copy;
     picture.liftedFrom = block;

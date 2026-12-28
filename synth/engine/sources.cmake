@@ -1,5 +1,6 @@
 set(sources
     HeardSettings.cpp
+    HeardValues.cpp
     Inbox.cpp
     LiveEngine.cpp
     Metronome.cpp
@@ -15,6 +16,7 @@ set(tests
     tests/CommandOrderTest.cpp
     tests/EffectsTest.cpp
     tests/HalfSpeedTest.cpp
+    tests/HeardValuesTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
     tests/MetronomeTest.cpp

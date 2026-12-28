@@ -22,6 +22,8 @@ TrackStrip::TrackStrip(int number)
     describeSwitches();
     mute.placeNow = [this] { return placeOfMute(); };
     solo.placeNow = [this] { return placeOfSolo(); };
+    mute.keepStill = [this] { return keepMuteStill(); };
+    solo.keepStill = [this] { return keepSoloStill(); };
     mute.onClick = [this] {
         if (mute.isStillMeant())
             onMute();
@@ -92,6 +94,18 @@ void TrackStrip::showEffects(const EffectPlaces& effects)
     }
 }
 
+void TrackStrip::showOnlySendTo(std::optional<int> place)
+{
+    onlyPlace = place;
+    for (int index = 0; index < sends.size(); ++index) {
+        sends[index]->setVisible(!onlyPlace || index == *onlyPlace);
+        if (!sends[index]->isVisible())
+            sends[index]->endDrag();
+    }
+    placeLabel(onlyPlace ? aboveOnlySend : 0);
+    resized();
+}
+
 void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
 {
     const bool wasOther = std::exchange(isMuteInNote, isMuteInNoteNow) != isMuteInNoteNow;
@@ -129,8 +143,10 @@ void TrackStrip::paintOverChildren(juce::Graphics& g)
 void TrackStrip::resized()
 {
     constexpr int spaceBetweenSends = 3;
-    for (int place = 0; place < sends.size(); ++place)
-        sends[place]->setBounds(0, aboveSends + place * sendStep, getWidth(), sendStep - spaceBetweenSends);
+    for (int place = 0; place < sends.size(); ++place) {
+        const int above = place == onlyPlace ? aboveOnlySend : place * sendStep;
+        sends[place]->setBounds(0, aboveSends + above, getWidth(), sendStep - spaceBetweenSends);
+    }
     placeFader(spaceForSends);
     auto area = spaceUnderNumber();
     solo.setBounds(area.removeFromBottom(look::size::touchTarget));
