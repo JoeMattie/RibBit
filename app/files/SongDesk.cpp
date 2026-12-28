@@ -147,9 +147,13 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
             findFile(*own);
     };
     songA.keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
+    workspace.addListener(this);
 }
 
-SongDesk::~SongDesk() = default;
+SongDesk::~SongDesk()
+{
+    workspace.removeListener(this);
+}
 
 juce::File SongDesk::OpenSong::file() const
 {
@@ -271,12 +275,28 @@ void SongDesk::filesMayHaveChanged()
 
 bool SongDesk::isOpen(WhichSong song) const
 {
-    return song == songInView() || aside != nullptr;
+    return song == WhichSong::a || isBOpen;
 }
 
 bool SongDesk::hasUnsavedChanges(WhichSong song) const
 {
     return isOpen(song) && (song == WhichSong::a ? songA : *songB).keeper->hasUnsavedChanges();
+}
+
+std::optional<WhichSong> SongDesk::songPlaying() const
+{
+    if (workspace.isPlayingInBackground())
+        return inView == &songA ? WhichSong::b : WhichSong::a;
+    return workspace.isPlaying() ? std::optional{songInView()} : std::nullopt;
+}
+
+void SongDesk::modeChanged()
+{
+    if (isPuttingSong) // The Workspace has got the other song already, and this has not.
+        return;
+    const auto playing = songPlaying();
+    if (std::exchange(toldPlaying, playing) != playing)
+        changed();
 }
 
 SongState SongDesk::snapshotOf(const OpenSong& own) const
@@ -288,7 +308,7 @@ OpenElsewhere SongDesk::elsewhere(const OpenSong& own) const
 {
     const auto isA = &own == &songA;
     const auto place = isA ? WhichSong::b : WhichSong::a;
-    if (aside == nullptr)
+    if (!isBOpen)
         return {place, {}};
     return {place, (isA ? *songB : songA).files()};
 }
@@ -302,42 +322,38 @@ void SongDesk::show(WhichSong song)
 {
     if (song == songInView() || !isFreeOrSaysWhy() || inView->savesAsRunning > 0)
         return;
-    if (aside == nullptr)
+    if (!isBOpen)
         makeSongB();
     auto& left = *inView;
-    const auto before = editor.snapshot();
     isPuttingSong = true; // Nobody is to hear of one song as if it were the other.
-    const auto changedOver = workspace.swapSong(*aside);
+    workspace.swapSong(*aside);
     isPuttingSong = false;
-    if (!changedOver) {
-        if (inView == &songA)
-            closeIfUntouched(*songB);
-        return workspace.say(toText(changedOver.error().message));
-    }
     inView = song == WhichSong::a ? &songA : songB.get();
-    if (aside->snapshot() != before) // What a hand had begun has ended in it.
-        tellKeeper(left);
+    tellKeeper(left); // What a hand had begun has ended in it.
     closeIfUntouched(left);
     ++openedSongs;
+    modeChanged();
     changed();
 }
 
 void SongDesk::makeSongB()
 {
+    aside = std::make_unique<SongAside>();
     if (songB == nullptr) {
         songB = std::make_unique<OpenSong>();
         songB->keeper = makeKeeperForB();
         listenTo(*songB);
     }
-    aside = std::make_unique<SongAside>();
+    isBOpen = true;
     songB->keeper->songOpened(aside->snapshot(), {});
 }
 
 // As if nobody had ever shown it. So it is a new song again next time.
 void SongDesk::closeIfUntouched(OpenSong& own)
 {
-    if (&own == songB.get() && own.file() == juce::File{} && !own.keeper->hasUnsavedChanges() && !aside->hasHistory())
-        aside.reset();
+    const auto isUntouched = own.files().empty() && !own.keeper->hasUnsavedChanges() && !aside->hasHistory();
+    if (&own == songB.get() && isUntouched && !workspace.isPlayingInBackground())
+        isBOpen = false;
 }
 
 void SongDesk::whenNoSaveRuns(const Then& then)
@@ -476,11 +492,12 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     isPuttingSong = true;
     const auto opened = workspace.openSong(std::move(song), source.selectedRow);
     isPuttingSong = false;
+    modeChanged();
     if (!opened) {
         tellKeeper(own); // It stays, and may need its recovery copies again.
         return showNotOpened(source, opened.error());
     }
-    own.keeper->songOpened(editor.snapshot(), read.origin);
+    own.keeper->songOpened(snapshotOf(own), read.origin);
     own.toldFile = own.file();
     own.openSaveAs.reset(); // It was one of the song before.
     own.saveWaits = false;
@@ -877,7 +894,7 @@ void SongDesk::renameOthers(OpenSong& own, const std::vector<FileStep>& others)
     isMovingSong = true; // So that Save waits for the end.
     const FileStep first{{}, pathTo(own.file())};
     changeFiles({.steps = others,
-                 .doStep = [this](const FileStep& step, const auto& tried) { moveFile(step, tried); },
+                 .doStep = [this, &own](const FileStep& step, const auto& tried) { moveFile(own, step, tried); },
                  .where = "renamed",
                  .then =
                      [this](const SeveralFilesEnd& end) {
@@ -1681,14 +1698,14 @@ void SongDesk::moveSongs(const std::vector<juce::File>& songs, const juce::File&
         return then({.inTheWay = FileThatStays{steps.empty() ? FileStep{} : steps.front(), isBusyNow}});
     isMovingSong = true;
     changeFiles({.steps = steps,
-                 .doStep = [this](const FileStep& step, const auto& tried) { moveFile(step, tried); },
+                 .doStep = [this, &own = *inView](const FileStep& step,
+                                                  const auto& tried) { moveFile(own, step, tried); },
                  .where = "in " + folder.getFileName(),
                  .then = std::move(then)});
 }
 
-void SongDesk::moveFile(const FileStep& step, const SeveralFilesParts::Tried& tried)
+void SongDesk::moveFile(OpenSong& own, const FileStep& step, const SeveralFilesParts::Tried& tried)
 {
-    auto& own = *inView;
     own.keeper->moveFile(step.file, step.newFile, [this, &own, tried](const RenameEnd& end) {
         if (end.renamed) {
             spare.renamed(end);

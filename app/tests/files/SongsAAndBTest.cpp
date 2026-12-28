@@ -1,5 +1,9 @@
 #include "AAndBRig.h"
 #include "RealRig.h"
+#include "songfile/format/SongText.h"
+
+#include <atomic>
+#include <map>
 
 using namespace iconsequence;
 using test::a;
@@ -15,6 +19,23 @@ juce::String isAlreadyOpen(const juce::String& name, const juce::String& letter)
 {
     return questions::quoted(name + ".rib") + " is already open in " + letter + ".";
 }
+
+// Like a button, it only looks when it hears from the desk.
+struct Follower : juce::ChangeListener {
+    explicit Follower(SongDesk& used) : desk(used) { desk.changes.addChangeListener(this); }
+    ~Follower() override { desk.changes.removeChangeListener(this); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override
+    {
+        ++news;
+        canChangeSongs = desk.canChangeSongs();
+        playing = desk.songPlaying();
+    }
+
+    SongDesk& desk;
+    int news = 0;
+    bool canChangeSongs = true;
+    std::optional<WhichSong> playing;
+};
 } // namespace
 
 TEST_CASE("B is a new song at first, and each song keeps its file, its title and its changes")
@@ -148,27 +169,118 @@ TEST_CASE("the songs do not change places while a question is open or a Save as 
 
 TEST_CASE("the desk tells when the songs can change places again")
 {
-    // Like a button, it only looks when it hears from the desk.
-    struct Button : juce::ChangeListener {
-        explicit Button(SongDesk& used) : desk(used) { desk.changes.addChangeListener(this); }
-        ~Button() override { desk.changes.removeChangeListener(this); }
-        void changeListenerCallback(juce::ChangeBroadcaster*) override { isOn = desk.canChangeSongs(); }
-        SongDesk& desk;
-        bool isOn = true;
-    };
     AAndBRig rig;
-    Button button{rig.desk};
+    Follower button{rig.desk};
     SUBCASE("the window for a new file closes") { rig.desk.saveAs(); }
     SUBCASE("the window for another folder closes") { rig.desk.chooseFolder(*rig.desk.chosenFolders()[0]); }
     rig.settle();
     REQUIRE(rig.windows->isOpen());
     rig.edit(133); // The dot shows, so the desk tells about something else.
     rig.settle();
-    CHECK_FALSE(button.isOn);
+    CHECK_FALSE(button.canChangeSongs);
     rig.windows->cancel();
     rig.settle();
     CHECK(rig.desk.canChangeSongs());
-    CHECK(button.isOn);
+    CHECK(button.canChangeSongs);
+}
+
+TEST_CASE("the songs do not change places while a song gets another name, and its file keeps its own notes")
+{
+    AAndBRig rig;
+    rig.edit(133);
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.rename("Tram");
+    rig.settle();
+    REQUIRE(rig.keeper->isSaving());
+    CHECK_FALSE(rig.desk.canChangeSongs());
+    rig.desk.show(b);
+    CHECK(rig.desk.songInView() == a);
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.desk.title() == "Tram");
+    rig.show(b);
+    rig.edit(144);
+    CHECK(rig.tempoIn("Tram") == 133);
+    CHECK(rig.keeper->current->tempo == Tempo(133));
+}
+
+TEST_CASE("a Save that waited for a move saves its own song, also when the other one has come into view by then")
+{
+    AAndBRig rig;
+    const auto drafts = rig.folders.songs.getChildFile("Drafts");
+    REQUIRE(drafts.createDirectory().wasOk());
+    const auto ferry = rig.addSong("Ferry");
+    DeskRig::putOnDisk(ferry, "ferry");
+    rig.edit(133);
+    rig.desk.moveSongs({ferry}, drafts, [&rig](const SeveralFilesEnd&) {
+        rig.keeper->whenNoSaveRuns([&rig] { rig.desk.show(b); }); // Right before the Save goes ahead.
+    });
+    rig.desk.save();
+    REQUIRE(rig.keeper->allSaves.empty());
+    rig.settle();
+    REQUIRE(rig.desk.songInView() == b);
+    CHECK(rig.tempoIn("Bus") == 133);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges(a));
+    CHECK(rig.keeperB->allSaves.empty());
+}
+
+TEST_CASE("the desk says which song is heard, and tells when it is another one")
+{
+    AAndBRig rig;
+    Follower button{rig.desk};
+    const auto listen = [&rig](double seconds) {
+        rig.hear(seconds);
+        rig.model.refreshHeardPlayhead();
+        rig.settle();
+    };
+    constexpr double partOfAStep = 0.02, severalSteps = 1;
+    CHECK_FALSE(rig.desk.songPlaying());
+    rig.app.workspace.togglePlay();
+    listen(partOfAStep);
+    CHECK(button.playing == a);
+    rig.show(b);
+    CHECK(rig.desk.songPlaying() == a);
+    const auto newsBefore = button.news;
+    listen(severalSteps);
+    CHECK(button.news == newsBefore); // Each step is no news.
+
+    rig.app.workspace.togglePlay();
+    listen(partOfAStep);
+    CHECK(rig.desk.songPlaying() == a); // To the end of its step.
+    listen(severalSteps);
+    CHECK(button.playing == b);
+    rig.show(a);
+    CHECK(rig.desk.songPlaying() == b);
+    CHECK(rig.desk.isOpen(b)); // Nobody has done anything there but to play it.
+    rig.show(b);
+    rig.app.workspace.togglePlay();
+    listen(partOfAStep);
+    CHECK_FALSE(rig.desk.songPlaying());
+    CHECK_FALSE(button.playing);
+    rig.show(a);
+    CHECK_FALSE(rig.desk.isOpen(b));
+}
+
+TEST_CASE("a song that opens in the place of the one that is heard stops it, and the one in the background plays on")
+{
+    AAndBRig rig;
+    rig.addSong("Tram");
+    auto expected = std::optional<WhichSong>{};
+    rig.app.workspace.togglePlay();
+    rig.hear(0.02);
+    rig.model.refreshHeardPlayhead();
+    SUBCASE("in its own place") {}
+    SUBCASE("in the other place")
+    {
+        rig.show(b);
+        expected = a;
+    }
+    Follower button{rig.desk};
+    button.playing = b; // Which is wrong in both cases.
+    rig.open(rig.song("Tram"));
+    REQUIRE(rig.desk.title() == "Tram");
+    CHECK(rig.desk.songPlaying() == expected);
+    CHECK(button.playing == expected);
 }
 
 TEST_CASE("a song that is open in the other place is not opened again")
@@ -316,31 +428,149 @@ TEST_CASE("no file is moved before the saves of both songs have ended")
     CHECK(rig.keeper->files.contains(pathTo(drafts.getChildFile("Ferry.rib"))));
 }
 
-TEST_CASE("with real files, each song is saved into its own")
+TEST_CASE("the regular work on the disk goes on for both songs, whichever is in view")
 {
-    const test::TemporaryFolder disk;
-    RealRig rig{disk.appFolders()};
-    const auto isSaved = [&rig] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); };
-    const auto show = [&rig](WhichSong song) {
-        REQUIRE(rig.waitUntil([&rig] { return rig.desk.canChangeSongs(); }));
+    AAndBRig rig;
+    rig.desk.start();
+    rig.settle();
+    rig.show(b);
+    const auto before = std::pair{rig.keeper->ticks, rig.keeperB->ticks};
+    const auto start = juce::Time::getMillisecondCounter();
+    while ((rig.keeper->ticks == before.first || rig.keeperB->ticks == before.second) &&
+           juce::Time::getMillisecondCounter() - start < 10'000) {
+        deliverMessages();
+        juce::Thread::sleep(1);
+    }
+    CHECK(rig.keeper->ticks > before.first);
+    CHECK(rig.keeperB->ticks > before.second);
+}
+
+namespace {
+// Bus is open in A and Tram in B, with real files. The test can hold back the saves, or let one fail.
+struct RealSongs {
+    RealSongs()
+    {
+        edit(101);
+        rig.saveIn(bus);
+        show(b);
+        edit(102);
+        rig.saveIn(tram);
+    }
+    ~RealSongs() { letGo(); }
+
+    void show(WhichSong song)
+    {
+        REQUIRE(rig.waitUntil([this] { return rig.desk.canChangeSongs(); }));
         rig.desk.show(song);
         REQUIRE(rig.desk.songInView() == song);
-    };
-    const auto bus = rig.folders.songs.getChildFile("Bus.rib"), tram = rig.folders.songs.getChildFile("Tram.rib");
-    rig.edit(133);
-    rig.saveIn(bus);
-    show(b);
-    rig.edit(144);
-    rig.saveIn(tram);
-    for (const auto song : {a, b}) {
-        show(song);
-        rig.edit(song == a ? 155 : 166);
-        rig.desk.save();
-        REQUIRE(rig.waitUntil(isSaved));
     }
-    CHECK(bus.loadFileAsString().contains("155"));
-    CHECK(tram.loadFileAsString().contains("166"));
-    show(a);
-    CHECK(rig.desk.file() == bus);
-    CHECK(rig.app.editor.song().tempo == Tempo(155));
+    void edit(int tempo) { rig.edit(tempo); }
+    void save()
+    {
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([this] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); }));
+    }
+    void beginSlowSave(DiskResult end)
+    {
+        gate->end = end;
+        gate->isClosed = true;
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([this] { return gate->isReached.load(); }));
+        gate->isClosed = false;
+    }
+    void letGo() { gate->mayGo.signal(); }
+
+    static int tempoIn(const juce::File& file)
+    {
+        const auto read = songFromText(file.loadFileAsString().toStdString(), soundRulesOf(controlTable()));
+        return read ? read.value().song.tempo.value() : 0;
+    }
+    // What a crash would leave behind now. The newest copy of each song counts.
+    std::map<std::string, int> copies() const
+    {
+        std::map<std::string, int> tempos;
+        auto files = folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.song");
+        files.sort();
+        for (const auto& copy : files) {
+            const auto facts = copy.withFileExtension("json").loadFileAsString();
+            if (facts.isNotEmpty())
+                tempos[facts.contains("openAs") ? "B" : "A"] = tempoIn(copy);
+        }
+        return tempos;
+    }
+
+    struct Gate {
+        std::atomic<bool> isClosed = false, isReached = false;
+        std::atomic<DiskResult> end = DiskResult::done;
+        juce::WaitableEvent mayGo{true};
+    };
+    const std::shared_ptr<Gate> gate = std::make_shared<Gate>(); // The thread that saves can need it for longer.
+    const test::TemporaryFolder disk;
+    const AppFolders folders = disk.appFolders();
+    const juce::File bus = folders.songs.getChildFile("Bus.rib"), tram = folders.songs.getChildFile("Tram.rib");
+    RealRig rig{folders, {}, [this](test::DiskWithOthers& used) {
+                    used.insteadOfMakeFile = [gate = gate, songs = pathTo(folders.songs)](
+                                                 const auto& path) -> std::optional<DiskResult> {
+                        if (!gate->isClosed || path.parent_path() != songs)
+                            return std::nullopt;
+                        gate->isReached = true;
+                        gate->mayGo.wait();
+                        return gate->end == DiskResult::done ? std::nullopt : std::optional{gate->end.load()};
+                    };
+                }};
+};
+} // namespace
+
+TEST_CASE("with real files, each song is saved into its own")
+{
+    RealSongs songs;
+    for (const auto song : {a, b}) {
+        songs.show(song);
+        songs.edit(song == a ? 155 : 166);
+        songs.save();
+    }
+    CHECK(songs.tempoIn(songs.bus) == 155);
+    CHECK(songs.tempoIn(songs.tram) == 166);
+    songs.show(a);
+    CHECK(songs.rig.desk.file() == songs.bus);
+    CHECK(songs.rig.tempo() == Tempo(155));
+}
+
+TEST_CASE("with real files, a slow save ends while the other song is edited, and nothing on the disk mixes them")
+{
+    RealSongs songs;
+    auto end = DiskResult::done;
+    auto expected = 133;
+    SUBCASE("it works") {}
+    SUBCASE("it fails")
+    {
+        end = DiskResult::failed;
+        expected = 101;
+    }
+    songs.show(a);
+    songs.edit(133);
+    songs.beginSlowSave(end);
+    songs.edit(134); // Right before the change.
+    songs.show(b);
+    songs.edit(144);
+    songs.letGo();
+    if (end == DiskResult::done) {
+        REQUIRE(songs.rig.waitUntil([&songs] { return songs.tempoIn(songs.bus) == 133; }));
+    } else {
+        songs.rig.waitForQuestion();
+        CHECK(songs.rig.desk.question()->title == questions::quoted("Bus.rib") + " was not saved.");
+        songs.rig.answer("Cancel");
+    }
+    using Copies = std::map<std::string, int>;
+    songs.rig.waitUntil([&songs] { return songs.copies().size() == 2; }, 20'000);
+    CHECK(songs.copies() == Copies{{"A", 134}, {"B", 144}});
+    CHECK(songs.tempoIn(songs.bus) == expected);
+    CHECK(songs.tempoIn(songs.tram) == 102);
+
+    songs.save();
+    songs.show(a);
+    CHECK(songs.rig.tempo() == Tempo(134));
+    songs.save();
+    CHECK(songs.tempoIn(songs.tram) == 144);
+    CHECK(songs.tempoIn(songs.bus) == 134);
 }

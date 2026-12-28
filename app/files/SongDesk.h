@@ -24,16 +24,20 @@ namespace iconsequence {
 //
 // New, Open, Recover and closing the app take a few steps. While they run, or a question is open, another one of
 // them does nothing. Editing and Save go on as usual while files are written.
-class SongDesk final : private juce::Timer {
+class SongDesk final : private juce::Timer, private Workspace::Listener {
 public:
     SongDesk(Editor&, Workspace&, juce::PropertySet&, SongFiles);
     ~SongDesk() override;
 
     // Two songs can be open, A and B. One of them is in view, and the rest of this class is about that one. The other
-    // waits just as it was left, with its file and what is not saved. B is a new song when it is shown first.
+    // stays just as it was left, with its file and what is not saved, and it plays on. B is a new song when it is shown
+    // first. It closes by itself when it is left and nobody has done anything there.
     WhichSong songInView() const { return inView == &songA ? WhichSong::a : WhichSong::b; }
     bool isOpen(WhichSong) const;
     bool hasUnsavedChanges(WhichSong) const;
+    // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
+    // and nothing about its steps.
+    std::optional<WhichSong> songPlaying() const;
     // Not while a question is open, and not before a Save as has ended. An ordinary Save goes on in its own song.
     // `changes` tells when they can again, and not always when they cannot any more.
     bool canChangeSongs() const { return isFree() && inView->savesAsRunning == 0; }
@@ -208,8 +212,9 @@ private:
         std::filesystem::path folder;
         juce::String title;
     };
-    // A song that is open, with what belongs to it alone. An answer can come after another song has come into view. So
-    // each piece of work keeps hold of the song that it began with, and that one is always called `own`.
+    // A song that is open, with what belongs to it alone. An answer can come after the other song has come into view.
+    // So each piece of work keeps hold of the song that it began with, and that one is always called `own`. The notes
+    // to save are those of snapshotOf(own), because the editor has only the song in view.
     struct OpenSong {
         juce::File toldFile = {}; // Whose title the keeper has heard.
         bool savingLosesParts = false;
@@ -239,10 +244,9 @@ private:
     void finish();
     void openWaiting();
 
-    // The song that is in view, and the other one while it is open.
-    SongState snapshotOf(const OpenSong& own) const;
+    SongState snapshotOf(const OpenSong& own) const; // Also of the one that is not in view.
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
-    std::vector<OpenSong*> allSongs(); // Also B when nothing is in it any more, because its keeper goes on.
+    std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
     void closeIfUntouched(OpenSong& own);
     bool isBeingLeft(const OpenSong& own) const { return isBusy && &own == inView; }
@@ -330,7 +334,7 @@ private:
     // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
     void askToDelete(const std::vector<juce::File>&, std::function<Question(bool hasCopy)>, const ThenChanged&);
     void deleteAsAsked(const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
-    void moveFile(const FileStep&, const SeveralFilesParts::Tried&);
+    void moveFile(OpenSong& own, const FileStep&, const SeveralFilesParts::Tried&);
     void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
     void filesChanged(const FileWork&, SeveralFilesEnd);
     void finishChangingFile();
@@ -344,6 +348,7 @@ private:
     void filesMayHaveChanged();
     bool isSongsFolderBesideTheApp() const;
     void timerCallback() override;
+    void modeChanged() override; // Of the Workspace, also when another song begins to be heard.
 
     Editor& editor;
     Workspace& workspace;
@@ -399,8 +404,10 @@ private:
     std::unique_ptr<SoundExport> sound;
     OpenSong songA;
     std::unique_ptr<OpenSong> songB; // Once it is there, it stays, because answers can still come for it.
+    std::unique_ptr<SongAside> aside; // The one that is not in view. It is there as long as songB.
+    bool isBOpen = false;
     OpenSong* inView = &songA;
-    std::unique_ptr<SongAside> aside; // The song that is not in view. Null while only one is open.
+    std::optional<WhichSong> toldPlaying;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongDesk)
 };
