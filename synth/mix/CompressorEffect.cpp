@@ -117,15 +117,18 @@ void CompressorEffect::set(const HeardCompressor& wanted)
     releaseRest = restAfterFrame(compressor.release);
 }
 
-void CompressorEffect::letThrough(const TrackBlocks& tracks, Squash* shown)
+void CompressorEffect::letThrough(const TrackBlocks& tracks, Squash* shown, WatchedCompressor* watched)
 {
     const std::size_t frames = tracks.front().left.size();
     for (std::size_t done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, done, std::min(mostAtOnce, frames - done), shown);
+        letThrough(tracks, done, std::min(mostAtOnce, frames - done), shown, watched);
 }
 
-void CompressorEffect::letThrough(
-    const TrackBlocks& tracks, std::size_t start, std::size_t frames, Squash* shown)
+void CompressorEffect::letThrough(const TrackBlocks& tracks,
+    std::size_t start,
+    std::size_t frames,
+    Squash* shown,
+    WatchedCompressor* watched)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -134,6 +137,8 @@ void CompressorEffect::letThrough(
             used[usedCount++] = track;
     if (usedCount == 0 && shown != nullptr)
         std::exchange(shown, nullptr)->last = 0; // It lets go, but nobody hears that.
+    if (usedCount == 0 && watched != nullptr)
+        std::exchange(watched, nullptr)->addSilence(frames);
     if (usedCount == 0 && isAtRest())
         return;
 
@@ -152,9 +157,14 @@ void CompressorEffect::letThrough(
 
     Frames changes{};
     for (std::size_t frame = 0; frame < frames; ++frame) {
-        changes[frame] = changeFor(std::max(std::abs(left[frame]), std::abs(right[frame])));
+        const float level = std::max(std::abs(left[frame]), std::abs(right[frame]));
+        changes[frame] = changeFor(level);
         if (shown != nullptr)
             *shown = {.most = std::max(shown->most, squashed), .last = squashed};
+        if (watched != nullptr)
+            watched->add({.before = measured / zeroDecibels,
+                .squashed = squashed,
+                .after = level * (1 + changes[frame]) / zeroDecibels});
     }
     if (std::ranges::all_of(changes, [](float change) { return change == 0; }))
         return;

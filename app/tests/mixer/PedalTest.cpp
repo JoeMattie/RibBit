@@ -164,6 +164,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (std::holds_alternative<Delay>(effect))
             toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
         fields.push_back(toLookAt);
+        if (design->hatch) {
+            addFieldOf(test::find(*rig.panel, "Edit FX 1"));
+            CHECK(fits(look::font::label(), "Edit", design->hatch->face));
+        }
         for (size_t one = 0; one < fields.size(); ++one) {
             CAPTURE(fields[one].toString());
             CHECK(whole.contains(fields[one]));
@@ -330,16 +334,23 @@ void checkThatPartsLookAsInTheWhole(PedalRig& rig, juce::Rectangle<int> all,
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
-    for (const auto& effect : onPedals) {
-        const auto& kind = *mixer::kindOf(effect);
-        CAPTURE(std::string{kind.name});
-        PedalRig rig;
-        rig.set(effect);
-        std::vector<juce::Rectangle<int>> parts{kind.pedal()->screen, rig.on().getBounds()};
-        for (const auto& slider : kind.pedal()->sliders)
-            parts.push_back(slider.field);
-        checkThatPartsLookAsInTheWhole(rig, rig.card().getLocalBounds(), parts, 2);
-    }
+    for (const auto& effect : onPedals)
+        for (const bool isLargeViewOpen : {false, true}) {
+            const auto& kind = *mixer::kindOf(effect);
+            if (isLargeViewOpen && kind.makeLargeView == nullptr)
+                continue;
+            CAPTURE(std::string{kind.name});
+            CAPTURE(isLargeViewOpen); // Then the glass has an edge.
+            PedalRig rig;
+            rig.set(effect);
+            rig.card().showLargeViewOpen(isLargeViewOpen);
+            std::vector<juce::Rectangle<int>> parts{kind.pedal()->screen, rig.on().getBounds()};
+            if (const auto& hatch = kind.pedal()->hatch)
+                parts.push_back(hatch->field);
+            for (const auto& slider : kind.pedal()->sliders)
+                parts.push_back(slider.field);
+            checkThatPartsLookAsInTheWhole(rig, rig.card().getLocalBounds(), parts, 2);
+        }
 }
 
 TEST_CASE("so it does on a screen of Windows that is set to 125% or 150%")
@@ -463,12 +474,33 @@ TEST_CASE("a design that does not say how its screen and its name are drawn fits
     CHECK(mixer::fits(withoutName, filter));
 }
 
-TEST_CASE("an effect with a large view stands in a box, because no pedal has a place for Edit yet")
+TEST_CASE("the pedal of an effect with a large view needs a glass, where a press opens that view")
 {
     auto kind = *mixer::kindOf(TrackFilter{});
     REQUIRE(mixer::pedalOf(kind) != nullptr);
     kind.makeLargeView = mixer::kindOf(Eq{})->makeLargeView;
+    CHECK(mixer::pedalOf(kind) != nullptr);
+    kind.pedal = [] { return changedFilter([](mixer::PedalDesign& design) { design.glass.clear(); }); };
     CHECK(mixer::pedalOf(kind) == nullptr);
+}
+
+TEST_CASE("only the glass itself takes a press, and not its rim")
+{
+    for (const auto& design : {mixer::toadFilter(), mixer::sharkCompressor()}) {
+        mixer::GlassButton button;
+        button.standOn(design);
+        button.setBounds(button.placeOnPedal());
+        const auto glass = design->glass.getBounds() - button.getPosition().toFloat();
+        const auto takes = [&](juce::Point<float> place) {
+            return button.hitTest(juce::roundToInt(place.x), juce::roundToInt(place.y));
+        };
+        CHECK(design->glass.getBounds().intersects(design->screen.toFloat()));
+        CHECK(takes(glass.getCentre()));
+        CHECK(takes({glass.getCentreX(), glass.getY() + 2}));
+        CHECK(takes({glass.getX() + 2, glass.getCentreY()}));
+        CHECK_FALSE(takes({glass.getCentreX(), glass.getY() - 2}));
+        CHECK_FALSE(takes(glass.getTopLeft() + juce::Point{1.0f, 1.0f})); // It is round there.
+    }
 }
 
 TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the place of a pedal")
@@ -833,11 +865,37 @@ TEST_CASE("nobody works out how much a compressor squashes while its pedal is ou
     CHECK(squashAfterAPicture() > 0);
 }
 
-TEST_CASE("a press on the radar or on the closed hatch of the compressor reaches no control")
+TEST_CASE("the radar and the hatch of the compressor are the buttons of its large view, and show that it is open")
 {
     SharkRig rig;
-    CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &rig.card());
-    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &rig.card());
+    auto& edit = test::find(*rig.panel, "Edit FX 1");
+    auto& glass = test::find(*rig.panel, "Glass of FX 1");
+    CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &glass);
+    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &edit);
+    CHECK(rig.card().getComponentAt(rig.design->screen.getTopLeft() + juce::Point{1, 1}) == &rig.card());
+
+    const auto middleOfRadar = rig.design->screen.withSizeKeepingCentre(10, 10);
+    const auto closedHatch = rig.picture(edit.getBounds()), closedRadar = rig.radar();
+    const auto dark = rig.picture(middleOfRadar);
+    const auto hasGreenEdge = [&] {
+        const auto top = rig.design->glass.getBounds().getCentre().withY(rig.design->glass.getBounds().getY());
+        const auto image = rig.picture(rig.card().getLocalBounds());
+        const auto drawn = image.getPixelAt(juce::roundToInt(top.x * 2), juce::roundToInt(top.y * 2));
+        return test::isNear(drawn, look::colour::active);
+    };
+    CHECK_FALSE(hasGreenEdge());
+    for (auto* button : {&edit, &glass}) {
+        button->onClick();
+        CHECK(hasGreenEdge());
+        CHECK_FALSE(areAlike(rig.picture(edit.getBounds()), closedHatch));
+        rig.card().showSquashed(6);
+        CHECK_FALSE(areAlike(rig.picture(middleOfRadar), dark)); // Its light can still be seen.
+        rig.card().showSquashed(0);
+        button->onClick();
+        CHECK_FALSE(hasGreenEdge());
+        CHECK(areAlike(rig.picture(edit.getBounds()), closedHatch));
+        CHECK(areAlike(rig.radar(), closedRadar));
+    }
 }
 
 // The window of the reverb
