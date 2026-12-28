@@ -40,14 +40,15 @@ TEST_CASE("whatever holds a map asks for memory when it is made and when it is m
     CHECK(allocationsOnThisThread() == before);
 }
 
-TEST_CASE("a new song is sound and has something to play")
+TEST_CASE("a new song has one empty pattern, number 00, in its first row")
 {
     const Song song = makeNewSong();
     CHECK(findProblem(song) == std::nullopt);
     REQUIRE(song.order.size() == 1);
     CHECK(slotsOf(song, song.order[0]) == SlotGrid{});
-    for (int row = 0; row < rowCount; ++row)
-        CHECK(shownNumber(song.order[0].at(row).value()) == row);
+    CHECK(song.order[0] == Column::with(patternWithNumber(0)));
+    REQUIRE(song.patterns.size() == 1);
+    CHECK(shownNumber(song.patterns[0].id) == 0);
 }
 
 TEST_CASE("the tracks of a new song leave room for twelve of them")
@@ -58,7 +59,7 @@ TEST_CASE("the tracks of a new song leave room for twelve of them")
 
 TEST_CASE("a song that plays a missing pattern is not sound")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(PatternId{7}));
     CHECK(findProblem(song) != std::nullopt);
     song.order.back() = Column::with(PatternId{1});
@@ -69,7 +70,7 @@ TEST_CASE("a song that plays a missing pattern is not sound")
 
 TEST_CASE("a place in the order may have empty slots, but not only those")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(PatternId{2}, 3));
     CHECK(findProblem(song) == std::nullopt);
     song.order.back() = Column{};
@@ -78,7 +79,7 @@ TEST_CASE("a place in the order may have empty slots, but not only those")
 
 TEST_CASE("with Track Lock on, the number in a note does not count, and off, it does")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     const Note note{.pitch = Pitch{50}, .instrument = InstrumentNumber{99}, .velocity = Velocity{9}, .glide = true};
     song.patterns.at(0).at({1, 5}) = note;
     song.order.at(0).at(2) = song.patterns.at(0).id;
@@ -96,7 +97,7 @@ TEST_CASE("with Track Lock on, the number in a note does not count, and off, it 
 
 TEST_CASE("the patterns of a place lie below each other")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column{.patterns = {PatternId{2}, std::nullopt, PatternId{1}, PatternId{2}}});
     song.findPattern(PatternId{1})->at({0, 5}) = Stop{};
     song.findPattern(PatternId{2})->at({2, 7}) = Note{};
@@ -123,7 +124,7 @@ TEST_CASE("the earliest pattern break decides how many steps play")
 
 TEST_CASE("the earliest break in any row ends the whole place")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     const auto played = [&] { return playedStepCount(song, song.order[0]); };
     CHECK(played() == 32);
     slotIn(song, 0, {.track = 1, .step = 20}) = PatternBreak{};
@@ -153,7 +154,7 @@ TEST_CASE("a song keeps settings from a newer app, but no number that is not fin
 
 TEST_CASE("a song holds up to 1,000 patterns and 500 positions")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     for (int number = rowCount; number < 1000; ++number)
         song.patterns.push_back({.id = patternWithNumber(number)});
     while (song.order.size() < 500)
@@ -169,7 +170,7 @@ TEST_CASE("a song holds up to 1,000 patterns and 500 positions")
 
 TEST_CASE("patterns have numbers from 0 to 999, with gaps, and stand in their order")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.push_back({.id = patternWithNumber(40)});
     song.patterns.push_back({.id = patternWithNumber(999)});
     CHECK(findProblem(song) == std::nullopt);
@@ -262,7 +263,7 @@ TEST_CASE("a saved sound may be a copy of an instrument, because it never plays 
 
 TEST_CASE("equal patterns, places or sounds that change places are equal, but not the same")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Song swapped = song;
     CHECK(haveSameIdentities(song, swapped));
@@ -283,7 +284,7 @@ TEST_CASE("equal patterns, places or sounds that change places are equal, but no
 
 TEST_CASE("a copy that did not get its own identity is a problem")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(PatternId{1}));
     CHECK(findProblem(song) == std::nullopt);
     song.order.push_back(song.order[0]);

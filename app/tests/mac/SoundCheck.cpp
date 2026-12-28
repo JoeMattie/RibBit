@@ -19,6 +19,7 @@
 #include "app.h"
 #include "core/playback/Timing.h"
 #include "mac/MacDropouts.h"
+#include "tests/support/Songs.h"
 
 #include <CoreAudio/CoreAudio.h>
 #include <mach/mach_time.h>
@@ -55,7 +56,7 @@ struct Options {
 // eleven tracks play on every step, on the right side only, to give the processor real work.
 Song busySong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{tempo};
     song.instruments = {Instrument{.name = "Click", .controls = {{"pan", -100.0}, {"release", 10.0}}},
                         Instrument{.name = "Busy", .controls = {{"pan", 100.0}, {"release", 2000.0}}}};

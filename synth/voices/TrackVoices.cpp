@@ -70,7 +70,10 @@ void TrackVoices::cutOffFading()
             voice.cutOff();
 }
 
-void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
+void TrackVoices::addTo(StereoBlock out,
+    std::span<const InstrumentSound> instruments,
+    double framesPerStep,
+    const std::optional<OscillatorSolo>& solo)
 {
     for (Voice& voice : voices) {
         if (!voice.isActive() || voice.hasLeftSong())
@@ -79,6 +82,7 @@ void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instru
         if (!sound)
             voice.cutOff();
         voice.follow(sound, framesPerStep);
+        voice.hearOnly(solo);
         voice.addTo(out);
     }
     leftovers.addTo(out);

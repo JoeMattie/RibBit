@@ -158,13 +158,8 @@ Song makeNewSong()
     Song song;
     song.name = "New song";
     song.instruments.push_back({.name = "Instrument 1", .isDrum = false, .controls = {}});
-    Column& first = song.order.emplace_back();
-    for (int row = 0; row < rowCount; ++row) {
-        Pattern pattern;
-        pattern.id = patternWithNumber(row);
-        first.at(row) = pattern.id;
-        song.patterns.push_back(pattern);
-    }
+    song.patterns.push_back({.id = patternWithNumber(0)});
+    song.order.push_back(Column::with(patternWithNumber(0)));
     return song;
 }
 
