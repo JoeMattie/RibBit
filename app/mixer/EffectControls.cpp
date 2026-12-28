@@ -119,7 +119,7 @@ void EffectControls::show(const Effect& effect)
         handOverKeyboard(row, nextBox);
         for (const auto& setting : row.settings) {
             auto* box = sliders[nextBox++];
-            box->setVisible(setting.isShown(effect));
+            box->setVisible(!isBox && setting.isShown(effect));
             if (!box->isVisible())
                 box->endDrag();
             box->setEnabled(setting.counts(effect));
@@ -162,6 +162,15 @@ void EffectControls::showHint(const juce::String& hintToShow)
     repaint();
 }
 
+void EffectControls::standAsBox(bool isBoxNow)
+{
+    isBox = isBoxNow;
+    for (auto* button : buttons)
+        button->setVisible(!isBox);
+    show(shown);
+    repaint();
+}
+
 void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
@@ -177,11 +186,12 @@ int EffectControls::rowHeight() const
 
 void EffectControls::paint(juce::Graphics& g)
 {
-    if (pedal != nullptr)
+    if (design() != nullptr)
         return;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
-    const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
+    const int rows = isBox ? 0 : static_cast<int>(kind.rows.size());
+    const auto underRows = getLocalBounds().withTrimmedTop(rows * rowHeight());
     const auto text = hint.isNotEmpty() ? hint : juce::String{kind.note};
     const int lines = hint.isNotEmpty() ? 5 : 2;
     g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);

@@ -172,6 +172,11 @@ void EffectChain::startAfresh(bool ringsBefore)
     soundRingsBefore = ringsBefore;
 }
 
+bool EffectChain::goesBySteps() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return place.passage.pumper.hasTracks(); });
+}
+
 bool EffectChain::isRinging() const
 {
     return std::ranges::any_of(places, &Place::isRinging);

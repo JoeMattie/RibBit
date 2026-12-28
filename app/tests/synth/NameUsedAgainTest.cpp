@@ -154,7 +154,9 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
         {
             rig.turnTuneTo(5);
             rig.pressSaveAs();
-            CHECK(rig.nameField().getText() == "Beta");
+            CHECK(rig.nameField().getText() == "Beta 2");
+            rig.nameField().setText("Beta");
+            rig.settle();
             test::letTimeGoBy(600);
             test::press(rig.page->titleRow(), "Replace");
             CHECK(rig.kept() == "Alfa: 2, Beta: 5");
@@ -247,8 +249,7 @@ TEST_CASE("in an opened song the name decides, and the question before Delete na
     CHECK(rig.shownSoundName() == "Alfa (changed)");
     CHECK(rig.offers("Rename"));
     rig.pressSaveAs();
-    CHECK(rig.nameField().getText() == "Alfa");
-    test::buttonNamed(rig.page->titleRow(), "Replace");
+    CHECK(rig.nameField().getText() == "Alfa 2");
     test::press(rig.page->titleRow(), "Cancel");
     rig.deleteSound("Alfa");
     CHECK(rig.kept() == keptAfterDelete);

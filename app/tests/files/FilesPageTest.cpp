@@ -1,4 +1,5 @@
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 
@@ -586,7 +587,7 @@ TEST_CASE("the next click of a double click on an answer does not reach the SONG
     SUBCASE("Delete")
     {
         rig.click(rig.placeOf("Delete"));
-        juce::Thread::sleep(600); // The question has to have been there for half a second.
+        test::letTimeGoBy(600); // The question has to have been there for half a second.
         label = "Delete";
     }
     const auto place = rig.placeOfAnswer(label);
@@ -713,7 +714,7 @@ struct LateQuestion : LongListPage {
         edit(98);
         click(place);
         clickAgain(place);
-        juce::Thread::sleep(1100);
+        test::letTimeGoBy(1100);
         REQUIRE(box() == nullptr);
         REQUIRE(saves() == 1);
         keeper->endSaveWell();
@@ -759,7 +760,7 @@ TEST_CASE("a question that comes late is not answered by presses that were made 
         press();
         CHECK(rig.saves() == 1);
         REQUIRE(rig.isAsking());
-        juce::Thread::sleep(number < presses ? 300 : 1100); // The first is far below the double-click time of a second.
+        test::letTimeGoBy(number < presses ? 300 : 1100); // The first is far below the double-click time of a second.
     }
     press();
     CHECK_FALSE(rig.isAsking());
@@ -794,7 +795,7 @@ TEST_CASE("an uneven run of presses answers nothing, also when the double-click 
     // after the question.
     const auto pressInVain = [&](int pause) {
         CAPTURE(pause);
-        juce::Thread::sleep(pause);
+        test::letTimeGoBy(pause);
         press(pause);
         CHECK(rig.keeper->allSaves.empty());
         REQUIRE(rig.box() != nullptr);
@@ -803,7 +804,7 @@ TEST_CASE("an uneven run of presses answers nothing, also when the double-click 
     pressInVain(300);
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
     pressInVain(50);
-    juce::Thread::sleep(700);
+    test::letTimeGoBy(700);
     press(700);
     CHECK(rig.asked().isEmpty());
     CHECK(rig.keeper->allSaves.size() == savesAtTheEnd);
@@ -814,7 +815,7 @@ TEST_CASE("a question that comes late takes Return after a short rest, and Cance
     LateQuestion rig;
     SUBCASE("Return")
     {
-        juce::Thread::sleep(700);
+        test::letTimeGoBy(700);
         rig.type(KeyPress{KeyPress::returnKey});
         CHECK(rig.saves() == 2);
     }
@@ -840,7 +841,7 @@ TEST_CASE("a double click on Save opens only the chosen song, also when saving t
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOfAnswer("Save and open");
-    juce::Thread::sleep(600); // The question has to have been there for half a second.
+    test::letTimeGoBy(600); // The question has to have been there for half a second.
     rig.keeper->events.clear();
     rig.keeper->holdsSavesBack = true;
     rig.click(place);
@@ -883,7 +884,8 @@ TEST_CASE("a double click on an answer does not answer the next question too")
     SUBCASE("a click on an answer that loses something counts when that time and the half second are over")
     {
         const auto place = ask({{"Keep"}, {"Delete", true}});
-        juce::Thread::sleep(1100); // The click that did not count began a wait of its own.
+        // The click that did not count began a wait of its own. This is the one test of it on a real clock.
+        test::waitInRealTime(1100);
         juce::MouseEvent::setDoubleClickTimeout(500);
         rig.click(place);
         CHECK(rig.box() == nullptr);
@@ -914,7 +916,7 @@ TEST_CASE("a double click on Save does not try again when saving has failed")
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save and open"));
-    juce::Thread::sleep(600); // The question has to have been there for half a second.
+    test::letTimeGoBy(600); // The question has to have been there for half a second.
     rig.keeper->nextTroubles = {SaveTrouble::other};
     rig.click(place);
     REQUIRE(rig.asked().contains("was not saved"));
@@ -976,7 +978,7 @@ TEST_CASE("a question lies over the whole page until it is answered")
     SUBCASE("the next question takes its place")
     {
         rig.keeper->failingDrops = 1;
-        juce::Thread::sleep(600); // The question has to have been there for half a second.
+        test::letTimeGoBy(600); // The question has to have been there for half a second.
         rig.press(*rig.box(), "Don't save");
         REQUIRE(rig.box() != nullptr);
         CHECK(rig.box()->getTitle() == "The recovery copy could not be deleted.");
@@ -1132,15 +1134,40 @@ TEST_CASE("behind the SONG window, no shortcut changes the song")
     CHECK(rig.app.editor.song() != before); // The key does work when the grid can be seen.
 }
 
-TEST_CASE("the keys that close the app get past the SONG window")
+TEST_CASE("the keys that close the app get past the SONG window, a message and a question")
 {
-    PageRig rig;
-    rig.openSongWindow();
-    for (const auto& key : {KeyPress{'q', command, 0}, KeyPress{'w', command, 0},
-                            KeyPress{KeyPress::F4Key, juce::ModifierKeys::altModifier, 0}}) {
-        CAPTURE(key.getTextDescription());
-        // When nothing in the window uses a key, the system does.
-        CHECK_FALSE(rig.window.getPeer()->handleKeyPress(key));
+#if JUCE_MAC
+    constexpr int keyOfWindow = 'w'; // macOS does nothing with Cmd+W here.
+#else
+    constexpr int keyOfWindow = 0;
+#endif
+    const auto message = questions::nothingToExport({ErrorKind::refused, "No notes."});
+    const auto choice = questions::saveChanges("Bus");
+    for (const auto& inFront : {std::optional<Question>{}, std::optional{message}, std::optional{choice}}) {
+        for (const auto& key : {KeyPress{'q', command, 0}, KeyPress{'w', command, 0},
+                                KeyPress{KeyPress::F4Key, juce::ModifierKeys::altModifier, 0}}) {
+            CAPTURE(key.getTextDescription());
+            CAPTURE(inFront.value_or(Question{}).title);
+            PageRig rig;
+            int closed = 0;
+            rig.window.onClose = [&] { rig.desk.close([&closed] { ++closed; }); };
+            rig.openSongWindow();
+            if (inFront) {
+                rig.desk.ask(*inFront, {});
+                rig.settle();
+                REQUIRE(rig.box() != nullptr);
+            }
+
+            const auto isUsed = rig.window.getPeer()->handleKeyPress(key);
+            CHECK(isUsed == key.isKeyCode(keyOfWindow));
+            if (!isUsed)
+                rig.window.closeButtonPressed(); // When nothing in the window uses a key, the system does.
+            rig.settle();
+            const auto isChoice = inFront && !inFront->isMessage();
+            CHECK(closed == (isChoice ? 0 : 1));
+            CHECK(rig.desk.isClosingHeldUp() == isChoice);
+            CHECK((rig.box() != nullptr) == isChoice);
+        }
     }
 }
 

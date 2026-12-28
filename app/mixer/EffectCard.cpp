@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "LargeView.h"
 #include "pedals/OceanReverb.h"
+#include "pedals/StereoPumper.h"
 
 #include <cmath>
 
@@ -131,10 +132,11 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool isSameSea = hasOcean() && isSwitchedOn(before) == isSwitchedOn(effect); // Whatever the settings are.
+    const bool showsNoSettings = hasOcean() || hasStereo();
+    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSameSea)
+    else if (pedal != nullptr && before != effect && !isSamePicture)
         repaint(pedal->screen);
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
@@ -171,7 +173,17 @@ void EffectCard::changeKind()
 void EffectCard::showSquashed(float decibels)
 {
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
-    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+    const int level = stereoLevel(decibels);
+    const bool hasOtherRadar = std::exchange(sound.squashed, seen) != seen;
+    const bool hasOtherLevel = std::exchange(sound.stereoLevel, level) != level;
+    if ((hasStereo() ? hasOtherLevel : hasOtherRadar) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::danceTo(std::optional<int> halfSteps)
+{
+    const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
+    if (isNew && hasStereo() && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -203,6 +215,13 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
     nameEdit();
 }
 
+void EffectCard::standAsBox(bool isBox)
+{
+    for (auto* each : controls)
+        each->standAsBox(isBox);
+    changeKind();
+}
+
 void EffectCard::showEditInNote(bool isInNote)
 {
     if (std::exchange(isEditInNote, isInNote) != isInNote)
@@ -218,8 +237,9 @@ void EffectCard::nameEdit()
     edit.setTitle(leadsBack ? "Back to all effects"
                             : "Edit " + getName() + (edit.isInNote() ? ", changed by the note" : ""));
     glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
-    const juce::String opens = isOnPedal ? "Shows the sound in " + getName() + " large, over the sends."
-                                         : "Shows all settings of " + getName() + ".";
+    const juce::String opens = isOnPedal && controlsBehindEdit(shown).empty()
+                                   ? "Shows the sound in " + getName() + " large, over the sends."
+                                   : "Shows all settings of " + getName() + ".";
     const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
         button->setTooltip(isLargeViewOpen ? closes : opens);
@@ -263,10 +283,12 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->body.draw(g, {});
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
-    g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
-    g.setFont(look::font::label());
-    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    if (!pedal->place.isEmpty()) {
+        g.setFont(look::font::heading());
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
+        g.setFont(look::font::label());
+        drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    }
     pedal->paintName(g);
 }
 

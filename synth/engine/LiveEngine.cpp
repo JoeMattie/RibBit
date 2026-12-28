@@ -600,10 +600,10 @@ std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
     return inView->nextStepCrossing(reader);
 }
 
-std::optional<StepCrossing> LiveEngine::nextStepCrossingInBackground()
+std::optional<StepCrossing> LiveEngine::nextStepCrossingInBackground(StepReader reader)
 {
     OpenSong* other = inBackground();
-    return other ? other->nextStepCrossing(StepReader::line) : std::nullopt;
+    return other ? other->nextStepCrossing(reader) : std::nullopt;
 }
 
 std::optional<StepCrossing> LiveEngine::OpenSong::nextStepCrossing(StepReader reader)

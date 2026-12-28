@@ -7,6 +7,7 @@ set(sources
     EqDesign.cpp
     EqEffect.cpp
     FilterEffect.cpp
+    GateEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
     MaximizerEffect.cpp
@@ -29,6 +30,7 @@ set(tests
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
+    tests/GateEffectTest.cpp
     tests/HeardEffectsTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
