@@ -279,7 +279,6 @@ std::vector<Crossing> allCrossings(double tune)
             soundNote(below)(tape);
         }});
     }
-    all.push_back({"Roll", {{"chord", "major"}, {"roll", "8_per_step"}}});
     all.push_back({"arpeggiator", {{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0},
                                    {"arpeggio_speed", "8_per_step"}}});
     const Settings together{
@@ -421,9 +420,9 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
     }
 }
 
-TEST_CASE("Chord and Roll count from the next note, so a note that sounds does not change at all")
+TEST_CASE("an old Chord counts from the next note, so a note that sounds does not change at all")
 {
-    const Settings chord{{"chord", "major"}, {"roll", "off"}};
+    const Settings chord{{"chord", "major"}};
     const auto record = [&](const Change& change) {
         Tape tape(songWith({sine(chord)}));
         tape.player.sound(0, c2);
@@ -438,11 +437,9 @@ TEST_CASE("Chord and Roll count from the next note, so a note that sounds does n
             std::vector(tape.left.begin() + static_cast<std::ptrdiff_t>(unchanged), tape.left.end()));
     };
     const auto untouched = record([](Tape&) {});
-    using Choice = std::pair<std::string, std::string>;
-    for (const Choice& choice : {Choice{"chord", "off"}, Choice{"chord", "minor"}, Choice{"roll", "8_per_step"}}) {
-        CAPTURE(choice.first);
-        CAPTURE(choice.second);
-        const auto turned = record(setControl(choice.first, choice.second));
+    for (const std::string choice : {"off", "minor"}) {
+        CAPTURE(choice);
+        const auto turned = record(setControl("chord", choice));
         CHECK(std::ranges::equal(turned.first, untouched.first));
         CHECK_FALSE(std::ranges::equal(turned.second, untouched.second));
     }

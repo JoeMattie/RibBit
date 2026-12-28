@@ -8,28 +8,54 @@ constexpr int titleGap = 4;
 constexpr int gapBetweenGroups = 14;
 constexpr int saveWidth = 84;
 constexpr int drumWidth = 88;
+constexpr int arpWidth = 66;
 constexpr int holdWidth = 124;
 
-class DrumButton final : public juce::ToggleButton {
-public:
-    using juce::ToggleButton::ToggleButton;
+// Until somebody chooses another folder. So a sound goes along when they give away the song.
+const SoundFolder whereToSave{SoundFolder::Kind::song};
 
-    std::function<void()> onPress;
-    std::function<void()> onRelease;
+// Switches something for the whole sound. It counts only for the sound that was open when the press began.
+class SoundSwitch final : public juce::ToggleButton {
+public:
+    using IsOn = bool (OpenInstrument::*)() const;
+    using Switch = void (OpenInstrument::*)(bool);
+
+    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
+        : juce::ToggleButton(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+    {
+    }
+
+    void refresh()
+    {
+        setEnabled(instrument.sound() != nullptr);
+        setToggleState((instrument.*isOn)(), juce::dontSendNotification);
+    }
 
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (onPress)
-            onPress();
+        pressedOn = instrument.soundHere();
         juce::ToggleButton::mouseDown(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
         juce::ToggleButton::mouseUp(event);
-        if (onRelease)
-            onRelease();
+        pressedOn.reset();
     }
+
+    void clicked() override
+    {
+        const auto sound = std::exchange(pressedOn, std::nullopt);
+        if (!sound || instrument.isStillOn(sound))
+            (instrument.*setOn)(getToggleState());
+        refresh(); // It can be refused.
+    }
+
+private:
+    OpenInstrument& instrument;
+    IsOn isOn;
+    Switch setOn;
+    std::optional<OpenInstrument::SoundAt> pressedOn; // Not for a key or a screen reader.
 };
 } // namespace
 
@@ -52,19 +78,9 @@ public:
         };
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
-        drum.onPress = [this] { drumSound = instrument.soundHere(); };
-        drum.onRelease = [this] { drumSound.reset(); };
-        drum.onClick = [this] {
-            const auto sound = std::exchange(drumSound, std::nullopt);
-            if (sound && !instrument.isStillOn(sound)) {
-                drum.setToggleState(instrument.isDrum(), juce::dontSendNotification);
-                return;
-            }
-            instrument.setDrum(drum.getToggleState());
-            drum.setToggleState(instrument.isDrum(), juce::dontSendNotification); // It can be refused.
-        };
-        saveAs.setTooltip("Keeps this sound as a preset of your own, for this song and others");
+        saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
+        arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
         naming.onClose = [this] {
             showNaming(false);
             onNamingEnd();
@@ -75,7 +91,7 @@ public:
         };
 
         for (auto* component :
-             std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &hold})
+             std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &arp, &hold})
             addAndMakeVisible(component);
         addChildComponent(naming);
         addChildComponent(folderNaming);
@@ -91,8 +107,11 @@ public:
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         name.setTooltip(listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         saveAs.setEnabled(sound != nullptr);
-        drum.setEnabled(sound != nullptr);
-        drum.setToggleState(instrument.isDrum(), juce::dontSendNotification);
+        drum.refresh();
+        arp.refresh();
+        const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
+        if (std::exchange(arpIsInNote, isInNote) != isInNote)
+            repaint(); // The ring around it.
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
@@ -111,21 +130,21 @@ public:
     }
     bool isNamingFolder() const { return showsFolderNaming; }
 
-    void ownPresetsChanged()
+    void listChanged()
     {
         if (soundToName)
-            naming.ownPresetsChanged();
+            naming.listChanged();
         if (isNamingFolder())
-            folderNaming.ownPresetsChanged();
+            folderNaming.listChanged();
         if (drawing.isOn())
-            namingWave.ownPresetsChanged();
+            namingWave.listChanged();
     }
 
     bool isNaming() const { return soundToName || isNamingFolder(); }
     // False once another sound was chosen. The name that is being typed was not meant for that one.
     bool isNamingOpenSound() const { return soundToName && soundToName == openSound(); }
     // While a sound is being saved.
-    std::optional<std::string> folderToSaveIn() const { return soundToName ? naming.folderToSaveIn() : std::nullopt; }
+    std::optional<SoundFolder> folderToSaveIn() const { return soundToName ? naming.folderToSaveIn() : std::nullopt; }
 
     void resized() override
     {
@@ -144,12 +163,19 @@ public:
         };
         placeLast(hold, holdWidth, look::size::gap);
         namingWave.setBounds(area);
+        placeLast(arp, arpWidth, look::size::gap);
         placeLast(drum, drumWidth, gapBetweenGroups);
         placeLast(saveAs, saveWidth, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
         name.setBounds(area);
+    }
+
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        if (arpIsInNote && arp.isVisible())
+            look::drawInNote(g, arp.getBounds());
     }
 
     std::function<void()> onNamingEnd;
@@ -177,7 +203,7 @@ private:
         folderNaming.setVisible(isNamingFolder());
         naming.setVisible(soundToName && !isNamingFolder());
         namingWave.setVisible(!isNaming() && drawing.isOn());
-        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum})
+        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &arp})
             component->setVisible(!isNaming() && !drawing.isOn());
         hold.setVisible(!isNaming()); // One wants to hear what one draws.
     }
@@ -186,11 +212,12 @@ private:
     const WaveDrawing& drawing;
     std::optional<NamedSound> soundToName;
     bool showsFolderNaming = false;
-    std::optional<OpenInstrument::SoundAt> drumSound;
     InstrumentPicker picker;
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
-    DrumButton drum{"Drum"};
+    SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
+    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator};
+    bool arpIsInNote = false;
     HoldToHearButton hold;
 };
 
@@ -211,7 +238,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
-    sounds.onSaveInto = [this](const std::string& folder) {
+    sounds.onSaveInto = [this](const SoundFolder& folder) {
         title->naming.saveInto(folder, instrument.suggestName(folder));
         refresh();
     };
@@ -257,10 +284,9 @@ void SynthPage::show(Shows view)
     refresh();
 }
 
-void SynthPage::changeListenerCallback(juce::ChangeBroadcaster* source)
+void SynthPage::changeListenerCallback(juce::ChangeBroadcaster*)
 {
-    if (source == &instrument.presets().own().changes)
-        title->ownPresetsChanged();
+    title->listChanged(); // The song keeps some of the sounds too.
     refresh();
 }
 
@@ -286,8 +312,9 @@ void SynthPage::refresh()
     // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
     // try others.
     isChoosingForNew = isChoosingForNew || instrument.isEmptySlot();
-    if (const auto folder = title->folderToSaveIn(); folder && !instrument.presets().hasOwnFolder(*folder))
-        title->naming.saveInto({}, instrument.suggestName({})); // It could not be made on the disk.
+    if (const auto folder = title->folderToSaveIn();
+        folder && folder->kind == SoundFolder::Kind::own && !instrument.presets().hasOwnFolder(folder->name))
+        title->naming.saveInto(whereToSave, instrument.suggestName(whereToSave)); // It could not be made on the disk.
     const auto folderToSaveIn = title->folderToSaveIn();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (numberChanged || soundChanged || showsSounds)
@@ -314,15 +341,14 @@ void SynthPage::startSavingAs()
     if (instrument.sound() == nullptr)
         return;
     title->showNaming(true);
-    const auto folder = instrument.folderToSaveIn();
-    title->naming.openForSaving(
-        folder, instrument.suggestName(folder), [this](const juce::String& chosen, auto toReplace) -> Status {
-            if (!title->isNamingOpenSound())
-                return Done{};
-            const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
-            refresh();
-            return saved;
-        });
+    title->naming.openForSaving(whereToSave, instrument.suggestName(whereToSave),
+                                [this](const juce::String& chosen, const auto& toReplace) -> Status {
+                                    if (!title->isNamingOpenSound())
+                                        return Done{};
+                                    const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
+                                    refresh();
+                                    return saved;
+                                });
     refresh();
 }
 
@@ -331,17 +357,18 @@ void SynthPage::startRenaming()
     refresh();
     const auto* sound = instrument.sound();
     const auto preset = instrument.preset();
-    if (sound == nullptr || !preset || !preset->isOwn)
+    if (sound == nullptr || !preset || preset->isBuiltIn())
         return;
     title->showNaming(true);
     // The instrument can be called something else.
-    title->naming.openForRenaming(preset->id(), [this](const juce::String& chosen, auto) -> Status {
-        if (!title->isNamingOpenSound())
-            return Done{};
-        const auto renamed = instrument.renamePreset(chosen);
-        refresh();
-        return renamed;
-    });
+    title->naming.openForRenaming(toText(preset->sound->name), preset->folder,
+                                  [this](const juce::String& chosen, const auto&) -> Status {
+                                      if (!title->isNamingOpenSound())
+                                          return Done{};
+                                      const auto renamed = instrument.renamePreset(chosen);
+                                      refresh();
+                                      return renamed;
+                                  });
 }
 
 void SynthPage::startNewFolder()
@@ -364,8 +391,9 @@ void SynthPage::drawingBeganOrEnded()
     title->showNaming(false);
     if (drawing.isOn())
         title->namingWave.openBesideWork(
-            idOfOwnWave(drawing.suggestName().toStdString()),
-            [this](const juce::String& name, auto toReplace) { return drawing.save(name, toReplace); });
+            idOfOwnWave(drawing.suggestName().toStdString()), [this](const juce::String& name, const auto& toReplace) {
+                return drawing.save(name, toReplace ? std::get<OwnPresetNumber>(*toReplace) : 0);
+            });
     refresh();
 }
 

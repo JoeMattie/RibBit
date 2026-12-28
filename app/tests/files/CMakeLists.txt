@@ -22,12 +22,12 @@ iconsequence_app_test(files SOURCES
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp SeveralSongsTest.cpp
     VersionModeTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp SkinSettingsTest.cpp
-    UnsafeDriveTest.cpp
+    SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
 # Where the example files are, only for those who read them. A full path is different in each folder of the project, so
 # a compiler cache could not share what it compiles for the others.
-set_source_files_properties(NewerSoundsTest.cpp RealDiskTest.cpp RecoveredPlaceTest.cpp SelectedPictureTest.cpp
-    SongPreviewTest.cpp
+set_source_files_properties(NewerSoundsTest.cpp OldChordsTest.cpp RealDiskTest.cpp RecoveredPlaceTest.cpp
+    SelectedPictureTest.cpp SongPreviewTest.cpp
     PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests")
 
 if(WIN32)

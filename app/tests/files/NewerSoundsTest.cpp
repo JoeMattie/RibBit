@@ -85,6 +85,7 @@ struct NewerSoundsRig {
     void saveAs(const juce::String& name, const juce::String& button = "Save")
     {
         app->press(page().titleRow(), "Save as");
+        app->press(page(), "Custom 1");
         auto& typed = test::find<juce::TextEditor>(page().titleRow(), "Name of the sound");
         typed.setText(name);
         app->settle(); // Now the button says Save, or Replace when a sound has this name.

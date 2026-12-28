@@ -109,7 +109,7 @@ struct ControlInfo {
     std::optional<double> offBelow = std::nullopt;
     bool ofWholeSound = false; ///< There is one for all oscillators together.
     bool cameLater = false; ///< A file has it only when it is not at its default. See SettingRule.
-    bool hidden = false; ///< The panel does not show it.
+    bool hidden = false; ///< It has no box among the others on the panel.
 };
 
 /// All controls, in the order of the Control list.

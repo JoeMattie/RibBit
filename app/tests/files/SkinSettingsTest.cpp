@@ -2,7 +2,7 @@
 
 #include "../OtherSkin.h"
 #include "QuickPage.h"
-#include "about/Logo.h"
+#include "files/OwnSkins.h"
 #include "look/Skins.h"
 #include "options/SkinSettings.h"
 #include "shell/Picture.h"
@@ -128,23 +128,6 @@ TEST_CASE("every card is large enough to tap and lies inside the section at both
     }
 }
 
-TEST_CASE("the logo lies on a dark plate in a light skin, and on nothing in a dark one")
-{
-    const auto cornerBesideLogo = [](const look::Skin& skin) {
-        const test::SkinForATest ofApp{skin};
-        Logo logo;
-        logo.setSize(Logo::columns * 4 + 20, Logo::rows * 4 + 4);
-        const auto image = logo.createComponentSnapshot(logo.getLocalBounds());
-        return image.getPixelAt(Logo::columns * 4 + 2, logo.getHeight() / 2);
-    };
-    for (const auto& [name, skin] : look::readyMadeSkins()) {
-        CAPTURE(name);
-        const auto isLight = skin.panel.getPerceivedBrightness() > 0.5f;
-        CHECK(isLight == (name == "Daylight"));
-        CHECK(cornerBesideLogo(skin) == (isLight ? skin.logoPlate : juce::Colour{}));
-    }
-}
-
 namespace {
 // Notes of every pitch and of many instruments, stops, and automation notes behind them.
 Song songToLookAt()
@@ -207,11 +190,18 @@ TEST_CASE("pictures of the app in every skin")
         press("Randomize");
         save("skins-own-picker-" + juce::String{skin});
         press("Buttons"); // Closes the picker.
+        rig.app.ownSkins.save(*look::chosenOwnSkin(rig.app.settings), [](const auto&) {});
+        rig.settle(); // The page takes over the file, and closes what is open under a button.
         press("Options");
         press("Settings");
         press("Skins");
         save("skins-own-section-" + juce::String{skin});
         look::choose(look::readyMadeSkins().front(), rig.app.settings, rig.window);
+    }
+    // On both sides of the lightness at which the logo changes.
+    for (const auto& [name, panels] : {std::pair{"just-below", 0xff467e8cu}, std::pair{"just-above", 0xff477f8du}}) {
+        look::changeSkin(skinOf(look::OwnSkin{.madeFrom = "RibBit", .panels = juce::Colour{panels}}), rig.window);
+        save("skins-logo-" + juce::String{name});
     }
     press("Options");
     press("About");

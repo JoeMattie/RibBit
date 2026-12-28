@@ -44,9 +44,9 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
 }
 
 // What the page shows in this part of something on it.
-juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part)
+juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part, float scale = 1.0f)
 {
-    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, 1.0f);
+    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, scale);
 }
 
 // A button without its edge and without the bar at the bottom that says "on".
@@ -98,7 +98,11 @@ Song songToMix()
     return song;
 }
 
-constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
+constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
+// A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
+// and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
+constexpr double isLeftOfThinStroke = 3;
+constexpr float untilStrokesFillPixels = 4;
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
@@ -205,9 +209,12 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
                     const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
-                    const auto image = drawn(page, button(track, name), wordOf(button(track, name)));
+                    const auto word = wordOf(button(track, name));
+                    const auto image = drawn(page, button(track, name), word);
                     CHECK(image.getPixelAt(0, 0) == fill);
-                    CHECK(strongestContrast(image, fill) >= canBeRead);
+                    CHECK(strongestContrast(image, fill) >= isLeftOfThinStroke);
+                    const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
+                    CHECK(strongestContrast(enlarged, fill) >= canBeRead);
                     const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
                     CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
                 }

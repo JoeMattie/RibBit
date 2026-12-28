@@ -46,6 +46,8 @@ TEST_CASE("every control in the real table is on the page and changes its own se
 {
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
+    rig.instrument.setArpeggiator(true); // Or its pitches are grey.
+    rig.settle();
     for (const auto& info : controlTable()) {
         CAPTURE(info.id);
         if (info.hidden) {
@@ -197,7 +199,7 @@ TEST_CASE("every control has a name for screen readers and a tooltip")
     SynthRig rig{controlTable(), builtInPresets()};
     REQUIRE(rig.instrument.saveAs("Mine").ok()); // Also shows the buttons for own sounds.
     rig.openPage();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     int checked = 0;
     const std::function<void(juce::Component&)> check = [&](juce::Component& parent) {
         for (auto* child : parent.getChildren()) {

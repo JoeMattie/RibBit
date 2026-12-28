@@ -101,6 +101,23 @@ TEST_CASE("new sounds go to the end, and one that is saved over keeps its place"
         == std::vector<std::string>{"Kick 1", "ANOTHER", "Kick 2"});
 }
 
+TEST_CASE("each saved sound can be told from every other, and stays the same one with another name or other settings")
+{
+    Editor editor{songWithTwoSounds()};
+    for (const char* name : {"Kick 1", "Kick 2"})
+        REQUIRE(editor.apply(saveSound(first, name)).ok());
+    const Identity one = editor.song().savedSounds[0].sound;
+    const Identity two = editor.song().savedSounds[1].sound;
+    CHECK(one != two);
+    CHECK(one != editor.song().instruments[0].sound);
+    CHECK(two != editor.song().instruments[0].sound);
+
+    REQUIRE(editor.apply(saveSoundOver("Kick 1", second, "Bass")).ok());
+    REQUIRE(editor.apply(renameSavedSound("Bass", "Low")).ok());
+    CHECK(editor.song().savedSounds[0].sound == one);
+    CHECK(editor.song().savedSounds[1].sound == two);
+}
+
 TEST_CASE("renaming and deleting a saved sound changes no instrument")
 {
     Editor editor{songWithTwoSounds()};
