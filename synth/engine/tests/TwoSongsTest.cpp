@@ -179,6 +179,28 @@ TEST_CASE("the metronome and half speed count for both songs, also for one that 
     }
 }
 
+TEST_CASE("the meters show the song in view, and after a change only what it has sounded like since then")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    rig.engine.play(startOfSong(song));
+    rig.openSecond(songWithNotes(60));
+    rig.sound.hear(rig.engine, blocksInStep);
+    const Levels whileSilent = rig.engine.takeLevels();
+    CHECK(whileSilent.song == 0);
+    CHECK(std::ranges::all_of(whileSilent.tracks, [](float level) { return level == 0; }));
+    CHECK(whileSilent.left > 0); // Of everything that is heard.
+
+    rig.engine.changeSongs();
+    const Levels atFirst = rig.engine.takeLevels();
+    CHECK(atFirst.song == 0);
+    CHECK(std::ranges::all_of(atFirst.tracks, [](float level) { return level == 0; }));
+    rig.sound.hear(rig.engine, blocksInStep);
+    const Levels whilePlaying = rig.engine.takeLevels();
+    CHECK(whilePlaying.song > 0);
+    CHECK(std::ranges::any_of(whilePlaying.tracks, [](float level) { return level > 0; }));
+}
+
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
 {
     const Song song = songWithNotes(40);
