@@ -186,7 +186,7 @@ TEST_CASE("another song starts with its sends in place, and a changed song moves
     CHECK(steepest(changed) < 0.01f);
 }
 
-TEST_CASE("a reverb in the rack sounds for the tracks that send to it, and takes the place of a delay without its echoes")
+TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place of a delay without its echoes")
 {
     Rack rack;
     rack.song.effects[2] = Reverb{.length = ReverbLength{400}};
