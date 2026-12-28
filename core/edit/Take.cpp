@@ -35,7 +35,10 @@ bool goToSameStep(const StepVisit& one, const StepVisit& other)
 } // namespace
 
 Take::Take(const Editor& songEditor, Write write, Options playOptions)
-    : editor(songEditor), writeToSong(std::move(write)), options(std::move(playOptions))
+    : editor(songEditor),
+      writeToSong(std::move(write)),
+      options(std::move(playOptions)),
+      songBefore(songEditor.snapshot())
 {
 }
 
@@ -46,8 +49,54 @@ void Take::reach(const StepVisit& visit)
     visits.push_back(visit);
     if (visits.size() > mostVisitsKept)
         visits.pop_front();
-    for (int track = 0; track < trackCount; ++track)
+    for (int track = 0; track < trackCount; ++track) {
+        wipe(track, visit);
         follow(track, visit);
+    }
+}
+
+void Take::setWiping(bool shouldWipe)
+{
+    isWiping = shouldWipe;
+}
+
+void Take::wipeOn(std::vector<int> tracks)
+{
+    wipedTracks = std::move(tracks);
+}
+
+bool Take::isWipedOn(int track) const
+{
+    return isWiping && std::ranges::count(wipedTracks, track) > 0;
+}
+
+void Take::wipe(int track, const StepVisit& visit)
+{
+    if (isWipedOn(track) && isOld(track, visit))
+        write(track, visit, Empty{});
+}
+
+/// Whether a note or stop stands there that was in the song before the take.
+bool Take::isOld(int track, const StepVisit& visit) const
+{
+    const auto place = placeOf(track, visit);
+    if (!place || !canTakeNote(track, visit) || holds(newNotes, track, visit) || holds(newStops, track, visit))
+        return false;
+    const Slot& slot = *slotAt(track, visit);
+    const auto before = std::ranges::find(songBefore->patterns, place->pattern, &Pattern::identity);
+    return !isEmpty(slot) && before != songBefore->patterns.end() && before->at(place->slot) == slot;
+}
+
+Take::Silence Take::silenceAfter(const StepVisit& visit, const std::vector<int>& moreTracks) const
+{
+    const auto next = isWiping ? nextAfter(visit) : std::nullopt;
+    if (!next)
+        return {};
+    Silence silence{.visit = next->number};
+    for (int track = 0; track < trackCount; ++track)
+        if ((isWipedOn(track) || std::ranges::count(moreTracks, track) > 0) && isOld(track, *next))
+            silence.tracks.push_back(track);
+    return silence;
 }
 
 /// What this visit means for the key on this track, if there is one.
@@ -99,8 +148,11 @@ bool Take::press(int track, const Note& note, std::uint32_t visit)
         key = before;
         return false;
     }
-    for (const StepVisit& later : visits)
+    for (const StepVisit& later : visits) {
+        if (later.number > visit)
+            wipe(track, later);
         follow(track, later);
+    }
     return true;
 }
 
@@ -137,13 +189,21 @@ bool Take::isWaiting() const
 void Take::finishInSilence()
 {
     while (isWaiting()) {
-        const auto now = visits.empty() ? std::nullopt : positionOf(visits.back());
-        const auto next = now ? nextStep(editor.song(), *now, options()) : std::nullopt;
+        const auto next = visits.empty() ? std::nullopt : nextAfter(visits.back());
         if (!next)
             break;
-        reach({newestVisit() + 1, namePlace(editor.song(), *next->place), next->step});
+        reach(*next);
     }
     keys.fill(std::nullopt);
+}
+
+/// Where the song goes on from there. Empty when nothing can play.
+std::optional<StepVisit> Take::nextAfter(const StepVisit& visit) const
+{
+    const Song& song = editor.song();
+    const auto now = positionOf(visit);
+    const auto next = now ? nextStep(song, *now, options()) : std::nullopt;
+    return next ? std::optional(StepVisit{visit.number + 1, namePlace(song, *next->place), next->step}) : std::nullopt;
 }
 
 /// Null when the visit has not begun yet, and when that is too long ago.

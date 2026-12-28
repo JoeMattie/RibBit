@@ -38,7 +38,10 @@ public:
     };
 
     /// A key comes. Returns whether it has to wait. If not, it belongs to the keys that are held, or is the first.
-    bool press(const Key&, Time, bool areOthersHeld);
+    /// With `firstWaits`, that one waits as well, until no other key can come together with it.
+    bool press(const Key&, Time, bool areOthersHeld, bool firstWaits = false);
+    /// Whether a key that comes at this time belongs together with the last one.
+    bool isTogetherWithLast(Time) const;
     /// A key that a finger reaches by sliding is a press for the times, but it never waits.
     void pressTime(Time);
     /// One of these keys goes up, or one that they wait for.
@@ -50,10 +53,18 @@ public:
     /// Takes out those that have waited long enough. They belong to the keys that were held when they came.
     Keys takeSettled(Time now);
     Keys takeAll();
+    /// For a recording, where each held key has a place of its own until it goes up. Notes that one of these keys is
+    /// up, and decides nothing.
+    void lift(Press);
+    /// Takes out the first of them and those that it came together with, once they can wait for nothing more: no older
+    /// key is held, none of their own is down, or they have waited long enough. Empty before that.
+    Keys takeFirst(Time now, bool areOlderHeld);
     /// Asks for a track for each key that has none.
     void giveTracks(const std::function<bool(const Key&)>& give);
 
     bool contains(Press) const;
+    /// The one that came first, or Press::none.
+    Press oldest() const { return waiting.empty() ? Press::none : waiting.front().key.press; }
     /// Whether this key still waits and has no track yet.
     bool waitsWithoutTrack(Press) const;
     /// The first one that waits with this pitch and is still down, or Press::none.
@@ -69,11 +80,12 @@ private:
         Key key;
         Time cameAt;
         bool isFirstOfGroup; // The others of the group came together with it.
+        bool followsOthers;  // They were held when it came.
     };
     using Place = std::vector<WaitingKey>::iterator;
 
-    bool isTogetherWithLast(Time) const;
     Place endOfGroup(Place inGroup);
+    bool isSettled(Place group, Time now);
     Keys takeUntil(Place end);
 
     std::vector<WaitingKey> waiting; // From the oldest on.

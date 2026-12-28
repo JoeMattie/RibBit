@@ -87,7 +87,8 @@ public:
     // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
     // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
 
-    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays.
+    /// On this visit, the song leaves the track alone, as if its slot was empty. It is the one that somebody just
+    /// plays, or what it holds is about to be deleted.
     void leaveOut(int track, std::uint32_t visit);
     /// Lets go of the track when this visit begins, unless the song has something of its own there or before that. When
     /// that is a glide note there, the sound goes on in it, and is let go one step later.

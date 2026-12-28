@@ -33,6 +33,11 @@ void Logo::paint(juce::Graphics& g)
     // The gaps are much thinner than a pixel. They stay that thin, and only make the edges of the squares darker.
     const auto pixelsPerSquare = static_cast<float>(step);
     const auto all = justification.appliedToRectangle(juce::Rectangle{columns * step, rows * step}, area);
+    if (look::colour::logoPlate != look::colour::panel) {
+        g.setColour(look::colour::logoPlate);
+        g.fillRoundedRectangle(area.withRight(std::min(area.getRight(), all.getRight() + step)).toFloat(),
+                               pixelsPerSquare);
+    }
     for (const auto& square : squares) {
         g.setColour(square.colour);
         const juce::Point place{all.getX() + square.column * step, all.getY() + square.row * step};

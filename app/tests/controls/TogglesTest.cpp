@@ -37,6 +37,7 @@ TEST_CASE("the toggles start as Louie decided")
     CHECK_FALSE(toggles.isOn(Toggle::velocityChangesSelection));
     CHECK_FALSE(toggles.isOn(Toggle::tapMovesPlayhead));
     CHECK_FALSE(toggles.isOn(Toggle::twoRowKeyboard));
+    CHECK_FALSE(toggles.isOn(Toggle::recordingWipes));
     CHECK(toggles.playheadStyle() == PlayheadStyle::line);
     CHECK_FALSE(toggles.computerKeysPlayNotes());
 }

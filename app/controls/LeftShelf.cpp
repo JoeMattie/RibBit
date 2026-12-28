@@ -54,10 +54,10 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     setFocusContainerType(FocusContainerType::focusContainer);
 
     connectPlaying();
-    clear.setSignColour(look::colour::ribbitRed);
+    clear.setSignColour(&look::Skin::ribbitRed);
     connectEdit(clear, [this] { workspace.clear(); });
     for (auto* button : {&clone, &select})
-        button->setColourWhenOn(look::colour::ribbitRed);
+        button->setColourWhenOn(&look::Skin::ribbitRed);
     connect(clone, [this] { workspace.pressClone(); });
     connectEdit(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
     connect(select, [this] { workspace.pressSelect(); });

@@ -6,13 +6,16 @@
 
 namespace iconsequence {
 
-bool WaitingKeys::press(const Key& key, Time when, bool areOthersHeld)
+bool WaitingKeys::press(const Key& key, Time when, bool areOthersHeld, bool firstWaits)
 {
     const bool isTogether = isTogetherWithLast(when);
     lastPress = when;
-    if (!areOthersHeld || (waiting.empty() && isTogether))
+    if (areOthersHeld ? waiting.empty() && isTogether : !firstWaits)
         return false;
-    waiting.push_back({.key = key, .cameAt = when, .isFirstOfGroup = !isTogether});
+    waiting.push_back({.key = key,
+                       .cameAt = when,
+                       .isFirstOfGroup = !areOthersHeld || !isTogether,
+                       .followsOthers = areOthersHeld});
     return true;
 }
 
@@ -23,11 +26,9 @@ void WaitingKeys::pressTime(Time when)
 
 WaitingKeys::Answer WaitingKeys::letGo(Press press, Time when)
 {
-    const auto isOwn = [press](const auto& one) { return one.key.press == press; };
-    if (const auto own = std::ranges::find_if(waiting, isOwn); own != waiting.end())
-        own->key.isDown = false; // Before it can settle, or it would sound on.
+    lift(press); // Before it can settle, or it would sound on.
     Answer answer{.sameChord = takeSettled(when)};
-    const auto own = std::ranges::find_if(waiting, isOwn);
+    const auto own = std::ranges::find_if(waiting, [press](const auto& one) { return one.key.press == press; });
     const auto start = own != waiting.end() ? endOfGroup(own) : waiting.begin();
     const auto isDown = [](const auto& one) { return one.key.isDown; };
     auto next = waiting.end();
@@ -83,14 +84,38 @@ WaitingKeys::Answer WaitingKeys::takeAllBefore(Time nextKey)
 WaitingKeys::Keys WaitingKeys::takeSettled(Time now)
 {
     auto end = waiting.begin();
-    while (end != waiting.end() && now - end->cameAt > longestOverlap)
+    while (end != waiting.end() && isSettled(end, now))
         end = endOfGroup(end);
     return takeUntil(end);
+}
+
+bool WaitingKeys::isSettled(Place group, Time now)
+{
+    return group->followsOthers ? now - group->cameAt > longestOverlap
+                                : now - std::prev(endOfGroup(group))->cameAt > longestBetweenKeys;
 }
 
 WaitingKeys::Keys WaitingKeys::takeAll()
 {
     return takeUntil(waiting.end());
+}
+
+void WaitingKeys::lift(Press press)
+{
+    for (auto& one : waiting)
+        if (one.key.press == press)
+            one.key.isDown = false;
+}
+
+WaitingKeys::Keys WaitingKeys::takeFirst(Time now, bool areOlderHeld)
+{
+    if (waiting.empty())
+        return {};
+    const auto first = waiting.begin();
+    const auto end = endOfGroup(first);
+    const bool isNext = first->followsOthers && !areOlderHeld;
+    const bool isAnyDown = std::any_of(first, end, [](const auto& one) { return one.key.isDown; });
+    return isNext || !isAnyDown || isSettled(first, now) ? takeUntil(end) : Keys{};
 }
 
 void WaitingKeys::giveTracks(const std::function<bool(const Key&)>& give)

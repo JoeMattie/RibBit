@@ -114,13 +114,49 @@ TEST_CASE("folders that somebody makes outside the app come into the list, excep
     CHECK(rig.shownSounds() == "Drums/Kick");
 }
 
+TEST_CASE("a sound and a wave that have one name at the start both stay, each in its own file")
+{
+    FoldersRig rig;
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own->save(asOwnWave(tent)));
+    rig.settle();
+    const auto waveFile = rig.files().getFirst();
+    const auto wave = waveFile.loadFileAsString();
+    // The name is in the file too, so somebody who gives a file another name makes two with one name.
+    juce::String fileName;
+    SUBCASE("the wave is read first") { fileName = "Zelt"; }
+    SUBCASE("the sound is read first") { fileName = "A tent"; }
+    const auto soundFileThere = waveFile.getSiblingFile(fileName + waveFile.getFileExtension());
+    REQUIRE(rig.putSoundInto(rig.disk.folder.getChildFile("Elsewhere"), "Tent", 0.8).moveFileTo(soundFileThere));
+    rig.restart();
+
+    const auto inWaves = [&](PresetList::Of kind) {
+        const auto& builtIn = kind == PresetList::Of::waves ? builtInWaves() : builtInPresets();
+        const auto found = PresetList{builtIn, *rig.own, kind}.soundsIn({SoundFolder::Kind::own, "Waves"});
+        REQUIRE(found.size() == 1);
+        return found.front();
+    };
+    CHECK_FALSE(isSamePreset(inWaves(PresetList::Of::sounds).id(), inWaves(PresetList::Of::waves).id()));
+    CHECK(drawnWaveIn(inWaves(PresetList::Of::waves).sound->controls)->points == tent.points);
+
+    auto changed = *inWaves(PresetList::Of::sounds).sound;
+    changed.controls = soundCalled("", 0.3).controls;
+    REQUIRE(rig.replace({changed, "Waves"}));
+    rig.restart();
+    CHECK(waveFile.loadFileAsString() == wave);
+    CHECK(valueOf(*inWaves(PresetList::Of::sounds).sound) == valueOf(changed));
+    CHECK(rig.files().size() == 2);
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("200 sounds in five folders are where they were after a restart")
 {
     FoldersRig rig;
     const std::vector<std::string> folders{"", "Bass", "Drums", "Keys", "Leads"};
     for (int index = 0; index < 200; ++index) {
         const auto name = "Sound " + std::to_string(index / 5 + 1); // Each name is in every folder.
-        const auto sound = soundCalled(name.c_str(), index / 200.0);
+        // Without the last choice, because that needs a drawn wave.
+        const auto sound = soundCalled(name.c_str(), index / 250.0);
         REQUIRE(rig.own->save({sound, folders[static_cast<size_t>(index) % folders.size()]}));
     }
     const auto before = rig.own->all();

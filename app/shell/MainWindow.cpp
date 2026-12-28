@@ -13,6 +13,7 @@ juce::BorderSize<int> frameOf(const juce::Component& window)
 MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
     : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME " " + thisBuild().version, look::colour::page, allButtons)
 {
+    look::setColour(*this, backgroundColourId, &look::Skin::page);
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);
 

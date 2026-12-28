@@ -154,7 +154,7 @@ void NameEntry::showWhatNameMeans()
     else if (!presets.own().areKeptForNextTime())
         say("For now, your own " + presets.noun() + "s are gone when the app closes. The song keeps the ones it uses.");
     else
-        say(whatHappens(), look::colour::textQuiet);
+        say(whatHappens(), &look::Skin::textQuiet);
 }
 
 juce::String NameEntry::wordOnButton() const
@@ -217,9 +217,9 @@ void NameEntry::accept()
         onClose();
 }
 
-void NameEntry::say(const juce::String& text, juce::Colour colour)
+void NameEntry::say(const juce::String& text, look::ColourName colour)
 {
-    message.setColour(juce::Label::textColourId, colour);
+    look::setColour(message, juce::Label::textColourId, colour);
     message.setText(text, juce::dontSendNotification);
 }
 
