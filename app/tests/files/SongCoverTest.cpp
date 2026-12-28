@@ -66,16 +66,24 @@ TEST_CASE("the cover of an MP3 is the picture that Save picture makes")
 
 TEST_CASE("the cover has the colours that the app had when the export began")
 {
-    CoverRig rig;
+    juce::WaitableEvent hasBegun{true}, mayGoOn{true};
     std::optional<look::Skin> used;
+    CoverRig rig;
     rig.coverMaker = [&](const auto&, const auto&, const look::Palette& palette) {
         used = palette.skin;
         return std::vector<std::byte>{};
     };
+    rig.exportDisk.bytesFree = [&](const auto&) { // An export asks for this before it draws the cover.
+        hasBegun.signal();
+        mayGoOn.wait(10'000);
+        return std::uint64_t{1} << 40;
+    };
     const test::SkinForATest skin{test::otherSkin()};
     rig.askForName(asMp3);
     rig.windows->choose(rig.mp3);
+    rig.waitUntil([&] { return hasBegun.wait(0); });
     look::changeSkin({});
+    mayGoOn.signal();
     rig.settle();
     REQUIRE(used);
     CHECK(used->page == test::otherSkin().page);
