@@ -58,7 +58,7 @@ struct Sound {
         }
     }
 
-    float loudest() const { return std::max(loudestIn(left), loudestIn(right)); }
+    float loudest() const { return std::max(loudestSample(left), loudestSample(right)); }
     friend bool operator==(const Sound&, const Sound&) = default;
 };
 

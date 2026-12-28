@@ -234,8 +234,8 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
     const double secondsBefore = clock->stepTimes.secondsMade();
     render(songs, out);
     limiter->process(out);
-    keepLoudest(leftLevel, loudestIn(out.left));
-    keepLoudest(rightLevel, loudestIn(out.right));
+    keepLoudest(leftLevel, loudestSample(out.left));
+    keepLoudest(rightLevel, loudestSample(out.right));
     publishSoundClock(now, secondsBefore, clock->stepTimes.secondsMade());
     for (OpenSong* song : songs)
         if (song)

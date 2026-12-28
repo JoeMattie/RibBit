@@ -25,7 +25,7 @@ float placeOf(Volume volume)
 
 } // namespace
 
-float loudestIn(std::span<const float> samples)
+float loudestSample(std::span<const float> samples)
 {
     float loudest = 0;
     for (const float sample : samples)
@@ -133,8 +133,8 @@ Levels Mixer::mix(const MixSettings& settings,
     if (!limiter)
         return levels;
     limiter->process(out);
-    levels.left = loudestIn(out.left);
-    levels.right = loudestIn(out.right);
+    levels.left = loudestSample(out.left);
+    levels.right = loudestSample(out.right);
     return levels;
 }
 
