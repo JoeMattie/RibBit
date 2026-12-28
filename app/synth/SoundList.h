@@ -17,7 +17,8 @@ namespace iconsequence {
 // A tap puts the sound into the open instrument, and plays it for a moment. While the song plays notes of that
 // instrument, those let the new sound be heard, and only another tap plays it. The list stays open to try another.
 //
-// The mouse drags an own sound onto another own folder. Rename and Delete are for what was pressed last: an own folder,
+// The mouse drags an own sound onto another own folder. What it drags into the folder of the song or out of it is
+// copied, so nothing in the song hangs on a file. Rename and Delete are for what was pressed last: an own folder,
 // or the sound that is in use.
 class SoundList final : public juce::Component, private juce::Timer {
 public:
@@ -27,7 +28,7 @@ public:
     std::function<void()> onRename;
     std::function<void(const std::string& folder)> onRenameFolder;
     std::function<void()> onNewFolder;
-    std::function<void(OwnPresetNumber, const std::string& folder)> onMove;
+    std::function<void(const OpenInstrument::AnySound&, const SoundFolder&)> onDrop; // Never into Defaults.
 
     // For a sound that is being saved: somebody wants it in this folder.
     std::function<void(const SoundFolder&)> onSaveInto;
@@ -54,7 +55,7 @@ private:
     using WhichSound = std::pair<SoundId, std::string>;
     static WhichSound whichIs(const PresetList::Entry&);
 
-    using SoundDrag = DragOnto<OwnPresetNumber, std::string>; // The folder is an own one.
+    using SoundDrag = DragOnto<OpenInstrument::AnySound, SoundFolder>;
 
     // What Rename and Delete are for: a sound of the person's own or of the song, or an own folder.
     struct Owned {
@@ -74,6 +75,7 @@ private:
     void showSounds(const std::optional<WhichSound>& inUse);
     juce::String longWords() const;
     void showHeading();
+    std::optional<SoundFolder> targetAt(juce::Point<int> placeInFolders) const;
     void showTarget();
     std::optional<Owned> inHand() const;
     void showWhatIsInHand(const std::optional<Owned>&);
@@ -100,6 +102,7 @@ private:
     std::optional<WhichSound> lastInUse;
     std::unique_ptr<Shelf> folders, sounds, instruments;
     SoundDrag drag;
+    SoundDrag dragInUse; // Of the lines under In use.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
 };

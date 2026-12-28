@@ -46,6 +46,7 @@ private:
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
     void press(const EffectButton&);
+    void handOverKeyboard(const EffectRow&, int firstBox);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 
