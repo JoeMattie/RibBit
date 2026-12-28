@@ -143,6 +143,29 @@ TEST_CASE("Save as, Copy and Undo take the sound of the song, and nothing that t
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("the button Save takes the sound of the song, and nothing that the controls only show while it plays")
+{
+    for (const auto kind : {SoundFolder::Kind::own, SoundFolder::Kind::song}) {
+        const auto rig = std::make_unique<PlayingSynth>();
+        REQUIRE(rig->instrument.saveAs("Mine", {kind}).ok());
+        rig->playTo(2.5);
+        REQUIRE(rig->valueOf("cutoff") == 4000);
+        auto& save = rig->inTitle("Save sound");
+        CHECK_FALSE(save.isEnabled()); // What is heard makes no difference.
+        Pointer{*rig->tile("resonance")}.turnWheel(1);
+        rig->settle();
+        REQUIRE(rig->valueOf("cutoff") == 4000);
+        REQUIRE(save.isEnabled());
+        save.onClick();
+        rig->settle();
+        const auto& saved = kind == SoundFolder::Kind::own ? rig->own.all().front().sound.controls
+                                                           : rig->app.editor.song().savedSounds.front().controls;
+        CHECK(saved == rig->sound().controls);
+        CHECK(saved.contains("resonance"));
+        CHECK(saved.at("cutoff") == ControlValue{400.0});
+    }
+}
+
 TEST_CASE("while the song plays, a control shows what is heard, and after Stop what the song has")
 {
     PlayingSynth rig;
