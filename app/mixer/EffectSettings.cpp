@@ -148,13 +148,8 @@ EffectRow reverbGap()
         "gap_steps", "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat",
         tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
-    const EffectButton sync{"Sync", "Gap sync",
-                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds.",
-                            [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; },
-                            [](Effect& effect) {
-                                auto& reverb = std::get<Reverb>(effect);
-                                reverb.gapSync = !reverb.gapSync;
-                            }};
+    const EffectButton sync{"gap_sync", "Sync", "Gap sync",
+                            "On, Gap is in steps and follows the tempo. Off, it is in milliseconds."};
     return {{inTime, inSteps}, {sync}};
 }
 
@@ -173,11 +168,9 @@ EffectKind reverb()
         }};
 }
 
-template <TrackFilter::Type type>
-EffectButton filterType(const char* name, const char* explanation)
+EffectButton filterType(TrackFilter::Type type, const char* name, const char* explanation)
 {
-    return {name, name, explanation, [](const Effect& effect) { return std::get<TrackFilter>(effect).type == type; },
-            [](Effect& effect) { std::get<TrackFilter>(effect).type = type; }};
+    return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
 EffectKind filter()
@@ -188,9 +181,9 @@ EffectKind filter()
         TrackFilter{},
         {
             {{},
-             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+             {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
+              filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
+              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
@@ -203,6 +196,14 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(), reverb(), filter()};
     return kinds;
+}
+
+const EffectButton& onButton()
+{
+    static const EffectButton button{
+        "on", "On", "on",
+        "Off, you hear the song without the effect. Its settings and what the tracks send here stay."};
+    return button;
 }
 
 const EffectKind* kindOf(const Effect& effect)
@@ -225,6 +226,12 @@ const EffectControl* controlOf(const Effect& effect, std::string_view id)
     const auto found = std::ranges::find_if(
         controls, [&](const EffectControl& each) { return each.setting == id && each.valueIn(effect); });
     return found == controls.end() ? nullptr : &*found;
+}
+
+bool isLit(const EffectButton& button, const Effect& effect)
+{
+    const auto* control = controlOf(effect, button.id);
+    return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }
 
 } // namespace iconsequence::mixer

@@ -13,12 +13,12 @@ public:
     void show(const Effect&);
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
 
-    std::vector<BoxOfSetting> boxes() const; // Of all kinds of effects.
+    // Of all kinds of effects.
+    std::vector<BoxOfSetting> boxes() const;
+    std::vector<ButtonOfSetting> rackButtons();
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void(const EffectButton&)> onPress;
-    std::function<void()> onSwitch;    // On was pressed.
-    std::function<void()> beforePress; // For a last call of show().
+    std::function<void()> beforePress;            // For a last call of show().
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -35,7 +35,7 @@ private:
 
     Effect shown;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
-    juce::TextButton onButton{"On"};
+    RackButton on{onButton().text, onButton().explanation};
     juce::TextButton takeOut{juce::String::charToString(0xd7)}; // A cross. There is no room for a word.
     PlusButton plus;
 

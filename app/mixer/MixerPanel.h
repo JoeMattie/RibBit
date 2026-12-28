@@ -6,8 +6,8 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. All of a track and each slider of an
-// effect can go into an automation note. See Workspace::noteFor(). It cannot hold the buttons of the effects.
+// grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
+// note, see Workspace::noteFor(). It cannot hold which effects there are.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -30,10 +30,12 @@ private:
     void connectTrack(int track);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
+    void connectButton(int place, const mixer::ButtonOfSetting&);
     void addCard(int place);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
-    void press(const Command&);
-    void press(const ControlName&, bool isOn);
+    void putIntoRack(int place, const Effect&);
+    void press(const ControlName&, const ControlValue&);
+    void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
     void grab();
@@ -45,6 +47,7 @@ private:
     void heardControlsMoved() override;
     void showSong();
     void showEffects(const Song&);
+    const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
     AppContext& context;
     const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);

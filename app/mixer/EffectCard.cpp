@@ -36,22 +36,16 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        each->beforePress = [this] { beforePress(); };
-        each->onPress = [this](const EffectButton& button) { onPress(button); };
         addChildComponent(each);
     }
-    onButton.setTitle(getName() + " on");
-    onButton.setTooltip("Off, you hear the song without the effect. Its settings and what the tracks send here stay.");
-    onButton.setToggleable(true); // Screen readers say whether it is on.
-    onButton.onClick = [this] { onSwitch(); };
+    on.setTitle(getName() + " " + onButton().name);
+    addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
     takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
-    for (auto* button : {&onButton, &takeOut}) {
-        look::setSmallWords(*button);
-        button->setMouseClickGrabsKeyboardFocus(false);
-        addChildComponent(button);
-    }
+    look::setSmallWords(takeOut);
+    takeOut.setMouseClickGrabsKeyboardFocus(false);
+    addChildComponent(takeOut);
     plus.onClick = [this] { openListOfKinds(); };
     addAndMakeVisible(plus);
 }
@@ -62,6 +56,15 @@ std::vector<BoxOfSetting> EffectCard::boxes() const
     for (const auto* each : controls)
         for (const auto& box : each->boxes())
             all.push_back(box);
+    return all;
+}
+
+std::vector<ButtonOfSetting> EffectCard::rackButtons()
+{
+    std::vector<ButtonOfSetting> all{{on, onButton()}};
+    for (const auto* each : controls)
+        for (const auto& button : each->rackButtons())
+            all.push_back(button);
     return all;
 }
 
@@ -86,8 +89,8 @@ void EffectCard::show(const Effect& effect)
 {
     const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
     plus.setVisible(isEmpty());
-    onButton.setVisible(!isEmpty());
-    onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
+    on.setVisible(!isEmpty());
+    on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
@@ -109,7 +112,7 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
+    auto words = on.getBounds().withLeft(on.getRight() + besideName).withRight(takeOut.getX());
     g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
     g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
@@ -120,7 +123,7 @@ void EffectCard::resized()
     plus.setBounds(getLocalBounds());
     auto area = getLocalBounds().reduced(insideEdge, 5);
     auto header = area.removeFromTop(headerHeight);
-    onButton.setBounds(header.removeFromLeft(onWidth));
+    on.setBounds(header.removeFromLeft(onWidth));
     takeOut.setBounds(header.removeFromRight(removeWidth));
     for (auto* each : controls)
         each->setBounds(area);

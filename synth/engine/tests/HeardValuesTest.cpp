@@ -215,8 +215,9 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
     CHECK(stored("track.1.mute", 1.0f) == ControlValue(std::string("on")));
     CHECK(stored("track.1.solo", 0.0f) == ControlValue(std::string("off")));
     CHECK(stored("instrument.1.cutoff", 400.0f) == ControlValue(400.0));
-    for (std::size_t number = automated::firstOfEffects; number < automated::count; ++number)
-        CHECK(automated::toStore(number, 399.6f) == ControlValue(400.0));
+    CHECK(stored("effect.1.reverb.length_ms", 399.6f) == ControlValue(400.0));
+    CHECK(stored("effect.2.delay.on", 0.0f) == ControlValue(std::string("off")));
+    CHECK(stored("effect.8.filter.type", 2.0f) == ControlValue(std::string("high")));
 }
 
 TEST_CASE("the screen can read while the sound goes on")

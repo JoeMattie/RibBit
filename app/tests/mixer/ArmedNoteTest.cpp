@@ -174,9 +174,40 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     }
 }
 
-TEST_CASE("the buttons of an effect and the rack stay as they are while a note is armed, and RibBit says why")
+TEST_CASE("On, the types of a filter and Sync go into an armed note, also what is lit already")
 {
-    ArmedMixer rig{TrackFilter{}};
+    const ControlValue on{std::string{"on"}}, off{std::string{"off"}};
+    ArmedMixer filter{TrackFilter{}};
+    click(*filter.panel, "FX 1 on");
+    filter.deliverChanges();
+    CHECK(filter.changes() == ControlChanges{{"effect.1.filter.on", off}});
+    CHECK_FALSE(filter.effectButton("FX 1 on").getToggleState());
+    click(*filter.panel, "FX 1 on");
+    CHECK(filter.changes() == ControlChanges{{"effect.1.filter.on", on}});
+    filter.app.workspace.undo();
+    filter.app.workspace.undo();
+    CHECK(filter.changes().empty());
+    for (const auto& [name, id] : {std::pair{"Low", "low"}, {"Band", "band"}, {"High", "high"}}) {
+        CAPTURE(name);
+        click(*filter.panel, juce::String{"FX 1 Filter "} + name);
+        filter.deliverChanges();
+        CHECK(filter.changes() == ControlChanges{{"effect.1.filter.type", std::string{id}}});
+        for (const juce::String each : {"Low", "Band", "High"})
+            CHECK(filter.effectButton("FX 1 Filter " + each).getToggleState() == (each == name));
+    }
+    filter.checkSettingsStay();
+
+    ArmedMixer reverb{Reverb{}};
+    click(*reverb.panel, "FX 1 Reverb Gap sync");
+    reverb.deliverChanges();
+    CHECK(reverb.changes() == ControlChanges{{"effect.1.reverb.gap_sync", on}});
+    CHECK(gapOf(reverb, 1).getTextFromValue(gapOf(reverb, 1).getValue()) == "0.5 steps");
+    reverb.checkSettingsStay();
+}
+
+TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")
+{
+    ArmedMixer rig;
     Ear ear{rig.app.workspace};
     const auto checkRefusal = [&](const char* what, const std::function<void()>& change) {
         CAPTURE(what);
@@ -187,21 +218,16 @@ TEST_CASE("the buttons of an effect and the rack stay as they are while a note i
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.changes().empty());
         CHECK(rig.app.workspace.isArmed());
-        CHECK(find<juce::TextButton>(*rig.panel, "FX 1 on").getToggleState());
-        CHECK(find<juce::TextButton>(*rig.panel, "FX 1 Filter Low").getToggleState());
-        CHECK_FALSE(find<juce::TextButton>(*rig.panel, "FX 1 Filter High").getToggleState());
-        CHECK(rig.isShown(rig.setting(1, "Cutoff", "Filter")));
+        CHECK(rig.isShown(rig.setting(1, "Left")));
         CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
     };
-    checkRefusal("On", [&] { click(*rig.panel, "FX 1 on"); });
-    checkRefusal("High", [&] { click(*rig.panel, "FX 1 Filter High"); });
     checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
     checkRefusal("another effect", [&] { rig.add("Delay", 2); });
 
     rig.app.workspace.setArmed(false);
     rig.deliverChanges();
-    click(*rig.panel, "FX 1 Filter High");
-    CHECK(rig.app.editor.song().effects[0] == Effect{TrackFilter{.type = TrackFilter::Type::high}});
+    click(*rig.panel, "Remove FX 1");
+    CHECK(rig.app.editor.song().effects[0] == Effect{NoEffect{}});
 }
 
 TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the note there")

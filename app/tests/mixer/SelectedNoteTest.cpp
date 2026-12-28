@@ -141,6 +141,45 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK_FALSE(cutoff.isInNote());
 }
 
+TEST_CASE("On and the type of a filter that a selected note changes go into the note")
+{
+    SelectedMixer rig;
+    rig.add("Filter", 2);
+    rig.putNote(place, {{"effect.2.filter.on", std::string{"off"}}, {"effect.2.filter.type", std::string{"band"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
+    CHECK(rig.effectButton("FX 1 on").getToggleState());
+    CHECK(rig.effectButton("FX 2 Filter Band").getToggleState());
+    CHECK_FALSE(rig.effectButton("FX 2 Filter Low").getToggleState());
+
+    const auto hasPurpleEdge = [&](const juce::String& name) {
+        auto& button = rig.effectButton(name);
+        const auto image = button.createComponentSnapshot(button.getLocalBounds());
+        const juce::Colour purple = look::colour::automation;
+        for (int x = 0; x < image.getWidth(); ++x)
+            if (image.getPixelAt(x, image.getHeight() / 2) == purple)
+                return true;
+        return false;
+    };
+    CHECK(hasPurpleEdge("FX 2 on"));
+    CHECK_FALSE(hasPurpleEdge("FX 1 on"));
+    CHECK(hasPurpleEdge("FX 2 Filter Band"));
+    CHECK_FALSE(hasPurpleEdge("FX 2 Filter Low"));
+
+    click(*rig.panel, "FX 2 on");
+    CHECK(rig.changeAt(place, "effect.2.filter.on") == ControlValue{std::string{"on"}});
+    click(*rig.panel, "FX 2 Filter High");
+    CHECK(rig.changeAt(place, "effect.2.filter.type") == ControlValue{std::string{"high"}});
+    rig.checkSettingsStay();
+    rig.deliverChanges();
+    CHECK(hasPurpleEdge("FX 2 Filter High"));
+    CHECK_FALSE(hasPurpleEdge("FX 2 Filter Band"));
+
+    click(*rig.panel, "FX 1 on");
+    CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+}
+
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
@@ -235,6 +274,11 @@ const std::vector<Purple> purpleOnes{
     {"track.2.solo", [](ClickedMixer& rig) -> juce::Component& { return rig.button(2, "solo"); }},
     {"track.4.send_1", [](ClickedMixer& rig) -> juce::Component& { return rig.send(4, 1); }},
     {"effect.1.delay.repeats", [](ClickedMixer& rig) -> juce::Component& { return rig.setting(1, "Repeats"); }},
+    {"effect.1.delay.on", [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 1 on"); }},
+    // A right click takes the type out on each of its buttons, not only on the one that is lit.
+    {"effect.2.filter.type", [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter Low"); }},
+    {"effect.2.filter.type",
+     [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter High"); }},
 };
 
 bool saysHowToTakeOut(juce::Component& control)
@@ -257,10 +301,13 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 changes["track.2.solo"] = std::string{"on"};
                 changes["track.4.send_1"] = 30.0;
                 changes["effect.1.delay.repeats"] = 60.0;
+                changes["effect.1.delay.on"] = std::string{"off"};
+                changes["effect.2.filter.type"] = std::string{"high"};
+                REQUIRE(rig.workspace.change(setEffect(1, TrackFilter{})));
                 rig.putNote(place, changes);
                 rig.workspace.setArmed(isArmed);
                 rig.deliverChanges();
-                const Song before = rig.app.editor.song();
+                rig.before = rig.app.editor.song();
                 auto& control = findIt(rig);
                 CHECK(saysHowToTakeOut(control));
 
@@ -276,10 +323,13 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 CHECK(rig.send(4, 1).amount() == (changes.contains("track.4.send_1") ? 30 : 0));
                 const int repeats = changes.contains("effect.1.delay.repeats") ? 60 : Delay{}.repeats.value();
                 CHECK(rig.setting(1, "Repeats").amount() == repeats);
+                CHECK(rig.effectButton("FX 1 on").getToggleState() != changes.contains("effect.1.delay.on"));
+                CHECK(rig.effectButton("FX 2 Filter High").getToggleState() ==
+                      changes.contains("effect.2.filter.type"));
 
                 rig.workspace.undo();
                 rig.deliverChanges();
-                CHECK(rig.app.editor.song() == before);
+                CHECK(rig.app.editor.song() == rig.before);
                 CHECK(saysHowToTakeOut(control));
             }
 }

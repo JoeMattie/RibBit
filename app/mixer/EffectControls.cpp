@@ -32,13 +32,8 @@ void EffectControls::add(const EffectSetting& setting)
 
 void EffectControls::add(const EffectButton& button)
 {
-    auto* added = buttons.add(new juce::TextButton(button.text));
+    auto* added = buttons.add(new RackButton(button.text, button.explanation, button.choice.has_value()));
     added->setTitle(getTitle() + " " + button.name);
-    added->setTooltip(button.explanation);
-    added->setToggleable(true); // Screen readers say whether it is on.
-    added->setMouseClickGrabsKeyboardFocus(false);
-    look::setSmallWords(*added);
-    added->onClick = [this, &button] { press(button); };
     addAndMakeVisible(added);
 }
 
@@ -51,11 +46,13 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     return all;
 }
 
-void EffectControls::press(const EffectButton& button)
+std::vector<ButtonOfSetting> EffectControls::rackButtons() const
 {
-    beforePress();
-    if (isHere())
-        onPress(button);
+    std::vector<ButtonOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& button : row.buttons)
+            all.push_back({*buttons[static_cast<int>(all.size())], button});
+    return all;
 }
 
 void EffectControls::show(const Effect& effect)
@@ -76,7 +73,7 @@ void EffectControls::show(const Effect& effect)
             box->showAmount(setting.read(effect));
         }
         for (const auto& button : row.buttons)
-            buttons[nextButton++]->setToggleState(button.isOn(effect), juce::dontSendNotification);
+            buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
 }
 

@@ -321,6 +321,36 @@ TEST_CASE("while the song plays, a setting of an effect moves with it, and only 
     CHECK(rig.text() == before);
 }
 
+TEST_CASE(
+    "while the song plays, On and the type of a filter show what is heard, and a press counts until the next note")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}, {"effect.1.filter.type", std::string{"band"}}});
+    rig.putNote(6, {{"effect.1.filter.type", std::string{"high"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    const auto isLit = [&](const juce::String& name) { return rig.effectButton("FX 1 " + name).getToggleState(); };
+    rig.playTo(1.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    rig.playTo(2.5);
+    CHECK_FALSE(isLit("on"));
+    CHECK(isLit("Filter Band"));
+    CHECK_FALSE(isLit("Filter Low"));
+
+    click(*rig.panel, "FX 1 on"); // On, as the song has it, so the song stays as it is.
+    CHECK(isLit("on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    click(*rig.panel, "FX 1 Filter Low");
+    rig.playTo(3.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.playTo(6.5);
+    CHECK(isLit("Filter High"));
+}
+
 TEST_CASE("a setting that is held stays with the hand, and taking the effect out while the song moves it does no harm")
 {
     PlayingFilter rig;

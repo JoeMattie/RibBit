@@ -33,7 +33,7 @@ Stored storedIn(const Song& song, std::size_t control)
     if (control >= automated::firstOfEffects) {
         const auto [place, setting] = automated::EffectSetting::from(control);
         const auto value = effectControls()[setting].valueIn(song.effects.at(place));
-        return {{}, value ? std::optional{ControlValue{static_cast<double>(*value)}} : std::nullopt};
+        return {{}, value ? std::optional{effectControls()[setting].stored(*value)} : std::nullopt};
     }
     if (control >= automated::firstOfTracks) {
         const auto place = control - automated::firstOfTracks;

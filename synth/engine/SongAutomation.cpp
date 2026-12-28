@@ -219,8 +219,10 @@ ControlValue automated::toStore(std::size_t number, float value)
 {
     if (number < firstOfTracks)
         return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
+    if (number >= firstOfEffects)
+        return effectControls()[EffectSetting::from(number).control].stored(static_cast<int>(std::lround(value)));
     const auto ofTrack = static_cast<TrackControl>((number - firstOfTracks) % controlsOfTrack);
-    if (number < masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
+    if (number != masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
         return std::string(value != 0 ? "on" : "off");
     return std::round(double{value});
 }

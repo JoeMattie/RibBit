@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectSettings.h"
+#include "RackButton.h"
 #include "SliderBox.h"
 
 namespace iconsequence::mixer {
@@ -10,6 +11,12 @@ struct BoxOfSetting {
     SliderBox& box;
     const EffectKind& kind;
     const EffectSetting& setting;
+};
+
+// The same for a button.
+struct ButtonOfSetting {
+    RackButton& button;
+    const EffectButton& setting;
 };
 
 // The settings of one kind of effect in one place of the rack. They hide while something else stands there. They never
@@ -23,9 +30,7 @@ public:
     void forgetInput();
 
     std::vector<BoxOfSetting> boxes() const;
-
-    std::function<void()> beforePress; // For a last call of show().
-    std::function<void(const EffectButton&)> onPress;
+    std::vector<ButtonOfSetting> rackButtons() const;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -33,7 +38,6 @@ public:
 private:
     void add(const EffectSetting&);
     void add(const EffectButton&);
-    void press(const EffectButton&);
     bool isHere() const { return kindOf(shown) == &kind; }
     int rowHeight() const;
 
@@ -41,7 +45,7 @@ private:
     Effect shown;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
-    juce::OwnedArray<juce::TextButton> buttons;
+    juce::OwnedArray<RackButton> buttons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };

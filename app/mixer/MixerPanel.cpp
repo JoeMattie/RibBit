@@ -16,6 +16,11 @@ ControlName ofEffect(int place, const EffectControl& control)
             .kind = std::string{control.kind}};
 }
 
+ControlValue switched(bool isOn)
+{
+    return std::string{isOn ? "on" : "off"};
+}
+
 const Effect& effectIn(const Song& song, int place)
 {
     return song.effects[static_cast<size_t>(place)];
@@ -59,8 +64,8 @@ void MixerPanel::connectTrack(int track)
     };
     auto& strip = *board.strips()[track];
     connect(strip, ofTrack(track, "volume"));
-    strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), !settings().mute); };
-    strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), !settings().solo); };
+    strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), switched(!settings().mute)); };
+    strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), switched(!settings().solo)); };
     const auto keepStillWhileHeld = [this](const ControlName& name) {
         return [this, name, hand = HeardControls::Token{}](bool isHeld) mutable {
             hand = isHeld ? context.workspace.keepStill(name) : nullptr;
@@ -93,9 +98,23 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
     const auto stored = [each, &control](int amount) {
         Effect effect = each.kind.usual;
         each.setting.write(effect, amount);
-        return ControlValue{static_cast<double>(control.valueIn(effect).value())};
+        return control.stored(control.valueIn(effect).value());
     };
     connect(each.box, ofEffect(place, control), amountIn, stored);
+}
+
+void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
+{
+    auto& [button, setting] = each;
+    button.onClick = [this, place, &pressed = setting] { press(place, pressed); };
+    button.onHold = [this, place, &held = setting, hand = HeardControls::Token{}](bool isHeld) mutable {
+        const auto* control = isHeld ? controlOf(place, held) : nullptr;
+        hand = control != nullptr ? context.workspace.keepStill(ofEffect(place, *control)) : nullptr;
+    };
+    button.rightClick.action = [this, place, &pressed = setting] {
+        const auto* control = controlOf(place, pressed);
+        return control != nullptr && context.workspace.takeOutOfNote(ofEffect(place, *control));
+    };
 }
 
 void MixerPanel::addCard(int place)
@@ -103,16 +122,10 @@ void MixerPanel::addCard(int place)
     auto* card = cards.add(new mixer::EffectCard(place + 1));
     for (const auto& box : card->boxes())
         connectSetting(place, box);
-    card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
-    card->onPress = [this, place](const mixer::EffectButton& button) {
-        Effect changed = effectIn(context.editor.song(), place); // The card can show what automation has made of it.
-        button.press(changed);
-        press(setEffect(place, changed));
-    };
+    for (const auto& button : card->rackButtons())
+        connectButton(place, button);
+    card->onReplace = [this, place](const Effect& effect) { putIntoRack(place, effect); };
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
-    card->onSwitch = [this, place] {
-        press(switchEffect(place, !isSwitchedOn(effectIn(context.editor.song(), place))));
-    };
     addAndMakeVisible(card);
 }
 
@@ -161,13 +174,13 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     context.workspace.moveControl(name, value, this);
 }
 
-/// For the buttons of the effects. An automation note cannot hold them.
-void MixerPanel::press(const Command& command)
+/// An automation note cannot hold which effects there are.
+void MixerPanel::putIntoRack(int place, const Effect& effect)
 {
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(command);
-    showSong(); // A screen reader may have switched the button by itself.
+        context.workspace.change(setEffect(place, effect));
+    showSong();
 }
 
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.
@@ -181,11 +194,24 @@ void MixerPanel::beginOrGoOn(const juce::Component& slider)
     startTimer(mixer::VolumeControl::pauseMilliseconds);
 }
 
-void MixerPanel::press(const ControlName& name, bool isOn)
+void MixerPanel::press(const ControlName& name, const ControlValue& value)
 {
     if (!context.workspace.isGridHeld()) // While a finger holds the grid, a second one must not change the song.
-        context.workspace.moveControl(name, std::string{isOn ? "on" : "off"});
+        context.workspace.moveControl(name, value);
     showSong(); // A screen reader may have switched the button by itself.
+}
+
+const EffectControl* MixerPanel::controlOf(int place, const mixer::EffectButton& button) const
+{
+    return mixer::controlOf(effectIn(context.workspace.songOnControls(), place), button.id);
+}
+
+void MixerPanel::press(int place, const mixer::EffectButton& button)
+{
+    if (const auto* control = controlOf(place, button)) { // Another effect can have come before the panel knows of it.
+        const bool wasLit = mixer::isLit(button, effectIn(context.workspace.songOnControls(), place));
+        press(ofEffect(place, *control), control->stored(button.choice.value_or(wasLit ? 0 : 1)));
+    }
 }
 
 void MixerPanel::grab()
@@ -250,6 +276,11 @@ void MixerPanel::showWhatIsInNote()
     show(board.masterStrip(), mixer::masterVolume());
     for (const auto& [box, name] : boxes)
         box->showInNote(isInNote(name), context.workspace.noteFor(name));
+    for (int place = 0; place < cards.size(); ++place)
+        for (const auto& [button, setting] : cards[place]->rackButtons()) {
+            const auto* control = controlOf(place, setting);
+            button.showInNote(control != nullptr && isInNote(ofEffect(place, *control)));
+        }
 }
 
 void MixerPanel::resized()

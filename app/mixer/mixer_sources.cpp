@@ -7,6 +7,7 @@
 #include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "MixerSlider.cpp"
+#include "RackButton.cpp"
 #include "SliderBox.cpp"
 #include "TrackStrip.cpp"
 #include "VolumeControl.cpp"
