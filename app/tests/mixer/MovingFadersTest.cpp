@@ -439,3 +439,24 @@ TEST_CASE("MUTE that is held stays as it was at the press, and the release switc
     }
     CHECK(rig.app.editor.song() == rig.before);
 }
+
+TEST_CASE("On that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    HiddenWindow window{*rig.panel};
+    auto& on = rig.effectButton("FX 1 on");
+    rig.playTo(1.5);
+    window.press(on, 1'000'000);
+    rig.playTo(2.5);
+    CHECK(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(on.getToggleState());
+    window.release(on, 1'000'500);
+    rig.deliverChanges();
+    CHECK_FALSE(on.getToggleState());
+    CHECK_FALSE(isSwitchedOn(rig.effect()));
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}

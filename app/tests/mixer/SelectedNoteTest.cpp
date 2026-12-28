@@ -354,38 +354,80 @@ TEST_CASE("a right click in the mixer does what it always did where the note cha
     CHECK(rig.workspace.shownAutomation().at(place).changes == changes);
 }
 
-TEST_CASE("a click on MUTE or SOLO changes nothing when playback starts or stops while it is held, and the next counts")
+namespace {
+
+/// The note switches it to the other state than the song has.
+struct Switch {
+    const char* name;
+    bool isOnInNote;
+    juce::Button& (*buttonOf)(MixerRig&);
+};
+const std::vector<Switch> switches{
+    {"track.1.mute", true, [](MixerRig& rig) -> juce::Button& { return rig.button(1, "mute"); }},
+    {"track.1.solo", true, [](MixerRig& rig) -> juce::Button& { return rig.button(1, "solo"); }},
+    {"effect.1.delay.on", false, [](MixerRig& rig) -> juce::Button& { return rig.effectButton("FX 1 on"); }},
+    {"effect.2.reverb.gap_sync", true,
+     [](MixerRig& rig) -> juce::Button& { return rig.effectButton("FX 2 Reverb Gap sync"); }},
+};
+
+} // namespace
+
+TEST_CASE("a click on a switch changes nothing when playback starts or stops while it is held, and the next counts")
 {
-    for (const char* name : {"mute", "solo"})
+    for (const auto& [name, isOnInNote, buttonOf] : switches)
         for (const bool plays : {false, true})
             for (const bool hasHeard : {false, true}) { // The mixer, before the release.
                 CAPTURE(name);
                 CAPTURE(plays);
                 CAPTURE(hasHeard);
                 const auto rig = std::make_unique<ClickedMixer>();
+                rig->add("Reverb", 2);
                 rig->put(0, 0, noteWith(60));
-                rig->putNote(place, {{std::string{"track.1."} + name, std::string{"on"}}});
+                rig->putNote(place, {{name, std::string{isOnInNote ? "on" : "off"}}});
                 if (plays)
                     rig->workspace.togglePlay();
                 rig->deliverChanges();
                 const Song before = rig->app.editor.song();
-                auto& button = rig->button(1, name);
-                REQUIRE(button.getToggleState() == !plays);
-                rig->windowOfBoard.press(button, rig->time += 5000);
+                auto& button = buttonOf(*rig);
+                auto& window = rig->windowOf(button);
+                const bool isOnInSong = !isOnInNote;
+                REQUIRE(button.getToggleState() == (plays ? isOnInSong : isOnInNote));
+                window.press(button, rig->time += 5000);
                 rig->workspace.togglePlay();
                 REQUIRE(rig->workspace.isPlaying() == !plays);
                 if (hasHeard)
                     rig->deliverChanges();
-                rig->windowOfBoard.release(button, rig->time += 50);
+                window.release(button, rig->time += 50);
                 rig->deliverChanges();
                 CHECK(rig->app.editor.song() == before);
-                CHECK(button.getToggleState() == plays);
+                CHECK(button.getToggleState() == (plays ? isOnInNote : isOnInSong));
 
-                rig->windowOfBoard.click(button, rig->time += 5000);
+                window.click(button, rig->time += 5000);
                 rig->deliverChanges();
-                CHECK(button.getToggleState() == !plays);
-                CHECK((rig->app.editor.song().tracks == before.tracks) == plays);
+                const Song& after = rig->app.editor.song();
+                CHECK(button.getToggleState() == (plays ? isOnInSong : isOnInNote));
+                CHECK((after.tracks == before.tracks && after.effects == before.effects) == plays);
             }
+}
+
+TEST_CASE("a click on On changes nothing when another effect comes into the place while it is held")
+{
+    for (const bool hasHeard : {false, true}) {
+        CAPTURE(hasHeard);
+        ClickedMixer rig;
+        rig.workspace.tapSlot(empty);
+        rig.deliverChanges();
+        auto& on = rig.effectButton("FX 1 on");
+        rig.windowOfEffects.press(on, rig.time);
+        REQUIRE(rig.workspace.change(setEffect(0, Reverb{})));
+        if (hasHeard)
+            rig.deliverChanges();
+        rig.windowOfEffects.release(on, rig.time += 50);
+        CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{}});
+        rig.deliverChanges();
+        rig.windowOfEffects.click(on, rig.time += 5000);
+        CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{.isOn = false}});
+    }
 }
 
 TEST_CASE("Escape on a fader or a box brings nothing back when its note is not selected any more")
