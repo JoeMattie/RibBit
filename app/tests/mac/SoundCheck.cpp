@@ -499,7 +499,9 @@ private:
 
     Options options;
     LiveEngine engine;
-    EngineSource engineSource{engine};
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    EngineSource engineSource{engine, volume};
     Listener listener{engineSource};
     PretendHeadphones headphones;
     MacDropouts macDropouts;
