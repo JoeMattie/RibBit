@@ -21,7 +21,7 @@ void RackButton::showInNote(bool isNowInNote)
 
 void RackButton::paintOverChildren(juce::Graphics& g)
 {
-    if (isInNote && (getToggleState() || !isChoice))
+    if (hasPurpleEdge())
         look::drawInNote(g, getLocalBounds());
 }
 

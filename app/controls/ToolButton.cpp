@@ -73,6 +73,12 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
     setMouseClickGrabsKeyboardFocus(false);
 }
 
+void ToolButton::mouseDown(const juce::MouseEvent& event)
+{
+    isPressOver = false; // In case the last release never came.
+    Button::mouseDown(event);
+}
+
 void ToolButton::mouseUp(const juce::MouseEvent& event)
 {
     const SafePointer self{this};

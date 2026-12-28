@@ -11,6 +11,7 @@ set(sources
     Mixer.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
+    WatchedCompressors.cpp
     WatchedEq.cpp)
 
 set(tests
@@ -23,4 +24,5 @@ set(tests
     tests/HeardEffectsTest.cpp
     tests/MixerTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/WatchedCompressorsTest.cpp
     tests/WatchedEqTest.cpp)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/instruments/ControlTable.h"
+#include "synth/voices/LastResult.h"
 
 #include <array>
 #include <cstddef>
@@ -11,7 +12,11 @@ namespace iconsequence {
 /// settings smoothly. Each oscillator does that by itself for Tune and Fine.
 class PlayedControls {
 public:
-    void prepare(double newSampleRate) { sampleRate = newSampleRate; }
+    void prepare(double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        shareOfTick = {};
+    }
 
     void jumpTo(const OscillatorSound& sound);
 
@@ -34,6 +39,8 @@ private:
     double sampleRate = 44100;
     std::array<double, controlCount> values{};
     std::array<double, controlCount> wanted{};
+    bool isMoving = false; ///< Whether any value is not where it is wanted.
+    LastResult shareOfTick; ///< For the length of a tick.
 };
 
 } // namespace iconsequence

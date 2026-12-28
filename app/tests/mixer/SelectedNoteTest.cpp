@@ -141,6 +141,19 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK_FALSE(cutoff.isInNote());
 }
 
+namespace {
+// Whether it has the edge of what a note changes.
+bool isPurple(juce::Component& control)
+{
+    const auto image = control.createComponentSnapshot(control.getLocalBounds());
+    const juce::Colour purple = look::colour::automation;
+    for (int x = 0; x < image.getWidth(); ++x)
+        if (image.getPixelAt(x, image.getHeight() / 2) == purple)
+            return true;
+    return false;
+}
+} // namespace
+
 TEST_CASE("On and the type of a filter that a selected note changes go into the note")
 {
     SelectedMixer rig;
@@ -153,15 +166,7 @@ TEST_CASE("On and the type of a filter that a selected note changes go into the 
     CHECK(rig.effectButton("FX 2 Filter Band").getToggleState());
     CHECK_FALSE(rig.effectButton("FX 2 Filter Low").getToggleState());
 
-    const auto hasPurpleEdge = [&](const juce::String& name) {
-        auto& button = rig.effectButton(name);
-        const auto image = button.createComponentSnapshot(button.getLocalBounds());
-        const juce::Colour purple = look::colour::automation;
-        for (int x = 0; x < image.getWidth(); ++x)
-            if (image.getPixelAt(x, image.getHeight() / 2) == purple)
-                return true;
-        return false;
-    };
+    const auto hasPurpleEdge = [&](const juce::String& name) { return isPurple(rig.effectButton(name)); };
     CHECK(hasPurpleEdge("FX 2 on"));
     CHECK_FALSE(hasPurpleEdge("FX 1 on"));
     CHECK(hasPurpleEdge("FX 2 Filter Band"));
@@ -178,6 +183,20 @@ TEST_CASE("On and the type of a filter that a selected note changes go into the 
 
     click(*rig.panel, "FX 1 on");
     CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+}
+
+TEST_CASE("the foot switch and the sliders of a pedal have the purple edge while a selected note changes them")
+{
+    SelectedMixer rig;
+    CHECK_FALSE(isPurple(rig.effectButton("FX 1 on")));
+    rig.putNote(place, {{"effect.1.delay.on", std::string{"off"}}, {"effect.1.delay.left", 5.0}});
+    rig.deliverChanges();
+    CHECK(isPurple(rig.effectButton("FX 1 on")));
+    CHECK(isPurple(rig.setting(1, "Left")));
+    CHECK_FALSE(isPurple(rig.setting(1, "Right")));
+    rig.workspace.tapSlot(empty);
+    rig.deliverChanges();
+    CHECK_FALSE(isPurple(rig.effectButton("FX 1 on")));
 }
 
 TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")

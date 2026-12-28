@@ -162,7 +162,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK(moved != effect);
                 const auto& control = *mixer::controlOf(effect, setting.id);
                 const auto name = "effect.1." + std::string{control.kind} + "." + setting.id;
-                CHECK(rig.changes() == ControlChanges{{name, static_cast<double>(control.valueIn(moved).value())}});
+                CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
                 CHECK(box.isInNote());
                 rig.checkSettingsStay();
 

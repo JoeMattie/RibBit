@@ -1,5 +1,6 @@
 #include "EffectSettings.h"
 #include "EqView.h"
+#include "pedals/GlassDelay.h"
 
 #include <algorithm>
 #include <array>
@@ -155,7 +156,7 @@ EffectSetting timeAmong(const char* id, const char* name, const char* explanatio
 
 EffectKind delay()
 {
-    return {
+    EffectKind result{
         "Delay",
         Delay{},
         {
@@ -171,6 +172,9 @@ EffectKind delay()
                                          "Makes everything above this quieter, and more so with each echo")}},
             {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
+    result.width = glassDelayWidth;
+    result.pedal = glassDelay;
+    return result;
 }
 
 // In tenths of a second, because nobody hears less.

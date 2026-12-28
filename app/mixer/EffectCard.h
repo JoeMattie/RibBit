@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "pedals/FootSwitch.h"
 
 namespace iconsequence::mixer {
 
@@ -34,15 +35,29 @@ private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
+    // A cross, because there is no room for a word. On a pedal it stands right on the material.
+    class RemoveButton final : public juce::TextButton {
+    public:
+        RemoveButton() : TextButton(juce::String::charToString(0xd7)) {}
+        void standOnPedal(bool);
+        void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+    private:
+        bool isOnPedal = false;
+    };
+
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void openListOfKinds();
+    void changeKind();
+    void paintPedal(juce::Graphics&);
 
     Effect shown;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
-    RackButton on{onButton().text, onButton().explanation};
+    std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
+    FootSwitch on{onButton().text, onButton().explanation};
     juce::TextButton edit;
-    juce::TextButton takeOut{juce::String::charToString(0xd7)}; // A cross. There is no room for a word.
+    RemoveButton takeOut;
     PlusButton plus;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)

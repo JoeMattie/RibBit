@@ -674,6 +674,72 @@ TEST_CASE("a key that goes up while the engine has no room for it ends in its ow
     CHECK(rig.run(Rig::framesPerStep) < silent);
 }
 
+TEST_CASE("a key that goes up while the engine has no room for it also ends when its song is back before there is any")
+{
+    TwoSongs rig;
+    rig.workspace.setWriting(false);
+    rig.workspace.select(SlotRect::single({4, 8}));
+    rig.workspace.pressKey(Pitch{50});
+    rig.run(1000);
+    rig.fillQueue();
+    rig.change();
+    rig.change();
+    rig.run(1000);
+    rig.waitForTimers();
+    rig.runSteps(4);
+    CHECK(rig.run(Rig::framesPerStep) < silent);
+}
+
+TEST_CASE("opening a song ends only the song in view, before and after the other one has taken over from it")
+{
+    for (const bool isOver : {false, true}) {
+        CAPTURE(isOver);
+        TwoSongs rig;
+        Workspace& workspace = rig.workspace;
+        workspace.togglePlay();
+        rig.playStepByStep(2);
+        rig.run(1000);
+        rig.change();
+        workspace.togglePlay();
+        rig.change();
+        rig.process(isOver ? 5500 : 100);
+        REQUIRE((rig.app.engine.playheadInBackground().state == PlayState::playing) == isOver);
+        REQUIRE(workspace.isPlaying());
+        REQUIRE(workspace.openSong(emptySong("C")).ok());
+        rig.deliverChanges();
+        for (int step = 0; step < 3; ++step) {
+            CHECK_FALSE(workspace.isPlaying());
+            CHECK(workspace.isPlayingInBackground());
+            rig.playStepByStep(1);
+        }
+        CHECK(rig.app.engine.playhead().state == PlayState::stopped);
+        CHECK(rig.app.engine.playheadInBackground().state == PlayState::playing);
+        CHECK(rig.run(4 * Rig::framesPerStep) > silent);
+    }
+}
+
+TEST_CASE("Stop for both songs also ends the loop that a copy by right click has kept in the other one")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.run(1000);
+    rig.change();
+    workspace.setLooping(true);
+    workspace.togglePlay();
+    const OrderSlot source{0, 0}, copy{1, 3};
+    REQUIRE(workspace.change(copyPatternTo(source, copy, CopyOfPattern::withNewNumber)));
+    workspace.selectRightClickCopy(copy, source);
+    REQUIRE(workspace.keepsPlayingSectionInView());
+    rig.change();
+    REQUIRE(workspace.isPlaying());
+    workspace.togglePlay();
+    rig.change();
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK_FALSE(workspace.keepsPlayingSectionInView());
+}
+
 TEST_CASE("the playhead of the song in the background is at once in the column that comes into view")
 {
     TwoSongs rig;

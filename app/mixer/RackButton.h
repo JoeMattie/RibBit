@@ -6,7 +6,7 @@ namespace iconsequence::mixer {
 
 // A button on the card of an effect that an automation note can change: On, Sync, or one of several choices. It only
 // lights up or goes out when the song or the note says so.
-class RackButton final : public MeantSwitch<juce::TextButton, SwitchPlace> {
+class RackButton : public MeantSwitch<juce::TextButton, SwitchPlace> {
 public:
     RackButton(const juce::String& text, const juce::String& explanation, bool isOneOfSeveral = false);
 
@@ -15,6 +15,9 @@ public:
     void showInNote(bool);
 
     void paintOverChildren(juce::Graphics&) override;
+
+protected:
+    bool hasPurpleEdge() const { return isInNote && (getToggleState() || !isChoice); }
 
 private:
     const juce::String explanation;

@@ -298,6 +298,64 @@ TEST_CASE("Show A comes after a Save as of the song in view, and says so")
     CHECK(rig.desk.songInView() == a);
 }
 
+TEST_CASE("Show A comes as soon as the song in view has got its other place, and not at some later time")
+{
+    NewSongInView rig;
+    rig.saveOpenSongAs("Ferry");
+    rig.edit(150);
+    rig.keeperB->holdsSavesBack = true;
+    rig.desk.save();
+    rig.settle();
+    rig.keeperB->holdsSavesBack = false;
+    rig.open(rig.song("Bus"));
+    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "A"));
+    rig.keeperB->endSaveBadly(SaveTrouble::other);
+    rig.settle();
+    rig.answer("Show A");
+    REQUIRE(rig.asked() == questions::quoted("Ferry.rib") + " was not saved.");
+    rig.answer("Other place");
+    rig.windows->choose(rig.song("Van"));
+    rig.settle();
+    CHECK(rig.tempoIn("Van") == 150);
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.songInView() == a);
+}
+
+TEST_CASE("whoever chooses a song by hand takes back a Show A that waits")
+{
+    NewSongInView rig;
+    rig.keeperB->holdsSavesBack = true;
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(rig.song("Ferry"));
+    rig.settle();
+    rig.open(rig.song("Bus"));
+    rig.answer("Show A");
+    REQUIRE(rig.desk.songInView() == b);
+    rig.desk.show(b);
+    rig.keeperB->endSaveWell();
+    rig.settle();
+    CHECK(rig.tempoIn("Ferry") == 144);
+    CHECK(rig.desk.songInView() == b);
+    rig.show(a);
+    rig.show(b); // Nothing is left that would change it back.
+}
+
+TEST_CASE("a Save that waits for a new song ends when Show A closes that one again")
+{
+    AAndBRig rig;
+    rig.show(b);
+    rig.desk.open(rig.song("Bus"));
+    rig.desk.save(); // Just now, RibBit looks where that file leads.
+    rig.settle();
+    rig.answer("Show A");
+    rig.settle();
+    CHECK(rig.desk.songInView() == a);
+    CHECK_FALSE(rig.desk.isOpen(b));
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(rig.desk.question() == nullptr);
+}
+
 TEST_CASE("nobody is offered to show the song that is in view")
 {
     AAndBRig rig;

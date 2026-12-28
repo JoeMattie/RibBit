@@ -3,6 +3,7 @@
 #include "EffectSettings.h"
 #include "RackButton.h"
 #include "SliderBox.h"
+#include "pedals/PedalSlider.h"
 
 #include <map>
 
@@ -34,6 +35,7 @@ public:
 
     std::vector<BoxOfSetting> boxes() const;
     std::vector<ButtonOfSetting> rackButtons() const;
+    const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
     // Only for what has no id. A box was moved, and this is the effect with it. Or a button was pressed.
     std::function<void(SliderBox&, const Effect&)> onChange;
@@ -45,7 +47,7 @@ public:
     void resized() override;
 
 private:
-    void add(const EffectSetting&);
+    void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
     void connect(const EffectSetting&, SliderBox&);
     void changeWith(const EffectSetting&, SliderBox&);
@@ -56,6 +58,7 @@ private:
 
     const EffectKind& kind;
     const int rowsInHeight;
+    const std::shared_ptr<const PedalDesign> pedal;
     Effect shown;
     juce::String hint;
     // Both are in the order of the rows.

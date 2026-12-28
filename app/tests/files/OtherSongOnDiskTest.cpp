@@ -99,14 +99,18 @@ TEST_CASE("with real files, no way leads to a save or an export over the other s
     SUBCASE("a link to it")
     {
         way = songs.song("Link");
-        if (!songs.waiting.createSymbolicLink(way, false))
-            return; // Windows can forbid it.
+        if (!songs.waiting.createSymbolicLink(way, false)) {
+            MESSAGE("Not tested, because this computer does not let the app make a link");
+            return;
+        }
     }
     SUBCASE("a link to its folder")
     {
         const auto link = songs.disk.folder.getChildFile("Way");
-        if (!songs.folders.songs.createSymbolicLink(link, false))
+        if (!songs.folders.songs.createSymbolicLink(link, false)) {
+            MESSAGE("Not tested, because this computer does not let the app make a link");
             return;
+        }
         way = link.getChildFile("Bus.rib");
     }
     SUBCASE("its file is gone just now")

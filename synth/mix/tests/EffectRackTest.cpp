@@ -86,9 +86,9 @@ struct SlowCompressor {
     }
 
     /// What is left of one block of track 1.
-    std::vector<float> play(float level) { return playIn(rack, level); }
+    std::vector<float> play(float level, WatchedCompressors* screen = nullptr) { return playIn(rack, level, screen); }
 
-    std::vector<float> playIn(EffectRack& played, float level)
+    std::vector<float> playIn(EffectRack& played, float level, WatchedCompressors* screen = nullptr)
     {
         const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
         const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
@@ -99,7 +99,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted);
+        played.filter(tracks, earlier, wanted, nullptr, screen);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -507,6 +507,40 @@ TEST_CASE("at Play, every amount is there at once while something rings only in 
         one.rack.startAfresh();
         CHECK(one.isLikeNew());
     }
+}
+
+TEST_CASE("the screen gets how much each of two compressors squashes, and nothing from any other place")
+{
+    SlowCompressor one(TrackFilter{}, 2);
+    one.song.effects = {TrackFilter{}, Compressor{.threshold = CompressorThreshold{-36}}, Eq{},
+        Compressor{.threshold = CompressorThreshold{-24}}, Reverb{}, Delay{}, NoEffect{},
+        Compressor{.threshold = CompressorThreshold{-36}}};
+    one.song.tracks[0].sends.fill(Volume{100});
+    one.song.tracks[0].sends[3] = one.song.tracks[0].sends[7] = Volume{0};
+    one.song.tracks[2].sends[3] = Volume{100};
+    WatchedCompressors screen;
+    screen.watch(true);
+    const auto now = [&](float level, int blocks = 300) {
+        for (int block = 0; block < blocks; ++block) {
+            screen.take();
+            one.play(level, &screen);
+        }
+        return screen.take();
+    };
+    const SquashOfPlaces loud = now(0.3f);
+    for (const std::size_t place : {0u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(loud[place] == 0);
+    CHECK(loud[3] > 3);
+    CHECK(loud[1] == doctest::Approx(loud[3] + 9).epsilon(0.01)); // The threshold is 12 dB lower, at 4:1.
+    CHECK(now(0.0001f, 2000) == SquashOfPlaces{});
+
+    now(0.3f);
+    SUBCASE("one is switched off") { std::get<Compressor>(one.song.effects[1]).isOn = false; }
+    SUBCASE("one is taken out") { one.song.effects[1] = NoEffect{}; }
+    SUBCASE("another effect takes the place of one") { one.song.effects[1] = Eq{}; }
+    const SquashOfPlaces after = now(0.3f, 1);
+    CHECK(after[1] == 0);
+    CHECK(after[3] == doctest::Approx(loud[3]).epsilon(0.01));
 }
 
 TEST_CASE("another song has new compressors")

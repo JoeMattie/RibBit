@@ -8,22 +8,26 @@ constexpr int buttonWidth = 36;
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
-    : kind(kindToShow), rowsInHeight(rowsInHeightToUse)
+    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(kind.pedal())
 {
     setTitle(title);
     setDescription(kind.note);
+    size_t placeOnPedal = 0;
     for (const auto& row : kind.rows) {
         for (const auto& setting : row.settings)
-            add(setting);
+            add(setting, placeOnPedal);
+        placeOnPedal += row.settings.empty() ? 0 : 1;
         for (const auto& button : row.buttons)
             add(button);
     }
 }
 
-void EffectControls::add(const EffectSetting& setting)
+void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 {
     const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch};
-    auto* box = sliders.add(new SliderBox(setting.name, range, setting.text));
+    auto* box = sliders.add(pedal != nullptr
+                                ? new PedalSlider(setting.name, range, setting.text, pedal, placeOnPedal)
+                                : new SliderBox(setting.name, range, setting.text));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
     box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
@@ -147,6 +151,8 @@ int EffectControls::rowHeight() const
 
 void EffectControls::paint(juce::Graphics& g)
 {
+    if (pedal != nullptr)
+        return;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
@@ -157,6 +163,11 @@ void EffectControls::paint(juce::Graphics& g)
 
 void EffectControls::resized()
 {
+    if (pedal != nullptr) {
+        for (auto* each : sliders)
+            each->setBounds(static_cast<PedalSlider*>(each)->place().field);
+        return;
+    }
     auto area = getLocalBounds();
     int nextBox = 0, nextButton = 0;
     for (const auto& row : kind.rows) {

@@ -149,11 +149,12 @@ Sequencer::NextStep Sequencer::nextStep(const Song& song) const
 int Sequencer::stepAfterThis(const Song& song) const
 {
     const int next = current.step + 1;
-    if (!waitingJump || !canHappen(*waitingJump, song))
+    const auto jump = newestJump(song);
+    if (!jump || !canHappen(*jump, song))
         return next < playedStepCount(playingSlots) ? next : 0;
-    if (waitingJump->step)
-        return *waitingJump->step;
-    return canPlay(song, {waitingJump->place.index, next}) ? next : 0;
+    if (jump->step)
+        return *jump->step;
+    return canPlay(song, {jump->place.index, next}) ? next : 0;
 }
 
 double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
@@ -195,8 +196,17 @@ void Sequencer::followEdits(const Song& song)
 
 void Sequencer::noteJump(const Song& song)
 {
-    if (const auto request = std::exchange(jumpRequest, std::nullopt))
-        waitingJump = Jump{placeAt(song, request->place.value_or(-1)), request->step};
+    if (!jumpRequest)
+        return;
+    waitingJump = newestJump(song);
+    jumpRequest.reset();
+}
+
+std::optional<Sequencer::Jump> Sequencer::newestJump(const Song& song) const
+{
+    if (!jumpRequest)
+        return waitingJump;
+    return Jump{placeAt(song, jumpRequest->place.value_or(-1)), jumpRequest->step};
 }
 
 /// Notices that Track Lock was switched since the last block, and takes each row over to the pattern that the switch
