@@ -1,5 +1,6 @@
 #include "synth/mix/CompressorEffect.h"
 
+#include "synth/mix/Headroom.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>

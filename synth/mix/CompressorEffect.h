@@ -1,6 +1,5 @@
 #pragma once
 
-#include "synth/mix/Headroom.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/RecentPeak.h"
 #include "synth/mix/SmoothGain.h"
@@ -63,7 +62,7 @@ private:
     float attackStep = 0;  ///< The share of the way that one frame takes.
     float releaseRest = 0; ///< The share of the way that is left after one frame.
 
-    float zeroDecibels = fullLevel; ///< Lower after turnDown().
+    float zeroDecibels; ///< The level that counts as 0 dB. Lower after turnDown().
     RecentPeak peak;
     float measured = 0; ///< The peak that `decibels` belongs to.
     float decibels = 0;

@@ -1,5 +1,7 @@
 #include "synth/mix/CompressorEffect.h"
 
+#include "synth/mix/Headroom.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -49,7 +51,10 @@ HeardCompressor withinRanges(HeardCompressor compressor)
 } // namespace
 
 CompressorEffect::CompressorEffect(double sampleRateToUse)
-    : sampleRate(sampleRateToUse), moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), peak(sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
+    , zeroDecibels(fullLevel)
+    , peak(sampleRateToUse)
 {
     set(settings);
 }
