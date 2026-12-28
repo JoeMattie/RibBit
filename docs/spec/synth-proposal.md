@@ -53,7 +53,7 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 
 ## Chords from one note
 
-**Decided, then changed in test 53.** Up to four oscillators play together in a sound. The note you type is the first oscillator. For a chord from one note, switch on oscillators 2 and 3 and set their **Tune** to +4 and +7 for a major chord, or +3 and +7 for a minor chord. Each oscillator has its own wave and filter, so a change of the sound has to be made in every one. **Copy from...** also takes over **Tune**, **Volume** and **Sub**, so set these again afterwards, or the chord becomes one pitch.
+**Decided, then changed in test 53.** Up to four oscillators play together in a sound. The note you type is the first oscillator. For a chord from one note, switch on oscillators 2 and 3 and set their **Tune** to +4 and +7 for a major chord, or +3 and +7 for a minor chord. Each oscillator has its own wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**; **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound. **Copy from...** also takes over **Tune**, **Volume** and **Sub**, so set these again afterwards, or the chord becomes one pitch.
 
 The old **Chord** maker is gone from the panel, and nearly all old songs and sounds with a chord now show an oscillator for each note of it. A few old chords cannot become oscillators, such as those with a high **Sub**; they sound as before, but the panel shows no control for the chord. Old `chord` and `roll` settings stay in files, and opening a sound with a `chord` but no `roll` turns its chord notes into oscillators and sets `chord` to `off`.
 
@@ -357,25 +357,27 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 
 ## How one voice is built
 
-**Order:** wave and sub, filter, volume, pan. The output is stereo in 32-bit floating point, separate for each track, and is never clipped inside the synth.
+Each oscillator has its own wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound.
 
-1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + Fine ÷ 100 + sweep + LFO, in semitones. Tune and Fine together are one number here, [the smoothed one](#no-sudden-jumps), and the rules for Tune below hold for that number.
-2. **Wave.** Each chord note is its own copy of the wave. Divide their sum by the square root of how many there are. None has harmonics above [the top frequency](#sample-rates). An oscillator that is itself above it is silent, and [fades on the way there and back](#crossing-the-top-frequency). It still counts in the division, so the others do not get louder.
-3. **Sub.** A square wave 1 or 2 octaves below the typed note, following the same pitch, with the same limit and fade. With `s` as the Sub level, the result is `(wave + s × sub) ÷ √(1 + s²)`, so Sub does not change the loudness much.
-4. **Filter.** One two-pole state variable filter that stays stable while the cutoff moves, such as the one in [Cytomic's paper][svf] (checked 2026-12-23).
+**Order within one oscillator:** wave and sub, filter, its **Volume**, pan. The output of the voice is stereo in 32-bit floating point, separate for each track, and is never clipped inside the synth.
+
+1. **Pitch.** The voice's note gives `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Each oscillator then multiplies by `2^(x ÷ 12)`, where `x` is that oscillator's Tune + Fine ÷ 100 + sweep + LFO, in semitones. Tune and Fine together are one number here, [the smoothed one](#no-sudden-jumps), and the rules for Tune below hold for that number.
+2. **Wave.** Each oscillator has its own wave. None has harmonics above [the top frequency](#sample-rates). An oscillator that is itself above it is silent, and [fades on the way there and back](#crossing-the-top-frequency).
+3. **Sub.** Each oscillator has its own sub. It is a square wave 1 or 2 octaves below the typed note, following the same pitch, with the same limit and fade. With `s` as the Sub level, the result is `(wave + s × sub) ÷ √(1 + s²)`, so Sub does not change the loudness much.
+4. **Filter.** Each oscillator has its own two-pole state variable filter that stays stable while its cutoff moves, such as the one in [Cytomic's paper][svf] (checked 2026-12-23).
    - `Q = 0.7071 × 28.28^resonance`. Multiply the filter's input by `√(0.7071 ÷ Q)`, so that high resonance does not get too loud.
    - Low, Band and High are its three outputs. Band is the plain output, not levelled to 0 dB.
-5. **Cutoff.** Add the knob, the sweep and the LFO in octaves, then keep the result between 20 Hz and 18 kHz, or [the top frequency](#sample-rates) if that is lower.
-6. **Volume.** Multiply by the envelope, the velocity (0 to 1), the LFO if it targets Volume, 0.356, and the Volume control. A full note is then −18 dBFS RMS in each channel.
-7. **Pan.** From −1 to +1: left is `cos((pan + 1) × 45°)` and right is `sin((pan + 1) × 45°)`.
+5. **Cutoff.** For each oscillator, add its knob, its sweep and its LFO in octaves, then keep the result between 20 Hz and 18 kHz, or [the top frequency](#sample-rates) if that is lower.
+6. **Volume.** Multiply each oscillator's output by its own envelope, the velocity (0 to 1), its own LFO if it targets Volume, 0.356, and its own **Volume** control. The whole sound's **ALL FOUR** **Volume** applies to all four together. A full note is then −18 dBFS RMS in each channel.
+7. **Pan.** Each oscillator has its own **Pan**. From −1 to +1: left is `cos((pan + 1) × 45°)` and right is `sin((pan + 1) × 45°)`.
 
-**Envelope.** Attack is a straight line from 0 to 1. After it, the level is `S + (1 − S) × 0.001^(t ÷ Decay)`. After letting go, it is `L × 0.001^(t ÷ Release)`, where `L` is the level at that moment. So a Release of 1 s means 60 dB quieter after 1 s.
+**Envelope.** Each oscillator has its own envelope. Attack is a straight line from 0 to 1. After it, the level is `S + (1 − S) × 0.001^(t ÷ Decay)`. After the note is let go, the envelope is `L × 0.001^(t ÷ Release)`, where `L` is the level at that moment. So a Release of 1 s means 60 dB quieter after 1 s.
 
-**A voice ends** when its envelope is below 0.00001 (−100 dB) while fading, or while decaying with Sustain at 0%. Its output is then exactly zero.
+**An oscillator ends** when its own envelope is below 0.00001 (−100 dB) while fading, or while decaying with Sustain at 0%. Its output is then exactly zero. **A voice ends** when all its oscillators have ended, and its output is exactly zero.
 
-**Sweep.** Its level is `0.001^(t ÷ Time)`, counted from the start of the voice. Multiply it by To pitch and by To cutoff. Letting go does not change it.
+**Sweep.** Each oscillator has its own sweep. Its level is `0.001^(t ÷ Time)`, counted from the start of the voice. Multiply it by that oscillator's To pitch and To cutoff. Letting go does not change it.
 
-**LFO.** It restarts with every new note, so a song sounds the same wherever you press play.
+**LFO.** Each oscillator has its own LFO. It restarts with every new note, so a song sounds the same wherever you press play.
 
 - **Shapes:** Sine starts at zero and rises. Ramp falls from +1 to −1. Square starts at +1. Random picks a new value from −1 to +1 each cycle.
 - **Jumps** are smoothed, so they do not click. Every shape goes through this, so that changing the shape does not click either. It takes two smoothed copies of the LFO: one with a time constant of 1 ms for Pitch, and one with 5 ms for Cutoff, Volume and Pan. A new note starts both at the first value of the shape. The slower copy takes a little off fast movements: a Sine keeps 99% of its depth at 5 Hz, and 85% at 20 Hz.
@@ -383,7 +385,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 - **Volume:** multiply by `1 − |amount| × (1 − s × LFO) ÷ 2`, where `s` is the sign of the amount.
 - **Amounts:** each target has its own, and all but one are on their way to 0 or there already.
 
-**Random numbers** must repeat exactly. Write the generator in whole-number maths, not the system's own, and never change it. Start it from the track and step number, so that a slot always sounds the same but two hats differ slightly. Give the LFO its own stream. Notes played by hand count as step 1 of their track.
+**Random numbers** must repeat exactly. Write the generator in whole-number maths, not the system's own, and never change it. Start it from the track and step number, so that a slot always sounds the same but two hats differ slightly. Give each oscillator's LFO its own stream. Notes played by hand count as step 1 of their track.
 
 **Timing inside the synth.** Results must not depend on the audio buffer size. Slow-moving values may be worked out every 16 samples, counted from the start of the voice, sliding in between.
 
@@ -433,7 +435,7 @@ Without this, the filter becomes unstable when the cutoff passes half the sample
 
 ### Crossing the top frequency
 
-Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune changes from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So every chord note, and the sub, does this for itself:
+Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune changes from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So each oscillator does this for its own wave and sub:
 
 | The pitch it should have | What the oscillator does |
 |---|---|
@@ -467,8 +469,8 @@ Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator ove
 | Major 7 | 0, 4, 7, 11 | |
 | Minor 7 | 0, 3, 7, 10 | |
 
-- **Every chord note is an oscillator of its own,** with the same waveform at its own pitch. A chord of four notes therefore uses four, plus one for the sub.
-- **One voice per chord.** The chord notes share one filter, envelope, sweep and LFO. Nothing is lost, because they start, stop and move together.
+- **Every chord note is an oscillator of its own,** with its own wave at its own pitch. A chord of four notes therefore uses four oscillators, each with its own sub.
+- **One voice per chord.** The chord notes are oscillators of one voice. Each oscillator has its own wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**; **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound.
 - **Starting points.** Chord notes 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
 - **Glide.** Each chord note keeps its ratio to the typed note, so the chord stays in tune all the way.
 - **Roll.** Legacy setting: one chord note at a time, lowest first, then round again. The pitch moves to the next one [within a few ms](#no-sudden-jumps), without a new attack. On opening, an old Roll becomes the arpeggiator with the same notes and speed; a Sub or a second oscillator moves along with it.
