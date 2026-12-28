@@ -15,6 +15,7 @@ iconsequence_app_test(synth SOURCES
     MovingControlsTest.cpp
     NameUsedAgainTest.cpp
     NewFolderTest.cpp
+    NoteSyncTest.cpp
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     OwnWavesTest.cpp
