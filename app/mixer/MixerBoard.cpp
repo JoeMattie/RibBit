@@ -44,12 +44,13 @@ void MixerBoard::paint(juce::Graphics& g)
     for (int place = 0; place < effectPlaceCount; ++place) {
         constexpr int widthOfNumber = 34;
         const int y = TrackStrip::aboveSends + place * TrackStrip::sendStep;
-        const auto name = nameOf(shownEffects[static_cast<size_t>(place)]);
-        g.setColour(name.isEmpty() ? look::colour::outline : look::colour::text);
+        const auto& effect = shownEffects[static_cast<size_t>(place)];
+        const auto name = nameOf(effect);
+        g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
         g.setFont(look::font::label().boldened());
         drawName("FX " + juce::String(place + 1), y);
         g.setFont(look::font::label());
-        drawName(name.isEmpty() ? "empty" : name, y, widthOfNumber);
+        drawName(name.isEmpty() ? "empty" : isSwitchedOn(effect) ? name : "off", y, widthOfNumber);
     }
 
     // Each number stands between two faders. The lines show which one it belongs to, and the bright ones which tracks
