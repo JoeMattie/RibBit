@@ -89,6 +89,7 @@ public:
             closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
+        controls.placeMessage();
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
             pauseClicks();
@@ -108,6 +109,8 @@ public:
         context.workspace.cancelHalfDone();
         focusedBeforeDrawer = getCurrentlyFocusedComponent();
         drawer = std::make_unique<Drawer>(button, std::move(content));
+        drawer->isButtonCovered = panel != nullptr && !panel->isParentOf(&button) &&
+                                  panel->getBounds().intersects(getLocalArea(&button, button.getLocalBounds()));
         drawer->onEscape = [this] { closeDrawer(); };
         drawer->onClickOutside = [this] {
             pauseClicks();
@@ -150,6 +153,11 @@ public:
             return;
         keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
         addAndMakeVisible(*keyGuide);
+    }
+
+    bool coversLowerRow() const override
+    {
+        return panel != nullptr && panel->getBounds().intersects(controls.getBounds());
     }
 
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
@@ -206,6 +214,7 @@ private:
         };
         panel->place(titlePart, contentPart);
         addAndMakeVisible(*panel);
+        controls.placeMessage();
         guardKeys();
         if (question != nullptr)
             question->toFront(false);

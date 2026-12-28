@@ -254,6 +254,11 @@ std::string songWithTrackLock()
     return testFile("version5/Sample.rib");
 }
 
+std::string songWithAutomation()
+{
+    return testFile("version6/Sample.rib");
+}
+
 std::string laterFile(std::string_view name)
 {
     return testFile("later/" + std::string(name));
@@ -321,6 +326,27 @@ Song randomSong(std::mt19937& random)
     return song;
 }
 
+namespace {
+
+/// As many automation notes and changes as a song can have, and almost as many bytes that the app does not know.
+void fillWithAutomation(Song& song, bool withUnknownControls)
+{
+    static_assert(mostAutomationChanges == mostAutomationNotes * 5 / 2); // So two and three by turns.
+    const std::string later(mostUnknownAutomationBytes / mostAutomationChanges - 40, 'x');
+    for (int count = 0; count < mostAutomationNotes; ++count) {
+        const int slot = count % (tracksInPattern * stepCount);
+        Pattern& pattern = song.patterns.at(static_cast<std::size_t>(count / (tracksInPattern * stepCount)));
+        ControlChanges& changes = pattern.automation[{slot / stepCount, slot % stepCount}].changes;
+        for (int change = 0; change < 2 + count % 2; ++change)
+            if (withUnknownControls)
+                changes[later + std::to_string(change)] = UnknownValue{"1"};
+            else
+                changes["instrument." + std::to_string(change + 1) + ".cutoff"] = 1000.0 / 3.0;
+    }
+}
+
+} // namespace
+
 Song largestSong(bool withUnknownSettings)
 {
     std::mt19937 random(1);
@@ -352,6 +378,7 @@ Song largestSong(bool withUnknownSettings)
             song.order.emplace_back();
         song.order.back().at(static_cast<int>(slot % rowCount)) = song.patterns[slot % song.patterns.size()].id;
     }
+    fillWithAutomation(song, withUnknownSettings);
     return song;
 }
 

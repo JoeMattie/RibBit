@@ -167,6 +167,12 @@ bool LiveEngine::setHalfSpeed(bool isOn)
     return inbox.send(SetHalfSpeed{isOn});
 }
 
+bool LiveEngine::keepByHand(const ControlName& control)
+{
+    const auto number = automated::numberOf(control);
+    return !number || inbox.send(KeepByHand{*number});
+}
+
 bool LiveEngine::slotDown(int place, SlotPosition position)
 {
     return sound(place, position, {Touch::Kind::slot, position.step});

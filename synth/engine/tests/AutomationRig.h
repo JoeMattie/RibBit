@@ -1,0 +1,131 @@
+#pragma once
+
+#include "synth/engine/SongPlayer.h"
+#include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace iconsequence::test {
+
+inline constexpr double sampleRate = 48000;
+inline constexpr int framesInStep = 6000; // At 120 beats per minute.
+
+using Settings = std::map<std::string, ControlValue>;
+
+inline std::shared_ptr<const PlayableSong> playable(const Song& song)
+{
+    REQUIRE(findProblem(song) == std::nullopt);
+    return std::make_shared<const PlayableSong>(std::make_shared<const Song>(song));
+}
+
+inline Song withoutAutomation(Song song)
+{
+    for (Pattern& pattern : song.patterns)
+        pattern.automation.clear();
+    return song;
+}
+
+/// The song as a person makes it who sets these controls by hand. It is written without anything from the engine.
+inline Song setByHand(Song song, const Settings& settings)
+{
+    for (const auto& [name, value] : settings) {
+        const std::size_t dot = name.find_last_of('.');
+        const std::string setting = name.substr(dot + 1);
+        const std::string owner = name.substr(0, dot);
+        if (owner == "master") {
+            song.masterVolume = Volume(static_cast<int>(std::get<double>(value)));
+            continue;
+        }
+        const auto number = static_cast<std::size_t>(std::stoi(owner.substr(owner.find('.') + 1))) - 1;
+        if (owner.starts_with("instrument"))
+            song.instruments.at(number).controls[setting] = value;
+        else if (setting == "volume")
+            song.tracks.at(number).volume = Volume(static_cast<int>(std::get<double>(value)));
+        else
+            (setting == "mute" ? song.tracks.at(number).mute : song.tracks.at(number).solo) = value == ControlValue("on");
+    }
+    return song;
+}
+
+/// Plays and keeps the left side and the right side, one after the other for each sample. Nothing may allocate.
+class Recorder {
+public:
+    explicit Recorder(PlayOptions options = {}) : player(std::make_unique<SongPlayer>(sampleRate, options))
+    {
+        times.prepare(sampleRate);
+    }
+
+    void record(const PlayableSong& song, int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames));
+        std::vector<float> right(left.size());
+        const std::size_t before = allocationsOnThisThread();
+        const std::size_t freedBefore = releasesOnThisThread();
+        player->render(song, {left, right}, &times);
+        CHECK(allocationsOnThisThread() == before);
+        CHECK(releasesOnThisThread() == freedBefore);
+        for (std::size_t frame = 0; frame < left.size(); ++frame) {
+            sound.push_back(left[frame]);
+            sound.push_back(right[frame]);
+        }
+    }
+
+    int frames() const { return static_cast<int>(sound.size() / 2); }
+
+    std::unique_ptr<SongPlayer> player;
+    StepTimes times;
+    std::vector<float> sound;
+};
+
+inline bool isSame(const std::vector<float>& one, const std::vector<float>& other)
+{
+    const auto [first, second] = std::ranges::mismatch(one, other);
+    if (first != one.end() || second != other.end())
+        MESSAGE("they part at frame " << (first - one.begin()) / 2 << " of " << one.size() / 2);
+    return first == one.end() && second == other.end();
+}
+
+inline bool isSilence(const std::vector<float>& sound)
+{
+    return std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; });
+}
+
+inline std::vector<float> played(const Song& song, int frames, const PlayPosition& from = {0, 0}, PlayOptions options = {})
+{
+    Recorder recorder(options);
+    recorder.player->play(from);
+    recorder.record(*playable(song), frames);
+    return recorder.sound;
+}
+
+/// Notes on tracks 1, 2 and 6 that ring over step 17, with instruments 1 to 3.
+inline Song ringingSong()
+{
+    Song song = makeNewSong();
+    song.instruments.resize(3, song.instruments.front());
+    for (Instrument& instrument : song.instruments) {
+        instrument.sound = Identity();
+        instrument.controls = {{"waveform", "saw"}, {"cutoff", 3000.0}, {"resonance", 30.0}, {"lfo_amount", 40.0},
+                               {"lfo_target", "cutoff"}, {"release", 200.0}, {"width", 30.0}, {"sub_level", 20.0}};
+    }
+    int instrument = 1;
+    for (const auto& [row, track] : {std::pair(0, 0), {0, 1}, {1, 1}}) {
+        Pattern& pattern = song.patterns[static_cast<std::size_t>(row)];
+        for (const int step : {0, 12, 16, 20, 24})
+            pattern.at({track, step}) =
+                Note{.pitch = Pitch{45 + 7 * instrument + step % 5}, .instrument = InstrumentNumber{instrument}};
+        ++instrument;
+    }
+    return song;
+}
+
+} // namespace iconsequence::test

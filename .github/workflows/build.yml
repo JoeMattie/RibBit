@@ -110,7 +110,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # On machines of their own and one test at a time, because several tests measure time.
+  # On machines of their own. ctest runs the tests that measure time alone, and the others side by side.
   tests:
     name: Tests ${{ matrix.machine }} of 3
     needs: build
@@ -142,7 +142,7 @@ jobs:
       # 44 seconds. One that comes near 60 should be split. A test with a TIMEOUT of its own keeps that.
       - name: Test
         run: >
-          ctest --preset app-release --timeout 120
+          ctest --preset app-release --timeout 120 --parallel 4
           --tests-from-file share-${{ matrix.machine }}.txt --no-tests=error
           --output-junit ran-${{ matrix.machine }}.xml
 

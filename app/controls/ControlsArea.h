@@ -2,6 +2,7 @@
 
 #include "../mixer/MixerButton.h"
 #include "../mixer/SongVolume.h"
+#include "ArmButton.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
 #include "Workspace.h"
@@ -10,9 +11,9 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// Velocity, glide, tempo, shuffle, the note tools for whole selections, the volume of the song, live recording and the
-/// way to the mixer. No large panel covers its upper row. Play, undo and what edits step by step are in the LeftShelf
-/// beside it.
+/// Live recording, the note tools for whole selections, velocity, glide, the switch to the back of the patterns, the
+/// volume of the song, shuffle, tempo and the way to the mixer. No large panel covers its upper row or the Mixer
+/// button. Play, undo and what edits step by step are in the LeftShelf beside it.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -20,6 +21,9 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+
+    /// Again when a panel opens or closes, because it can cover the lower row.
+    void placeMessage();
 
 private:
     /// Says for a few seconds why something did not happen.
@@ -31,11 +35,12 @@ private:
     void connectEdit(ToolButton&, std::function<void()> action);
     void connectNumbers();
     void connectRecord();
+    void connectBack();
+    void changeSpeed(const Command&, HeldSlider = nullptr);
     void connectNoteTools();
     void connectOptions();
     void refresh();
     void refreshDragAction();
-    void placeMessage();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }
@@ -58,6 +63,9 @@ private:
                            "Loudness of the next note, and of the note at the cursor",
                            {Velocity::lowest, Velocity::highest, Velocity::highest}};
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
+    ToolButton automation{Icon::automationNote, "Automation", "Automation",
+                          "Turns the pattern over. On its back are the notes that change the sound of the song"};
+    ArmButton arm; // Where the velocity is on the front, because automation notes have none.
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
