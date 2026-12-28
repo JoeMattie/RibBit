@@ -349,13 +349,25 @@ bool isWithoutRoot(const ArpPitches& chord)
 
 bool hasArpNoteWithoutRoot(const Song& song, int instrument)
 {
-    const auto isSuch = [&](const Slot& slot) {
+    const auto isSuch = [](const Slot& slot) {
         const Note* note = std::get_if<Note>(&slot);
-        return note && note->arp && note->instrument.value() == instrument && isWithoutRoot(*note->arp);
+        return note && note->arp && isWithoutRoot(*note->arp);
+    };
+    const auto namesIt = [&](const Slot& slot) {
+        return isSuch(slot) && std::get<Note>(slot).instrument.value() == instrument;
+    };
+    // With Track Lock, a note names only the instrument of the first row in which its pattern stands.
+    const int track = instrument - 1;
+    const bool ownsTrack = song.trackLock && track >= 0 && track < trackCount;
+    const auto isOnItsTrack = [&](const Pattern& pattern) {
+        const auto row = static_cast<std::size_t>(rowOf(track));
+        return std::ranges::any_of(pattern.slots.at(static_cast<std::size_t>(track % tracksInPattern)), isSuch)
+            && rowsOf(song, pattern.id).test(row);
     };
     return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
-        return std::ranges::any_of(
-            pattern.slots, [&](const TrackSlots& track) { return std::ranges::any_of(track, isSuch); });
+        return std::ranges::any_of(pattern.slots,
+                                   [&](const TrackSlots& slots) { return std::ranges::any_of(slots, namesIt); })
+            || (ownsTrack && isOnItsTrack(pattern));
     });
 }
 

@@ -38,7 +38,8 @@ struct ReadReport {
     /// Each thing that was wrong and has been put right.
     ReportLines repairs;
 
-    /// The instruments and saved sounds that sound a little different than in the version that saved them.
+    /// The instruments and saved sounds of a song, or the sound of a file of its own, that sound a little different than
+    /// in the version that saved them.
     ReportLines differentSounds;
 
     /// The song comes from a file with patterns of 8 tracks, and now has the shape of this app. Nothing is lost, and the
@@ -50,6 +51,9 @@ struct ReadReport {
 
     /// The first save must then ask for a new name, so that the file stays as it was.
     bool keepOriginal() const { return newer || !repairs.empty(); }
+
+    /// The same for a song. A save over the file would also end what its sounds were like.
+    bool keepOriginalSong() const { return keepOriginal() || !differentSounds.empty(); }
 };
 
 /// What to tell the person above the lines of the report. Empty when all is well.

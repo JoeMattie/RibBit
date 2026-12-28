@@ -213,7 +213,7 @@ TEST_CASE("with real files, a song that comes back without its file still cannot
     rig.windows->choose(songs.bus);
     rig.waitForQuestion();
     CHECK(rig.desk.question()->title == "Nothing was saved.");
-    CHECK(rig.desk.question()->text.contains("not all of it could be read"));
+    CHECK(rig.desk.question()->text.contains("not everything is as it was"));
     rig.answer("Cancel");
     CHECK(tempoIn(songs.bus) == 101);
     CHECK(rig.desk.hasUnsavedChanges());
