@@ -459,6 +459,7 @@ TEST_CASE("after a crash, a Save new from before the question saves the new song
 TEST_CASE("after a crash, a second Save while RibBit looks for the file of the song asks nothing twice")
 {
     AfterCrash rig{{{"Bus", a, "Bus"}}};
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.start();
     rig.answer("Recover");
     CHECK(rig.desk.question() == nullptr); // It has its file, so there is nothing to say.

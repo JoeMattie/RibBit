@@ -361,7 +361,7 @@ private:
     void saveAtLast(OpenSong& own);
     void tellSaveAsFailed(OpenSong& own, const ThenIfSaved&);
     void giveUp(OpenSong& own, const KeeperTrouble&);
-    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&, bool afterUnreadable);
+    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&);
     // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
     void findFile(OpenSong& own, const std::function<void(bool isKnown)>& then = {});

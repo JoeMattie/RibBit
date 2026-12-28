@@ -1274,20 +1274,20 @@ void SongDesk::saveThen(OpenSong& own, const ThenIfSaved& then)
     case NextSave::goesAhead:
         return saveTo(own, {.file = own.file(), .agreed = {}}, then);
     case NextSave::asksToReplace:
-        return askAboutRecoveredReplace(own, then, false);
+        return askAboutRecoveredReplace(own, then);
     case NextSave::asksForName:
         return saveAsThen(own, then);
     }
 }
 
-void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then, bool afterUnreadable)
+void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then)
 {
-    const auto askNow = [this, &own, then, afterUnreadable](const Place& place) {
+    const auto askNow = [this, &own, then](const Place& place) {
         if (place.hasTwoNames) // The save is refused, and that says what to do. Nobody has agreed to anything yet.
             return saveTo(own, {.file = place.file, .agreed = {}}, then);
         if (!place.agreed && place.isThere)
             return tellCouldNotReplace(own, then);
-        if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
+        if (!place.agreed) // The file is gone, so there is nothing to replace.
             return saveTo(own, place, then);
         own.saveWaits = false; // A second Save would only ask the same again.
         askAbout(own, questions::replaceWithRecovered(place.file.getFileName()),
@@ -1308,7 +1308,7 @@ void SongDesk::tellCouldNotReplace(OpenSong& own, const ThenIfSaved& then)
 {
     own.saveWaits = false; // A second Save would only ask the same again.
     askAbout(own, questions::couldNotReplace(own.file().getFileName()),
-             {[this, &own, then] { askAboutRecoveredReplace(own, then, true); },
+             {[this, &own, then] { askAboutRecoveredReplace(own, then); },
               [this, &own, then] { saveAsThen(own, then); }, [then] { then(nullptr); }});
 }
 
@@ -1431,7 +1431,7 @@ void SongDesk::saveTo(OpenSong& own, const Place& place, const ThenIfSaved& then
         if (!isKnown)
             return tellCouldNotReplace(own, then);
         if (place.file != own.file())
-            return askAboutRecoveredReplace(own, then, false);
+            return askAboutRecoveredReplace(own, then);
         unlessOther(own, place.file, [this, &own, place, then] { writeTo(own, place, then, false); },
                     [this, &own, place, then](const SaveEnd& end) {
                         askAfterFailedSave(whenFailed(own, end, place, then, false));
