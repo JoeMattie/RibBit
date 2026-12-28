@@ -38,7 +38,10 @@ struct SettingsRig : test::QuickPage {
     // The buttons in the row for these files, such as "exports".
     juce::Button& choose(const juce::String& files) { return test::find(page, "Choose another folder for " + files); }
     juce::Button& usual(const juce::String& files) { return test::find(page, "Usual folder for " + files); }
-    static juce::String nameOfRow(const juce::String& files) { return files == "songs" ? "Songs" : "Exports"; }
+    static juce::String nameOfRow(const juce::String& files)
+    {
+        return files.substring(0, 1).toUpperCase() + files.substring(1);
+    }
     juce::File make(const juce::String& name) const
     {
         const auto made = disk.folder.getChildFile(name);
@@ -140,17 +143,18 @@ TEST_CASE("the buttons for the sections are large enough to tap, and in reach be
 }
 
 TEST_CASE(
-    "the section Folders has a row for songs and one for exports, and each chooses another folder or the usual one")
+    "the section Folders has rows for songs, exports and sounds, and each chooses another folder or the usual one")
 {
     SettingsRig rig;
     rig.open("Folders");
-    std::map<juce::String, juce::File> now{{"songs", rig.folders.songs}, {"exports", rig.folders.exports}};
+    std::map<juce::String, juce::File> now{
+        {"songs", rig.folders.songs}, {"exports", rig.folders.exports}, {"sounds", rig.folders.sounds}};
     const auto showsAll = [&] {
         for (const auto& [files, folder] : now)
             CHECK(rig.folderPath(rig.nameOfRow(files) + ": " + folder.getFullPathName()) != nullptr);
     };
     showsAll();
-    for (const auto* files : {"songs", "exports"}) {
+    for (const auto* files : {"songs", "exports", "sounds"}) {
         CAPTURE(files);
         CHECK_FALSE(rig.usual(files).isEnabled());
         for (auto* button : {&rig.choose(files), &rig.usual(files)}) {
@@ -182,7 +186,7 @@ TEST_CASE("a folder that somebody chooses after the settings have closed counts 
     REQUIRE(rig.panel() != "Settings");
     rig.windows->choose(mixes);
     rig.settle();
-    CHECK(rig.desk.chosenFolders().back()->places().chosen == mixes);
+    CHECK(rig.desk.chosenFolders()[1]->places().chosen == mixes);
 }
 
 TEST_CASE("the section Folders looks each time whether the folder is there, and says when it is gone")
@@ -196,6 +200,10 @@ TEST_CASE("the section Folders looks each time whether the folder is there, and 
     SUBCASE("exports")
     {
         files = "exports";
+    }
+    SUBCASE("sounds")
+    {
+        files = "sounds";
     }
     const auto chosen = rig.make("Chosen");
     rig.open("Folders");
@@ -237,6 +245,8 @@ TEST_CASE("pictures of the section Folders")
                               juce::File{documents}.getChildFile("Band/Songs").getFullPathName());
             settings.setValue("files.chosenExportFolder",
                               juce::File{documents}.getChildFile("Band/Mixes of this year").getFullPathName());
+            settings.setValue("files.chosenSoundFolder",
+                              juce::File{documents}.getChildFile("Band/Sounds").getFullPathName());
             auto& disk = test::newDisk();
             disk.insteadOfLook = [](const auto&) { return std::optional{Found::folder}; };
             SettingsRig rig{{.disk = disk}, settings};

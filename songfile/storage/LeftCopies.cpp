@@ -156,6 +156,7 @@ Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCop
         return moved.error();
     }
     static_cast<void>(copy.folder->copies.drop(copy.number)); // The older ones that are still there.
+    copy.folder->copies.removeIfEmpty();
     copy.copy = moved.value();
     copy.folder = own;
     copy.otherWorkStays = false;

@@ -299,6 +299,11 @@ juce::String quoted(const juce::String& text)
     return juce::String::charToString(opening) + text + juce::String::charToString(closing);
 }
 
+juce::String closingWaits()
+{
+    return "RibBit can only close after your answer.";
+}
+
 Question saveChanges(const juce::String& title)
 {
     return {.title = "Save changes to " + quoted(title) + "?",

@@ -521,6 +521,20 @@ TEST_CASE("the arranger can change the place that plays, row by row")
         place.at(2) = numbered(5);
         CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row3, 51}, {row4, 31}});
     }
+    SUBCASE("a repeat of a pattern that plays in another row joins in at once, too")
+    {
+        place.at(2) = numbered(1);
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row3, 11}, {row4, 31}});
+        place.at(0).reset();
+        CHECK(session.hearStep() == HeardByTrack{{0, 12}, {row2, 22}, {row3, 12}, {row4, 32}});
+    }
+    SUBCASE("a pattern that moves joins in its new row as soon as it is back in the old one as well")
+    {
+        std::swap(place.at(1), place.at(2));
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row4, 31}});
+        place.at(1) = numbered(2);
+        CHECK(session.hearStep() == HeardByTrack{{0, 12}, {row2, 22}, {row3, 22}, {row4, 32}});
+    }
     SUBCASE("a pattern that is taken out plays to the end of the place, and then no more")
     {
         place.at(1).reset();

@@ -19,6 +19,17 @@ private:
         juce::StringArray rows;
     };
 
+    // Nobody chooses a line in here, so the keys that go through a list scroll the text. A frame shows the focus.
+    class Lines final : public juce::ListBox {
+    public:
+        using juce::ListBox::ListBox;
+
+        bool keyPressed(const juce::KeyPress&) override;
+        void paintOverChildren(juce::Graphics&) override;
+        void focusGained(FocusChangeType) override { repaint(); }
+        void focusLost(FocusChangeType) override { repaint(); }
+    };
+
     void show(const Text&);
 
     int getNumRows() override { return shown->rows.size(); }
@@ -29,7 +40,7 @@ private:
     std::array<Text, 3> texts;
     const Text* shown = &texts.front();
     juce::Label build;
-    juce::ListBox list{"Licence text", this};
+    Lines list{"Licence text", this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AboutPanel)
 };

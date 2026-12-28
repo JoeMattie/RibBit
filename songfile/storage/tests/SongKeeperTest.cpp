@@ -1814,6 +1814,24 @@ TEST_CASE("a copy that gets a folder of its own still says which of the two song
     CHECK(next.copies[0].openAs == WhichSong::b);
 }
 
+TEST_CASE("a copy that gets a folder of its own leaves nothing behind in the one before it")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    FakeDisk left = rig.disk;
+    left.killApp();
+    const auto found = findLeftBehind(left, TestApp::privateFolder);
+    REQUIRE(found.copies.size() == 1);
+    const auto before = found.copies[0].copy.parent_path();
+    REQUIRE(left.filesIn(before).size() == 4); // The song, its facts, the note about the save, and the lock.
+    const auto moved = moveToOwnFolder(left, TestApp::privateFolder, found.copies[0]);
+    REQUIRE(moved);
+    CHECK(songIn(left, moved.value().copy) == "B");
+    CHECK(left.filesIn(before).empty());
+    CHECK_FALSE(left.folders.contains(before));
+}
+
 TEST_CASE("a copy cannot be written: it is told once, and tried again")
 {
     Rig rig;

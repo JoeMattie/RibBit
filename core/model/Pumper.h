@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/support/Bounded.h"
+
+namespace iconsequence {
+
+/// A round goes from one duck to the next. This many steps of the song.
+using PumperSteps = Bounded<struct PumperStepsTag, 1, 16>;
+
+/// Rounds in ten seconds, so 20 is 2 Hz.
+using PumperSpeed = Bounded<struct PumperSpeedTag, 5, 100>;
+
+/// In percent of the sound that goes away. At 100 there is silence.
+using PumperDepth = Bounded<struct PumperDepthTag, 0, 100>;
+
+// How long each part of a duck takes, in percent of a round. So the duck keeps its form at any speed.
+using PumperAttack = Bounded<struct PumperAttackTag, 0, 50>;    ///< To go down.
+using PumperHold = Bounded<struct PumperHoldTag, 0, 50>;        ///< To stay down.
+using PumperRelease = Bounded<struct PumperReleaseTag, 0, 100>; ///< To come back.
+
+/// How the sound comes back: at 0 most of it early, at 50 evenly, at 100 most of it late.
+using PumperShape = Bounded<struct PumperShapeTag, 0, 100>;
+
+/// Moves the whole duck against the beat, in percent of a round. Below 0 it comes earlier.
+using PumperShift = Bounded<struct PumperShiftTag, -50, 50>;
+
+/// Ducks whole tracks in time with the song, as if a kick pushed them away. Without a shift, the sound is all the way
+/// down exactly when a step begins, so the attack lies before that. When the parts together are longer than a round,
+/// the next attack begins where the release has got to, and the sound never comes back all the way.
+struct Pumper {
+    bool sync = true; ///< Which of the next two counts. The other one is kept for later.
+    PumperSteps steps{4};
+    PumperSpeed speed{20};
+    PumperDepth depth{70};
+    PumperAttack attack{2};
+    PumperHold hold{0};
+    PumperRelease release{60};
+    PumperShape shape{50};
+    PumperShift shift{0};
+    bool isOn = true;
+
+    friend bool operator==(const Pumper&, const Pumper&) = default;
+};
+
+} // namespace iconsequence

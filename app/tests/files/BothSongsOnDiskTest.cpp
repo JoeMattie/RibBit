@@ -134,6 +134,22 @@ TEST_CASE("with real files, Cancel at the second song keeps the copies of both, 
     CHECK_FALSE(last.desk.isOpen(b));
 }
 
+TEST_CASE("with real files, Save after Recover asks nothing when the file was moved away, and writes it again")
+{
+    const Songs songs;
+    REQUIRE(songs.folders.songs.createDirectory().wasOk());
+    songs.leaveWorkOfBus("Bus", a, 133);
+
+    RealRig rig{songs.folders};
+    answer(rig, recoverQuestion("Bus"), "Recover");
+    waitUntilFree(rig);
+    CHECK(rig.desk.file() == songs.bus);
+    rig.desk.save();
+    REQUIRE(rig.waitUntil([&rig] { return rig.desk.question() != nullptr || !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(tempoIn(songs.bus) == 133);
+}
+
 TEST_CASE("with real files, work of the same file in both places comes back, and only one of them keeps that file")
 {
     const Songs songs;
