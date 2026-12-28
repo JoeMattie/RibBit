@@ -64,7 +64,7 @@ TEST_CASE("four places in a wave are read at once like one after the other, to t
                 const std::array phases{phase, std::nextafter(1 - phase / 2, 0.0), phase * phase, phase / 9};
                 std::array<float, 4> wanted, read;
                 std::ranges::transform(phases, wanted.begin(), [&](double place) { return source.at(layer, place); });
-                source.at(layer, FourPlaces(phases[0], phases[1], phases[2], phases[3])).to(read.data());
+                source.at(layer, WavePlaces(phases[0], phases[1], phases[2], phases[3])).to(read.data());
                 CHECK(read == wanted);
             }
         }

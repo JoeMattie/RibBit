@@ -87,7 +87,7 @@ struct Four {
 };
 
 /// Four doubles, none of them below 0 or above two billion.
-struct FourPlaces {
+struct WavePlaces {
     /// Each in two parts: the whole number below it, and the rest.
     struct Parts {
         std::array<std::int32_t, 4> whole;
@@ -97,18 +97,18 @@ struct FourPlaces {
 #if defined(__aarch64__)
     float64x2_t low, high;
 
-    FourPlaces(float64x2_t first, float64x2_t second) : low(first), high(second) {}
-    FourPlaces(double a, double b, double c, double d)
+    WavePlaces(float64x2_t first, float64x2_t second) : low(first), high(second) {}
+    WavePlaces(double a, double b, double c, double d)
         : low(vcombine_f64(vdup_n_f64(a), vdup_n_f64(b))), high(vcombine_f64(vdup_n_f64(c), vdup_n_f64(d)))
     {
     }
 
-    FourPlaces operator*(double by) const { return {vmulq_n_f64(low, by), vmulq_n_f64(high, by)}; }
-    FourPlaces operator+(double more) const
+    WavePlaces operator*(double by) const { return {vmulq_n_f64(low, by), vmulq_n_f64(high, by)}; }
+    WavePlaces operator+(double more) const
     {
         return {vaddq_f64(low, vdupq_n_f64(more)), vaddq_f64(high, vdupq_n_f64(more))};
     }
-    FourPlaces rest() const { return {vsubq_f64(low, vrndq_f64(low)), vsubq_f64(high, vrndq_f64(high))}; }
+    WavePlaces rest() const { return {vsubq_f64(low, vrndq_f64(low)), vsubq_f64(high, vrndq_f64(high))}; }
     Four asFloats() const { return Four(vcvt_high_f32_f64(vcvt_f32_f64(low), high)); }
     Parts parts() const
     {
@@ -120,15 +120,15 @@ struct FourPlaces {
 #elif !defined(ICONSEQUENCE_FOUR_SINGLE_NUMBERS)
     __m128d low, high;
 
-    FourPlaces(__m128d first, __m128d second) : low(first), high(second) {}
-    FourPlaces(double a, double b, double c, double d) : low(_mm_set_pd(b, a)), high(_mm_set_pd(d, c)) {}
+    WavePlaces(__m128d first, __m128d second) : low(first), high(second) {}
+    WavePlaces(double a, double b, double c, double d) : low(_mm_set_pd(b, a)), high(_mm_set_pd(d, c)) {}
 
-    FourPlaces operator*(double by) const { return {_mm_mul_pd(low, _mm_set1_pd(by)), _mm_mul_pd(high, _mm_set1_pd(by))}; }
-    FourPlaces operator+(double more) const
+    WavePlaces operator*(double by) const { return {_mm_mul_pd(low, _mm_set1_pd(by)), _mm_mul_pd(high, _mm_set1_pd(by))}; }
+    WavePlaces operator+(double more) const
     {
         return {_mm_add_pd(low, _mm_set1_pd(more)), _mm_add_pd(high, _mm_set1_pd(more))};
     }
-    FourPlaces rest() const { return without(_mm_cvttpd_epi32(low), _mm_cvttpd_epi32(high)); }
+    WavePlaces rest() const { return without(_mm_cvttpd_epi32(low), _mm_cvttpd_epi32(high)); }
     Four asFloats() const { return Four(_mm_movelh_ps(_mm_cvtpd_ps(low), _mm_cvtpd_ps(high))); }
     Parts parts() const
     {
@@ -140,19 +140,19 @@ struct FourPlaces {
     }
 
 private:
-    FourPlaces without(__m128i lowWhole, __m128i highWhole) const
+    WavePlaces without(__m128i lowWhole, __m128i highWhole) const
     {
         return {_mm_sub_pd(low, _mm_cvtepi32_pd(lowWhole)), _mm_sub_pd(high, _mm_cvtepi32_pd(highWhole))};
     }
 #else
     std::array<double, 4> all;
 
-    FourPlaces(double a, double b, double c, double d) : all{a, b, c, d} {}
+    WavePlaces(double a, double b, double c, double d) : all{a, b, c, d} {}
 
     static double restOf(double value) { return value - static_cast<double>(static_cast<std::int32_t>(value)); }
-    FourPlaces operator*(double by) const { return {all[0] * by, all[1] * by, all[2] * by, all[3] * by}; }
-    FourPlaces operator+(double more) const { return {all[0] + more, all[1] + more, all[2] + more, all[3] + more}; }
-    FourPlaces rest() const { return {restOf(all[0]), restOf(all[1]), restOf(all[2]), restOf(all[3])}; }
+    WavePlaces operator*(double by) const { return {all[0] * by, all[1] * by, all[2] * by, all[3] * by}; }
+    WavePlaces operator+(double more) const { return {all[0] + more, all[1] + more, all[2] + more, all[3] + more}; }
+    WavePlaces rest() const { return {restOf(all[0]), restOf(all[1]), restOf(all[2]), restOf(all[3])}; }
     Four asFloats() const
     {
         return Four::each([&](std::size_t n) { return static_cast<float>(all[n]); });

@@ -20,7 +20,7 @@ constexpr std::size_t samplesInFour(std::size_t four, std::size_t frames)
 
 /// The next values of a ramp or of something else that adds up, from one to four of them.
 template <typename Next>
-FourPlaces fourOf(std::size_t count, Next next)
+WavePlaces fourOf(std::size_t count, Next next)
 {
     const double first = next();
     const double second = count > 1 ? next() : first;
@@ -68,12 +68,12 @@ private:
 
         void jumpTo(const WaveSource& newSource, double pitch);
         void chooseLayer(double highestPitch, int frames);
-        Four next(const FourPlaces& places, std::size_t count);
+        Four next(const WavePlaces& places, std::size_t count);
     };
 
     void jumpTo(const WaveSource& newSource, double pitch, double loudness);
     void moveTo(const WaveSource& newSource, double pitch, double loudness, int frames);
-    Four mixedAt(const FourPlaces& places, std::size_t count, const Four* sharesOfOldSource);
+    Four mixedAt(const WavePlaces& places, std::size_t count, const Four* sharesOfOldSource);
 
     Reader playing;
     Reader leaving; ///< The source that fades out under it. Empty without one, because its table may be gone.

@@ -38,9 +38,9 @@ public:
     }
 
     /// The same for four places, to the last bit.
-    Four at(const FourPlaces& phases) const
+    Four at(const WavePlaces& phases) const
     {
-        const FourPlaces::Parts parts = (phases * size).parts();
+        const WavePlaces::Parts parts = (phases * size).parts();
         const auto [before, from, to, after] = FourNeighbours::from(samples.data(), parts.whole);
         return cubic(before, from, to, after, parts.rest);
     }
@@ -118,7 +118,7 @@ struct WaveSource {
     }
 
     /// The same for four places.
-    Four at(const WaveLayer& layer, const FourPlaces& phases) const
+    Four at(const WaveLayer& layer, const WavePlaces& phases) const
     {
         const Four value = layer.at(phases);
         return pulseWidth == 0 ? value : Four::of(gain) * (layer.at((phases + (1 - pulseWidth)).rest()) - value);
