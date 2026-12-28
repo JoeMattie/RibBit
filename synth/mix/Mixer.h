@@ -34,6 +34,8 @@ struct FaderPlaces {
     std::array<float, trackCount> tracks{};
     std::array<bool, trackCount> isSilent{}; ///< By MUTE and SOLO.
     float master = 1;
+
+    friend bool operator==(const FaderPlaces&, const FaderPlaces&) = default;
 };
 
 FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master);
@@ -69,6 +71,7 @@ struct MixSettings {
     double stepFrames; ///< The length of a step now, for the effects.
     HeardChain masterEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
+    bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickFaders().
     EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
 
@@ -121,6 +124,9 @@ public:
         return effects.isAtRest() && masterEffects.isAtRest() && ends.isEmpty() && clickDelay.isSilent();
     }
 
+    /// A fader that has moved takes 20 ms, or 5 ms when it has to be quick.
+    int framesOfQuickFaders() const { return quickFrames; }
+
     /// How many samples late everything comes out with these effects on Master, also the click. The limiter looks
     /// ahead, and so does each Maximizer.
     int delayFrames(const HeardChain& ofMaster) const
@@ -134,6 +140,7 @@ private:
     void addClick(StereoBlock out, std::span<const float> samples);
 
     int gainFrames;
+    int quickFrames;
     bool isFirstMix = true;
     bool masterJumps = true; ///< In the first mix.
     std::array<SmoothGain, trackCount> gains;
