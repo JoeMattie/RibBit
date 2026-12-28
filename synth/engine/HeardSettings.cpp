@@ -79,6 +79,7 @@ void HeardSettings::keepByHand(std::size_t control)
 void HeardSettings::endByHand(std::size_t control)
 {
     changes[control] = {.isByHand = true};
+    setWay(control, std::nullopt);
     isAnyByHand = true;
     --changesThatHold;
     show(control);
@@ -193,7 +194,7 @@ void HeardSettings::slide(const PlayableSong& song, const Sequencer& sequencer, 
         Slide slide = automation.allSlides()[number];
         if (!slide.isUnderWay(now) || changes[slide.control].isByHand)
             continue;
-        const Way way{slide.from, slide.to, slide.begins, slide.ends};
+        const Way way = wayAlong(slide);
         if (const ColumnStart& start = slideStarts[slide.control]; start.column > 0) {
             const int placeOfStart = std::max(*place - (columnsBegun - start.column), 0);
             if (const std::int64_t began = automation.startTickOf(placeOfStart); slide.begins <= began) {
@@ -219,18 +220,31 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
             const std::int64_t inColumn = stepStartTick(step, song.song().shuffle);
             for (const PreparedChange& next : song.automation().changesOn(index, step)) {
                 const std::size_t control = next.controlIn(row);
-                const bool isEndOfSlide =
-                    place && hasSlidTo(control, next.value, song.automation().startTickOf(*place) + inColumn);
+                const bool isEndOfSlide = place
+                    && hasSlidTo(control, next.value, song.automation().startTickOf(*place) + inColumn,
+                        song.automation(), *place);
                 change(control, {next.value, isEndOfSlide}, song);
             }
         }
 }
 
-/// Whether a slide that ends there has moved the control up to now.
-bool HeardSettings::hasSlidTo(std::size_t control, float value, std::int64_t tick) const
+/// Whether a slide that ends there has moved the control up to now. An edit can have taken it out of the song
+/// meanwhile, and then the control has stood still since.
+bool HeardSettings::hasSlidTo(
+    std::size_t control, float value, std::int64_t tick, const SongAutomation& automation, int place) const
 {
     const auto way = wayOf(control);
-    return way && way->to == value && way->ends == tick;
+    if (!way || way->to != value || way->ends != tick)
+        return false;
+    return std::ranges::any_of(automation.slidesIn(place), [&](std::uint32_t number) {
+        const Slide& slide = automation.allSlides()[number];
+        return slide.control == control && wayAlong(slide) == way;
+    });
+}
+
+HeardSettings::Way HeardSettings::wayAlong(const Slide& slide)
+{
+    return {slide.from, slide.to, slide.begins, slide.ends};
 }
 
 std::optional<HeardSettings::Way> HeardSettings::wayOf(std::size_t control) const

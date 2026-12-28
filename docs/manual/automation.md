@@ -2,7 +2,7 @@
 
 An automation note sits on the back of a pattern. It makes no sound. When playback reaches its step, it gives new values to the controls it holds, while the saved settings of the song stay as they are.
 
-![The RibBit main window from 0.1.0-test.55 with pattern 03 in the bottom row of column 5 turned over to its purple back, over the invented test song Pond at midnight. The front notes show faintly behind the slots. An armed automation note at track 13, step 1 is red and says Volume. In the upper control row, Record is grey at the left, and Arm this note, lit red, stands in the place of Velocity and reads "Armed: move any control". The list at the bottom left under "This note changes" shows "Master, Volume 66%" with an × button. Volume beside the Mixer shows 100% for listening and is not coloured; the song's own Master stays at 100% while the note is armed, and the note holds 66% for Master. An orange dot and "Not saved" stand beside the song title. The Pattern Grid chips show the colours of notes and instruments. The rest of the controls are in the new order: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above; Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below; Mixer at the right.](../images/automation-armed.png)
+![The RibBit main window from 0.1.0-test.56 with pattern 03 in the bottom row of column 5 turned over to its purple back, over the invented test song Pond at midnight. The front notes show faintly behind the slots. An armed automation note at track 13, step 1 is red and says Volume. In the upper control row, Record is grey at the left, and Arm this note, lit red, stands in the place of Velocity and reads "Armed: move any control". The list at the bottom left under "This note changes" shows "Master, Volume 69%" with an × button. Volume beside the Mixer shows 100% for listening and is not coloured; the song's own Master stays at 100% while the note is armed, and the note holds 69% for Master. An orange dot and "Not saved" stand beside the song title. The Pattern Grid chips show the colours of notes and instruments. The rest of the controls are in the new order: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above; Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below; Mixer at the right.](../images/automation-armed.png)
 
 ## Turn the pattern over
 
@@ -14,9 +14,14 @@ Turning the pattern over ends a recording at once. On the back, **Record** is gr
 
 1. Click a slot on the back and press **Add note** in the left shelf, or double-click the slot. **Add note** stands where **Stop note** stands on the front.
 2. A click on an empty slot only selects it. A double-click puts an automation note there.
-3. Select an automation note to see its changes at the bottom left of the left shelf, in place of the pitch buttons. Its tooltip lists every control and its value. In its slot it says what it changes, such as **Cutoff**, or how many controls it changes when there is more than one. Press **×** beside a change to take that control out again.
+3. Click an automation note to see what it changes. Its slot says what it changes, such as **Cutoff**, or how many controls it changes when there is more than one. The list at the bottom left of the left shelf, in place of the pitch buttons, shows each control and its value. Its tooltip lists them too. Press **×** beside a change to take that control out again.
+4. The **Edit** panel and the **Mixer** show the same values. Each control that the note changes has a purple edge and stands at the value of the note. The controls the note does not change stay as the song has them. If the note changes another instrument than the open one, that instrument opens. When you turn back to the front of the pattern, your instrument from before is open again.
+
+You do not need to arm the note to see or change what it holds. Turn a purple control to change the note. Right-click a purple control to take it out of the note. One **Undo** brings it back. The keys still play the sound of the song until you press **Arm this note**.
 
 An automation note makes no sound and changes nothing until the song reaches its step.
+
+![The RibBit main window from 0.1.0-test.56 with pattern 03 in the bottom row of column 5 turned over to its purple back, over the invented test song Pond at midnight. The front notes show faintly behind the slots. Four automation notes stand on the back: track 13, step 1 has two changes and is selected in green; track 15, step 9 has two changes and Glide on; track 14, step 17 changes Master volume and has Glide on; track 13, step 25 changes one control and has Glide on. Purple lines lead to the notes with Glide: from track 13, step 1 to track 15, step 9, from track 15, step 9 to track 13, step 25, and from the left edge to track 14, step 17. The Synth panel is open on instrument 7, Lead. The selected note changes Cutoff and Resonance, so both controls have a purple edge and stand at the value of the note, 1.2 kHz and 40%; the controls it does not change stay as the song has them, with Arp off and Pitch 1 to Pitch 4 Off at Speed 1/16. In the upper control row, Record is grey at the left, and Arm this note stands in the place of Velocity. Automation is lit purple. The note at track 13, step 1 shows the number 2, and the others show 2, Vol and Cut. Pattern 03 is chosen in the bottom row of column 5.](../images/automation-selected.png)
 
 ## Arm it and move controls
 
@@ -24,7 +29,9 @@ An automation note makes no sound and changes nothing until the song reaches its
 2. Move a control. It goes into the note, not into the song. While the note is armed, the note is red and each control it changes has a purple edge. The list at the bottom left shows what it holds.
 3. Press the button again when you are done; it then says **Armed: move any control**. Arming also ends when the cursor, the selection, the column or the side changes, or when the note is erased or undone.
 
-Almost every control can go into a note: the controls of the Synth panel, including **Arp**, its five pitches and **Speed**, each track's **Volume**, **MUTE** and **SOLO**, and **Master** volume. **Volume** beside the **Mixer** is only for listening and cannot go into a note; automation and **Undo** do not know it. While a note is armed, move a control to put it into the note. It also goes in when it is at its end already. A tap on a control puts nothing into the note, because it moves nothing. While the song is stopped, keys sound as the armed note has them.
+You need **Arm this note** only to put more controls into the note, and to hear the note on the keys while the song is stopped. You can turn or right-click a purple control of a selected note without arming it.
+
+Almost every control can go into a note: the controls of the Synth panel, including **Arp**, **Pitch 1** to **Pitch 4** and **Speed**, each track's **Volume**, **MUTE** and **SOLO**, and **Master** volume. **Volume** beside the **Mixer** is only for listening and cannot go into a note; automation and **Undo** do not know it. While a note is armed, move a control to put it into the note. It also goes in when it is at its end already. A tap on a control puts nothing into the note, because it moves nothing. While the song is stopped, keys sound as the armed note has them. With a selected note that is not armed, the keys still play the sound of the song.
 
 While a note is armed, the song keeps its own settings. Moving **Tempo** or **Shuffle %**, another sound, **Drum**, copying a sound, saving a sound under a name, another own wave than the one that the oscillator has, a wave drawing, what a track sends to an effect, and the settings of an effect are refused with a message. The colour of an instrument, the title of the song and **Instrument Track Lock Mode** still change the song as always. With Instrument Track Lock Mode on, a change to one of the pattern's own four tracks goes along when the pattern moves to another row.
 
@@ -37,7 +44,7 @@ While a note is armed, the song keeps its own settings. Moving **Tempo** or **Sh
 
 ## Glide an automation note
 
-Turn on **Glide** for an automation note at the cursor, as for a note on the front. The controls arrive at their new values on the step of the note. With Glide, they slide there evenly from the last automation note before it that changes the same control, also in an earlier column. If there is none, they start at the start of its own column with the setting of the song. The wave, **Sub octave**, **MUTE** and **SOLO** do not slide. **Tune** and **Fine** pass through whole values.
+Turn on **Glide** for an automation note at the cursor, as for a note on the front. The controls arrive at their new values on the step of the note. With Glide, they slide there evenly from the last automation note before it that changes the same control, also in an earlier column. If there is none, they start at the start of its own column with the setting of the song. A purple line on the back leads to each automation note with **Glide**, from the note it slides from. If the line comes from the left edge, the slide begins before this column or with the setting of the song. The lines lie under the notes. When many notes slide at once, the lines can cross, and a line can pass under a note that it does not belong to. The wave, **Sub octave**, **MUTE** and **SOLO** do not slide. **Tune** and **Fine** pass through whole values.
 
 If an automation note with **Glide** stands on step 1 of a column that is looped, its control jumps at each return and does not slide.
 
@@ -51,7 +58,7 @@ WAV and MP3 files sound like playback, including a track that only an automation
 
 ## Limits
 
-- If an automation note switches **Arp** on, the five pitches are still grey in a later automation note. Switch **Arp** on in that one too.
+- If an automation note switches **Arp** on, **Pitch 1** to **Pitch 4** are still grey in a later automation note. Switch **Arp** on in that one too.
 - Nobody has tried automation by hand on Windows, with a touch screen or with a real MIDI keyboard. Please tell us if something does not work as you expect.
 
 See [Screen and controls](controls.md#two-rows-of-controls) for where the controls stand, and [Notes, stops, and tails](notes-and-sound.md) for the difference between the front and the back of a pattern.

@@ -32,8 +32,8 @@ public:
     // come.
     std::function<void()> onStay = [] {};
 
-    // Whether something around it takes this movement of the wheel.
-    std::function<bool(const juce::MouseEvent&, const juce::MouseWheelDetails&)> leavesWheel =
+    // Whether something around it has taken this movement of the wheel.
+    std::function<bool(const juce::MouseEvent&, const juce::MouseWheelDetails&)> isWheelTaken =
         [](const auto&, const auto&) { return false; };
 
     RightClick rightClick;

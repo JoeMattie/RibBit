@@ -23,6 +23,7 @@ public:
         patterns::PatternGlass glass;
         juce::Colour behind;
         std::optional<int> number;
+        float numberToLeft;
         juce::Point<float> size; // In pixels
 
         friend bool operator==(const Kind&, const Kind&) = default;
