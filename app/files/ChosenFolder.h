@@ -30,6 +30,8 @@ public:
     juce::ChangeBroadcaster changes; // Tells its listeners about new places, a moment later.
     std::function<void()> onChoice;  // The person has chosen another folder or the usual one.
     std::function<void()> takesLong; // The disk has not answered at once. Somebody may be waiting for it.
+    std::function<void()> onLook;    // It has looked, or there is another choice.
+    juce::String whyNotInUsual;      // Why nobody can choose a folder inside the usual one. Empty when that is fine.
     const Places& places() const { return now; }
 
     // Looks whether the chosen folder is there. A drive that takes too long counts as gone until it answers. `then`

@@ -138,6 +138,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
                browsed),
       forExports("exports", appSettings, "files.chosenExportFolder", folders.home,
                  lastFolders.forNewFiles(folders.exports), browsed),
+      forSounds("sounds", appSettings, "files.chosenSoundFolder", folders.home, lastFolders.forNewFiles(folders.sounds),
+                browsed),
       spare(folders, files.disk),
       smallFiles(folders.saves, files.disk,
                  [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
@@ -150,7 +152,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     // Or the next new file would go where the last one went.
     forSongs.onChoice = [this] { lastFolders.forget(songFolderSetting); };
     forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); };
-    forSongs.takesLong = forExports.takesLong = [this] {
+    forSounds.onLook = [this] { tellWhereSoundsGo(); };
+    forSounds.whyNotInUsual = "It is in the usual folder, so it is a folder of your list of sounds already.";
+    forSongs.takesLong = forExports.takesLong = forSounds.takesLong = [this] {
         if (waitsForFolder)
             tellItWaitsForFolder();
     };
@@ -231,8 +235,21 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
     otherFiles = &files;
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
+    files.chosenFolderIsGone = [this] {
+        forSounds.look([this] {
+            if (forSounds.places().isGone)
+                tellWhichAreGone();
+        });
+    };
     files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
     spare.soundsHaveCome = [&files] { files.lookForNew(); };
+}
+
+void SongDesk::tellWhereSoundsGo()
+{
+    const auto& places = forSounds.places();
+    if (otherFiles != nullptr)
+        otherFiles->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
 }
 
 void SongDesk::start()
