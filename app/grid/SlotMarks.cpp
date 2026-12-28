@@ -1,4 +1,5 @@
 #include "SlotMarks.h"
+#include "ChordLine.h"
 #include "Glass.h"
 #include "../synth/AutomationText.h"
 
@@ -26,33 +27,45 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 
 constexpr float roomForGlide = 9.0f;
 
-void drawGlideOn(juce::Graphics& g, juce::Rectangle<float> face)
+void drawGlideOn(juce::Graphics& g, juce::Rectangle<float> face, float top = 3.8f)
 {
-    drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(3.8f).withHeight(5.5f));
+    drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(top).withHeight(5.5f));
 }
 
-void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool glide)
+// How large a name is, and how far below the top of the face it stands. The sign for Glide begins at its own height.
+struct NameSize {
+    float height, line, glide;
+};
+constexpr NameSize nameAlone{11.5f, 10.7f, 3.8f}, nameAboveChord{10.6f, 9.05f, 2.5f};
+
+void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool glide, const NameSize& size)
 {
-    constexpr float line = 10.7f; // From the top of the face to where the name stands.
-    const auto font = look::font::readout().withPointHeight(11.5f);
+    const auto font = look::font::readout().withPointHeight(size.height);
     const auto place = face.withTrimmedRight(glide ? roomForGlide : 0)
-                           .withY(face.getY() + line - font.getAscent())
+                           .withY(face.getY() + size.line - font.getAscent())
                            .withHeight(font.getHeight());
     g.setFont(font);
     g.drawText(noteName(pitch), place, juce::Justification::centredTop, false);
     if (glide)
-        drawGlideOn(g, face);
+        drawGlideOn(g, face, size.glide);
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note,
-              const look::InstrumentColours& colours, const Pixels& pixels)
+              const InstrumentLooks& instruments, const Pixels& pixels)
 {
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
-    const auto body = colours[static_cast<size_t>(note.instrument.value() - 1)];
-    drawRaisedKey(g, key, body, look::noteFill(note.pitch), pixels);
+    const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
+    const auto body = instruments.colours[instrument], face = look::noteFill(note.pitch);
+    if (const auto& boxes = instruments.arps[instrument]; boxes.empty())
+        drawRaisedKey(g, key, body, face, pixels);
+    else
+        drawMetalKey(g, key, body, face, pixels, note.arp ? pitchesOf(*note.arp) : boxes);
     drawGlass(g, key, pixels);
+    const auto marks = note.arp ? marksOf(*note.arp) : std::string{};
+    if (!marks.empty())
+        drawChordLine(g, key, marks, pixels);
     g.setColour(look::colour::textOnNote);
-    drawName(g, key.face, note.pitch, note.glide);
+    drawName(g, key.face, note.pitch, note.glide, marks.empty() ? nameAlone : nameAboveChord);
 }
 
 // Only notes and their tails have colours.
@@ -108,10 +121,10 @@ void drawAutomationNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, co
 }
 
 void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot,
-                  const look::InstrumentColours& colours, const Pixels& pixels)
+                  const InstrumentLooks& instruments, const Pixels& pixels)
 {
     if (const auto* note = std::get_if<Note>(&slot))
-        drawNote(g, slotBounds, *note, colours, pixels);
+        drawNote(g, slotBounds, *note, instruments, pixels);
     else if (std::holds_alternative<Stop>(slot))
         drawStop(g, slotBounds, pixels);
     else if (std::holds_alternative<PatternBreak>(slot))

@@ -1,6 +1,7 @@
 iconsequence_app_test(grid SOURCES
     BackTest.cpp
     CarriedStopTest.cpp
+    ChordLineTest.cpp
     CloneTest.cpp
     CloneWithArrowsTest.cpp
     CopyingTest.cpp
@@ -14,6 +15,7 @@ iconsequence_app_test(grid SOURCES
     HoldingTest.cpp
     KeysTest.cpp
     LineInSongTest.cpp
+    MetalNoteTest.cpp
     MiddleButtonTest.cpp
     MoveOrCloneTest.cpp
     MovingTest.cpp
