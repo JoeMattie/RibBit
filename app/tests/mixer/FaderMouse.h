@@ -46,16 +46,16 @@ public:
         }
         fader.mouseDoubleClick(event(false));
     }
-    // As JUCE reports it on Windows, and for 120 points of a trackpad.
-    static constexpr float oneNotch = 60.0f / 256.0f;
+    static constexpr float oneNotch = 60.0f / 256.0f;             // As JUCE reports it on Windows.
+    static constexpr float enoughOfTrackpad = 48 * 0.5f / 256.0f; // 48 points, for the same step.
 
     void turnWheel(int notches) // An ordinary mouse sends one event for each.
     {
         for (int notch = 0; notch < std::abs(notches); ++notch)
             sendWheel(notches < 0 ? -oneNotch : oneNotch, false, false);
     }
-    void swipe(float notches) { sendWheel(oneNotch * notches, true, false); } // One small event of a trackpad.
-    void swipeInertial(float notches) { sendWheel(oneNotch * notches, true, true); }
+    void swipe(float steps) { sendWheel(enoughOfTrackpad * steps, true, false); } // One event of a trackpad.
+    void swipeInertial(float steps) { sendWheel(enoughOfTrackpad * steps, true, true); }
 
 private:
     void sendWheel(float up, bool isSmooth, bool isInertial)

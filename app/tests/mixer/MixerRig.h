@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../ListsInside.h"
 #include "../Messages.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
@@ -44,9 +45,25 @@ struct MixerRig : Rig {
     {
         return find<mixer::SliderBox>(board(), "Track " + juce::String(track) + " send to FX " + juce::String(place));
     }
-    mixer::SliderBox& setting(int place, const juce::String& name)
+    mixer::SliderBox& setting(int place, const juce::String& name, const juce::String& kind = "Delay")
     {
-        return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + name);
+        return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
+    }
+
+    // Chooses it from the list that the plus of an empty place opens.
+    void add(const juce::String& kind, int place)
+    {
+        ListsInside lists{*panel};
+        find(*panel, "Add an effect to FX " + juce::String(place)).onClick();
+        lists.choose(kind);
+        deliverMessages();
+        deliverChanges();
+    }
+
+    // Whether a setting or a button of an effect can be seen.
+    static bool isShown(const juce::Component& control)
+    {
+        return control.isVisible() && control.getParentComponent()->isVisible();
     }
 
     const TrackSettings& settings(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)]; }

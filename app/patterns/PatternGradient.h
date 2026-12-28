@@ -7,8 +7,8 @@
 
 namespace iconsequence::patterns {
 
-// What decides the colours of the patterns of a song, apart from their notes: how long these ring, and which colours
-// somebody has chosen for the instruments.
+// What decides how the patterns of a song look, apart from their notes: how long these ring, which colours somebody has
+// chosen for the instruments, and which instruments have Arp on.
 struct SongSounds {
     SongSounds() = default;
     explicit SongSounds(const Song&);
@@ -17,10 +17,11 @@ struct SongSounds {
     Shuffle shuffle{0};
     std::vector<InstrumentSound> instruments;
     std::vector<std::optional<OwnColour>> ownColours; // Of the instruments. Those without one have that of the skin.
+    look::InstrumentArps arps;
 };
 
-// Whether every pattern has the same colours with one as with the other. They can differ in all else.
-bool colourAlike(const SongSounds&, const SongSounds&);
+// Whether every pattern looks the same with one as with the other. They can differ in all else.
+bool patternsLookAlike(const SongSounds&, const SongSounds&);
 
 // The two colours of a note in the grid: its fill, and the border from its instrument.
 struct NoteColours {

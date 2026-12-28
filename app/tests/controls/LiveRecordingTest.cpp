@@ -1875,7 +1875,7 @@ TEST_CASE("what is recorded in a row without a pattern leaves alone what the poi
         HiddenWindow window{grid};
         auto turnUp = [&, when = 5000]() mutable {
             juce::MouseWheelDetails up{};
-            up.deltaY = 0.2f;
+            up.deltaY = 60.0f / 256.0f; // One notch on Windows. On a Mac, any movement is one.
             window.turnWheelAt(grid, grid.slotPlaces().slot({0, 6}).getCentre(), up, when += 50);
             rig.deliverChanges();
             return rig.noteAt(0, 6)->pitch.value();

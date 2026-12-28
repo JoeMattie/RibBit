@@ -40,7 +40,8 @@ private:
     Toggles toggles{*settings};
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     MidiKeyboards midi;
-    EngineSource engineSource{engine};
+    ListeningVolume listeningVolume{*settings};
+    EngineSource engineSource{engine, listeningVolume};
     SongDesk desk;
     std::unique_ptr<OwnPresets> ownPresets;
     const std::unique_ptr<OwnSkins> ownSkins;

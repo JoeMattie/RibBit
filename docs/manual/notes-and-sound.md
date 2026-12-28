@@ -2,11 +2,11 @@
 
 This page explains what a note holds, how a note ends, and what the **Note Grid** draws. For the steps to enter or edit notes, see [Write and edit notes](write-notes.md).
 
-![A close-up of the Note Grid from 0.1.0-test.53: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. Every note has a glass top: a soft white light lies over its upper half, below the name, and ends in a gentle curve, with a little back at the lower edge. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey and have no glass light. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
+![A close-up of the Note Grid from 0.1.0-test.54: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. A plain note has a glass top: a soft white light lies over its upper half, below the name, and ends in a gentle curve, with a little back at the lower edge. The notes on track 15 are arp notes of an instrument with Arp on, so their keys are polished metal in the colour of the instrument, with lights for the pitches and a tiny line of intervals under each name. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey and have no glass light. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
 
 ## What a note stores
 
-A note stores four values:
+A note stores four values. An arp note also stores a chord of its own:
 
 | Value | Range and default | Meaning |
 | --- | --- | --- |
@@ -14,12 +14,17 @@ A note stores four values:
 | Instrument | 1 to 99. A new note gets the current instrument. | The sound that plays the note. |
 | Velocity | 1 to 127. A new note gets the **Velocity** slider value. | How loud the note starts. |
 | Glide | Off by default. | Whether the note slides from the note before it on the same track. |
+| Arp chord | Up to five pitches from -84 to +84 semitones from the note, or Off. Empty for a plain note. | The chord that the arp note runs through, whatever the arpeggiator of its instrument says. |
+
+An arp note is still one note in one slot. It plays its chord over and over for as long as it sounds, using the **Speed** of its instrument. With **Arp** on, keys held together write one arp note; see [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 
 A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set notes** and transpose leave them alone.
 
 ## How a note is shown
 
-The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The fill is only the fill: the glass top adds a white light over its upper half, below the name, ending in a gentle curve, with a little of it back at the lower edge. It is the same on every note; a stop has none. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
+The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The fill is only the fill: the glass top adds a white light over its upper half, below the name, ending in a gentle curve, with a little of it back at the lower edge. It is the same on a plain note; a stop has none. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
+
+When **Arp** is on for an instrument, the key of its notes is polished metal in the colour of the instrument. This replaces the plain shading of the key, also the shines at the lower corners of the face and the shading of the lip. When **Arp** is on, the lights in the metal show the pitches that play, from left to right. The higher a pitch is, the closer together they are. A note with a chord of its own has a tiny line with the intervals under its name: a dash is a pitch, and a dot is a semitone between two pitches, so major is dot dot dot dash dot dot dash. The name is 10.6 there instead of 11.5.
 
 A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it. When **Backspace**, **Delete**, or **Clear** erases something, the frame turns red for a moment and then fades back to green; see [Erase](copy-notes.md#erase).
 
@@ -57,9 +62,9 @@ Each note has a tail that runs behind it for as long as the note rings. The tail
 
 The tails update while you turn **Attack**, **Decay**, **Sustain**, **Release**, **Length**, **Tempo**, or **Shuffle %**, including during playback. With **Length** off, **Release** does not change a tail because the release only starts at a stop or the next note. Velocity, **Volume**, the filter, the LFO, track faders, **MUTE**, and **SOLO** do not change the tail. Tails are not saved and are not undo steps.
 
-Each pattern chip in the **Pattern Grid** shows the colours of its notes. A pattern without notes is grey. As more slots are filled, the chip becomes brighter. A note fills its own slot and the following slots where it still rings at 10 percent of its full loudness or more. A short drum hit fills one slot, and a long note can fill a whole pattern. Stops fill nothing. A pattern gets its full colours from 26 filled slots on.
+Each pattern chip in the **Pattern Grid** shows the colours of its notes above and the colours of its instruments below. Each note puts two colours into the chip. The places without notes take the colours of the notes only, and the instrument colours reach at most 30 percent of the way into the chip. A pattern without notes is grey. As more slots are filled, the chip becomes brighter. A note fills its own slot and the following slots where it still rings at 10 percent of its full loudness or more. A short drum hit fills one slot, and a long note can fill a whole pattern. Stops fill nothing. A pattern gets its full colours from 26 filled slots on.
 
-Changes to notes and pitch update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip. With **Instrument Track Lock Mode** on, a pattern that stands in several rows shows the note lengths of its topmost row in all its small pictures; what you hear is right, and so is the Note Grid.
+With another skin, the default colours of the instruments change in the chips too, and chosen colours stay. Changes to notes, pitch and instrument update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, the colours of the instruments, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip. With **Instrument Track Lock Mode** on, a pattern that stands in several rows shows the note lengths and the instrument colours of its topmost row in all its small pictures; what you hear is right, and so is the Note Grid.
 
 ## Audio previews
 

@@ -10,54 +10,71 @@ namespace iconsequence::songs {
 namespace {
 using look::size::slotHeight, look::size::slotWidth; // In the Pattern Grid
 constexpr int blockHeight = rowCount * slotHeight;
-constexpr float spaceBetweenBlocks = 2.0f; // With chips as large as in the Pattern Grid
-constexpr float mostStretch = 1.15f;
+constexpr int spaceBetweenBlocks = 2;
 constexpr float leastHeightWithDetails = 11.0f; // In units of the page
 
+// With chips as large as in the Pattern Grid.
 struct Cut {
     int across = 1, blocks = 1;
-    int side = 0;    // Of the smallest square that holds it with chips as large as in the Pattern Grid
-    float width = 0; // How much of that square it fills from left to right, when it is stretched
+
+    int width() const { return across * slotWidth; }
+    int height() const { return blocks * blockHeight + (blocks - 1) * spaceBetweenBlocks; }
+    int side() const { return std::max(width(), height()); } // Of the smallest square that holds it
 };
 
-Cut cutInto(int across, int columns)
+// The smaller that square, the larger the chips. Of two that are alike, the one that fills more of it is better.
+bool isBetter(const Cut& one, const Cut& other)
 {
-    const int blocks = (columns + across - 1) / across;
-    const int side = std::max(across * slotWidth, blocks * blockHeight);
-    const auto stretched = static_cast<float>(across * slotWidth) * mostStretch;
-    return {across, blocks, side, std::min(stretched, static_cast<float>(side))};
+    if (one.side() != other.side())
+        return one.side() < other.side();
+    return one.width() * one.height() > other.width() * other.height();
 }
 
-// The smaller that square, the larger the chips. Of two that are alike, the one that fills it better counts.
 Cut bestCut(int columns)
 {
-    auto best = cutInto(1, columns);
+    Cut best{.across = 1, .blocks = columns};
     for (int across = 2; across <= columns; ++across)
-        if (const auto cut = cutInto(across, columns);
-            cut.side < best.side || (cut.side == best.side && cut.width > best.width))
+        if (const Cut cut{.across = across, .blocks = (columns + across - 1) / across}; isBetter(cut, best))
             best = cut;
     return best;
+}
+
+// A half always goes up. With juce::roundToInt it goes to the even number, and slots of 39 pixels that begin at a half
+// have 38 and 40 by turns.
+int wholePixels(float length)
+{
+    return static_cast<int>(std::floor(length + 0.5f));
 }
 } // namespace
 
 SongPictureLayout songPictureLayout(int columns, int side, float pixelsInUnit)
 {
     const auto cut = bestCut(columns);
-    const auto square = static_cast<float>(side), scale = square / static_cast<float>(cut.side);
-    const auto across = static_cast<float>(cut.across), rows = static_cast<float>(cut.blocks * rowCount);
-    const auto blockSpace = std::round(spaceBetweenBlocks * scale); // Whole pixels, so that all are alike
-    const auto allSpaces = blockSpace * static_cast<float>(cut.blocks - 1);
-    const auto width = std::min(square / across, slotWidth * scale * mostStretch);
-    const auto height = std::min((square - allSpaces) / rows, slotHeight * scale * mostStretch);
+    const auto square = static_cast<float>(side);
+    // Whole pixels, so that all are alike. The chips get what these leave, so that nothing runs out of the square.
+    const auto blockSpace = wholePixels(square * spaceBetweenBlocks / static_cast<float>(cut.side()));
+    const auto allSpaces = blockSpace * (cut.blocks - 1);
+    const auto scale = std::min(square / static_cast<float>(cut.width()),
+                                static_cast<float>(side - allSpaces) / static_cast<float>(cut.blocks * blockHeight));
+    const auto width = slotWidth * scale, height = slotHeight * scale;
     return {.side = side,
             .across = cut.across,
             .blocks = cut.blocks,
             .slotWidth = width,
             .slotHeight = height,
             .blockSpace = blockSpace,
-            .left = (square - width * across) / 2,
-            .top = (square - height * rows - allSpaces) / 2,
+            .left = (side - wholePixels(width * static_cast<float>(cut.across))) / 2,
+            .top = (side - wholePixels(height * static_cast<float>(cut.blocks * rowCount)) - allSpaces) / 2,
             .hasDetails = height >= leastHeightWithDetails * pixelsInUnit};
+}
+
+juce::Rectangle<int> SongPictureLayout::slotAt(int column, int row) const
+{
+    const auto topOfRows = top + row / rowCount * blockSpace;
+    return juce::Rectangle<int>::leftTopRightBottom(left + wholePixels(static_cast<float>(column) * slotWidth),
+                                                    topOfRows + wholePixels(static_cast<float>(row) * slotHeight),
+                                                    left + wholePixels(static_cast<float>(column + 1) * slotWidth),
+                                                    topOfRows + wholePixels(static_cast<float>(row + 1) * slotHeight));
 }
 
 } // namespace iconsequence::songs
