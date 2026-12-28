@@ -50,7 +50,7 @@ void HeldTime::moveOn(int moreFrames)
     framesAtThisTempo += moreFrames;
 }
 
-std::int64_t HeldTime::framesLeft(const InstrumentSound& settings) const
+std::int64_t HeldTime::framesLeft(const OscillatorSound& settings) const
 {
     if (settings.choice<bool>(Control::lengthSync)) {
         const double steps = settings.chosenAmount(Control::lengthSteps);

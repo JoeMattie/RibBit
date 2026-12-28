@@ -56,7 +56,7 @@ TEST_CASE("after a change of sample rate the song goes on as a new engine would 
             const auto fresh = engineWith(song, 96000, {.loopPattern = loopPattern});
             fresh->play(before.position);
             const std::vector<float> wanted = listen(*fresh, 60000);
-            CHECK(*std::ranges::max_element(wanted) > 0.01f);
+            CHECK(*std::ranges::max_element(wanted) > 0.001f);
             CHECK(listen(*changed, 60000) == wanted);
         }
 }

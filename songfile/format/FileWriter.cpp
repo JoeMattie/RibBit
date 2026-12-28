@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,8 @@ private:
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
     void writeSettings(const Instrument& sound);
+    void writeOscillators(const Instrument& sound, std::size_t& unknownBytes);
+    void writeSettings(const SoundSettings& settings, const SoundRules& known, std::size_t& unknownBytes);
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
@@ -213,9 +216,39 @@ void FileWriter::writeSettings(const Instrument& sound)
     json.name("settings");
     json.beginObject();
     std::size_t unknownBytes = 0;
+    writeSettings(sound.controls, rules, unknownBytes);
+    if (hasOtherOscillators(sound))
+        writeOscillators(sound, unknownBytes);
+    json.endObject();
+    withinLimits = withinLimits && unknownBytes <= mostUnknownBytes;
+}
+
+/// Null for one that was never on, and nothing at all after the last one that was.
+void FileWriter::writeOscillators(const Instrument& sound, std::size_t& unknownBytes)
+{
+    const SoundRules rulesOfOthers = rulesOfOscillator(rules);
+    json.name(oscillatorList);
+    json.beginList();
+    std::size_t left = sound.otherOscillators.size();
+    while (sound.otherOscillators[left - 1].empty())
+        --left;
+    for (const SoundSettings& oscillator : std::span(sound.otherOscillators).first(left)) {
+        if (oscillator.empty()) {
+            json.nothing();
+            continue;
+        }
+        json.beginObject();
+        writeSettings(oscillator, rulesOfOthers, unknownBytes);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeSettings(const SoundSettings& settings, const SoundRules& known, std::size_t& unknownBytes)
+{
     bool first = true;
-    for (const auto& [id, value] : settingsForFile(sound.controls, rules)) {
-        const SettingRule* rule = ruleForName(id, rules);
+    for (const auto& [id, value] : settingsForFile(settings, known)) {
+        const SettingRule* rule = ruleForName(id, known);
         const bool counts = isUnknown(rule, value);
         if (counts && unknownBytes + leastBytesInSong(id, value) > mostUnknownBytes) {
             withinLimits = false;
@@ -229,8 +262,6 @@ void FileWriter::writeSettings(const Instrument& sound)
             unknownBytes += json.size() - before + (first ? 1 : 0);
         first = false;
     }
-    json.endObject();
-    withinLimits = withinLimits && unknownBytes <= mostUnknownBytes;
 }
 
 void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize)
@@ -341,9 +372,20 @@ void FileWriter::colour(std::string_view name, const std::optional<OwnColour>& v
         text(name, colourText(*value));
 }
 
+/// Whether a setting is there that a file leaves out as long as nobody changes it.
+bool hasLateSetting(const SoundSettings& settings, const SoundRules& rules)
+{
+    return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
+        const auto setting = settings.find(rule.id);
+        return rule.leftOutUnlessChanged && setting != settings.end() && setting->second != rule.startingValue;
+    });
+}
+
 /// The number of the newest thing in the sound, so that older releases open all other files without a message.
 int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules)
 {
+    if (hasOtherOscillators(sound) || hasLateSetting(sound.controls, rules))
+        return kind.oscillatorVersion;
     switch (widthInFile(sound.controls, rules)) {
     case WidthInFile::besidePulse:
         return kind.pulseWidthVersion;

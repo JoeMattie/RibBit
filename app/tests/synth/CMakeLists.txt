@@ -9,6 +9,7 @@ iconsequence_app_test(synth SOURCES
     InstrumentColourTest.cpp
     MovedByHandTest.cpp
     NameUsedAgainTest.cpp
+    OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp
     SetNotesTest.cpp
