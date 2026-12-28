@@ -139,6 +139,12 @@ TEST_CASE("a song with automation and any damage gives a reason or a song that c
     damageForAWhile(test::songWithAutomation(), withWrongValue);
 }
 
+TEST_CASE("a song with effects and any damage gives a reason or a song that can be saved")
+{
+    damageForAWhile(test::songWithEffects(), damaged);
+    damageForAWhile(test::songWithEffects(), withWrongValue);
+}
+
 TEST_CASE("a sound with random damage gives a reason or a sound that can be saved")
 {
     std::mt19937 random(3);
