@@ -304,7 +304,19 @@ TEST_CASE("the buttons 1 to 4 mark the oscillators that the note changes, and on
 
 namespace {
 
-/// The page in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
+/// The page with its title row above it, where Arp is. In the app they are neighbours, too, and not one in the other.
+struct WithTitleRow final : juce::Component {
+    explicit WithTitleRow(SynthPage& page)
+    {
+        auto& row = page.titleRow();
+        setSize(std::max(page.getWidth(), row.getWidth()), row.getHeight() + page.getHeight());
+        addAndMakeVisible(row);
+        addAndMakeVisible(page);
+        page.setTopLeftPosition(0, row.getHeight());
+    }
+};
+
+/// Both in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
 struct ClickedSynth : SelectedSynth {
     using SelectedSynth::SelectedSynth;
 
@@ -325,7 +337,8 @@ struct ClickedSynth : SelectedSynth {
     static constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
     const DoubleClickTime doubleClickTime{500};
     juce::int64 time = 1'000'000;
-    HiddenWindow window{*page};
+    WithTitleRow content{*page};
+    HiddenWindow window{content};
 };
 
 struct Purple {
