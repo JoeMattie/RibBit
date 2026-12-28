@@ -78,12 +78,16 @@ TEST_CASE("the display stands beside the waves, and six of the waves are in view
     CHECK(display.getWidth() > 180);
 
     int inView = 0;
+    int visible = 0;
     for (auto* button : waves.getChildren()) {
+        if (!button->isVisible())
+            continue;
+        ++visible;
         CHECK(button->getWidth() >= look::size::touchTarget);
         CHECK(button->getHeight() >= look::size::touchTarget - 4); // Less the gap between them.
         inView += rig.waveList().getViewArea().contains(button->getBounds()) ? 1 : 0;
     }
-    CHECK(waves.getNumChildComponents() == 15);
+    CHECK(visible == 15);
     CHECK(inView == 6);
 }
 
@@ -100,10 +104,31 @@ TEST_CASE("the list scrolls to a wave that is chosen, and stays where somebody s
     rig.set(Control::volume, -6);
     CHECK(rig.isInView("Sine"));
 
-    Pointer{*rig.choices("waveform")}.turnWheel(-1);
+    CHECK(rig.choices("waveform")->keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
     rig.settle();
     CHECK(rig.valueOf("waveform") == static_cast<double>(Waveform::hiss));
     CHECK(rig.isInView("Hiss"));
+}
+
+TEST_CASE("the wheel over the waves scrolls their list, and the sound stays as it is")
+{
+    DisplayRig rig;
+    rig.choose(Waveform::triangle);
+    const auto before = rig.sound();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    const auto turnOver = [&](const juce::String& wave, float notches) {
+        Pointer{test::buttonNamed(*rig.page, "Wave " + wave)}.turnWheel(notches);
+        rig.settle();
+    };
+    turnOver("Sine", -1);
+    CHECK(rig.waveList().getViewPositionY() > 0);
+    turnOver("Organ", -10);
+    CHECK(rig.isInView("Clap"));
+    CHECK_FALSE(rig.isInView("Sine"));
+    turnOver("Clap", 10);
+    CHECK(rig.isInView("Sine"));
+    CHECK(rig.sound() == before);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
 }
 
 TEST_CASE("the display follows the wave, and Width in the middle of a drag, and nothing else")
@@ -178,7 +203,7 @@ TEST_CASE("the first half of a wave takes as much of its picture as Width says")
         for (const auto width : {50.0, 30.0, 12.5, 5.0}) {
             CAPTURE(static_cast<int>(wave));
             CAPTURE(width);
-            const auto shape = waveShape(wave, width, area);
+            const auto shape = waveShape({wave, width}, area);
             CHECK(std::abs(endOfFirstHalf(shape, area) - width / 100) < 0.01);
             CHECK(shape.silence == doctest::Approx(area.getCentreY()).epsilon(0.01));
         }
@@ -192,10 +217,10 @@ TEST_CASE("every wave stays inside its picture at every width, and noise looks t
             CAPTURE(wave);
             CAPTURE(width);
             const auto waveform = static_cast<Waveform>(wave);
-            const auto line = waveShape(waveform, width, area).line;
+            const auto line = waveShape({waveform, width}, area).line;
             CHECK(area.expanded(0.01f).contains(line.getBounds()));
             CHECK(line.getBounds().getHeight() == doctest::Approx(area.getHeight()));
-            const auto isAsAt50 = line == waveShape(waveform, 50, area).line;
+            const auto isAsAt50 = line == waveShape({waveform, 50}, area).line;
             CHECK(isAsAt50 == (width == 50 || !hasWidth(waveform)));
         }
 }

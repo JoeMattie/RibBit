@@ -1,6 +1,7 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
 #include "ToText.h"
+#include "ValueText.h"
 #include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -16,7 +17,9 @@ namespace {
 std::optional<double> readableValue(const ControlValues& settings, const ControlInfo& info)
 {
     const auto stored = settings.find(std::string{info.id});
-    return stored == settings.end() ? info.defaultValue : valueFrom(info, stored->second);
+    const auto value = stored == settings.end() ? info.defaultValue : valueFrom(info, stored->second);
+    const auto isDrawn = info.control == Control::waveform && value == static_cast<double>(Waveform::drawn);
+    return isDrawn && drawnWaveIn(settings) == nullptr ? std::nullopt : value; // Then only a newer version knows it.
 }
 
 // Whether another value makes it another sound. Width does not for Hiss and Clap, and then no file keeps it.
@@ -37,6 +40,18 @@ bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> con
         || std::ranges::any_of(sound.otherOscillators, [&](const ControlValues& oscillator) {
                return std::ranges::any_of(oscillator, isUnknown);
            });
+}
+
+bool isDrawnWave(const ControlInfo& info, size_t choice)
+{
+    return choice < info.choices.size() && info.choices[choice].id == drawnWaveform;
+}
+
+// A drawn wave has the name that somebody gave it.
+juce::String nameOfChoiceIn(const ControlValues& settings, const ControlInfo& info, int choice)
+{
+    const auto* drawn = isDrawnWave(info, static_cast<size_t>(choice)) ? drawnWaveIn(settings) : nullptr;
+    return drawn != nullptr && !drawn->name.empty() ? toText(drawn->name) : valueText(info, choice);
 }
 
 // The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
@@ -161,8 +176,33 @@ void OpenInstrument::copyFromOscillator(int from)
     for (const auto& info : allControls)
         if (!info.ofWholeSound)
             settings.erase(std::string{info.id});
+    settings.erase(std::string{drawnWaveSetting}); // It is no control.
     settings.merge(settingsOfOneOscillator(settingsOf(*sound(), static_cast<size_t>(from)), allControls));
     changeOscillator(oscillator(), std::move(settings));
+}
+
+const ControlValues& OpenInstrument::settingsIn(int index) const
+{
+    static const ControlValues none;
+    if (isEmptySlot())
+        return none;
+    const auto& own = settingsOf(*shownSound(), static_cast<size_t>(index));
+    return own.empty() ? shownSound()->controls : own;
+}
+
+WaveLook OpenInstrument::waveIn(int index) const
+{
+    const auto waveform = static_cast<Waveform>(juce::roundToInt(valueIn(index, controlInfo(Control::waveform))));
+    WaveLook look{waveform, hasWidth(waveform) ? valueIn(index, controlInfo(Control::width)) : 50};
+    if (const auto* drawn = drawnWaveIn(settingsIn(index)); drawn != nullptr && waveform == Waveform::drawn)
+        look.points = drawn->points;
+    return look;
+}
+
+juce::String OpenInstrument::nameOfWave(int index) const
+{
+    const auto& info = controlInfo(Control::waveform);
+    return nameOfChoiceIn(settingsIn(index), info, juce::roundToInt(valueIn(index, info)));
 }
 
 // Those of the first when this oscillator was never on, because it would start as a copy of that.
@@ -175,10 +215,7 @@ const ControlValues& OpenInstrument::settingsWith(const ControlInfo& info, const
 Instrument OpenInstrument::oscillatorAlone() const
 {
     Instrument alone;
-    if (!isEmptySlot()) {
-        const auto& own = settingsOf(*shownSound(), static_cast<size_t>(oscillator()));
-        alone.controls = own.empty() ? shownSound()->controls : own;
-    }
+    alone.controls = settingsIn(oscillator());
     return alone;
 }
 
@@ -392,6 +429,18 @@ bool OpenInstrument::isShown(const ControlInfo& info) const
     return other == allControls.end() || value(*other) == info.shownWhen->value;
 }
 
+int OpenInstrument::choicesNow(const ControlInfo& info) const
+{
+    const auto count = info.choices.size();
+    const auto lacksLast = count > 0 && isDrawnWave(info, count - 1) && drawnWaveIn(settingsIn(oscillator())) == nullptr;
+    return static_cast<int>(count) - (lacksLast ? 1 : 0);
+}
+
+juce::String OpenInstrument::nameOfChoice(const ControlInfo& info, int choice) const
+{
+    return nameOfChoiceIn(settingsIn(oscillator()), info, choice);
+}
+
 bool OpenInstrument::canChange(const ControlInfo& info) const
 {
     return canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
@@ -452,8 +501,11 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
 
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
 {
+    const auto haveSameWave = [](const DrawnWave* drawn, const DrawnWave* otherDrawn) {
+        return drawn == nullptr || otherDrawn == nullptr ? drawn == otherDrawn : *drawn == *otherDrawn;
+    };
     const auto areSame = [&](const ControlValues& settings, const ControlValues& others) {
-        return std::ranges::all_of(allControls, [&](const ControlInfo& info) {
+        return haveSameWave(drawnWaveIn(settings), drawnWaveIn(others)) && std::ranges::all_of(allControls, [&](const ControlInfo& info) {
             return !matters(info, settings) || readableValue(settings, info) == readableValue(others, info);
         });
     };

@@ -23,14 +23,7 @@ public:
 private:
     enum class Part { none, wave, envelope };
 
-    struct ShownWave {
-        Waveform waveform;
-        double width;
-
-        bool operator==(const ShownWave&) const = default;
-    };
-
-    ShownWave waveNow() const;
+    WaveLook waveNow() const;
     EnvelopeShape envelopeNow() const;
     juce::Rectangle<int> boundsOf(Part) const;
     void lightUp(Part);
@@ -42,7 +35,7 @@ private:
 
     const OpenInstrument& instrument;
     std::optional<OpenInstrument::OscillatorAt> sound;
-    ShownWave wave;
+    WaveLook wave;
     EnvelopeShape envelope;
     Part lit = Part::none;
 

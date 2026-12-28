@@ -74,10 +74,9 @@ SynthDisplay::SynthDisplay(const OpenInstrument& openInstrument)
     refresh();
 }
 
-SynthDisplay::ShownWave SynthDisplay::waveNow() const
+WaveLook SynthDisplay::waveNow() const
 {
-    const auto waveform = static_cast<Waveform>(juce::roundToInt(instrument.value(controlInfo(Control::waveform))));
-    return {waveform, hasWidth(waveform) ? instrument.value(controlInfo(Control::width)) : 50};
+    return instrument.waveIn(instrument.oscillator());
 }
 
 EnvelopeShape SynthDisplay::envelopeNow() const
@@ -90,17 +89,18 @@ void SynthDisplay::refresh()
     setEnabled(!instrument.isEmptySlot());
     const auto soundNow = instrument.oscillatorHere();
     const auto isOtherSound = std::exchange(sound, soundNow) != soundNow;
-    const auto nextWave = waveNow();
+    auto nextWave = waveNow();
     auto nextEnvelope = envelopeNow();
-    const auto waveChanges = std::exchange(wave, nextWave) != nextWave;
+    const auto waveChanges = wave != nextWave;
     const auto envelopeChanges = envelope != nextEnvelope;
+    wave = std::move(nextWave);
     envelope = std::move(nextEnvelope);
     if (isOtherSound)
         lightUp(Part::none);
     else if (waveChanges || envelopeChanges)
         lightUp(waveChanges ? Part::wave : Part::envelope);
 
-    const auto name = valueText(controlInfo(Control::waveform), static_cast<double>(wave.waveform));
+    const auto name = instrument.nameOfWave(instrument.oscillator());
     const auto isNoise = !hasWidth(wave.waveform); // It has no cycle.
     const auto cycle = "One cycle of " + name + ", Width " + valueText(controlInfo(Control::width), wave.width);
     setDescription((isNoise ? name : cycle) + ". Below it a note of " + timeText(envelope.whole));
@@ -158,7 +158,7 @@ void SynthDisplay::paintLight(juce::Graphics& g) const
 
 void SynthDisplay::paintWave(juce::Graphics& g, juce::Rectangle<float> area) const
 {
-    const auto shape = waveShape(wave.waveform, wave.width, area);
+    const auto shape = waveShape(wave, area);
     g.setColour(look::colour::divider);
     g.fillRect(area.withY(shape.silence - 0.5f).withHeight(1));
     g.fillRect(juce::Rectangle{1.0f, heightOfMiddleMark}.withCentre({area.getCentreX(), shape.silence}));
@@ -205,7 +205,7 @@ std::vector<juce::Point<float>> SynthDisplay::waveInside() const
 {
     const auto isNoise = !hasWidth(wave.waveform);
     const auto cycles = isNoise ? 1 : cyclesInEnvelope;
-    const auto corners = waveCorners(wave.waveform, wave.width, isNoise ? spikesInEnvelope : cornersInCycle);
+    const auto corners = waveCorners(wave, isNoise ? spikesInEnvelope : cornersInCycle);
     Corners inside;
     for (int cycle = 0; cycle < cycles; ++cycle)
         for (const auto corner : corners) {

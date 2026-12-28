@@ -56,8 +56,10 @@ void ControlsView::refresh()
         choices->refresh();
     if (waves() == nullptr)
         return;
+    if (waves()->buttonCount() != wavesInList)
+        makeControls();
     display.refresh();
-    showWidth();
+    redrawWaves();
     scrollToChosenWave();
 }
 
@@ -69,9 +71,18 @@ ChoiceButtons* ControlsView::waves() const
     return nullptr;
 }
 
-void ControlsView::showWidth()
+WaveLook ControlsView::lookOf(int choice) const
 {
-    if (const auto now = widthIn(instrument); std::exchange(width, now) != now)
+    const auto waveform = static_cast<Waveform>(choice);
+    return {waveform, width, waveform == Waveform::drawn ? drawnPoints : std::vector<std::int16_t>{}};
+}
+
+void ControlsView::redrawWaves()
+{
+    const auto* drawn = drawnWaveIn(instrument.settingsIn(instrument.oscillator()));
+    auto points = drawn != nullptr ? drawn->points : std::vector<std::int16_t>{};
+    const auto before = std::exchange(width, widthIn(instrument));
+    if (std::exchange(drawnPoints, points) != points || before != width)
         waves()->redrawPictures();
 }
 
@@ -91,7 +102,7 @@ ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) con
     if (info.control != Control::waveform)
         return nullptr;
     return [this](juce::Graphics& g, int waveform, juce::Rectangle<float> area) {
-        g.strokePath(waveShape(static_cast<Waveform>(waveform), width, area).line,
+        g.strokePath(waveShape(lookOf(waveform), area).line,
                      juce::PathStrokeType{waveLineThickness, juce::PathStrokeType::curved});
     };
 }
@@ -143,8 +154,9 @@ void ControlsView::makeControls()
 
 void ControlsView::placeWavesAndDisplay(const synthpage::ControlPlace& place, int order)
 {
-    const auto places = synthpage::makeRoomForDisplay(place);
     auto& all = buttonsFor(place);
+    wavesInList = all.buttonCount();
+    const auto places = synthpage::makeRoomForDisplay(place, wavesInList);
     all.setButtonsInRow(places.wavesInRow);
     waveList.setViewedComponent(&all, false);
     addAndMakeVisible(waveList);

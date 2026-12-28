@@ -32,7 +32,8 @@ private:
     ChoiceButtons* waves() const;
     void placeWavesAndDisplay(const synthpage::ControlPlace&, int order);
     void scrollToChosenWave();
-    void showWidth();
+    WaveLook lookOf(int waveform) const; // In the list.
+    void redrawWaves();
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -44,7 +45,9 @@ private:
     juce::Viewport waveList;
     SynthDisplay display;
     juce::Rectangle<int> displayHeading;
+    int wavesInList = 0;
     double width; // In the pictures of the waves.
+    std::vector<std::int16_t> drawnPoints; // Of the drawn wave in the list.
     std::optional<double> waveInView; // The last one that the list scrolled to.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)

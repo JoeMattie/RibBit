@@ -117,6 +117,9 @@ TEST_CASE("pictures of the page to check by eye")
     keepWith("width", 10.0, "playing-synth-open-narrow-pulse");
     keepWith("waveform", "saw", "playing-synth-open-saw");
     keepWith("waveform", "hiss", "playing-synth-open-hiss");
+    const DrawnWave hills{"Two hills", {0, 4'000, 9'000, 10'000, 7'000, 3'000, 4'000, 6'000, 2'000, -5'000, -8'000, -6'000, 0}};
+    keepWith("drawn_wave", hills, "playing-synth-open-hiss-and-drawn");
+    keepWith("waveform", "drawn", "playing-synth-open-drawn");
     click(*rig.page, "Options");
     pressText(*rig.page, "Settings");
     rig.keepInEverySize("playing-settings-open");
