@@ -1,5 +1,5 @@
 iconsequence_app_test(controls SOURCES
-    ChosenSoundTest.cpp
+    ArmingTest.cpp
     CarrySelectionTest.cpp
     CloneBesideTest.cpp
     CloneToTheRightTest.cpp
@@ -16,6 +16,7 @@ iconsequence_app_test(controls SOURCES
     MessagesTest.cpp
     OptionsAreaTest.cpp
     OverviewTest.cpp
+    PatternSideTest.cpp
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp
@@ -27,5 +28,5 @@ iconsequence_app_test(controls SOURCES
     TwoRowKeyboardTest.cpp
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
-    SLOW ChordTest.cpp DeliberatePressTest.cpp MelodyTest.cpp MovedPlaceTest.cpp TransportModelTest.cpp
-    WorkspacePlayingTest.cpp WritingChordsTest.cpp)
+    SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp MelodyTest.cpp MovedPlaceTest.cpp
+    TransportModelTest.cpp WorkspacePlayingTest.cpp WritingChordsTest.cpp)

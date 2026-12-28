@@ -351,6 +351,34 @@ TEST_CASE("what a person changes while the song plays is heard at once, and hold
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
+TEST_CASE("a control that a person sets to the value that is saved already is heard with it again")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.waveform", "pulse"},
+        {"track.2.volume", 30.0}, {"track.6.mute", "on"}, {"master.volume", 40.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    constexpr int handMoves = 13 * framesInStep + 1234;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), handMoves);
+    for (const char* name : {"instrument.1.cutoff", "instrument.2.waveform", "track.6.mute", "master.volume",
+             "track.9.volume"}) // Nothing has changed the last one.
+        automated.player->add(KeepByHand{*automated::numberOf(*ControlName::from(name))});
+    automated.record(*playable(song), 26 * framesInStep - handMoves);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(withoutAutomation(song), settings)), frame - byHand.frames());
+    };
+    until(2 * framesInStep, {});
+    until(handMoves, song.patterns[0].automation[{0, 2}].changes);
+    until(20 * framesInStep, {{"track.2.volume", 30.0}});
+    until(26 * framesInStep, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
 TEST_CASE("another sound in the slot is heard as it is, also where it has the same settings as the one before")
 {
     Song song = ringingSong();
