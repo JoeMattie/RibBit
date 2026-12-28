@@ -23,6 +23,15 @@ inline Light lightOf(juce::Colour colour)
     return {linear(colour.getFloatRed()), linear(colour.getFloatGreen()), linear(colour.getFloatBlue())};
 }
 
+// CIE L*, from 0 for black to 100 for white.
+inline double cieLightness(juce::Colour colour)
+{
+    const auto [red, green, blue] = lightOf(colour);
+    const auto luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    constexpr double nearlyBlack = 216.0 / 24389.0;
+    return luminance > nearlyBlack ? 116 * std::cbrt(luminance) - 16 : luminance * 24389.0 / 27.0;
+}
+
 inline Light lightOf(const Oklab& colour)
 {
     const auto cube = [](double value) { return value * value * value; };

@@ -6,10 +6,13 @@
 #include "synth/instruments/ControlTable.h"
 #include "synth/voices/NoteLoudness.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -20,6 +23,21 @@ namespace {
 /// How long two notes sound together when one glides into the other. A synth in mono mode slides then. It is less than
 /// the shortest step.
 constexpr int glideOverlap = 25;
+
+/// The chord of an arp note, or the one pitch of any other note. Without those that MIDI does not have.
+std::set<int> pitchesOf(const Note& note)
+{
+    std::set<int> pitches;
+    if (note.arp)
+        for (std::size_t place = 0; place < ArpPitches::count; ++place)
+            if (const auto semitones = note.arp->at(place))
+                pitches.insert(note.pitch.value() + *semitones);
+    if (pitches.empty())
+        pitches.insert(note.pitch.value());
+    constexpr int highestInMidi = 127;
+    std::erase_if(pitches, [](int pitch) { return pitch < 0 || pitch > highestInMidi; });
+    return pitches;
+}
 
 /// Turns what the sequencer tells the tracks into notes with an end.
 class NoteCollector {
@@ -36,31 +54,35 @@ public:
         auto& held = heldOn.at(static_cast<std::size_t>(track));
         if (note.glide && held && held->sound.isHeldAt(msFrom(held->soundStart, tick))) {
             held->sound.glideAt(msFrom(held->soundStart, tick));
-            if (note.pitch == held->note.pitch)
-                return;
-            write(track, *held, tick + glideOverlap);
-            held->note = {note.pitch, note.velocity, tick};
+            glideTo(note, track, *held, tick);
             return;
         }
         release(track, tick);
         const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
-        if (index < sounds.size())
-            held = Held{note.instrument, sounds[index], tick, {note.pitch, note.velocity, tick}};
+        if (index >= sounds.size())
+            return;
+        held = Held{note.instrument, sounds[index], tick, {}};
+        for (const int pitch : pitchesOf(note))
+            held->notes.push_back({pitch, note.velocity, tick});
     }
 
     void release(int track, std::int64_t tick)
     {
         auto& held = heldOn.at(static_cast<std::size_t>(track));
         if (held)
-            write(track, *held, tick);
+            for (const MidiNote& note : held->notes)
+                write(track, *held, note, tick);
         held.reset();
     }
 
     std::vector<MidiTrack> tracks() const
     {
         std::vector<MidiTrack> all;
-        for (const auto& [of, notes] : written)
+        for (const auto& [of, notes] : written) {
             all.push_back({of.first, InstrumentNumber{of.second}, notes});
+            std::ranges::sort(
+                all.back().notes, {}, [](const MidiNote& note) { return std::tuple(note.start, note.pitch); });
+        }
         return all;
     }
 
@@ -68,8 +90,8 @@ private:
     struct Held {
         InstrumentNumber instrument;
         NoteLoudness sound;
-        std::int64_t soundStart; ///< Glide notes after it go on with the sound.
-        MidiNote note;           ///< The last of them. Its end is still open.
+        std::int64_t soundStart;     ///< Glide notes after it go on with the sound.
+        std::vector<MidiNote> notes; ///< The pitches of the last of them. Their ends are still open.
     };
 
     double msFrom(std::int64_t start, std::int64_t tick) const
@@ -77,9 +99,24 @@ private:
         return exactFrame(static_cast<double>(tick - start), tempo, 1000);
     }
 
-    void write(int track, const Held& held, std::int64_t end)
+    /// What both have stays as it is, because a second start of the same pitch would get the end of the first.
+    void glideTo(const Note& next, int track, Held& held, std::int64_t tick)
     {
-        MidiNote note = held.note;
+        std::set<int> added = pitchesOf(next);
+        std::vector<MidiNote> now;
+        for (const MidiNote& note : held.notes) {
+            if (added.erase(note.pitch) > 0)
+                now.push_back(note);
+            else
+                write(track, held, note, tick + glideOverlap);
+        }
+        for (const int pitch : added)
+            now.push_back({pitch, next.velocity, tick});
+        held.notes = std::move(now);
+    }
+
+    void write(int track, const Held& held, MidiNote note, std::int64_t end)
+    {
         note.end = end;
         written[{track, held.instrument.value()}].push_back(note);
     }

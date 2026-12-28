@@ -224,6 +224,48 @@ TEST_CASE("nobody loses changes by choosing another skin")
     CHECK(look::colour::panel == look::Skin{}.panel);
 }
 
+TEST_CASE("Make your own... copies the changes of the skin before only when they are saved")
+{
+    OwnSkinRig rig;
+    const auto changeAndMakeOwn = [&](const juce::String& question) {
+        rig.slider("Saturation of the notes").setValue(30, juce::sendNotificationSync);
+        rig.goBack();
+        rig.card(OwnSkinRig::makeOwn).triggerClick();
+        rig.settle();
+        REQUIRE(rig.asked() == question);
+    };
+    SUBCASE("a skin without a file begins again")
+    {
+        rig.makeOwnFrom("Candy");
+        changeAndMakeOwn(juce::String::fromUTF8("Save changes to “Candy 2”?"));
+        SUBCASE("Don't save")
+        {
+            rig.answer("Don't save");
+            CHECK(rig.chosen() == look::OwnSkin{.name = "Candy 2", .madeFrom = "Candy"});
+            CHECK(rig.slider("Saturation of the notes").getValue() != 30);
+            CHECK_FALSE(rig.folders.skins.exists());
+        }
+        SUBCASE("Save")
+        {
+            rig.answer("Save");
+            CHECK(rig.chosen() == look::OwnSkin{.name = "Candy 3", .madeFrom = "Candy", .saturation = 30});
+            CHECK(rig.files() == juce::StringArray{"Candy 2.skin"});
+        }
+    }
+    SUBCASE("a skin with a file is copied as it is there")
+    {
+        rig.put("Night", skinCalled("Night"));
+        rig.openSection();
+        rig.card("Night").triggerClick();
+        rig.settle();
+        rig.click(rig.placeOf(rig.button("Change this skin...")));
+        changeAndMakeOwn(juce::String::fromUTF8("Save changes to “Night”?"));
+        rig.answer("Don't save");
+        CHECK(rig.chosen() == skinCalled("Night 2"));
+        CHECK(rig.inFile("Night") == skinCalled("Night"));
+    }
+}
+
 TEST_CASE("a skin that nobody has changed goes without a question")
 {
     OwnSkinRig rig;

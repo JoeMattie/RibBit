@@ -4,8 +4,8 @@
 
 namespace iconsequence::mixer {
 
-// A slider for a volume from 0 to 100%. The amount is the position squared, so 25% is in the middle. A double-click
-// returns it to its usual amount.
+// A slider for a volume from 0 to 100%. The amount is the position squared, so 25% is in the middle. One notch of the
+// mouse wheel is 1%. A double-click returns it to its usual amount.
 class VolumeSlider : public MixerSlider {
 public:
     VolumeSlider(SliderStyle, Volume usual);

@@ -50,6 +50,10 @@ std::string songWithAutomation();
 /// two tracks, a delay in FX 1 and one in FX 8 that is off.
 std::string songWithEffects();
 
+/// songWithEffects() with a reverb in FX 8 instead, in the words that a file must have. Not written by our own code.
+std::string songWithReverb();
+std::string songWithFilter(); ///< The same with a filter.
+
 /// A file in songfile/format/tests/version7, made with a small script, not by our own code: a song or a sound with four
 /// oscillators.
 std::string fileWithOscillators(std::string_view name);

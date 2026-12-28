@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -443,4 +445,39 @@ TEST_CASE("an old Chord counts from the next note, so a note that sounds does no
         CHECK(std::ranges::equal(turned.first, untouched.first));
         CHECK_FALSE(std::ranges::equal(turned.second, untouched.second));
     }
+}
+
+TEST_CASE("the solo of an oscillator comes, moves on and goes without a click, in a held note and in one that fades")
+{
+    using Solo = std::optional<std::size_t>;
+    const Settings settings = sine({{"release", 100.0}});
+    Song song = songWith({settings});
+    song.instruments[0].otherOscillators[0] = sine({{"release", 100.0}, {"tune", -7.0}});
+    const auto setSolo = [&](Tape& tape, const Solo& oscillator) {
+        const std::uint32_t sound = song.instruments[0].sound.tag();
+        tape.player.setSolo(oscillator ? std::optional{OscillatorSolo{sound, *oscillator}} : std::nullopt);
+    };
+    for (const auto& [before, after] : {std::pair<Solo, Solo>{{}, 0}, {{}, 1}, {0, 1}, {1, {}}, {{}, 3}})
+        for (const int pitch : quick.pitches)
+            for (const bool isLetGo : {false, true}) {
+                CAPTURE(pitch);
+                CAPTURE(isLetGo);
+                double worst = 0;
+                for (int run = 0; run < quick.runs; ++run) {
+                    Tape tape(song);
+                    setSolo(tape, before);
+                    tape.player.sound(0, {.pitch = Pitch{pitch}});
+                    tape.record(tape.framesIn(quick.secondsBefore) + quick.framesLater * run);
+                    if (isLetGo) {
+                        tape.player.letGo(0);
+                        tape.recordSeconds(0.02);
+                    }
+                    const int from = tape.length() - tape.framesIn(0.005);
+                    setSolo(tape, after);
+                    const int until = tape.length() + tape.framesIn(0.06);
+                    tape.recordSeconds(0.07);
+                    worst = std::max(worst, loudestAbove8kHz(tape, from, until));
+                }
+                CHECK(decibels(worst) < limit);
+            }
 }

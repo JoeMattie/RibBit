@@ -107,9 +107,6 @@ struct Skin {
     juce::Colour hotkey{0xfff6f8fb};
     juce::Colour textOnHotkey{0xff0a0d12};
 
-    // Behind the logo, whose own colours never change and need a dark one.
-    juce::Colour logoPlate = panel;
-
     ColourRule notesAndInstruments;
 };
 

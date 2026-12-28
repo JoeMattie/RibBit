@@ -1,5 +1,6 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::Pointer;
@@ -16,7 +17,7 @@ struct ChoosingRig : SynthRig {
 
     explicit ChoosingRig(InstrumentNumber songPlays = InstrumentNumber{2}) : SynthRig(controlTable(), builtInPresets())
     {
-        auto song = makeNewSong();
+        auto song = songWithFourPatterns();
         song.instruments = {soundCalled("Buzz Bass"), soundCalled("Major Pad")};
         const auto put = [&](int track, int step, int pitch) {
             const SlotPosition place{track, step};

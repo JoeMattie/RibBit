@@ -29,8 +29,11 @@ public:
     void releaseAfter(float right, float down); // The system did not report this movement on its own.
     void tap();
     void doubleTap();
-    void turnWheel(float notches);
-    void turnWheelBy(float deltaY); // One event with the movement that JUCE reports.
+    // As JUCE reports it on Windows, and for 120 points of a trackpad.
+    static constexpr float oneNotch = 60.0f / 256.0f;
+    void turnWheel(int notches);    // An ordinary mouse sends one event for each.
+    void turnWheelBy(float deltaY); // One event of a trackpad, whose size counts on every system.
+    void turnWheel(const juce::MouseWheelDetails&, int keys = juce::ModifierKeys::noModifiers);
 
 private:
     juce::MouseEvent event(juce::ModifierKeys) const;
@@ -60,6 +63,8 @@ struct SynthRig : Rig {
 
     SynthPage& openPage(SynthPage::Shows = SynthPage::Shows::controls);
     void closePage() { page.reset(); }
+    // Opens the line for a name, for a sound that goes into one of the person's own folders.
+    void pressSaveAs(const juce::String& folder = "Custom 1");
     // Opens the folder of the sound with this name in the list, and presses the sound.
     void pressInList(const juce::String& name);
 

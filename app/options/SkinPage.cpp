@@ -183,8 +183,7 @@ public:
 
 SkinPage::SkinPage(AppContext& appContext)
     : context(appContext),
-      skin(look::chosenOwnSkin(appContext.settings)
-               .value_or(OwnSkin{.name = "Own skin", .madeFrom = look::readyMadeSkins().front().name})),
+      skin{.name = "Own skin", .madeFrom = look::readyMadeSkins().front().name},
       title(std::make_unique<TitleRow>()),
       allNotes(std::make_unique<AllNotes>())
 {
@@ -210,7 +209,7 @@ SkinPage::SkinPage(AppContext& appContext)
     addAndMakeVisible(*allNotes);
 
     title->back.onClick = [this] { openAllSkins(); };
-    title->save.mustAsk = [this] { return context.ownSkins.wouldReplace(skin.name); };
+    title->save.mustAsk = [this] { return context.ownSkins.wouldReplace(withFile()); };
     title->save.onAgreed = [this] { save(); };
     title->remove.onAgreed = [this] { remove(); };
     title->backToFirst.onClick = [this] { goBackToFirst(); };
@@ -221,7 +220,7 @@ SkinPage::SkinPage(AppContext& appContext)
     title->naming.isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
     title->naming.onRename = [this](const juce::String& newName) { rename(newName); };
     context.ownSkins.changes.addChangeListener(this);
-    refresh();
+    takeChosen();
 }
 
 SkinPage::~SkinPage()
@@ -253,21 +252,33 @@ void SkinPage::addTile(const Numbers& values, const std::vector<juce::Colour>& c
     tiles.push_back({values, colours, std::move(tile)});
 }
 
-void SkinPage::change(const OwnSkin& wanted)
+void SkinPage::change(OwnSkin wanted)
 {
+    wanted.name = skin.name; // A new name or a save can have ended since somebody began with this change.
     if (wanted != skin) {
         skin = wanted;
         beforeGoingBack.reset();
         title->save.stopAsking();
-        look::choose(skin, context.settings, *getTopLevelComponent());
+        look::choose(withFile(), context.settings, *getTopLevelComponent());
     }
     refresh();
 }
 
-// Somebody can have dropped the file of another skin on the window.
-void SkinPage::changeListenerCallback(juce::ChangeBroadcaster*)
+// Somebody can have dropped the file of another skin on the window. What was begun with the old one must not go on with
+// that file.
+void SkinPage::takeChosen()
 {
-    skin = look::chosenOwnSkin(context.settings).value_or(skin);
+    const auto chosen = look::chosenOwnSkin(context.settings);
+    if (chosen && chosen != withFile()) {
+        skin = beforeDrag = chosen->skin;
+        file = chosen->file;
+        beforeGoingBack.reset();
+        title->save.stopAsking();
+        title->remove.stopAsking();
+        title->showNaming(false);
+        if (context.panels.isDrawerOpen())
+            context.panels.closeDrawer();
+    }
     refresh();
 }
 
@@ -283,8 +294,8 @@ void SkinPage::refresh()
         tile->show(numbers, colours);
     }
 
-    const auto isSaved = context.ownSkins.isSaved(skin);
-    const auto* remark = isSaved ? "" : context.ownSkins.find(skin.name) != nullptr ? " (changed)" : " (not saved)";
+    const auto isSaved = context.ownSkins.isSaved(withFile());
+    const auto* remark = isSaved ? "" : context.ownSkins.find(file) != nullptr ? " (changed)" : " (not saved)";
     title->name.setText(skin.name + remark, juce::dontSendNotification);
     title->save.setEnabled(!isSaved);
     title->backToFirst.setButtonText(beforeGoingBack ? "Take that back" : "Back to " + firstOf(skin).name);
@@ -316,31 +327,33 @@ void SkinPage::goBackToFirst()
 void SkinPage::save()
 {
     if (!context.ownSkins.isWorking()) // Such as with the save that a double click has begun.
-        context.ownSkins.save(skin, [page = SafePointer<SkinPage>{this}](const OwnSkin& saved) {
+        context.ownSkins.save(withFile(), [page = SafePointer<SkinPage>{this}](const look::OwnSkinWithFile& saved) {
             if (page != nullptr)
-                page->takeName(saved.name);
+                page->takeNameAndFile(saved);
         });
 }
 
 void SkinPage::rename(const juce::String& newName)
 {
-    context.ownSkins.rename(skin.name, newName, [page = SafePointer<SkinPage>{this}, newName] {
-        if (page != nullptr)
-            page->takeName(newName);
-    });
+    context.ownSkins.rename(withFile(), newName,
+                            [page = SafePointer<SkinPage>{this}](const look::OwnSkinWithFile& renamed) {
+                                if (page != nullptr)
+                                    page->takeNameAndFile(renamed);
+                            });
 }
 
-// The skin can have changed since the file was written.
-void SkinPage::takeName(const juce::String& newName)
+// They are in the settings already. The colours can have changed since the file was written.
+void SkinPage::takeNameAndFile(const look::OwnSkinWithFile& now)
 {
-    auto renamed = skin;
-    renamed.name = newName;
-    change(renamed);
+    skin.name = now.skin.name;
+    file = now.file;
+    title->save.stopAsking();
+    refresh();
 }
 
 void SkinPage::remove()
 {
-    context.ownSkins.remove(skin.name, [page = SafePointer<SkinPage>{this}] {
+    context.ownSkins.remove(withFile(), [page = SafePointer<SkinPage>{this}] {
         if (page == nullptr)
             return;
         look::choose(firstOf(page->skin), page->context.settings, *page->getTopLevelComponent());

@@ -3,6 +3,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -79,7 +80,7 @@ ArpPitches arpOf(const std::vector<std::optional<int>>& pitches)
 
 Song songWithNote(const std::optional<ArpPitches>& arp)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.front().at(place) = Note{.pitch = Pitch{67}, .velocity = Velocity{90}, .arp = arp};
     return song;
 }
@@ -186,6 +187,34 @@ TEST_CASE("the newest thing in a song decides about its version, wherever the ar
     song.patterns.front().at(place) = Note{.arp = arpOf({0, 3})};
     song.patterns.front().automation[{0, 4}].changes = {{"track.1.volume", 50.0}};
     CHECK(has(songToText(finishedSong(song, rules), rules).value(), version(songFile.arpeggiatorVersion)));
+}
+
+TEST_CASE("beside a drawn wave and effects, the arpeggiator still decides about the version, and all of them come back")
+{
+    Instrument sound = opened(test::fileWithDrawnWaves("Sample.bit")).sound;
+    CHECK(has(soundToText(sound, rules).value(), version(5)));
+    sound.controls["arpeggio"] = "on";
+    const std::string soundText = soundToText(sound, rules).value();
+    CHECK(has(soundText, version(6)));
+    CHECK(opened(soundText).sound == sound);
+
+    Song song = openedSong(test::songWithEffects()).song;
+    CHECK(has(songToText(song, rules).value(), version(9)));
+    SUBCASE("in a sound")
+    {
+        song.instruments[0] = sound;
+    }
+    SUBCASE("in a note")
+    {
+        song.instruments[0] = opened(test::fileWithDrawnWaves("Sample.bit")).sound;
+        song.patterns.front().at(place) = Note{.arp = arpOf({0, 3})};
+    }
+    song = finishedSong(std::move(song), rules);
+    const std::string text = songToText(song, rules).value();
+    CHECK(has(text, version(10)));
+    const OpenedSong back = openedSong(text);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.song == song);
 }
 
 TEST_CASE("a chord that is damaged keeps what is right in it, and the file is repaired")

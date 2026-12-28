@@ -1,16 +1,18 @@
 #include "OscillatorChoice.h"
+#include "ControlLayout.h"
 #include "WaveShape.h"
 
 namespace iconsequence {
 
 namespace {
 constexpr int oscillatorCount = static_cast<int>(mostOscillators);
-constexpr int buttonGap = 4;
+constexpr int buttonGap = synthpage::gapInBlock;
 constexpr int numberWidth = 20;
 constexpr int pictureMargin = 7;
 constexpr float pictureLine = 1.5f;
 constexpr float lampWidth = 18.0f;
 constexpr float lampHeight = 6.0f;
+constexpr int buttonsBesideNumbers = 3;
 constexpr int numbersAsGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
 
 juce::String nameOfOscillator(int oscillator)
@@ -121,9 +123,18 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         const auto oscillator = instrument.oscillator();
         instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
     };
+    solo.setToggleable(true); // For screen readers.
+    solo.setTooltip("You hear only the open oscillator of this instrument, for as long as this panel is open. The song "
+                    "and exports stay as they are.");
+    solo.onClick = [this] {
+        instrument.setSolo(!instrument.isSolo());
+        refresh();
+    };
     copyFrom.onClick = [this] { openCopyMenu(); };
+    look::setSmallWords(solo);
     look::setSmallWords(copyFrom);
     addAndMakeVisible(*onOff);
+    addAndMakeVisible(solo);
     addAndMakeVisible(copyFrom);
     refresh();
 }
@@ -135,6 +146,9 @@ void OscillatorChoice::refresh()
     for (auto* button : numbers)
         button->refresh();
     onOff->refresh(instrument);
+    solo.setEnabled(!instrument.isEmptySlot());
+    solo.setToggleState(instrument.isSolo(), juce::dontSendNotification);
+    solo.setTitle(nameOfOscillator(instrument.oscillator()) + " solo");
     const auto isOn = instrument.isOscillatorOn(instrument.oscillator());
     copyFrom.setEnabled(isOn && !othersThatAreOn().empty());
     copyFrom.setTooltip(isOn ? "Gives this oscillator all settings of another one that is on"
@@ -181,8 +195,11 @@ void OscillatorChoice::resized()
     const auto height = (left.getHeight() + buttonGap) / oscillatorCount;
     for (int oscillator = 0; oscillator < oscillatorCount; ++oscillator)
         numbers[oscillator]->setBounds(left.withHeight(height - buttonGap).translated(0, oscillator * height));
-    onOff->setBounds(area.removeFromTop((area.getHeight() - buttonGap) / 2));
-    copyFrom.setBounds(area.withTrimmedTop(buttonGap));
+    const auto heightBeside = (area.getHeight() + buttonGap) / buttonsBesideNumbers;
+    for (auto* button : std::initializer_list<juce::Component*>{onOff.get(), &solo, &copyFrom}) {
+        button->setBounds(area.withHeight(heightBeside - buttonGap));
+        area.removeFromTop(heightBeside);
+    }
 }
 
 } // namespace iconsequence

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../look/OwnSkin.h"
+#include "../look/Skins.h"
 
 namespace iconsequence {
 
@@ -22,7 +22,8 @@ private:
     class Note;
 
     struct Own {
-        look::OwnSkin skin;
+        look::OwnSkinWithFile own;
+        juce::String name; // On its card, which is unlike that of all others.
         juce::String remark;
 
         bool operator==(const Own&) const = default;
@@ -49,6 +50,8 @@ private:
     std::unique_ptr<MakeCard> make;
     juce::Viewport rowInView;
     juce::TextButton change{"Change this skin...", "Opens the colours and sliders of your own skin"};
+    juce::TextButton showFile{"Show in folder"};
+    juce::File fileOfChosen; // Empty for a skin of the app, and for an own one that has no file yet.
     std::unique_ptr<Note> note;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SkinSettings)

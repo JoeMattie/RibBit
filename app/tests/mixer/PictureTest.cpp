@@ -4,6 +4,7 @@
 #include "../controls/Rig.h"
 #include "look/Skins.h"
 #include "mixer/TrackStrip.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 
@@ -44,9 +45,9 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
 }
 
 // What the page shows in this part of something on it.
-juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part)
+juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part, float scale = 1.0f)
 {
-    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, 1.0f);
+    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, scale);
 }
 
 // A button without its edge and without the bar at the bottom that says "on".
@@ -75,7 +76,7 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
 // Four parts that come in one after the other, each with an instrument of its own.
 Song songToMix()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Night bus";
     song.patterns.clear();
     song.instruments.clear();
@@ -98,21 +99,25 @@ Song songToMix()
     return song;
 }
 
-constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
+constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
+// A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
+// and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
+constexpr double isLeftOfThinStroke = 3;
+constexpr float untilStrokesFillPixels = 4;
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
 TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of the effects under the controls")
 {
     AppLook look;
-    AppModel model{std::make_unique<juce::PropertySet>()};
-    PageView page{model};
+    test::Rig rig;
+    PageView page{rig.model};
     buttonWithText(page, "Mixer").onClick();
 
     auto& fader = test::find<juce::Slider>(page, "Track 1 volume");
     const auto areas = layout::areaBounds();
     CHECK(areas.grid.contains(page.getLocalArea(&fader, fader.getLocalBounds())));
-    auto& repeats = test::find<juce::Slider>(page, "FX 1 Repeats");
+    auto& repeats = test::find<juce::Slider>(page, "FX 1 Delay Repeats");
     CHECK(areas.largePanel.contains(page.getLocalArea(&repeats, repeats.getLocalBounds())));
 
     const auto type = [&](const juce::String& name, const char* amount) {
@@ -124,9 +129,10 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     type("Track 5", "5");
     type("Track 6", "0");
     type("Master", "90");
-    for (const char* name :
-         {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo", "Add a delay to FX 2", "Add a delay to FX 3"})
+    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
         test::click(page, name);
+    for (const auto& command : {setEffect(1, Delay{}), setEffect(2, Reverb{})})
+        REQUIRE(rig.app.workspace.change(command));
     test::deliverMessages();
     const auto turn = [&](const juce::String& name, int amount) {
         test::find<juce::Slider>(page, name).setValue(amount, juce::sendNotificationSync);
@@ -135,10 +141,10 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     turn("Track 4 send to FX 1", 60);
     turn("Track 4 send to FX 2", 100);
     turn("Track 16 send to FX 3", 8);
-    turn("FX 2 Left", 4);
-    turn("FX 2 Repeats", 55);
-    turn("FX 2 High cut", 20);
-    turn("FX 3 Right", 16);
+    turn("FX 2 Delay Left", 4);
+    turn("FX 2 Delay Repeats", 55);
+    turn("FX 2 Delay High cut", 20);
+    turn("FX 3 Reverb Length", 42);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
     page.setSize(960, 600); // The smallest window.
@@ -149,7 +155,7 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     keepToLookAt(page, "mixer-large-window");
 }
 
-TEST_CASE("pictures of the mixer over a song that plays, with sends to two delays")
+TEST_CASE("pictures of the mixer over a song that plays, with every kind of effect")
 {
     AppLook look;
     test::Rig rig;
@@ -157,7 +163,9 @@ TEST_CASE("pictures of the mixer over a song that plays, with sends to two delay
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
     const std::array volumes{82, 60, 60, 45, 70, 55, 55, 38, 64, 64, 50, 50, 74, 40, 40, 58};
     const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
-    std::vector<Command> commands{setEffect(1, longer), setEffect(2, Delay{}), switchEffect(2, false),
+    const Reverb largeRoom{.length = ReverbLength{4200}, .gapSync = true, .gapSteps = ReverbGapSteps{15}};
+    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
+                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
                                   setMuted(7, true)};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
@@ -203,9 +211,12 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
                     const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
-                    const auto image = drawn(page, button(track, name), wordOf(button(track, name)));
+                    const auto word = wordOf(button(track, name));
+                    const auto image = drawn(page, button(track, name), word);
                     CHECK(image.getPixelAt(0, 0) == fill);
-                    CHECK(strongestContrast(image, fill) >= canBeRead);
+                    CHECK(strongestContrast(image, fill) >= isLeftOfThinStroke);
+                    const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
+                    CHECK(strongestContrast(enlarged, fill) >= canBeRead);
                     const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
                     CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
                 }

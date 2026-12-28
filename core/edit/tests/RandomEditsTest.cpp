@@ -150,6 +150,11 @@ Effect anyEffect(Dice& dice)
 {
     if (dice.oneIn(3))
         return NoEffect{};
+    if (dice.oneIn(3))
+        return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
+        return Reverb{
+            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{
         .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }
@@ -563,7 +568,7 @@ TEST_CASE("random drags of a pattern move or swap it, and it is found where slot
     int moves = 0;
     for (int round = 0; round < 2000; ++round) {
         CAPTURE(round);
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.order.clear();
         for (int place = dice.between(1, 4); place > 0; --place) {
             Column& column = song.order.emplace_back(Column::with(PatternId{1}, dice.between(0, rowCount - 1)));

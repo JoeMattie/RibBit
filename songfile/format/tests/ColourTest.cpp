@@ -1,6 +1,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -50,7 +51,7 @@ TEST_CASE("a colour that makes no sense is left out as a repair, and everything 
 
 TEST_CASE("an empty pattern that never plays stays in the song when it has a colour")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.push_back({.id = patternWithNumber(7), .colour = green});
     const auto text = songToText(song, test::synthRules());
     REQUIRE(text.ok());

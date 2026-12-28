@@ -58,14 +58,16 @@ void NoteChanges::refresh()
     const auto contents = workspace.shownContents(workspace.cursor());
     const auto* found = std::get_if<AutomationNote>(&contents);
     const auto now = found ? std::optional(*found) : std::nullopt;
-    const bool isOther = now != note;
+    auto words = textOf(now ? now->changes : ControlChanges{}, workspace.songOnControls());
+    const bool isOther = now != note || words != changes;
     note = now;
+    changes = std::move(words);
     if (std::exchange(shownHint, hint()) != shownHint || isOther)
         repaint();
     if (!isOther)
         return;
     rows.clear();
-    for (const auto& change : textOf(note ? note->changes : ControlChanges{})) {
+    for (const auto& change : changes) {
         // A moment later, because the row that is pressed goes away.
         auto takeOut = [safe = SafePointer{this}, name = change.name] {
             juce::MessageManager::callAsync([safe, name] {

@@ -10,16 +10,10 @@ constexpr int besideText = 6;
 // The whole range is this long for a hand, except where there are so few amounts that each would take too long.
 constexpr int dragForWholeRange = 200;
 constexpr int longestDragForOneAmount = 12;
-
-int notchFor(const SliderBox::Range& range)
-{
-    constexpr int notchesInWholeRange = 20;
-    return std::max(1, (range.highest - range.lowest) / notchesInWholeRange);
-}
 } // namespace
 
 SliderBox::SliderBox(const juce::String& labelToShow, const Range& range, std::function<juce::String(int)> textOf)
-    : MixerSlider(RotaryHorizontalVerticalDrag, notchFor(range)), label(labelToShow)
+    : MixerSlider(RotaryHorizontalVerticalDrag, range.perNotch), label(labelToShow)
 {
     setRange(range.lowest, range.highest, 1);
     setDoubleClickReturnValue(true, range.usual);

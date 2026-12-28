@@ -30,11 +30,19 @@ void TrackStrip::addSends()
     for (int place = 1; place <= effectPlaceCount; ++place) {
         const auto textOf = [](int amount) { return juce::String(amount) + "%"; };
         auto* box = sends.add(new SliderBox("", {Volume::lowest, Volume::highest, 0}, textOf));
-        const auto name = getName() + " send to FX " + juce::String(place);
-        box->setTitle(name);
-        box->setTooltip(name + ", from 0 to 100%. Drag to change. Double-click to return to 0%.");
+        box->setTitle(getName() + " send to FX " + juce::String(place));
+        explainSend(place - 1);
         addAndMakeVisible(box);
     }
+}
+
+void TrackStrip::explainSend(int place)
+{
+    const auto* kind = shownKinds[static_cast<size_t>(place)];
+    const juce::String note{kind == nullptr ? "" : kind->note};
+    sends[place]->setEnabled(kind != nullptr);
+    sends[place]->setTooltip(sends[place]->getTitle() + ", from 0 to 100%. " + (note.isEmpty() ? note : note + ". ") +
+                             "Drag to change. Double-click to return to 0%.");
 }
 
 void TrackStrip::add(juce::TextButton& button, look::ColourName whenOn, look::ColourName wordWhenOn,
@@ -67,8 +75,12 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
 
 void TrackStrip::showEffects(const EffectPlaces& effects)
 {
-    for (int place = 0; place < sends.size(); ++place)
-        sends[place]->setEnabled(!std::holds_alternative<NoEffect>(effects[static_cast<size_t>(place)]));
+    for (int place = 0; place < sends.size(); ++place) {
+        const auto index = static_cast<size_t>(place);
+        const auto* kind = kindOf(effects[index]);
+        if (std::exchange(shownKinds[index], kind) != kind)
+            explainSend(place);
+    }
 }
 
 void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
