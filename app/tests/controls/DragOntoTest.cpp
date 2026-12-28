@@ -59,9 +59,10 @@ struct DragRig {
     static juce::Point<float> thing(int number) { return {50.0f, static_cast<float>(number * entryHeight + 20)}; }
     static juce::Point<float> place(int number) { return thing(number).translated(120, 0); }
 
-    void press(juce::Point<float> at) { window.pressAt(columns, at, time += 1000); }
-    void moveTo(juce::Point<float> at) { window.dragTo(columns, at, time += 20); }
-    void release(juce::Point<float> at) { window.releaseAt(columns, at, time += 20); }
+    using Source = juce::MouseInputSource::InputSourceType;
+    void press(juce::Point<float> at, Source by = Source::mouse) { window.pressAt(columns, at, time += 1000, by); }
+    void moveTo(juce::Point<float> at, Source by = Source::mouse) { window.dragTo(columns, at, time += 20, by); }
+    void release(juce::Point<float> at, Source by = Source::mouse) { window.releaseAt(columns, at, time += 20, by); }
 
     TwoColumns columns;
     test::HiddenWindow window{columns};
@@ -103,6 +104,34 @@ TEST_CASE("something goes from one view onto a target in the other, and nowhere 
     }
     CHECK(rig.columns.drag.carried() == nullptr);
     CHECK_FALSE(rig.columns.drag.target());
+}
+
+TEST_CASE(
+    "a pen that comes down during a drag neither ends it nor drops anything, and it can drag when the mouse is up")
+{
+    constexpr auto pen = DragRig::Source::pen;
+    DragRig rig;
+    rig.release(rig.thing(4), pen); // JUCE drops the first event of a pen.
+    rig.press(rig.thing(2));
+    SUBCASE("before the first movement") {}
+    SUBCASE("on the way")
+    {
+        rig.moveTo(rig.place(3));
+    }
+    rig.press(rig.thing(4), pen);
+    rig.moveTo(rig.place(1), pen);
+    rig.release(rig.place(1), pen);
+    CHECK(rig.columns.drops.isEmpty());
+    rig.moveTo(rig.place(3));
+    REQUIRE(rig.columns.drag.carried() != nullptr);
+    CHECK(*rig.columns.drag.carried() == 2);
+    rig.release(rig.place(3));
+    CHECK(rig.columns.drops == juce::StringArray{"2 on 3"});
+
+    rig.press(rig.thing(4), pen);
+    rig.moveTo(rig.place(1), pen);
+    rig.release(rig.place(1), pen);
+    CHECK(rig.columns.drops == juce::StringArray{"2 on 3", "4 on 1"});
 }
 
 TEST_CASE("only the view with the targets scrolls, when the pointer is near its edge")

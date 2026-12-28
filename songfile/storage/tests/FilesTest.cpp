@@ -245,6 +245,11 @@ TEST_CASE("only the letters of a name change from small to capital")
     CHECK(renamed.sound->sound.name == "Bass");
     CHECK(!renamed.oldOneStays);
     CHECK(rig.names() == Names{"Bass"});
+
+    const SavedSound low = rig.save("b\xc3\xa4sse");
+    const SavedSound high = renameOwnSound(rig.disk, rig.saver, folder, *low.sound, "B\xc3\xa4sse", synthRules());
+    CHECK(high.sound->sound.name == "B\xc3\xa4sse");
+    CHECK(high.sound->file == low.sound->file); // Or it would get a number on a disk that takes both for one.
 }
 
 TEST_CASE("sound files that we do not fully understand, or that something else changed, stay as they are")
