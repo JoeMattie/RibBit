@@ -13,7 +13,7 @@ namespace iconsequence {
 
 /// The settings of a compressor as they are heard now.
 struct HeardCompressor {
-    HeardValue threshold{-12}; ///< In decibels. 0 is one oscillator at full velocity, its fader at 100%.
+    HeardValue threshold{-12}; ///< In decibels. At 0, a sound reaches fullLevel.
     HeardValue ratio{4};       ///< At 4, a quarter of the decibels over the threshold is left. At 1, all of them.
     HeardValue attack{10};     ///< In milliseconds. After this time, it has gone about two thirds of the way.
     HeardValue release{150};   ///< The same for the way back.
@@ -66,7 +66,7 @@ private:
     float attackStep = 0;  ///< The share of the way that one frame takes.
     float releaseRest = 0; ///< The share of the way that is left after one frame.
 
-    float fullLevel = headroom; ///< What counts as 0 dB.
+    float zeroDecibels = fullLevel; ///< Lower after turnDown().
     RecentPeak peak;
     float measured = 0; ///< The peak that `decibels` belongs to.
     float decibels = 0;

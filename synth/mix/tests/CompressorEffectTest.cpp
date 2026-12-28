@@ -41,12 +41,12 @@ int framesIn(double seconds)
 /// On the scale of the threshold.
 double inDecibels(double level)
 {
-    return 20 * std::log10(level / headroom);
+    return 20 * std::log10(level / fullLevel);
 }
 
 double levelAt(double decibels)
 {
-    return headroom * std::pow(10, decibels / 20);
+    return fullLevel * std::pow(10, decibels / 20);
 }
 
 float loudest(std::span<const float> sound)

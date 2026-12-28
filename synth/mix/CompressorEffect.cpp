@@ -137,7 +137,7 @@ float CompressorEffect::squash(float level)
     const float loudest = peak.next(level);
     if (loudest != measured) { // It stays the same for many frames.
         measured = loudest;
-        decibels = 20 * std::log10(loudest / fullLevel);
+        decibels = 20 * std::log10(loudest / zeroDecibels);
     }
     const float over = loudest == 0 ? 0.0f : std::max(0.0f, decibels - line);
     const float aim = share * over;
@@ -155,7 +155,7 @@ bool CompressorEffect::isAtRest() const
 
 void CompressorEffect::turnDown(float by)
 {
-    fullLevel *= by;
+    zeroDecibels *= by;
     peak.turnDown(by);
     measured = 0;
 }
