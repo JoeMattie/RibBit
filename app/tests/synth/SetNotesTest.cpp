@@ -3,6 +3,7 @@
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::ListsInside;
@@ -21,11 +22,11 @@ enum class Place { strip, page };
 struct SetNotesRig : SynthRig {
     explicit SetNotesRig(Place place)
     {
-        auto song = makeNewSong();
+        auto song = songWithFourPatterns();
         song.instruments.clear();
         for (const auto& preset : test::smallPresets())
             song.instruments.push_back(preset.sound);
-        // In a new song, the first column plays the first pattern in the first row, and so on.
+        // In this song, the first column plays the first pattern in the first row, and so on.
         const auto put = [&](SlotPosition place, const Slot& slot) {
             song.patterns.at(static_cast<size_t>(rowOf(place.track))).at(inPattern(place)) = slot;
         };

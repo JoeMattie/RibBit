@@ -61,7 +61,7 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<c
 /// Notes on all tracks, stops, glides, breaks, several instruments and two effects.
 Song busySong(int tempo, int shuffle)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{tempo};
     song.shuffle = Shuffle{shuffle};
     song.instruments.push_back({.name = "Second", .controls = {}});
@@ -137,7 +137,7 @@ TEST_CASE("the sound itself changes on the exact sample where a note is due")
                     CAPTURE(shuffle);
                     CAPTURE(sampleRate);
                     CAPTURE(step);
-                    Song song = makeNewSong();
+                    Song song = songWithFourPatterns();
                     song.tempo = Tempo{tempo};
                     song.shuffle = Shuffle{shuffle};
                     slotIn(song, 0, {4, step}) = Note{};

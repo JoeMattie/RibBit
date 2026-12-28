@@ -9,7 +9,7 @@ using namespace iconsequence::test;
 
 namespace {
 
-Song lockedSong(Song song = makeNewSong())
+Song lockedSong(Song song = songWithFourPatterns())
 {
     REQUIRE(switchTrackLockOn(makeNewSong().instruments.front()).change(song).ok());
     return song;
@@ -119,14 +119,14 @@ TEST_CASE("switching Track Lock shows the instrument of the track, and switching
         REQUIRE(workspace.openSong(lockedSong()).ok());
         CHECK(workspace.instrument() == InstrumentNumber{1});
         workspace.tapSlot({9, 0});
-        REQUIRE(workspace.openSong(makeNewSong()).ok());
+        REQUIRE(workspace.openSong(songWithFourPatterns()).ok());
         CHECK(workspace.instrument() == InstrumentNumber{1});
     }
 }
 
 TEST_CASE("with Track Lock, a pattern in two rows has the instrument of the row where the cursor is")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.front().at(1) = song.order.front().at(0);
     song.patterns.front().at({0, 0}) = noteWith(60);
     Rig rig;

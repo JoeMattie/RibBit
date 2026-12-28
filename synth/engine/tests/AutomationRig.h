@@ -118,7 +118,7 @@ inline std::vector<float> played(const Song& song, int frames, const PlayPositio
 /// Notes on tracks 1, 2 and 6 that ring over step 17, with instruments 1 to 3.
 inline Song ringingSong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.resize(3, song.instruments.front());
     for (Instrument& instrument : song.instruments) {
         instrument.sound = Identity();
