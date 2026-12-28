@@ -78,6 +78,8 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 
 void VolumeControl::show(Volume volume)
 {
+    if (volume != slider->volume())
+        isInputOutdated = true;
     slider->show(volume);
     showNumber();
 }
@@ -106,7 +108,8 @@ void VolumeControl::paintOverChildren(juce::Graphics& g)
 
 void VolumeControl::forgetInput()
 {
-    slider->forgetInput();
+    isInputOutdated = true;
+    slider->endDrag();
     number.hideEditor(true);
 }
 
@@ -130,12 +133,21 @@ void VolumeControl::editNumber()
     editor->selectAll();
 }
 
+// The news of a change from elsewhere may still be on its way. The field is closed by now, so only the flag can tell
+// that the amount, the note or the song is another one than what somebody meant.
+bool VolumeControl::isInputUpToDate()
+{
+    isInputOutdated = false;
+    beforeMove();
+    return !isInputOutdated;
+}
+
 // Anything that is not a number changes nothing.
 void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    const bool isUpToDate = slider->isInputUpToDate();
+    const bool isUpToDate = isInputUpToDate();
     const bool isAnother = volume != slider->volume() || (hasTyped && volume != ownVolume());
     if (isUpToDate && typed.isNotEmpty() && typed.containsOnly(digits) && isAnother) {
         slider->show(volume);
@@ -179,7 +191,13 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().removeFromTop(labelHeight);
+    return getLocalBounds().withY(labelTop).withHeight(labelHeight);
+}
+
+void VolumeControl::placeLabel(int top)
+{
+    if (std::exchange(labelTop, top) != top)
+        repaint();
 }
 
 } // namespace iconsequence::mixer
