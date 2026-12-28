@@ -79,6 +79,24 @@ TEST_CASE("an edit made while playing is heard")
     CHECK(rig.engine.takeLevels().tracks[2] == 0.0f);
 }
 
+TEST_CASE("the level of the song is the loudest since it was asked for, after its master volume")
+{
+    const auto levelAt = [](int master) {
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+        REQUIRE(editor.apply(setMasterVolume(Volume{master})).ok());
+        Rig rig(editor);
+        rig.engine.soundSlot(0, {2, 0});
+        rig.loudestOf(48000); // It has faded out before the end of this block.
+        const Levels levels = rig.engine.takeLevels();
+        CHECK(rig.engine.takeLevels().song == 0.0f);
+        CHECK(levels.song == doctest::Approx(std::max(levels.left, levels.right)));
+        return levels.song;
+    };
+    CHECK(levelAt(100) > 0.01f);
+    CHECK(levelAt(50) == doctest::Approx(levelAt(100) / 2));
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;

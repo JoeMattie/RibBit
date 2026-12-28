@@ -315,7 +315,8 @@ TEST_CASE("the metronome changes nothing in the song's own sound, and no track s
     rig.hear(2 * stepFrames);
     const Levels levels = rig.engine.takeLevels();
     CHECK(std::ranges::all_of(levels.tracks, [](float level) { return level == 0.0f; }));
-    CHECK(levels.left > 0.1f); // The meter of the whole song shows it, as it shows everything that is heard.
+    CHECK(levels.song == 0.0f);
+    CHECK(levels.left > 0.1f);
 }
 
 TEST_CASE("the metronome stays on and in its place when the sound device changes its sample rate")
