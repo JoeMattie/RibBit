@@ -83,6 +83,12 @@ const Instrument* OpenInstrument::sound() const
     return editor.song().findInstrument(number());
 }
 
+/// Among those that automation notes know.
+ControlName OpenInstrument::nameOf(const ControlInfo& info) const
+{
+    return {.owner = ControlName::Owner::instrument, .number = number().value(), .setting = std::string{info.id}};
+}
+
 std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
 {
     const auto* open = sound();
@@ -161,6 +167,8 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
 {
     if (newValue != readableValue(sound(), info))
         put(info, toStore(info, newValue));
+    else
+        workspace.keepByHand(nameOf(info));
 }
 
 std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) const

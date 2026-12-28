@@ -523,6 +523,21 @@ void Workspace::putAutomationNote(SlotPosition position)
     select(SlotRect::single(position));
 }
 
+bool Workspace::moveControl(const ControlName& control, const ControlValue& value, HeldSlider slider)
+{
+    const auto before = editor.snapshot();
+    const bool isDone = change(setControl(control, value), slider);
+    if (isDone && editor.snapshot() == before)
+        keepByHand(control);
+    return isDone;
+}
+
+void Workspace::keepByHand(const ControlName& control)
+{
+    if (playing)
+        engine.keepByHand(control);
+}
+
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
     followedInHistory.reset();

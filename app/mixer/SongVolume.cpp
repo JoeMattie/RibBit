@@ -53,7 +53,7 @@ SongVolume::SongVolume(AppContext& contextToUse)
     number.setFont(look::font::readout());
 
     onChange = [this](Volume volume) { change(volume); };
-    onType = [this](Volume volume) { context.workspace.change(setMasterVolume(volume)); };
+    onType = [this](Volume volume) { context.workspace.moveControl(mixer::masterVolume(), mixer::toStore(volume)); };
     onGrab = [this] {
         isHeld = true;
         stopTimer();
@@ -79,7 +79,7 @@ void SongVolume::change(Volume volume)
 {
     if (!isHeld)
         endUndoStepAfterPause(); // The wheel.
-    context.workspace.change(setMasterVolume(volume), this);
+    context.workspace.moveControl(mixer::masterVolume(), mixer::toStore(volume), this);
 }
 
 void SongVolume::endUndoStepAfterPause()

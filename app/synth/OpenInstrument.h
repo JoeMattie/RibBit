@@ -112,6 +112,7 @@ private:
     void rememberAllPresets();
     void giveName(const std::string&, OwnPresetNumber);
     std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
+    ControlName nameOf(const ControlInfo&) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;

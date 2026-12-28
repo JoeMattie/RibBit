@@ -28,6 +28,17 @@ AutomationBlock copyAutomation(const Automation& grid, const SlotRect& rect);
 /// Puts a note there, in place of the one that there was.
 Command setAutomationNote(int place, SlotPosition position, AutomationNote note);
 
+/// Gives a value to one control in the note that is there, and leaves everything else in it. Refused without a note, and
+/// for a value that the control cannot have, because no file keeps that. What a setting of an instrument can have is not
+/// known here, except that it is a number or a word.
+Command setInAutomationNote(int place, SlotPosition position, const ControlName& control, ControlValue value);
+/// The note does not change this control any more.
+Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control);
+
+/// What a person does who sets this control by hand: it changes the settings of the song. Refused like the above, and
+/// when the song has no such control. Own names belong to patterns, so nothing is known by them here.
+Command setControl(const ControlName& control, const ControlValue& value);
+
 Command clearAutomation(int place, const SlotRect& rect);
 Command cutAutomation(int place, const SlotRect& rect);
 Command pasteAutomation(int place, SlotPosition topLeft, AutomationBlock block, PasteOptions options = {});

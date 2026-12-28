@@ -17,9 +17,9 @@ public:
     void resized() override;
 
 private:
-    void add(mixer::VolumeControl&, std::function<Command(Volume)> commandFor);
-    void change(mixer::VolumeControl&, const Command&);
-    void press(const Command&);
+    void add(mixer::VolumeControl&, const ControlName&);
+    void change(mixer::VolumeControl&, const ControlName&, Volume);
+    void press(const ControlName&, bool isOn);
     void grab();
     void letGo();
     void endUndoStep();
