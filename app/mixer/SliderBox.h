@@ -19,6 +19,9 @@ public:
     // Without a name, an amount of 0 stays blank, so that the boxes in use stand out from the many that are not.
     SliderBox(const juce::String& label, const Range&, std::function<juce::String(int)> textOf);
 
+    // Shows this instead of the amount, as long as nobody moves the box. For a setting that stands between two amounts.
+    void showExactly(const juce::String& text);
+
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
@@ -26,6 +29,8 @@ public:
 
 private:
     const juce::String label;
+    juce::String exactText; // Of exactAmount. Empty when there is none.
+    int exactAmount = 0;
     juce::Point<float> slipped; // The part of the movement that could still have been a tap.
     bool isMoving = false;      // Since the last press.
 
