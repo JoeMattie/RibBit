@@ -341,6 +341,21 @@ TEST_CASE("whoever chooses a song by hand takes back a Show A that waits")
     rig.show(b); // Nothing is left that would change it back.
 }
 
+TEST_CASE("a Save that waits for a new song ends when Show A closes that one again")
+{
+    AAndBRig rig;
+    rig.show(b);
+    rig.desk.open(rig.song("Bus"));
+    rig.desk.save(); // Just now, RibBit looks where that file leads.
+    rig.settle();
+    rig.answer("Show A");
+    rig.settle();
+    CHECK(rig.desk.songInView() == a);
+    CHECK_FALSE(rig.desk.isOpen(b));
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(rig.desk.question() == nullptr);
+}
+
 TEST_CASE("nobody is offered to show the song that is in view")
 {
     AAndBRig rig;

@@ -428,9 +428,11 @@ void SongDesk::makeSongB()
 void SongDesk::closeUntouchedB()
 {
     const auto isUntouched = isBOpen && inView == &songA && songB->files(WhichSong::b).isEmpty() &&
-                             !songB->keeper->hasUnsavedChanges() && !aside->hasHistory();
-    if (isUntouched && !workspace.isPlayingInBackground())
-        isBOpen = false;
+                             !songB->newFileWaits && !songB->keeper->hasUnsavedChanges() && !aside->hasHistory();
+    if (!isUntouched || workspace.isPlayingInBackground())
+        return;
+    isBOpen = false;
+    songB->saveWaits = false; // There is nothing to save, and nobody should be asked for its name.
 }
 
 void SongDesk::whenNoSaveRuns(const Then& then)
