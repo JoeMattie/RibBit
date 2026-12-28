@@ -33,7 +33,7 @@ Note arpNote(const std::vector<int>& pitches, InstrumentNumber instrument = plai
     return note;
 }
 
-// Each note in a slot of its own, from the first on.
+// Each note in a slot of its own, from the first on. Then a stop, or the last arpeggio would run on.
 Pattern patternOf(const std::vector<std::pair<int, Note>>& counts)
 {
     Pattern pattern;
@@ -41,6 +41,7 @@ Pattern patternOf(const std::vector<std::pair<int, Note>>& counts)
     for (const auto& [count, note] : counts)
         for (int i = 0; i < count; ++i, ++slot)
             pattern.at({slot / stepCount, slot % stepCount}) = note;
+    pattern.at({slot / stepCount, slot % stepCount}) = Stop{};
     return pattern;
 }
 

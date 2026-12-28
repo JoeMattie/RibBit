@@ -1,3 +1,4 @@
 The pictures of the pedals were rendered for RibBit in Blender, from a model of our own with our own colours and surfaces. Only the light that they reflect comes from elsewhere: it is studio.exr, which ships with Blender and has the licence CC0 (Poly Haven).
 The name on a pedal, such as delay-name.svg, is a line of our own, made without a font.
 The plate and the zigzag pattern of the filter are drawn by a script of our own, too.
+The sea behind the window of the reverb is drawn from numbers by a script of our own. No other picture is in it.

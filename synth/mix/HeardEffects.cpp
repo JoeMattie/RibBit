@@ -85,6 +85,20 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
         .isOn = drive.isOn};
 }
 
+HeardPumper asHeard(const Pumper& pumper)
+{
+    return {.sync = pumper.sync,
+        .steps = valueOf(pumper.steps),
+        .speed = {static_cast<float>(pumper.speed.value()) / 10},
+        .depth = valueOf(pumper.depth),
+        .attack = valueOf(pumper.attack),
+        .hold = valueOf(pumper.hold),
+        .release = valueOf(pumper.release),
+        .shape = valueOf(pumper.shape),
+        .shift = valueOf(pumper.shift),
+        .isOn = pumper.isOn};
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;
