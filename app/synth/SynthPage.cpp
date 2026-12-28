@@ -68,7 +68,7 @@ public:
           namingWave(openInstrument.waves(), NameEntry::Names::sounds),
           instrument(openInstrument),
           drawing(waveDrawing),
-          picker(openInstrument, context),
+          picker(openInstrument, context, InstrumentPicker::Place::editPanel),
           hold(notePreview)
     {
         setTitle("Sound");

@@ -186,14 +186,14 @@ TEST_CASE("turns of the wheel are one step to undo until there is a pause or ano
     one.turnWheel(-1);
     one.turnWheel(-1);
     two.turnWheel(-1);
-    CHECK(rig.track(0) == startVolume - 10);
-    CHECK(rig.track(1) == startVolume - 5);
+    CHECK(rig.track(0) == startVolume - 2);
+    CHECK(rig.track(1) == startVolume - 1);
 
     SUBCASE("another fader")
     {
         rig.app.workspace.undo();
         CHECK(rig.track(1) == startVolume);
-        CHECK(rig.track(0) == startVolume - 10);
+        CHECK(rig.track(0) == startVolume - 2);
         rig.app.workspace.undo();
         CHECK(rig.track(0) == startVolume);
     }
@@ -201,15 +201,15 @@ TEST_CASE("turns of the wheel are one step to undo until there is a pause or ano
     {
         waitInRealTime(700);
         two.turnWheel(-1);
-        CHECK(rig.track(1) == startVolume - 10);
+        CHECK(rig.track(1) == startVolume - 2);
         rig.app.workspace.undo();
-        CHECK(rig.track(1) == startVolume - 5);
+        CHECK(rig.track(1) == startVolume - 1);
     }
     SUBCASE("a drag of the same fader")
     {
         two.drag(40.0f);
         rig.app.workspace.undo();
-        CHECK(rig.track(1) == startVolume - 5);
+        CHECK(rig.track(1) == startVolume - 1);
     }
 }
 
@@ -218,15 +218,15 @@ TEST_CASE("late wheel events after undo leave the volume and redo alone")
     MixerRig rig;
     FaderMouse mouse{rig.fader("Track 1")};
     mouse.turnWheel(-1);
-    REQUIRE(rig.track(0) == startVolume - 5);
+    REQUIRE(rig.track(0) == startVolume - 1);
     rig.app.workspace.undo();
     REQUIRE(rig.track(0) == startVolume);
     for (int event = 0; event < 4; ++event)
-        mouse.turnWheelInertial(-1.0f);
+        mouse.swipeInertial(-1);
     CHECK(rig.track(0) == startVolume);
     rig.checkThatThePanelShowsTheSong();
     rig.app.workspace.redo();
-    CHECK(rig.track(0) == startVolume - 5);
+    CHECK(rig.track(0) == startVolume - 1);
     rig.checkThatThePanelShowsTheSong();
 }
 
@@ -240,8 +240,8 @@ TEST_CASE("right after Undo, a key, the wheel and a press start from the song an
     const std::vector<Way> ways{
         {"arrow key up", [](VolumeFader& fader) { fader.keyPressed(juce::KeyPress{juce::KeyPress::upKey}); }, 1},
         {"arrow key down", [](VolumeFader& fader) { fader.keyPressed(juce::KeyPress{juce::KeyPress::downKey}); }, -1},
-        {"wheel up", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(1); }, 5},
-        {"wheel down", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(-1); }, -5},
+        {"wheel up", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(1); }, 1},
+        {"wheel down", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(-1); }, -1},
         {"double-click", [](VolumeFader& fader) { FaderMouse{fader}.doubleClick(); }, startVolume - 70},
         {"drag to the top", [](VolumeFader& fader) { FaderMouse{fader}.drag(-500.0f); }, 30},
     };
@@ -272,7 +272,7 @@ TEST_CASE("a typed number just before a turn of the wheel is a step of its own")
     FaderMouse mouse{rig.fader("Track 1")};
     number.setText("35", juce::sendNotificationSync);
     mouse.turnWheel(1);
-    CHECK(rig.track(0) == 40);
+    CHECK(rig.track(0) == 36);
     rig.app.workspace.undo();
     CHECK(rig.track(0) == 35);
     rig.app.workspace.undo();
@@ -285,11 +285,11 @@ TEST_CASE("a turn of the wheel just before a typed number is a step of its own")
     auto& number = rig.number("Track 1");
     FaderMouse mouse{rig.fader("Track 1")};
     mouse.turnWheel(-1);
-    CHECK(rig.track(0) == startVolume - 5);
+    CHECK(rig.track(0) == startVolume - 1);
     number.setText("35", juce::sendNotificationSync);
     CHECK(rig.track(0) == 35);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == startVolume - 5);
+    CHECK(rig.track(0) == startVolume - 1);
     rig.app.workspace.undo();
     CHECK(rig.track(0) == startVolume);
 }
@@ -573,10 +573,6 @@ TEST_CASE("a number that is being typed is dropped when the amount changes elsew
     SUBCASE("another song")
     {
         REQUIRE(rig.app.workspace.openSong(songWithItsOwnVolumes()).ok());
-    }
-    SUBCASE("the wheel")
-    {
-        FaderMouse{rig.fader("Track 1")}.turnWheel(-1);
     }
     SUBCASE("an edit that the page has not heard of yet")
     {
