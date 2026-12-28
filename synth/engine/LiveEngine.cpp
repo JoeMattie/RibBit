@@ -15,8 +15,8 @@ static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<LiveEngine::Clock::rep>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
-// new one: 32 bits for the column, 16 for its place in the order, 8 for the step, 1 for a jump that waits
-// and 7 for the state.
+// new one: 32 bits for the column, 16 for its place in the order, 8 for the step, 1 for a jump that waits, 1 for a
+// Play that waits and 6 for the state.
 constexpr std::uint64_t notInOrder = 0xffff;
 static_assert(mostOrderEntries < notInOrder);
 
@@ -26,14 +26,15 @@ std::uint64_t pack(const Playhead& playhead)
     const std::uint64_t place = position.place ? static_cast<std::uint64_t>(*position.place) : notInOrder;
     return static_cast<std::uint64_t>(playhead.column) << 32 | place << 16
         | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(playhead.isJumpWaiting) << 7
-        | static_cast<std::uint64_t>(playhead.state);
+        | static_cast<std::uint64_t>(playhead.isTakingOver) << 6 | static_cast<std::uint64_t>(playhead.state);
 }
 
 Playhead unpack(std::uint64_t packed)
 {
     const std::uint64_t place = packed >> 16 & 0xffff;
     Playhead playhead;
-    playhead.state = static_cast<PlayState>(packed & 0x7f);
+    playhead.state = static_cast<PlayState>(packed & 0x3f);
+    playhead.isTakingOver = (packed >> 6 & 1) != 0;
     playhead.isJumpWaiting = (packed >> 7 & 1) != 0;
     playhead.column = static_cast<std::uint32_t>(packed >> 32);
     if (place != notInOrder)
@@ -86,18 +87,73 @@ bool LiveEngine::OpenSong::look() noexcept
 {
     inbox.countCommands();
     playable = inbox.newestSong();
+    plays = player && player->state() == PlayState::playing;
     return player && playable;
 }
 
-void LiveEngine::OpenSong::takeCommands(const std::optional<OscillatorSolo>& solo) noexcept
+void LiveEngine::OpenSong::takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept
 {
     const auto takenBefore = inbox.commandsTaken();
-    while (const auto command = inbox.nextCommand())
-        player->add(*command);
+    while (const auto command = inbox.nextCommand()) {
+        if (const auto* play = std::get_if<PlayFromStep>(&*command))
+            take(*play, other);
+        else if (const auto* stop = std::get_if<StopPlaying>(&*command))
+            take(*stop, other);
+        else
+            player->add(*command);
+    }
     player->setSolo(solo);
     const bool isOtherSong = std::exchange(heardSong, playable->identity()) != playable->identity();
     if (isOtherSong || inbox.commandsTaken() != takenBefore)
         framesAtRest = 0;
+}
+
+/// Only one song plays, and it is the one that was told so last, also when the sound thread hears of both at once.
+void LiveEngine::OpenSong::take(const PlayFromStep& play, OpenSong* other) noexcept
+{
+    waitingPlay.reset();
+    if (other && other->newestPress > play.press)
+        return;
+    press(play.press, other);
+    if (other && other->plays) {
+        waitingPlay = play;
+        return;
+    }
+    plays = true;
+    player->add(play);
+}
+
+void LiveEngine::OpenSong::take(const StopPlaying& stop, OpenSong* other) noexcept
+{
+    waitingPlay.reset();
+    if (std::exchange(plays, false))
+        press(stop.press, other);
+    player->add(stop);
+}
+
+/// What a person does with the song that is heard takes back a Play that waits in the other one.
+void LiveEngine::OpenSong::press(std::uint64_t number, OpenSong* other) noexcept
+{
+    newestPress = number;
+    if (other && other->waitingPlay && other->waitingPlay->press < number)
+        other->waitingPlay.reset();
+}
+
+void LiveEngine::OpenSong::takeOver(OpenSong* playing) noexcept
+{
+    PlayFromStep play = *std::exchange(waitingPlay, std::nullopt);
+    if (playing) {
+        const Sequencer::NextStep next = playing->player->nextStep(*playing->playable);
+        play.from.step = next.step;
+        if (play.name)
+            play.name->step = next.step;
+        play.ticksLate = next.ticksLate;
+    }
+    framesAtRest = 0;
+    player->add(play);
+    const bool canPlay = player->framesUntilNextStep(*playable).has_value();
+    if (playing && canPlay)
+        playing->player->stop();
 }
 
 void LiveEngine::OpenSong::render(StereoBlock out) noexcept
@@ -114,7 +170,8 @@ void LiveEngine::OpenSong::publish() noexcept
     const Playhead now{.state = player->state(),
         .position = player->position(),
         .column = column ? column->tag() : 0,
-        .isJumpWaiting = player->isJumpWaiting()};
+        .isJumpWaiting = player->isJumpWaiting(),
+        .isTakingOver = waitingPlay.has_value()};
     packedPlayhead.store(pack(now), std::memory_order_release);
     if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
@@ -194,17 +251,41 @@ void LiveEngine::beginToCount(const Songs& songs) noexcept
             song->stepTimes.countWith((*before)->stepTimes);
 }
 
-/// Replaces what is in `out`. A song in which nothing happens costs nothing.
-void LiveEngine::render(Songs songs, StereoBlock out) noexcept
+/// Replaces what is in `out`.
+void LiveEngine::render(const Songs& songs, StereoBlock out) noexcept
 {
     const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
-    for (OpenSong*& song : songs) {
-        if (!song)
-            continue;
-        song->takeCommands(solo);
-        if (song->isAsleep())
-            std::exchange(song, nullptr)->pass(out.frames());
+    for (const auto& [song, other] : {std::pair(songs[0], songs[1]), std::pair(songs[1], songs[0])})
+        if (song)
+            song->takeCommands(solo, other);
+    for (int start = 0; start < out.frames();) {
+        const int count = framesUntilTakeover(songs, out.frames() - start);
+        renderPart(songs, out.part(start, count));
+        start += count;
     }
+}
+
+/// How many frames to make, `most` at most, until one song takes over from the other. If its time has come, it does so
+/// first.
+int LiveEngine::framesUntilTakeover(const Songs& songs, int most) noexcept
+{
+    const auto waits = std::ranges::find_if(songs, [](const OpenSong* song) { return song && song->waitingPlay; });
+    if (waits == songs.end())
+        return most;
+    OpenSong* playing = waits == songs.begin() ? songs[1] : songs[0];
+    const auto framesLeft = playing ? playing->player->framesUntilNextStep(*playing->playable) : std::nullopt;
+    if (framesLeft && *framesLeft > 0)
+        return static_cast<int>(std::min<std::int64_t>(most, *framesLeft));
+    (*waits)->takeOver(framesLeft ? playing : nullptr);
+    return most;
+}
+
+/// A song in which nothing happens costs nothing.
+void LiveEngine::renderPart(Songs songs, StereoBlock out) noexcept
+{
+    for (OpenSong*& song : songs)
+        if (song && song->isAsleep())
+            std::exchange(song, nullptr)->pass(out.frames());
     if (songs[0] && songs[1])
         renderBoth(*songs[0], *songs[1], out);
     else if (OpenSong* awake = songs[0] ? songs[0] : songs[1])
@@ -256,7 +337,7 @@ void LiveEngine::followGroup(const Song& next)
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    PlayFromStep command{from};
+    PlayFromStep command{.from = from, .press = ++presses};
     if (inView->onScreen)
         command.name = nameStep(*inView->onScreen, from);
     return inView->inbox.send(command);
@@ -285,7 +366,7 @@ bool LiveEngine::takeRefusedJump()
 
 bool LiveEngine::stop()
 {
-    return inView->inbox.send(StopPlaying{});
+    return inView->inbox.send(StopPlaying{++presses});
 }
 
 bool LiveEngine::setOptions(const PlayOptions& options)

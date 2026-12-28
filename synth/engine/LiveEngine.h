@@ -29,6 +29,9 @@ struct Playhead {
     std::uint32_t column = 0;
     /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
     bool isJumpWaiting = false;
+    /// True while a Play waits for the step of the other song to end. The song does not play before that. See
+    /// LiveEngine::play().
+    bool isTakingOver = false;
     /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
     std::uint64_t command = 0;
 
@@ -62,7 +65,8 @@ enum class StepReader { line, recording };
 /// engine finds them again. It never takes another one instead: what is gone by then is refused.
 ///
 /// Two songs can be open. Then everything here is about the one in view, unless it says something else, and the other
-/// one goes on in the background: what plays or sounds in it is heard beside the one in view. See changeSongs().
+/// one goes on in the background: what plays or sounds in it is heard beside the one in view. See changeSongs(). Only
+/// one of them plays at a time. See play().
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -89,6 +93,12 @@ public:
     /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
     /// down goes on until the song has a note or a stop on its track. See choosePlayStart().
     /// If the place is deleted before the next block, nothing starts, and takeRefusedJump() tells it.
+    ///
+    /// While the other song plays, this one takes over from it on the beat. The step that is heard there ends, and this
+    /// one comes in with the step that would have come next, in the column of `from` and at its own tempo. After the
+    /// last step, or when the column has no such step, it comes in with step 1. The other song ends as with stop().
+    /// If nothing can play here, it goes on. Until then, stop() takes the Play back, and so does any play() or stop()
+    /// for the song that is heard. If that one ends by itself first, this one starts at `from`.
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
@@ -205,7 +215,9 @@ private:
         // Sound thread.
         /// Takes in what was sent. False while there is nothing to play it with or no song.
         bool look() noexcept;
-        void takeCommands(const std::optional<OscillatorSolo>& solo) noexcept;
+        void takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept;
+        /// Begins to play now, with the next step of the other song if that one plays.
+        void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
         bool isAsleep() const { return framesAtRest >= framesUntilSleep; }
         /// Replaces what is in `out`.
@@ -225,6 +237,9 @@ private:
         std::unique_ptr<SongPlayer> player;
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
+        bool plays = false;                       ///< With the commands that it has taken so far.
+        std::uint64_t newestPress = 0;            ///< Of those that made it play or ended that.
+        std::optional<PlayFromStep> waitingPlay;  ///< For the step of the other song to end.
         int framesUntilSleep = 0;
         int framesAtRest = 0;    ///< Since something was sent, played or heard. It stops at framesUntilSleep.
         bool isCounting = false; ///< Whether its StepTimes have begun.
@@ -236,6 +251,11 @@ private:
         std::atomic<std::uint64_t> commandsCarriedOut{0};
         std::atomic<bool> jumpWasRefused{false};
         std::array<std::atomic<float>, trackCount> trackLevels{};
+
+    private:
+        void take(const PlayFromStep& play, OpenSong* other) noexcept;
+        void take(const StopPlaying& stop, OpenSong* other) noexcept;
+        void press(std::uint64_t number, OpenSong* other) noexcept;
     };
 
     using Songs = std::array<OpenSong*, 2>; ///< Null for one that has nothing to play.
@@ -244,7 +264,9 @@ private:
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
-    void render(Songs songs, StereoBlock out) noexcept;
+    void render(const Songs& songs, StereoBlock out) noexcept;
+    static int framesUntilTakeover(const Songs& songs, int most) noexcept;
+    void renderPart(Songs songs, StereoBlock out) noexcept;
     void renderBoth(OpenSong& one, OpenSong& other, StereoBlock out) noexcept;
     void publishSoundClock(Clock::time_point now, double secondsBefore, double secondsAfter) noexcept;
 
@@ -252,6 +274,8 @@ private:
     std::unique_ptr<OpenSong> second;            ///< Empty until the first changeSongs().
     std::atomic<OpenSong*> heardSecond{nullptr}; ///< The same for the sound thread.
     OpenSong* inView = &first;                   ///< Screen's thread only.
+
+    std::uint64_t presses = 0; ///< Of Play and Stop, in both songs. Screen's thread only.
 
     // Screen's thread only, for a second song that is made later.
     bool hasMetronome = false;
