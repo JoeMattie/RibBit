@@ -75,7 +75,7 @@ TEST_CASE("the cover has the colours that the app had when the export began")
     const test::SkinForATest skin{test::otherSkin()};
     rig.askForName(asMp3);
     rig.windows->choose(rig.mp3);
-    test::SkinForATest::change({});
+    look::changeSkin({});
     rig.settle();
     REQUIRE(used);
     CHECK(used->page == test::otherSkin().page);

@@ -97,9 +97,12 @@ juce::Colour colourOf(ColourName);
 // juce::Label::textColourId.
 void setColour(juce::Component&, int id, ColourName);
 
-// Gives the app another skin. The component and everything in it get new colours and lookAndFeelChanged(), and are
-// drawn again.
-void changeSkin(const Skin&, juce::Component& top);
+// Gives the app another skin, as long as there is nothing to see yet.
+void changeSkin(const Skin&);
+
+// The same with the window on the screen. Everything in it gets the new colours and lookAndFeelChanged(), and is drawn
+// again.
+void changeSkin(const Skin&, juce::Component& window);
 
 // What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
 // light, in steps of two octaves, and neighbours have different hues.

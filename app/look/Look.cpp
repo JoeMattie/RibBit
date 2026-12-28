@@ -151,14 +151,19 @@ void setColour(juce::Component& component, int id, ColourName name)
     giveColour(component, id, colourOf(name));
 }
 
-void changeSkin(const Skin& skin, juce::Component& top)
+void changeSkin(const Skin& skin)
 {
     JUCE_ASSERT_MESSAGE_THREAD
     detail::use(skin);
-    if (auto* appLook = dynamic_cast<AppLookAndFeel*>(&top.getLookAndFeel()))
+    if (auto* appLook = dynamic_cast<AppLookAndFeel*>(&juce::LookAndFeel::getDefaultLookAndFeel()))
         appLook->takeColours();
-    renewColours(top);
-    top.sendLookAndFeelChange();
+}
+
+void changeSkin(const Skin& skin, juce::Component& window)
+{
+    changeSkin(skin);
+    renewColours(window);
+    window.sendLookAndFeelChange();
 }
 
 void setWarning(juce::Button& button, bool isOn)

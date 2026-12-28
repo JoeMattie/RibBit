@@ -71,16 +71,10 @@ inline look::Skin otherSkin()
 
 // The app has this skin until the end of the test.
 struct SkinForATest {
-    explicit SkinForATest(const look::Skin& skin) { change(skin); }
-    ~SkinForATest() { change({}); }
+    explicit SkinForATest(const look::Skin& skin) { look::changeSkin(skin); }
+    ~SkinForATest() { look::changeSkin({}); }
     SkinForATest(const SkinForATest&) = delete;
     SkinForATest& operator=(const SkinForATest&) = delete;
-
-    static void change(const look::Skin& skin)
-    {
-        juce::Component nothing;
-        look::changeSkin(skin, nothing);
-    }
 };
 
 } // namespace iconsequence::test
