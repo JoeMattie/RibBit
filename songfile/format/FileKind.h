@@ -49,8 +49,7 @@ inline constexpr int automatedSendsVersion = 14;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{
-    ".rib", "pattern-song", "song", automatedSendsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", automatedSendsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence
