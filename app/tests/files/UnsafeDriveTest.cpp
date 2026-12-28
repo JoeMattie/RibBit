@@ -37,7 +37,8 @@ struct Stick : test::TemporaryFolder {
     static std::optional<Checksum> checksumIn(const juce::File& file) { return contentNow(realDisk(), pathTo(file)); }
     bool isAsBefore() const
     {
-        return content && checksumIn(song) == content && drive.getNumberOfChildFiles(juce::File::findFiles, "There*") == 1;
+        const auto files = drive.getNumberOfChildFiles(juce::File::findFiles, "There*");
+        return content && checksumIn(song) == content && files == 1;
     }
 
     juce::File drive;
