@@ -372,13 +372,13 @@ void Workspace::moveCursorTo(int row)
 {
     if (rowOf(cursorPosition.track) == row)
         return;
-    const auto inRow = [row](SlotPosition before) {
+    const auto inThatRow = [row](SlotPosition before) {
         return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
     };
     for (auto& clip : clipboards)
         if (clip && clip->from && !coversRow(clip->block, *clip->from, row))
-            clip->from = inRow(*clip->from);
-    const SlotPosition there = inRow(cursorPosition);
+            clip->from = inThatRow(*clip->from);
+    const SlotPosition there = inThatRow(cursorPosition);
     carryCursorTo(there, SlotRect::single(there));
     showVelocityOfNoteAtCursor();
 }
