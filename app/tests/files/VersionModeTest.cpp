@@ -204,6 +204,32 @@ TEST_CASE("Version mode: an entry says which of its versions is open in which pl
     }
 }
 
+TEST_CASE("Version mode: Rename is grey while it would also rename the version in the other place, and says so")
+{
+    const SongsWithVersions songs;
+    VersionPage rig{songs, "Night bus v3"};
+    rig.desk.show(WhichSong::b);
+    rig.open(songs.song("Night bus v7"));
+    test::deliverMessages();
+    rig.desk.show(WhichSong::a);
+    rig.openSongWindow();
+    rig.typeTitle("Late bus v3");
+    CHECK(rig.buttons() == "(Rename), Save new");
+    CHECK(rig.message() == "Another version is open in B.");
+    rig.typeTitle("Night bus v12"); // Only for the one in view.
+    CHECK(rig.buttons() == "Rename, Save new");
+    CHECK(rig.message().isEmpty());
+    rig.typeTitle("Late bus v3");
+    rig.desk.show(WhichSong::b);
+    rig.open(songs.song("Tram v2"));
+    test::deliverMessages();
+    rig.desk.show(WhichSong::a);
+    rig.openSongWindow();
+    rig.typeTitle("Late bus v3");
+    CHECK(rig.buttons() == "Rename, Save new");
+    CHECK(rig.message() == "Rename changes all 7 versions.");
+}
+
 TEST_CASE("Version mode: with an older version open, its entry is the open song, and the next version is a new file")
 {
     const SongsWithVersions songs;

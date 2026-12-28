@@ -48,6 +48,9 @@ SaveButtons forNewTitle(const SaveState& song)
         buttons.canUseFirst = false;
         const juce::String where = song.folder == SaveState::Folder::own ? "here." : "in the folder of your song.";
         buttons.why = "There are already versions of " + song.sameSong + " " + where;
+    } else if (buttons.canUseFirst && song.versionOpenIn) {
+        buttons.canUseFirst = false;
+        buttons.why = questions::isOpenIn("Another version", *song.versionOpenIn, true);
     } else if (buttons.canUseFirst && song.versionsToRename > 1) {
         buttons.why = "Rename changes all " + juce::String{song.versionsToRename} + " versions.";
     }
@@ -81,9 +84,8 @@ SaveButtons saveButtonsFor(const SaveState& song)
     auto buttons = withoutVersions(song);
     if (song.openIn && buttons.second == SaveButtons::Second::overwrite && buttons.canUseSecond) {
         buttons.canUseSecond = false;
-        if (buttons.why.isEmpty() || buttons.why == titleIsTaken) // Else it is about Rename.
-            buttons.why = questions::isOpenIn(song.isOtherChosen ? "This song" : "The song with this name",
-                                              *song.openIn, true);
+        buttons.why =
+            questions::isOpenIn(song.isOtherChosen ? "This song" : "The song with this name", *song.openIn, true);
     }
     const auto isGreySaveNew = buttons.second == SaveButtons::Second::saveNew && !buttons.canUseSecond;
     if (song.isVersionMode && isGreySaveNew && !(song.hasFile && song.hasNewTitle)) {

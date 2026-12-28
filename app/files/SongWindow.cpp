@@ -115,11 +115,13 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     }
     for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
-    look::setColour(message, juce::Label::textColourId, &look::Skin::textQuiet);
-    message.setFont(look::font::body());
-    message.setMinimumHorizontalScale(1.0f);
-    message.setBorderSize({});
-    addChildComponent(message);
+    for (auto* label : {&message, &reason}) {
+        look::setColour(*label, juce::Label::textColourId, &look::Skin::textQuiet);
+        label->setFont(look::font::body());
+        label->setMinimumHorizontalScale(1.0f);
+        label->setBorderSize({});
+        addChildComponent(label);
+    }
     addChildComponent(*unsavedNote);
     addChildComponent(movedNote);
     preview.changed = [this] { refresh(); };
@@ -341,6 +343,11 @@ SaveButtons SongWindow::saveButtons() const
     const auto isOther = hasFile && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
     const auto* song = songToOverwrite();
     const auto keepsFile = song != nullptr && !browser.canOverwrite(*song);
+    const auto openElsewhere = desk.otherSong();
+    const auto isOpenElsewhere = [&](const FileStep& version) {
+        return std::ranges::find(openElsewhere.files, version.file) != openElsewhere.files.end();
+    };
+    const auto keepsName = std::ranges::any_of(otherVersions, isOpenElsewhere);
     using Folder = SaveState::Folder;
     return saveButtonsFor({.hasFile = hasFile,
                            .needsSaving = desk.hasUnsavedChanges() || (!showsOther && desk.needsOtherFile()),
@@ -356,6 +363,7 @@ SaveButtons SongWindow::saveButtons() const
                            .openIn = keepsFile ? std::optional{browser.placeOfOther()} : std::nullopt,
                            .isVersionMode = browser.isVersionMode(),
                            .versionsToRename = 1 + static_cast<int>(otherVersions.size()),
+                           .versionOpenIn = keepsName ? std::optional{openElsewhere.place} : std::nullopt,
                            .sameSong = sameSong});
 }
 
@@ -408,15 +416,16 @@ void SongWindow::refreshSaving()
             focusSongs(); // A button that goes grey would leave the keyboard nowhere.
         button->setEnabled(isUsable);
     }
-    if (std::exchange(note, buttons.why) != buttons.why)
-        repaint(noteBounds);
     exportFile.setEnabled(!showsOther);
     exportSound.setEnabled(!showsOther);
-    movedNote.show(browser.moved()); // All of these have the same place.
+    movedNote.show(browser.moved()); // While it is there, the other notes are not.
+    reason.setText(buttons.why, juce::dontSendNotification);
+    reason.setVisible(buttons.why.isNotEmpty() && !movedNote.isVisible());
     const auto isLeftUnsaved = showsOther && desk.hasUnsavedChanges() && !movedNote.isVisible();
     if (isLeftUnsaved && !unsavedNote->isVisible())
         announce(*this, unsavedNote->getTitle());
     unsavedNote->setVisible(isLeftUnsaved);
+    placeNotes();
     refreshSavePicture();
 }
 
@@ -474,10 +483,6 @@ void SongWindow::paint(juce::Graphics& g)
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
-    g.setFont(look::font::body());
-    g.setColour(look::colour::textQuiet);
-    if (!movedNote.isVisible() && !unsavedNote->isVisible())
-        g.drawText(note, noteBounds, juce::Justification::centredLeft);
 }
 
 void SongWindow::resized()
@@ -522,9 +527,9 @@ void SongWindow::resized()
         button->setBounds(buttons.removeFromLeft(listButtonWidth));
         buttons.removeFromLeft(gap);
     }
-    noteBounds = buttons.withTrimmedLeft(gap).withTrimmedRight(gap);
-    unsavedNote->setBounds(buttons.withTrimmedLeft(gap));
-    movedNote.setBounds(noteBounds);
+    notePlace = buttons.withTrimmedLeft(gap);
+    movedNote.setBounds(notePlace.withTrimmedRight(gap));
+    placeNotes();
     area.removeFromBottom(gap);
     songs.setBounds(area);
     gallery.setBounds(area);
@@ -534,6 +539,16 @@ void SongWindow::Field::place(juce::Rectangle<int> row)
 {
     labelBounds = row.removeFromLeft(fieldLabelWidth);
     editor.setBounds(row);
+}
+
+// When both are there, one stands below the other.
+void SongWindow::placeNotes()
+{
+    auto place = notePlace;
+    const auto areBoth = reason.isVisible() && unsavedNote->isVisible();
+    const auto top = areBoth ? place.removeFromTop(place.getHeight() / 2) : place;
+    reason.setBounds(top.withTrimmedRight(look::size::gap));
+    unsavedNote->setBounds(place);
 }
 
 void SongWindow::placePicture()

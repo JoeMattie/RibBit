@@ -84,6 +84,7 @@ private:
     void refreshMessage();
     void refreshBrowser();
     void placePicture();
+    void placeNotes();
     juce::String textOf(const Field&) const; // Of the song that is shown.
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -128,10 +129,10 @@ private:
     SongGallery gallery; // In the same place. One of the two shows.
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
+    juce::Rectangle<int> notePlace; // Beside Cancel, for these three.
+    juce::Label reason;             // Why a button is grey, or how many files Rename changes.
     std::unique_ptr<juce::Component> unsavedNote;
     MovedNote movedNote;
-    juce::String note; // Beside Cancel: why a button is grey, or how many files Rename changes.
-    juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongWindow)

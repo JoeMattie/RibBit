@@ -108,7 +108,20 @@ TEST_CASE("the two buttons that save, in each case")
              s.versionsToRename = 7;
              s.openIn = WhichSong::a;
          }),
-         "Rename, (Overwrite)", "Rename changes all 7 versions."},
+         "Rename, (Overwrite)", "The song with this name is open in A."},
+        {"a new title that it has in another folder, when Rename cannot work either", with([](S& s) {
+             s.folder = Folder::other;
+             s.hasNewTitle = s.isTaken = true;
+             s.canRename = false;
+             s.openIn = WhichSong::a;
+         }),
+         "(Rename), (Overwrite)", "The song with this name is open in A."},
+        {"a new title for all versions, with one of them open in the other place", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.versionsToRename = 7;
+             s.versionOpenIn = WhichSong::b;
+         }),
+         "(Rename), Save new", "Another version is open in B."},
         {"a new song with the title of the song in the other place",
          {.folder = Folder::other, .isTaken = true, .openIn = WhichSong::a},
          "(Save), (Overwrite)", "The song with this name is open in A."},
