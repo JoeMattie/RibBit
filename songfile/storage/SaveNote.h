@@ -16,6 +16,9 @@ struct SaveNote {
     std::filesystem::path folder;
     std::string name;                 ///< Of the file itself. The other two are next to it.
     std::string temporary;
+    /// Only where a stop within a rename can leave no other whole file. The new file has this name from the moment when
+    /// it is whole, so that a person can open it.
+    std::string whole;
     std::string backup;
     std::optional<Checksum> replaced; ///< Of the file that the person agreed to replace, if there was one.
     /// The newest recovery copy when the song was copied for this save. Only for Save and Save as.
@@ -30,9 +33,12 @@ struct SaveNote {
     bool wasRead = false;
     /// Later somebody has replaced or deleted that content in the app. So nobody is asked about its recovery copy.
     bool mayGo = false;
+    /// Two files of this save led to the same data at some start, and the person was told which one is the newest.
+    bool hadTwoNames = false;
 
     std::filesystem::path file() const { return folder / pathOf(name); }
     std::filesystem::path temporaryFile() const { return folder / pathOf(temporary); }
+    std::filesystem::path wholeFile() const { return folder / pathOf(whole); }
     std::filesystem::path backupFile() const { return folder / pathOf(backup); }
 };
 
@@ -45,6 +51,8 @@ std::string savedLine();
 std::string mayGoLine();
 /// After that one, when it turns out to be wrong.
 std::string notSavedLine();
+/// The same, because two of its files lead to the same data.
+std::string twoNamesLine();
 
 /// Reads what was completely written. Nothing comes back when that does not include the first line. Then the save
 /// had not touched the folder of its file yet.

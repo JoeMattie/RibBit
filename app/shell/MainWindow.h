@@ -10,6 +10,7 @@ public:
 
     void closeButtonPressed() override;
     void activeWindowStatusChanged() override;
+    void parentHierarchyChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
 
 private:

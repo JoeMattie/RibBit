@@ -63,6 +63,7 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
+    WatchedEq* watchedEq = nullptr; ///< For the screen, if there is one. It changes nothing of the sound.
 };
 
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
@@ -100,6 +101,9 @@ public:
 
     /// Whether the effects have nothing left to play, also not after a gap.
     bool isSilent() const { return effects.isSilent(); }
+
+    /// The same, and whatever comes next is mixed as after a long silence.
+    bool isAtRest() const { return effects.isAtRest(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead.
     int delayFrames() const { return limiter ? limiter->delayFrames() : 0; }

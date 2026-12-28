@@ -3,16 +3,19 @@
 #include "EffectSettings.h"
 #include "SliderBox.h"
 
+#include <map>
+
 namespace iconsequence::mixer {
 
-// The settings of one kind of effect in one place of the rack. They hide while something else stands there. They never
-// go away, because a hand may still hold one of them.
+// The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
+// there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
 public:
-    // Screen readers say the title before the name of each setting.
-    EffectControls(const EffectKind&, const juce::String& title);
+    // Screen readers say the title before the name of each setting. The height has room for that many rows.
+    EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
 
-    void show(const Effect&); // Whatever stands in the place now.
+    void show(const Effect&);           // Whatever stands in the place now.
+    void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
     void forgetInput();
 
     const juce::OwnedArray<SliderBox>& boxes() const { return sliders; }
@@ -28,15 +31,19 @@ private:
     void add(const EffectSetting&);
     void add(const EffectButton&);
     void changeWith(const EffectSetting&, SliderBox&);
+    void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
-    bool isHere() const { return kindOf(shown) == &kind; }
+    bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 
     const EffectKind& kind;
+    const int rowsInHeight;
     Effect shown;
+    juce::String hint;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<juce::TextButton> buttons;
+    std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };

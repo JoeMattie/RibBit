@@ -37,8 +37,13 @@ public:
     enum class ChangedBy { hand, elsewhere };
     void show(const EffectPlaces&, ChangedBy);
 
+    // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
+    // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
+    void showOnly(size_t place);
+    void showAll();
+
     bool canSlide() const { return row.getWidth() > getWidth(); }
-    int position() const { return getViewPositionX(); }
+    int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
@@ -53,6 +58,7 @@ private:
     void visibleAreaChanged(const juce::Rectangle<int>&) override;
     void globalFocusChanged(juce::Component*) override;
     void arrange();
+    void endSlide();
     int positionToShow(size_t place) const;
     void glide();
     void letGoOfSliders();
@@ -69,6 +75,12 @@ private:
     std::vector<EffectCard*> cards;
     EffectPlaces shown{};
     PlacesOnShelf places;
+    struct Only {
+        size_t place;
+        int width;
+        int position; // Of the shelf, for when all come back.
+    };
+    std::optional<Only> only;
     std::optional<int> positionToCome; // Once the shelf has a size.
     int lastPosition = 0;
     struct Glide {

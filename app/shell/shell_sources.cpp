@@ -6,6 +6,7 @@
 #include "LargePanel.cpp"
 #include "LastInput.cpp"
 #include "LaunchOptions.cpp"
+#include "LostReleases.cpp"
 #include "MainWindow.cpp"
 #include "Network.cpp"
 #include "PageLayout.cpp"

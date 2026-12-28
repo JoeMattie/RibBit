@@ -30,6 +30,16 @@ TEST_CASE("Windows has the title that the page asks for")
 }
 #endif
 
+TEST_CASE("several fingers on a touch screen come through, or only one key could be held")
+{
+    const MainWindow window{std::make_unique<juce::Component>()};
+    REQUIRE(window.getPeer() != nullptr);
+    CHECK(window.isUsingWindowsMultiTouch());
+#if JUCE_WINDOWS
+    CHECK(window.getPeer()->canWindowsUseMultiTouch());
+#endif
+}
+
 TEST_CASE("the window takes the keyboard itself, or nobody would hear that another window comes in front")
 {
     const MainWindow window{std::make_unique<juce::Component>()};

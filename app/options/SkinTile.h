@@ -5,8 +5,9 @@ namespace iconsequence {
 // A number of a skin as a box with its name, its value and a bar. One with two ends has a first and a last value, and
 // both stand on the same bar.
 //
-// A press anywhere in it takes the end that is nearer. Tab, the arrow keys and a screen reader find each end. A double
-// click goes back to what the skin had at first.
+// A press anywhere in it takes the end that is nearer, and while one finger or the mouse holds that, no other one does
+// anything. Tab, the arrow keys and a screen reader find each end. A double click goes back to what the skin had at
+// first.
 class SkinTile final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // The ends go from 0 to `highest`. Their names are for screen readers.
@@ -41,6 +42,7 @@ private:
     std::vector<juce::Colour> colours;
     juce::OwnedArray<End> ends;
     End* held = nullptr;
+    std::optional<juce::MouseInputSource> holder; // The last one whose press counted. It can be up by now.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SkinTile)
 };

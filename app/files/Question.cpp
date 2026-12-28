@@ -599,6 +599,11 @@ Question notDeleted(const juce::String& fileName, const Error& error)
     return message(quoted(fileName) + " was not deleted.", toText(error.message));
 }
 
+Question notMoved(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not moved.", toText(error.message));
+}
+
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy)
 {
     juce::String text = "You can get them back from there.";

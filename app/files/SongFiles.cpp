@@ -111,6 +111,9 @@ SongFiles SongFiles::ofThisUser()
     };
     auto keeper = makeKeeper(WhichSong::a);
     auto sound = std::make_unique<SoundExport>(folders.saves);
+    const auto isNoSong = [recovery = pathTo(folders.recovery)](const std::filesystem::path& file) {
+        return belongsToSave(realDisk(), recovery, file);
+    };
     const auto hasTriedToWrite = !folders.found.whyDocuments || folders.found.whyDocuments == WhyDocuments::cannotWrite;
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),
@@ -127,7 +130,8 @@ SongFiles SongFiles::ofThisUser()
                 },
             .browsed = {.nameOfDrive = [](const std::filesystem::path& drive) {
                 return driveNameOf(fileOf(drive)).toStdString();
-            }}};
+            },
+                        .isNoSong = isNoSong}};
 }
 
 SongFiles SongFiles::none()

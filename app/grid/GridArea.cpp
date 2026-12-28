@@ -403,7 +403,7 @@ void GridArea::beginRightDrag(juce::Point<float> point, bool hasLeftSlot)
     const auto isToTheRight = press->firstDirection == FirstDirection::right;
     if (isToTheRight && !press->held.isShiftDown()) {
         if (press->finger.getType() != juce::MouseInputSource::InputSourceType::mouse)
-            return cancelPress(); // A long press of a finger or a pen counts as the right button, but never erases.
+            return cancelPress(); // The button on a pen counts as the right button, but never erases.
         press->kind = PressKind::eraser;
         return;
     }
@@ -666,8 +666,8 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
     picture.slots = slotsOf(song, column);
     if (picture.back) {
         picture.back = automationOf(song, column);
-        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(),
-                                                 workspace.shownPlace(), {picture.slots, *picture.back});
+        picture.glideLines = glideLinesOfDrag.of(editor.snapshot(), song, tails.soundsOfSong(), workspace.shownPlace(),
+                                                 {picture.slots, *picture.back});
     }
 }
 
