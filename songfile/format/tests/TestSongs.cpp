@@ -223,6 +223,17 @@ Column randomColumn(Dice& dice, const std::vector<Pattern>& patterns)
     return column;
 }
 
+Eq randomEq(Dice& dice)
+{
+    Eq eq{.isOn = dice.oneIn(2)};
+    for (EqBand& band : eq.bands)
+        band = {.type = static_cast<EqBand::Type>(dice.from(0, 2)),
+            .frequency = EqFrequency(dice.from(EqFrequency::lowest, EqFrequency::highest)),
+            .gain = EqGain(dice.from(EqGain::lowest, EqGain::highest)),
+            .q = EqQ(dice.from(EqQ::lowest, EqQ::highest))};
+    return eq;
+}
+
 void addRandomEffects(Dice& dice, Song& song)
 {
     for (Effect& effect : song.effects) {
@@ -242,6 +253,16 @@ void addRandomEffects(Dice& dice, Song& song)
                 .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Compressor{
+                .threshold = CompressorThreshold(dice.from(CompressorThreshold::lowest, CompressorThreshold::highest)),
+                .ratio = CompressorRatio(dice.from(CompressorRatio::lowest, CompressorRatio::highest)),
+                .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
+                .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
+                .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = randomEq(dice);
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -454,6 +475,59 @@ std::string songWithFilter()
         "type": "band",
         "cutoff": 2345,
         "resonance": 67
+      })");
+}
+
+std::string songWithCompressor()
+{
+    return songWithEffect(compressorVersion, R"("kind": "compressor",
+      "on": false,
+      "settings": {
+        "threshold": -23,
+        "ratio": 3.5,
+        "attack_ms": 45,
+        "release_ms": 678,
+        "gain": 7.5
+      })");
+}
+
+std::string songWithEq()
+{
+    return songWithEffect(eqVersion, R"("kind": "eq",
+      "on": false,
+      "settings": {
+        "bands": [
+          {
+            "type": "pass",
+            "frequency": 20,
+            "gain": 0.0,
+            "q": 0.3
+          },
+          {
+            "type": "bell",
+            "frequency": 345,
+            "gain": -7.5,
+            "q": 1.3
+          },
+          {
+            "type": "bell",
+            "frequency": 1000,
+            "gain": 0.5,
+            "q": 1.0
+          },
+          {
+            "type": "bell",
+            "frequency": 6789,
+            "gain": 18.0,
+            "q": 10.0
+          },
+          {
+            "type": "shelf",
+            "frequency": 20000,
+            "gain": -18.0,
+            "q": 0.7
+          }
+        ]
       })");
 }
 

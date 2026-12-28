@@ -87,10 +87,12 @@ ControlInfo withPitchesOfNotes(ControlInfo info)
 }
 
 // The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
-juce::String newerSoundMessage()
+juce::String messageAbout(const ReadReport& ofFile)
 {
     ReadReport report;
-    report.newer = true;
+    report.newer = ofFile.newer;
+    if (!report.newer) // Or else the first words say it already.
+        report.differentSounds = ofFile.differentSounds;
     return toText(openingMessage(report, soundFile));
 }
 
@@ -148,6 +150,12 @@ const Instrument* OpenInstrument::shownSound() const
     return workspace.songOnControls().findInstrument(number());
 }
 
+/// The one that a hand on them changes. What is only heard is not in it.
+const Instrument* OpenInstrument::soundWithNote() const
+{
+    return workspace.songWithNote().findInstrument(number());
+}
+
 /// Among those that automation notes know.
 ControlName OpenInstrument::nameOf(const ControlInfo& info, int index) const
 {
@@ -162,7 +170,7 @@ std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
     const auto* open = sound();
     if (open == nullptr)
         return std::nullopt;
-    return SoundAt{number(), open->sound, workspace.armings()};
+    return SoundAt{number(), open->sound, workspace.armings(), workspace.songsShown()};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
@@ -325,6 +333,9 @@ void OpenInstrument::putWave(const OscillatorAt& place, const Setting& wave)
     auto settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
     store(settings, controlInfo(Control::waveform), wave);
     changeOscillator(place, std::move(settings));
+    auto name = nameOf(controlInfo(Control::waveform), place.oscillator);
+    name.number = place.sound.number.value();
+    workspace.keepByHand(name); // Every drawn wave has the same number, so the engine sees no change.
 }
 
 // Those of the first when this oscillator was never on, because it would start as a copy of that.
@@ -413,10 +424,8 @@ void OpenInstrument::followSong()
     lookAtInstruments();
     openWhatChanged();
     followSolo();
-    if (const auto here = soundHere(); toldIsNewer && !(here && here->isSameSound(*toldIsNewer))) {
-        toldIsNewer.reset();
-        workspace.takeBack(newerSoundMessage());
-    }
+    if (const auto here = soundHere(); toldAbout && !(here && here->isSameSound(toldAbout->sound)))
+        workspace.takeBack(std::exchange(toldAbout, std::nullopt)->message);
 }
 
 std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
@@ -426,7 +435,7 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
         return std::nullopt;
     Seen now{*here, workspace.noteOnControls(), {}};
     for (size_t index = 0; index < mostOscillators; ++index)
-        now.oscillators.at(index) = settingsOf(*shownSound(), index);
+        now.oscillators.at(index) = settingsOf(*soundWithNote(), index);
     for (const auto& info : allControls)
         if (info.ofWholeSound) // They are in view whichever one is open.
             now.oscillators.front().erase(std::string{info.id});
@@ -516,10 +525,16 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
             put(info, {toStore(info, newValue)});
         return;
     }
-    if (isNoteArmed() || !isReadable(info) || newValue != placeNow(info))
+    const auto now = storedValue(info, soundWithNote());
+    if (isNoteArmed() || !now || newValue != placeOf(info, *now))
         put(info, settingAt(info, newValue, setting(info)));
     else
         workspace.keepByHand(nameOf(info));
+}
+
+bool OpenInstrument::isOnlyHeard(const ControlInfo& info) const
+{
+    return !showsArpNote(info) && storedValue(info, shownSound()) != storedValue(info, soundWithNote());
 }
 
 bool OpenInstrument::isInNote(const ControlInfo& info) const
@@ -561,8 +576,14 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
 
 void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const Turn* turn)
 {
-    if (!canPlay(info) || wanted == setting(info))
+    if (!canPlay(info))
         return;
+    if (wanted == setting(info)) {
+        const auto isOfSong = !showsArpNote(info) && !goesIntoNote(info);
+        if (isOfSong && workspace.isChangedInPlay(nameOf(info))) // The song has it already, but nobody hears it.
+            workspace.keepByHand(nameOf(info));
+        return;
+    }
     const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
     if (showsArpNote(info)) {
         std::optional<int> semitones; // Nothing for "off".
@@ -582,11 +603,14 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         return;
     }
     const auto index = info.ofWholeSound ? 0 : oscillator();
+    const auto before = storedValue(info, sound());
     auto settings = settingsOf(*sound(), static_cast<size_t>(index));
     store(settings, info, wanted);
     if (index > 0) // Without any setting it would count as one that was never on.
         settings.try_emplace(std::string{oscillatorSwitch}, std::string{oscillatorIsOn});
     changeOscillator(index, std::move(settings), turn);
+    if (storedValue(info, sound()) == before) // As in putWave().
+        workspace.keepByHand(nameOf(info));
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
@@ -673,12 +697,12 @@ int OpenInstrument::choicesNow(const ControlInfo& info) const
                                              : static_cast<int>(info.choices.size());
 }
 
-double OpenInstrument::placeNow(const ControlInfo& info) const
+// Automation leaves the drawn wave as it is.
+double OpenInstrument::placeOf(const ControlInfo& info, double stored) const
 {
-    const auto now = value(info);
     const auto* drawn = drawnWaveIn(settingsIn(oscillator()));
-    const auto isDrawn = info.control == Control::waveform && now == firstDrawn && drawn != nullptr;
-    return isDrawn ? placeOf(*drawn).value_or(firstDrawn) : now;
+    const auto isDrawn = info.control == Control::waveform && stored == firstDrawn && drawn != nullptr;
+    return isDrawn ? placeOf(*drawn).value_or(firstDrawn) : stored;
 }
 
 std::optional<int> OpenInstrument::placeInPreset(const ControlInfo& info) const
@@ -890,7 +914,7 @@ void OpenInstrument::load(const Instrument& preset, const SoundId& from)
     if (putSound(preset)) {
         remember(isDeleted(from) ? SoundId{} : from);
         lookAtInstruments();
-        tellIfNewer(from);
+        tellAboutFile(from);
     }
 }
 
@@ -940,15 +964,17 @@ bool OpenInstrument::putSound(const Instrument& preset)
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
-void OpenInstrument::tellIfNewer(const SoundId& loaded)
+void OpenInstrument::tellAboutFile(const SoundId& loaded)
 {
     const auto& own = allPresets.own().all();
     const auto found =
         std::ranges::find_if(own, [&](const OwnPreset& preset) { return SoundId{preset.number} == loaded; });
-    if (found == own.end() || !found->report.newer)
+    const auto message = found == own.end() ? juce::String{} : messageAbout(found->report);
+    const auto here = soundHere();
+    if (message.isEmpty() || !here)
         return;
-    toldIsNewer = soundHere();
-    workspace.say(newerSoundMessage());
+    toldAbout = Told{*here, message};
+    workspace.say(message);
 }
 
 void OpenInstrument::loadNext(int direction)

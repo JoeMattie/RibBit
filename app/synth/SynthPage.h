@@ -48,6 +48,7 @@ private:
     void modeChanged() override { refresh(); }
     void selectionChanged() override { controls.followCursor(); }
     void shownPlaceChanged() override { controls.followCursor(); }
+    void heardControlsMoved() override;
     bool keepsInstrument() const override;
 
     OpenInstrument& instrument;
@@ -57,11 +58,13 @@ private:
     WaveDrawing drawing;
     ControlsView controls;
     SoundList sounds;
+    const HeardControls::Token isInView = workspace.showInPlay(HeardControls::Part::instrument);
     std::unique_ptr<TitleRow> title;
     Shows wanted;
     bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.
     std::optional<InstrumentNumber> numberOnPage;
     std::optional<Identity> soundOnPage;
+    int songsShown = 0; // See Workspace::songsShown().
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPage)
 };

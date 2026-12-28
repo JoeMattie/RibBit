@@ -12,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     HoldToHearTest.cpp
     InstrumentColourTest.cpp
     MovedByHandTest.cpp
+    MovingControlsTest.cpp
     NameUsedAgainTest.cpp
     NewFolderTest.cpp
     OscillatorChoiceTest.cpp

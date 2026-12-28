@@ -50,6 +50,9 @@ public:
     void setMargins(juce::BorderSize<int>);
     juce::Rectangle<int> drawnBounds() const { return margins.subtractedFrom(getLocalBounds()); }
 
+    /// The mouse or the finger that holds it now does nothing more until its next press.
+    void endPress() { isPressOver = isMouseButtonDown(); }
+
     /// Ends with its key, if it has one. JUCE gives this to screen readers too.
     juce::String getTooltip() override;
 
@@ -64,7 +67,10 @@ private:
     std::optional<look::ColourName> pictureColour() const;
     look::ColourName ink() const; ///< For the label, and for a picture without a colour of its own.
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void internalClickCallback(const juce::ModifierKeys&) override;
 
+    bool isPressOver = false;
     std::optional<Icon> icon;
     juce::String letters;
     std::optional<look::ColourName> signColour, colourWhenOn, lampColour;

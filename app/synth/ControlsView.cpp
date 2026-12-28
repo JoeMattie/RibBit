@@ -40,12 +40,57 @@ std::vector<const ControlInfo*> ControlsView::shownControls() const
 {
     std::vector<const ControlInfo*> controls;
     for (const auto& info : instrument.controls())
-        if (instrument.isShown(info))
+        if (waitsForHand(info) ? std::ranges::find(shown, &info) != shown.end() : instrument.isShown(info))
             controls.push_back(&info);
     return controls;
 }
 
+bool ControlsView::waitsForHand(const ControlInfo& info) const
+{
+    return info.shownWhen && std::ranges::any_of(tiles, [&](const auto& tile) {
+        const auto& when = tile->control().shownWhen;
+        return tile->isHeld() && when && when->control == info.shownWhen->control;
+    });
+}
+
+// A hand has let go of a box that other boxes were waiting for.
+void ControlsView::handleAsyncUpdate()
+{
+    if (isVisible()) // Or else refresh() comes before anybody sees it again.
+        followHeard();
+}
+
 void ControlsView::refresh()
+{
+    showAll();
+    if (waves() == nullptr)
+        return;
+    display.refresh();
+    scrollToChosenWave();
+}
+
+// Only what is another one than before does any work. The list stays where the person has left it, or it would run away
+// under the pointer.
+void ControlsView::followHeard()
+{
+    const auto wave = instrument.placeNow(controlInfo(Control::waveform));
+    if (shownControls() != shown || waveInView != wave) {
+        showAll();
+        waveInView = wave;
+    } else {
+        oscillators.followHeard();
+        for (const auto& tile : tiles)
+            tile->followHeard();
+        for (const auto& choices : buttons)
+            choices->followHeard();
+    }
+    if (waves() == nullptr)
+        return;
+    redrawWaves();
+    display.followHeard();
+}
+
+void ControlsView::showAll()
 {
     if (auto controls = shownControls(); controls != shown) {
         shown = std::move(controls);
@@ -63,9 +108,7 @@ void ControlsView::refresh()
     if (waves()->buttonCount() != wavesInList)
         makeControls();
     showListOrDrawing();
-    display.refresh();
     redrawWaves();
-    scrollToChosenWave();
 }
 
 void ControlsView::followCursor()
@@ -246,8 +289,13 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
     }
     const auto isForThis = [&](const auto& component) { return &component->control() == place.control; };
     auto found = std::ranges::find_if(tiles, isForThis);
-    if (found == tiles.end())
+    if (found == tiles.end()) {
         found = tiles.insert(found, std::make_unique<ControlTile>(instrument, *place.control));
+        (*found)->onLetGo = [this] { // Later, because the box may have to go.
+            if (shownControls() != shown)
+                triggerAsyncUpdate();
+        };
+    }
     return **found;
 }
 

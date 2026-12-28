@@ -55,6 +55,18 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0)
         return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
             Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}};
+    if (pick(dice, 0, 3) == 0)
+        return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
+            CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
+            CompressorAttack{pick(dice, CompressorAttack::lowest, CompressorAttack::highest)},
+            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)}};
+    if (pick(dice, 0, 3) == 0) {
+        Eq eq;
+        for (EqBand& band : eq.bands)
+            band = {static_cast<EqBand::Type>(pick(dice, 0, 2)), EqFrequency{pick(dice, 300, EqFrequency::highest)},
+                EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)}};
+        return eq;
+    }
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},

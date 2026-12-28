@@ -63,6 +63,9 @@ TEST_CASE("keys, taps and previews of the second song sound with its own sounds 
         [](LiveEngine& engine) { engine.soundSlot(0, {3, 0}); },
         [](LiveEngine& engine) { engine.stepDown(0, 3); },
     };
+    int framesInBlock = blockFrames;
+    SUBCASE("in short blocks") {}
+    SUBCASE("in blocks that the engine adds up in several slices") { framesInBlock = 5000; }
     for (std::size_t touch = 0; touch < touches.size(); ++touch) {
         CAPTURE(touch);
         Rig first(song), second(other), both(song);
@@ -70,11 +73,11 @@ TEST_CASE("keys, taps and previews of the second song sound with its own sounds 
         both.engine.play(startOfSong(song));
         both.openSecond(other);
         for (Rig* rig : {&first, &second, &both})
-            rig->sound.hear(rig->engine, 30);
+            rig->sound.hearFrames(rig->engine, 14400, framesInBlock);
         for (Rig* rig : {&second, &both})
             touches[touch](rig->engine);
         for (Rig* rig : {&first, &second, &both})
-            rig->sound.hear(rig->engine, 60);
+            rig->sound.hearFrames(rig->engine, 28800, framesInBlock);
         CHECK(second.sound.loudest() > 0.001f);
         CHECK(both.sound == sumOf(first.sound, second.sound));
     }
@@ -141,6 +144,28 @@ TEST_CASE("a song in the background that does not repeat stops at its end")
     CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(rig.engine.playheadInBackground().state == PlayState::songEnded);
+}
+
+TEST_CASE("a jump that was refused is told at once or never, not when its song comes back")
+{
+    for (const bool isInView : {true, false}) {
+        CAPTURE(isInView);
+        Song song = songWithNotes(40);
+        Rig rig(song);
+        rig.engine.play({0, 0});
+        rig.sound.hear(rig.engine, 5);
+        rig.engine.jumpToPlace(1);
+        rig.sound.hear(rig.engine);
+        song.order.resize(1);
+        rig.engine.setSong(shared(song));
+        if (!isInView)
+            rig.openSecond(songWithNotes(60));
+        rig.sound.hear(rig.engine, blocksInStep);
+        if (!isInView)
+            rig.engine.changeSongs();
+        CHECK(rig.engine.takeRefusedJump() == isInView);
+        CHECK(rig.engine.playhead().position == PlayPosition{0, 1});
+    }
 }
 
 TEST_CASE("the metronome and half speed count for both songs, also for one that is opened later")
@@ -220,6 +245,23 @@ TEST_CASE("a solo counts for the sound that it names, whichever song is in view"
 TEST_CASE("after any silence a song sounds just as if it had been worked out all the time")
 {
     Song song = songWithNotes(40);
+    SUBCASE("with echoes") {}
+    SUBCASE("with a compressor that lets go long after the last sound")
+    {
+        song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    }
+    SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
+    SUBCASE("with a filter in the rack") { song.effects[0] = TrackFilter{.resonance = Resonance{80}}; }
+    SUBCASE("with an LFO")
+    {
+        song.instruments[0].controls["lfo_target"] = std::string("cutoff");
+        song.instruments[0].controls["lfo_amount"] = 60.0;
+    }
+    SUBCASE("with an arpeggio")
+    {
+        song.instruments[0].controls["arpeggio"] = std::string("on");
+        song.instruments[0].controls["arpeggio_2"] = 4.0;
+    }
     Rig rig(song);
     SongPlayer player(sampleRate);
     Sound expected;
@@ -288,6 +330,32 @@ TEST_CASE("both songs go on after a change of sample rate")
     rig.engine.play({0, 9});
     rig.sound.hear(rig.engine);
     CHECK(rig.engine.playhead().position == PlayPosition{0, 9});
+}
+
+TEST_CASE("a song that slept during a change of sample rate sounds and counts as one that began with the new rate")
+{
+    constexpr double newRate = 44100;
+    const Song other = songWithNotes(60);
+    Rig alone(other, newRate), rig(songWithNotes(40));
+    rig.openSecond(other);
+    rig.sound.hear(rig.engine, 50);
+    rig.engine.prepare(newRate, blockFrames);
+    for (Rig* each : {&alone, &rig}) {
+        each->sound.hear(each->engine, 50);
+        each->sound = {};
+        each->engine.keyDown(3, Note{});
+        each->sound.hear(each->engine, 20);
+        each->engine.play({0, 2});
+        const double begins = each->engine.soundClock().secondsMade;
+        each->sound.hear(each->engine, blocksInStep);
+        for (const double secondsLater : {0.0, 0.125}) {
+            const auto step = each->engine.nextStepCrossing();
+            REQUIRE(step.has_value());
+            CHECK(step->start == doctest::Approx(begins + secondsLater).epsilon(0.0001));
+        }
+    }
+    CHECK(alone.sound.loudest() > 0.001f);
+    CHECK(rig.sound == alone.sound);
 }
 
 TEST_CASE("a second song can be opened before there is a sound device")

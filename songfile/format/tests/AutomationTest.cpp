@@ -78,7 +78,8 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
         {"cutoff", 987.5}, {"cutoff", 0.1 + 0.2 + 100}, {"waveform", "pulse"}, {"waveform", "later_wave"},
         {"lfo_steps", "2_steps"}, {"later_setting", UnknownValue{"[1,2.50]"}}, {"width", 12.5}, {"pan", -7.0}};
     static const std::vector<std::pair<std::string, ControlValue>> mixer{
-        {"volume", 0.0}, {"volume", 100.0}, {"mute", "on"}, {"solo", "off"}, {"later", UnknownValue{"true"}}};
+        {"volume", 0.0}, {"volume", 100.0}, {"mute", "on"}, {"solo", "off"}, {"later", UnknownValue{"true"}},
+        {"send_1", 100.0}, {"send_8", 1.0}, {"send_9", UnknownValue{"3"}}};
     const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
     const auto& setting = all[below(all.size())];
     const auto& strip = mixer[below(mixer.size())];
@@ -140,6 +141,23 @@ TEST_CASE("only a song with automation gets the new number and the new field, an
     both.patterns.at(0).automation[{0, 0}].changes["master.volume"] = 10.0;
     CHECK(has(textOf(both), "\"formatVersion\": " + std::to_string(std::max(trackLockVersion, automationVersion)) + ","));
     CHECK(opened(textOf(both)).song == both);
+}
+
+TEST_CASE("only a song in which a note changes a send gets the number of that, so older releases say that it is newer")
+{
+    CHECK(automatedSendsVersion > filterVersion);
+    CHECK(songFile.version >= automatedSendsVersion);
+    const auto numberOf = [](const std::string& control, const ControlValue& value) {
+        const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
+        const std::string field = "\"formatVersion\": ";
+        return std::stoi(text.substr(text.find(field) + field.size()));
+    };
+    CHECK(numberOf("track.16.send_1", 0.0) == automatedSendsVersion);
+    CHECK(numberOf("own_track.4.send_8", 100.0) == automatedSendsVersion);
+    CHECK(numberOf("track.16.mute", std::string("on")) == automationVersion);
+    // What this app does not know has the number of a newer one, which is not known here.
+    CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
@@ -225,6 +243,8 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("master.volume": 101)", {{"master.volume", 100.0}}},
              {R"("own_track.4.volume": -3)", {{"own_track.4.volume", 0.0}}},
              {R"("track.1.volume": 50.4)", {{"track.1.volume", 50.0}}},
+             {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
+             {R"("track.1.send_1": "on")", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
              {R"("instrument.1.cutoff": [])", {}},
              {R"("instrument.1.waveform": 4)", {}},

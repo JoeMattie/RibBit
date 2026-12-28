@@ -12,6 +12,12 @@ HeardValue valueOf(Setting setting)
     return {static_cast<float>(setting.value())};
 }
 
+template <typename Setting>
+HeardValue halvesOf(Setting setting)
+{
+    return {static_cast<float>(setting.value()) / 2};
+}
+
 NoEffect asHeard(const NoEffect& nothing)
 {
     return nothing;
@@ -47,6 +53,28 @@ HeardFilter asHeard(const TrackFilter& filter)
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
         .isOn = filter.isOn};
+}
+
+HeardEq asHeard(const Eq& eq)
+{
+    HeardEq heard{.bands = {}, .isOn = eq.isOn};
+    std::ranges::transform(eq.bands, heard.bands.begin(), [](const EqBand& band) {
+        return HeardEqBand{.type = band.type,
+            .frequency = valueOf(band.frequency),
+            .gain = {static_cast<float>(band.gain.value()) / 2},
+            .q = {static_cast<float>(band.q.value()) / 10}};
+    });
+    return heard;
+}
+
+HeardCompressor asHeard(const Compressor& compressor)
+{
+    return {.threshold = valueOf(compressor.threshold),
+        .ratio = halvesOf(compressor.ratio),
+        .attack = valueOf(compressor.attack),
+        .release = valueOf(compressor.release),
+        .gain = halvesOf(compressor.gain),
+        .isOn = compressor.isOn};
 }
 
 HeardRack rackOf(const Song& song)

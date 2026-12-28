@@ -27,7 +27,7 @@ using SongState = std::shared_ptr<const Song>;
 struct SongOrigin {
     std::filesystem::path file;
     std::optional<Checksum> content; ///< What was in the file then.
-    bool keepOriginal = false;       ///< The file is newer or was damaged, and must stay as it is.
+    bool keepOriginal = false;       ///< Of ReadReport::keepOriginalSong(). The file must stay as it is.
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
@@ -211,5 +211,9 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, 
                                            std::function<void(std::function<void()>)> runOnScreen,
                                            const std::filesystem::path& home = {}, const UserFolders& user = {},
                                            Disk& disk = realDisk(), WhichSong openAs = WhichSong::a);
+
+/// Whether this file is no song of its own, but belongs to a save of a keeper with this folder that is not finished.
+/// Not for the screen's thread, because it can read files.
+bool belongsToSave(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& file);
 
 } // namespace iconsequence

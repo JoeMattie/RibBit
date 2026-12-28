@@ -313,6 +313,21 @@ TEST_CASE("rename: a read-only file, folder or drive")
     }
 }
 
+TEST_CASE("rename: a stick can take a save, but it could lose a song during a rename")
+{
+    Rig rig;
+    rig.disk.drivesThatRenameInSteps = {desktop};
+    rig.app->change("B");
+    const auto [save, end] = rig.app->rename(newName);
+    CHECK(save.saved);
+    checkNotRenamed(end, SaveTrouble::driveIsNotSafe);
+    CHECK(end.error.message ==
+          "Files cannot be renamed or moved safely on this drive. Save a new one instead.");
+    checkNotRenamed(rig.app->renameFile(newName), SaveTrouble::driveIsNotSafe);
+    rig.checkOnly(oldName, "B");
+    CHECK(!rig.dot());
+}
+
 TEST_CASE("rename: another program has the file open, and the song is saved under its old name")
 {
     Rig rig;

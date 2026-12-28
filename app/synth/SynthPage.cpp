@@ -13,6 +13,12 @@ constexpr int drumWidth = 72;
 constexpr int arpWidth = 60;
 constexpr int holdWidth = 110;
 
+constexpr auto howToSave =
+    "Keeps your changes in the sound that this one came from. A sound from Defaults goes into This song.";
+constexpr auto howToSaveAs = "Keeps this sound under a name, in this song or in a folder of your own";
+constexpr auto whySaveIsOff =
+    "Off while you are drawing a wave that has no name yet. Select an empty slot to go on with it.";
+
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
@@ -31,7 +37,7 @@ public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    // Without a control when no automation note can change it.
+    // Without a control when automation cannot move it.
     SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
                 const ControlInfo* switchedControl = nullptr)
         : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
@@ -40,6 +46,8 @@ public:
             const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
             return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
         };
+        if (switchedControl != nullptr)
+            keepStill = [this, switchedControl] { return instrument.keepStill(*switchedControl); };
     }
 
     void refresh()
@@ -82,9 +90,6 @@ public:
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
         save.setTitle("Save sound"); // The song has a Save too.
-        save.setTooltip("Keeps your changes in the sound that this one came from. A sound from Defaults goes into This "
-                        "song.");
-        saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
         arp.rightClick.action = [this] { return instrument.takeOutOfNote(controlInfo(Control::arpeggio)); };
@@ -113,8 +118,11 @@ public:
         name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
                       listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
-        save.setEnabled(instrument.canSave());
-        saveAs.setEnabled(sound != nullptr);
+        const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
+        save.setEnabled(instrument.canSave() && !isDrawingUnfinished);
+        saveAs.setEnabled(sound != nullptr && !isDrawingUnfinished);
+        save.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSave);
+        saveAs.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSaveAs);
         drum.refresh();
         arp.refresh();
         const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
@@ -125,6 +133,8 @@ public:
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
+
+    void followHeard() { arp.refresh(); }
 
     void showNaming(bool isNaming)
     {
@@ -252,7 +262,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
         refresh();
-        if (instrument.sound() != nullptr)
+        if (title->saveAs.isEnabled())
             startSavingAs(whereToSave, instrument.suggestName(whereToSave));
     };
     sounds.onDone = [this] { show(Shows::controls); };
@@ -323,6 +333,7 @@ void SynthPage::refresh()
     const auto numberBefore = std::exchange(numberOnPage, number);
     const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
+    const auto songChanged = std::exchange(songsShown, workspace.songsShown()) != workspace.songsShown();
     if (numberChanged || !title->isNamingOpenSound())
         title->showNaming(false);
     if (numberChanged) {
@@ -342,7 +353,7 @@ void SynthPage::refresh()
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (showsSounds)
         instrument.setSolo(false); // Its button is out of view.
-    if (numberChanged || soundChanged || showsSounds)
+    if (numberChanged || soundChanged || songChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
@@ -351,6 +362,13 @@ void SynthPage::refresh()
         sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
+}
+
+void SynthPage::heardControlsMoved()
+{
+    title->followHeard(); // Also beside the list of sounds.
+    if (controls.isVisible())
+        controls.followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this
@@ -370,6 +388,8 @@ void saySaved(Workspace& workspace, const juce::String& whereItIs)
 void SynthPage::save()
 {
     refresh();
+    if (drawing.isWaiting())
+        return;
     instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
                      pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
         if (answer.whereItIs.isNotEmpty())
@@ -388,7 +408,7 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     refresh();
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
-    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
+    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.hasBegun())
         startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
 }
 

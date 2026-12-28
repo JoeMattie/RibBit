@@ -66,6 +66,7 @@ void Mixer::startAfresh()
 {
     isFirstMix = true;
     masterJumps = !effects.isRinging();
+    effects.startAfresh();
 }
 
 std::array<float, trackCount> Mixer::faders() const

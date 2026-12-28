@@ -5,7 +5,23 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int faderWidth = VolumeControl::width - look::size::touchTarget;
 constexpr int labelHeight = 17;
+constexpr int mostDigits = 3;
 constexpr auto digits = "0123456789";
+
+// Says when a hand puts something into the field. The listeners of a field hear of it only later.
+class TypedDigits final : public juce::TextEditor::LengthAndCharacterRestriction {
+public:
+    explicit TypedDigits(bool& toTell) : LengthAndCharacterRestriction(mostDigits, digits), hasTyped(toTell) {}
+
+    juce::String filterNewText(juce::TextEditor& editor, const juce::String& text) override
+    {
+        hasTyped = true;
+        return LengthAndCharacterRestriction::filterNewText(editor, text);
+    }
+
+private:
+    bool& hasTyped;
+};
 } // namespace
 
 VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual)
@@ -26,21 +42,14 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
         showNumber();
         onChange(slider->volume());
     };
-    slider->onDragStart = [this] {
-        wasInNoteBeforeDrag = isInNote;
-        onGrab();
-    };
+    slider->keepStill = [this] { return keepStill(); };
+    slider->ownAmount = [this] { return ownVolume().value(); };
+    slider->onDragStart = [this] { onGrab(); };
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
     slider->onStay = [this] { onStay(slider->volume()); };
-    slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
-        if (!isInputUpToDate())
-            return;
-        bringBack(valueBefore);
-        if (!wasInNoteBeforeDrag)
-            onTakeOutOfNote();
-    };
+    slider->onTakeOutOfNote = [this] { onTakeOutOfNote(); };
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
@@ -51,6 +60,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     look::setColour(number, juce::Label::outlineColourId, &look::Skin::outline);
     look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
     number.onEditorShow = [this] { editNumber(); };
+    number.onEditorHide = [this] { handOnNumber.reset(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
     explain(name);
@@ -61,7 +71,7 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 {
     const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
-    tooltipOfSlider = what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".";
+    slider->explain(what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".");
     tooltipOfNumber = what + "." + after + "Click to type a number from 0 to 100.";
     describe();
 }
@@ -76,25 +86,23 @@ void VolumeControl::show(Volume volume)
 
 void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
 {
-    if (std::exchange(noteToChange, goesInto) != goesInto)
+    const bool wasInNote = slider->isInNote();
+    if (slider->showInNote(isNowInNote, goesInto))
         forgetInput();
-    if (std::exchange(isInNote, isNowInNote) == isNowInNote)
+    if (wasInNote == isNowInNote)
         return;
-    slider->showInNote(isInNote);
     describe();
     repaint();
 }
 
 void VolumeControl::describe()
 {
-    const auto* more = isInNote ? howToTakeOutOfNote : "";
-    slider->setTooltip(tooltipOfSlider + more);
-    number.setTooltip(tooltipOfNumber + more);
+    number.setTooltip(tooltipOfNumber + (slider->isInNote() ? howToTakeOutOfNote : ""));
 }
 
 void VolumeControl::paintOverChildren(juce::Graphics& g)
 {
-    if (isInNote)
+    if (slider->isInNote())
         look::drawInNote(g, number.getBounds());
 }
 
@@ -115,17 +123,18 @@ void VolumeControl::showNumber()
 
 void VolumeControl::editNumber()
 {
-    constexpr int mostDigits = 3;
+    handOnNumber = keepStill();
+    hasTyped = false;
     auto* editor = number.getCurrentTextEditor();
-    editor->setInputRestrictions(mostDigits, digits);
+    editor->setInputFilter(new TypedDigits{hasTyped}, true);
     editor->setKeyboardType(juce::TextInputTarget::numericKeyboard);
     editor->setJustification(juce::Justification::centred);
     editor->setText(juce::String(slider->volume().value()), false);
     editor->selectAll();
 }
 
-// The news of a change from elsewhere may still be on its way. The drag is over by now, or the field is closed, so only
-// the flag can tell that the amount, the note or the song is another one than what somebody meant.
+// The news of a change from elsewhere may still be on its way. The field is closed by now, so only the flag can tell
+// that the amount, the note or the song is another one than what somebody meant.
 bool VolumeControl::isInputUpToDate()
 {
     isInputOutdated = false;
@@ -138,7 +147,9 @@ void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    if (isInputUpToDate() && typed.isNotEmpty() && typed.containsOnly(digits) && volume != slider->volume()) {
+    const bool isUpToDate = isInputUpToDate();
+    const bool isAnother = volume != slider->volume() || (hasTyped && volume != ownVolume());
+    if (isUpToDate && typed.isNotEmpty() && typed.containsOnly(digits) && isAnother) {
         slider->show(volume);
         onType(volume);
     }
@@ -180,7 +191,13 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().removeFromTop(labelHeight);
+    return getLocalBounds().withY(labelTop).withHeight(labelHeight);
+}
+
+void VolumeControl::placeLabel(int top)
+{
+    if (std::exchange(labelTop, top) != top)
+        repaint();
 }
 
 } // namespace iconsequence::mixer

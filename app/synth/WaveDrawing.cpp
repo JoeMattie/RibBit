@@ -23,7 +23,7 @@ void WaveDrawing::begin()
         return;
     cancel();
     const auto place = *instrument.oscillatorHere();
-    begun = Begun{place, *instrument.waveOf(place)};
+    begun = Begun{place, *instrument.waveOf(place), instrument.keepStill(controlInfo(Control::waveform))};
     onBeginOrEnd();
 }
 
@@ -73,12 +73,15 @@ void WaveDrawing::cancel()
 {
     if (!begun)
         return;
+    const bool isOutOfView = isWaiting() && hasWave();
     const auto drawing = *std::exchange(begun, std::nullopt);
     takeBackStrokes(drawing);
     // Something else was changed between two strokes, and that stays.
     if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing))
         instrument.putWave(drawing.place, drawing.before);
     onBeginOrEnd();
+    if (isOutOfView)
+        workspace.say("The wave that you were drawing is gone, because it had no name yet.");
 }
 
 void WaveDrawing::takeBackStrokes(const Begun& drawing)

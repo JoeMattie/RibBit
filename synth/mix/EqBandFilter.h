@@ -1,0 +1,79 @@
+#pragma once
+
+#include "core/model/Pattern.h"
+#include "synth/mix/EqDesign.h"
+#include "synth/mix/SmoothGain.h"
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+namespace iconsequence {
+
+/// One band of an EqEffect, for all tracks at once. It works in steps of a few frames and designs its filter anew for
+/// each step in which something moves. Between two designs it goes in a straight line.
+class EqBandFilter {
+public:
+    static constexpr std::size_t framesInStep = 16;
+
+    /// One value for each side of each track.
+    using Lanes = std::array<float, 2 * trackCount>;
+
+    EqBandFilter(int bandNumber, double sampleRateToUse);
+
+    /// Counts from the next step on. `atOnce` leaves out the way there. A value outside its range counts as the nearest
+    /// one in it.
+    void follow(const HeardEqBand& asked, bool atOnce);
+
+    /// Leaves out the rest of the way.
+    void arrive();
+
+    /// Call this before the first frame of each step. `loudestBefore` is what went into the first band in the step
+    /// before, and `liftAfter` is how much louder the bands after this one can make a tone.
+    void beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+
+    /// The step before ends after this many frames, and what moves goes on from there.
+    void cutStep(std::size_t frames);
+
+    /// About how much louder it can make a tone, and never less than 1.
+    float mostLift() const { return works ? lift : 1.0f; }
+
+    /// Whether it changes anything in this step.
+    bool isAtWork() const { return works; }
+
+    /// Goes through frames that lie in one step. `first` is the number of the first one in it.
+    void letThrough(std::span<Lanes> frames, std::size_t first);
+
+    void turnDown(float gain);
+    bool isSilent() const;
+
+private:
+    bool isStill() const;
+    bool changesSound() const;
+    EqCoefficients design(double octaves, double decibels, double octavesOfQ) const;
+    void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+
+    int number;
+    double sampleRate;
+    int stepsOfMove;
+
+    HeardEqBand settings;
+    float lift = 1;    ///< For mostLift(), as long as the band is at work.
+    SmoothGain tuning; ///< In octaves, as one hears it.
+    SmoothGain gain;   ///< In decibels.
+    SmoothGain width;  ///< Q in octaves.
+    SmoothGain change; ///< From 0 to 1 after another type was chosen.
+    EqCoefficients typeBefore;
+
+    EqCoefficients begin; ///< Of this step
+    EqCoefficients end;
+    bool moves = false;
+    bool wasCut = false; ///< So `end` is not yet where it was going.
+    bool works = false;
+
+    // What the two halves of the filter remember of the sound so far.
+    Lanes first{};
+    Lanes second{};
+};
+
+} // namespace iconsequence
