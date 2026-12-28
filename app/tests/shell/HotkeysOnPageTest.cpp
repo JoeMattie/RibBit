@@ -91,7 +91,7 @@ TEST_CASE("a key does nothing while a panel covers its button")
     rig.clickText("Mixer");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.canPlay());
-    CHECK(rig.canClear());
+    CHECK_FALSE(rig.canClear()); // Its button is in reach, but the mixer covers the notes.
     CHECK_FALSE(rig.canStopNote());
 
     // At once, also while clicks wait because one has just closed something.
@@ -133,25 +133,25 @@ TEST_CASE("while a number is typed, no key of the shelf counts, and then the dig
     CHECK(rig.canClear());
 }
 
-TEST_CASE("the digits rest while a fader is chosen with the keyboard, but not after the mouse has dragged it")
+TEST_CASE("the digits rest while a slider is chosen with the keyboard, but not after the mouse has dragged it")
 {
     HotkeyPage rig;
-    rig.clickText("Mixer");
-    auto& fader = find<mixer::VolumeSlider>(rig.page, "Track 3 volume");
-    fader.grabKeyboardFocus();
+    auto& slider = find<mixer::VolumeSlider>(rig.page, "Volume");
+    slider.setWantsKeyboardFocus(true); // Tab does not stop here, but a screen reader can.
+    slider.grabKeyboardFocus();
     deliverMessages();
-    REQUIRE(fader.hasKeyboardFocus(false));
+    REQUIRE(slider.hasKeyboardFocus(false));
     CHECK_FALSE(rig.canClear());
     CHECK(rig.canPlay());
 
-    const auto middle = fader.getLocalBounds().toFloat().getCentre();
-    rig.window.pressAt(fader, middle, rig.time += 1000);
-    rig.window.dragTo(fader, middle.translated(0, 20), rig.time += 50);
+    const auto middle = slider.getLocalBounds().toFloat().getCentre();
+    rig.window.pressAt(slider, middle, rig.time += 1000);
+    rig.window.dragTo(slider, middle.translated(20, 0), rig.time += 50);
     deliverMessages();
     CHECK_FALSE(rig.canClear()); // The mouse still holds it.
-    rig.window.releaseAt(fader, middle.translated(0, 20), rig.time += 50);
+    rig.window.releaseAt(slider, middle.translated(20, 0), rig.time += 50);
     deliverMessages();
-    REQUIRE(fader.hasKeyboardFocus(false));
+    REQUIRE(slider.hasKeyboardFocus(false));
     CHECK(rig.canClear());
 }
 

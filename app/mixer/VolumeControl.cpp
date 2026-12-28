@@ -120,12 +120,17 @@ void VolumeControl::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText(getName(), getLocalBounds().removeFromTop(labelHeight), juce::Justification::centredRight, false);
+    g.drawText(getName(), labelRow(), juce::Justification::centredRight, false);
 }
 
 void VolumeControl::resized()
 {
-    auto area = getLocalBounds().withTrimmedTop(labelHeight);
+    placeFader(0);
+}
+
+void VolumeControl::placeFader(int spaceUnderLabel)
+{
+    auto area = getLocalBounds().withTrimmedTop(labelHeight + spaceUnderLabel);
     slider->setBounds(area.removeFromLeft(faderWidth));
     number.setBounds(area.removeFromRight(look::size::touchTarget).withHeight(look::size::touchTarget));
 }
@@ -135,9 +140,9 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
     return number.getBounds().withTop(number.getBottom()).withBottom(getHeight());
 }
 
-juce::Rectangle<int> VolumeControl::spaceAboveFader() const
+juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return slider->getBounds().withTop(0).withBottom(slider->getY());
+    return getLocalBounds().removeFromTop(labelHeight);
 }
 
 } // namespace iconsequence::mixer
