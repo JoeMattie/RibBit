@@ -13,6 +13,7 @@
 #include "NameEntry.cpp"
 #include "NotePreview.cpp"
 #include "OpenInstrument.cpp"
+#include "OscillatorChoice.cpp"
 #include "OwnPresets.cpp"
 #include "PresetList.cpp"
 #include "SmallButtons.cpp"

@@ -1207,45 +1207,6 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
         }
     }
 
-    SUBCASE("Chord Fifth")
-    {
-        SUBCASE("after the page refreshed")
-        {
-            auto& button = rig.button("Chord Fifth");
-            pressWithFinger(button);
-            rig.chooseNextSound();
-            rig.settle();
-            releaseClick(button);
-            CHECK_FALSE(button.getToggleState());
-            CHECK(rig.button("Chord Off").getToggleState());
-            checkReplacementStands();
-        }
-        SUBCASE("before the page refreshed")
-        {
-            auto& button = rig.button("Chord Fifth");
-            pressWithFinger(button);
-            rig.chooseNextSound();
-            releaseClick(button);
-            CHECK_FALSE(button.getToggleState());
-            CHECK(rig.button("Chord Off").getToggleState());
-            checkReplacementStands();
-        }
-        SUBCASE("after an undo brought the sound back during the press")
-        {
-            auto& button = rig.button("Chord Fifth");
-            pressWithFinger(button);
-            rig.chooseNextSound();
-            rig.settle();
-            rig.app.workspace.undo();
-            rig.settle();
-            releaseClick(button);
-            auto expected = slideLead;
-            expected.controls["chord"] = "fifth";
-            CHECK(rig.sound() == expected);
-            CHECK(button.getToggleState());
-        }
-    }
-
     SUBCASE("Drum")
     {
         SUBCASE("after the page refreshed")
@@ -1296,7 +1257,7 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
 
 TEST_CASE("a button that is held while another sound comes does nothing when it is let go")
 {
-    for (const auto* name : {"Wave Sine", "Chord Fifth", "Drum"})
+    for (const auto* name : {"Wave Sine", "Drum"})
         for (const auto changesInBetween : {false, true}) {
             CAPTURE(name);
             CAPTURE(changesInBetween);
@@ -1360,14 +1321,15 @@ TEST_CASE("ordinary button presses and the arrow keys still change the sound")
         CHECK(rig.sound() == expected);
         CHECK(drum.getToggleState());
     }
-    SUBCASE("the arrow keys on the chord choices")
+    SUBCASE("the arrow keys on the waves")
     {
         ButtonRig rig;
-        CHECK(rig.choices("chord")->keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+        const auto& wave = controlInfo(Control::waveform);
+        const auto next = toStore(wave, rig.instrument.value(wave) + 1);
+        CHECK(rig.choices("waveform")->keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
         auto expected = slideLead;
-        expected.controls["chord"] = "fifth";
+        expected.controls["waveform"] = next;
         CHECK(rig.sound() == expected);
-        CHECK(rig.button("Chord Fifth").getToggleState());
     }
 }
 
@@ -1414,7 +1376,7 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
     press("Close");
 }
 
-// Draws the page with a drum, a bass and a chord sound when this names a folder:
+// Draws the page with a drum, a bass and a sound of three oscillators when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures*"
 TEST_CASE("pictures of the page")
 {

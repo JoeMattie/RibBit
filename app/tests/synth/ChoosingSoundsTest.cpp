@@ -622,7 +622,8 @@ TEST_CASE("play ends the sound of a choice that was made just before")
     };
     for (const auto& [choice, change] : choicesAndChanges()) {
         CAPTURE(choice.name);
-        CHECK((playAfter(choice.make) == playAfter(change)));
+        // The last digits may differ, because the oscillators of two notes on a track are added up in another order.
+        CHECK(loudest(minus(playAfter(choice.make), playAfter(change))) < 0.000001f);
     }
 }
 
@@ -729,7 +730,7 @@ TEST_CASE("nothing sounds when somebody does not choose a waveform")
              song.instruments = {ChoosingRig::soundCalled("Toy Bell")};
              REQUIRE(rig.app.workspace.openSong(song).ok());
          }},
-        {"a chord", [](ChoosingRig& rig) { test::press(*rig.page, "Chord Major"); }},
+        {"another oscillator", [](ChoosingRig& rig) { test::press(*rig.page, "Oscillator 2, off"); }},
         {"a knob", [](ChoosingRig& rig) { Pointer{*rig.tile("cutoff")}.turnWheel(3); }},
         {"an arrow key at the last waveform",
          [](ChoosingRig& rig) {

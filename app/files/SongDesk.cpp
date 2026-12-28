@@ -11,9 +11,9 @@
 namespace iconsequence {
 
 namespace {
+// The last ones that were used.
 const juce::String songFolderSetting = "files.songFolder";
-const juce::String exportFolderSetting = "files.exportFolder"; // The last one that was used.
-const juce::String chosenExportFolderSetting = "files.chosenExportFolder";
+const juce::String exportFolderSetting = "files.exportFolder";
 
 // The first of these folders that is there, or else the usual one. Only that one is made, and it can take a moment on a
 // slow drive.
@@ -63,8 +63,10 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       tidyUp(std::move(files.tidyUp)),
       browsed(std::move(files.browsed)),
       savedPlaces(realDisk(), folders),
-      forExports(appSettings, chosenExportFolderSetting, folders.home, lastFolders.forNewFiles(folders.exports),
-                 browsed),
+      forSongs("songs", appSettings, "files.chosenSongFolder", folders.home, lastFolders.forNewFiles(folders.songs),
+               browsed),
+      forExports("exports", appSettings, "files.chosenExportFolder", folders.home,
+                 lastFolders.forNewFiles(folders.exports), browsed),
       spare(folders, files.disk),
       smallFiles(folders.saves, files.disk,
                  [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
@@ -84,7 +86,13 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
             openSaveAs->trouble = trouble; // Now it has the number for giving up.
         ask(questions::trouble(trouble), {{}, [this, trouble] { giveUp(trouble); }});
     };
-    forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); }; // Or the next export would begin there.
+    // Or the next new file would go where the last one went.
+    forSongs.onChoice = [this] { lastFolders.forget(songFolderSetting); };
+    forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); };
+    forSongs.takesLong = forExports.takesLong = [this] {
+        if (waitsForFolder)
+            tellItWaitsForFolder();
+    };
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
@@ -111,7 +119,7 @@ void SongDesk::start()
     startTimer(millisecondsBetweenTicks);
     for (const auto& news : newsAboutHome(folders, settings))
         ask(news.message, {[this, news] { rememberTold(settings, news); }});
-    forExports.look([this] { tellIfGone(forExports); });
+    lookForChosenFolders();
     spare.start();
     noting.run(
         [work = tidyUp] {
@@ -184,6 +192,13 @@ bool SongDesk::isFree() const
     return !isBusy && !isChangingFile && !isChoosingFile && filesToLookInto == 0 && questions.empty();
 }
 
+bool SongDesk::isFreeOrSaysWhy()
+{
+    if (waitsForFolder)
+        tellItWaitsForFolder();
+    return isFree();
+}
+
 void SongDesk::finish()
 {
     opening = juce::File{};
@@ -229,7 +244,7 @@ void SongDesk::answer(int index)
 
 void SongDesk::newSong()
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     isBusy = true;
     replaceSong({.name = "New song",
@@ -239,7 +254,7 @@ void SongDesk::newSong()
 
 void SongDesk::open(const juce::File& song)
 {
-    if (!isFree()) {
+    if (!isFreeOrSaysWhy()) {
         // The last one counts. A double click on Open asks twice for the one that is on its way.
         waitingToOpen = song == opening ? std::nullopt : std::optional{song};
         return;
@@ -288,6 +303,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     toldFile = file();
     openSaveAs.reset(); // It was one of the song before.
     saveWaits = false;
+    newFileWaits.reset();
     savingLosesParts = read.report.losesParts;
     findFile(); // It can have come here at an earlier start.
     ++openedSongs;
@@ -319,7 +335,7 @@ bool SongDesk::isStillAgreed(const Leaving& leaving)
 
 void SongDesk::close(std::function<void()> then)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     isBusy = true;
     stopPlaying();
@@ -437,8 +453,9 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 
 void SongDesk::save()
 {
-    saveWaits = saveWaits || isMovingSong; // The open song can be the one that gets another place.
-    if (!isFree())
+    // The open song can be the one that gets another place. A Save new that waits will have the same changes.
+    saveWaits = saveWaits || isMovingSong || (waitsForFolder && !newFileWaits);
+    if (!isFreeOrSaysWhy())
         return;
     if (savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
         saveWaits = true;
@@ -457,8 +474,13 @@ void SongDesk::saveAtLast()
     if (openSaveAs && keeper->file() == openSaveAs->before)
         return tellSaveAsFailed([](const SongState&) {});
     openSaveAs.reset();
-    if (std::exchange(saveWaits, false))
+    const auto newFile = std::exchange(newFileWaits, std::nullopt);
+    // A Save from before the Save new was for the file that the song has now. Without one, the new file is enough.
+    const auto isForOwnFile = !newFile || keeper->nextSave() == NextSave::goesAhead;
+    if (std::exchange(saveWaits, false) && isForOwnFile)
         save();
+    if (newFile)
+        saveNew(newFile->folder, newFile->title);
 }
 
 void SongDesk::tellSaveAsFailed(const ThenIfSaved& then)
@@ -481,7 +503,7 @@ void SongDesk::giveUp(const KeeperTrouble& trouble)
 
 void SongDesk::saveAs()
 {
-    if (isFree())
+    if (isFreeOrSaysWhy())
         saveAsThen([](const SongState&) {});
 }
 
@@ -490,7 +512,11 @@ void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& 
     if (savesAsRunning > 0) // As after a double click. The new file also gets what has changed since.
         return save();
     const auto name = title.toStdString();
-    if (!isFree() || problemWithName(name))
+    if (problemWithName(name))
+        return;
+    if (waitsForFolder)
+        newFileWaits = NewFile{folder, title};
+    if (!isFreeOrSaysWhy())
         return;
     const Place place{.file = fileOf(folder / pathOf(name + std::string{songFile.ending})), .agreed = {}};
     const auto write = [this, place] { saveTo(place, [](const SongState&) {}, true); };
@@ -516,7 +542,7 @@ void SongDesk::makeSongsFolder(const Then& then)
 
 void SongDesk::overwrite(const juce::File& other, const juce::String& remark)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     lookInto(other, [this, other, remark](const Place& now) {
         if (!now.agreed)
@@ -543,7 +569,7 @@ bool SongDesk::canRename() const
 void SongDesk::rename(const juce::String& title)
 {
     const auto name = title.toStdString();
-    if (!isFree() || !canRename() || problemWithName(name))
+    if (!isFreeOrSaysWhy() || !canRename() || problemWithName(name))
         return;
     isBusy = true;
     renameTo(besides(file(), name), {.file = file(), .agreed = {}});
@@ -673,6 +699,8 @@ void SongDesk::findFile(const std::function<void(bool)>& then)
 
 void SongDesk::tellWhereItIs(bool wasRecovered)
 {
+    if (liesIn(file(), forSongs.places().chosen)) // It is where the person wants it, whatever home folder that is in.
+        return;
     background.run(spare.isElsewhere(keeper->file()), [this, song = file(), wasRecovered](std::optional<bool> isIt) {
         if (isIt.value_or(wasRecovered))
             workspace.say(questions::savedElsewhere(song, isSongsFolderBesideTheApp()));
@@ -690,11 +718,17 @@ void SongDesk::saveAsThen(const ThenIfSaved& then, const juce::String& suggested
                                      : file();
             const NameToSuggest name{.heading = "Save the song as",
                                      .folderSetting = songFolderSetting,
-                                     .folder = {folders.songs},
+                                     .folder = forSongs,
                                      .title = title(),
                                      .ending = toText(songFile.ending),
                                      .besides = newFile};
-            chooseName(name, [this, then, cancel](const std::optional<Place>& chosen) {
+            chooseName(name, [this, then, cancel, waitedBefore = saveWaits](const std::optional<Place>& chosen) {
+                // A Save that came while the app looked is in the chosen file, too. After Cancel it still goes into the
+                // song's own one, but it does not ask for a name again.
+                const auto isDone = chosen || keeper->nextSave() == NextSave::asksForName;
+                saveWaits = saveWaits && (waitedBefore || !isDone);
+                if (chosen)
+                    newFileWaits.reset();
                 chosen ? saveTo(*chosen, then, true) : cancel();
             });
         },
@@ -808,7 +842,7 @@ SongDesk::FailedSave SongDesk::whenFailed(const SaveEnd& end, const Place& place
 
 void SongDesk::exportProjectFile()
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
         keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, then](const SaveEnd& end) {
@@ -822,7 +856,7 @@ void SongDesk::exportProjectFile()
     };
     const NameToSuggest name{.heading = "Export a project file",
                              .folderSetting = exportFolderSetting,
-                             .folder = forExports.places(),
+                             .folder = forExports,
                              .title = title(),
                              .ending = toText(songFile.ending)};
     warnAboutLostParts([this, copy = Export{name, write, tell}] { startExport(copy); }, {});
@@ -830,7 +864,7 @@ void SongDesk::exportProjectFile()
 
 void SongDesk::exportSound()
 {
-    if (!isFree() || sound->isRunning())
+    if (!isFreeOrSaysWhy() || sound->isRunning())
         return;
     const auto song = songIn(file());
     if (const auto why = whyNoNotesToExport(*song))
@@ -863,7 +897,7 @@ void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song
     const auto isMp3 = choices.format == ExportFormat::mp3;
     startExport({{.heading = isMp3 ? "Export MP3" : "Export WAV",
                   .folderSetting = exportFolderSetting,
-                  .folder = forExports.places(),
+                  .folder = forExports,
                   .title = nameForSound(),
                   .ending = isMp3 ? ".mp3" : ".wav"},
                  write,
@@ -888,7 +922,7 @@ void SongDesk::exportMidi(const SongState& song)
     // The tempo is in the name for programs that do not take it from the file.
     startExport({{.heading = "Export MIDI",
                   .folderSetting = exportFolderSetting,
-                  .folder = forExports.places(),
+                  .folder = forExports,
                   .title = nameForSound(),
                   .ending = " " + juce::String(song->tempo.value()) + " BPM.mid"},
                  write,
@@ -897,7 +931,7 @@ void SongDesk::exportMidi(const SongState& song)
 
 void SongDesk::savePicture(const juce::File& song, std::function<juce::Image()> draw)
 {
-    if (!isFree() || song == juce::File{})
+    if (!isFreeOrSaysWhy() || song == juce::File{})
         return;
     const juce::String ending = ".png";
     const auto picture = song.withFileExtension(ending);
@@ -912,7 +946,7 @@ void SongDesk::savePicture(const juce::File& song, std::function<juce::Image()> 
     };
     const NameToSuggest otherName{.heading = "Save picture",
                                   .folderSetting = {}, // The exports go on where they were.
-                                  .folder = forExports.places(),
+                                  .folder = forExports,
                                   .title = song.getFileNameWithoutExtension(),
                                   .ending = ending,
                                   .besides = picture};
@@ -1040,59 +1074,121 @@ void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
         goOn();
 }
 
-void SongDesk::tellIfGone(ChosenFolder& folder)
+void SongDesk::lookForChosenFolders()
 {
-    const auto& places = folder.places();
-    if (places.isGone)
-        ask(questions::exportFolderIsGone(places.chosen, places.usual),
-            {[this, &folder] { folder.look([this, &folder] { tellIfGone(folder); }); }});
+    const auto all = chosenFolders();
+    const auto left = std::make_shared<std::size_t>(all.size());
+    for (auto* folder : all)
+        folder->look([this, left] {
+            if (--*left == 0)
+                tellWhichAreGone();
+        });
+}
+
+void SongDesk::lookForSongsFolder()
+{
+    if (forSongs.places().isGone)
+        forSongs.lookBeforeUse([] {});
+}
+
+void SongDesk::tellWhichAreGone()
+{
+    std::vector<questions::GoneFolder> gone;
+    for (const auto* folder : chosenFolders())
+        if (const auto& places = folder->places(); places.isGone)
+            gone.push_back({folder->files, places.chosen, places.usual});
+    if (!gone.empty())
+        ask(questions::foldersAreGone(gone), {[this] { lookForChosenFolders(); }});
 }
 
 void SongDesk::chooseFolder(ChosenFolder& folder)
 {
-    if (isFree())
+    if (isFreeOrSaysWhy())
         openFolderWindow(folder);
+}
+
+void SongDesk::lookBeforeUse(ChosenFolder& folder, const Then& then)
+{
+    waitsForFolder = true;
+    folder.lookBeforeUse([this, then] {
+        folderHasAnswered();
+        then();
+    });
+}
+
+void SongDesk::tellItWaitsForFolder()
+{
+    waitMessage = saveWaits || newFileWaits ? "Waiting for the chosen folder. Save goes on after that."
+                                            : "Waiting for the chosen folder.";
+    workspace.say(waitMessage);
+}
+
+void SongDesk::folderHasAnswered()
+{
+    waitsForFolder = false;
+    if (waitMessage.isNotEmpty())
+        workspace.takeBack(std::exchange(waitMessage, {}));
 }
 
 void SongDesk::openFolderWindow(ChosenFolder& folder)
 {
     isChoosingFile = true;
-    const auto end = [this] {
-        isChoosingFile = false;
-        openWaiting();
-    };
-    background.run([places = folder.places()] { return folderToStartIn({places.inUse()}, places.usual); },
-                   [this, &folder, end](const juce::File& startsIn) {
-                       windows->chooseFolder(
-                           "Choose a folder", startsIn, [this, &folder, end](const std::optional<juce::File>& chosen) {
-                               if (!chosen)
-                                   return end();
-                               folder.choose(*chosen, [this, &folder, end, chosen](const juce::String& whyNot) {
-                                   if (whyNot.isNotEmpty())
-                                       ask(questions::folderNotUsed(*chosen, whyNot),
-                                           {[this, &folder] { openFolderWindow(folder); }});
-                                   end();
-                               });
-                           });
-                   });
+    lookBeforeUse(folder, [this, &folder] {
+        // The usual folder is not made only for this window. Nobody may ever need it.
+        background.run(
+            [places = folder.places()] {
+                return folderToStartIn({places.inUse(), places.usual.getParentDirectory()}, places.usual);
+            },
+            [this, &folder](const juce::File& startsIn) {
+                windows->chooseFolder("Choose a folder", startsIn,
+                                      [this, &folder](const std::optional<juce::File>& chosen) {
+                                          chosen ? tryFolder(folder, *chosen) : windowHasClosed();
+                                      });
+            });
+    });
+}
+
+void SongDesk::tryFolder(ChosenFolder& folder, const juce::File& chosen)
+{
+    waitsForFolder = true;
+    folder.choose(chosen, [this, &folder, chosen](const juce::String& whyNot) {
+        folderHasAnswered();
+        if (whyNot.isNotEmpty())
+            ask(questions::folderNotUsed(chosen, whyNot), {[this, &folder] { openFolderWindow(folder); }});
+        windowHasClosed();
+    });
+}
+
+void SongDesk::windowHasClosed()
+{
+    isChoosingFile = false;
+    openWaiting();
+    saveAtLast();
 }
 
 void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then)
 {
     isChoosingFile = true;
+    lookBeforeUse(name.folder, [this, name, then = std::move(then)] { openNameWindow(name, then); });
+}
+
+void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then)
+{
     const auto fromTitle = toText(fileNameFor(name.title.toStdString())) + name.ending;
     // The last folder must not undo a choice, so it only counts inside the chosen one.
-    const auto hasChoice = name.folder.chosen != juce::File{};
+    const auto places = name.folder.places();
+    const auto hasChoice = places.chosen != juce::File{};
     auto last = lastFolders.find(name.folderSetting);
     if (hasChoice)
-        last = [inside = lastFolders.findInside(name.folder.inUse(), name.folderSetting)] { return inside; };
+        last = [inside = lastFolders.findInside(places.inUse(), name.folderSetting)] { return inside; };
     background.run(
-        [this, name, fromTitle, hasChoice, last] {
-            const auto besides = name.besides == juce::File{} ? juce::File{} : lastFolders.besides(name.besides);
+        [this, name, fromTitle, places, hasChoice, last, chosenForSongs = forSongs.places().chosen] {
+            const auto staysThere = name.besides == juce::File{} || liesIn(name.besides, chosenForSongs);
+            const auto besides = staysThere ? name.besides : lastFolders.besides(name.besides);
             if (besides != juce::File{} && besides.getParentDirectory().isDirectory())
                 return freeNameLike(besides);
-            const auto usual = lastFolders.forNewFiles(name.folder.usual);
-            const auto folder = hasChoice ? folderToStartIn({last(), name.folder.inUse()}, usual)
+            const auto usual = lastFolders.forNewFiles(places.usual);
+            const auto folder = hasChoice ? folderToStartIn({last(), places.inUse()}, usual)
                                           : folderToStartIn({lastFolders.forNewFiles(last())}, usual);
             return freeNameLike(folder.getChildFile(fromTitle));
         },
@@ -1107,6 +1203,7 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
                     else
                         then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
                     openWaiting();
+                    saveAtLast();
                 });
         });
 }
@@ -1153,13 +1250,14 @@ void SongDesk::finishLook()
     if (filesToLookInto == 0 && afterLookInto)
         std::exchange(afterLookInto, nullptr)();
     openWaiting();
+    saveAtLast();
 }
 
 // Deleting
 
 void SongDesk::deleteSong(const juce::File& song)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     struct Looked {
         FileThen song;

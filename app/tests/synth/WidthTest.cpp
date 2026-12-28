@@ -89,15 +89,15 @@ TEST_CASE("there are 15 waves, and Pulse stands where Square was, after Stair Sa
     CHECK(test::buttonNamed(*rig.page, "Wave Pulse").getToggleState());
 }
 
-TEST_CASE("Width stands beside Glide with every wave, and is grey for Hiss and Clap")
+TEST_CASE("Width stands below Sub with every wave, and is grey for Hiss and Clap")
 {
     WidthRig rig;
-    const auto glide = rig.tile("glide_time")->getBounds();
-    const auto beside = rig.knob().getBounds();
-    CHECK(beside.getY() == glide.getY());
-    CHECK(beside.getHeight() == glide.getHeight());
-    CHECK(beside.getX() > glide.getRight());
-    CHECK(beside.getX() - glide.getRight() < 10);
+    const auto sub = rig.tile("sub_level")->getBounds();
+    const auto below = rig.knob().getBounds();
+    CHECK(below.getX() == sub.getX());
+    CHECK(below.getHeight() == sub.getHeight());
+    CHECK(below.getY() > sub.getBottom());
+    CHECK(below.getY() - sub.getBottom() < 10);
 
     for (const auto& wave : controlInfo(Control::waveform).choices) {
         CAPTURE(wave.id);
@@ -105,9 +105,9 @@ TEST_CASE("Width stands beside Glide with every wave, and is grey for Hiss and C
         const std::set<std::string_view> noise{"hiss", "clap"};
         CHECK(rig.knob().isEnabled() == !noise.contains(wave.id));
         CHECK((rig.knob().getAlpha() < 1) == noise.contains(wave.id));
-        CHECK(rig.knob().getBounds() == beside);
-        CHECK(rig.tile("glide_time")->getBounds() == glide);
-        CHECK(rig.tile("glide_time")->isEnabled());
+        CHECK(rig.knob().getBounds() == below);
+        CHECK(rig.tile("sub_level")->getBounds() == sub);
+        CHECK(rig.tile("sub_level")->isEnabled());
     }
 }
 

@@ -106,6 +106,51 @@ TEST_CASE("a suggested name counts on from any number at the end")
     CHECK(suggestedBeside(std::string(PresetList::longestName, 'x')).length() == PresetList::longestName);
 }
 
+TEST_CASE("the other oscillators belong to a sound too, also when they are off")
+{
+    SynthRig rig;
+    const auto isOther = [&](const ControlValues& oscillator) {
+        const auto put = [&](Song& song) -> Status {
+            song.instruments[0].otherOscillators[1] = oscillator;
+            return Done{};
+        };
+        REQUIRE(rig.app.editor.apply({"Oscillator", std::nullopt, put}).ok());
+        return rig.instrument.differsFromPreset();
+    };
+    const ControlValues second{{"tune", 5.0}};
+    CHECK_FALSE(isOther({}));
+    CHECK(isOther(second));
+    CHECK(isOther({{"tune", 5.0}, {"oscillator", "off"}}));
+
+    REQUIRE(isOther(second));
+    REQUIRE(rig.instrument.saveAs("Two").ok());
+    CHECK(rig.own.all().at(0).sound.otherOscillators[1] == second);
+    CHECK_FALSE(rig.instrument.differsFromPreset());
+    CHECK_FALSE(isOther({{"tune", 5.0}, {"oscillator", "on"}}));
+    CHECK(isOther({{"tune", 6.0}}));
+    CHECK(isOther({{"tune", 5.0}, {"oscillator", "off"}}));
+    CHECK(isOther({}));
+}
+
+TEST_CASE("a copy of a sound has its other oscillators, a preset without them has none, and Undo brings them back")
+{
+    SynthRig rig;
+    Instrument several = named("Several", 1);
+    several.otherOscillators = {{{{"oscillator", "on"}, {"tune", 5.0}}, {}, {{"oscillator", "off"}, {"tune", 7.0}}}};
+    REQUIRE(rig.app.editor.apply(replaceInstrument(InstrumentNumber{1}, several)).ok());
+
+    rig.instrument.addCopy();
+    REQUIRE(rig.app.editor.song().instruments.size() == 2);
+    CHECK(rig.app.editor.song().instruments[1].otherOscillators == several.otherOscillators);
+
+    rig.instrument.load(test::smallPresets()[0].sound);
+    CHECK_FALSE(hasOtherOscillators(rig.app.editor.song().instruments[1]));
+    REQUIRE(rig.app.editor.undo());
+    CHECK(rig.app.editor.song().instruments[1].otherOscillators == several.otherOscillators);
+    REQUIRE(rig.app.editor.redo());
+    CHECK_FALSE(hasOtherOscillators(rig.app.editor.song().instruments[1]));
+}
+
 TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
 {
     SynthRig rig;
