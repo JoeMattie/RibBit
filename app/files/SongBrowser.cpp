@@ -74,6 +74,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
     : desk(songDesk),
       disk(songDesk.diskToBrowse()),
       openFile(pathTo(songDesk.file())),
+      chosenFolder(pathTo(songDesk.chosenSongsFolder())),
       filesChanged(songDesk.filesChanged()),
       songsOpened(songDesk.songsOpened()),
       reader({.disk = disk.disk,
@@ -90,16 +91,19 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
         moveEnded(notMoved({}, DiskResult::unreachable));
     };
     desk.changes.addChangeListener(this);
+    desk.chosenFolders().front()->changes.addChangeListener(this);
 }
 
 SongBrowser::~SongBrowser()
 {
+    desk.chosenFolders().front()->changes.removeChangeListener(this);
     desk.changes.removeChangeListener(this);
 }
 
 void SongBrowser::goHome()
 {
     goTo(homeFolder(), Path{openFile});
+    desk.lookForSongsFolder();
 }
 
 SongBrowser::Path SongBrowser::homeFolder() const
@@ -275,6 +279,10 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
     if (isOther && !file.empty())
         return goHome(); // It was saved under a new name.
+    const auto chosenBefore = std::exchange(chosenFolder, pathTo(desk.chosenSongsFolder()));
+    const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
+    if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
+        return goHome(); // The chosen folder is back, and nobody has gone on from here.
     if (isOtherSong) { // A new one, which has no row.
         chosenPath.clear();
         followsOpenSong = false;

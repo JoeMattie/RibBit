@@ -53,6 +53,8 @@ public:
     juce::File usualSongsFolder() const { return folders.songs; }
     // The one that the person has chosen in Settings. Empty while there is none, or while it is gone.
     juce::File chosenSongsFolder() const { return forSongs.places().isGone ? juce::File{} : forSongs.places().chosen; }
+    // Looks again whether one that was gone is back. `changes` of that folder tells about it later.
+    void lookForSongsFolder();
     // One more each time that this may have changed a file of the person. Whoever shows a folder reads it again then.
     int filesChanged() const { return changedFiles; }
     const BrowsedDisk& diskToBrowse() const { return browsed; }

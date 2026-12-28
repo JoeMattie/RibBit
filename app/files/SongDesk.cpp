@@ -1064,6 +1064,12 @@ void SongDesk::lookForChosenFolders()
         });
 }
 
+void SongDesk::lookForSongsFolder()
+{
+    if (forSongs.places().isGone)
+        forSongs.lookBeforeUse([] {});
+}
+
 void SongDesk::tellWhichAreGone()
 {
     std::vector<questions::GoneFolder> gone;

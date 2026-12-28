@@ -195,7 +195,39 @@ TEST_CASE("chosen folder for songs: one that was away counts for the next new so
     CHECK(rig.begins() == rig.folders.songs);
     REQUIRE(band.createDirectory().wasOk());
     CHECK(rig.begins() == band);
-    CHECK(rig.desk.chosenSongsFolder() == band); // For the SONG window.
+}
+
+TEST_CASE("chosen folder for songs: the SONG window begins there again after it was away, and Save new saves there")
+{
+    const test::TemporaryFolder stick;
+    const auto band = stick.folder.getChildFile("Band");
+    juce::PropertySet settings;
+    settings.setValue("files.chosenSongFolder", band.getFullPathName());
+    SongsRig rig{settings};
+    test::DeskRig::putOnDisk(rig.song("Tram"), "tram");
+    rig.start();
+    rig.answer("OK");
+    rig.browse();
+    CHECK(rig.shown() == "Tram");
+    REQUIRE(band.createDirectory().wasOk());
+
+    SUBCASE("somebody has chosen a song by then")
+    {
+        rig.songBrowser()->choose(pathTo(rig.song("Tram")));
+        rig.desk.lookForSongsFolder();
+        rig.settle();
+        CHECK(rig.songBrowser()->pathText() == rig.folders.songs.getFullPathName());
+    }
+    SUBCASE("somebody opens the window again")
+    {
+        rig.browse();
+        CHECK(rig.songBrowser()->pathText() == band.getFullPathName());
+        CHECK(rig.shown() == "Usual folder/");
+        rig.desk.saveNew(rig.songBrowser()->folderToSaveIn(), "Bus");
+        rig.settle();
+        CHECK(rig.desk.file() == band.getChildFile("Bus.rib"));
+        CHECK_FALSE(rig.ear.message.contains("not in the Songs folder"));
+    }
 }
 
 TEST_CASE("chosen folder for songs: Save while the app tries a slow folder says that it waits, and goes on after that")

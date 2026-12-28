@@ -130,6 +130,7 @@ private:
     bool followsOpenSong = false; // After Cancel, until somebody chooses another row.
     Path openFile; // Of the open song. Empty when it has none.
     std::vector<Path> openRows; // Of the same song. Links can lead to it as well.
+    Path chosenFolder;          // For songs, in Settings. Empty while there is none, or while it is gone.
     int visited = 0;
     int filesChanged;
     int songsOpened;
