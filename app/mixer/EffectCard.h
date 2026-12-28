@@ -18,7 +18,9 @@ public:
 
     void show(const Effect&);
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
-    void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment, on its radar.
+    bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
+    void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
+    void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.

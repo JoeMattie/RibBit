@@ -235,6 +235,37 @@ TEST_CASE("how much a compressor squashes goes to the screen only while it is wa
     CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
 }
 
+TEST_CASE("how far a pumper is down goes to the screen while the song plays, also when no track goes through")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setEffect(4, Pumper{.depth = PumperDepth{100}})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    const auto next = [&] {
+        rig.engine.takeSquash();
+        rig.loudestOf(480);
+        return rig.engine.takeSquash();
+    };
+    CHECK(next() == SquashOfPlaces{});
+    rig.engine.play({0, 0});
+    const SquashOfPlaces onBeat = next();
+    CHECK(onBeat[4] > 40);
+    CHECK(std::ranges::count(onBeat, 0.0f) == effectPlaceCount - 1);
+    rig.loudestOf(20000);
+    CHECK(next()[4] < 0.1f); // Just before the next beat.
+
+    rig.engine.play({0, 0});
+    REQUIRE(next()[4] > 40);
+    REQUIRE(editor.apply(switchEffect(4, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(next() == SquashOfPlaces{});
+    REQUIRE(editor.apply(switchEffect(4, true)).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(next()[4] > 10);
+    rig.engine.stop();
+    CHECK(next() == SquashOfPlaces{});
+}
+
 TEST_CASE("what goes through a compressor goes to the screen while that one is watched, until the last note is over")
 {
     Editor editor;

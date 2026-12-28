@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../TimeGoesBy.h"
 #include "app.h"
 
 #include "tests/support/Songs.h"
@@ -54,12 +55,11 @@ struct Rig {
         return loudest;
     }
 
-    /// Lets timers go off, as the running app does.
+    /// Lets timers go off, as the running app does. The clock goes forward for it, so nobody really waits.
     static void waitForTimers(int milliseconds = 100)
     {
         juce::Timer::callPendingTimersSynchronously(); // Or an unanswered timer from before holds up the others.
-        juce::Thread::sleep(milliseconds);
-        juce::Timer::callPendingTimersSynchronously();
+        letTimeGoBy(milliseconds);
     }
 
     /// Fills the engine's queue, as when the sound device has stopped for a while. Leaves room for this many

@@ -32,6 +32,12 @@ bool takesSends(const HeardEffect& effect)
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
 }
 
+/// Whether it turns down what goes through it, and has a picture of that.
+bool squashes(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect);
+}
+
 template <typename Settings, typename Sound>
 void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -78,8 +84,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
         const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
         const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
-        const bool showsSquash = watchedCompressors != nullptr
-            && std::holds_alternative<HeardCompressor>(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        const bool showsSquash =
+            watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         Squash squash;
         passage.letThrough(tracks,
             place,
@@ -126,7 +132,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     filter.letThrough(tracks);
     eq.letThrough(tracks, watchedEq);
     compressor.letThrough(tracks, shown, watchedCompressor);
-    pumper.letThrough(tracks, place);
+    pumper.letThrough(tracks, place, shown);
 }
 
 /// A pumper goes by the song and not by the sound, so it stays as it is.
