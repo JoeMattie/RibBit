@@ -154,6 +154,11 @@ bool hasAudibleNotesOf(InstrumentNumber instrument, const Song& song, const Colu
     return false;
 }
 
+Error soundDoesNotStop()
+{
+    return {ErrorKind::refused, "The sound is not responding right now, so the song was not opened. Try again."};
+}
+
 } // namespace
 
 Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, HeardPlayhead& heardToUse,
@@ -507,8 +512,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
         return Error{ErrorKind::refused, *problem};
     constexpr bool otherGoesOn = true;
     if (!stopPlaying(otherGoesOn))
-        return Error{ErrorKind::refused,
-                     "The sound is not responding right now, so the song was not opened. Try again."};
+        return soundDoesNotStop();
     endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
@@ -559,6 +563,18 @@ void Workspace::swapSong(SongAside& other)
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
     tellModeChanged();
+}
+
+Status Workspace::openAside(SongAside& other, Song song, std::optional<int> selectedRow)
+{
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    if (goesOnInBackground() && !engine.stopInBackground())
+        return soundDoesNotStop();
+    background.playing = false; // At once, because what is still heard is not the new song.
+    other = SongAside{std::move(song), selectedRow};
+    followPlayback();
+    return Done{};
 }
 
 /// Catches up with what the song has done in the background.
