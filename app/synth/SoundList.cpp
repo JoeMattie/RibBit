@@ -89,6 +89,14 @@ public:
             std::ranges::find_if(buttons, [&](const auto& button) { return button->getBounds().contains(place); });
         return found == buttons.end() ? nullptr : found->get();
     }
+    // Of this button, in the view.
+    std::optional<juce::Rectangle<int>> areaAt(juce::Point<int> placeInView) const
+    {
+        const auto* button = buttonAt(placeInView);
+        if (button == nullptr)
+            return std::nullopt;
+        return viewport.getLocalArea(&content, button->getBounds());
+    }
 
     void showChosen()
     {
@@ -259,12 +267,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
                     return std::nullopt;
                 return button->folder.name;
             },
-            .areaAt = [this](juce::Point<int> place) -> std::optional<juce::Rectangle<int>> {
-                const auto* button = folders->buttonAt(place);
-                if (button == nullptr)
-                    return std::nullopt;
-                return folders->view().getLocalArea(button->getParentComponent(), button->getBounds());
-            }})
+            .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }})
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
