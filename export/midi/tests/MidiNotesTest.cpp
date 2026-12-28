@@ -270,6 +270,15 @@ TEST_CASE("a glide note starts a note of its own when the Length of the note bef
     CHECK(notesOf(song) == "1: 60 0-400; 2: 64 400-800");
 }
 
+TEST_CASE("a run of pitches is held through the gaps between them, so a glide to another chord goes on with it")
+{
+    Song song = songWith("60[0,4](1) ~60[0,5](1) . .");
+    song.instruments[0].controls = {{"length_ms", 20.0}, {"arpeggio_speed", "1_per_2_steps"}};
+    CHECK(notesOf(song) == "1: 60 0-800, 64 0-225, 65 200-800");
+    song.instruments[0].controls["arpeggio_speed"] = std::string("all_at_once");
+    CHECK(notesOf(song) == "1: 60 0-200, 64 0-200, 60 200-800, 65 200-800");
+}
+
 TEST_CASE("a glide note goes on with a note while any oscillator of its sound is still held")
 {
     const ControlValues shortOne{{"length_sync", "on"}, {"length_steps", "1_steps"}}, longOne{{"waveform", "saw"}};

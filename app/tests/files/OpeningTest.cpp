@@ -649,7 +649,7 @@ TEST_CASE("an edit after the answer is never lost")
 
     SUBCASE("while the other song is read")
     {
-        rig.desk.answer(1); // Lose changes. The keeper has not read the file yet.
+        rig.desk.answer(1, rig.desk.questionNumber()); // Lose changes. The keeper has not read the file yet.
         rig.edit(150);
         rig.settle();
     }
@@ -674,7 +674,7 @@ TEST_CASE("a note that is recorded after the answer is never lost, also when its
         LeavingRig rig{Way::open};
         rig.edit(133);
         rig.leave();
-        rig.desk.answer(1); // Lose changes. The keeper has not read the other song yet.
+        rig.desk.answer(1, rig.desk.questionNumber()); // Lose changes. The keeper has not read the other song yet.
         rig.holdKeyInRecording(std::chrono::milliseconds{later});
         rig.settle();
         CHECK_FALSE(rig.hasLeft());

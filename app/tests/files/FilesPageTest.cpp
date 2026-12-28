@@ -890,6 +890,22 @@ TEST_CASE("a double click on an answer does not answer the next question too")
     }
 }
 
+TEST_CASE("a click on an answer does not answer the next question when its own one goes away first")
+{
+    ClickedPage rig;
+    auto isDeleted = false;
+    rig.desk.ask({.title = "First?", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+    rig.desk.ask({.title = "Next?", .text = "Text", .lines = {}, .answers = {{"Delete", true}, {"Keep"}}, .escape = 1},
+                 {[&isDeleted] { isDeleted = true; }});
+    rig.settle();
+    PageRig::button(*rig.box(), "OK").onClick(); // It counts a moment later.
+    rig.desk.answer(0, rig.desk.questionNumber());
+    rig.settle();
+    CHECK_FALSE(isDeleted);
+    REQUIRE(rig.box() != nullptr);
+    CHECK(rig.box()->getTitle() == "Next?");
+}
+
 TEST_CASE("a double click on Save does not try again when saving has failed")
 {
     ClickedPage rig;

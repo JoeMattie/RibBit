@@ -8,6 +8,7 @@
 #include "synth/voices/Filter.h"
 #include "synth/voices/HeldTime.h"
 #include "synth/voices/Motion.h"
+#include "synth/voices/PlayedNote.h"
 #include "synth/voices/Ramp.h"
 #include "synth/voices/Tone.h"
 
@@ -25,7 +26,7 @@ public:
     void prepare(double newSampleRate);
 
     /// The same seed gives the same noise. For stepsLate, see NoteStart.
-    void start(const Note& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate = 0);
+    void start(const PlayedNote& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate = 0);
 
     /// Slides to a new note without starting again. The voice keeps its own instrument, and its time starts again.
     void glideTo(const Note& note, double stepsLate = 0);
@@ -33,7 +34,7 @@ public:
     /// Plays these pitches from now on, as an arp note does. Nothing starts again.
     void changeChord(const ArpPitches& pitches);
 
-    /// Begins the fade-out. A voice that has not been heard yet ends at once.
+    /// Begins the fade-out. A voice that has not been heard yet ends at once. A pitch of a run stays where it is then.
     void release();
 
     /// Ends the sound within 5 ms, without a click.
@@ -41,7 +42,8 @@ public:
 
     /// Takes in what is in the voice's slot now, and the length of a step. So a knob and the tempo are heard
     /// at once, held or fading. When the slot has another sound, or none, the voice keeps its last settings. The same
-    /// when this oscillator is off there.
+    /// when this oscillator is off there. A pitch that takes turns with others keeps the envelope and the Length with
+    /// which it began.
     void follow(const OscillatorSound* inSlot, double framesPerStep);
 
     /// Whether it can be heard, while it goes on all the same. A voice that sounds already fades in or out. Each start()
@@ -68,6 +70,8 @@ public:
     float lastOutput() const { return output; }
 
 private:
+    /// What has changed counts from here on.
+    void takeInChanges();
     void beginTick();
 
     /// The next samples, all within one tick.

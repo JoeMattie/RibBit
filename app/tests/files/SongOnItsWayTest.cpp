@@ -1,5 +1,7 @@
 #include "AAndBRig.h"
 
+#include <atomic>
+
 using namespace iconsequence;
 using test::a;
 using test::AAndBRig;
@@ -10,6 +12,8 @@ using test::DeskRig;
 // link, and it can take long.
 
 namespace {
+constexpr int untilNoAnswer = 500; // Milliseconds. A busy computer needs some of them for the first checks.
+
 juce::String isNotOpenYet(const juce::String& name)
 {
     return questions::quoted(name + ".rib") + " is not open yet.";
@@ -20,15 +24,18 @@ juce::String waitsForTram()
     return "Waiting for " + questions::quoted("Tram.rib") + " in A.";
 }
 
-// The drive that a link or a file is on. Until it answers, whoever asks where this path leads has to wait.
+// The drive that a link or a file is on. Until it answers, whoever asks where this path leads has to wait. It can still
+// answer the first few times.
 class SilentDrive {
 public:
-    SilentDrive(test::DiskWithOthers& disk, const juce::File& file)
+    SilentDrive(test::DiskWithOthers& disk, const juce::File& file, const juce::File& leadsTo = {}, int looksBefore = 0)
     {
-        disk.insteadOfResolved = [held = answers, path = pathTo(file)](const auto& asked) {
-            if (asked == path)
+        disk.insteadOfResolved = [held = answers, path = pathTo(file), real = pathTo(leadsTo), looksBefore,
+                                  looks = std::make_shared<std::atomic<int>>(0)](const auto& asked) {
+            if (asked == path && ++*looks > looksBefore)
                 held->wait();
-            return std::optional<std::filesystem::path>{};
+            const auto isKnown = !real.empty() && (asked == path || asked == real);
+            return isKnown ? std::optional{real} : std::nullopt;
         };
     }
     ~SilentDrive() { answer(); }
@@ -43,7 +50,7 @@ private:
 
 // Bus is open in A. Ferry is in view, in B, with 120 in its file and 144 on the page.
 struct SlowDrive : AAndBRig {
-    SlowDrive() : AAndBRig({.millisecondsUntilNoAnswer = 150})
+    SlowDrive() : AAndBRig({.millisecondsUntilNoAnswer = untilNoAnswer})
     {
         addSong("Tram");
         show(b);
@@ -173,6 +180,79 @@ TEST_CASE("a link does not bring one file into both songs")
     CHECK(rig.tempoIn("Tram") == tempoOfTram);
 }
 
+TEST_CASE("until the drive says where a link leads, the file behind it does not open in the other song")
+{
+    SlowDrive rig;
+    const auto tram = rig.song("Tram"), link = rig.song("Link");
+    rig.show(a);
+    rig.edit(133);
+    rig.beginSave();
+    rig.show(b);
+    rig.keeper->endSaveBadly(SaveTrouble::other);
+    rig.settle();
+    rig.answer("Other place");
+    // First the app looks what is in the file, and whether B has it. Only the third look, while A is being saved there,
+    // takes long.
+    SilentDrive drive{rig.spareDisk, link, tram, 2};
+    rig.keeper->holdsSavesBack = true;
+    rig.windows->choose(link);
+    REQUIRE(rig.waitUntil([&rig] { return rig.keeper->isSaving(); }));
+
+    rig.desk.open(tram);
+    REQUIRE(rig.waitUntil([&rig] { return rig.isAsked(); }));
+    CHECK(rig.asked() == questions::quoted("Tram.rib") + " was not opened.");
+    rig.desk.answer(0, rig.desk.questionNumber());
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    rig.desk.saveAs(); // The song in view does not have to wait for that drive.
+    CHECK(rig.waitUntil([&rig] { return rig.windows->isOpen(); }));
+    rig.windows->cancel();
+
+    drive.answer();
+    rig.settle();
+    rig.desk.open(tram);
+    rig.settle();
+    CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in A.");
+}
+
+TEST_CASE("with one song, nothing waits for the drive to say where its new file leads")
+{
+    AAndBRig rig;
+    SilentDrive drive{rig.spareDisk, rig.song("Quay")};
+    rig.edit(133);
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Quay");
+    rig.settle();
+    REQUIRE(rig.keeper->isSaving());
+    rig.desk.exportProjectFile();
+    rig.settle();
+    CHECK(rig.windows->isOpen());
+    rig.windows->cancel();
+    drive.answer();
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.tempoIn("Quay") == 133);
+}
+
+TEST_CASE("a late click on Do not open does not answer the question that has come instead")
+{
+    SlowDrive rig;
+    const auto van = rig.addSong("Van");
+    rig.openTramInA(false);
+    rig.desk.open(van);
+    REQUIRE(rig.waitUntil([&rig] { return rig.isAsked(); }));
+    REQUIRE(rig.asked() == isNotOpenYet("Tram"));
+    const auto number = rig.desk.questionNumber();
+    rig.driveAnswers();
+    rig.settle();
+    REQUIRE(rig.asked().contains("lose changes"));
+    rig.desk.answer(1, number); // Here, the second answer is Lose changes.
+    rig.settle();
+    CHECK(rig.asked().contains("lose changes"));
+    rig.answer("Cancel");
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK(rig.tempo() == 144);
+}
+
 TEST_CASE("a drive that does not answer for one song: Do not open lets the other one go on")
 {
     for (const auto whileReading : {false, true}) {
@@ -198,13 +278,13 @@ TEST_CASE("a drive that does not answer for one song: Keep waiting asks again on
         CAPTURE(whileReading);
         SlowDrive rig;
         rig.saveFerryMeanwhile(whileReading);
-        rig.desk.answer(0);
-        rig.goOn(300);
+        rig.desk.answer(0, rig.desk.questionNumber());
+        rig.goOn(untilNoAnswer * 3 / 2);
         CHECK_FALSE(rig.isAsked());
         CHECK(rig.tempoIn("Ferry") == 120);
         rig.desk.newSong();
         CHECK(rig.asked() == isNotOpenYet("Tram"));
-        rig.desk.answer(0);
+        rig.desk.answer(0, rig.desk.questionNumber());
         rig.driveAnswers();
         rig.settle();
         rig.checkBothAreDone();
@@ -228,7 +308,7 @@ TEST_CASE("after a drive that does not answer was given up, another file opens i
     SlowDrive rig;
     rig.addSong("Van");
     rig.openTramInA(false);
-    rig.goOn(300);
+    rig.goOn(untilNoAnswer * 3 / 2);
     CHECK_FALSE(rig.isAsked()); // Nobody has wanted anything else so far.
     rig.desk.newSong();
     REQUIRE(rig.asked() == isNotOpenYet("Tram"));
@@ -268,7 +348,7 @@ TEST_CASE("while a file is on its way into one song, what is pressed for the oth
 
 TEST_CASE("with one song, there is only a word about a drive that does not answer")
 {
-    AAndBRig rig{{.millisecondsUntilNoAnswer = 150}};
+    AAndBRig rig{{.millisecondsUntilNoAnswer = untilNoAnswer}};
     rig.addSong("Tram");
     rig.keeper->holdsReadsBack = true;
     rig.desk.open(rig.song("Tram"));

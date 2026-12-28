@@ -50,14 +50,23 @@ void HeldTime::moveOn(int moreFrames)
     framesAtThisTempo += moreFrames;
 }
 
-std::int64_t HeldTime::framesLeft(const OscillatorSound& settings) const
+void HeldTime::setLength(const OscillatorSound& settings)
 {
-    if (settings.choice<bool>(Control::lengthSync)) {
-        const double steps = settings.chosenAmount(Control::lengthSteps);
-        return steps > 0 ? fromNow(nearestSample((steps - stepsBefore) * stepLength), framesAtThisTempo) : forever;
-    }
+    lengthInSteps.reset();
+    lengthInMs.reset();
+    const double steps = settings.chosenAmount(Control::lengthSteps);
     const auto ms = static_cast<double>(settings[Control::lengthMs]);
-    return isOff(controlInfo(Control::lengthMs), ms) ? forever : fromNow(nextSample(ms * sampleRate / 1000), frames);
+    if (!settings.choice<bool>(Control::lengthSync))
+        lengthInMs = isOff(controlInfo(Control::lengthMs), ms) ? std::nullopt : std::optional(ms);
+    else if (steps > 0)
+        lengthInSteps = steps;
+}
+
+std::int64_t HeldTime::framesLeft() const
+{
+    if (lengthInSteps)
+        return fromNow(nearestSample((*lengthInSteps - stepsBefore) * stepLength), framesAtThisTempo);
+    return lengthInMs ? fromNow(nextSample(*lengthInMs * sampleRate / 1000), frames) : forever;
 }
 
 } // namespace iconsequence

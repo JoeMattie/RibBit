@@ -279,6 +279,7 @@ TEST_CASE("a length in whole steps ends on the sample of the step that is due th
         sequencer.play(startOfSong(song));
         HeldTime held;
         held.prepare(rate);
+        held.setLength(sound);
         std::optional<std::int64_t> end;
         std::optional<int> stop;
         bool isHeld = false;
@@ -301,7 +302,7 @@ TEST_CASE("a length in whole steps ends on the sample of the step that is due th
             if (!isHeld)
                 continue;
             held.setStepLength(framesPerStep(song.tempo, rate));
-            if (const std::int64_t left = held.framesLeft(sound); !end && left < 512 - heardFrom)
+            if (const std::int64_t left = held.framesLeft(); !end && left < 512 - heardFrom)
                 end = from + heardFrom + left;
             held.moveOn(512 - heardFrom);
         }
