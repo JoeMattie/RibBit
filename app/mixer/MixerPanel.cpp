@@ -164,12 +164,15 @@ void MixerPanel::showSong()
 void MixerPanel::showWhatIsInNote()
 {
     const auto isInNote = [this](const ControlName& name) { return context.workspace.valueInNote(name).has_value(); };
+    const auto show = [&](mixer::VolumeControl& control, const ControlName& name) {
+        control.showInNote(isInNote(name), context.workspace.noteFor(name));
+    };
     for (int track = 0; track < trackCount; ++track) {
         auto& strip = *board.strips()[track];
-        strip.showInNote(isInNote(ofTrack(track, "volume")));
+        show(strip, ofTrack(track, "volume"));
         strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
     }
-    board.masterStrip().showInNote(isInNote(mixer::masterVolume()));
+    show(board.masterStrip(), mixer::masterVolume());
 }
 
 void MixerPanel::resized()

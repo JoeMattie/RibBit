@@ -61,7 +61,7 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     rig.deliverChanges();
     CHECK(rig.changes().at("track.1.mute") == ControlValue{std::string{"off"}});
 
-    rig.app.workspace.setArmed(false);
+    rig.app.workspace.tapSlot({0, 0});
     rig.checkThatThePanelShowsTheSong();
 }
 

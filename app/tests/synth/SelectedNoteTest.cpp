@@ -1,0 +1,280 @@
+// What the Synth panel does with an automation note that is only selected. ArmedNoteTest.cpp has the armed one.
+
+#include "../HiddenWindow.h"
+#include "SynthRig.h"
+#include "core/edit/AutomationCommands.h"
+#include "core/edit/InstrumentCommands.h"
+#include "synth/OscillatorChoice.h"
+#include "synth/WaveDrawing.h"
+#include "synth/instruments/ControlTable.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+constexpr SlotPosition place{0, 4}, another{0, 8}, empty{0, 12};
+
+/// The Synth panel with all controls that the app has, and a selected automation note that changes some of them.
+struct SelectedSynth : SynthRig {
+    explicit SelectedSynth(const ControlChanges& changes = {{"instrument.1.cutoff", 400.0}}) : SynthRig(controlTable())
+    {
+        openPage();
+        workspace.showSide(PatternSide::automation);
+        putNote(place, changes);
+        workspace.tapSlot(place);
+        settle();
+        REQUIRE_FALSE(workspace.isArmed());
+        before = app.editor.song();
+        stepsBefore = undoStepsIn(app.editor);
+    }
+
+    void putNote(SlotPosition slot, const ControlChanges& changes)
+    {
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, {.changes = changes})));
+    }
+    ControlChanges changesAt(SlotPosition slot) const { return workspace.shownAutomation().at(slot).changes; }
+    double cutoffInNote() const { return std::get<double>(changesAt(place).at("instrument.1.cutoff")); }
+    int newUndoSteps() { return undoStepsIn(app.editor) - stepsBefore; }
+
+    Workspace& workspace = app.workspace;
+    Song before;
+    int stepsBefore = 0;
+};
+
+const double openCutoff = controlInfo(Control::cutoff).defaultValue;
+
+} // namespace
+
+TEST_CASE("Save as and Copy take the sound of the song, and nothing that a selected note only shows")
+{
+    SelectedSynth rig;
+    REQUIRE(rig.valueOf("cutoff") == 400);
+    for (const auto kind : {SoundFolder::Kind::own, SoundFolder::Kind::song})
+        REQUIRE(rig.instrument.saveAs("Mine", {kind}).ok());
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.own.all().front().sound.controls.empty());
+    REQUIRE(rig.app.editor.song().savedSounds.size() == 1);
+    CHECK(rig.app.editor.song().savedSounds.front().controls.empty());
+
+    rig.instrument.addCopy();
+    rig.settle();
+    REQUIRE(rig.app.editor.song().instruments.size() == 2);
+    CHECK(rig.app.editor.song().instruments.back().controls.empty());
+    CHECK(rig.app.editor.song().instruments.front().controls.empty());
+    CHECK(rig.cutoffInNote() == 400);
+}
+
+TEST_CASE("the panel shows what a selected note changes, with its purple edge, and all else as the song has it")
+{
+    SelectedSynth rig;
+    CHECK(rig.valueOf("cutoff") == 400);
+    for (const auto& info : controlTable()) {
+        CAPTURE(info.id);
+        CHECK(rig.instrument.isInNote(info) == (info.control == Control::cutoff));
+    }
+    CHECK_FALSE(rig.instrument.differsFromPreset()); // Only the note does.
+
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    CHECK(rig.valueOf("cutoff") == openCutoff);
+    CHECK_FALSE(rig.instrument.isInNote(controlInfo(Control::cutoff)));
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a turn of a purple control goes on from what it shows, into the note, as one step to undo")
+{
+    SelectedSynth rig;
+    Pointer finger{*rig.tile("cutoff")};
+    SUBCASE("a drag")
+    {
+        finger.press();
+        for (int move = 0; move < 6; ++move)
+            finger.moveBy(0, -5);
+        finger.release();
+    }
+    SUBCASE("the wheel")
+    {
+        finger.turnWheel(1);
+        finger.turnWheel(1);
+    }
+    SUBCASE("a key") { CHECK(rig.tile("cutoff")->keyPressed(juce::KeyPress{juce::KeyPress::upKey})); }
+    rig.settle();
+    CHECK(rig.cutoffInNote() > 400);
+    CHECK(rig.cutoffInNote() < 1500); // From the song's value it would have stayed at the top.
+    CHECK(rig.valueOf("cutoff") == rig.cutoffInNote());
+    CHECK(rig.app.editor.song().instruments == rig.before.instruments);
+    CHECK(rig.newUndoSteps() == 1);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("Escape gives a purple control the value of the note back, and a double click that of the preset")
+{
+    SelectedSynth rig;
+    HiddenWindow window{*rig.page};
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, -20);
+    REQUIRE(rig.cutoffInNote() > 400);
+    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+    finger.release();
+    CHECK(rig.app.editor.song() == rig.before);
+    Pointer{*rig.tile("cutoff")}.doubleTap();
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.cutoff", openCutoff}});
+}
+
+TEST_CASE("a turn of a control that the selected note does not change goes into the song")
+{
+    SelectedSynth rig;
+    Pointer{*rig.tile("resonance")}.turnWheel(1);
+    rig.settle();
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.cutoff", 400.0}});
+    CHECK(rig.sound().controls.size() == 1);
+    CHECK(rig.sound().controls.contains("resonance")); // And not the Cutoff that is on screen.
+    CHECK(rig.valueOf("cutoff") == 400);
+}
+
+namespace {
+struct Ending {
+    const char* what;
+    void (*act)(SelectedSynth&);
+};
+/// What takes the control out of the hand, because it does not change this note any more.
+const std::vector<Ending> endings{
+    {"a step", [](SelectedSynth& rig) { rig.workspace.stepForward(); }},
+    {"another note that changes the same control", [](SelectedSynth& rig) { rig.workspace.tapSlot(another); }},
+    {"the other side", [](SelectedSynth& rig) { rig.workspace.showSide(PatternSide::notes); }},
+    {"Play", [](SelectedSynth& rig) { rig.workspace.togglePlay(); }},
+    {"the x in the list",
+     [](SelectedSynth& rig) { rig.workspace.takeOutOfNoteAtCursor(*ControlName::from("instrument.1.cutoff")); }},
+};
+} // namespace
+
+TEST_CASE("the rest of a turn of a purple control goes nowhere when that does not go into the note any more")
+{
+    for (const auto& [what, act] : endings) {
+        CAPTURE(what);
+        SelectedSynth rig;
+        rig.putNote(another, {{"instrument.1.cutoff", 800.0}});
+        rig.put(0, 0, noteWith(60)); // Or Play has nothing to play.
+        rig.settle();
+        Pointer finger{*rig.tile("cutoff")};
+        finger.press();
+        finger.moveBy(0, -20);
+        REQUIRE(rig.cutoffInNote() > 400);
+        act(rig);
+        const Song now = rig.app.editor.song();
+        finger.moveBy(0, 30); // Before the page has heard of it.
+        rig.settle();
+        finger.moveBy(0, -20);
+        finger.releaseAfter(0, 40);
+        rig.settle();
+        CHECK(rig.app.editor.song() == now);
+    }
+}
+
+TEST_CASE("a drag that began on the song does not go on into a note that somebody selects meanwhile")
+{
+    SelectedSynth rig;
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, 40);
+    const Song now = rig.app.editor.song();
+    REQUIRE(now.instruments != rig.before.instruments);
+    rig.workspace.tapSlot(place);
+    finger.moveBy(0, 40);
+    finger.release();
+    rig.settle();
+    CHECK(rig.app.editor.song() == now);
+}
+
+TEST_CASE("a control of the song stays in the hand when a note is selected, or left, that does not change it")
+{
+    SelectedSynth rig;
+    Pointer finger{*rig.tile("resonance")};
+    finger.press();
+    finger.moveBy(0, -20);
+    const auto resonance = [&] { return std::get<double>(rig.sound().controls.at("resonance")); };
+    double last = resonance();
+    for (const auto slot : {empty, place}) {
+        rig.workspace.tapSlot(slot);
+        rig.settle();
+        finger.moveBy(0, -20);
+        CHECK(resonance() > last);
+        last = resonance();
+    }
+    finger.release();
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.cutoff", 400.0}});
+}
+
+TEST_CASE("the keys sound as the song has it, and not as a selected note does")
+{
+    SelectedSynth rig{{{"instrument.1.volume", controlInfo(Control::volume).lowest}}};
+    REQUIRE(rig.valueOf("volume") == controlInfo(Control::volume).lowest);
+    const auto key = rig.workspace.pressKey(Pitch{60});
+    CHECK(rig.run(9600) > 0.01f);
+    rig.workspace.letGo(key);
+}
+
+TEST_CASE("a purple Wave takes another wave of the list, and refuses a drawing with a message")
+{
+    SelectedSynth rig{{{"instrument.1.waveform", std::string{"saw"}}}};
+    auto& waves = *rig.choices("waveform");
+    CHECK(buttonNamed(waves, "Wave Saw").getToggleState());
+    press(waves, "Wave Pulse");
+    rig.settle();
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.waveform", std::string{"pulse"}}});
+
+    const Song now = rig.app.editor.song();
+    Ear ear{rig.workspace};
+    WaveDrawing drawing{rig.app, rig.instrument};
+    drawing.begin();
+    CHECK_FALSE(drawing.isOn());
+    CHECK(ear.message.contains("automation note"));
+
+    ear.message.clear();
+    rig.instrument.put(controlInfo(Control::waveform),
+                       {std::string{drawnWaveform}, DrawnWave{"Hill", {0, 5'000}}});
+    CHECK(ear.message.contains("automation note"));
+    CHECK(rig.app.editor.song() == now);
+
+    rig.workspace.tapSlot(empty);
+    drawing.begin();
+    CHECK(drawing.isOn());
+    drawing.cancel();
+}
+
+TEST_CASE("the buttons 1 to 4 mark the oscillators that the note changes, and one of those opens")
+{
+    SelectedSynth rig;
+    for (const int oscillator : {2, 3})
+        rig.instrument.switchOscillator(oscillator, true);
+    rig.instrument.openOscillator(0);
+    rig.putNote(another, {{"instrument.1.oscillator.3.tune", 7.0}, {"instrument.1.oscillator.4.tune", 5.0}});
+    rig.settle();
+    REQUIRE(rig.instrument.oscillator() == 0);
+    rig.workspace.tapSlot(another);
+    rig.settle();
+    const auto button = [&](int number) {
+        auto& choice = find<OscillatorChoice>(*rig.page, "Oscillator");
+        return dynamic_cast<juce::Button*>(choice.getChildComponent(number - 1));
+    };
+    const auto isMarked = [&](int number) { return button(number)->getTitle().contains("changed by the note"); };
+    CHECK(rig.instrument.oscillator() == 2);
+    CHECK(rig.valueOf("tune") == 7);
+    CHECK_FALSE(isMarked(1));
+    CHECK_FALSE(isMarked(2));
+    CHECK(isMarked(3));
+    CHECK(isMarked(4));
+
+    button(1)->onClick(); // From now on the person chooses.
+    rig.settle();
+    CHECK(rig.instrument.oscillator() == 0);
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    CHECK(rig.instrument.oscillator() == 0);
+    CHECK_FALSE(isMarked(3));
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/TypedNumber.h"
+#include "../controls/Workspace.h"
 #include "VolumeFader.h"
 
 namespace iconsequence::mixer {
@@ -35,13 +36,14 @@ public:
     std::function<void()> onGrab;         // A finger or the mouse took hold of the slider.
     std::function<void()> beforeMove;     // Something here is about to change the amount. Call show() first.
     std::function<void()> onLetGo;        // And let go of it.
-    // Escape has taken back a drag that has put this into the armed automation note.
+    // Escape has taken back a drag that has put this into an automation note.
     std::function<void()> onTakeOutOfNote = [] {};
     // The slider was moved, and the amount is the same as before, such as at an end.
     std::function<void(Volume)> onStay = [](Volume) {};
 
-    // Marks it as one that the armed automation note changes.
-    void showInNote(bool);
+    // Marks it as one that the automation note on the controls changes. When what somebody does here goes into another
+    // note than before, or into none, this forgets a drag that was meant for that one.
+    void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
@@ -69,6 +71,7 @@ private:
     void showNumber();
 
     bool isInNote = false, wasInNoteBeforeDrag = false;
+    std::optional<AutomationNoteAt> note; // That it goes into.
     bool isNumberOutdated = false; // It was typed for another amount or another song.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)

@@ -21,11 +21,11 @@ public:
         setWantsKeyboardFocus(false); // The arrow keys walk through all of them, as one control.
         setRadioGroupId(anyRadioGroup, juce::dontSendNotification);
         onClick = [this] {
-            const auto sound = std::exchange(pressedSound, std::nullopt);
+            const auto pressed = std::exchange(pressedOn, std::nullopt);
             const auto* list = findParentComponentOfClass<juce::Viewport>();
             if (list != nullptr && list->isCurrentlyScrollingOnDrag())
                 return;
-            if (sound && !owner.instrument.isStillOn(sound)) {
+            if (pressed && !owner.instrument.isStillOn(pressed)) {
                 owner.refresh();
                 return;
             }
@@ -78,21 +78,21 @@ public:
 protected:
     void mouseDown(const juce::MouseEvent& event) override
     {
-        pressedSound = owner.instrument.oscillatorHere();
+        pressedOn = owner.instrument.controlHere(owner.info);
         juce::Button::mouseDown(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
         juce::Button::mouseUp(event);
-        pressedSound.reset();
+        pressedOn.reset();
     }
 
 private:
     ChoiceButtons& owner;
     int choice;
     bool isPreset = false;
-    std::optional<OpenInstrument::OscillatorAt> pressedSound; // Empty for a screen reader, which presses at once.
+    std::optional<OpenInstrument::ControlAt> pressedOn; // Empty for a screen reader, which presses at once.
 };
 
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)

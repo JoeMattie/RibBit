@@ -106,7 +106,8 @@ void SongVolume::showSong()
     if (std::exchange(shownArmings, armings) != armings || isOtherSong)
         forgetInput();
     show(song.masterVolume);
-    showInNote(context.workspace.valueInNote(mixer::masterVolume()).has_value());
+    showInNote(context.workspace.valueInNote(mixer::masterVolume()).has_value(),
+               context.workspace.noteFor(mixer::masterVolume()));
 }
 
 void SongVolume::paint(juce::Graphics& g)

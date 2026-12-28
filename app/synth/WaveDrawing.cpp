@@ -20,7 +20,7 @@ bool WaveDrawing::canBegin() const
 void WaveDrawing::begin()
 {
     cancel();
-    if (!canBegin() || workspace.refusesWhileArmed()) // An automation note has no room for a drawing.
+    if (!canBegin() || instrument.refusesDrawing())
         return;
     const auto place = *instrument.oscillatorHere();
     begun = Begun{place, *instrument.waveOf(place)};
@@ -97,7 +97,8 @@ void WaveDrawing::takeBackStrokes(const Begun& drawing)
 
 void WaveDrawing::followSong()
 {
-    if (begun && (!instrument.isStillOn(std::optional{begun->place}) || !canBegin()))
+    const auto isWaveInNote = instrument.isInNote(controlInfo(Control::waveform)); // The display shows that one then.
+    if (begun && (isWaveInNote || !instrument.isStillOn(std::optional{begun->place}) || !canBegin()))
         cancel();
 }
 
