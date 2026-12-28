@@ -223,6 +223,53 @@ TEST_CASE("each track goes through by its own amount, and that part is no longer
     CHECK(furthest < 0.00001f);
 }
 
+TEST_CASE("the screen gets all tracks together, each by its amount, and that changes nothing of what is heard")
+{
+    HeardEq eq = asHeard(Eq{});
+    SUBCASE("through a band") { eq = withBand(2, band(Type::bell, 1000, 12, 1)); }
+    SUBCASE("with all bands at 0 dB") {}
+    constexpr int frames = 4000; // Not a whole number of steps, and no more than can be copied.
+    constexpr double seconds = frames / sampleRate;
+    Tracks all(seconds), unwatched(seconds), watched(seconds);
+    for (Tracks* tracks : {&all, &unwatched, &watched})
+        fillWithNoise(*tracks);
+    Amounts amounts{};
+    amounts[1] = {0.25f};
+    amounts[15] = {full};
+    EqEffect first(sampleRate), second(sampleRate), third(sampleRate);
+    run(first, all, eq);
+    run(second, unwatched, eq, amounts);
+    WatchedEq screen;
+    for (int done = 0; done < frames; done += 250) {
+        third.follow(eq, amounts);
+        third.letThrough(watched.part(done, 250), &screen);
+    }
+    CHECK(watched.all() == unwatched.all());
+
+    CHECK(screen.framesHeard() == frames);
+    std::vector<float> left(frames), right(left);
+    screen.copyNewest({left, right});
+    float furthest = 0;
+    const TrackBlocks wet = all.blocks();
+    for (std::size_t frame = 0; frame < left.size(); ++frame)
+        furthest = std::max({furthest,
+            std::abs(left[frame] - 0.25f * wet[1].left[frame] - wet[15].left[frame]),
+            std::abs(right[frame] - 0.25f * wet[1].right[frame] - wet[15].right[frame])});
+    CHECK(furthest < 0.00001f);
+    CHECK(loudest(left) > 0.3f);
+}
+
+TEST_CASE("the screen gets nothing from an EQ that no track goes through")
+{
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.1);
+    fillWithNoise(tracks);
+    WatchedEq screen;
+    effect.follow(withBand(2, band(Type::bell, 1000, 12, 1)), {});
+    effect.letThrough(tracks.blocks(), &screen);
+    CHECK(screen.framesHeard() == 0);
+}
+
 TEST_CASE("nothing clicks while a hand throws a band about")
 {
     std::mt19937 dice(7);
@@ -417,6 +464,52 @@ TEST_CASE("what starts anew sounds the same, whatever came before")
         return tracks.all();
     };
     CHECK(soundAfter(7) == soundAfter(0));
+}
+
+TEST_CASE("after a change of type, an EQ sounds exactly like one that always had it")
+{
+    std::mt19937 dice(5);
+    int different = 0;
+    for (int time = 0; time < 50; ++time) {
+        const float hertz = 100 + static_cast<float>(dice() % 5000);
+        const float decibels = static_cast<float>(dice() % 37) - 18;
+        const HeardEq before = withBand(0, band(time % 2 == 0 ? Type::bell : Type::shelf, hertz, decibels, 1));
+        const HeardEq after = withBand(0, band(Type::pass, hertz, decibels, 1));
+        EqEffect changed(sampleRate), usual(sampleRate);
+        Tracks nothing(0.05), one(0.02), other(0.02);
+        changed.follow(before, allTracks(full));
+        changed.letThrough(nothing.part(0, 480));
+        run(changed, nothing, after);
+        fillWithNoise(one);
+        fillWithNoise(other);
+        run(changed, one, after);
+        run(usual, other, after);
+        different += one.all() == other.all() ? 0 : 1;
+    }
+    CHECK(different == 0);
+}
+
+TEST_CASE("a change of type under a tone does not click and ends on the new filter, also when it changes again")
+{
+    constexpr int start = 24000, soon = start + 240; // Before the first change is over.
+    const auto withType = [](Type type) { return withBand(0, band(type, 110, 9, 1)); };
+    for (const Type last : {Type::pass, Type::bell, Type::shelf}) {
+        CAPTURE(static_cast<int>(last));
+        EqEffect changed(sampleRate), usual(sampleRate);
+        Tracks one(1), other(1);
+        for (Tracks* tracks : {&one, &other})
+            fillWithTone(tracks->blocks()[0], 110, sampleRate, 0.25);
+        run(changed, one, [&](int frame) {
+            const Type type = frame < start ? Type::shelf : frame < soon ? Type::pass : last;
+            changed.follow(withType(type), allTracks(full));
+        }, 120);
+        run(usual, other, withType(last));
+        float furthest = 0;
+        for (std::size_t frame = 36000; frame < 48000; ++frame)
+            furthest = std::max(furthest, std::abs(one.left(0)[frame] - other.left(0)[frame]));
+        CHECK(furthest < 0.0001f);
+        CHECK(levelOfHighs(one) < -75);
+    }
 }
 
 TEST_CASE("a band that moves gets where it was going, also when the steps begin anew on the way")

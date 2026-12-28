@@ -333,6 +333,7 @@ void SynthPage::refresh()
     const auto numberBefore = std::exchange(numberOnPage, number);
     const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
+    const auto songChanged = std::exchange(songsShown, workspace.songsShown()) != workspace.songsShown();
     if (numberChanged || !title->isNamingOpenSound())
         title->showNaming(false);
     if (numberChanged) {
@@ -352,10 +353,9 @@ void SynthPage::refresh()
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (showsSounds)
         instrument.setSolo(false); // Its button is out of view.
-    if (numberChanged || soundChanged || showsSounds)
+    if (numberChanged || soundChanged || songChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
-    controlsInView = showsSounds ? nullptr : workspace.showInPlay(HeardControls::Part::instrument);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
@@ -366,10 +366,9 @@ void SynthPage::refresh()
 
 void SynthPage::heardControlsMoved()
 {
-    if (!controls.isVisible())
-        return;
-    controls.followHeard();
-    title->followHeard();
+    title->followHeard(); // Also beside the list of sounds.
+    if (controls.isVisible())
+        controls.followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this

@@ -7,14 +7,15 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
 
 namespace iconsequence {
 
-/// The sounds and faders that are heard: the ones of the song, and over them what automation notes have changed. The
-/// song itself never changes through this.
+/// The sounds, faders and sends that are heard: the ones of the song, and over them what automation notes have changed.
+/// The song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
 /// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
@@ -49,11 +50,12 @@ public:
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
     const FaderPlaces& faders() const { return faderPlaces; }
+    const HeardRack& rack() const { return heardRack; }
 
 private:
     struct Change {
         bool holds = false;
-        float value = 0;
+        HeardValue value;
         std::optional<float> inSong; ///< To notice when a person changes it. Empty while the oscillator is off.
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
@@ -63,9 +65,10 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
-    void change(std::size_t control, float value, const PlayableSong& song);
-    void write(std::size_t control, float value);
-    void writeToTrack(std::size_t control, float value);
+    bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
+    void change(std::size_t control, HeardValue value, const PlayableSong& song);
+    void write(std::size_t control, HeardValue value);
+    void writeToTrack(std::size_t control, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
@@ -83,12 +86,28 @@ private:
         float value = 0;
     };
     std::vector<ColumnStart> slideStarts; ///< By control.
+
+    /// Tells a slide from every other one of its control, also after a change of the song that leaves it alone.
+    struct Way {
+        float from = 0;
+        float to = 0;
+        std::int64_t begins = 0;
+        std::int64_t ends = 0;
+
+        friend bool operator==(const Way&, const Way&) = default;
+    };
+    /// What has moved a control last, if that was a slide. Only for those that the rack goes by, from firstOfTracks on.
+    std::vector<std::optional<Way>> ways;
+    std::optional<Way> wayOf(std::size_t control) const;
+    void setWay(std::size_t control, const std::optional<Way>& way);
+
     int columnsBegun = 0;                 ///< Since the song started anew.
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
     std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
     FaderPlaces faderPlaces;
+    HeardRack heardRack;
 };
 
 } // namespace iconsequence

@@ -137,6 +137,8 @@ Status removeSkinFile(Disk& disk, const std::filesystem::path& file, const Check
 {
     if (disk.isLink(file))
         return Error{ErrorKind::refused, "Its file is a link to another place. It can be used, but not deleted."};
+    if (auto whyNot = whyItMustStay(disk, file))
+        return std::move(whyNot->error);
     const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
     switch (disk.removeOurs(file, content)) {
     case DiskResult::done:
@@ -361,6 +363,8 @@ void OwnSkins::rename(const look::OwnSkinWithFile& own, const juce::String& newN
         old = lookFor(usedDisk, all, file);
         if (old.now != Now::itself)
             return noFile({}, {SaveTrouble::other, changedByOther});
+        if (const auto whyNot = whyItMustStay(usedDisk, old.file)) // Before there is a third file on that drive.
+            return noFile({}, *whyNot);
         const auto opened = readSkin(usedDisk, old.file, skin.content);
         if (!opened)
             return noFile({}, {SaveTrouble::other, opened.error()});

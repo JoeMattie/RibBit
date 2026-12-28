@@ -29,8 +29,8 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
         return {"The app cannot reach it."};
     if (isOneFolder(disk, folder, usual))
         return {{}, true};
-    if (!disk.canRenameSafely(folder))
-        return {"Files cannot be saved safely on this drive. On a Mac, that is so for many sticks and network drives."};
+    if (!disk.canSaveSafely(folder))
+        return {"Files cannot be saved safely on this drive. On a Mac, that is so for some network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
 }
 } // namespace

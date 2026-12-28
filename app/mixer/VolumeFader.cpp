@@ -25,6 +25,8 @@ void VolumeFader::resized()
 
 void VolumeFader::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     isMoving = false;
     slipped = 0;
     VolumeSlider::mouseDown(event);
@@ -32,6 +34,8 @@ void VolumeFader::mouseDown(const juce::MouseEvent& event)
 
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
+    if (isFromOther(event))
+        return;
     const auto moved = event.position.y - event.mouseDownPosition.y;
     if (!isMoving && std::abs(moved) < tapSlip)
         return;
@@ -57,12 +61,6 @@ void VolumeFader::showLevel(float level)
         return;
     const auto changed = blocks->block(lowest).getUnion(blocks->block(end - 1)).expanded(1);
     repaint(changed.getSmallestIntegerContainer().withX(0).withWidth(getWidth()));
-}
-
-void VolumeFader::showInNote(bool isNowInNote)
-{
-    if (std::exchange(isInNote, isNowInNote) != isNowInNote)
-        repaint();
 }
 
 juce::String VolumeFader::getTooltip()
@@ -121,8 +119,8 @@ void VolumeFader::drawLine(juce::Graphics& g) const
     const auto across = blocks->lineAt(positionOf(getValue()), lineThickness);
     const auto line = across.withX(bar().getX()).withWidth(bar().getWidth());
     const bool isFocused = hasKeyboardFocus(false);
-    const bool hasRing = isFocused || isInNote;
-    g.setColour(isFocused ? look::colour::focus : isInNote ? look::colour::automation : look::fixed::meterGround);
+    const bool hasRing = isFocused || isInNote();
+    g.setColour(isFocused ? look::colour::focus : isInNote() ? look::colour::automation : look::fixed::meterGround);
     g.fillRect(line.expanded(0, hasRing ? look::size::focusRing : darkEdge));
     g.setColour(look::fixed::faderLine);
     g.fillRect(line.reduced(hasRing ? look::size::focusRing : 0, 0));
