@@ -23,4 +23,12 @@ int WheelNotches::add(float reported, bool isSmooth)
     return static_cast<int>(whole);
 }
 
+float movementUp(const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& held)
+{
+    const bool isSideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
+    const float sidewaysUp = held.isShiftDown() ? wheel.deltaX : -wheel.deltaX;
+    const float up = isSideways ? sidewaysUp : wheel.deltaY;
+    return wheel.isReversed ? -up : up; // Reversed is for things that scroll.
+}
+
 } // namespace iconsequence
