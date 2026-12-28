@@ -1,6 +1,9 @@
 set(sources
     DelayEffect.cpp
     EffectRack.cpp
+    EqBandFilter.cpp
+    EqDesign.cpp
+    EqEffect.cpp
     FilterEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
@@ -9,6 +12,8 @@ set(sources
 set(tests
     tests/DelayEffectTest.cpp
     tests/EffectRackTest.cpp
+    tests/EqDesignTest.cpp
+    tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
     tests/MixerTest.cpp
     tests/ReverbEffectTest.cpp)
