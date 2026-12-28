@@ -78,6 +78,7 @@ struct ControlChoice {
     std::string_view name; ///< Shown to the person, in UTF-8.
     double amount = 0;     ///< What the choice stands for, when that is a number, such as 4 steps.
     std::string_view alsoCalled = {}; ///< The same in other words, such as 1/4. Shown where there is room.
+    bool cameLater = false; ///< A file with it needs a newer version number. See SettingRule::laterChoices.
 };
 
 /// A control that only matters while another one has this value.
@@ -97,6 +98,8 @@ struct ControlInfo {
     double lowest = 0;
     double highest = 1;
     double defaultValue = 0;
+    /// What a sound from a file has without this control, when that is not defaultValue. See SettingRule.
+    std::optional<double> whenMissing = std::nullopt;
     ControlScale scale = ControlScale::linear;
     std::span<const ControlChoice> choices = {};
     bool choicesInView = false; ///< Give every choice a button of its own.

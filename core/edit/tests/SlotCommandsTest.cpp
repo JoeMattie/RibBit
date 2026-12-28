@@ -610,7 +610,6 @@ TEST_CASE("an arp note takes its chord along through every edit, and a note that
 {
     Editor editor = editorWith({"ab"});
     Note arpNote{.pitch = Pitch{60}, .arp = ArpPitches()};
-    arpNote.arp->set(0, 0);
     arpNote.arp->set(1, 9);
     REQUIRE(editor.apply(setSlot(shown, {0, 1}, arpNote)).ok());
     const SlotRect both{.track = 0, .step = 0, .tracks = 1, .steps = 2};
@@ -630,7 +629,6 @@ TEST_CASE("one pitch of a chord changes in every selected arp note, and plain no
 {
     Editor editor = editorWith({"a.bc"});
     Note arpNote{.pitch = Pitch{60}, .arp = ArpPitches()};
-    arpNote.arp->set(0, 0);
     arpNote.arp->set(1, 4);
     for (const int step : {1, 2, 4})
         REQUIRE(editor.apply(setSlot(shown, {0, step}, arpNote)).ok());
@@ -638,22 +636,21 @@ TEST_CASE("one pitch of a chord changes in every selected arp note, and plain no
     const SlotRect firstFour{.track = 0, .step = 0, .tracks = 1, .steps = 4};
     REQUIRE(editor.apply(setArpPitch(shown, firstFour, 1, -7)).ok());
     REQUIRE(editor.apply(setArpPitch(shown, firstFour, 4, ArpPitches::furthest)).ok());
-    REQUIRE(editor.apply(setArpPitch(shown, firstFour, 0, std::nullopt)).ok());
     for (const int step : {1, 2}) {
         Note& note = std::get<Note>(expected.at({0, step}));
-        note.arp->set(0, std::nullopt);
         note.arp->set(1, -7);
         note.arp->set(4, ArpPitches::furthest);
     }
     CHECK(gridIn(editor) == expected);
 
     const SlotRect one = SlotRect::single({0, 1});
-    for (std::size_t which = 0; which < ArpPitches::count; ++which)
+    for (std::size_t which = 1; which < ArpPitches::count; ++which)
         REQUIRE(editor.apply(setArpPitch(shown, one, which, std::nullopt)).ok());
     CHECK(std::get<Note>(gridIn(editor).at({0, 1})).arp == ArpPitches());
     const auto before = editor.snapshot();
-    REQUIRE(editor.apply(setArpPitch(shown, SlotRect::single({0, 0}), 0, 3)).ok()); // A plain note.
+    REQUIRE(editor.apply(setArpPitch(shown, SlotRect::single({0, 0}), 1, 3)).ok()); // A plain note.
     CHECK(editor.snapshot() == before);
+    checkRefused(editor, setArpPitch(shown, one, 0, 3)); // The note itself.
     checkRefused(editor, setArpPitch(shown, one, ArpPitches::count, 3));
 }
 

@@ -16,13 +16,13 @@ constexpr int holdWidth = 110;
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
 // Switches something for the whole sound. It counts only for the sound that was open when the press began.
-class SoundSwitch final : public juce::ToggleButton {
+class SoundSwitch final : public WithRightClick<juce::ToggleButton> {
 public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
     SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
-        : juce::ToggleButton(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+        : WithRightClick(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
     {
     }
 
@@ -35,12 +35,12 @@ public:
     void mouseDown(const juce::MouseEvent& event) override
     {
         pressedOn = instrument.soundHere();
-        juce::ToggleButton::mouseDown(event);
+        WithRightClick::mouseDown(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
-        juce::ToggleButton::mouseUp(event);
+        WithRightClick::mouseUp(event);
         pressedOn.reset();
     }
 
@@ -85,6 +85,7 @@ public:
         saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
+        arp.rightClick.action = [this] { return instrument.takeOutOfNote(controlInfo(Control::arpeggio)); };
         naming.onClose = [this] {
             showNaming(false);
             onNamingEnd();
@@ -115,8 +116,10 @@ public:
         drum.refresh();
         arp.refresh();
         const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
-        if (std::exchange(arpIsInNote, isInNote) != isInNote)
+        if (std::exchange(arpIsInNote, isInNote) != isInNote) {
+            arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation) + (isInNote ? howToTakeOutOfNote : ""));
             repaint(); // The ring around it.
+        }
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
