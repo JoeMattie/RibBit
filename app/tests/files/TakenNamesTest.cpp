@@ -872,7 +872,8 @@ TEST_CASE("an instrument stays with its sound when the app had to call that one 
         rig.refuseTheName("B");
         REQUIRE(rig.own->rename({"A"}, "B"));
         rig.saveNew("A", 0.5);
-        instrument.load(rig.own->all().front().sound);
+        const auto chosen = rig.own->all().front();
+        instrument.load(chosen.sound, chosen.number);
         rig.settle();
         REQUIRE(rig.sounds() == "A 0.25, A 2 0.5");
         REQUIRE(instrument.sound()->name == "A");

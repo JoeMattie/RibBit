@@ -83,9 +83,9 @@ void KeyGuide::paintCap(juce::Graphics& g, const Cap& cap) const
     const auto place = cap.place.toFloat();
     g.setColour(look::colour::page);
     g.fillRoundedRectangle(place, 4.0f);
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::hotkey);
     g.fillRoundedRectangle(place.reduced(1.0f), 3.0f);
-    g.setColour(look::colour::textOnBright);
+    g.setColour(look::colour::textOnHotkey);
     // The sign of the tilde is small in every font.
     g.setFont(cap.key == "~" ? look::font::readout() : capFont());
     g.drawText(cap.key, cap.place, juce::Justification::centred, false);

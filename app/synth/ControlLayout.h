@@ -41,6 +41,6 @@ struct WavesAndDisplay {
 };
 inline constexpr int scrollBarOfWaves = 8; // How wide it is.
 inline constexpr int gapInBlock = 4;       // Also between the waves and their scroll bar.
-WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves);
+WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves, int wavesInList);
 
 } // namespace iconsequence::synthpage

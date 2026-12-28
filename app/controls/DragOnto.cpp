@@ -1,4 +1,4 @@
-#include "SongDrag.h"
+#include "DragOnto.h"
 #include "../shell/PageView.h"
 
 namespace iconsequence {
@@ -8,7 +8,7 @@ constexpr int firstPixels = 10; // Less than this is a click, also at the border
 constexpr int edgeThatScrolls = 40;
 constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
-constexpr int stepsBeforeScroll = 15; // So that a song on its way out of the last row in view moves nothing.
+constexpr int stepsBeforeScroll = 15; // So that an entry on its way out of the last row in view moves nothing.
 
 // Everything in it has the same scale as the view.
 juce::Component& pageAround(juce::Component& view)
@@ -21,7 +21,7 @@ juce::Component& pageAround(juce::Component& view)
 }
 } // namespace
 
-class SongDrag::Title final : public juce::Component {
+class MouseCarry::Title final : public juce::Component {
 public:
     explicit Title(const juce::String& text) : words(text)
     {
@@ -29,7 +29,7 @@ public:
         const auto width = juce::GlyphArrangement::getStringWidthInt(look::font::body(), words) + 2 * margin;
         setSize(juce::jmin(width, widest), 30);
         setInterceptsMouseClicks(false, false);
-        setAccessible(false); // It says nothing that the row does not say.
+        setAccessible(false); // It says nothing that the entry does not say.
         setAlwaysOnTop(true);
     }
 
@@ -51,7 +51,7 @@ private:
     const juce::String words;
 };
 
-bool (*SongDrag::isMouseLost)() = [] {
+bool (*MouseCarry::isMouseLost)() = [] {
 #if JUCE_WINDOWS
     return juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown() ||
            !juce::Process::isForegroundProcess();
@@ -60,34 +60,37 @@ bool (*SongDrag::isMouseLost)() = [] {
 #endif
 };
 
-SongDrag::SongDrag(juce::Viewport& viewport, Entries what)
-    : view(viewport), entries(std::move(what)), escape(viewport, [this] { stop(); })
+MouseCarry::MouseCarry(juce::Viewport& from, juce::Viewport& onto)
+    : source(from), targets(onto), escape(from, [this] { stop(); })
 {
-    view.addMouseListener(this, true);
+    source.addMouseListener(this, true);
 }
 
-SongDrag::~SongDrag()
+MouseCarry::~MouseCarry()
 {
-    view.removeMouseListener(this);
+    source.removeMouseListener(this);
 }
 
-void SongDrag::mouseDown(const juce::MouseEvent& event)
+void MouseCarry::mouseDown(const juce::MouseEvent& event)
 {
-    song.reset();
-    hasCarried = false;
-    const auto* all = view.getViewedComponent();
+    const bool isOtherPointerDown = holder && *holder != event.source && holder->isDragging();
+    if (isOtherPointerDown)
+        return;
+    endPress(); // In case the last release never arrived.
+    const auto* all = source.getViewedComponent();
     const auto isOnBar = all != event.eventComponent && !all->isParentOf(event.eventComponent);
     if (isOnBar || !event.source.canHover() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
         return;
     pressed = event.eventComponent;
-    song = entries.songOn(event);
+    holder = event.source;
+    words = take(event);
 }
 
-void SongDrag::mouseDrag(const juce::MouseEvent& event)
+void MouseCarry::mouseDrag(const juce::MouseEvent& event)
 {
-    if (!song)
+    if (!words || holder != event.source)
         return;
-    pointer = event.getEventRelativeTo(&view).getPosition();
+    pointer = event.getEventRelativeTo(&targets).getPosition();
     // The press can have scrolled the view, so its place there says nothing.
     if (title == nullptr && event.getDistanceFromDragStart() < firstPixels)
         return;
@@ -96,70 +99,77 @@ void SongDrag::mouseDrag(const juce::MouseEvent& event)
     follow();
 }
 
-void SongDrag::begin()
+void MouseCarry::begin()
 {
-    title = std::make_unique<Title>(song->title);
-    pageAround(view).addAndMakeVisible(*title);
+    title = std::make_unique<Title>(*words);
+    pageAround(source).addAndMakeVisible(*title);
     hasCarried = true;
     stepsNearEdge = 0;
     escape.pressed();
     startTimerHz(stepsPerSecond);
 }
 
-void SongDrag::follow()
+void MouseCarry::follow()
 {
     constexpr juce::Point<int> besidePointer{14, 10};
-    scrolledTo = view.getViewPosition();
+    scrolledTo = targets.getViewPosition();
     auto& page = *title->getParentComponent();
-    title->setTopLeftPosition(page.getLocalPoint(&view, pointer) + besidePointer);
-    const auto isInView = view.getLocalBounds().withWidth(view.getMaximumVisibleWidth()).contains(pointer);
-    auto now = isInView ? entries.folderAt(pointer) : std::filesystem::path{};
-    if (std::exchange(under, now) != now)
+    title->setTopLeftPosition(page.getLocalPoint(&targets, pointer) + besidePointer);
+    const auto isInView = targets.getLocalBounds().withWidth(targets.getMaximumVisibleWidth()).contains(pointer);
+    if (pointAt(isInView ? std::optional{pointer} : std::nullopt))
         changed();
 }
 
-void SongDrag::timerCallback()
+void MouseCarry::timerCallback()
 {
     if (pressed == nullptr) { // Then nobody hears of the release.
         stop();
         return escape.released();
     }
-    const auto isBeside = pointer.x < 0 || pointer.x >= view.getWidth();
-    const auto isNearEdge = pointer.y < edgeThatScrolls || pointer.y >= view.getHeight() - edgeThatScrolls;
+    const auto isBeside = pointer.x < 0 || pointer.x >= targets.getWidth();
+    const auto isNearEdge = pointer.y < edgeThatScrolls || pointer.y >= targets.getHeight() - edgeThatScrolls;
     stepsNearEdge = isNearEdge && !isBeside ? stepsNearEdge + 1 : 0;
     if (stepsNearEdge > stepsBeforeScroll)
-        view.autoScroll(pointer.x, pointer.y, edgeThatScrolls, fastestScroll);
-    follow(); // The wheel and a folder that is read again move the entries as well.
+        targets.autoScroll(pointer.x, pointer.y, edgeThatScrolls, fastestScroll);
+    follow(); // The wheel and a list that is read again move the entries as well.
 }
 
-void SongDrag::mouseUp(const juce::MouseEvent& event)
+void MouseCarry::mouseUp(const juce::MouseEvent& event)
 {
+    if (holder != event.source)
+        return;
     if (!hasCarried)
-        return song.reset();
+        return endPress();
     if (title != nullptr && isMouseLost())
         stop();
     if (title != nullptr) {
         // A JUCE list hears of the release first. It can choose a row then, and scroll to it.
-        view.setViewPosition(scrolledTo);
-        pointer = event.getEventRelativeTo(&view).getPosition();
+        targets.setViewPosition(scrolledTo);
+        pointer = event.getEventRelativeTo(&targets).getPosition();
         follow();
     }
-    const auto what = std::exchange(song, std::nullopt);
-    const auto folder = under;
-    stop();
-    hasCarried = false;
-    escape.released();
+    const auto drop = whatToDrop();
+    endPress();
     changed();
-    if (what && !folder.empty())
-        dropped(what->path, folder);
+    if (drop)
+        drop();
 }
 
-void SongDrag::stop()
+void MouseCarry::endPress()
+{
+    stop();
+    holder.reset();
+    if (std::exchange(hasCarried, false))
+        escape.released();
+}
+
+void MouseCarry::stop()
 {
     stopTimer();
     title.reset();
-    song.reset();
-    if (!std::exchange(under, {}).empty())
+    words.reset();
+    forget();
+    if (pointAt(std::nullopt))
         changed();
 }
 

@@ -45,7 +45,8 @@ private:
 juce::String nameOf(const juce::Component&);
 juce::Button& buttonNamed(juce::Component& parent, const juce::String& name);
 void press(juce::Component& parent, const juce::String& name);
-juce::String reallyDelete(const juce::String& sound); // The question before this one is deleted.
+// The question before this one is deleted.
+juce::String reallyDelete(const juce::String& sound, const juce::String& folder = "Custom 1");
 
 int undoStepsIn(Editor&);
 
@@ -59,6 +60,8 @@ struct SynthRig : Rig {
 
     SynthPage& openPage(SynthPage::Shows = SynthPage::Shows::controls);
     void closePage() { page.reset(); }
+    // Opens the folder of the sound with this name in the list, and presses the sound.
+    void pressInList(const juce::String& name);
 
     // Delivers the messages that the app would get from its message loop.
     void settle();
@@ -70,6 +73,10 @@ struct SynthRig : Rig {
     ChoiceButtons* choices(std::string_view id);
     juce::Button& inTitle(const juce::String& name) { return buttonNamed(page->titleRow(), name); }
     juce::String shownSoundName(); // On the button in the title row.
+
+    // Switches Armed on for the automation note in step 5 of the first track, and puts one there first if there is none.
+    void armNote();
+    ControlChanges inArmedNote() const { return app.workspace.shownAutomation().at(app.workspace.cursor()).changes; }
 
     // Whether anything can still be heard after the time that the longest fade-out here takes.
     bool isStillSounding();

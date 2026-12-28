@@ -1,0 +1,289 @@
+// The sends of the tracks and the settings of the effects, in both parts of the mixer.
+
+#include "FaderMouse.h"
+#include "MixerRig.h"
+
+using namespace iconsequence;
+using test::FaderMouse;
+using test::MixerRig;
+
+namespace {
+struct EffectsRig : MixerRig {
+    const Effect& effect(int place) const { return app.editor.song().effects[static_cast<std::size_t>(place - 1)]; }
+    const Delay& delay(int place = 1) const { return std::get<Delay>(effect(place)); }
+    int sent(int track, int place) const
+    {
+        return settings(track - 1).sends[static_cast<std::size_t>(place - 1)].value();
+    }
+
+    juce::Button& add(int place) { return test::find(*panel, "Add a delay to FX " + juce::String(place)); }
+    juce::Button& remove(int place) { return test::find(*panel, "Remove FX " + juce::String(place)); }
+    void press(juce::Button& button)
+    {
+        button.onClick();
+        deliverChanges();
+    }
+};
+
+const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
+} // namespace
+
+TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
+{
+    EffectsRig rig;
+    for (int place = 1; place <= effectPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(rig.add(place).isVisible() == (place > 1));
+        CHECK(rig.remove(place).isVisible() == (place == 1));
+        for (const auto& name : settingNames)
+            CHECK(rig.setting(place, name).isVisible() == (place == 1));
+        for (int track = 1; track <= trackCount; ++track) {
+            CHECK(rig.send(track, place).amount() == 0);
+            CHECK(rig.send(track, place).isEnabled() == (place == 1));
+        }
+    }
+    const auto says = [&](const juce::String& name) {
+        auto& box = rig.setting(1, name);
+        return box.getTextFromValue(box.getValue());
+    };
+    CHECK(says("Left") == "2 steps");
+    CHECK(says("Right") == "3 steps");
+    CHECK(says("Repeats") == "30%");
+    CHECK(says("High cut") == "4 kHz");
+    CHECK(says("Volume") == "70%");
+}
+
+TEST_CASE("each send changes its own amount and no other, and one drag is one step to undo")
+{
+    for (const auto& [track, place] : {std::pair{1, 1}, {7, 3}, {16, 8}}) {
+        CAPTURE(track);
+        CAPTURE(place);
+        EffectsRig rig;
+        for (int other = 2; other <= effectPlaceCount; ++other)
+            rig.press(rig.add(other));
+        Song expected = rig.app.editor.song();
+        FaderMouse{rig.send(track, place)}.drag(-105.0f); // 100 count, because the first 5 can still be a tap.
+        CHECK(rig.sent(track, place) == 50);
+        expected.tracks[static_cast<std::size_t>(track - 1)].sends[static_cast<std::size_t>(place - 1)] = Volume{50};
+        CHECK(rig.app.editor.song() == expected);
+
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.sent(track, place) == 0);
+        CHECK(rig.send(track, place).amount() == 0);
+        rig.app.workspace.redo();
+        rig.deliverChanges();
+        CHECK(rig.send(track, place).amount() == 50);
+    }
+}
+
+TEST_CASE("a tap on a box changes nothing, also with an unsteady hand")
+{
+    EffectsRig rig;
+    const Song before = rig.app.editor.song();
+    for (auto* box : {&rig.send(1, 1), &rig.setting(1, "Left"), &rig.setting(1, "High cut")}) {
+        FaderMouse mouse{*box};
+        mouse.press(10.0f);
+        mouse.moveTo(7.0f);
+        mouse.moveTo(13.0f);
+        mouse.release();
+    }
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("each setting changes only what it is called")
+{
+    EffectsRig rig;
+    const auto dragUp = [&](const juce::String& name) {
+        rig.app.workspace.change(setEffect(0, Delay{}));
+        rig.deliverChanges();
+        FaderMouse{rig.setting(1, name)}.drag(-500.0f);
+        return rig.delay();
+    };
+    Delay expected;
+    expected.left = EchoSteps{EchoSteps::highest};
+    CHECK(dragUp("Left") == expected);
+    expected = {};
+    expected.right = EchoSteps{EchoSteps::highest};
+    CHECK(dragUp("Right") == expected);
+    expected = {};
+    expected.repeats = Repeats{Repeats::highest};
+    CHECK(dragUp("Repeats") == expected);
+    expected = {};
+    expected.highCut = HighCut{HighCut::highest};
+    CHECK(dragUp("High cut") == expected);
+    expected = {};
+    expected.volume = Volume{Volume::highest};
+    CHECK(dragUp("Volume") == expected);
+}
+
+TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows again what it has set")
+{
+    EffectsRig rig;
+    auto& box = rig.setting(1, "High cut");
+    juce::StringArray texts;
+    int last = 0;
+    for (int notch = juce::roundToInt(box.getMinimum()); notch <= juce::roundToInt(box.getMaximum()); ++notch) {
+        CAPTURE(notch);
+        box.setValue(notch, juce::sendNotificationSync);
+        const int hertz = rig.delay().highCut.value();
+        CHECK(hertz > last);
+        last = hertz;
+        rig.deliverChanges();
+        CHECK(box.amount() == notch);
+        texts.add(box.getTextFromValue(notch));
+    }
+    CHECK(texts[0] == "200 Hz");
+    CHECK(texts[1] == "220 Hz");
+    CHECK(texts[14] == "1 kHz");
+    CHECK(texts[22] == "2.5 kHz");
+    CHECK(texts[texts.size() - 1] == "20 kHz");
+}
+
+TEST_CASE("turns of the wheel over a box are one step to undo until another one moves")
+{
+    EffectsRig rig;
+    FaderMouse send{rig.send(3, 1)}, repeats{rig.setting(1, "Repeats")}, left{rig.setting(1, "Left")};
+    send.turnWheel(1);
+    send.turnWheel(1);
+    CHECK(rig.sent(3, 1) == 10);
+    repeats.turnWheel(1);
+    CHECK(rig.delay().repeats == Repeats{34});
+    left.turnWheel(1);
+    CHECK(rig.delay().left == EchoSteps{3});
+
+    rig.app.workspace.undo();
+    CHECK(rig.delay() == Delay{.repeats = Repeats{34}});
+    rig.app.workspace.undo();
+    CHECK(rig.delay() == Delay{});
+    CHECK(rig.sent(3, 1) == 10);
+    rig.app.workspace.undo();
+    CHECK(rig.sent(3, 1) == 0);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("arrow keys change a box by the smallest amount, and a double-click returns it to its usual one")
+{
+    EffectsRig rig;
+    auto& send = rig.send(2, 1);
+    auto& left = rig.setting(1, "Left");
+    CHECK(send.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    CHECK(rig.sent(2, 1) == 1);
+    CHECK(left.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+    CHECK(rig.delay().left == EchoSteps{3});
+    FaderMouse{send}.doubleClick();
+    CHECK(rig.sent(2, 1) == 0);
+    FaderMouse{left}.doubleClick();
+    CHECK(rig.delay().left == Delay{}.left);
+}
+
+TEST_CASE("an effect can be put in and taken out, with Undo, and the sends to its place stay")
+{
+    EffectsRig rig;
+    rig.press(rig.add(4));
+    CHECK(rig.effect(4) == Effect{Delay{}});
+    CHECK(rig.setting(4, "Left").isVisible());
+    CHECK(rig.send(1, 4).isEnabled());
+    FaderMouse{rig.send(1, 4)}.drag(-65.0f);
+    CHECK(rig.sent(1, 4) == 30);
+
+    rig.press(rig.remove(4));
+    CHECK(rig.effect(4) == Effect{NoEffect{}});
+    CHECK_FALSE(rig.setting(4, "Left").isVisible());
+    CHECK(rig.add(4).isVisible());
+    CHECK_FALSE(rig.send(1, 4).isEnabled());
+    CHECK(rig.send(1, 4).amount() == 30);
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(4) == Effect{Delay{}});
+    CHECK(rig.send(1, 4).isEnabled());
+}
+
+TEST_CASE("undo or another song while a box is held sticks, until the box is pressed again")
+{
+    for (const bool isSend : {false, true})
+        for (const bool opensSong : {false, true}) {
+            CAPTURE(isSend);
+            CAPTURE(opensSong);
+            EffectsRig rig;
+            auto& box = isSend ? rig.send(1, 1) : rig.setting(1, "Volume");
+            const int usual = box.amount();
+            FaderMouse mouse{box};
+            mouse.press(100.0f);
+            mouse.moveTo(60.0f);
+            REQUIRE(box.amount() != usual);
+            if (opensSong)
+                REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
+            else
+                rig.app.workspace.undo();
+            const Song after = rig.app.editor.song();
+            mouse.moveTo(20.0f);
+            mouse.release();
+            CHECK(rig.app.editor.song() == after);
+            CHECK(box.amount() == usual);
+            mouse.drag(-45.0f);
+            CHECK(box.amount() > usual);
+        }
+}
+
+TEST_CASE("taking an effect out while one of its settings is held leaves the place empty")
+{
+    EffectsRig rig;
+    FaderMouse mouse{rig.setting(1, "Volume")};
+    mouse.press(100.0f);
+    mouse.moveTo(60.0f);
+    rig.app.workspace.change(setEffect(0, NoEffect{}));
+    mouse.moveTo(20.0f);
+    mouse.release();
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+}
+
+TEST_CASE("the panel may close while a box is held, and that ends the step to undo")
+{
+    EffectsRig rig;
+    FaderMouse mouse{rig.send(1, 1)};
+    mouse.press(100.0f);
+    mouse.moveTo(60.0f);
+    const int sent = rig.sent(1, 1);
+    REQUIRE(sent > 0);
+    rig.panel.reset();
+    CHECK(rig.sent(1, 1) == sent);
+    rig.app.workspace.undo();
+    CHECK(rig.sent(1, 1) == 0);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("every box lies in its part of the mixer, and none covers another")
+{
+    EffectsRig rig;
+    for (int place = 2; place <= effectPlaceCount; ++place)
+        rig.press(rig.add(place));
+    const auto check = [](juce::Component& part) {
+        std::vector<juce::Rectangle<int>> places;
+        const std::function<void(juce::Component&)> collect = [&](juce::Component& component) {
+            for (auto* child : component.getChildren()) {
+                if (dynamic_cast<juce::Slider*>(child) != nullptr || dynamic_cast<juce::Button*>(child) != nullptr ||
+                    dynamic_cast<juce::Label*>(child) != nullptr) {
+                    if (child->isVisible())
+                        places.push_back(part.getLocalArea(child, child->getLocalBounds()));
+                } else {
+                    collect(*child);
+                }
+            }
+        };
+        collect(part);
+        for (std::size_t one = 0; one < places.size(); ++one) {
+            CAPTURE(places[one].toString());
+            CHECK(part.getLocalBounds().contains(places[one]));
+            CHECK(places[one].getHeight() >= 20);
+            for (std::size_t other = one + 1; other < places.size(); ++other)
+                CHECK_FALSE(places[one].intersects(places[other]));
+        }
+        return static_cast<int>(places.size());
+    };
+    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
+    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
+    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 1));
+}

@@ -31,7 +31,7 @@ private:
     const SoundOutput& sound;
     const Room room;
     juce::String words; // What is drawn. The title is the whole sentence.
-    juce::Colour colour;
+    look::ColourName colour = &look::Skin::text;
     bool announcedClose = false;
     bool announcedDroppingOut = false;
     int secondsWithoutOverload = 0;

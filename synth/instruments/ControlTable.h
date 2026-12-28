@@ -117,7 +117,8 @@ std::span<const ControlInfo> controlTable();
 
 const ControlInfo& controlInfo(Control control);
 
-/// What another oscillator can take over from this one: all that the table knows but the settings of the whole sound.
+/// What another oscillator can take over from this one: its drawn wave, and all that the table knows but the settings of
+/// the whole sound.
 ControlValues settingsOfOneOscillator(const ControlValues& settings,
                                       std::span<const ControlInfo> controls = controlTable());
 
@@ -191,7 +192,7 @@ public:
 
 private:
     void take(const ControlValues& settings);
-    void chooseWave();
+    void chooseWave(const ControlValues& settings);
 
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;

@@ -14,12 +14,11 @@ using namespace iconsequence;
 using test::laterFile;
 using test::with;
 
-// Drawn waves and a setting called detune are only planned, and so are their names here. Songs that have them must
-// survive in this version, which will be out there by then.
+// How the releases before drawn waves treat a song that has them, and a setting called detune, which is made up.
 
 namespace {
 
-const SoundRules& rules = test::synthRules();
+const SoundRules rules = test::rulesBeforeDrawnWaves();
 const std::vector<std::string> newerParts{
     "Instrument 1: drawn_wave, waveform, synthVersion",
     "Instrument 1, oscillator 2: detune, drawn_wave, waveform",

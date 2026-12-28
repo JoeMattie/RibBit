@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "synth/mix/EffectRack.h"
 #include "synth/mix/Limiter.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -40,16 +41,25 @@ struct MetronomeClick {
     Volume volume{Volume::highest};
 };
 
-/// Applies MUTE, SOLO and the track volumes, adds the tracks together, applies the master volume and keeps the
-/// result at or below -1 dBFS. Safe on the sound thread.
+/// What the mixer goes by. Only for the time of one call.
+struct MixSettings {
+    FaderPlaces faders;
+    const std::array<TrackSettings, trackCount>& tracks; ///< Of the song. Only what they send counts here.
+    const EffectPlaces& effects;
+    double stepFrames; ///< The length of a step now, for the effects.
+};
+
+/// Applies MUTE, SOLO and the track volumes, adds the tracks and what comes back from the effects together, applies
+/// the master volume and keeps the result at or below -1 dBFS. Safe on the sound thread, apart from the constructor.
 class Mixer {
 public:
-    explicit Mixer(double sampleRate);
+    Mixer(double sampleRate, int mostFrames);
 
-    /// Replaces what is in `out`. All blocks have the same length. `earlier` is what each track still plays of
-    /// a song that was open before. It has its faders in it already, so `wanted` leaves it alone.
-    /// Only its own volume and the limiter change `click`, and it shows on no track.
-    Levels mix(const FaderPlaces& wanted,
+    /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders,
+    /// and stay like that. `earlier` is what each track still plays of a song that was open before. It has its faders
+    /// in it already, so the settings leave it alone. Only its own volume and the limiter change `click`, and it shows
+    /// on no track and goes to no effect.
+    Levels mix(const MixSettings& settings,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         StereoBlock out,
@@ -58,8 +68,18 @@ public:
     /// What each track is multiplied by now, with the master volume.
     std::array<float, trackCount> faders() const;
 
-    /// The next mix starts with its settings instead of moving there, as when another song is opened.
-    void startAfresh() { isFirstMix = true; }
+    /// Another song is opened. The next mix starts with its settings instead of moving there, and the effects end.
+    void leaveSong();
+
+    /// The next mix starts with its settings in the same song. The effects ring on, and while they do, the master
+    /// volume still moves, because a jump would click.
+    void startAfresh();
+
+    /// Ends what still comes back from the effects with a short fade.
+    void endEffects() { effects.end(masterGain.now()); }
+
+    /// Whether the effects have nothing left to play, also not after a gap.
+    bool isSilent() const { return effects.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead.
     int delayFrames() const { return limiter.delayFrames(); }
@@ -67,7 +87,9 @@ public:
 private:
     int gainFrames;
     bool isFirstMix = true;
+    bool masterJumps = true; ///< In the first mix.
     std::array<SmoothGain, trackCount> gains;
+    EffectRack effects;
     SmoothGain masterGain;
     SmoothGain clickGain;
     Limiter limiter;

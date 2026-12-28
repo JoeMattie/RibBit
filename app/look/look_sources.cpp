@@ -2,3 +2,4 @@
 #include "Look.cpp"
 #include "NoteColours.cpp"
 #include "SilentTrackText.cpp"
+#include "Skins.cpp"
