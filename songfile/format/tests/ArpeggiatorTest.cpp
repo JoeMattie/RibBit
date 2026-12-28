@@ -268,6 +268,52 @@ TEST_CASE("a release that does not know the arpeggiator says that the file is ne
     CHECK(openedSong(written).song.instruments[0].controls == sample.instruments[0].controls);
 }
 
+TEST_CASE("a file has a newer version only with one of the later speeds, wherever that is, and all of them come back")
+{
+    const SettingRule& speeds = *rules.find("arpeggio_speed");
+    REQUIRE(speeds.laterChoices.size() == 14);
+    for (const std::string& speed : speeds.choices) {
+        CAPTURE(speed);
+        const bool isLater = isLaterChoice(speeds, speed);
+        const bool isUsual = ControlValue(speed) == speeds.startingValue;
+        const std::string sound = textOf({{"arpeggio_speed", speed}});
+        CHECK(has(sound, version(isLater ? 7 : isUsual ? soundFile.plainVersion : 6)));
+        CHECK(has(sound, "\"oldestReader\": 1,"));
+        CHECK(opened(sound).sound.controls.at("arpeggio_speed") == ControlValue(speed));
+        CHECK_FALSE(opened(sound).report.keepOriginal());
+
+        Song inSound = makeNewSong(), saved = makeNewSong(), automated = makeNewSong(), own = makeNewSong();
+        inSound.instruments[0].controls["arpeggio_speed"] = speed;
+        saved.savedSounds = {{.name = "Saved", .controls = {{"arpeggio_speed", speed}}}};
+        automated.patterns[0].automation[{0, 4}].changes = {{"instrument.1.arpeggio_speed", speed}};
+        own.patterns[0].automation[{0, 4}].changes = {{"own_instrument.3.arpeggio_speed", speed}};
+        const int withSound = isUsual ? songFile.plainVersion : 10;
+        for (const auto& [song, before] : {std::pair{&inSound, withSound}, {&saved, withSound},
+                 {&automated, automationVersion}, {&own, automationVersion}}) {
+            const Song finished = finishedSong(*song, rules);
+            const std::string text = songToText(finished, rules).value();
+            CHECK(has(text, version(isLater ? 13 : before)));
+            CHECK(has(text, "\"oldestReader\": 2,"));
+            CHECK(openedSong(text).song == finished);
+            CHECK_FALSE(openedSong(text).report.keepOriginal());
+        }
+    }
+}
+
+TEST_CASE("test 54 says that a file with a later speed is newer, and gives the speed back")
+{
+    const SoundRules older = test::rulesOfTest54();
+    Song sample = openedSong(test::fileWithArpeggiator("Sample.rib")).song;
+    sample.instruments[0].controls["arpeggio_speed"] = "4_per_3_steps";
+    const std::string text = songToText(sample, rules).value();
+    CHECK(has(text, version(songFile.laterSpeedVersion)));
+    const OpenedSong song = openedSong(text, older);
+    CHECK(openingMessage(song.report, songFile) ==
+          "This song was made with a newer version. Some of it will be missing or sound different.");
+    CHECK(song.report.keepOriginal()); // So Save asks for a new name.
+    CHECK(song.song.instruments[0].controls == sample.instruments[0].controls);
+}
+
 TEST_CASE("settings of the arpeggiator that are missing or wrong are put right")
 {
     const OpenedSound some = openedWith(R"("arpeggio": "on", "arpeggio_2": 4)");

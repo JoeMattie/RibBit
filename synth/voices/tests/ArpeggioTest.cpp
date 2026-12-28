@@ -79,6 +79,15 @@ Pitches heard(const Recorder& recorder, int partsInStep = 1)
     return found;
 }
 
+/// Which of these pitches is loudest between two moments, which count in steps.
+int loudestOf(const Pitches& pitches, const Recorder& recorder, double from, double to)
+{
+    const auto sound = recorder.sound(from * secondsInStep, (to - from) * secondsInStep);
+    return *std::ranges::max_element(pitches, {}, [&](int semitones) {
+        return levelAt(sound, hertzOf(Pitch{typed}) * std::exp2(semitones / 12.0));
+    });
+}
+
 void recordSteps(Recorder& recorder, double steps)
 {
     recorder.record(static_cast<int>(std::lround(steps * recorder.framesPerStep)));
@@ -182,15 +191,27 @@ TEST_CASE("an arp note plays its own chord, whether Arp is on or off, and takes 
     CHECK(heardInNote(arpeggio("1_per_step", {0, 5, -7}), 3, 1, withChord(noteOf(typed), {})) == Pitches{0, 0, 0});
 }
 
-TEST_CASE("Speed is how many pitches there are in a step")
+TEST_CASE("Speed is how many pitches there are in how many steps, counted from the start of the note")
 {
-    for (const int inStep : {1, 2, 3, 4, 6, 8}) {
-        const std::string speed = std::to_string(inStep) + "_per_step";
-        CAPTURE(speed);
-        const Pitches found = heardInNote(arpeggio(speed.c_str(), {0, 12, 5}), 2, inStep);
-        REQUIRE(static_cast<int>(found.size()) == 2 * inStep);
-        for (std::size_t index = 0; index < found.size(); ++index)
-            CHECK(found[index] == std::array{0, 12, 5}[index % 3]);
+    constexpr int turns = 7;
+    constexpr double beside = 0.01; // In steps, as is the next one.
+    constexpr double piece = 0.06;
+    const Pitches pitches{0, 12, 5, -7, 9};
+    for (const ControlChoice& speed : controlInfo(Control::arpeggioSpeed).choices) {
+        if (speed.amount == 0)
+            continue;
+        CAPTURE(speed.id);
+        Recorder recorder({sineWith(arpeggio(std::string(speed.id).c_str(), pitches))});
+        recorder.start(noteOf(typed));
+        recordSteps(recorder, turns / speed.amount);
+        for (int turn = 0; turn < turns; ++turn) {
+            CAPTURE(turn);
+            const double from = turn / speed.amount + beside;
+            const double to = (turn + 1) / speed.amount - beside;
+            const int wanted = pitches[static_cast<std::size_t>(turn) % pitches.size()];
+            CHECK(loudestOf(pitches, recorder, from, from + piece) == wanted);
+            CHECK(loudestOf(pitches, recorder, to - piece, to) == wanted);
+        }
     }
 }
 

@@ -20,7 +20,7 @@ SoundRules rulesBeforeDrawnWaves();
 /// What releases knew before the control Width: test 43 and all before it.
 SoundRules rulesBeforeWidth();
 
-/// What test 54 knew, the first release with an arpeggiator. Its new sounds had another speed.
+/// What test 54 knew, the first release with an arpeggiator. It had seven speeds, and its new sounds another one.
 SoundRules rulesOfTest54();
 
 /// What releases knew that had four oscillators and no arpeggiator.

@@ -502,9 +502,29 @@ bool hasLateSetting(const SoundSettings& settings, const SoundRules& rules)
     });
 }
 
+bool hasLaterChoice(const SoundSettings& settings, const SoundRules& rules)
+{
+    return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
+        const auto setting = settings.find(rule.id);
+        return setting != settings.end() && isLaterChoice(rule, setting->second);
+    });
+}
+
+bool givesLaterChoice(const Pattern& pattern, const SoundRules& rules)
+{
+    const auto isLater = [&](const auto& change) {
+        const SettingRule* rule = ruleForControl(change.first, rules);
+        return rule && isLaterChoice(*rule, change.second);
+    };
+    return std::ranges::any_of(
+        pattern.automation, [&](const auto& entry) { return std::ranges::any_of(entry.second.changes, isLater); });
+}
+
 /// The number of the newest thing in the sound, so that older releases open all other files without a message.
 int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules, bool arpIsPlayed)
 {
+    if (hasLaterChoice(sound.controls, rules))
+        return kind.laterSpeedVersion;
     if (needsArpeggiatorInFile(sound.controls, rules, arpIsPlayed))
         return kind.arpeggiatorVersion;
     const auto hasDrawnWave = [](const SoundSettings& settings) {
@@ -566,6 +586,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = automationVersion;
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);
+    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return givesLaterChoice(pattern, rules); }))
+        version = std::max(version, songFile.laterSpeedVersion);
     const ArpeggiatorUse use(song);
     int number = 0;
     for (const Instrument& sound : song.instruments)

@@ -32,6 +32,9 @@ struct SettingRule {
     /// as well. Here, whenMissing counts only where the arpeggiator can be heard. See ArpeggiatorUse.h.
     bool ofArpeggiator = false;
     std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
+    /// Those of the choices that came after releases that know the control. A file with one of them has a newer version
+    /// number, FileKind::laterSpeedVersion.
+    std::vector<std::string> laterChoices{};
     ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
     /// For a file that lacks it: how a song sounded before the control existed. It never changes, also when a new
     /// instrument starts with something else.
@@ -61,6 +64,9 @@ struct SoundRules {
 
 /// The rules for each of the other oscillators: those of a sound without the settings of the whole sound, and the switch.
 SoundRules rulesOfOscillator(const SoundRules& rules);
+
+/// Whether a value is one of the rule's laterChoices.
+bool isLaterChoice(const SettingRule& rule, const ControlValue& value);
 
 /// What a file without the setting means. `arpIsPlayed` is what ArpeggiatorUse says about the instrument.
 const ControlValue& valueWhenLeftOut(const SettingRule& rule, bool arpIsPlayed);

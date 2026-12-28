@@ -90,24 +90,33 @@ struct Change {
 constexpr double pulse = static_cast<double>(Waveform::pulse);
 constexpr int wavesWithWidth = static_cast<int>(Waveform::hiss); ///< They come first.
 
+/// The place of a speed in its list.
+double speedOf(std::string_view id)
+{
+    return *valueFrom(controlInfo(Control::arpeggioSpeed), std::string(id));
+}
+
 /// Three pitches, 8 of them in a step. And the same three at once.
 const std::map<Control, double> quickArpeggio{
-    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7}, {Control::arpeggioSpeed, 5}};
+    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7},
+    {Control::arpeggioSpeed, speedOf("8_per_step")}};
 const std::map<Control, double> allAtOnce{
-    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7}, {Control::arpeggioSpeed, 6}};
+    {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7},
+    {Control::arpeggioSpeed, speedOf("all_at_once")}};
 
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
     {Control::soundVolume, 1.6, 0.3},
     {Control::glideTime, 0.25, 4},
-    {Control::arpeggio, 0, 1, {{Control::arpeggio2, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, 5}}},
+    {Control::arpeggio, 0, 1,
+        {{Control::arpeggio2, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, speedOf("8_per_step")}}},
     {Control::arpeggio1, 0, 3, quickArpeggio}, // Only a number in files.
     {Control::arpeggio2, 4, -25, quickArpeggio}, // Off.
     {Control::arpeggio3, 7, 2, quickArpeggio},
     {Control::arpeggio4, -25, 5, quickArpeggio},
     {Control::arpeggio5, 11, 12, quickArpeggio},
-    {Control::arpeggioSpeed, 0, 5, quickArpeggio},
+    {Control::arpeggioSpeed, speedOf("4_per_3_steps"), speedOf("8_per_step"), quickArpeggio},
     {Control::tune, -3, 9},
     {Control::fineTune, -70, 90, {{Control::tune, 2}, {Control::sweepToPitch, 5}, {Control::lfoAmount, 30}}},
     {Control::subLevel, 10, 90},
@@ -262,9 +271,10 @@ TEST_CASE("pitches that sound at once and the chord of an arp note take hold on 
 {
     std::map<Control, double> withChord = allAtOnce;
     withChord[Control::chord] = static_cast<double>(Chord::minor7);
-    const std::vector<Change> between{{Control::arpeggio, 0, 1, allAtOnce}, {Control::arpeggioSpeed, 6, 5, allAtOnce},
-        {Control::arpeggioSpeed, 6, 3, withChord}, {Control::arpeggio2, 4, -25, allAtOnce},
-        {Control::arpeggio5, -25, 12, allAtOnce}};
+    const std::vector<Change> between{{Control::arpeggio, 0, 1, allAtOnce},
+        {Control::arpeggioSpeed, speedOf("all_at_once"), speedOf("8_per_step"), allAtOnce},
+        {Control::arpeggioSpeed, speedOf("all_at_once"), speedOf("4_per_step"), withChord},
+        {Control::arpeggio2, 4, -25, allAtOnce}, {Control::arpeggio5, -25, 12, allAtOnce}};
     const Note low = noteOf(60);
     const Note high = noteOf(79, 90);
     const std::vector<Notes> performances{{low, high}, {arpNote(low, {0, 7}), arpNote(high, {3, 8, -12, 5, 1})},
