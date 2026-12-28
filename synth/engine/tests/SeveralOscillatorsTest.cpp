@@ -39,7 +39,7 @@ ControlValues oscillator(std::size_t number, double release)
 /// Two sounds with four oscillators each.
 Song songWithTwoSounds(double release)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.resize(2, song.instruments.front());
     for (std::size_t index = 0; index < song.instruments.size(); ++index) {
         Instrument& instrument = song.instruments[index];

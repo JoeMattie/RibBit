@@ -20,7 +20,7 @@ namespace {
 /// Every track plays a new note on every step but the glides, as loud as it goes.
 Song busySong(int beatsPerMinute = 280)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{beatsPerMinute};
     song.shuffle = Shuffle{100};
     song.instruments[0].controls = {{"volume", 2.0}, {"release", 10000.0}};
@@ -130,7 +130,7 @@ private:
 
 Song songWith(const Instrument& instrument)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0] = instrument;
     return song;
 }
