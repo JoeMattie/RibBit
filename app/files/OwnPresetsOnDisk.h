@@ -30,6 +30,7 @@ public:
     Status removeFolder(const std::string& folder) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
+    void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     Status move(OwnPresetNumber, const OwnPresetId& to) override;
@@ -52,6 +53,7 @@ private:
     struct Saved;
     struct MovedOnDisk;
     struct RenamedFolder;
+    struct SavedIfKnown;
     struct LookedAgain;
     struct NewOnDisk;
     struct KnownSound;
@@ -69,11 +71,12 @@ private:
     template <typename Work, typename Then>
     void changeFiles(OwnPresetNumber, Work, Then);
     void write(const OwnPreset&);
-    void wasWritten(const OwnPreset&, const Saved&);
     Status move(OwnPresetNumber, const OwnPresetId& to, const Together&);
     Status remove(const OwnPresetId&, const Together&);
     Status moveAll(const std::string& folder, const std::string& newName);
     void removeEmptyFolder(const std::string& folder, const Together&);
+    void showWritten(const OwnPreset&, const Saved&);
+    void takeBack(const OwnPreset& before);
     void rememberEnd(OwnPresetNumber, const SaveEnd&);
     bool isNotSaved(OwnPresetNumber) const;
     void renameFile(const OwnPresetId&, const OwnPreset& renamed);

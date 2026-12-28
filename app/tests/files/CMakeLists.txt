@@ -12,7 +12,7 @@ iconsequence_app_test(files SOURCES
     SoundListPlacesTest.cpp TypedPathTest.cpp
     ALONE ExportWavTest.cpp SharedSettingsTest.cpp SongBrowserTest.cpp SongGalleryTest.cpp SongListTest.cpp
     SpareSongsTest.cpp StartTimeTest.cpp
-    SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
+    SLOW OwnSoundsTest.cpp SaveOverTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
     ExportMp3Test.cpp ExportMidiTest.cpp EffectsInFilesTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp OldChordsTest.cpp

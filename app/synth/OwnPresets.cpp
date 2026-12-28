@@ -180,6 +180,12 @@ Status OwnPresetsInMemory::replace(OwnPresetNumber number, OwnPreset preset)
     return Done{};
 }
 
+void OwnPresetsInMemory::saveOver(OwnPresetNumber number, OwnPreset preset, std::function<void(const SavedOver&)> then)
+{
+    const auto saved = replace(number, std::move(preset));
+    then(saved ? SavedOver{SavedOver::End::saved} : SavedOver{SavedOver::End::refused, saved.error().message});
+}
+
 Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newName)
 {
     const auto found = placeOf(presets, id);

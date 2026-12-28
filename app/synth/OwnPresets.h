@@ -46,6 +46,13 @@ struct OwnPreset {
     OwnPresetId id() const { return {sound.name, folder}; }
 };
 
+// How it ended when a sound should go over the one that is there, without a question.
+struct SavedOver {
+    enum class End { saved, failed, refused };
+    End end;
+    std::string why = {}; // When it was refused.
+};
+
 // The sounds a person saved with SAVE AS. The screen's thread is the only one that uses it.
 //
 // The callers have already checked a name with PresetList::problemWithName().
@@ -70,6 +77,10 @@ public:
     virtual Status save(OwnPreset) = 0;
     // Keeps this sound in place of that one, which the person has seen and agreed to lose.
     virtual Status replace(OwnPresetNumber, OwnPreset) = 0;
+    // The same, but nobody was asked. So it is refused, and nothing changes, when the file is not the one that the list
+    // knows: it is gone, something else has changed it, a newer version has written it, or it cannot be read. When the
+    // drive fails, the person hears that from here. The answer can come later.
+    virtual void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) = 0;
     virtual Status rename(const OwnPresetId&, const std::string& newName) = 0;
     virtual Status remove(const OwnPresetId&) = 0;
     // Into another folder of the list, and there it can have another name. Refused when a sound or a wave in there has
@@ -100,6 +111,7 @@ public:
     Status removeFolder(const std::string& folder) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
+    void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     Status move(OwnPresetNumber, const OwnPresetId& to) override;

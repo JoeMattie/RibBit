@@ -169,6 +169,37 @@ TEST_CASE("changes of a sound that is on its way follow it")
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("a sound that Save could not write is back as its file has it, in the folder where that is by then")
+{
+    MovingRig rig;
+    const auto kick = rig.numberOf({"Kick", "Drums"});
+    REQUIRE(rig.file("Drums/Kick").replaceWithText("Somebody else's work"));
+    std::optional<SavedOver::End> end;
+    const auto save = [&](const char* folder) {
+        rig.own->saveOver(kick, {soundCalled("Kick", 0.8), folder}, [&](const SavedOver& answer) { end = answer.end; });
+    };
+    juce::String folder;
+    SUBCASE("the folder has got another name since then")
+    {
+        save("Drums");
+        REQUIRE(rig.own->renameFolder("Drums", "Beats"));
+        folder = "Beats";
+    }
+    SUBCASE("the disk has not moved it just before")
+    {
+        rig.refuseToWriteInto("Bass");
+        REQUIRE(rig.move({"Kick", "Drums"}, "Bass"));
+        save("Bass");
+        folder = "Drums";
+    }
+    rig.settle();
+    CHECK(end == SavedOver::End::refused);
+    CHECK(rig.shownFolders() == "Custom 1, Bass, " + folder);
+    CHECK(rig.numberOf({"Kick", folder.toStdString()}) == kick);
+    CHECK(valueOf(std::ranges::find(rig.own->all(), kick, &OwnPreset::number)->sound) == valueOf(soundCalled("", 0.2)));
+    CHECK(rig.file(folder + "/Kick").loadFileAsString() == "Somebody else's work");
+}
+
 TEST_CASE("a folder gets another name with everything in it")
 {
     MovingRig rig;
