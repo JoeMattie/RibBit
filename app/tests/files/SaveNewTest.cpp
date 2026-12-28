@@ -243,6 +243,72 @@ TEST_CASE("a song that was never saved goes into the folder that is shown, under
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
+TEST_CASE("a second press while the new file is being written saves into that file and asks nothing")
+{
+    PageRig rig;
+    const auto isNew = [&] {
+        SUBCASE("Save, for a song without a file")
+        {
+            return true;
+        }
+        SUBCASE("Save new")
+        {
+            rig.saveOpenSongAs("Bus");
+        }
+        return false;
+    }();
+    rig.openSongWindow();
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    title.selectAll();
+    title.insertTextAtCaret("Ferry");
+    rig.settle();
+    const auto savesBefore = rig.keeper->allSaves.size();
+    const auto press = [&] {
+        PageRig::button(*rig.songWindow(), isNew ? "Save" : "Save new").onClick();
+        rig.settle();
+    };
+    rig.keeper->holdsSavesBack = true;
+    press();
+    REQUIRE(rig.desk.isSaving());
+    rig.edit(133);
+    press();
+    while (rig.desk.isSaving()) {
+        rig.keeper->endSaveWell();
+        rig.settle();
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Ferry"))).song.tempo == Tempo{133});
+    for (auto save = savesBefore; save < rig.keeper->allSaves.size(); ++save)
+        CHECK(rig.keeper->allSaves[save].file == pathTo(rig.song("Ferry")));
+}
+
+TEST_CASE("two presses ask only once when another program has just taken the name")
+{
+    BusRig rig;
+    rig.typeTitle("Ferry");
+    rig.keeper->holdsSavesBack = true;
+    for (const int tempo : {77, 78}) {
+        rig.edit(tempo);
+        rig.second().onClick();
+        rig.settle();
+    }
+    REQUIRE(rig.desk.isSaving());
+    while (rig.desk.isSaving()) {
+        rig.keeper->endSaveBadly(SaveTrouble::nameIsTaken);
+        rig.settle();
+    }
+    CHECK(rig.asked().contains("There already is a file"));
+    rig.answer("Cancel");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK_FALSE(rig.isInKeeper("Ferry"));
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("Save new puts the song into the folder that is shown, also with the same title")
 {
     BusRig rig;

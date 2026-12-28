@@ -481,9 +481,13 @@ void SongDesk::saveAs()
 void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& title)
 {
     const auto name = title.toStdString();
-    if (!isFree() || problemWithName(name))
+    if (problemWithName(name))
         return;
     const Place place{.file = fileOf(folder / pathOf(name + std::string{songFile.ending})), .agreed = {}};
+    if (savesAsRunning > 0 && place.file == savingAs) // As after a double click. It also gets what has changed since.
+        return save();
+    if (!isFree())
+        return;
     const auto write = [this, place] { saveTo(place, [](const SongState&) {}, true); };
     const auto isInSongs = folder == pathTo(folders.songs);
     warnAboutLostParts([this, write, isInSongs] { isInSongs ? makeSongsFolder(write) : write(); }, {});
@@ -738,7 +742,10 @@ void SongDesk::writeTo(const Place& place, const ThenIfSaved& then, bool isSaveA
     // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     const auto wasRecovered = keeper->nextSave() == NextSave::asksToReplace;
-    savesAsRunning += isSaveAs ? 1 : 0;
+    if (isSaveAs) {
+        ++savesAsRunning;
+        savingAs = place.file;
+    }
     keeper->songChanged(songIn(place.file));
     keeper->save(pathTo(place.file), place.agreed,
                  [this, place, then, isPartOfMore, isSaveAs, wasRecovered,

@@ -255,6 +255,7 @@ private:
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int savesAsRunning = 0;
+    juce::File savingAs; // Where the last one of them goes.
     std::optional<OpenSaveAs> openSaveAs;
     bool saveWaits = false; // For a Save as or a move, because it belongs into the new file.
     int failedSavesBeingAnswered = 0;
