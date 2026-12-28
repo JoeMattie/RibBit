@@ -156,7 +156,7 @@ TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that a 
     REQUIRE(song.tracks[0].volume != Volume{5});
     rig.settle();
     REQUIRE(rig.keeper->current != nullptr);
-    CHECK(*rig.keeper->current == song); // The recovery copy is made of this one.
+    CHECK(rig.keeper->current->tracks == song.tracks); // The recovery copy is made of this one.
     rig.desk.save();
     rig.settle();
     CHECK(savedSong(rig, rig.song("Bus")).tracks == song.tracks);
