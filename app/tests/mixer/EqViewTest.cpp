@@ -462,9 +462,11 @@ TEST_CASE("the wheel over one point is a step to undo of its own, right after an
     }
     SUBCASE("a double-click")
     {
+        hand.turnWheel(curve.placeOf(4000, 10), 1);
+        eq = rig.eq();
         hand.doubleClick(curve.placeOf(4000, 10));
         between = rig.eq();
-        hand.turnWheel(curve.placeOf(4000, 0), 2);
+        hand.turnWheel(curve.placeOf(4000, 0), 1);
     }
     REQUIRE(between != eq);
     REQUIRE(rig.eq().bands[3].q == EqQ{12});
