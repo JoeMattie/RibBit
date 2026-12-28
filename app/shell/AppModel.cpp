@@ -54,7 +54,8 @@ void AppModel::openMidi(std::unique_ptr<MidiInputs> inputs)
 
 void AppModel::refreshHeardPlayhead()
 {
-    if (heard.update(engine.playhead(), HeardPlayhead::Clock::now(), sound.delaySeconds()))
+    if (heard.update(engine.playhead(), HeardPlayhead::Clock::now(), sound.delaySeconds(),
+                     engine.playheadInBackground()))
         heardChanges.sendSynchronousChangeMessage();
 }
 

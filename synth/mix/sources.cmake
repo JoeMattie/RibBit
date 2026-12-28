@@ -2,6 +2,7 @@ set(sources
     DelayEffect.cpp
     EffectRack.cpp
     FilterEffect.cpp
+    HeardEffects.cpp
     Limiter.cpp
     Mixer.cpp
     ReverbEffect.cpp)

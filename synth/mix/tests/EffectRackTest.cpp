@@ -28,18 +28,23 @@ struct Rack {
     std::vector<float> play(int frames, bool isSounding = true)
     {
         std::vector<float> left;
-        for (int done = 0; done < frames; done += blockFrames) {
-            const TrackBlocks tracks = buffers.blocks(blockFrames);
-            for (std::size_t track = 0; track < tracks.size(); ++track)
-                for (const auto side : {tracks[track].left, tracks[track].right})
-                    std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
-            std::vector<float> outLeft(blockFrames);
-            std::vector<float> outRight(blockFrames);
-            rack.addTo({outLeft, outRight}, tracks, song.effects, song.tracks, step);
-            rack.addEndsTo({outLeft, outRight});
-            left.insert(left.end(), outLeft.begin(), outLeft.end());
-        }
+        for (int done = 0; done < frames; done += blockFrames)
+            playBlock(left, rackOf(song), blockFrames, isSounding);
         return left;
+    }
+
+    /// Appends the left side of one block.
+    void playBlock(std::vector<float>& left, const HeardRack& wanted, int frames, bool isSounding = true)
+    {
+        const TrackBlocks tracks = buffers.blocks(frames);
+        for (std::size_t track = 0; track < tracks.size(); ++track)
+            for (const auto side : {tracks[track].left, tracks[track].right})
+                std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
+        std::vector<float> outLeft(tracks[0].left.size());
+        std::vector<float> outRight(outLeft.size());
+        rack.addTo({outLeft, outRight}, tracks, wanted, step);
+        rack.addEndsTo({outLeft, outRight});
+        left.insert(left.end(), outLeft.begin(), outLeft.end());
     }
 
     Delay& delay() { return std::get<Delay>(song.effects[0]); }
@@ -207,6 +212,25 @@ TEST_CASE("another song starts with its sends in place, and a changed song moves
     const auto changed = rack.play(2 * step);
     CHECK(changed[step + 480] == doctest::Approx(1).epsilon(0.05)); // Halfway through 20 ms.
     CHECK(steepest(changed) < 0.01f);
+}
+
+TEST_CASE("a send that automation slides is never later than one of its values")
+{
+    Rack rack;
+    rack.play(step);
+    HeardRack wanted = rackOf(rack.song);
+    constexpr int pieces = 2 * step / framesPerSlide;
+    std::vector<float> heard;
+    for (int piece = 0; piece < 2 * pieces; ++piece) {
+        wanted.sends[0][0] = {std::min(100.0f, 100.0f * static_cast<float>(piece) / pieces), true};
+        rack.playBlock(heard, wanted, framesPerSlide);
+    }
+    float furthest = 0;
+    for (int frame = 0; frame < 2 * step; ++frame) {
+        const float sent = std::min(1.0f, static_cast<float>(frame) / (pieces * framesPerSlide));
+        furthest = std::max(furthest, std::abs(heard[static_cast<std::size_t>(step + frame)] - sent));
+    }
+    CHECK(furthest < 1.2f / pieces); // The high cut of the delay takes a moment, too.
 }
 
 TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place of a delay without its echoes")
