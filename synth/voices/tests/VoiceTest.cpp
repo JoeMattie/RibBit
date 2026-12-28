@@ -601,6 +601,26 @@ TEST_CASE("a voice allocates and frees no memory while its width changes")
     }
 }
 
+TEST_CASE("a voice allocates and frees no memory while somebody draws its wave")
+{
+    const auto wave = [](int height) {
+        const DrawnWave drawing{"", {0, static_cast<std::int16_t>(height), -10'000, 500, 0}};
+        return Settings{{"waveform", "drawn"}, {"drawn_wave", drawing}};
+    };
+    Recorder recorder({wave(100)});
+    recorder.left.reserve(100000);
+    recorder.right.reserve(100000);
+    recorder.start(noteOf(60));
+    for (const int height : {200, 300, 400, 500}) {
+        recorder.set(1, wave(height));
+        const std::size_t allocated = allocationsOnThisThread();
+        const std::size_t freed = releasesOnThisThread();
+        recorder.record(height); // Some of them come in the middle of a fade.
+        CHECK(allocationsOnThisThread() == allocated);
+        CHECK(releasesOnThisThread() == freed);
+    }
+}
+
 TEST_CASE("a voice holds the tables that it plays, also when its settings have moved on, and none when it has ended")
 {
     std::vector<std::weak_ptr<const WaveTable>> tables;

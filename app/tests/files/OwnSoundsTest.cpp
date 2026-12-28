@@ -1,4 +1,5 @@
 #include "SoundsRig.h"
+#include "synth/PresetList.h"
 
 using namespace iconsequence;
 using test::soundCalled;
@@ -128,6 +129,55 @@ void changeOneOfTwo(bool startsAgain)
     CHECK(rig.asked.empty());
 }
 } // namespace
+
+TEST_CASE("the person's own waves are kept beside the sounds, and still waves the next time the app starts")
+{
+    SoundsRig rig;
+    rig.settle();
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own->save({soundCalled("Tent")})); // A sound can have the same name.
+    REQUIRE(rig.own->save(asOwnWave(tent)));
+    rig.restart();
+
+    REQUIRE(rig.own->all().size() == 2);
+    const PresetList sounds{builtInPresets(), *rig.own};
+    const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+    REQUIRE(sounds.ownNamed("Tent").size() == 1);
+    REQUIRE(waves.ownNamed("Tent").size() == 1);
+    CHECK(sounds.ownNamed("Tent") != waves.ownNamed("Tent"));
+    const auto kept = waves.allNamed("Tent").front();
+    CHECK(kept.sound->controls.at("drawn_wave") == ControlValue{tent});
+    CHECK_FALSE(kept.isNewer);
+
+    REQUIRE(rig.own->remove(kept.id()));
+    rig.settle();
+    CHECK(rig.files().size() == 1);
+    CHECK(sounds.ownNamed("Tent").size() == 1);
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("a sound with a drawn wave is still a sound the next time the app starts, wherever it is")
+{
+    SoundsRig rig;
+    rig.settle();
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    auto plain = asOwnWave(tent).sound;
+    auto quiet = plain;
+    plain.name = "Plain";
+    quiet.name = "Quiet";
+    quiet.controls["sustain"] = 20.0;
+    REQUIRE(rig.own->save({plain})); // As Save as does. Only its place tells it from a wave.
+    REQUIRE(rig.own->save({quiet, "Waves"}));
+    rig.restart();
+
+    REQUIRE(rig.own->all().size() == 2);
+    const PresetList sounds{builtInPresets(), *rig.own};
+    const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+    CHECK(sounds.ownNamed("Plain").size() == 1);
+    CHECK(sounds.ownNamed("Quiet").size() == 1);
+    CHECK(waves.ownNamed("Plain").empty());
+    CHECK(waves.ownNamed("Quiet").empty());
+}
 
 TEST_CASE("an app that lies in its folder in Documents and cannot write there shows each sound once")
 {

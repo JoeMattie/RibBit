@@ -143,6 +143,25 @@ TEST_CASE("a control of another oscillator slides in the same way, and one of th
     CHECK(isSame(played(automated, 15 * framesInStep), played(off, 15 * framesInStep)));
 }
 
+TEST_CASE("the width of a drawn wave slides like that of the others")
+{
+    Song song = songWithOscillators();
+    for (ControlValues* oscillator : {&song.instruments[1].controls, &song.instruments[1].otherOscillators[2]}) {
+        (*oscillator)["drawn_wave"] = DrawnWave{"Mine", {0, 10'000, 4'000, -10'000, 0}};
+        (*oscillator)["waveform"] = std::string("drawn");
+    }
+    song.patterns[0].at({1, 4}) = Note{.instrument = InstrumentNumber{2}};
+    for (const std::string name : {"instrument.2.width", "instrument.2.oscillator.4.width"}) {
+        CAPTURE(name);
+        Song automated = song;
+        automated.patterns[0].automation[{2, 3}].changes[name] = 45.0;
+        automated.patterns[0].automation[{2, 10}] = gliding(name, 9.0);
+        const std::vector<float> sound = played(automated, 15 * framesInStep);
+        CHECK(isSame(sound, movedByHand(automated, {{name, 45, 9, 3, 10}}, 15)));
+        CHECK_FALSE(isSame(sound, played(song, 15 * framesInStep)));
+    }
+}
+
 TEST_CASE("without an automation note before, it slides from the setting of the song and from the start of its column")
 {
     Song song = oneRow();
