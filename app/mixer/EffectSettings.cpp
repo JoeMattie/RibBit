@@ -140,12 +140,16 @@ EffectSetting reverbLength()
 // The gap is in milliseconds, or in steps with Sync. Each has an amount of its own, which stays while the other counts.
 EffectRow reverbGap()
 {
-    auto inTime = setting<&Reverb::gap>(
-        "gap_ms", "Gap", "The time from a sound to its reverb. A longer one keeps the sound clear", milliseconds);
+    auto inTime = setting<&Reverb::gap>("gap_ms", "Gap",
+                                        "The time from a sound to its reverb. A longer one keeps the sound clear. "
+                                        "A long reverb needs up to 22 ms for its first sound",
+                                        milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
     inTime.perNotch = 5;
     auto inSteps = setting<&Reverb::gapSteps>(
-        "gap_steps", "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat",
+        "gap_steps", "Gap",
+        "The time from a sound to its reverb. It follows the tempo. Four steps are one beat. "
+        "A long reverb needs up to 22 ms for its first sound",
         tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
     const EffectButton sync{"gap_sync", "Sync", "Gap sync",
