@@ -44,6 +44,7 @@ juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
+Question saveChangesIn(const juce::String& title, WhichSong place); // When two songs are open.
 // Save and open, Lose changes, Cancel
 Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen);
 // Try again, Cancel, Close anyway

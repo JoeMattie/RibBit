@@ -89,6 +89,55 @@ TEST_CASE("a copy of the only song is written as releases with one song did, and
     CHECK(written(2, WhichSong::b).find("openAs") != std::string::npos);
 }
 
+TEST_CASE("what is known about a copy of A is the same text as in releases with one song")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    const std::string expected = "{\n"
+                                 "  \"title\": \"Song A\",\n"
+                                 "  \"original\": \"\",\n"
+                                 "  \"keepOriginal\": false,\n"
+                                 "  \"songBegan\": 0,\n"
+                                 "  \"written\": 5,\n"
+                                 "  \"content\": \"" + checksumOf("A").toText() + "\"\n"
+                                 "}\n";
+    CHECK(rig.disk.at(rig.folder->path() / "copy-1.json") == expected);
+}
+
+TEST_CASE("a copy that names an unknown place, or whose facts are damaged, is offered all the same, for A")
+{
+    Rig rig;
+    CHECK(rig.folder->write(1, "text", {.title = "Song", .original = song, .openAs = WhichSong::b}));
+    const fs::path file = rig.folder->path() / "copy-1.json";
+    std::string facts = rig.disk.at(file).value_or("");
+    const std::string entry = "\"openAs\": \"B\"";
+    const std::size_t place = facts.find(entry);
+    REQUIRE(place != std::string::npos);
+    bool isDamaged = false;
+    SUBCASE("an unknown text")
+    {
+        facts.replace(place, entry.size(), "\"openAs\": \"C\"");
+    }
+    SUBCASE("a value that is not a text")
+    {
+        facts.replace(place, entry.size(), "\"openAs\": 2");
+    }
+    SUBCASE("facts that end too early")
+    {
+        facts.resize(place);
+        isDamaged = true;
+    }
+    rig.disk.put(file, facts);
+    const auto newest = rig.folder->newestCopy();
+    REQUIRE((newest && newest.value()));
+    const CopyFacts& found = newest.value()->facts;
+    CHECK(found.openAs == WhichSong::a);
+    CHECK(found.title == (isDamaged ? "" : "Song"));
+    CHECK(found.original == (isDamaged ? fs::path{} : song));
+    CHECK(found.keepOriginal == isDamaged); // Nobody knows its file then, so none may be replaced.
+    CHECK(found.originalUnknown == isDamaged);
+}
+
 TEST_CASE("late recovery copy: an older one that ends after a newer one does not count")
 {
     Rig rig;

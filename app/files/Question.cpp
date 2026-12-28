@@ -308,6 +308,13 @@ Question saveChanges(const juce::String& title)
             .escape = 2};
 }
 
+Question saveChangesIn(const juce::String& title, WhichSong place)
+{
+    auto question = saveChanges(title);
+    question.title = "Save changes to " + quoted(title) + " in " + letterOf(place) + "?";
+    return question;
+}
+
 Question switchTrackLockOn(int changedNotes)
 {
     const auto count = juce::String{changedNotes} + (changedNotes == 1 ? " note." : " notes.");
@@ -674,6 +681,8 @@ Question recoverSong(const LeftCopy& copy)
                dayAndTime(timeOf(*copy.originalSaved)) + ".";
     else
         file = "It is not known when its file " + quoted(nameOf(copy.original)) + " was last saved. It may be gone.";
+    if (copy.openAs == WhichSong::b)
+        file += "\nIt comes back in B.";
     return {.title = title.isEmpty() ? juce::String{"Recover an unsaved song?"} : "Recover " + quoted(title) + "?",
             .text = "The app stopped before this song was saved. " + made + "\n" + file,
             .lines = {},

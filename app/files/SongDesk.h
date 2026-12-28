@@ -252,8 +252,9 @@ private:
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
-    void closeIfUntouched(OpenSong& own);
-    bool isBeingLeft(const OpenSong& own) const { return isBusy && &own == inView; }
+    void changeSongs(); // Whatever runs.
+    void closeUntouchedB();
+    bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == inView); }
     // Runs when no save of any song runs.
     void whenNoSaveRuns(const Then&);
     // Nothing is opened that is open in the other place. It looks at the disk for that.
@@ -266,13 +267,17 @@ private:
     void putOnDesk(OpenSong& own, const Source&, const ReadSong&);
     void showNotOpened(const Source&, const Error&);
     void leaveSong(OpenSong& own, const AskToSave&, std::function<void(const Leaving&)> then);
-    void dropCopies(const Leaving&, const Then& then);
+    // Asks about the song in view, and then about the other one if it is open.
+    void leaveAllSongs(std::function<void(const std::vector<Leaving>&)> then);
+    // From this one on. Those that are saved have none to drop.
+    void dropCopies(const std::vector<Leaving>&, const Then& then, std::size_t first = 0);
     bool isStillAgreed(const Leaving&);
+    void stayWith(const std::vector<Leaving>&);
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
     void noteAtLast(const Then& then);
-    void closeAtLast(const Leaving&, const Then& close);
+    void closeAtLast(const std::vector<Leaving>&, const Then& close);
 
     SongState songIn(const OpenSong& own, const juce::File&) const; // With the title that it has in this file.
     void listenTo(OpenSong& own);
@@ -356,6 +361,9 @@ private:
     void finishChangingFile();
 
     void askAboutNextCopy();
+    void recover(const LeftCopy&);
+    // A song whose file is open in the other place comes back without a file, so Save asks for a name.
+    void withoutOthersFile(const OpenSong& own, const ReadSong&, const GiveSong&);
     void deleteCopy(const LeftCopy&);
 
     void stopPlaying();
@@ -386,6 +394,7 @@ private:
     Then afterLookInto;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
+    bool isClosing = false;      // Only for the second of these, and always together with it.
     bool isChangingFile = false; // Until the keeper knows that a file is gone, or that it has another place.
     bool isMovingSong = false;   // Only for the second of these, and always together with it.
     bool isChoosingFile = false; // In one of the system's windows, or the app looks at the folder for it.

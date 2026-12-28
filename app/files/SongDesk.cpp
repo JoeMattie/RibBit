@@ -224,6 +224,9 @@ void SongDesk::start()
     songA.keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
         lookingForLeftCopies = false;
         leftCopies = std::move(copies);
+        // For each place the newest one first, because only one song can come back there at this start.
+        std::ranges::stable_sort(leftCopies, {},
+                                 [](const LeftCopy& copy) { return std::pair{copy.openAs, -copy.secondsSince1970}; });
         finish();
     });
 }
@@ -334,13 +337,18 @@ void SongDesk::show(WhichSong song)
         return;
     if (!isBOpen)
         makeSongB();
+    changeSongs();
+    closeUntouchedB();
+}
+
+void SongDesk::changeSongs()
+{
     auto& left = *inView;
     isPuttingSong = true; // Nobody is to hear of one song as if it were the other.
     workspace.swapSong(*aside);
     isPuttingSong = false;
-    inView = song == WhichSong::a ? &songA : songB.get();
+    inView = &left == &songA ? songB.get() : &songA;
     tellKeeper(left); // What a hand had begun has ended in it.
-    closeIfUntouched(left);
     ++openedSongs;
     modeChanged();
     changed();
@@ -359,10 +367,11 @@ void SongDesk::makeSongB()
 }
 
 // As if nobody had ever shown it. So it is a new song again next time.
-void SongDesk::closeIfUntouched(OpenSong& own)
+void SongDesk::closeUntouchedB()
 {
-    const auto isUntouched = own.files().empty() && !own.keeper->hasUnsavedChanges() && !aside->hasHistory();
-    if (&own == songB.get() && isUntouched && !workspace.isPlayingInBackground())
+    const auto isUntouched = isBOpen && inView == &songA && songB->files().empty() &&
+                             !songB->keeper->hasUnsavedChanges() && !aside->hasHistory();
+    if (isUntouched && !workspace.isPlayingInBackground())
         isBOpen = false;
 }
 
@@ -427,7 +436,9 @@ bool SongDesk::isFreeOrSaysWhy()
 
 void SongDesk::finish()
 {
+    isClosing = false;
     opening = juce::File{};
+    closeUntouchedB(); // A song that did not come back in there after all.
     isBusy = !leftCopies.empty();
     if (isBusy)
         askAboutNextCopy();
@@ -511,7 +522,7 @@ void SongDesk::replaceSong(OpenSong& own, const Source& source)
             if (!isStillAgreed(leaving))
                 return replaceSong(own, source);
             const auto song = std::make_shared<const ReadSong>(std::move(read).value());
-            dropCopies(leaving, [this, &own, source, leaving, song] {
+            dropCopies({leaving}, [this, &own, source, leaving, song] {
                 isStillAgreed(leaving) ? putOnDesk(own, source, *song) : replaceSong(own, source);
             });
         });
@@ -520,6 +531,9 @@ void SongDesk::replaceSong(OpenSong& own, const Source& source)
 
 void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& read)
 {
+    const auto wasInView = &own == inView;
+    if (!wasInView)
+        changeSongs();
     auto song = read.song;
     if (!read.origin.file.empty())
         song.name = titleIn(fileOf(read.origin.file)).substring(0, longestSongName).toStdString();
@@ -528,6 +542,8 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     isPuttingSong = false;
     modeChanged();
     if (!opened) {
+        if (!wasInView)
+            changeSongs();
         tellKeeper(own); // It stays, and may need its recovery copies again.
         return showNotOpened(source, opened.error());
     }
@@ -539,7 +555,8 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     own.savingLosesParts = read.report.losesParts;
     findFile(own); // It can have come here at an earlier start.
     ++openedSongs;
-    leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
+    // One song in each place is enough to go on with. The others are offered again next time.
+    std::erase_if(leftCopies, [place = songInView()](const LeftCopy& copy) { return copy.openAs == place; });
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         if (read.canBeSavedThere) // Or the last one that takes files would be forgotten.
             lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
@@ -581,6 +598,7 @@ void SongDesk::stopPlaying()
 {
     if (workspace.isPlaying())
         workspace.togglePlay();
+    workspace.stopInBackground();
 }
 
 void SongDesk::leaveExport(const Then& close)
@@ -603,10 +621,33 @@ void SongDesk::finishOtherFiles(const Then& close)
 
 void SongDesk::closeSong(const Then& close)
 {
-    leaveSong(*inView, questions::saveChanges, [this, close](const Leaving& leaving) {
-        dropCopies(leaving,
-                   [this, leaving, close] { noteAtLast([this, leaving, close] { closeAtLast(leaving, close); }); });
+    isClosing = true;
+    leaveAllSongs([this, close](const std::vector<Leaving>& all) {
+        // Not before every answer. After Cancel for the last song, none of them may have lost its copies.
+        dropCopies(all, [this, all, close] { noteAtLast([this, all, close] { closeAtLast(all, close); }); });
     });
+}
+
+void SongDesk::leaveAllSongs(std::function<void(const std::vector<Leaving>&)> then)
+{
+    if (!isBOpen)
+        return leaveSong(*inView, questions::saveChanges, [then](const Leaving& only) { then({only}); });
+    const auto askIn = [](WhichSong place) {
+        return [place](const juce::String& title) { return questions::saveChangesIn(title, place); };
+    };
+    const auto isA = inView == &songA;
+    auto& other = isA ? *songB : songA;
+    const auto otherPlace = isA ? WhichSong::b : WhichSong::a;
+    leaveSong(*inView, askIn(songInView()), [this, then, &other, askOther = askIn(otherPlace)](const Leaving& first) {
+        leaveSong(other, askOther, [then, first](const Leaving& second) { then({first, second}); });
+    });
+}
+
+// The person can still cancel or go on, so they need their recovery copies again.
+void SongDesk::stayWith(const std::vector<Leaving>& all)
+{
+    for (const auto& leaving : all)
+        tellKeeper(leaving.own);
 }
 
 // One more try for the places that are not noted. The app closes all the same if that fails.
@@ -622,24 +663,27 @@ void SongDesk::noteAtLast(const Then& then)
 }
 
 // Every step before this one could take a while, and the page could be used meanwhile.
-void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
+void SongDesk::closeAtLast(const std::vector<Leaving>& all, const Then& close)
 {
+    const auto again = [this, all, close] { closeAtLast(all, close); };
     if (!questions.empty()) {
-        afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
+        afterAllAnswers = again;
         return;
     }
     if (filesToLookInto > 0) {
-        afterLookInto = [this, leaving, close] { closeAtLast(leaving, close); };
+        afterLookInto = again;
         return;
     }
     if (exportsRunning > 0) {
-        afterExports = [this, leaving, close] { closeAtLast(leaving, close); };
+        afterExports = again;
         return;
     }
-    if (!isStillAgreed(leaving))
+    if (!std::ranges::all_of(all, [this](const Leaving& leaving) { return isStillAgreed(leaving); })) {
+        stayWith(all);
         return closeSong(close);
+    }
     if (otherFiles != nullptr && !otherFiles->areFinished()) {
-        tellKeeper(leaving.own); // The person can still cancel, so it needs its recovery copies again.
+        stayWith(all);
         return finishOtherFiles(close);
     }
     close();
@@ -674,15 +718,22 @@ void SongDesk::leaveSong(OpenSong& own, const AskToSave& askToSave, std::functio
     });
 }
 
-void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
+void SongDesk::dropCopies(const std::vector<Leaving>& all, const Then& then, std::size_t first)
 {
-    if (leaving.isSaved)
+    if (first == all.size())
         return then();
-    leaving.own.keeper->dropCopies([this, leaving, then](bool areGone) {
+    const auto goOn = [this, all, then, first] { dropCopies(all, then, first + 1); };
+    if (all[first].isSaved)
+        return goOn();
+    all[first].own.keeper->dropCopies([this, all, then, first, goOn](bool areGone) {
         if (areGone)
-            return then();
+            return goOn();
+        const auto cancel = [this, all] {
+            stayWith(all);
+            finish();
+        };
         ask(questions::copyStaysBehind(),
-            {[this, leaving, then] { dropCopies(leaving, then); }, [this] { finish(); }, then});
+            {[this, all, then, first] { dropCopies(all, then, first); }, cancel, goOn});
     });
 }
 
@@ -1142,9 +1193,13 @@ void SongDesk::saveTo(OpenSong& own, const Place& place, const ThenIfSaved& then
     // The question was about the file that it had then.
     settleFile(own, [this, &own, place, then](bool isKnown) {
         if (!isKnown)
-            tellCouldNotReplace(own, then);
-        else
-            place.file == own.file() ? writeTo(own, place, then, false) : askAboutRecoveredReplace(own, then, false);
+            return tellCouldNotReplace(own, then);
+        if (place.file != own.file())
+            return askAboutRecoveredReplace(own, then, false);
+        unlessOther(own, place.file, [this, &own, place, then] { writeTo(own, place, then, false); },
+                    [this, &own, place, then](const SaveEnd& end) {
+                        askAfterFailedSave(whenFailed(own, end, place, then, false));
+                    });
     });
 }
 
@@ -1936,19 +1991,52 @@ void SongDesk::askAboutNextCopy()
 {
     const auto copy = leftCopies.front();
     leftCopies.erase(leftCopies.begin());
+    ask(questions::recoverSong(copy),
+        {[this, copy] { recover(copy); }, [this, copy] { deleteCopy(copy); }, [this] { finish(); }});
+}
+
+void SongDesk::recover(const LeftCopy& found)
+{
+    auto copy = found;
+    if (copy.openAs == WhichSong::b) {
+        copy.otherWorkStays = true; // Song A's keeper goes on with what else is in that folder.
+        if (!isBOpen)
+            makeSongB();
+    }
+    auto& own = copy.openAs == WhichSong::a ? songA : *songB;
     const auto title = toText(copy.title);
-    const auto recover = [this, &own = *inView, copy, title] {
-        replaceSong(own,
-                    {.name = title,
-                     .read = [&own, copy](const GiveSong& give) { own.keeper->recover(copy, give); },
-                     .couldNotRead = [title](const Error& error) { return questions::couldNotRecover(title, error); }});
-    };
-    ask(questions::recoverSong(copy), {recover, [this, copy] { deleteCopy(copy); }, [this] { finish(); }});
+    replaceSong(own,
+                {.name = title,
+                 .read =
+                     [this, &own, copy](const GiveSong& give) {
+                         own.keeper->recover(copy, [this, &own, give](const Result<ReadSong>& read) {
+                             read ? withoutOthersFile(own, read.value(), give) : give(read);
+                         });
+                     },
+                 .couldNotRead = [title](const Error& error) { return questions::couldNotRecover(title, error); }});
+}
+
+void SongDesk::withoutOthersFile(const OpenSong& own, const ReadSong& read, const GiveSong& give)
+{
+    const auto file = read.origin.file;
+    const auto other = elsewhere(own);
+    if (file.empty() || other.files.empty())
+        return give(read);
+    background.run([this, file, other] { return other.has(disk, file); },
+                   [read, give](LeadsToOpenSong isOther) {
+                       auto song = read;
+                       if (isOther != LeadsToOpenSong::no) {
+                           if (song.origin.keepOriginal && song.origin.protectedFile.empty())
+                               song.origin.protectedFile = song.origin.file;
+                           song.origin.file.clear();
+                       }
+                       give(song);
+                   });
 }
 
 void SongDesk::deleteCopy(const LeftCopy& copy)
 {
-    inView->keeper->deleteCopy(copy, [this, copy](bool isGone) {
+    songA.keeper->deleteCopy(copy, [this, copy](bool isGone) { // It has found them all, also those of B.
         if (isGone)
             return finish();
         ask(questions::copyNotDeleted(), {[this, copy] { deleteCopy(copy); }, [this] { finish(); }});
