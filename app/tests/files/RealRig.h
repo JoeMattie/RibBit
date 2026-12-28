@@ -40,7 +40,7 @@ struct RealRig {
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
-                .moveToRecycleBin = [](const juce::File&) { return false; }};
+                .moveToRecycleBin = [this](const juce::File& file) { return recycleBin(file); }};
     }
 
     template <typename Test>
@@ -103,6 +103,7 @@ struct RealRig {
 
     LastMessages lastMessages; // First, so that it goes last, when the threads of the app have ended.
     const AppFolders folders;
+    std::function<bool(const juce::File&)> recycleBin = [](const juce::File&) { return false; };
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
     DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.

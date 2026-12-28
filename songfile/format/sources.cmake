@@ -15,6 +15,7 @@ set(sources
     SoundRules.cpp
     WaveNames.cpp)
 set(tests
+    tests/ArpeggiatorTest.cpp
     tests/AutomationTest.cpp
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp

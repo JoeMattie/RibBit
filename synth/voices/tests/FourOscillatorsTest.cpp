@@ -37,8 +37,13 @@ Settings anyOscillator(std::mt19937& dice, const Settings& ofWholeSound)
 
 Settings anyWholeSound(std::mt19937& dice)
 {
-    return {{"glide_time", 0.25 + static_cast<double>(dice() % 100) / 100},
-            {"sound_volume", static_cast<double>(dice() % 201) / 100}};
+    Settings settings{{"glide_time", 0.25 + static_cast<double>(dice() % 100) / 100},
+                      {"sound_volume", static_cast<double>(dice() % 201) / 100}};
+    for (const ControlInfo& info : controlTable())
+        if (isOfArpeggiator(info.control))
+            settings[std::string(info.id)].value =
+                toStore(info, valueAt(info, static_cast<double>(dice() % 1001) / 1000));
+    return settings;
 }
 
 Oscillators anySound(std::mt19937& dice)
