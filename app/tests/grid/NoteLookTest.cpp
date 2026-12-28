@@ -1,8 +1,10 @@
 #include "../Contrast.h"
+#include "../OtherSkin.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
 #include "grid/SlotMarks.h"
+#include "look/Skins.h"
 
 #include <doctest/doctest.h>
 
@@ -164,6 +166,32 @@ TEST_CASE("a note is filled with the colour for its pitch, and its border has th
                 CHECK(difference(at(2.0f, 14.0f), border) <= 2);
                 CHECK(difference(at(slot.getWidth() - 3.0f, 14.0f), border) <= 2);
             }
+}
+
+TEST_CASE("with the instrument in the notes, a note and its tail are filled with the mixed colour")
+{
+    const test::SkinForATest skin{look::withInstrumentInNotes({}, true)};
+    constexpr SlotPosition place{3, 9};
+    constexpr float scale = 4.0f;
+    for (const auto instrumentColour : {juce::Colours::orange, juce::Colours::blue})
+        for (const auto pitch : {40, 88}) {
+            CAPTURE(pitch);
+            GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+            picture.slots.at(place) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{2}};
+            picture.instrumentColours[1] = instrumentColour;
+            Song song;
+            song.instruments.assign(2, {.name = "Held", .controls = {{"sustain", 100.0}}});
+            picture.tails = grid::TailsOnScreen{}.of(picture.slots, std::make_shared<const Song>(song));
+            const auto image = test::drawGrid(picture, scale);
+            const auto fill = look::noteFill(Pitch{pitch}, instrumentColour);
+            CHECK(difference(fill, look::noteFill(Pitch{pitch})) > 10);
+            const auto colourAt = [&](juce::Point<float> point) {
+                return image.getPixelAt(static_cast<int>(point.x * scale), static_cast<int>(point.y * scale));
+            };
+            CHECK(difference(colourAt(places.slot(place).getBottomLeft() + juce::Point{6.0f, -12.0f}), fill) <= 2);
+            const auto tail = places.slot({place.track, place.step + 2}).reduced(1.0f);
+            CHECK(difference(colourAt({tail.getCentreX(), tail.getY() + 11.5f}), fill) <= 2);
+        }
 }
 
 TEST_CASE("all marks on a note and on its stop are white, with nothing darker than the fill around them")
