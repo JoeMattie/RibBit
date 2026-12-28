@@ -457,7 +457,7 @@ TEST_CASE("tails follow a control for as long as it is dragged, on all notes of 
     WatchedGrid t{slots};
     t.context.workspace.setInstrument(letGoAfter4Steps);
     OwnPresetsInMemory own;
-    PresetList presets{builtInPresets(), own};
+    PresetList presets{builtInPresets(), own, t.context};
     OpenInstrument open{t.context, controlTable(), presets};
     t.checkRedraw();
     const auto atStart = test::drawGrid(t.grid.shownPicture());
@@ -545,7 +545,7 @@ TEST_CASE("one movement of a control works all tails out once and draws one area
     test::TestGrid t;
     t.openPattern(test::patternWithManyTails(), songWithSounds());
     OwnPresetsInMemory own;
-    PresetList presets{builtInPresets(), own};
+    PresetList presets{builtInPresets(), own, t.context};
     OpenInstrument open{t.context, controlTable(), presets};
     open.set(control("sustain"), 50);
     t.settle();

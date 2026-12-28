@@ -34,10 +34,11 @@ struct SongRig : SynthRig {
     SongSounds songSounds{app};
 };
 
-// The name for one more sound in a song with these saved sounds. Each song is large, and here it is gone before the next.
+// The name for one more sound in a song with these saved sounds. Each rig is large. On the stack, the compiler would put
+// those of all calls into the test function.
 juce::String suggested(const std::vector<const char*>& saved, const std::string& sound, bool fromDefaults)
 {
-    return SongRig{saved}.songSounds.suggestName(sound, fromDefaults);
+    return std::make_unique<SongRig>(saved)->songSounds.suggestName(sound, fromDefaults);
 }
 
 } // namespace
@@ -92,6 +93,17 @@ TEST_CASE("a letter with an accent has a capital as well")
     CHECK(rig.songSounds.find(juce::String::fromUTF8("CAF\xc3\x89")) != nullptr);
     CHECK(rig.songSounds.find("Cafe") == nullptr);
     CHECK(rig.songSounds.suggestName("CAF\xc3\x89", false) == juce::String::fromUTF8("CAF\xc3\x89 2"));
+}
+
+TEST_CASE("of two names that differ only in capital letters, each can stay as it is when somebody renames it")
+{
+    SongRig rig{{"Bass", "bass"}};
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    CHECK(rig.songSounds.rename("Bass", "Bass").ok());
+    CHECK(rig.songSounds.rename("bass", " bass ").ok());
+    CHECK_FALSE(rig.songSounds.rename("bass", "BASS").ok());
+    CHECK(rig.saved() == "Bass, bass");
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
 }
 
 TEST_CASE("a song with two names that differ only in capital letters keeps both")

@@ -50,6 +50,13 @@ void TrackVoices::release()
         voice.release();
 }
 
+void TrackVoices::changeChord(const ArpPitches& pitches)
+{
+    for (Voice& voice : voices)
+        if (voice.isHeld() && !voice.hasLeftSong())
+            voice.changeChord(pitches);
+}
+
 void TrackVoices::cutOff()
 {
     for (Voice& voice : voices)

@@ -7,6 +7,9 @@ namespace iconsequence {
 
 struct AppContext;
 
+// Which of the five pitches of the arpeggiator this control is, counted from 0.
+std::optional<size_t> arpPitchOf(const ControlInfo&);
+
 // The instrument that the synth strip and the synth page show, and every change they can make to it.
 // It draws nothing.
 //
@@ -58,11 +61,33 @@ public:
     std::optional<OscillatorAt> oscillatorHere() const;
     bool isStillOn(const std::optional<OscillatorAt>& oscillator) const;
 
+    // The arp note at the cursor. While there is one, the five pitches of the arpeggiator show its chord and not those
+    // of the sound, and what somebody does to them goes only into the note. See Workspace::chosenArpNote().
+    struct ArpNoteAt {
+        Identity column;
+        SlotPosition slot;
+
+        bool operator==(const ArpNoteAt&) const = default;
+    };
+    std::optional<ArpNoteAt> arpNoteHere() const;
+    juce::String arpNoteName() const; // Such as G-2. Empty while there is none.
+    bool showsArpNote(const ControlInfo&) const;
+
+    // What an input on one control began on.
+    struct ControlAt {
+        OscillatorAt oscillator;
+        bool isArpPitch = false;
+        std::optional<ArpNoteAt> arpNote{}; // Only for an arp pitch.
+    };
+    std::optional<ControlAt> controlHere(const ControlInfo&) const;
+    bool isStillOn(const std::optional<ControlAt>& control) const;
+
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
     // The instruments of the song. The empty slot counts as one, until a song has all it can hold. In that mode, only
     // those of the tracks.
     int slotCount() const;
+    int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot. See shownName() about the others.
     void open(int slotNumber);
     void addCopy();
@@ -83,7 +108,12 @@ public:
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
-    double presetValue(const ControlInfo&) const;
+    double presetValue(const ControlInfo&) const; // For a pitch of a note, which has no preset, its value.
+    // Empty when this version of the app cannot read the value. A note can have a pitch that is further away than the
+    // control goes. value() is the end of the control then, and this is the true number.
+    juce::String text(const ControlInfo&) const;
+    // Does nothing when nobody can read it as a value for this control.
+    void setText(const ControlInfo&, const juce::String& typed);
     // An armed note also takes the value that the control has already. So a song can come back to it.
     void set(const ControlInfo&, double value);
     // What the song holds for it. While an automation note is armed, the value is what that holds.
@@ -104,13 +134,17 @@ public:
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
     // empty slot.
     class Turn;
-    std::shared_ptr<const Turn> beginTurn(bool byFinger);
+    // Without a control it is a turn of something else that belongs to the instrument, such as its colour.
+    std::shared_ptr<const Turn> beginTurn(bool byFinger, const ControlInfo* = nullptr);
     // False for good after any other change of the song, such as Undo, and while another sound or oscillator is open.
     // Notes that keys write do not end it.
     bool isOpen(const Turn&) const;
     // Makes the song hold exactly this, or the armed note, which refuses another drawn wave than the one that the sound
     // has. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const Setting&, const Turn* = nullptr);
+
+    // Makes the control what it was before the turn, and ends the turn. `before` is its setting from then.
+    void takeBack(const ControlInfo&, const Setting& before, const Turn&);
 
     // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
     juce::Colour colour() const;
@@ -138,38 +172,42 @@ public:
     Status saveWave(const DrawnWave&, OwnPresetNumber toReplace);
     Status deleteWave(OwnPresetNumber);
 
-    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
+    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for
+    // Hiss or the pitches of an arpeggiator that is off. The pitches of a note can always be changed.
     bool canChange(const ControlInfo&) const;
+    bool isArpeggiatorOn() const;
+    void setArpeggiator(bool); // Goes into an armed note, as with any control.
     bool isDrum() const;
     double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);
 
     // Presets. An instrument belongs to the one it came from, whatever that is called by now. A song does not say
     // which that is. Then it is the preset with its name, for as long as there is one. When several folders have that
-    // name, it is the one with the same settings, and without one the instrument belongs to none and counts as changed.
+    // name, it is the one with the same settings, and otherwise the one that the song keeps. Without that one too, the
+    // instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     // What the list calls that preset, because every button works on it. After Undo, or when the drive has refused a
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
     bool differsFromPreset() const;
-    // Whether the instrument is this preset, and nobody has changed it since. `from` tells which of the person's own
-    // ones it is, and is 0 for a built-in one.
-    bool hasAlready(const Instrument& preset, OwnPresetNumber from) const;
+    bool hasStartingSound() const; // The one of a new song. Nobody has chosen a sound yet.
+    // Whether the instrument is this preset, and nobody has changed it since.
+    bool hasAlready(const Instrument& preset, const SoundId& from) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
-    void load(const Instrument& preset, OwnPresetNumber from = 0);
+    void load(const Instrument& preset, const SoundId& from = {});
     void loadNext(int direction);
-    // Where a sound goes that somebody saves now, unless they choose another folder: beside the own one that it comes
-    // from, and any other into the folder that was used last.
-    std::string folderToSaveIn() const;
-    void useFolder(const std::string& own);
-    juce::String suggestName(const std::string& folder) const; // To save the sound in there.
-    // Keeps the sound as the person's own preset in this folder. The instrument takes the new name. `toReplace` is the
-    // one with that name in there, when the person has agreed to lose it, or 0 for a new sound. Refused when it is not
-    // so any more.
-    Status saveAs(const juce::String& name, const std::string& folder = {}, OwnPresetNumber toReplace = 0);
-    // Renames the person's own preset that this instrument belongs to, and the instrument with it.
+    // The same with the sound of another instrument, as it is now. That one stays as it is.
+    bool hasSoundOf(InstrumentNumber other) const;
+    void loadFrom(InstrumentNumber other);
+    juce::String suggestName(const SoundFolder&) const; // To save the sound in there.
+    // Keeps the sound in this folder, or in the song. The instrument takes the new name. `toReplace` is the one with
+    // that name in there, when the person has agreed to lose it, or nothing for a new sound. Refused when it is not so
+    // any more.
+    Status saveAs(const juce::String& name, const SoundFolder& = {SoundFolder::Kind::own},
+                  const std::optional<SoundId>& toReplace = {});
+    // Renames the preset that this instrument belongs to, and the instrument with it. Not a built-in one.
     Status renamePreset(const juce::String& name);
-    // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
+    // Deletes the preset that this instrument belongs to. The song keeps the sound of each instrument.
     Status deletePreset();
 
     PresetList& presets() { return allPresets; }
@@ -188,6 +226,10 @@ private:
     std::vector<DrawnChoice> drawnChoices() const;
     std::optional<int> placeOf(const DrawnWave&) const;
     bool isInListOrDeleted(const DrawnWave&) const;
+    struct PitchOfNote {
+        std::optional<int> semitones; // Nothing for one that is off.
+    };
+    std::optional<PitchOfNote> pitchOfNote(const ControlInfo&) const; // Nothing unless showsArpNote().
     bool canPlay(const ControlInfo&) const;
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
@@ -203,26 +245,29 @@ private:
     void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
-    void tellIfNewer(OwnPresetNumber loaded);
-    bool isDeleted(OwnPresetNumber) const;
-    void remember(OwnPresetNumber);
+    bool putSound(const Instrument&);
+    Status saveInSong(const juce::String& name);
+    Status saveInFolder(const juce::String& name, const std::string& folder);
+    void tellIfNewer(const SoundId& loaded);
+    bool isDeleted(const SoundId&) const;
+    void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
-    void giveName(const std::string&, OwnPresetNumber);
+    // For the open instrument, as this sound of the list. Nothing stands for one that is not in the list yet.
+    Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
+    void giveName(const std::string&, const SoundId&);
     const Instrument* shownSound() const;
     ControlName nameOf(const ControlInfo&) const;
-    int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
-    juce::PropertySet& appSettings;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
     const PresetList allWaves;
     std::vector<DrawnWave> deletedWaves; // Since the app started.
-    // Which of the person's sounds those in the song came from, as far as this class knows it, or 0 for the built-in
-    // ones. The name is part of the key, because undo can bring back the one before SAVE AS.
-    std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
+    // Which sounds of the list the instruments came from, as far as this class knows it. The name is part of the key,
+    // because undo can bring back the one before SAVE AS.
+    std::map<std::pair<Identity, std::string>, SoundId> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.

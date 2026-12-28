@@ -2,6 +2,8 @@
 
 #include "synth/instruments/OldChords.h"
 
+#include <utility>
+
 namespace iconsequence {
 
 SoundRules soundRulesOf(std::span<const ControlInfo> controls)
@@ -9,12 +11,13 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
     SoundRules rules;
     for (const auto& info : controls) {
         SettingRule rule{.id = std::string{info.id},
-                         .lowest = info.lowest,
-                         .highest = info.offAbove.value_or(info.highest),
+                         .lowest = lowestNumber(info),
+                         .highest = highestNumber(info),
                          .whole = info.scale == ControlScale::whole,
-                         .canBeOff = info.offAbove.has_value(),
+                         .canBeOff = canBeOff(info),
                          .ofWholeSound = info.ofWholeSound,
                          .leftOutUnlessChanged = info.cameLater,
+                         .ofArpeggiator = isOfArpeggiator(info.control),
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // With the default of every control so far, older songs sound as they did. One that comes
@@ -28,8 +31,9 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                 (hasWidth(static_cast<Waveform>(index)) ? rules.wavesWithWidth : rules.wavesWithoutWidth)
                     .emplace_back(info.choices[index].id);
     }
-    rules.bringSoundUpToDate = withOscillatorsForChord;
-    rules.bringSongUpToDate = withOscillatorsForChords;
+    rules.bringSoundUpToDate = [](Instrument sound) { return broughtUpToDate(std::move(sound)); };
+    rules.bringSongUpToDate = [](Song song) { return broughtUpToDate(std::move(song)); };
+    rules.soundsDifferentNow = movesMoreThanRoll;
     return rules;
 }
 

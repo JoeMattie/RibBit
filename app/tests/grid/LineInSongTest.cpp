@@ -1,6 +1,7 @@
 #include "TestGrid.h"
 
 #include "core/edit/SongCommands.h"
+#include "files/OwnSkins.h"
 #include "synth/OwnPresets.h"
 
 #include <doctest/doctest.h>
@@ -120,6 +121,7 @@ private:
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
     OwnPresetsInMemory ownPresets;
+    OwnSkins ownSkins{AppFolders{}, settings, {}};
     AppContext context{.editor = editor,
                        .engine = engine,
                        .heard = heard,
@@ -132,7 +134,8 @@ private:
                        .settings = settings,
                        .panels = *this,
                        .desk = desk,
-                       .ownPresets = ownPresets};
+                       .ownPresets = ownPresets,
+                       .ownSkins = ownSkins};
     GridArea grid{context};
 };
 

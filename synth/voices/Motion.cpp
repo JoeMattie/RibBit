@@ -12,6 +12,7 @@ namespace {
 constexpr double swapSeconds = 0.005; // To fade an old wave out, and again to fade the new one in.
 constexpr double typeSeconds = 0.01;
 constexpr double widthSeconds = 0.01;
+constexpr double secondsForOnePitchMore = 0.00125;
 
 double ratioOf(double semitones)
 {
@@ -43,10 +44,15 @@ void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream 
         typeShares[type] = isChosen(type) ? 1 : 0;
 
     chord = chordNotes(controls.choice<Chord>(Control::chord));
-    rollNotesPerStep = sound.chosenAmount(Control::roll);
-    roll.start();
-    oscillatorCount = rollNotesPerStep > 0 ? 1 : chord.size();
+    arpeggio.start(note, controls);
+    countForGain = static_cast<double>(pitchesWanted());
     movePitches(true, true, [](MovingPitch&, const MovingPitch::Wanted&) {});
+}
+
+void Motion::glideTo(const Note& note)
+{
+    glide.slideTo(note);
+    arpeggio.slideTo(note);
 }
 
 void Motion::aimAt(const OscillatorSound& sound, double framesPerStep)
@@ -57,7 +63,7 @@ void Motion::aimAt(const OscillatorSound& sound, double framesPerStep)
     lfo.aimAt(controls, framesPerStep);
     glide.setSpeed(1 / (controls[Control::glideTime] * framesPerStep));
     sweep.setSpeed(1000 / (controls[Control::sweepTime] * sampleRate));
-    roll.setSpeed(rollNotesPerStep / framesPerStep);
+    arpeggio.aimAt(controls, framesPerStep);
 }
 
 int Motion::framesInNextTick() const
@@ -70,10 +76,11 @@ int Motion::framesInNextTick() const
         sources.framesUntilEnd(wantedSource(), 1 / (widthSeconds * sampleRate)),
         subOctave.framesUntilTurn(controls.choice<int>(Control::subOctave), swapStep),
         subPitch.framesUntilFaded(sampleRate),
+        arpeggio.framesUntilNext(),
+        framesUntilEnd(std::abs(static_cast<double>(pitchesWanted()) - countForGain),
+            1 / (secondsForOnePitchMore * sampleRate)),
     });
-    if (rollNotesPerStep > 0)
-        frames = std::min(frames, roll.framesUntil(roll.passed() + 1));
-    for (const MovingPitch& pitch : oscillators())
+    for (const MovingPitch& pitch : pitches)
         frames = std::min(frames, pitch.framesUntilFaded(sampleRate));
     const double chosenShare = typeShares[controls.choice<std::size_t>(Control::filterType)];
     return std::min(frames, framesUntilEnd(1 - chosenShare, 1 / (typeSeconds * sampleRate)));
@@ -83,6 +90,7 @@ void Motion::moveOn(int frames)
 {
     controls.moveOn(frames);
     glide.move(frames);
+    arpeggio.setSlid(glide.progress());
     sweep.move(frames);
     lfo.moveOn(frames);
 
@@ -96,10 +104,12 @@ void Motion::moveOn(int frames)
     for (std::size_t type = 0; type < filterTypes; ++type)
         typeShares[type] = stepped(typeShares[type], isChosen(type) ? 1 : 0, frames / (typeSeconds * sampleRate));
 
+    countForGain =
+        stepped(countForGain, static_cast<double>(pitchesWanted()), frames / (secondsForOnePitchMore * sampleRate));
     const MovingPitch::Shares shares = MovingPitch::sharesIn(frames, sampleRate);
     movePitches(waveComesIn, subComesIn,
         [&](MovingPitch& pitch, const MovingPitch::Wanted& wanted) { pitch.follow(wanted, shares); });
-    roll.move(frames);
+    arpeggio.moveOn(frames);
 }
 
 /// Those that come in jump to their pitch, because they are silent at that moment. The others move.
@@ -117,15 +127,46 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
             move(pitch, wanted);
     };
 
-    const double highest = wave().table ? WaveTable::highestPitch / wave().loopsPerCycle : noLimit;
-    for (std::size_t index = 0; index < oscillatorCount; ++index) {
-        const bool isRolling = rollNotesPerStep > 0;
-        const std::size_t place = isRolling ? static_cast<std::size_t>(roll.passed()) % chord.size() : index;
-        const double rollNote = isRolling ? chord[place] : 0;
-        change(chordPitches[index], waveComesIn, {typed * ratioOf(chord[place]), tune, rollNote, highest});
+    moveOscillators(typed, tune, waveComesIn, change);
+    const double moved = arpeggio.semitones();
+    const double root = typed * ratioOf(moved);
+    change(subPitch, subComesIn, {root, tune, moved, WaveTable::highestPitch / loopsOfSub()});
+    change(typedPitch, waveComesIn, {root, tune, moved, noLimit});
+}
+
+/// One that is not wanted any more is treated like one that is too high. So it fades out, and it can come back.
+template <typename Change>
+void Motion::moveOscillators(double typed, double tune, bool waveComesIn, Change change)
+{
+    const double highest = wave().table ? WaveTable::highestPitch / wave().loopsPerCycle
+                                        : std::numeric_limits<double>::infinity();
+    const std::size_t wanted = pitchesWanted();
+    oscillatorCount = wanted;
+    for (std::size_t index = 0; index < pitches.size(); ++index) {
+        const bool isWanted = index < wanted;
+        if (!isWanted && !waveComesIn && pitches[index].loudness() == 0)
+            continue;
+        if (!isWanted && !waveComesIn)
+            oscillatorCount = index + 1; // Until the end of this tick.
+        const double semitones = isWanted ? semitonesOf(index) : 0;
+        change(pitches[index], waveComesIn, {typed * ratioOf(semitones), tune, semitones, isWanted ? highest : 0});
     }
-    change(subPitch, subComesIn, {typed, tune, 0, WaveTable::highestPitch / loopsOfSub()});
-    change(typedPitch, waveComesIn, {typed, tune, 0, noLimit});
+}
+
+std::size_t Motion::pitchesWanted() const
+{
+    return arpeggio.together() > 1 ? arpeggio.together() : chord.size();
+}
+
+double Motion::semitonesOf(std::size_t oscillator) const
+{
+    return arpeggio.together() > 1 ? arpeggio.semitones(oscillator) : chord[oscillator] + arpeggio.semitones();
+}
+
+double Motion::startCycle(std::size_t oscillator) const
+{
+    const std::size_t places = arpeggio.together() > 1 ? Arpeggio::mostPitches : mostChordNotes;
+    return controls[Control::waveStart] / 100 + static_cast<double>(oscillator) / static_cast<double>(places);
 }
 
 bool Motion::isChosen(std::size_t filterType) const
@@ -152,7 +193,7 @@ double Motion::levelWithSub() const
 
 double Motion::waveGain() const
 {
-    const double each = wave().table ? 1 / std::sqrt(static_cast<double>(oscillatorCount)) : 1;
+    const double each = wave().table ? 1 / std::sqrt(countForGain) : 1;
     return levelWithSub() * each * waveChoice.loudness();
 }
 

@@ -12,7 +12,7 @@
 
 namespace iconsequence {
 
-/// What a voice sounds like before its filter: the wave, once for each note of the chord, and the sub.
+/// What a voice sounds like before its filter: the wave, once for each of the pitches that sound together, and the sub.
 class Tone {
 public:
     /// Has to happen away from the sound thread.
@@ -34,7 +34,7 @@ private:
     const WaveTable* subTable = nullptr;
 
     std::size_t oscillatorCount = 1;
-    std::array<Oscillator, mostChordNotes> oscillators;
+    std::array<Oscillator, Motion::mostTogether> oscillators;
     Oscillator sub;
     Ramp shareOfOldSource;
     Ramp waveGain;

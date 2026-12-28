@@ -20,35 +20,17 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 - An envelope, a filter, about 18 waveforms including noise, and a sub octave. Four of them are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, so there are 15 now.
 - A **Fine** knob beside Tune, for pitches between two semitones.
 - An LFO that moves one thing at a time, with a switch that syncs it to the tempo.
-- A **Chord** maker, so that one note plays a whole chord.
+- Up to four oscillators in a sound, so one note can play a chord, and your own drawn waves.
 - One simple **sweep**, which bends the pitch or the filter at the start of each note. Kicks, lasers and plucks need it.
 - Drums are ordinary presets that you can open and change. There are no samples.
-- Later, in this order: a small step sequencer inside a sound, then drawing your own waveforms.
+- Later: a small step sequencer inside a sound, then an arpeggiator.
 
-```
-|<-------------------------------- 1264 units --------------------------------->|
-+-------------------------------------------------------------------------------+
-| < PRESET NAME >    SAVE AS    HOLD TO HEAR    DRUM [ ]                  CLOSE |  36
-+------------------+------------+-------------------+----------------+----------+
-| WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
-| 15 buttons,      | Tune  Fine | Type              | Attack   Decay | Shape    | 132
-| 8 across         |            | Cutoff            | Sustain Release| Speed    |
-| and 2 down       | Sub    Sub | Resonance         | Length    Sync | Sync     |
-+------------------+     octave +-------------------+----------------+          |
-| CHORD            |            | SWEEP             | Volume   Pan   | Target   |
-| 10 buttons,      | Glide Width| To pitch          | Roll           | Amount   | 132
-| 5 across         |            | To cutoff   Time  |                |          |
-| and 2 down       |            |                   |                |          |
-+------------------+------------+-------------------+----------------+----------+
-        328             152              228               304           228
-```
-
-This shows sizes and grouping, not the visual design.
+From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **OSCILLATOR** with four numbered buttons, a switch and **Copy from...**, then the wave list and display, and then the open oscillator's **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO** and **Output** controls.
 
 ## Making a sound
 
 1. Pick a preset, or start from New Sound.
-2. Tap one of the 15 waveforms. Ten are in view and the others scroll. The display beside them shows one cycle of the chosen one. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment. The chords are right below them.
+2. Tap one of the 15 waveforms. The list is two columns wide, shows six at a time and scrolls; the rest, then your own drawn waves and **Draw new**, are below. The display beside them shows one cycle of the chosen one. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment.
 3. Turn a knob or two. Cutoff, Decay and Release change the most.
 
 HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE AS keeps it as your own preset. Changing a preset never changes the original, or other songs.
@@ -71,22 +53,17 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 
 ## Chords from one note
 
-**Decided.** You asked for "a dedicated chord maker where they can select major, minor, 7th, etc, and it actually duplicates oscillators to generate a proper chord". This is how it works:
+**Decided, then changed in test 53.** Up to four oscillators play together in a sound. The note you type is the first oscillator. For a chord from one note, switch on oscillators 2 and 3 and set their **Tune** to +4 and +7 for a major chord, or +3 and +7 for a minor chord. Each oscillator has its own wave and filter, so a change of the sound has to be made in every one. **Copy from...** also takes over **Tune**, **Volume** and **Sub**, so set these again afterwards, or the chord becomes one pitch.
 
-- **Every chord has its own button,** always in view under the waveforms: Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7 and Minor 7.
-- **The note you type is the bottom one.** For every other note of the chord, the synth adds another oscillator with the same waveform. Major plays three of them, and 7th plays four.
-- **To change between major and minor,** use two sounds, such as Major Pad and Minor Pad. Both can sit on the same row.
-- **A glide** slides the whole chord, and it stays in tune.
-- **MIDI export** writes only the note you typed: "any chords are being done by the synth and has nothing to do with midi".
+The old **Chord** maker is gone from the panel, and nearly all old songs and sounds with a chord now show an oscillator for each note of it. A few old chords cannot become oscillators, such as those with a high **Sub**, and the same goes for **Arcade Major** and **Arcade Minor**; they sound as before, but the panel shows no control for the chord. Old `chord` and `roll` settings stay in files, and opening a sound with a `chord` but no `roll` turns its chord notes into oscillators and sets `chord` to `off`.
 
-**Roll** is our own small extra, and you have not said yes or no to it. It plays the chord's notes one after another, very fast, like old game music. It is off unless you turn it on, and [easy to take off the panel](#chords-in-detail). Slower arpeggios are for writing in the grid.
+**Roll** is gone from the panel too. Sounds with a Roll play as before, but until the arpeggiator comes, nobody can change a Roll, and old songs keep theirs. **MIDI export** still writes only the note you typed: a chord or a Roll never adds notes to the file.
 
 ## Later, or somewhere else
 
 | What | Where it stands |
 |---|---|
 | Step sequencer inside a sound | **Decided:** first thing to add later |
-| Drawing your own waveforms | **Decided:** after the step sequencer |
 | Echo and reverb, with sync to the tempo | **Decided:** they come in a later version, with the rest of the **effects rack**. Any sound can use them there. |
 | A bigger synth in the direction of Eden | A later direction |
 | Bitcrusher, for a rougher sound | **Decided:** not in the first version. It comes later. |
@@ -98,7 +75,7 @@ Louie has answered these, and may still change any of them.
 
 | No. | Question | Answer | Anything to change? |
 |---|---|---|---|
-| 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes, as the chord maker above. Louie did not mention Roll, so it stays for now. | |
+| 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes. In test 53 the chord maker became oscillators 2 to 4; a chord is oscillators 2 and 3 at Tune +4 and +7. Roll remains only in old sounds. | |
 | 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | **Decided:** yes. | |
 | 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | **Decided:** yes. | |
 | 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, as the first tester asked. | |
@@ -117,14 +94,14 @@ Louie has answered these, and may still change any of them.
 Everything else is our own design. The project owner has approved it, but Louie has not been asked about each detail. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid), and those for files and export in [Saving, the project file and song export](saving-and-export.md).
 
 - **Step:** the plain length of one step, without shuffle: 60 ÷ BPM ÷ 4 seconds. It is rarely a whole number of samples, so keep the fraction and [never round it](#keeping-time).
-- **Voice:** one sounding note, with its chord notes and sub.
+- **Voice:** one sounding note, with up to four oscillators. Each oscillator has its own sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** for all four and the **Drum** mark belong to the whole sound.
 - **Held:** started and not yet let go. **Fading:** let go, but still sounding. **Being cut:** fading out in 5 ms, whatever its Release.
 
 ## The controls
 
-There are 25 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, and **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**.
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. The groups stand side by side there, each under its heading, with every wave and every chord as a button of its own. The waves are a list of five columns that scrolls up and down. To the right of it is the display, which is as wide as three of these columns. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
+The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -144,10 +121,12 @@ The features are decided. The exact ranges, defaults and responses are ours.
 
 | Control | What it does | Range and unit | Default | Response | Keep / change / skip |
 |---|---|---|---|---|---|
-| **Wave** `waveform` | The basic tone, or noise. | The 15 [waveforms](#the-waveforms) | Pulse | List | |
-| **Tune** `tune` | Moves the whole sound up or down from the note. | −36 to +36 semitones | 0 | List | |
-| **Fine** `fine_tune` | **Decided** by Louie. Tunes the whole sound between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
-| **Width** `width` | How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds thinner. Beside Glide, and grey for Hiss and Clap. | 5 to 50% | 50% | [In steps](#the-width-of-a-wave) | |
+| **Wave** `waveform` | The basic tone, or noise. | The 15 [waveforms](#the-waveforms), plus a drawn wave | Pulse | List | |
+| **Volume** `sound_volume` | Loudness of all four oscillators together, under **ALL FOUR**. | Silent to +6 dB; saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
+| **Start** `wave_start` | Where in its cycle a wave begins a note. It has no control on the panel. | 0 to 100% | 0% | Linear | |
+| **Tune** `tune` | Moves this oscillator up or down from the note. | −36 to +36 semitones | 0 | List | |
+| **Fine** `fine_tune` | **Decided** by Louie. Tunes this oscillator between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
+| **Width** `width` | How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds thinner. In the Sound group, and grey for Hiss and Clap. | 5 to 50% | 50% | [In steps](#the-width-of-a-wave) | |
 | **Sub** `sub_level` | Adds a square wave below the note, for weight. | 0 to 100% | 0% | Linear | |
 | **Sub octave** `sub_octave` | How far below the sub plays. | 1 or 2 octaves | 1 | List | |
 | **Type** `filter_type` | What the filter lets through: Low is darker, High is thinner, Band is both. | Low, Band, High | Low | List | |
@@ -166,9 +145,9 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **LFO sync** `lfo_sync` | Makes the speed follow the tempo of the song. | Off, On | Off | List | |
 | **LFO target** `lfo_target` | What it moves. | Pitch, Cutoff, Volume, Pan | Pitch | List | |
 | **LFO amount** `lfo_amount` | How far it moves it. Negative turns the shape upside down. | −100 to +100% | 0% | Linear | |
-| **Volume** `volume` | Loudness of the instrument. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
+| **Volume** `volume` | Loudness of the open oscillator, under **OUTPUT**. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Pan** `pan` | Left or right. | 100% left to 100% right | Centre | Linear | |
-| **Glide** `glide_time` | How long a glide note takes to slide. | ¼ to 16 steps | 1 step | Log | |
+| **Glide** `glide_time` | How long a glide note takes to slide. Belongs to the whole sound, under **ALL FOUR**. | ¼ to 16 steps | 1 step | Log | |
 
 At 100%, the LFO moves its target this far:
 
@@ -179,17 +158,17 @@ At 100%, the LFO moves its target this far:
 | Volume | Down to silence and back. It never gets louder than without the LFO. | Linear |
 | Pan | Fully left to fully right, from the Pan setting | Linear |
 
-### Sweep, Chord, Roll and Drum
+### Sweep, Drum, and old Chord and Roll
 
-Sweep and Chord are decided too. Roll and the Drum mark are ours.
+Sweep and the Drum mark are on the panel. **Chord** and **Roll** are not on the panel since test 53; their settings remain for old sounds and files.
 
 | Control | What it does | Range and unit | Default | Response | Keep / change / skip |
 |---|---|---|---|---|---|
 | **To pitch** `sweep_to_pitch` | The sweep starts the note this far above or below its pitch, then falls into place. Kicks and lasers need it. | −48 to +48 semitones | 0 | Cubed, two-way | |
 | **To cutoff** `sweep_to_cutoff` | The same for the filter. It gives plucks their snap. | −8 to +8 octaves | 0 | Linear | |
 | **Time** `sweep_time` | How long the sweep takes. | 10 ms to 10 s | 200 ms | Log | |
-| **Chord** `chord` | Adds notes above the one played. | Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7, Minor 7 | Off | List | |
-| **Roll** `roll` | Plays the chord's notes in turn, very fast, not together. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
+| **Chord** `chord` | Old setting that adds notes above the one played. Not on the panel since test 53. | Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7, Minor 7 | Off | List | |
+| **Roll** `roll` | Old setting that plays the chord's notes in turn, very fast. Not on the panel since test 53, and it still plays in old sounds; it cannot be changed until the arpeggiator comes. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
 | **Drum** `drum` | Marks the sound as a drum. It changes no sound. | Off, On | Off | List | |
 
 The defaults together are the sound of a new instrument: a plain square wave, which is Pulse with a Width of 50%.
@@ -353,7 +332,8 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. When [several keys are held](feature-spec.md#holding-several-keys) while Write is off, each has a track of its own. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
-| **Choosing a waveform** | **Decided by Louie on 2026-12-24.** While the song is stopped, the instrument plays for a moment with the new waveform, exactly as when you [choose a sound](feature-spec.md#when-a-chosen-sound-is-heard): the note under the cursor, or C-2 if there is none, on the cursor's track. A second choice soon after ends the first sound. While the song plays, the choice adds no sound. The arrow keys and the mouse wheel over the waveforms count too, each time they get to another one, and tapping the waveform that is chosen already plays it again. A waveform that changes in any other way, such as with undo, plays nothing. | |
+| **Choosing a waveform** | **Decided by Louie on 2026-12-24.** While the song is stopped, the instrument plays for a moment with the new waveform, exactly as when you [choose a sound](feature-spec.md#when-a-chosen-sound-is-heard): the note under the cursor, or C-2 if there is none, on the cursor's track. A second choice soon after ends the first sound. While the song plays, the choice adds no sound. The arrow keys over the waveforms count too, each time they get to another one, and tapping the waveform that is chosen already plays it again. The mouse wheel over the list of waves scrolls the list and chooses no wave. A waveform that changes in any other way, such as with undo, plays nothing. | |
+| **An oscillator switched off or on** | An oscillator that is switched off ends within 5 ms, also in a note that is sounding. One that is switched on starts with the next note. | |
 | **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. A block can be very short, so there is no shortest time between two events. Two events on the same sample are handled one after the other, so the last one wins. A voice that is stopped or replaced on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
 | **Changing a control while a note sounds** | All voices that play this sound follow, including fading ones. Undoing the change is heard in the same way. Nothing jumps, and [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |
 | **Putting another sound in the slot** | With SET, or by picking a preset or New Sound in the panel. As in the [feature spec](feature-spec.md#2-ours-tracks-instruments-and-mixing), only notes that start later use the new sound. A voice that already sounds, held or fading, finishes with the old one and all its settings, Release and Glide time included. A glide note starts no voice, so the voice it moves keeps the old sound. Undo of SET works the same way: only later notes get the old sound back. | |
@@ -363,7 +343,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
 | **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
 | **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#no-sudden-jumps). | |
-| **Changing Tune, Fine, Chord or Roll while a note sounds** | Tune and Fine move to their new values as smoothly as any knob, without restarting anything. If one of them takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
+| **Changing Tune, Fine, old Chord or Roll while a note sounds** | Tune and Fine move to their new values as smoothly as any knob, without restarting anything. If one of them takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Old Chord and Roll apply from the next note. | |
 | **Tempo change** | Glides, synced LFOs, rolls and a Length in steps continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
 | **SLOW** | Doubles the step, so glides, synced LFOs, rolls and a Length in steps take twice as long. Times in ms and speeds in Hz do not change. | |
 | **Shuffle** | Moves the notes only. Glides, synced LFOs, rolls and a Length in steps use the plain step. | |
@@ -417,9 +397,9 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 | An oscillator that crosses the top frequency | [A fade of 5 ms](#crossing-the-top-frequency) |
 | A voice that is cut | A fade of 5 ms, also when [another voice takes its place](#how-many-voices). A straight line and half a cosine wave both passed the tests. |
 | Attack, Decay, Release, Time, Glide, LFO speed, LFO sync, tempo and SLOW | At once, because they are speeds. The level, pitch or place in the cycle goes on from where it is. |
-| Chord and Roll, as settings | From the next note |
+| Old Chord and Roll, as settings | From the next note |
 
-- **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo of any of these, or automation later on. Each of these only sets the value to move to. None may set the value that is heard.
+- **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo of any of these, or automation. Each of these only sets the value to move to. None may set the value that is heard.
 - **Another sound in the slot is not such a change.** A voice follows the controls only while the sound it started with is in the slot. The settings alone do not show whether someone turned a control or used SET, so the app has to tell the synth which one it was.
 - **A new voice starts at the values it is set to.** It is silent at that moment, so there is nothing to smooth.
 - **A new control** needs a row in this table before it is built.
@@ -467,6 +447,8 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 
 ## Chords in detail
 
+**Chord and Roll are gone from the panel since test 53.** This table stays for old sounds and files. A chord from one note is now oscillators 2 and 3 at **Tune** +4 and +7 for major, or +3 and +7 for minor. When a sound has a `chord` without a `roll`, opening it turns each chord note into an oscillator and sets `chord` to `off`. A sound with a `roll` plays as before, and old songs keep theirs.
+
 | Chord | Semitones above the note | Keep / change / skip |
 |---|---|---|
 | Off | 0 | |
@@ -489,7 +471,13 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 - **High notes.** Added notes may go above C-7.
 - **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
 
-**Taking Roll off the panel,** if Louie wants that: remove its cell, and nothing more. Then the two Arcade presets sound as before. Saved sounds may have `roll`, as they may have `chord`, so [both names stay known to the reader](saving-and-export.md#room-for-later-features) of files for good and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
+**The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
+
+## Drawn waves
+
+**Built in test 53.** A sound holds at most one drawn wave for each oscillator, and it stays in the sound when another wave is chosen. While somebody draws, the drawing takes the place of **WAVE** and **DISPLAY** together, under **DRAW A WAVE**: one cycle in a single stroke, in the display. The next stroke replaces it until **Save** or **Cancel**.
+
+Your own waves stand after the built-in ones in the list, for every sound of every song. A wave from another person's song plays, and stands only in the list of that oscillator; it does not go into the list for all songs by itself. The mouse wheel over the list of waves scrolls the list and chooses no wave. An older RibBit opens a song with a drawn wave, says that it was made with a newer version, plays it without the drawn wave and keeps the wave. The saved form is described in [Saving and export](saving-and-export.md#sound-controls).
 
 ## How many voices
 
@@ -521,7 +509,7 @@ Several loud tracks together can go above full scale, so the mixer needs a final
 
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
-- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 30 values named above. There are 28 controls, but LFO speed and Length each remember two values. A file has the Width of a wave [only when it needs it](saving-and-export.md#the-width-of-a-wave-in-a-file).
+- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all values named above, including `sound_volume` for all four, `wave_start`, the settings of each oscillator that was on, and each oscillator's own drawn wave. LFO speed and Length each remember two values. A file has the Width of a wave [only when it needs it](saving-and-export.md#the-width-of-a-wave-in-a-file).
 - **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `saw`, never by place in the list.
 - **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `fine_tune` in hundredths of a semitone, `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **Missing values** get the default, and a missing Width what the name of the wave says. Any control added later must have a default that leaves old sounds unchanged.
@@ -559,7 +547,6 @@ Exports always run at 44,100 samples per second, so they match between devices. 
 ## Room for what comes later
 
 - **Step sequencer:** a sound can hold a list of steps. It works inside the voice. The grid only ever tells a sound four things: **start, glide, let go, and cut at once**. The first version already needs the last one, for the start command.
-- **Drawn waveforms:** the synth reads its waves as tables, so a drawn wave is one more set of tables, [used only when it is complete](#the-waveforms). Its points are saved with the sound.
 - **Echo and reverb:** they take the stereo sound of a track, so the synth does not change.
 - **A second LFO or a bitcrusher:** new controls whose defaults do nothing.
 

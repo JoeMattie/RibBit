@@ -515,6 +515,18 @@ TEST_CASE("when a panel covers Options, a click there closes the drawer and does
     CHECK(partOf<LargePanel>(rig.page) != nullptr);
 }
 
+TEST_CASE("the mixer leaves Options free, so a click there closes the drawer and the next click counts at once")
+{
+    PageRig rig;
+    rig.pressText("Mixer");
+    rig.openDrawer();
+    CHECK(rig.page.getComponentAt(rig.onPage(rig.options()).getCentre()) == &rig.options());
+    rig.clickOn(rig.options());
+    CHECK_FALSE(rig.isDrawerOpen());
+    rig.clickOn(rig.options());
+    CHECK(rig.isDrawerOpen());
+}
+
 TEST_CASE("the drawer closes when a panel opens")
 {
     PageRig rig;

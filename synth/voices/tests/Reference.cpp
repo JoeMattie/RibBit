@@ -5,6 +5,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <vector>
 
 namespace iconsequence::measure {
 
@@ -68,21 +69,22 @@ Reference::Reference(const Values& settings, const Note& note, std::uint64_t see
     , nextWidth(width)
     , subOctave(static_cast<int>(settings[Control::subOctave]))
     , chord(chordNotes(static_cast<Chord>(static_cast<int>(settings[Control::chord]))))
-    , rollPerStep(controlInfo(Control::roll).choices[static_cast<std::size_t>(settings[Control::roll])].amount)
+    , ownPitches(note.arp)
     , noise(2 * seed)
 {
     lfoForPitch = lfoForOthers = shape(0, 0);
     amounts[static_cast<std::size_t>(wanted[Control::lfoTarget])] = wanted[Control::lfoAmount] / 100;
     typeShares[static_cast<std::size_t>(wanted[Control::filterType])] = 1;
     waveComesIn = subComesIn = true;
-    for (std::size_t index = 0; index < oscillators.size(); ++index)
-        oscillators[index].cycles = static_cast<double>(index) / 4 + settings[Control::waveStart] / 100;
+    countForLoudness = static_cast<double>(wavesWanted(arpeggioPitches()));
 }
 
 void Reference::glideTo(const Note& note)
 {
     hertzFrom = std::lerp(hertzFrom, hertzTo, slid);
     velocityFrom = std::lerp(velocityFrom, velocityTo, slid);
+    slideFrom = arpeggioPitches();
+    ownPitches = note.arp;
     hertzTo = hertzOf(note.pitch);
     velocityTo = velocityOf(note);
     slid = 0;
@@ -208,12 +210,12 @@ void Reference::moveWidth()
     moveStraight(shareOfWidthBefore, 0, 10);
 }
 
-/// A pitch is in cycles of the note per sample, with Tune, Fine and the roll where they are going.
+/// A pitch is in cycles of the note per sample, with Tune, Fine and the arpeggio where they are going.
 void Reference::moveOscillator(
-    Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn)
+    Oscillator& oscillator, double pitch, double arpeggio, double highest, bool comesIn)
 {
     const double tuneShare = shareIn(5);
-    const double rollShare = shareIn(1);
+    const double arpeggioShare = shareIn(1);
     const double tune = wantedTune();
     const bool isTooHigh = pitch > highest;
     if (comesIn) {
@@ -221,7 +223,7 @@ void Reference::moveOscillator(
         oscillator.isAway = isTooHigh;
         oscillator.pitch = pitch;
         oscillator.tune = tune;
-        oscillator.rollNote = rollNote;
+        oscillator.arpeggio = arpeggio;
     }
     const bool isSilent = oscillator.loudness == 0;
     if (isTooHigh) {
@@ -232,16 +234,111 @@ void Reference::moveOscillator(
     } else {
         if (isSilent || oscillator.isAway) {
             oscillator.tune = tune + (isSilent ? 0 : 12 * std::log2(oscillator.pitch / pitch));
-            oscillator.rollNote = rollNote;
+            oscillator.arpeggio = arpeggio;
         }
         oscillator.isAway = false;
         oscillator.tune += tuneShare * (tune - oscillator.tune);
-        oscillator.rollNote += rollShare * (rollNote - oscillator.rollNote);
-        const double behind = oscillator.tune - tune + oscillator.rollNote - rollNote;
+        oscillator.arpeggio += arpeggioShare * (arpeggio - oscillator.arpeggio);
+        const double behind = oscillator.tune - tune + oscillator.arpeggio - arpeggio;
         oscillator.pitch = std::min(highest, pitch * std::exp2(behind / 12));
         moveStraight(oscillator.loudness, 1, 5);
     }
     oscillator.cycles += oscillator.pitch;
+}
+
+/// The settings of now count. In a glide, the first pitch slides to the first one, the second to the second, and so on.
+std::vector<double> Reference::arpeggioPitches() const
+{
+    std::vector<double> pitches;
+    if (!ownPitches && wanted[Control::arpeggio] == 0)
+        return pitches;
+    const auto add = [&](double pitch) {
+        const std::size_t place = pitches.size();
+        pitches.push_back(place < slideFrom.size() ? std::lerp(slideFrom[place], pitch, slid) : pitch);
+    };
+    for (std::size_t box = 0; box < ArpPitches::count; ++box) {
+        const double set = wanted[*findControl("arpeggio_" + std::to_string(box + 1))];
+        if (ownPitches && ownPitches->at(box))
+            add(*ownPitches->at(box));
+        else if (!ownPitches && set >= -24)
+            add(set);
+    }
+    return pitches;
+}
+
+double Reference::pitchesPerStep() const
+{
+    return controlInfo(Control::arpeggioSpeed).choices[static_cast<std::size_t>(wanted[Control::arpeggioSpeed])].amount;
+}
+
+double Reference::nextArpeggioPitch(const std::vector<double>& pitches, double framesPerStep)
+{
+    if (pitches.empty())
+        return arpeggiated = 0;
+    if (pitchesPerStep() == 0)
+        arpeggiated = 0;
+    constexpr double roundingError = 1e-6;
+    const double pitch = pitches[static_cast<std::size_t>(arpeggiated + roundingError) % pitches.size()];
+    arpeggiated += pitchesPerStep() / framesPerStep;
+    return pitch;
+}
+
+/// "All at once" plays the pitches of the arpeggiator in place of the chord, and one alone is no chord.
+bool Reference::isAllAtOnce(const std::vector<double>& pitches) const
+{
+    return pitchesPerStep() == 0 && pitches.size() > 1;
+}
+
+std::size_t Reference::wavesWanted(const std::vector<double>& pitches) const
+{
+    return isAllAtOnce(pitches) ? pitches.size() : chord.size();
+}
+
+double Reference::playOscillator(const Oscillator& oscillator, const WaveSource& source, double loops)
+{
+    const double place = oscillator.cycles * loops;
+    const WaveLayer& layer = source.table->layerFor(oscillator.pitch * loops);
+    return oscillator.loudness * static_cast<double>(source.at(layer, place - std::floor(place)));
+}
+
+double Reference::playWave(const Oscillator& oscillator) const
+{
+    const auto waveform = static_cast<Waveform>(wave);
+    const double loops = waveOf(waveform).loopsPerCycle;
+    const double now = playOscillator(oscillator, sourceOf(waveform, width).source, loops);
+    if (shareOfWidthBefore == 0)
+        return now;
+    const double before = playOscillator(oscillator, sourceOf(waveform, widthBefore).source, loops);
+    return std::lerp(now, before, shareOfWidthBefore);
+}
+
+/// The waves that sound together. One that is not wanted any more fades out like one that is too high.
+double Reference::nextWaves(double typed, const std::vector<double>& pitches, double moved)
+{
+    const Wave& source = waveOf(static_cast<Waveform>(wave));
+    const double highest =
+        source.table ? topPitch / source.loopsPerCycle : std::numeric_limits<double>::infinity();
+    const std::size_t count = wavesWanted(pitches);
+    moveStraight(countForLoudness, static_cast<double>(count), 1.25);
+    double waves = 0;
+    for (std::size_t index = 0; index < oscillators.size(); ++index) {
+        Oscillator& oscillator = oscillators[index];
+        const bool isWanted = index < count;
+        if (isWanted && !oscillator.isPlaying)
+            oscillator.cycles = static_cast<double>(index) / (isAllAtOnce(pitches) ? 5 : 4)
+                + wanted[Control::waveStart] / 100;
+        oscillator.isPlaying = isWanted || (oscillator.isPlaying && oscillator.loudness > 0);
+        if (!oscillator.isPlaying)
+            continue;
+        const double semitones = isAllAtOnce(pitches) && isWanted ? pitches[index]
+            : isWanted                                            ? chord[index] + moved
+                                                                  : 0;
+        moveOscillator(
+            oscillator, typed * std::exp2(semitones / 12), semitones, isWanted ? highest : 0, waveComesIn);
+        if (source.table)
+            waves += playWave(oscillator) / std::sqrt(countForLoudness);
+    }
+    return source.table ? waves : nextNoise(source);
 }
 
 double Reference::nextTone(double framesPerStep)
@@ -253,43 +350,18 @@ double Reference::nextTone(double framesPerStep)
         + 12 * std::pow(pitchAmount, 3) * lfoForPitch;
     const double typed = std::lerp(hertzFrom, hertzTo, slid) * std::exp2(semitones / 12) / rate;
 
-    const auto play = [](const Oscillator& oscillator, const WaveSource& source, double loops) {
-        const double place = oscillator.cycles * loops;
-        const WaveLayer& layer = source.table->layerFor(oscillator.pitch * loops);
-        return oscillator.loudness * static_cast<double>(source.at(layer, place - std::floor(place)));
-    };
-    const auto waveform = static_cast<Waveform>(wave);
-    const Wave& source = waveOf(waveform);
-    const auto playWave = [&](const Oscillator& oscillator) {
-        const double now = play(oscillator, sourceOf(waveform, width).source, source.loopsPerCycle);
-        if (shareOfWidthBefore == 0)
-            return now;
-        const double before = play(oscillator, sourceOf(waveform, widthBefore).source, source.loopsPerCycle);
-        return std::lerp(now, before, shareOfWidthBefore);
-    };
-    const double highest =
-        source.table ? topPitch / source.loopsPerCycle : std::numeric_limits<double>::infinity();
-    const std::size_t count = rollPerStep > 0 ? 1 : chord.size();
-    double waves = 0;
-    for (std::size_t index = 0; index < count; ++index) {
-        constexpr double roundingError = 1e-6;
-        const auto place = rollPerStep > 0 ? static_cast<std::size_t>(rolled + roundingError) % chord.size() : index;
-        const double rollNote = rollPerStep > 0 ? chord[place] : 0;
-        moveOscillator(oscillators[index], typed * std::exp2(chord[place] / 12.0), rollNote, highest, waveComesIn);
-        if (source.table)
-            waves += playWave(oscillators[index]) / std::sqrt(static_cast<double>(count));
-    }
-    rolled += rollPerStep / framesPerStep;
-    if (!source.table)
-        waves = nextNoise(source);
+    const std::vector<double> pitches = arpeggioPitches();
+    const double moved = nextArpeggioPitch(pitches, framesPerStep);
+    const double waves = nextWaves(typed, pitches, moved);
     ++samples;
-    moveOscillator(typedNote, typed, 0, std::numeric_limits<double>::infinity(), waveComesIn);
+    const double root = typed * std::exp2(moved / 12);
+    moveOscillator(typedNote, root, moved, std::numeric_limits<double>::infinity(), waveComesIn);
 
     const double subLoops = std::exp2(-subOctave);
-    moveOscillator(sub, typed, 0, topPitch / subLoops, subComesIn);
+    moveOscillator(sub, root, moved, topPitch / subLoops, subComesIn);
     waveComesIn = subComesIn = false;
     const double level = played[Control::subLevel] / 100;
-    const double low = play(sub, pulseOf(50), subLoops);
+    const double low = playOscillator(sub, pulseOf(50), subLoops);
     return (waves * waveShare + level * low * subShare) / std::sqrt(1 + level * level);
 }
 

@@ -20,6 +20,7 @@ inline constexpr double stepFrames = 5512.5; ///< 120 beats a minute.
 /// How far apart the ticks of two voices may bring them. Ramp.h explains both.
 inline constexpr double largestGapOfOneMove = 0.0022;
 inline constexpr double largestGapWhilePitchMoves = 0.01; ///< The wave ends up a few thousandths of a cycle off.
+inline constexpr double largestGapWhileArpeggioRuns = 0.02; ///< One pitch a sample too late would give 0.03.
 inline constexpr double largestGapOfTicks = 0.0134;
 
 int framesIn(double seconds, double rate = sampleRate);
@@ -42,6 +43,7 @@ public:
     void start(const Note& note, int step = 0);
     void release() { track.release(); }
     void cutOff() { track.cutOff(); }
+    void changeChord(const ArpPitches& pitches) { track.changeChord(pitches); }
     void set(int instrument, const Settings& settings); ///< Turns its knobs. It stays the same sound.
 
     /// Oscillator 2, 3 or 4 of the first instrument gets these settings and is on, or goes off without any.

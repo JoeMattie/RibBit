@@ -28,6 +28,8 @@ juce::String nameOf(const ControlInfo& info)
     const auto name = toText(info.name);
     if (info.control == Control::soundVolume)
         return name + " of all four";
+    if (isOfArpeggiator(info.control) && info.control != Control::arpeggio)
+        return "Arp " + name.toLowerCase();
     const auto needsGroup = info.group == "LFO" || info.group == "Sweep" || info.control == Control::filterType;
     return needsGroup ? toText(info.group) + " " + name.toLowerCase() : name;
 }
@@ -83,11 +85,23 @@ juce::String plainText(double number)
     return text.endsWith(".0") ? text.dropLastCharacters(2) : text;
 }
 
-juce::String valueOf(const std::optional<ControlName>& name, const ControlValue& stored)
+// A note can choose only the wave that somebody has drawn for that oscillator. Empty when it has none, or no name.
+std::string nameOfDrawnWave(const ControlName& name, const Song& song)
+{
+    const auto* sound =
+        name.owner == Owner::instrument ? song.findInstrument(InstrumentNumber::clamped(name.number)) : nullptr;
+    const auto* wave = sound ? drawnWaveIn(settingsOf(*sound, static_cast<std::size_t>(name.oscillator - 1))) : nullptr;
+    return wave ? wave->name : std::string{};
+}
+
+juce::String valueOf(const std::optional<ControlName>& name, const ControlValue& stored, const Song& song)
 {
     if (const auto* info = name ? infoOf(*name) : nullptr)
-        if (const auto value = valueFrom(*info, stored))
-            return longValueText(*info, *value);
+        if (const auto value = valueFrom(*info, stored)) {
+            const auto isDrawn = info->control == Control::waveform && *value == static_cast<double>(Waveform::drawn);
+            const auto drawn = isDrawn ? nameOfDrawnWave(*name, song) : std::string{};
+            return drawn.empty() ? longValueText(*info, *value) : toText(drawn);
+        }
     if (const auto* number = std::get_if<double>(&stored))
         return isVolume(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
     if (const auto* text = std::get_if<std::string>(&stored))
@@ -119,7 +133,7 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
 
 } // namespace
 
-std::vector<ChangeText> textOf(const ControlChanges& changes)
+std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
 {
     std::vector<std::pair<std::optional<ControlName>, const ControlValue*>> all;
     for (const auto& [text, value] : changes)
@@ -130,7 +144,7 @@ std::vector<ChangeText> textOf(const ControlChanges& changes)
     for (const auto& [name, value] : all) {
         const auto control = name ? ownerText(*name) + ", " + settingText(*name)
                                   : juce::String{"Something of a newer version"};
-        texts.push_back({control, valueOf(name, *value), name});
+        texts.push_back({control, valueOf(name, *value, song), name});
     }
     return texts;
 }

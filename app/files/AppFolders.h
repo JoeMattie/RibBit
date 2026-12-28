@@ -4,13 +4,14 @@
 
 namespace iconsequence {
 
-// Where the app keeps files. The first three belong to the person. The others are the app's own.
+// Where the app keeps files. The first four belong to the person. The others are the app's own.
 //
 // They are made when they are first needed. An empty one means that there is no such folder.
 struct AppFolders {
     juce::File songs;
     juce::File exports;
     juce::File sounds;
+    juce::File skins = {}; // Beside the songs. On Windows, new ones go into the one in Documents. See OwnSkins.
     juce::File recovery;
     juce::File saves; // Notes about saving sounds and exports, so that a crash in the middle does no harm.
 

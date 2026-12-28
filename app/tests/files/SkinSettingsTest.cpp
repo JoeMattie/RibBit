@@ -2,7 +2,7 @@
 
 #include "../OtherSkin.h"
 #include "QuickPage.h"
-#include "about/Logo.h"
+#include "files/OwnSkins.h"
 #include "look/Skins.h"
 #include "options/SkinSettings.h"
 #include "shell/Picture.h"
@@ -90,6 +90,27 @@ TEST_CASE("a skin can be chosen with the keyboard and by a screen reader")
     rig.settle();
     CHECK(rig.chosen() == juce::StringArray{"Candy"});
     CHECK(look::chosenSkin(rig.app.settings).name == "Candy");
+
+    // A screen reader on a Mac asks for this first, and it can ask for the chosen one too.
+    for (int time = 0; time < 2; ++time) {
+        juce::Component& other = rig.card("Gunmetal");
+        REQUIRE(other.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::toggle));
+        rig.settle();
+        CHECK(rig.chosen() == juce::StringArray{"Gunmetal"});
+        CHECK(look::chosenSkin(rig.app.settings).name == "Gunmetal");
+    }
+}
+
+TEST_CASE("a skin is no change of the song, and the song goes on playing")
+{
+    SkinRig rig;
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.isPlaying());
+    rig.clickCard("Daylight");
+    CHECK(look::colour::page == look::chosenSkin(rig.app.settings).skin.page);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.app.editor.canUndo());
 }
 
 TEST_CASE("every card is large enough to tap and lies inside the section at both sizes")
@@ -101,26 +122,9 @@ TEST_CASE("every card is large enough to tap and lies inside the section at both
         for (const auto& skin : look::readyMadeSkins()) {
             CAPTURE(skin.name);
             const auto& card = rig.card(skin.name);
-            CHECK(section->getLocalBounds().contains(card.getBounds()));
+            CHECK(section->getLocalBounds().contains(section->getLocalArea(&card, card.getLocalBounds())));
             CHECK(std::min(card.getWidth(), card.getHeight()) >= look::size::touchTarget);
         }
-    }
-}
-
-TEST_CASE("the logo lies on a dark plate in a light skin, and on nothing in a dark one")
-{
-    const auto cornerBesideLogo = [](const look::Skin& skin) {
-        const test::SkinForATest ofApp{skin};
-        Logo logo;
-        logo.setSize(Logo::columns * 4 + 20, Logo::rows * 4 + 4);
-        const auto image = logo.createComponentSnapshot(logo.getLocalBounds());
-        return image.getPixelAt(Logo::columns * 4 + 2, logo.getHeight() / 2);
-    };
-    for (const auto& [name, skin] : look::readyMadeSkins()) {
-        CAPTURE(name);
-        const auto isLight = skin.panel.getPerceivedBrightness() > 0.5f;
-        CHECK(isLight == (name == "Daylight"));
-        CHECK(cornerBesideLogo(skin) == (isLight ? skin.logoPlate : juce::Colour{}));
     }
 }
 
@@ -177,6 +181,27 @@ TEST_CASE("pictures of the app in every skin")
     for (const auto& skin : look::readyMadeSkins()) {
         rig.clickCard(skin.name);
         save("skins-section-" + skin.name);
+    }
+    for (const auto* skin : {"Daylight", "Candy"}) {
+        rig.clickCard(skin);
+        rig.clickCard("Make your own...");
+        save("skins-own-page-" + juce::String{skin});
+        press("Buttons");
+        press("Randomize");
+        save("skins-own-picker-" + juce::String{skin});
+        press("Buttons"); // Closes the picker.
+        rig.app.ownSkins.save(*look::chosenOwnSkin(rig.app.settings), [](const auto&) {});
+        rig.settle(); // The page takes over the file, and closes what is open under a button.
+        press("Options");
+        press("Settings");
+        press("Skins");
+        save("skins-own-section-" + juce::String{skin});
+        look::choose(look::readyMadeSkins().front(), rig.app.settings, rig.window);
+    }
+    // On both sides of the lightness at which the logo changes.
+    for (const auto& [name, panels] : {std::pair{"just-below", 0xff467e8cu}, std::pair{"just-above", 0xff477f8du}}) {
+        look::changeSkin(skinOf(look::OwnSkin{.madeFrom = "RibBit", .panels = juce::Colour{panels}}), rig.window);
+        save("skins-logo-" + juce::String{name});
     }
     press("Options");
     press("About");

@@ -207,6 +207,24 @@ void checkLfo(const Search& search)
     }
 }
 
+void checkArpeggiator(const Search& search)
+{
+    const Settings chord{{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0}};
+    for (const std::string speed : {"8_per_step", "all_at_once"}) {
+        CAPTURE(speed);
+        Settings running = chord;
+        running["arpeggio_speed"] = speed;
+        for (const Turn& turn :
+            std::vector<Turn>{{"arpeggio", "off", "on", running}, {"arpeggio_1", 0.0, -24.0, running},
+                {"arpeggio_2", 4.0, "off", running}, {"arpeggio_4", 12.0, -12.0, running},
+                {"arpeggio_5", "off", 9.0, running}}) {
+            CAPTURE(turn.control);
+            CHECK(worstClick(search, turn, {.pitch = Pitch{96}}) < limit); // So that nothing goes above C-6.
+        }
+    }
+    CHECK(worstClick(search, Turn{"arpeggio_speed", "8_per_step", "all_at_once", chord}, {.pitch = Pitch{96}}) < limit);
+}
+
 void checkStartAndStop(const Search& search)
 {
     const auto start = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
@@ -261,7 +279,11 @@ std::vector<Crossing> allCrossings(double tune)
             soundNote(below)(tape);
         }});
     }
-    all.push_back({"Roll", {{"chord", "major"}, {"roll", "8_per_step"}}});
+    all.push_back({"arpeggiator", {{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0},
+                                   {"arpeggio_speed", "8_per_step"}}});
+    const Settings together{
+        {"arpeggio", "on"}, {"arpeggio_2", -4.0}, {"arpeggio_3", -7.0}, {"arpeggio_speed", "all_at_once"}};
+    all.push_back({"arpeggiator, all at once and up", together, setControl("tune", tune + 12)});
     all.push_back({"chord up", {{"chord", "major"}, {"tune", tune - 5}}, setControl("tune", tune), false});
     all.push_back({"chord down", {{"chord", "major"}}, setControl("tune", tune - 5), false});
     all.push_back({"Tune over and back", {}, [=](Tape& tape) {
@@ -333,6 +355,11 @@ TEST_CASE("the LFO does not click, whatever it moves and whichever of its contro
     checkLfo(quick);
 }
 
+TEST_CASE("the arpeggiator does not click, nor turning its controls")
+{
+    checkArpeggiator(quick);
+}
+
 TEST_CASE("start, stop, and an instrument that goes away under a held note, do not click")
 {
     checkStartAndStop(quick);
@@ -382,6 +409,7 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
         checkFadersAndControls(search);
         checkResonance(search);
         checkLfo(search);
+        checkArpeggiator(search);
         checkStartAndStop(search);
         checkTopFrequency(search);
         // A double-tap on Tune does this, so the spec wants 50 runs of it.
@@ -392,9 +420,9 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
     }
 }
 
-TEST_CASE("Chord and Roll count from the next note, so a note that sounds does not change at all")
+TEST_CASE("an old Chord counts from the next note, so a note that sounds does not change at all")
 {
-    const Settings chord{{"chord", "major"}, {"roll", "off"}};
+    const Settings chord{{"chord", "major"}};
     const auto record = [&](const Change& change) {
         Tape tape(songWith({sine(chord)}));
         tape.player.sound(0, c2);
@@ -409,11 +437,9 @@ TEST_CASE("Chord and Roll count from the next note, so a note that sounds does n
             std::vector(tape.left.begin() + static_cast<std::ptrdiff_t>(unchanged), tape.left.end()));
     };
     const auto untouched = record([](Tape&) {});
-    using Choice = std::pair<std::string, std::string>;
-    for (const Choice& choice : {Choice{"chord", "off"}, Choice{"chord", "minor"}, Choice{"roll", "8_per_step"}}) {
-        CAPTURE(choice.first);
-        CAPTURE(choice.second);
-        const auto turned = record(setControl(choice.first, choice.second));
+    for (const std::string choice : {"off", "minor"}) {
+        CAPTURE(choice);
+        const auto turned = record(setControl("chord", choice));
         CHECK(std::ranges::equal(turned.first, untouched.first));
         CHECK_FALSE(std::ranges::equal(turned.second, untouched.second));
     }

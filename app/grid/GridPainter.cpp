@@ -9,8 +9,7 @@ namespace {
 constexpr float playheadThickness = 3.0f;
 
 // Green is only for the cursor and the selection. What is not done yet is red or white: red for a selection box and for
-// the place where a copy will land, white for the place that a block moves to. The text on notes is as white as the
-// playhead. The line and END where the pattern ends are quieter.
+// the place where a copy will land, white for the place that a block moves to.
 juce::Colour selectionColourIn(const GridPicture& picture)
 {
     if (picture.isBoxBeingDrawn || picture.landsAsCopy)
@@ -81,7 +80,7 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
             g.setColour(look::colour::active);
             g.fillRoundedRectangle(label.reduced(1.0f), 3.0f);
         }
-        const auto colour = isCurrent ? look::colour::page : look::colour::textQuiet;
+        const auto colour = isCurrent ? look::colour::textOnActive : look::colour::textQuiet;
         if (picture.isSilent[static_cast<size_t>(track)]) {
             constexpr float playheadReach = 2.0f; // Of the line and the box, when they are on the first step.
             constexpr float numberHeight = 11.5f;
@@ -127,7 +126,7 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& ta
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        drawSlotMark(g, bounds, picture.slots.at(position), picture.instrumentColours, pixels);
+        drawSlotMark(g, bounds, picture.slots.at(position), {picture.instrumentColours, picture.arps}, pixels);
     });
 }
 
@@ -158,7 +157,7 @@ void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPi
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
             std::holds_alternative<PatternBreak>(picture.slots.at(position)))
-            drawSlotMark(g, layout.slot(position), PatternBreak{}, picture.instrumentColours, pixels);
+            drawSlotMark(g, layout.slot(position), PatternBreak{}, {picture.instrumentColours, picture.arps}, pixels);
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.

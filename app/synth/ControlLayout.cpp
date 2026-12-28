@@ -1,19 +1,29 @@
 #include "ControlLayout.h"
 
 #include <algorithm>
+#include <array>
 
 namespace iconsequence::synthpage {
 
 namespace {
 constexpr int mostTilesOnTopOfEachOther = 3;
 constexpr int headingHeight = 15;
-constexpr int gapBetweenBlocks = 10;
-constexpr int columnsOfDisplay = 3;
+constexpr int columnsOfWaves = 2;
 constexpr int columnsOfOscillators = 2;
+
+// The sections from left to right. Tab and screen readers go the same way. "Wave" also stands for the display beside it
+// and for any other controls that show all their choices. A group that is not here comes last, where the table has it.
+constexpr std::array<std::string_view, 10> sectionsFromLeft{
+    "All four", "Arpeggiator", oscillatorHeading, "Output", "Wave", "Envelope", "Sound", "Filter", "Sweep", "LFO"};
 
 int divideUp(int count, int by)
 {
     return (count + by - 1) / by;
+}
+
+int widthOf(int columns)
+{
+    return columns * (buttonWidth + gapInBlock) - gapInBlock;
 }
 
 // Blocks that share a place from left to right. Most stacks hold one block. Only the blocks of buttons
@@ -37,14 +47,24 @@ int buttonCount(const ControlBlock& block)
     return buttonCount(*block.places.front().control);
 }
 
-bool isOfWholeSound(const ControlInfo* control)
+bool hasOnlyWaves(const Stack& stack)
 {
-    return control->group == wholeSoundHeading;
+    return stack.blocks.size() == 1 && stack.blocks.front().places.front().control->control == Control::waveform;
 }
 
-std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
+std::ptrdiff_t placeFromLeft(const Stack& stack)
 {
-    std::ranges::stable_partition(controls, isOfWholeSound);
+    const auto section = stack.hasButtons ? "Wave" : stack.blocks.front().heading;
+    return std::ranges::find(sectionsFromLeft, section) - sectionsFromLeft.begin();
+}
+
+int rowsForFingers(int height)
+{
+    return std::max(1, height / look::size::touchTarget);
+}
+
+std::vector<Stack> stackBlocks(const std::vector<const ControlInfo*>& controls)
+{
     std::vector<Stack> stacks;
     const auto addStack = [&](bool hasButtons) -> Stack& {
         return stacks.emplace_back(Stack{.blocks = {}, .rows = {}, .columns = 0, .hasButtons = hasButtons});
@@ -63,9 +83,10 @@ std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
             stack.blocks.push_back({control->group, {}, {}, {}});
         stack.blocks.back().places.push_back({control, {}});
     }
-    if (!controls.empty())
-        stacks.insert(stacks.begin() + (isOfWholeSound(controls.front()) ? 1 : 0),
-                      Stack{.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
+    if (controls.empty())
+        return stacks;
+    stacks.push_back({.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
+    std::ranges::stable_sort(stacks, {}, placeFromLeft);
     return stacks;
 }
 
@@ -73,7 +94,7 @@ std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
 void shareRowsOfButtons(Stack& stack, int height)
 {
     const auto count = static_cast<int>(stack.blocks.size());
-    const auto rowsThatFit = (height - count * headingHeight) / look::size::touchTarget;
+    const auto rowsThatFit = rowsForFingers(height - count * headingHeight);
     stack.rows.assign(stack.blocks.size(), 1);
     const auto inRow = [&](size_t block) { return divideUp(buttonCount(stack.blocks[block]), stack.rows[block]); };
     const auto longest = [&] {
@@ -90,8 +111,12 @@ void shareRowsOfButtons(Stack& stack, int height)
 
 void chooseRowsAndColumns(Stack& stack, int height)
 {
-    if (stack.hasButtons)
-        return shareRowsOfButtons(stack, height);
+    if (stack.hasButtons) {
+        shareRowsOfButtons(stack, height);
+        if (hasOnlyWaves(stack))
+            stack.columns = std::min(stack.columns, columnsOfWaves); // The others are further down in their list.
+        return;
+    }
     const auto count = static_cast<int>(stack.blocks.front().places.size());
     if (count == 0) {
         stack.columns = columnsOfOscillators;
@@ -130,7 +155,8 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
         block.bounds = blockArea;
         if (stack.hasButtons) {
             block.places.front().bounds = blockArea;
-            block.places.front().choicesInRow = divideUp(buttonCount(block), stack.rows[index]);
+            const auto toShowAll = divideUp(buttonCount(block), stack.rows[index]);
+            block.places.front().choicesInRow = std::min(stack.columns, toShowAll);
         } else {
             placeTiles(block, blockArea, stack.columns, stack.rows[index]);
         }
@@ -141,25 +167,16 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area)
 {
     auto stacks = stackBlocks(controls);
-    int columns = 0;
+    auto widthLeft = area.getWidth() + gapBetweenBlocks;
     for (auto& stack : stacks) {
         chooseRowsAndColumns(stack, area.getHeight());
-        columns += stack.columns;
+        widthLeft -= gapBetweenBlocks + (stack.hasButtons ? 0 : widthOf(stack.columns));
     }
-    if (columns == 0)
-        return {};
-
-    // Every column is equally wide, whatever stands in it.
-    const auto stackCount = static_cast<int>(stacks.size());
-    const auto widthForColumns = area.getWidth() - (stackCount - 1) * gapBetweenBlocks + stackCount * gapInBlock;
-    const auto columnWidth = static_cast<double>(widthForColumns) / columns;
 
     std::vector<ControlBlock> blocks;
-    double left = area.getX();
     for (auto& stack : stacks) {
-        const auto width = stack.columns * columnWidth - gapInBlock;
-        placeStack(stack, area.withX(juce::roundToInt(left)).withWidth(static_cast<int>(width)));
-        left += width + gapBetweenBlocks;
+        placeStack(stack, area.removeFromLeft(stack.hasButtons ? widthLeft : widthOf(stack.columns)));
+        area.removeFromLeft(gapBetweenBlocks);
         for (auto& block : stack.blocks)
             blocks.push_back(std::move(block));
     }
@@ -168,12 +185,12 @@ std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls
 
 WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves, int wavesInList)
 {
-    const auto rowsInView = divideUp(buttonCount(*waves.control), waves.choicesInRow);
-    const auto inRow = std::max(1, waves.choicesInRow - columnsOfDisplay);
-    const auto width = (waves.bounds.getWidth() + gapInBlock) / waves.choicesInRow;
+    const auto count = buttonCount(*waves.control);
+    const auto inRow = waves.choicesInRow;
+    const auto rowsInView = std::min(divideUp(count, inRow), rowsForFingers(waves.bounds.getHeight() + gapInBlock));
     const auto height = (waves.bounds.getHeight() + gapInBlock) / rowsInView;
 
-    WavesAndDisplay places{.list = waves.bounds.withWidth(inRow * width + scrollBarOfWaves),
+    WavesAndDisplay places{.list = waves.bounds.withWidth(widthOf(inRow) + gapInBlock + scrollBarOfWaves),
                            .display = {},
                            .wavesInRow = inRow,
                            .heightOfAllWaves = divideUp(wavesInList, inRow) * height - gapInBlock};

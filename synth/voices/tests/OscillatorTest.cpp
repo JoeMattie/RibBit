@@ -93,7 +93,7 @@ TEST_CASE("a tone that jumps too high fades out at its last pitch, and comes bac
     const double low = 4186 / sampleRate;
     const double tooHigh = 33488 / sampleRate;
     const auto wanted = [](double pitch) {
-        return MovingPitch::Wanted{.pitch = pitch, .tune = 0, .rollNote = 0, .highest = 0.45};
+        return MovingPitch::Wanted{.pitch = pitch, .tune = 0, .arpeggio = 0, .highest = 0.45};
     };
     const MovingPitch::Shares shares = MovingPitch::sharesIn(longestTick, sampleRate);
     MovingPitch moving;
@@ -127,16 +127,16 @@ TEST_CASE("a tone that jumps too high fades out at its last pitch, and comes bac
     CHECK(check(tooHigh, low, 0, 2) < 1e-5); // It turns round halfway.
 }
 
-TEST_CASE("a tone that jumps slides to its new pitch, a roll faster than Tune")
+TEST_CASE("a tone that jumps slides to its new pitch, an arpeggio faster than Tune")
 {
     const MovingPitch::Shares shares = MovingPitch::sharesIn(longestTick, sampleRate);
-    const auto secondsToSlide = [&](double tune, double rollNote) {
-        const double pitch = 0.01 * std::exp2((tune + rollNote) / 12);
+    const auto secondsToSlide = [&](double tune, double arpeggio) {
+        const double pitch = 0.01 * std::exp2((tune + arpeggio) / 12);
         MovingPitch moving;
-        moving.jumpTo({.pitch = 0.01, .tune = 0, .rollNote = 0, .highest = 0.45});
+        moving.jumpTo({.pitch = 0.01, .tune = 0, .arpeggio = 0, .highest = 0.45});
         int ticks = 0;
         for (double before = 0.01; std::abs(12 * std::log2(moving.pitch() / pitch)) > 0.05; ++ticks) {
-            moving.follow({.pitch = pitch, .tune = tune, .rollNote = rollNote, .highest = 0.45}, shares);
+            moving.follow({.pitch = pitch, .tune = tune, .arpeggio = arpeggio, .highest = 0.45}, shares);
             CHECK(moving.pitch() > before);
             before = moving.pitch();
         }
