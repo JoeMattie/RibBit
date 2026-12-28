@@ -181,6 +181,16 @@ TEST_CASE("chosen folder: the last folder counts only inside it")
     CHECK(rig.begins() == mixes); // Somebody who chooses it again wants exactly this one.
 }
 
+TEST_CASE("chosen folder: one on a stick, where a rename is not one step, is taken like any other")
+{
+    ExportsRig rig;
+    const auto stick = rig.make("Stick");
+    rig.chosenDisk.renamesInSteps = [](const auto&) { return true; };
+    rig.choose(stick);
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.begins() == stick);
+}
+
 TEST_CASE("chosen folder: one in which the app cannot save is refused, and the choice before stays")
 {
     ExportsRig rig;
