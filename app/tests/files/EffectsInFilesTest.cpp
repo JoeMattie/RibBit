@@ -134,13 +134,15 @@ TEST_CASE(
     Mixed without{oneShortNote()};
     without.exportTo(without.wav);
 
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, TubeDrive{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
     Mixed rig{oneShortNote()};
     REQUIRE(rig.app.workspace.change(setEffect(1, TubeDrive{})));
     rig.settle();
     rig.press(rig.page(), "Mixer");
-    rig.exportTo(rig.wav); // The effect is there, but no track goes through it.
-    CHECK(bytesOf(rig.wav) == bytesOf(without.wav));
-
     rig.set("Track 1 send to FX 2", 100);
     rig.set("FX 2 Tube drive Drive", 100);
     rig.set("FX 2 Tube drive Tone", 80);
