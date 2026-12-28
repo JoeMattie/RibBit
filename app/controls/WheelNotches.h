@@ -16,4 +16,8 @@ private:
     float left = 0; // Of a notch that is not whole yet, as JUCE measures it.
 };
 
+/// How far this movement turns a value up, and below 0 how far down, as JUCE measures it. A movement to the right goes
+/// up, as on the sliders of JUCE. With Shift, a Mac reports an ordinary wheel as a sideways one, and up is still up.
+float movementUp(const juce::MouseWheelDetails&, const juce::ModifierKeys&);
+
 } // namespace iconsequence
