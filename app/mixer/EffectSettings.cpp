@@ -306,11 +306,11 @@ EffectKind tubeDrive()
         "Tube drive",
         TubeDrive{},
         {
-            {{setting<&TubeDrive::drive>("Drive", "From warm to really dirty. At 0%, a track sounds as it did",
+            {{setting<&TubeDrive::drive>("drive", "Drive", "From warm to really dirty. At 0%, a track sounds as it did",
                                          percent)}},
-            {{setting<&TubeDrive::tone>("Tone", "How bright the dirt is", percent)}},
+            {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
             {{setting<&TubeDrive::volume>(
-                "Volume", "How loud a track comes out. More Drive alone hardly makes it louder", gainText)}},
+                "volume", "Volume", "How loud a track comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
     kind.shortName = "Drive";
