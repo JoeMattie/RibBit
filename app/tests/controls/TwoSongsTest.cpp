@@ -1,6 +1,7 @@
 #include "SinglePatterns.h"
 
 #include "core/edit/SongCommands.h"
+#include "core/edit/TrackLockCommands.h"
 #include "tests/support/Songs.h"
 
 #include <optional>
@@ -156,7 +157,7 @@ TEST_CASE("with Track Lock, the instrument of a song is the one of the track whe
     TwoSongs rig;
     Song locked = songWithFourPatterns();
     locked.name = "B";
-    locked.trackLock = true;
+    REQUIRE(switchTrackLockOn(locked.instruments.front()).change(locked).ok());
     rig.other = SongAside(locked);
     rig.workspace.select(SlotRect::single({6, 0}));
     rig.change();
@@ -417,7 +418,7 @@ TEST_CASE("what is half done, armed or dragged ends with the other song")
         workspace.showSide(PatternSide::automation);
         workspace.putAutomationNote({0, 2});
         workspace.setArmed(true);
-        REQUIRE(workspace.moveControl(cutoff, 0.25));
+        REQUIRE(workspace.moveControl(cutoff, 400.0));
         const int armings = workspace.armings();
         rig.change();
         CHECK_FALSE(workspace.isArmed());
