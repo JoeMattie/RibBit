@@ -26,6 +26,7 @@ Command addInstrument(Instrument instrument)
     return {"Add instrument", std::nullopt, [added = std::move(instrument)](Song& song) -> Status {
                 song.instruments.push_back(added);
                 song.instruments.back().sound = Identity(); // It may be a copy of one that the song has.
+                song.instruments.back().colour.reset();
                 return Done{};
             }};
 }
@@ -57,6 +58,12 @@ Command renameInstrument(InstrumentNumber number, std::string name)
 {
     return changeInstrument("Rename instrument", number,
         [newName = std::move(name)](Instrument& instrument) { instrument.name = newName; });
+}
+
+Command setInstrumentColour(InstrumentNumber number, std::optional<OwnColour> colour)
+{
+    return changeInstrument("Instrument colour", number,
+        [colour](Instrument& instrument) { instrument.colour = colour; });
 }
 
 Command setInstrumentDrum(InstrumentNumber number, bool isDrum)

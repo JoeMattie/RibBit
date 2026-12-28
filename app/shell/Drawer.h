@@ -15,6 +15,8 @@ public:
     // Both may delete the drawer, but never the button.
     std::function<void()> onClickOutside, onEscape;
 
+    const juce::Button& openedBy() const { return button; }
+
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     bool hitTest(int x, int y) override;

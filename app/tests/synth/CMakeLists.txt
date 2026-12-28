@@ -4,6 +4,7 @@ iconsequence_app_test(synth SOURCES
     ControlsTest.cpp
     FineTuneTest.cpp
     HoldToHearTest.cpp
+    InstrumentColourTest.cpp
     NameUsedAgainTest.cpp
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp

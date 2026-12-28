@@ -140,7 +140,8 @@ if(ICONSEQUENCE_BUILD_TESTS)
     function(iconsequence_app_test area)
         cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;SLOW")
         set(target app_${area}_tests)
-        add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp" ${arg_SOURCES} ${arg_SLOW})
+        add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TimeGoesBy.cpp" ${arg_SOURCES} ${arg_SLOW})
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
         iconsequence_compiler_settings(${target})
 

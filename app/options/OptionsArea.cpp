@@ -3,7 +3,7 @@
 #include "../files/Question.h"
 #include "../files/SongDesk.h"
 #include "../shell/OtherPrograms.h"
-#include "../sound/SoundSettings.h"
+#include "SettingsPage.h"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +17,7 @@ constexpr int gap = 4;
 constexpr int buttonWidth = 79;
 constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
 constexpr int widthOfTwo = 2 * buttonWidth + gap;
-constexpr int widthOfShortWord = 68; // Sound settings needs the rest of the row for its words.
+constexpr int widthOfShortWord = 68; // For About and Help. Settings gets the rest of the row.
 constexpr auto manual = "https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md";
 
 int rowsOfSwitches(int count)
@@ -97,13 +97,13 @@ OptionsArea::OptionsArea(AppContext& context)
     addAndMakeVisible(playhead);
 
     // Opening a panel closes the drawer, and this area with it.
-    soundSettings.onClick = [&host = context.panels, &sound = context.sound, &midi = context.midi] {
-        host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound, midi));
+    settings.onClick = [&host = context.panels, &sound = context.sound, &midi = context.midi, &desk = context.desk] {
+        host.openPanel("Settings", std::make_unique<SettingsPage>(sound, midi, desk));
     };
     about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
     help.onClick = [&host = context.panels, &desk = context.desk] { openManual(host, desk); };
     addAndMakeVisible(trackLock);
-    addAndMakeVisible(soundSettings);
+    addAndMakeVisible(settings);
     addAndMakeVisible(about);
     addAndMakeVisible(help);
 
@@ -150,7 +150,7 @@ void OptionsArea::resized()
         button->setBounds(lastRow.removeFromRight(widthOfShortWord));
         lastRow.removeFromRight(gap);
     }
-    soundSettings.setBounds(lastRow.withTrimmedLeft(gap));
+    settings.setBounds(lastRow.withTrimmedLeft(gap));
 }
 
 } // namespace iconsequence

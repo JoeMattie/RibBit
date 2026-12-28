@@ -24,7 +24,7 @@ Every new choice ends the previous preview, also when the new choice is silent. 
 
 The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number, sound name, the arrows, **Save as**, **Drum**, and **Hold to hear**. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
-The controls are grouped under **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **Chord**, **LFO**, and **Output**. Beside the wave buttons, a display shows one cycle of the chosen wave with its **Width**. It follows every change and lights up for a moment. The waves are a list of five columns that scrolls: ten are in view, and the other five are further down: **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. Drag a knob or slider, click a choice button, turn the mouse wheel over a control, use the arrow keys, or click a value to type a number. A double click returns a control to its default. Changes are heard at once, including while the song plays, and belong to this song only. Undo takes back a change. The sound keeps playing while you change its controls.
+The controls are grouped under **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **Chord**, **LFO**, and **Output**. Beside the wave buttons, a display shows one cycle of the chosen wave above and the envelope of a whole note below; see [See the wave and the envelope](#see-the-wave-and-the-envelope). The waves are a list of five columns that scrolls: ten are in view, and the other five are further down: **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. Drag a knob or slider, click a choice button, turn the mouse wheel over a control, use the arrow keys, or click a value to type a number. A double click returns a control to its default. Changes are heard at once, including while the song plays, and belong to this song only. Undo takes back a change. The sound keeps playing while you change its controls.
 
 The full list of controls and their ranges is in [Screen and controls](controls.md#synth-panel). The most useful controls at first are:
 
@@ -40,6 +40,16 @@ The full list of controls and their ranges is in [Screen and controls](controls.
 Choosing a waveform plays the sound with the new waveform for a moment while the song is stopped. While the song plays, the changed waveform is heard in the sound's notes and adds no preview. None of this sounds while a note is held on the cursor's track or while that track is silent through **MUTE** or another track's **SOLO**.
 
 The **Drum** switch marks the sound as a drum. It changes nothing you hear. It makes the transpose buttons leave notes of this instrument alone. The built-in Kick, Snare, Hat, Clap, and Cymbal sounds have it on. The mark is saved with the sound and your presets.
+
+## See the wave and the envelope
+
+The display beside the wave choices in the Synth panel has two halves.
+
+- The upper half shows one cycle of the chosen wave with its **Width**.
+- The lower half shows how loud a note is from its beginning to its end: the envelope, filled with the wave. It rises with **Attack**, falls with **Decay** to **Sustain**, stays there while the key is held, and fades away with **Release**. The thin upright line marks where the key is let go, where **Length** ends. Without a **Length**, the note is held just long enough to see every part. The number in the display is the time until the key is let go, plus **Release**.
+- Both halves follow every change, also during a drag, and the half that changes lights up for a moment.
+
+See [Synth panel](controls.md#synth-panel) for the controls and a picture of the display.
 
 ## Width on every wave
 

@@ -7,7 +7,7 @@ namespace iconsequence::test {
 
 /// The keys on the screen with Write and Auto step on, and two MIDI keyboards.
 struct MidiRig : WritingRig {
-    explicit MidiRig(bool withAutoStep = true, bool withTwoRows = true) : WritingRig(withAutoStep, withTwoRows)
+    explicit MidiRig(bool withAutoStep = true, bool withTwoRows = false) : WritingRig(withAutoStep, withTwoRows)
     {
         midi.plugIn("Keyboard A");
         midi.plugIn("Keyboard B");

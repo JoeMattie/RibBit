@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "PageRig.h"
 #include "files/ExportChoices.h"
 #include "files/Paths.h"
@@ -91,7 +92,7 @@ struct Exporting : Rig {
     }
 
     // Export counts only when the question has been there for half a second.
-    static void rest() { juce::Thread::sleep(600); }
+    static void rest() { letTimeGoBy(600); }
 
     // Goes on until this is so, while an export runs.
     template <typename Test>
@@ -166,7 +167,7 @@ struct ExportPage : Exporting<DeskRig> {
         window->getPeer()->handleKeyUpOrDown(false);
         settle();
     }
-    void openWindow() { click(PageRig::button(*songWindow(), "Export WAV or MP3")); }
+    void openWindow() { click(PageRig::button(*songWindow(), "Export WAV, MP3 or MIDI")); }
 
     juce::int64 time = 1'000'000;
     look::AppLookAndFeel style;

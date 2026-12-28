@@ -46,7 +46,7 @@ struct KeyLog final : juce::Component {
     bool keyPressed(const juce::KeyPress& key) override
     {
         codes.push_back(key.getKeyCode());
-        repeats.push_back(isRepeatOfHeldKey());
+        repeats.push_back(isRepeatOfHeldKey().value());
         text += juce::String::charToString(key.getTextCharacter());
         return true;
     }
