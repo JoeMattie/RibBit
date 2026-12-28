@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "synth/ValueText.h"
 
 using namespace iconsequence;
 using test::Pointer;
@@ -120,6 +121,27 @@ TEST_CASE("while an automation note is armed, Arp goes into the note, and the so
     CHECK_FALSE(rig.arp().getToggleState());
 }
 
+TEST_CASE("a pitch and Speed that somebody turns while a note is armed go into the note")
+{
+    constexpr SlotPosition place{0, 4};
+    ArpeggioRig rig;
+    rig.tapArp();
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.putAutomationNote(place);
+    rig.app.workspace.setArmed(true);
+    rig.settle();
+    const auto sound = rig.sound();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+
+    rig.drag("arpeggio_1", 500);
+    rig.drag("arpeggio_speed", -500);
+    const ControlChanges both{{"instrument.1.arpeggio_1", std::string{"off"}},
+                              {"instrument.1.arpeggio_speed", std::string{"all_at_once"}}};
+    CHECK(rig.app.workspace.shownAutomation().at(place).changes == both);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps + 2);
+    CHECK(rig.sound() == sound);
+}
+
 TEST_CASE("Arp has a ring while the armed note changes it")
 {
     look::AppLookAndFeel style;
@@ -145,6 +167,23 @@ TEST_CASE("Arp has a ring while the armed note changes it")
     rig.instrument.setArpeggiator(true);
     rig.settle();
     CHECK(pictureOfArp() != withoutNote);
+}
+
+TEST_CASE("every value of the arpeggiator is whole in its box, with the letters of this system")
+{
+    constexpr float narrowestLetters = 0.7f; // JUCE makes them no narrower. After that, it cuts the text.
+    constexpr int besideText = 4;
+    ArpeggioRig rig;
+    for (const auto& info : controlTable()) {
+        if (!isOfArpeggiator(info.control) || info.control == Control::arpeggio)
+            continue;
+        const auto room = static_cast<float>(rig.tile(info.id)->getWidth() - 2 * besideText);
+        for (auto value = info.lowest; value <= info.highest; ++value) {
+            const auto text = valueText(info, value);
+            CAPTURE(text);
+            CHECK(narrowestLetters * juce::GlyphArrangement::getStringWidth(look::font::body(), text) <= room);
+        }
+    }
 }
 
 TEST_CASE("the far left of a pitch is Off, and one step up from there are two octaves down")
