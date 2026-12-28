@@ -1,0 +1,163 @@
+#include "synth/mix/CompressorEffect.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr double moveSeconds = 0.02; // As for a fader.
+constexpr std::size_t mostAtOnce = 32;
+constexpr float nothing = 1e-3f; // In decibels.
+
+using Frames = std::array<float, mostAtOnce>;
+
+/// Whether any of a track goes through.
+bool isUsed(const SmoothGain& amount)
+{
+    return !amount.isStill() || amount.now() != 0;
+}
+
+float gainOf(float decibels)
+{
+    constexpr float octavesPerDecibel = 0.16609640f;
+    return std::exp2(octavesPerDecibel * decibels);
+}
+
+} // namespace
+
+CompressorEffect::CompressorEffect(double sampleRateToUse)
+    : sampleRate(sampleRateToUse), moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), peak(sampleRateToUse)
+{
+    set(settings);
+}
+
+void CompressorEffect::follow(const HeardCompressor& compressor, const Amounts& amounts)
+{
+    if (compressor != settings)
+        set(compressor);
+    if (isAtRest() && std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+        for (SmoothGain* value : {&threshold, &strength, &gain})
+            value->arrive();
+    moveTo(amounts);
+}
+
+void CompressorEffect::leave()
+{
+    moveTo({});
+}
+
+void CompressorEffect::moveTo(const Amounts& amounts)
+{
+    for (std::size_t track = 0; track < amounts.size(); ++track) {
+        if (isNew)
+            amountOf[track].jumpTo(amounts[track].now);
+        else
+            amountOf[track].follow(amounts[track], moveFrames);
+    }
+    isNew = false;
+}
+
+void CompressorEffect::set(const HeardCompressor& compressor)
+{
+    settings = compressor;
+    threshold.follow(compressor.threshold, moveFrames);
+    strength.follow({1 - 1 / compressor.ratio.now, compressor.ratio.slides}, moveFrames);
+    gain.follow({gainOf(compressor.gain.now), compressor.gain.slides}, moveFrames);
+    const auto restAfterFrame = [&](HeardValue milliseconds) {
+        return static_cast<float>(std::exp(-1000 / (static_cast<double>(milliseconds.now) * sampleRate)));
+    };
+    attackStep = 1 - restAfterFrame(compressor.attack);
+    releaseRest = restAfterFrame(compressor.release);
+}
+
+void CompressorEffect::letThrough(const TrackBlocks& tracks)
+{
+    const std::size_t frames = tracks.front().left.size();
+    for (std::size_t done = 0; done < frames; done += mostAtOnce)
+        letThrough(tracks, done, std::min(mostAtOnce, frames - done));
+}
+
+void CompressorEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames)
+{
+    std::array<std::size_t, trackCount> used{};
+    std::size_t usedCount = 0;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        if (isUsed(amountOf[track]))
+            used[usedCount++] = track;
+    if (usedCount == 0 && isAtRest())
+        return;
+
+    std::array<Frames, trackCount> shares{};
+    Frames left{};
+    Frames right{};
+    for (std::size_t n = 0; n < usedCount; ++n) {
+        const StereoBlock& track = tracks[used[n]];
+        for (std::size_t frame = 0; frame < frames; ++frame)
+            shares[n][frame] = amountOf[used[n]].next();
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            left[frame] += shares[n][frame] * track.left[start + frame];
+            right[frame] += shares[n][frame] * track.right[start + frame];
+        }
+    }
+
+    Frames changes{};
+    for (std::size_t frame = 0; frame < frames; ++frame)
+        changes[frame] = changeFor(std::max(std::abs(left[frame]), std::abs(right[frame])));
+    if (std::ranges::all_of(changes, [](float change) { return change == 0; }))
+        return;
+
+    for (std::size_t n = 0; n < usedCount; ++n) {
+        const StereoBlock& track = tracks[used[n]];
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const float change = shares[n][frame] * changes[frame];
+            track.left[start + frame] += change * track.left[start + frame];
+            track.right[start + frame] += change * track.right[start + frame];
+        }
+    }
+}
+
+/// What a frame gets on top, as a share of itself. Exactly 0 where nothing is to be changed.
+float CompressorEffect::changeFor(float level)
+{
+    const float less = squash(level);
+    const float louder = gain.next();
+    return (less == 0 ? louder : louder * gainOf(-less)) - 1;
+}
+
+/// How many decibels go away now.
+float CompressorEffect::squash(float level)
+{
+    const float line = threshold.next();
+    const float share = strength.next();
+    if (level == 0 && isAtRest())
+        return 0;
+
+    const float loudest = peak.next(level);
+    if (loudest != measured) { // It stays the same for many frames.
+        measured = loudest;
+        decibels = 20 * std::log10(loudest / fullLevel);
+    }
+    const float over = loudest == 0 ? 0.0f : std::max(0.0f, decibels - line);
+    const float aim = share * over;
+    wanted = aim >= wanted ? aim : aim + releaseRest * (wanted - aim);
+    squashed += attackStep * (wanted - squashed);
+    if (aim == 0 && std::max(wanted, squashed) < nothing)
+        wanted = squashed = 0;
+    return squashed;
+}
+
+bool CompressorEffect::isAtRest() const
+{
+    return squashed == 0 && wanted == 0 && peak.isNothing();
+}
+
+void CompressorEffect::turnDown(float by)
+{
+    fullLevel *= by;
+    peak.turnDown(by);
+    measured = 0;
+}
+
+} // namespace iconsequence
