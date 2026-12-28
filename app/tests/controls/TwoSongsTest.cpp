@@ -133,10 +133,34 @@ TEST_CASE("Undo in a song that has come back also brings back what was selected 
     rig.change();
     workspace.undo();
     CHECK(rig.app.editor.song() == songNamed("B"));
+    workspace.select(selected);
+    workspace.cloneToTheRight();
+    REQUIRE(workspace.selection() == copy);
     rig.change();
     workspace.undo();
     CHECK(rig.app.editor.song() == songNamed("A"));
     CHECK(workspace.selection() == selected);
+}
+
+TEST_CASE("Undo of a pattern copied by right click selects its source, also when the other song has got a copy since")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    const OrderSlot source{0, 0}, copy{1, 3};
+    for (int song = 0; song < 2; ++song) {
+        workspace.selectInOrder(source.place, source.row);
+        REQUIRE(workspace.change(copyPatternTo(source, copy, CopyOfPattern::withNewNumber)));
+        workspace.selectRightClickCopy(copy, source);
+        rig.change();
+    }
+    for (const char* name : {"A", "B"}) {
+        CAPTURE(name);
+        REQUIRE(workspace.selectedSlot() == copy);
+        workspace.undo();
+        CHECK(rig.app.editor.song() == songNamed(name));
+        CHECK(workspace.selectedSlot() == source);
+        rig.change();
+    }
 }
 
 TEST_CASE("both songs share the cursor, the selection and the step of the playhead")
