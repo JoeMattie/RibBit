@@ -1,6 +1,7 @@
 #include "synth/mix/Mixer.h"
 
 #include "core/playback/SilentTracks.h"
+#include "synth/mix/Headroom.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,9 +11,6 @@ namespace iconsequence {
 namespace {
 
 constexpr double gainSeconds = 0.02;
-
-/// Makes eight square waves at full velocity, with the faders where they start, just fit below full scale.
-constexpr float headroom = 0.3125f;
 
 /// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
 constexpr float smallMove = placeOfFader(0.5f);
@@ -47,7 +45,7 @@ MeterPlaces metersOf(const Levels& levels)
     const auto placeOfLevel = [](float level, float full) { return std::min(level / full, 1.0f); };
     MeterPlaces places{.master = placeOfLevel(levels.song, Limiter::ceiling)};
     std::ranges::transform(levels.tracks, places.tracks.begin(),
-                           [&](float level) { return placeOfLevel(level, headroom); });
+                           [&](float level) { return placeOfLevel(level, fullLevel); });
     return places;
 }
 
