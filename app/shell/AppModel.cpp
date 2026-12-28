@@ -1,4 +1,5 @@
 #include "../files/OwnPresetsOnDisk.h"
+#include "../files/OwnSkins.h"
 #include "../files/Paths.h"
 #include "../files/SynthRules.h"
 #include "../look/Skins.h"
@@ -8,7 +9,8 @@ namespace iconsequence {
 AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse)
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
-      desk(editor, workspace, *settings, std::move(filesToUse))
+      desk(editor, workspace, *settings, std::move(filesToUse)),
+      ownSkins(std::make_unique<OwnSkins>(folders))
 {
     if (folders.sounds == juce::File{}) {
         ownPresets = std::make_unique<OwnPresetsInMemory>();
@@ -69,7 +71,8 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .settings = *settings,
             .panels = panels,
             .desk = desk,
-            .ownPresets = *ownPresets};
+            .ownPresets = *ownPresets,
+            .ownSkins = *ownSkins};
 }
 
 void AppModel::changeListenerCallback(juce::ChangeBroadcaster*)

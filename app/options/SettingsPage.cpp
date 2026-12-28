@@ -61,14 +61,15 @@ private:
     juce::OwnedArray<juce::TextButton> buttons;
 };
 
-SettingsPage::SettingsPage(SoundOutput& sound, MidiKeyboards& midi, SongDesk& desk, juce::PropertySet& settings)
+SettingsPage::SettingsPage(SoundOutput& sound, MidiKeyboards& midi, SongDesk& desk, juce::PropertySet& settings,
+                           OwnSkins& ownSkins)
     : sections{{"Sound", "The sound device and its buffer",
                 [&sound] { return std::make_unique<SoundSettings>(sound); }},
                {"MIDI", "The MIDI keyboards, and what they send",
                 [&midi] { return std::make_unique<MidiSettings>(midi); }},
                {"Folders", "Where new files go", [&desk] { return std::make_unique<FolderSettings>(desk); }},
                {"Skins", "The colours of the whole app",
-                [&settings] { return std::make_unique<SkinSettings>(settings); }}},
+                [&settings, &ownSkins] { return std::make_unique<SkinSettings>(settings, ownSkins); }}},
       title(std::make_unique<TitleRow>(sections, [this](const Section& section) { show(section); }))
 {
     title->first().onClick();

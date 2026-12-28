@@ -1,9 +1,11 @@
 #include "Skins.h"
+#include "../synth/ToText.h"
+#include "songfile/format/JsonWriter.h"
 
 namespace iconsequence::look {
 
 namespace {
-const juce::String setting = "look.skin";
+const juce::String nameSetting = "look.skin", ownSkinSetting = "look.ownSkin";
 
 constexpr juce::uint32 opaque = 0xff000000;
 juce::Colour rgb(juce::uint32 value)
@@ -177,16 +179,35 @@ const NamedSkin* readyMadeSkin(const juce::String& name)
     return found != skins.end() ? &*found : nullptr;
 }
 
-const NamedSkin& chosenSkin(const juce::PropertySet& settings)
+NamedSkin chosenSkin(const juce::PropertySet& settings)
 {
-    const auto* found = readyMadeSkin(settings.getValue(setting));
+    if (const auto own = chosenOwnSkin(settings))
+        return {own->name, skinOf(*own)};
+    const auto* found = readyMadeSkin(settings.getValue(nameSetting));
     return found != nullptr ? *found : readyMadeSkins().front();
+}
+
+// An older version of the app leaves the own skin there when somebody chooses another one, but it changes the name.
+std::optional<OwnSkin> chosenOwnSkin(const juce::PropertySet& settings)
+{
+    const auto opened = skinFromText(settings.getValue(ownSkinSetting).toStdString());
+    if (!opened || opened.value().skin.name != settings.getValue(nameSetting))
+        return std::nullopt;
+    return opened.value().skin;
 }
 
 void choose(const NamedSkin& chosen, juce::PropertySet& settings, juce::Component& window)
 {
-    settings.setValue(setting, chosen.name);
+    settings.setValue(nameSetting, chosen.name);
+    settings.removeValue(ownSkinSetting);
     changeSkin(chosen.skin, window);
+}
+
+void choose(const OwnSkin& chosen, juce::PropertySet& settings, juce::Component& window)
+{
+    settings.setValue(ownSkinSetting, toText(withoutSpaces(skinToText(chosen))));
+    settings.setValue(nameSetting, chosen.name);
+    changeSkin(skinOf(chosen), window);
 }
 
 } // namespace iconsequence::look

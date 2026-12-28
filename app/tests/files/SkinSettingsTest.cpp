@@ -122,7 +122,7 @@ TEST_CASE("every card is large enough to tap and lies inside the section at both
         for (const auto& skin : look::readyMadeSkins()) {
             CAPTURE(skin.name);
             const auto& card = rig.card(skin.name);
-            CHECK(section->getLocalBounds().contains(card.getBounds()));
+            CHECK(section->getLocalBounds().contains(section->getLocalArea(&card, card.getLocalBounds())));
             CHECK(std::min(card.getWidth(), card.getHeight()) >= look::size::touchTarget);
         }
     }

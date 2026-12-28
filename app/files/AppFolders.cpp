@@ -44,6 +44,7 @@ AppFolders AppFolders::in(const std::filesystem::path& folder)
     return {.songs = theirs.getChildFile("Songs"),
             .exports = theirs.getChildFile("Exports"),
             .sounds = theirs.getChildFile("Sounds"),
+            .skins = theirs.getChildFile("Skins"),
             .recovery = ofTheApp.getChildFile("Recovery"),
             .saves = ofTheApp.getChildFile("Saves"),
             .usedHomes = ofTheApp.getChildFile("Places").getChildFile("used-folders"),

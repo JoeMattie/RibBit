@@ -121,3 +121,31 @@ TEST_CASE("the app begins with the skin that was chosen last, and an unknown one
     CHECK(look::chosenSkin(settings).name == "RibBit");
     CHECK(settings.getValue(key) == "A skin of a later version");
 }
+
+TEST_CASE("the app begins with an own skin from its settings alone, and with a ready-made one when that is damaged")
+{
+    const test::SkinForATest usual{{}};
+    juce::PropertySet settings;
+    juce::Component window;
+    const look::OwnSkin own{.name = "Night", .madeFrom = "Candy", .panels = juce::Colours::navy, .darkest = 12};
+    look::choose(own, settings, window);
+    CHECK(look::colour::panel == juce::Colours::navy);
+    CHECK(look::chosenOwnSkin(settings) == own);
+    CHECK(look::chosenSkin(settings).name == "Night");
+    CHECK(look::chosenSkin(settings).skin.panel == juce::Colours::navy);
+
+    const auto whole = settings;
+    for (const auto& key : juce::StringArray{settings.getAllProperties().getAllKeys()})
+        for (const auto* damaged : {"", "Candy", "{\"format\": \"pattern-skin\""}) {
+            CAPTURE(key);
+            settings = whole;
+            settings.setValue(key, damaged);
+            CHECK_FALSE(look::chosenOwnSkin(settings));
+            CHECK(look::readyMadeSkin(look::chosenSkin(settings).name) != nullptr);
+        }
+
+    settings = whole;
+    look::choose(readyMadeSkins()[1], settings, window);
+    CHECK_FALSE(look::chosenOwnSkin(settings));
+    CHECK(look::chosenSkin(settings).name == readyMadeSkins()[1].name);
+}
