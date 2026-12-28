@@ -173,9 +173,7 @@ juce::String PresetList::suggestName(const Entry& entry, const SoundFolder& fold
         return songSounds->suggestName(entry.sound->name, entry.isBuiltIn());
     const auto isTaken = [&](const juce::String& name) { // By a wave too, because both are files.
         const OwnPresetId id{name.toStdString(), folder.name};
-        return std::ranges::any_of(ownPresets.all(), [&](const OwnPreset& own) {
-            return SoundId{own.number} != entry.id && isSamePreset(own.id(), id);
-        });
+        return std::ranges::any_of(ownPresets.all(), [&](const OwnPreset& own) { return isSamePreset(own.id(), id); });
     };
     const auto name = toText(entry.sound->name);
     const auto first = entry.isBuiltIn() ? name + " 1" : name;

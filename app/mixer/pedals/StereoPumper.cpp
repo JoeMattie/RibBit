@@ -140,11 +140,8 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         .buttonOn = PedalPicture{{pumpersynclit_png, pumpersynclit_pngSize}},
         .buttonOff = PedalPicture{{pumpersyncdark_png, pumpersyncdark_pngSize}},
         .letters = {.colour = onGlass.colour, .edge = juce::Colours::transparentBlack}, // On keys of one colour.
-        .titleLetters = onGlass,
         .crossLetters = PedalLetters{.colour = juce::Colour{0xff181c20}, .edge = juce::Colour{0x60ffffff}},
         .hasBoldButtons = true,
-        .place = {108, 15, 30, 17},
-        .kind = {138, 15, 70, 17},
         .remove = {398, 6, 25, 25},
         .onField = on,
         .onWord = {52, 84, 26, 14},
@@ -156,17 +153,21 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         return std::make_unique<StereoControls>(art);
     };
 
-    design.screen = {109, 23, 232, 56}; // With the glow around the points, down to the keys.
-    design.paintScreen = [screen = design.screen, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
-                                                                             const SoundNow& sound) {
-        if (!isSwitchedOn(effect))
-            return;
-        const int number = sound.halfSteps.value_or(restingDolphins) % (dolphins.getHeight() / pointsDown);
-        drawGlow(g, screen, dolphins, number, sound.stereoLevel);
-        drawLights(g, dolphins, number, sound.stereoLevel);
-    };
+    design.screen = {105, 16, 236, 63}; // From the name down to the keys.
     const PedalPicture name{{pumpername_png, pumpername_pngSize}};
-    design.paintName = [name](juce::Graphics& g) { name.draw(g, {142, 103}); };
+    design.paintScreen = [name, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
+                                                           const SoundNow& sound) {
+        constexpr int left = 109, top = 23, width = 232, height = 56; // With the glow around the points.
+        const juce::Point<float> placeOfName{108, 16}; // The light of the dial covers what is left of it.
+        constexpr float withoutLight = 0.6f; // It can still be read.
+        if (!isSwitchedOn(effect))
+            return name.draw(g, placeOfName, withoutLight);
+        const int number = sound.halfSteps.value_or(restingDolphins) % (dolphins.getHeight() / pointsDown);
+        drawGlow(g, {left, top, width, height}, dolphins, number, sound.stereoLevel);
+        drawLights(g, dolphins, number, sound.stereoLevel);
+        name.draw(g, placeOfName);
+    };
+    design.paintName = [](juce::Graphics&) {}; // It shines on the screen.
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;

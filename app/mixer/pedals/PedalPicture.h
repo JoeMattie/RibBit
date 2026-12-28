@@ -22,7 +22,7 @@ public:
     // A JPEG takes far less room, but knows no edges that can be seen through. The mask has them.
     PedalPicture(File jpeg, File mask);
 
-    void draw(juce::Graphics&, juce::Point<float> where) const;
+    void draw(juce::Graphics&, juce::Point<float> where, float opacity = 1) const;
 
 private:
     const juce::Image& sizeFor(float pixelsForUnit) const;

@@ -38,6 +38,10 @@ public:
     void refresh(const std::optional<SoundFolder>& folderToSaveIn = {});
     // As a press on this folder does.
     void choose(SoundFolder);
+    std::optional<SoundFolder> openOwnFolder() const; // Nothing while This song or Defaults is open.
+    // Above the sounds of a folder. The name of an own one stays as it was typed, because large letters would only come
+    // out right from A to Z.
+    static juce::String headingOf(const SoundFolder&, size_t count);
     // In place of the heading, for a few seconds. Many words take the place of New folder too.
     void say(const juce::String&);
 

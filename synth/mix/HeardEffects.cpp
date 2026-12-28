@@ -199,6 +199,15 @@ HeardMaximizer asHeard(const Maximizer& maximizer)
         .isOn = maximizer.isOn};
 }
 
+HeardGate asHeard(const Gate& gate)
+{
+    return {.threshold = valueOf(gate.threshold),
+        .attack = valueOf(gate.attack),
+        .hold = valueOf(gate.hold),
+        .release = valueOf(gate.release),
+        .isOn = gate.isOn};
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;

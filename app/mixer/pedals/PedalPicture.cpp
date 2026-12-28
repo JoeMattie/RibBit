@@ -69,14 +69,14 @@ const juce::Image& PedalPicture::sizeFor(float pixelsForUnit) const
     return sizes[choice];
 }
 
-void PedalPicture::draw(juce::Graphics& g, juce::Point<float> where) const
+void PedalPicture::draw(juce::Graphics& g, juce::Point<float> where, float opacity) const
 {
     const auto& full = sizeFor(pixelsPerUnit);
     const auto& image = sizeFor(g.getInternalContext().getPhysicalPixelScaleFactor());
     const auto shrunk = static_cast<float>(full.getWidth()) / static_cast<float>(image.getWidth());
     const juce::Graphics::ScopedSaveState asBefore{g};
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    g.setOpacity(1);
+    g.setOpacity(opacity);
     g.drawImageTransformed(image, juce::AffineTransform::scale(shrunk / pixelsPerUnit).translated(where - point));
 }
 
