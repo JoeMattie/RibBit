@@ -15,6 +15,9 @@ public:
 
     bool coversGrid() const { return overGrid != nullptr; }
 
+    // Whether one of its parts lies over this place on the page. What stays in reach between them is not covered.
+    bool covers(juce::Rectangle<int> placeOnPage) const;
+
     // May delete the panel. Comes a moment after the click or key press, and never once the panel is gone.
     std::function<void()> onClose;
 
