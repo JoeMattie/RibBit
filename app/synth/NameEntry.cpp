@@ -159,9 +159,9 @@ void NameEntry::showWhatNameMeans()
         say("For now, your own " + noun + "s are gone when the app closes. The song keeps the ones it uses.");
     else if (isRename)
         say("Renames " + nameWithFolder(shortened(startName), shortened(folder.shownName())) + ".",
-            look::colour::textQuiet);
+            &look::Skin::textQuiet);
     else
-        say(isFolder || isWave ? juce::String{} : "Goes into " + folder.shownName() + ".", look::colour::textQuiet);
+        say(isFolder || isWave ? juce::String{} : "Goes into " + folder.shownName() + ".", &look::Skin::textQuiet);
 }
 
 void NameEntry::accept()
@@ -174,9 +174,9 @@ void NameEntry::accept()
         onClose();
 }
 
-void NameEntry::say(const juce::String& text, juce::Colour colour)
+void NameEntry::say(const juce::String& text, look::ColourName colour)
 {
-    message.setColour(juce::Label::textColourId, colour);
+    look::setColour(message, juce::Label::textColourId, colour);
     message.setText(text, juce::dontSendNotification);
 }
 

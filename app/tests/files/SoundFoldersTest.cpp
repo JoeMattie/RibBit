@@ -153,6 +153,43 @@ TEST_CASE("folders that somebody makes outside the app come into the list, excep
     CHECK(rig.shownSounds() == "Drums/Kick");
 }
 
+TEST_CASE("a sound and a wave that have one name at the start both stay, each in its own file")
+{
+    FoldersRig rig;
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own->save(asOwnWave(tent)));
+    rig.settle();
+    const auto waveFile = rig.files().getFirst();
+    const auto wave = waveFile.loadFileAsString();
+    // The name is in the file too, so somebody who gives a file another name makes two with one name.
+    juce::String fileName;
+    SUBCASE("the wave is read first") { fileName = "Zelt"; }
+    SUBCASE("the sound is read first") { fileName = "A tent"; }
+    const auto soundFileThere = waveFile.getSiblingFile(fileName + waveFile.getFileExtension());
+    REQUIRE(rig.putSoundInto(rig.disk.folder.getChildFile("Elsewhere"), "Tent", 0.8).moveFileTo(soundFileThere));
+    rig.restart();
+
+    test::Rig app;
+    const auto inWaves = [](const PresetList& list) {
+        const auto found = list.soundsIn({SoundFolder::Kind::own, "Waves"});
+        REQUIRE(found.size() == 1);
+        return found.front();
+    };
+    const auto sound = [&] { return inWaves(PresetList{builtInPresets(), *rig.own, app.app}); };
+    const auto drawn = [&] { return inWaves(PresetList::ofWaves(*rig.own)); };
+    CHECK_FALSE(isSamePreset(sound().ownId(), drawn().ownId()));
+    CHECK(drawnWaveIn(drawn().sound->controls)->points == tent.points);
+
+    auto changed = *sound().sound;
+    changed.controls = soundCalled("", 0.3).controls;
+    REQUIRE(rig.replace({changed, "Waves"}));
+    rig.restart();
+    CHECK(waveFile.loadFileAsString() == wave);
+    CHECK(valueOf(*sound().sound) == valueOf(changed));
+    CHECK(rig.files().size() == 2);
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("200 sounds in five folders are where they were after a restart")
 {
     FoldersRig rig;

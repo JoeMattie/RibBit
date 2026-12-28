@@ -366,6 +366,28 @@ TEST_CASE("a sound and a wave never have the same name in the folder of the wave
     CHECK(*drawnWaveIn(rig.instrument.waves().allNamed("Tent").front().sound->controls) == tent);
 }
 
+TEST_CASE("neither do names that differ only in the case of a letter with an accent")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere({"Été", tent.points});
+    const auto soundCalled = [](const char* name) {
+        return OwnPreset{.sound = {.name = name, .controls = {{"waveform", "hiss"}}}, .folder = "Waves"};
+    };
+    REQUIRE(rig.own.save(soundCalled("Ölig")).ok());
+    for (const auto* name : {"été", "ÉTÉ", "e\u0301te\u0301"}) { // The last one writes its accents as letters.
+        CAPTURE(name);
+        CHECK(rig.presets.problemWith({name, "Waves"}));
+        CHECK_FALSE(rig.instrument.saveAs(juce::String::fromUTF8(name), inWaves).ok());
+        CHECK_FALSE(rig.own.save(soundCalled(name)).ok());
+    }
+    CHECK_FALSE(rig.presets.problemWith({"Ete", "Waves"})); // These are other letters.
+    CHECK(rig.instrument.waves().problemWith(idOfOwnWave("ölig")));
+    CHECK_FALSE(rig.instrument.saveWave({"ölig", steps.points}, 0).ok());
+    CHECK(rig.own.all().size() == 2);
+    REQUIRE(rig.instrument.waves().allNamed("Été").size() == 1);
+    CHECK(drawnWaveIn(rig.instrument.waves().allNamed("Été").front().sound->controls)->points == tent.points);
+}
+
 TEST_CASE("Save as into the folder of the waves neither replaces a wave nor makes one")
 {
     OwnWavesRig rig;

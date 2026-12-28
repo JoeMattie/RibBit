@@ -115,7 +115,7 @@ FolderSettings::FolderSettings(SongDesk& desk)
     explanation.setText("Choosing another folder moves no file, and songs in the usual folder can still be opened.",
                         juce::dontSendNotification);
     explanation.setFont(look::font::label());
-    explanation.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    look::setColour(explanation, juce::Label::textColourId, &look::Skin::textQuiet);
     addAndMakeVisible(explanation);
 }
 

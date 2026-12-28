@@ -22,8 +22,8 @@ ExportBox::ExportBox(SoundExport& soundExport) : sound(soundExport), done(sound.
     bar.setTitle("Progress");
     bar.setStyle(juce::ProgressBar::Style::linear);
     bar.setPercentageDisplay(false); // It would be on top of the bar's two colours.
-    bar.setColour(juce::ProgressBar::backgroundColourId, look::colour::control);
-    bar.setColour(juce::ProgressBar::foregroundColourId, look::colour::active);
+    look::setColour(bar, juce::ProgressBar::backgroundColourId, &look::Skin::control);
+    look::setColour(bar, juce::ProgressBar::foregroundColourId, &look::Skin::active);
     percentage.setJustificationType(juce::Justification::centredRight);
     percentage.setFont(look::font::readout());
     cancel.onClick = [this] { sound.cancel(); };

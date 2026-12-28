@@ -82,7 +82,9 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
             .keeper = std::move(newKeeper),
             .sound = std::make_unique<SoundExport>(
                 folders.saves, exportDisk, [this](int rate) { return mp3EncoderMaker(rate); },
-                [this](const auto& song, const auto& digits) { return coverMaker(song, digits); }),
+                [this](const auto& song, const auto& digits, const auto& palette) {
+                    return coverMaker(song, digits, palette);
+                }),
             .windows = std::move(newWindows),
             .showInFolder = [this](const juce::File& file) { shownInFolder.push_back(file); },
             .moveToRecycleBin =

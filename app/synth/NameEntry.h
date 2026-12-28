@@ -45,7 +45,7 @@ private:
     std::optional<juce::String> problemWithSoundName(const juce::String& typed) const;
     void showWhatNameMeans();
     void accept();
-    void say(const juce::String&, juce::Colour = look::colour::warning);
+    void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
     const PresetList& presets;
     juce::String startName; // The one that the line began with.
