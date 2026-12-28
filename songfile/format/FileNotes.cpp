@@ -9,6 +9,11 @@
 
 namespace iconsequence {
 
+std::string patternName(int number)
+{
+    return (number < 10 ? "Pattern 0" : "Pattern ") + std::to_string(number);
+}
+
 void ReportLines::add(std::string line)
 {
     ++total;

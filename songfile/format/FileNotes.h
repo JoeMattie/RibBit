@@ -12,6 +12,9 @@ namespace iconsequence {
 /// Such as "tempo, volume and 3 more", whatever a damaged file used as names.
 std::string listOf(const NameList& names);
 
+/// How a message calls a pattern: "Pattern 00", with the number that the app shows.
+std::string patternName(int number);
+
 /// Turns what the reader found into the report. What counts as a repair depends on the version of the file.
 class FileNotes {
 public:

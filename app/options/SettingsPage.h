@@ -5,6 +5,7 @@
 namespace iconsequence {
 
 class MidiKeyboards;
+class SongDesk;
 class SoundOutput;
 
 // The large panel for what somebody sets once. It has several sections and shows one of them, at first the one about
@@ -13,7 +14,7 @@ class SoundOutput;
 // To add a section, add it to the list in the constructor. There is room for eight.
 class SettingsPage final : public juce::Component, public PanelTitleRow {
 public:
-    SettingsPage(SoundOutput&, MidiKeyboards&);
+    SettingsPage(SoundOutput&, MidiKeyboards&, SongDesk&);
     ~SettingsPage() override;
 
     juce::Component& titleRow() override;

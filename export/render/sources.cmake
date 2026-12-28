@@ -6,6 +6,7 @@ set(sources
     RenderedSong.cpp
     SongRender.cpp)
 set(tests
+    tests/AutomationExportTest.cpp
     tests/BackgroundJobTest.cpp
     tests/DitherTest.cpp
     tests/HeardSongTest.cpp

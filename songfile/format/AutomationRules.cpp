@@ -1,0 +1,68 @@
+#include "songfile/format/AutomationRules.h"
+
+#include "songfile/format/FileLimits.h"
+#include "songfile/format/FileNotes.h"
+#include "songfile/format/JsonTree.h"
+
+#include <string>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+SettingRule faderRule()
+{
+    return {.id = "volume", .lowest = Volume::lowest, .highest = Volume::highest, .whole = true};
+}
+
+SettingRule switchRule(std::string id)
+{
+    return {.id = std::move(id), .choices = {"off", "on"}};
+}
+
+const SettingRule* ruleOfMixer(const ControlName& name)
+{
+    static const SettingRule volume = faderRule();
+    static const SettingRule mute = switchRule("mute");
+    static const SettingRule solo = switchRule("solo");
+    if (name.setting == volume.id)
+        return &volume;
+    if (name.owner == ControlName::Owner::master)
+        return nullptr;
+    return name.setting == mute.id ? &mute : name.setting == solo.id ? &solo : nullptr;
+}
+
+} // namespace
+
+const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules)
+{
+    const auto name = ControlName::from(text);
+    if (!name)
+        return nullptr;
+    using Owner = ControlName::Owner;
+    const bool isOfInstrument = name->owner == Owner::instrument || name->owner == Owner::ownInstrument;
+    return isOfInstrument ? rules.find(name->setting) : ruleOfMixer(*name);
+}
+
+bool isOfRightKind(const SettingRule& rule, const ControlValue& value)
+{
+    if (const auto* text = std::get_if<std::string>(&value))
+        return !rule.choices.empty() || (rule.canBeOff && *text == settingIsOff);
+    return rule.choices.empty() && std::holds_alternative<double>(value);
+}
+
+Status findBrokenChange(const Song& song)
+{
+    for (const Pattern& pattern : song.patterns)
+        for (const auto& [position, note] : pattern.automation)
+            for (const auto& [control, value] : note.changes) {
+                const auto* unknown = std::get_if<UnknownValue>(&value);
+                if (unknown && unknown->json.size() <= mostUnknownAutomationBytes && !isOneJsonValue(unknown->json))
+                    return Error{ErrorKind::refused, "An automation note in " + patternName(shownNumber(pattern.id)) +
+                                                         " is damaged and cannot be saved."};
+            }
+    return Done{};
+}
+
+} // namespace iconsequence
