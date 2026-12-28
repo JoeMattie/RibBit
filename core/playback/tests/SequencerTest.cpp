@@ -407,7 +407,8 @@ TEST_CASE("a song says which step another one has to play next to take its place
     slotIn(song, 0, {5, 9}) = PatternBreak{};
     Sequencer sequencer(44100);
     std::vector<NoteEvent> events;
-    for (const auto& [playing, next, ticksLate] : {std::tuple(0, 1, 40), std::tuple(1, 2, 0), std::tuple(6, 7, 40), std::tuple(8, 0, 0)}) {
+    for (const auto& [playing, next, ticksLate] :
+         {std::tuple(0, 1, 40), std::tuple(1, 2, 0), std::tuple(6, 7, 40), std::tuple(8, 0, 0)}) {
         CAPTURE(playing);
         sequencer.play({0, playing});
         sequencer.render(song, 10, events);
