@@ -9,6 +9,17 @@ namespace iconsequence {
 
 namespace {
 constexpr float waveLineThickness = 1.5f;
+const juce::String howToHearArp = "Set Pitch 1 to hear Arp";
+
+bool isArpeggiator(const synthpage::ControlBlock& block)
+{
+    return block.heading == controlInfo(Control::arpeggio1).group;
+}
+
+bool hasWaves(const synthpage::ControlBlock& block)
+{
+    return !block.places.empty() && block.places.front().control->control == Control::waveform;
+}
 } // namespace
 
 ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview, WaveDrawing& waveDrawing)
@@ -62,6 +73,7 @@ void ControlsView::handleAsyncUpdate()
 
 void ControlsView::refresh()
 {
+    arpPitchIsInNotes.reset();
     showAll();
     if (waves() == nullptr)
         return;
@@ -78,6 +90,7 @@ void ControlsView::followHeard()
         showAll();
         waveInView = wave;
     } else {
+        followArp();
         oscillators.followHeard();
         for (const auto& tile : tiles)
             tile->followHeard();
@@ -111,8 +124,22 @@ void ControlsView::showAll()
     redrawWaves();
 }
 
+// While the song plays, this comes with each screen refresh, so it looks through the notes only once.
+void ControlsView::followArp()
+{
+    const auto hasOnlyRoot = instrument.hasOnlyRootInArp();
+    if (hasOnlyRoot && !arpPitchIsInNotes)
+        arpPitchIsInNotes = instrument.isArpPitchInNotes();
+    const auto needsPitch = hasOnlyRoot && !*arpPitchIsInNotes;
+    if (std::exchange(needsArpPitch, needsPitch) == needsPitch)
+        return;
+    setDescription(needsPitch ? howToHearArp : juce::String{}); // A screen reader does not see the heading.
+    repaint();
+}
+
 void ControlsView::followCursor()
 {
+    followArp();
     const auto noteBefore = std::exchange(arpNote, instrument.arpNoteHere());
     const auto nameBefore = std::exchange(arpNoteName, instrument.arpNoteName());
     if (arpNoteName != nameBefore)
@@ -302,19 +329,23 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
 juce::String ControlsView::headingOf(const synthpage::ControlBlock& block) const
 {
     const auto heading = toText(block.heading).toUpperCase();
-    const auto showsNote = arpNote && block.heading == controlInfo(Control::arpeggio1).group;
-    return showsNote ? heading + ": " + arpNoteName : heading;
+    return arpNote && isArpeggiator(block) ? heading + ": " + arpNoteName : heading;
+}
+
+juce::String ControlsView::hintFor(const synthpage::ControlBlock& block) const
+{
+    if (drawing.isOn() && hasWaves(block))
+        return "DRAW A WAVE";
+    return needsArpPitch && isArpeggiator(block) ? howToHearArp : juce::String{};
 }
 
 void ControlsView::paint(juce::Graphics& g)
 {
     g.setFont(look::font::label());
     for (const auto& block : blocks) {
-        const auto hasWaves = !block.places.empty() && block.places.front().control->control == Control::waveform;
-        const auto isDrawn = hasWaves && drawing.isOn();
-        g.setColour(isDrawn ? look::colour::active : look::colour::textQuiet);
-        g.drawText(isDrawn ? juce::String{"DRAW A WAVE"} : headingOf(block), block.headingBounds,
-                   juce::Justification::centredLeft);
+        const auto hint = hintFor(block);
+        g.setColour(hint.isEmpty() ? look::colour::textQuiet : look::colour::active);
+        g.drawText(hint.isEmpty() ? headingOf(block) : hint, block.headingBounds, juce::Justification::centredLeft);
     }
     if (drawing.isOn())
         return;
