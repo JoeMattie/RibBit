@@ -536,7 +536,7 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
         CAPTURE(name);
         const auto width = widthOf(look::font::label().withHeight(11).boldened(), name);
         CHECK((before + width) / 2 < betweenKeys);
-        CHECK(width <= static_cast<float>(rig.key(name).getWidth() + 8));
+        CHECK(width <= static_cast<float>(rig.key(name).getWidth()));
         before = width;
     }
     for (const auto& row : mixer::kindOf(Pumper{})->rows)
@@ -552,6 +552,44 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
     CHECK(widthOf(look::font::label(), "Pumper") <= static_cast<float>(design.kind.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Off") <= static_cast<float>(design.onWord.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Sync") <= design.buttons.front().face.getWidth());
+}
+
+TEST_CASE("after a press on a key of the stereo, all words can be read, and the frame goes round the whole key")
+{
+    StereoRig rig;
+    const juce::Rectangle row{98, 74, 254, 27};
+    constexpr float topOfWords = 79.5f, endOfWords = 90, betweenKeys = 34.6f;
+    const auto brightness = [&](const juce::Image& picture, juce::Point<int> pixel) {
+        return picture.getPixelAt(pixel.x, pixel.y).getPerceivedBrightness();
+    };
+    const auto onPicture = [&](juce::Rectangle<float> part) {
+        return ((part - row.getPosition().toFloat()) * 2.0f).getLargestIntegerWithin();
+    };
+    for (int pressed = 0; pressed < keyNames.size(); ++pressed) {
+        CAPTURE(keyNames[pressed]);
+        rig.click(rig.key(keyNames[pressed]));
+        REQUIRE(rig.key(keyNames[pressed]).hasKeyboardFocus(false));
+        const auto framed = rig.picture(row);
+        juce::Component::unfocusAllComponents();
+        const auto plain = rig.picture(row);
+        for (int key = 0; key < keyNames.size(); ++key) {
+            CAPTURE(keyNames[key]);
+            const auto font = look::font::label().withHeight(11);
+            const auto width =
+                juce::GlyphArrangement::getStringWidth(key == pressed ? font.boldened() : font, keyNames[key]);
+            const auto middle = 104 + betweenKeys * (static_cast<float>(key) + 0.5f);
+            const juce::Rectangle word{middle - width / 2, topOfWords, width, endOfWords - topOfWords};
+            int covered = 0;
+            const auto part = onPicture(word);
+            for (int y = part.getY(); y < part.getBottom(); ++y)
+                for (int x = part.getX(); x < part.getRight(); ++x)
+                    covered += std::abs(brightness(framed, {x, y}) - brightness(plain, {x, y})) > 0.15f ? 1 : 0;
+            CHECK(covered == 0);
+        }
+        const auto middle = 104 + betweenKeys * (static_cast<float>(pressed) + 0.5f);
+        for (const float y : {78.25f, 95.75f}) // Above the word and below the light.
+            CHECK(brightness(framed, ((juce::Point{middle, y} - row.getPosition().toFloat()) * 2).roundToInt()) > 0.9f);
+    }
 }
 
 TEST_CASE("the lights of the stereo go out while it is off, and its values can still be set")
