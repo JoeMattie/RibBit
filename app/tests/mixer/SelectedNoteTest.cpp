@@ -180,6 +180,7 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     rig.add("Compressor", 3);
     rig.add("Reverb", 4);
     REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
+    REQUIRE(rig.workspace.change(setEffect(5, TubeDrive{})));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
@@ -194,7 +195,9 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5},
                                   {4, "Reverb", "Length", "Volume", "effect.4.reverb.length_ms", 2000.0, 2100.0},
                                   {4, "Reverb", "Gap", "Volume", "effect.4.reverb.gap_ms", 40.0, 45.0},
-                                  {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6}};
+                                  {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6},
+                                  {6, "Tube drive", "Drive", "Volume", "effect.6.tube_drive.drive", 20.0, 21.0},
+                                  {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =
@@ -249,6 +252,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
     rig.add("Filter", 2);
     rig.add("Compressor", 3);
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
+    REQUIRE(rig.workspace.change(setEffect(4, TubeDrive{})));
     rig.deliverChanges();
     for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
              {"effect.1.delay.on", "FX 1 on"},
@@ -256,6 +260,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
              {"effect.3.compressor.on", "FX 3 on"},
              {"effect.4.reverb.on", "FX 4 on"},
              {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
+             {"effect.5.tube_drive.on", "FX 5 on"},
          }) {
         CAPTURE(name);
         auto& button = rig.effectButton(title);
@@ -429,6 +434,8 @@ const std::vector<Purple> purpleOnes{
     {"effect.2.filter.type", [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter Low"); }},
     {"effect.2.filter.type",
      [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter High"); }},
+    {"effect.3.tube_drive.drive",
+     [](ClickedMixer& rig) -> juce::Component& { return rig.setting(3, "Drive", "Tube drive"); }},
 };
 
 bool saysHowToTakeOut(juce::Component& control)
@@ -453,7 +460,9 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 changes["effect.1.delay.repeats"] = 60.0;
                 changes["effect.1.delay.on"] = std::string{"off"};
                 changes["effect.2.filter.type"] = std::string{"high"};
+                changes["effect.3.tube_drive.drive"] = 90.0;
                 REQUIRE(rig.workspace.change(setEffect(1, TrackFilter{})));
+                REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
                 rig.putNote(place, changes);
                 rig.workspace.setArmed(isArmed);
                 rig.deliverChanges();
@@ -476,6 +485,8 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 CHECK(rig.effectButton("FX 1 on").getToggleState() != changes.contains("effect.1.delay.on"));
                 CHECK(rig.effectButton("FX 2 Filter High").getToggleState() ==
                       changes.contains("effect.2.filter.type"));
+                const int drive = changes.contains("effect.3.tube_drive.drive") ? 90 : TubeDrive{}.drive.value();
+                CHECK(rig.setting(3, "Drive", "Tube drive").amount() == drive);
 
                 rig.workspace.undo();
                 rig.deliverChanges();
