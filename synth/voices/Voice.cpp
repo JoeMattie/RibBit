@@ -1,146 +1,98 @@
 #include "synth/voices/Voice.h"
 
-#include <cmath>
+#include <algorithm>
+#include <cstddef>
 
 namespace iconsequence {
 
 void Voice::prepare(double newSampleRate)
 {
-    now.prepare(newSampleRate);
-    tone.prepare(newSampleRate);
-    filter.prepare(newSampleRate);
-    envelope.prepare(newSampleRate);
-    held.prepare(newSampleRate);
+    for (OscillatorVoice& part : parts)
+        part.prepare(newSampleRate);
 }
 
 void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate)
 {
     playing = note.instrument;
-    settings = sound;
-    tablesOfBefore = {};
-    active = true;
-    leftSong = false;
-    fader = 1;
-    framesLeftInTick = 0;
-    output = 0;
-    held.start(stepsLate);
-
-    now.start(note, *settings, RandomStream(2 * seed + 1));
-    tone.start(now, RandomStream(2 * seed));
-    filter.start(now.filterShares(), now.cutoff(), now.playedControls()[Control::resonance] / 100);
-    envelope.start(now.playedControls());
-    const auto [left, right] = now.sideGains();
-    leftGain.jumpTo(left);
-    rightGain.jumpTo(right);
+    for (std::size_t index = 0; index < parts.size(); ++index)
+        if (const OscillatorSound* oscillator = sound.oscillator(index))
+            parts[index].start(note, *oscillator, seed, stepsLate);
 }
 
 void Voice::glideTo(const Note& note, double stepsLate)
 {
-    endTick();
-    now.glideTo(note);
-    held.start(stepsLate);
+    for (OscillatorVoice& part : parts)
+        if (part.isHeld())
+            part.glideTo(note, stepsLate);
 }
 
 void Voice::release()
 {
-    if (active && !envelope.hasBegun())
-        end();
-    envelope.release();
+    for (OscillatorVoice& part : parts)
+        part.release();
 }
 
 void Voice::cutOff()
 {
-    if (active && !envelope.hasBegun())
-        end();
-    envelope.cutOff();
+    for (OscillatorVoice& part : parts)
+        part.cutOff();
 }
 
 void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
 {
-    if (!active || leftSong)
-        return;
-    const bool settingsChange = inSlot && inSlot->identity() == settings->identity() && *inSlot != *settings;
-    if (settingsChange || stepLength != framesPerStep)
-        endTick();
-    if (settingsChange) {
-        holdSoundingTables();
-        settings = *inSlot;
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+        const OscillatorSound* oscillator = inSlot ? inSlot->oscillator(index) : nullptr;
+        if (inSlot && !oscillator && parts[index].plays(inSlot->identity()))
+            parts[index].cutOff();
+        parts[index].follow(oscillator, framesPerStep);
     }
-    stepLength = framesPerStep;
-    held.setStepLength(framesPerStep);
 }
 
 void Voice::leaveSong(float faderOfTrack)
 {
-    if (!leftSong)
-        fader = faderOfTrack;
-    leftSong = true;
+    for (OscillatorVoice& part : parts)
+        part.leaveSong(faderOfTrack);
 }
 
 void Voice::addTo(StereoBlock out)
 {
-    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(*settings) : HeldTime::forever;
-    held.moveOn(out.frames());
-    for (int frame = 0; frame < out.frames() && active; ++frame) {
-        if (frame == timeIsOver)
-            release();
-        if (framesLeftInTick == 0)
-            beginTick();
-        --framesLeftInTick;
-
-        const double sample = filter.next(static_cast<double>(tone.next())) * static_cast<double>(envelope.next());
-        const float left = fader * static_cast<float>(sample * leftGain.next());
-        const float right = fader * static_cast<float>(sample * rightGain.next());
-        out.left[frame] += left;
-        out.right[frame] += right;
-        output = std::abs(left) + std::abs(right);
-        active = !envelope.isFinished();
-    }
-    if (!active)
-        end();
+    for (OscillatorVoice& part : parts)
+        if (part.isActive())
+            part.addTo(out);
 }
 
-void Voice::end()
+bool Voice::isActive() const
 {
-    active = false;
-    settings.reset();
-    tablesOfBefore = {};
+    return std::ranges::any_of(parts, &OscillatorVoice::isActive);
 }
 
-void Voice::holdSoundingTables()
+bool Voice::isHeld() const
 {
-    const auto holdOn = [&](const WaveTable* table) {
-        for (const auto& own : {settings->heldTable(), tablesOfBefore[0], tablesOfBefore[1]})
-            if (own.get() == table)
-                return own;
-        return std::shared_ptr<const WaveTable>(); // One that lasts as long as the program.
-    };
-    tablesOfBefore = {holdOn(now.source().table), holdOn(now.sourceBefore().table)};
+    return std::ranges::any_of(parts, &OscillatorVoice::isHeld);
 }
 
-void Voice::endTick()
+bool Voice::isCut() const
 {
-    if (framesLeftInTick == 0)
-        return;
-    // Everything goes back to the start of the tick, and moves on only by what has been heard since.
-    now = atTickStart;
-    now.moveOn(framesInTick - framesLeftInTick);
-    framesLeftInTick = 0;
+    return isActive()
+        && std::ranges::all_of(parts, [](const OscillatorVoice& part) { return !part.isActive() || part.isCut(); });
 }
 
-void Voice::beginTick()
+double Voice::loudness() const
 {
-    now.aimAt(*settings, stepLength);
-    const int frames = framesInTick = framesLeftInTick = now.framesInNextTick();
-    atTickStart = now;
-    now.moveOn(frames);
+    double loudest = 0;
+    for (const OscillatorVoice& part : parts)
+        if (part.isActive())
+            loudest = std::max(loudest, part.loudness());
+    return loudest;
+}
 
-    tone.beginTick(now, frames);
-    filter.beginTick(now.filterShares(), now.cutoff(), now.playedControls()[Control::resonance] / 100, frames);
-    envelope.beginTick(now.playedControls(), frames);
-    const auto [left, right] = now.sideGains();
-    leftGain.moveTo(left, frames);
-    rightGain.moveTo(right, frames);
+float Voice::lastOutput() const
+{
+    float together = 0;
+    for (const OscillatorVoice& part : parts)
+        if (part.isActive())
+            together += part.lastOutput();
+    return together;
 }
 
 } // namespace iconsequence

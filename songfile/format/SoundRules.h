@@ -1,7 +1,8 @@
 #pragma once
 
-#include "core/model/Instrument.h"
+#include "core/model/Song.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +13,9 @@ namespace iconsequence {
 /// What a number setting that is switched off has in the file.
 inline constexpr std::string_view settingIsOff = "off";
 
+/// The name of the list of oscillators 2 to 4 among the settings of a sound.
+inline constexpr std::string_view oscillatorList = "oscillators";
+
 /// What a song file has to know about one control of the synth.
 struct SettingRule {
     std::string id;                   ///< Such as "cutoff". It never changes.
@@ -19,6 +23,10 @@ struct SettingRule {
     double highest = 0;
     bool whole = false;               ///< Such as semitones.
     bool canBeOff = false;            ///< settingIsOff is allowed in place of a number.
+    bool ofWholeSound = false;        ///< The other oscillators do not have it, such as the glide time.
+    /// It came after releases that say that a sound is newer when they do not know a setting. So a file has it only when
+    /// it is not at its startingValue, which must be the same as whenMissing.
+    bool leftOutUnlessChanged = false;
     std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
     ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
     ControlValue whenMissing;         ///< For a file that lacks it: how a song sounded before the control existed.
@@ -33,9 +41,17 @@ struct SoundRules {
     std::vector<std::string> wavesWithWidth{};    ///< The choices of "waveform" that use the setting "width".
     std::vector<std::string> wavesWithoutWidth{}; ///< Those whose width is ignored when a file has one.
     SynthVersion newestSynth{1};
+    /// These give the sounds of an older file the settings of today, without a change of what they sound like. The one for
+    /// a song also looks after its automation notes. They get finished sounds, because a file has other names for a pulse.
+    /// May be empty.
+    std::function<Instrument(Instrument)> bringSoundUpToDate{};
+    std::function<Song(Song)> bringSongUpToDate{};
 
     const SettingRule* find(std::string_view id) const;
 };
+
+/// The rules for each of the other oscillators: those of a sound without the settings of the whole sound, and the switch.
+SoundRules rulesOfOscillator(const SoundRules& rules);
 
 /// Says what is wrong with the rules themselves, such as a default outside its range.
 std::optional<std::string> findProblem(const SoundRules& rules);

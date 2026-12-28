@@ -29,6 +29,13 @@ struct DisplayRig : SynthRig {
     }
     void choose(Waveform wave) { set(Control::waveform, static_cast<double>(wave)); }
 
+    void openOscillator(int number)
+    {
+        auto& choice = test::find<OscillatorChoice>(*page, "Oscillator");
+        dynamic_cast<juce::Button&>(*choice.getChildComponent(number - 1)).onClick();
+        settle();
+    }
+
     bool isInView(const juce::String& wave)
     {
         const auto& button = test::buttonNamed(*page, "Wave " + wave);
@@ -57,7 +64,7 @@ double endOfFirstHalf(const WaveShape& shape, juce::Rectangle<float> area)
 }
 } // namespace
 
-TEST_CASE("the display stands beside the waves, and ten of the waves are in view, large enough for a finger")
+TEST_CASE("the display stands beside the waves, and six of the waves are in view, large enough for a finger")
 {
     DisplayRig rig;
     const auto& waves = *rig.choices("waveform");
@@ -68,7 +75,7 @@ TEST_CASE("the display stands beside the waves, and ten of the waves are in view
     CHECK(display.getHeight() == list.getHeight());
     CHECK(display.getX() > list.getRight());
     CHECK(display.getRight() < rig.page->getLocalArea(rig.tile("tune"), rig.tile("tune")->getLocalBounds()).getX());
-    CHECK(display.getWidth() > 200);
+    CHECK(display.getWidth() > 180);
 
     int inView = 0;
     for (auto* button : waves.getChildren()) {
@@ -77,7 +84,7 @@ TEST_CASE("the display stands beside the waves, and ten of the waves are in view
         inView += rig.waveList().getViewArea().contains(button->getBounds()) ? 1 : 0;
     }
     CHECK(waves.getNumChildComponents() == 15);
-    CHECK(inView == 10);
+    CHECK(inView == 6);
 }
 
 TEST_CASE("the list scrolls to a wave that is chosen, and stays where somebody scrolls it")
@@ -144,6 +151,24 @@ TEST_CASE("the display lights up for a moment when somebody changes the wave, an
     rig.instrument.loadNext(1);
     rig.settle();
     CHECK(edge() == calm);
+}
+
+TEST_CASE("the display shows the wave and the envelope of the open oscillator")
+{
+    DisplayRig rig;
+    const auto first = rig.calmPicture();
+    rig.openOscillator(2);
+    CHECK(isSame(rig.picture(), first)); // What it would start with. Opening it lights nothing up.
+
+    rig.instrument.switchOscillator(1, true);
+    rig.choose(Waveform::organ);
+    const auto otherWave = rig.calmPicture();
+    CHECK_FALSE(isSame(otherWave, first));
+    rig.set(Control::release, 4000);
+    CHECK_FALSE(isSame(rig.calmPicture(), otherWave));
+
+    rig.openOscillator(1);
+    CHECK(isSame(rig.picture(), first));
 }
 
 TEST_CASE("the first half of a wave takes as much of its picture as Width says")
