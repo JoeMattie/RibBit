@@ -133,6 +133,36 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("mixer-and-options-open");
 }
 
+TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the back of a pattern, a panel, messages")
+{
+    const juce::String shortText = "Saved Night bus.rib.";
+    const juce::String longText = "This sound was made with a newer version. Some of it will be missing or sound "
+                                  "different.";
+    PageWithNotes rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.keepInEverySize("rows");
+    pressText(*rig.page, "Mixer");
+    rig.keepInEverySize("rows-mixer-open");
+    pressText(*rig.page, "Edit");
+    rig.keepInEverySize("rows-synth-open");
+    pressText(*rig.page, "Close");
+    deliverMessages();
+    for (const auto& [name, text] : {std::pair{"short", shortText}, {"long", longText}}) {
+        workspace.say(text);
+        rig.keepInEverySize("rows-message-" + juce::String(name));
+    }
+    workspace.takeBack(longText);
+    click(*rig.page, "Automation");
+    workspace.putAutomationNote({3, 8});
+    deliverMessages();
+    rig.keepInEverySize("rows-automation");
+    workspace.setArmed(true);
+    deliverMessages();
+    rig.keepInEverySize("rows-automation-armed");
+    click(*rig.page, "Faster");
+    rig.keepInEverySize("rows-automation-message");
+}
+
 TEST_CASE("pictures of the page with the metronome on")
 {
     PageWithNotes rig;
