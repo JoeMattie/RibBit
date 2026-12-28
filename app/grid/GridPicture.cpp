@@ -8,14 +8,15 @@ void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
 }
 
-// Of a slot that is the same in both.
-bool hasOtherColour(const Slot& slot, const GridPicture& before, const GridPicture& after)
+// Of a slot that is the same in both. The instrument can have another colour, or its Arp was switched.
+bool hasOtherLook(const Slot& slot, const GridPicture& before, const GridPicture& after)
 {
     const auto* note = std::get_if<Note>(&slot);
     if (note == nullptr)
         return false;
     const auto index = static_cast<size_t>(note->instrument.value() - 1);
-    return before.instrumentColours[index] != after.instrumentColours[index];
+    return before.instrumentColours[index] != after.instrumentColours[index] ||
+           before.hasArp[index] != after.hasArp[index];
 }
 
 void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
@@ -24,7 +25,7 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step) {
             const auto& slot = after.slots.at({track, step});
-            if (before.slots.at({track, step}) != slot || hasOtherColour(slot, before, after))
+            if (before.slots.at({track, step}) != slot || hasOtherLook(slot, before, after))
                 addArea(areas, layout.slot({track, step}));
         }
 }

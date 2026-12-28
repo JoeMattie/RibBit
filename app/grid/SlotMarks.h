@@ -11,13 +11,20 @@ inline constexpr float noteMargin = 1.0f;
 // "C-2" for middle C, "C#2" for the key above it.
 juce::String noteName(Pitch);
 
+// What a note shows of its instrument.
+struct InstrumentLooks {
+    const look::InstrumentColours& colours;
+    look::InstrumentSwitches hasArp;
+};
+
 // Draws what a slot holds, and nothing for an empty one. Each kind has its own shape, so they can be
 // told apart without colour:
 //   note   a small raised key with the name on its face, and a rising curve if it glides. The face shows the pitch, and
 //          the key around and below it has the colour of the instrument. The louder the note, the higher the key.
+//          The key is polished metal when the instrument has Arp on, and the face when the note has a chord of its own.
 //   stop   a small square, as on a stop button, on a low grey key, whatever note it ends
 //   break  a thick bar on the left, where the pattern ends, and the word END
-void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const look::InstrumentColours&,
+void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const InstrumentLooks&,
                   const Pixels&);
 
 // A key like a note, in the colour of the back. It says what it changes, or how many controls. One that changes nothing

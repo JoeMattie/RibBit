@@ -7,6 +7,7 @@
 #include "GridPicture.cpp"
 #include "HeardPlayhead.cpp"
 #include "LineMotion.cpp"
+#include "MetalKey.cpp"
 #include "NoteTails.cpp"
 #include "PitchDrag.cpp"
 #include "PitchWheel.cpp"

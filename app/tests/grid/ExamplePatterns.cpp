@@ -105,6 +105,22 @@ SlotGrid patternWithManyTails()
     return pattern;
 }
 
+SlotGrid withChords(SlotGrid pattern)
+{
+    constexpr std::array widest{0, 4, 7, 11, 14};
+    size_t count = 0;
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            if (auto* note = std::get_if<Note>(&pattern.at({track, step}))) {
+                ArpPitches chord;
+                for (size_t which = 0; which < 2 + count % 4; ++which)
+                    chord.set(which, widest[which] + static_cast<int>(count % 3));
+                note->arp = chord;
+                ++count;
+            }
+    return pattern;
+}
+
 Song songWithEverySound()
 {
     auto song = makeNewSong();

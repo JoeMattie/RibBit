@@ -44,11 +44,12 @@ void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool 
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note,
-              const look::InstrumentColours& colours, const Pixels& pixels)
+              const InstrumentLooks& instruments, const Pixels& pixels)
 {
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
-    const auto body = colours[static_cast<size_t>(note.instrument.value() - 1)];
-    drawRaisedKey(g, key, body, look::noteFill(note.pitch), pixels);
+    const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
+    drawRaisedKey(g, key, instruments.colours[instrument], look::noteFill(note.pitch), pixels,
+                  {.key = instruments.hasArp[instrument], .face = note.arp.has_value()});
     g.setColour(look::colour::textOnNote);
     drawName(g, key.face, note.pitch, note.glide);
 }
@@ -107,10 +108,10 @@ void drawAutomationNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, co
 }
 
 void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot,
-                  const look::InstrumentColours& colours, const Pixels& pixels)
+                  const InstrumentLooks& instruments, const Pixels& pixels)
 {
     if (const auto* note = std::get_if<Note>(&slot))
-        drawNote(g, slotBounds, *note, colours, pixels);
+        drawNote(g, slotBounds, *note, instruments, pixels);
     else if (std::holds_alternative<Stop>(slot))
         drawStop(g, slotBounds, pixels);
     else if (std::holds_alternative<PatternBreak>(slot))

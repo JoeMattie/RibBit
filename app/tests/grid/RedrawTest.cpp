@@ -133,7 +133,7 @@ TEST_CASE("a moving playhead redraws only the step it leaves and the one it ente
     CHECK(changedAreas(places, busyPicture(), busyPicture()).isEmpty());
 }
 
-TEST_CASE("another colour of an instrument redraws its notes and no others")
+TEST_CASE("another colour of an instrument, or its Arp, redraws its notes and no others")
 {
     GridPicture before;
     const std::vector<SlotPosition> itsNotes{{0, 0}, {5, 20}};
@@ -141,12 +141,15 @@ TEST_CASE("another colour of an instrument redraws its notes and no others")
         before.slots.at(place) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
     before.slots.at({3, 9}) = Note{.pitch = Pitch{60}};
     before.slots.at({4, 9}) = Stop{};
-    auto after = before;
-    after.instrumentColours[1] = juce::Colours::orange;
-    const auto changed = changedAreas(places, before, after);
-    CHECK(changed.getNumRectangles() == 2);
-    for (const auto place : itsNotes)
-        CHECK(changed.containsRectangle(places.slot(place).toNearestInt()));
+    auto otherColour = before, otherArp = before;
+    otherColour.instrumentColours[1] = juce::Colours::orange;
+    otherArp.hasArp[1] = true;
+    for (const auto* after : {&otherColour, &otherArp}) {
+        const auto changed = changedAreas(places, before, *after);
+        CHECK(changed.getNumRectangles() == 2);
+        for (const auto place : itsNotes)
+            CHECK(changed.containsRectangle(places.slot(place).toNearestInt()));
+    }
 }
 
 // Clipping can round a soft edge slightly differently. A forgotten area differs by far more.
@@ -182,6 +185,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
     pictures.push_back(
         with(start, [](auto& p) { p.isSilent = {false, true, true, false, false, false, false, true}; }));
     pictures.push_back(with(start, [](auto& p) { p.instrumentColours[0] = juce::Colours::orange; }));
+    pictures.push_back(with(start, [](auto& p) { p.hasArp.set(); }));
 
     for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
         for (size_t i = 0; i < pictures.size(); ++i) {
@@ -381,11 +385,13 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
 TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
-    for (const auto& [name, slots] : {std::pair{std::string{"A full pattern: "}, test::fullPattern()},
-                                      {"Many stops: ", test::patternWithManyStops()},
-                                      {"Many tails: ", test::patternWithManyTails()}}) {
-        const auto picture =
-            test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});
+    for (const auto& [name, slots, isMetal] : {std::tuple{std::string{"A full pattern: "}, test::fullPattern(), false},
+                                               {"All of it metal: ", test::withChords(test::fullPattern()), true},
+                                               {"Many stops: ", test::patternWithManyStops(), false},
+                                               {"Many tails: ", test::patternWithManyTails(), false}}) {
+        auto picture = test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});
+        if (isMetal)
+            picture.hasArp.set();
         test::drawGrid(picture, 2.0f); // The first one also loads the font.
         std::vector<double> times;
         for (int round = 0; round < rounds; ++round) {
@@ -407,8 +413,15 @@ TEST_CASE("drawing keeps up with playback")
     constexpr double oneScreenRefresh = 1000.0 / 60.0;
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
-    for (const auto style : everyStyle) {
-        auto picture = busyPicture();
+    const auto plain = busyPicture();
+    const auto metal = with(plain, [](auto& p) {
+        p.slots = test::withChords(p.slots);
+        p.hasArp.set();
+    });
+    for (const auto& [name, first, style] : {std::tuple{"plain", plain, PlayheadStyle::box},
+                                             {"plain", plain, PlayheadStyle::dash},
+                                             {"metal", metal, PlayheadStyle::box}}) {
+        auto picture = first;
         picture.playheadStyle = style;
         auto image = test::drawGrid(picture, scale);
 
@@ -430,8 +443,8 @@ TEST_CASE("drawing keeps up with playback")
 
         const auto start = milliseconds();
         test::drawGrid(picture, scale);
-        MESSAGE("playhead style ", static_cast<int>(style), ": ", bestRound, " ms for each step, slowest ", slowestStep,
-                " ms, whole grid ", milliseconds() - start, " ms");
+        MESSAGE(name, " notes, playhead style ", static_cast<int>(style), ": ", bestRound,
+                " ms for each step, slowest ", slowestStep, " ms, whole grid ", milliseconds() - start, " ms");
         if (test::isAtGitHub())
             std::cout << "Found out: one step takes " << bestRound << " ms to draw, with no limit here" << std::endl;
         else

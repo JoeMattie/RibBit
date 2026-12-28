@@ -12,7 +12,27 @@ struct Pixels {
     static Pixels under(const juce::Component&, const juce::Graphics&);
 };
 
-inline constexpr float keyCorner = 4.5f;
+// Where a key lies on the pixels: the one that holds its corner, and the place in it. A picture is only quick to draw
+// when its pixels fall exactly on those of the screen. So a key does not lie anywhere inside a pixel, but only at a few
+// places. The larger the keys are, the less a part of a pixel matters.
+struct OnPixels {
+    OnPixels(juce::Point<float> corner, const Pixels&);
+
+    juce::Point<float> inPixel() const { return place.toFloat() / static_cast<float>(places); }
+    int number() const { return place.y * places + place.x; }
+
+    int places; // In each direction.
+    juce::Point<float> pixel;
+    juce::Point<int> place;
+};
+
+inline constexpr float keyCorner = 4.5f, faceCorner = 3.25f;
+
+// Which parts of a key are polished metal.
+struct Metal {
+    bool key = false; // All around and below the face.
+    bool face = false;
+};
 
 // A note and a stop look like a small raised key that stands on the lower edge of its tile: a body in the colour of
 // the instrument, and on it the face. What shows of the body below the face is the lip. The thicker it is, the higher
@@ -25,6 +45,6 @@ struct RaisedKey {
     juce::Rectangle<float> body, face;
 };
 
-void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&);
+void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&, Metal = {});
 
 } // namespace iconsequence::grid

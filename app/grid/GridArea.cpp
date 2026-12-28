@@ -628,7 +628,8 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
                               .isSilent = silentTracks(editor.song().tracks),
-                              .instrumentColours = look::instrumentColours(editor.song())};
+                              .instrumentColours = look::instrumentColours(editor.song()),
+                              .hasArp = look::instrumentsWithArp(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
         picture.armed = workspace.armedSlot();

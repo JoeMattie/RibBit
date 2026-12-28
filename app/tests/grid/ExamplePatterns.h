@@ -19,6 +19,9 @@ SlotGrid patternWithManyStops();
 // A note on every second step of all tracks, which is as many tails as fit.
 SlotGrid patternWithManyTails();
 
+// The same, but every note has a chord of its own, with two to five pitches.
+SlotGrid withChords(SlotGrid);
+
 // The new song with all built-in sounds: some fade at once, some slowly, and some never.
 Song songWithEverySound();
 

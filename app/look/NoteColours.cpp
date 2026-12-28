@@ -155,6 +155,18 @@ InstrumentColours instrumentColours(const Song& song)
     return colours;
 }
 
+InstrumentSwitches instrumentsWithArp(const Song& song)
+{
+    const auto& info = controlInfo(Control::arpeggio);
+    InstrumentSwitches isOn;
+    for (int number = InstrumentNumber::lowest; number <= InstrumentNumber::highest; ++number)
+        if (const auto* instrument = song.findInstrument(InstrumentNumber{number}))
+            if (const auto stored = instrument->controls.find(std::string{info.id});
+                stored != instrument->controls.end())
+                isOn[static_cast<size_t>(number - 1)] = valueFrom(info, stored->second).value_or(0) != 0;
+    return isOn;
+}
+
 juce::Colour textOn(juce::Colour background)
 {
     constexpr double leastForDarkText = 68.0;

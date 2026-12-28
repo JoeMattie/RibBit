@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bitset>
+
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
@@ -87,6 +89,10 @@ juce::Colour instrumentColour(const Song&, InstrumentNumber);
 // The same for every number, from the lowest up.
 using InstrumentColours = std::array<juce::Colour, InstrumentNumber::highest>;
 InstrumentColours instrumentColours(const Song&);
+
+// Which instruments have Arp on, from the lowest number up.
+using InstrumentSwitches = std::bitset<InstrumentNumber::highest>;
+InstrumentSwitches instrumentsWithArp(const Song&);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
