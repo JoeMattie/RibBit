@@ -15,7 +15,7 @@ using test::AAndBRig;
 namespace {
 juce::String saveQuestion(const juce::String& title, const juce::String& letter)
 {
-    return "Save changes to " + questions::quoted(title) + " in " + letter + "?";
+    return "Save changes to " + questions::quoted(title + " (" + letter + ")") + "?";
 }
 
 // Bus is open in A with the tempo 133, and Tram in B with 144. Neither is saved. Tram is in view.
@@ -238,6 +238,28 @@ TEST_CASE("closing: an edit after both answers is never lost, and both songs hav
     CHECK(rig.hasClosed);
 }
 
+TEST_CASE("closing: an edit while the other song is still being saved never loses its recovery copy")
+{
+    ClosingBoth rig;
+    rig.keeper->holdsSavesBack = true;
+    rig.close();
+    rig.answer("Don't save");
+    rig.answer("Save");
+    rig.edit(155);
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK_FALSE(rig.hasDropped(rig.keeperB));
+    CHECK(rig.keeperB->writesCopies);
+    CHECK_FALSE(rig.hasClosed);
+    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    rig.answer("Save");
+    CHECK(rig.desk.question() == nullptr); // Bus is saved already.
+    CHECK(rig.hasClosed);
+    CHECK(rig.tempoIn("Tram") == 155);
+    CHECK(rig.tempoIn("Bus") == 133);
+}
+
 TEST_CASE("closing: a save of the song that waits fails, and the question about its changes still comes")
 {
     ClosingBoth rig;
@@ -254,6 +276,35 @@ TEST_CASE("closing: a save of the song that waits fails, and the question about 
     CHECK(rig.desk.question() == nullptr);
     CHECK(rig.hasClosed);
     CHECK(rig.tempoIn("Bus") == 133);
+}
+
+TEST_CASE("closing: the app waits for the save of the song that is not in view")
+{
+    ClosingBoth rig;
+    rig.show(a);
+    rig.beginSave();
+    rig.show(b);
+    rig.close();
+    rig.answer("Don't save");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.hasClosed);
+    SUBCASE("it works, and nobody is asked about that song")
+    {
+        rig.keeper->endSaveWell();
+        rig.settle();
+    }
+    SUBCASE("it fails, and the song is not lost")
+    {
+        rig.keeper->endSaveBadly(SaveTrouble::other);
+        rig.settle();
+        CHECK_FALSE(rig.hasClosed);
+        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        rig.answer("Save");
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.hasClosed);
+    CHECK(rig.tempoIn("Bus") == 133);
+    CHECK(rig.tempoIn("Tram") == 120);
 }
 
 TEST_CASE("after a crash, each song comes back in its own place")
@@ -382,7 +433,7 @@ TEST_CASE("after a crash, a song does not replace its own file when that one is 
     REQUIRE(rig.desk.file() == bus);
     rig.answer("Replace");
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().startsWith(questions::quoted("Bus.rib") + " is open in B."));
+    CHECK(rig.askedText().contains(questions::quoted("Bus.rib") + " is open in B."));
     rig.answer("Other place");
     rig.windows->choose(rig.song("Ferry"));
     rig.settle();

@@ -39,6 +39,7 @@ struct JumpToPlace {
 };
 struct StopPlaying {
     std::uint64_t press = 0; ///< See PlayFromStep.
+    bool endsBoth = false;   ///< See LiveEngine::stopBoth().
 };
 struct SetPlayOptions {
     PlayOptions options;
@@ -163,7 +164,7 @@ public:
     /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
     std::optional<std::int64_t> framesUntilNextStep(const PlayableSong& song);
     /// Which step that is. Only while playing.
-    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStepInColumn(song.song()); }
+    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStep(song.song()); }
 
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
