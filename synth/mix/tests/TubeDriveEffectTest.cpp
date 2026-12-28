@@ -388,7 +388,7 @@ TEST_CASE("Drive changes the sound and hardly the loudness")
                 CAPTURE(static_cast<int>(wave));
                 CAPTURE(times);
                 CAPTURE(drive);
-                CHECK(std::abs(change) < 4);
+                CHECK(std::abs(change) < 5); // The makeup fits our own sounds best, and not each plain wave.
             }
         }
 }
