@@ -188,7 +188,11 @@ TEST_CASE("a folder gets another name with everything in it")
     CHECK(rig.moved.size() == 2);
 
     REQUIRE(rig.replace({soundCalled("Kick", 0.8), name.toStdString()})); // In its file, wherever that is now.
+    rig.settle(); // Or else nobody hears that it was not saved.
     rig.startAgain();
+    const auto kick = rig.numberOf({"Kick", name.toStdString()});
+    const auto saved = std::ranges::find(rig.own->all(), kick, &OwnPreset::number);
+    CHECK(valueOf(saved->sound) == valueOf(soundCalled("", 0.8)));
     CHECK(rig.shownFolders() == "Custom 1, Bass, " + name);
     CHECK(rig.files().size() == 4);
     CHECK(rig.asked.empty());
