@@ -132,6 +132,8 @@ private:
     Since sinceSaved(const SaveNote& note);
     SaveEnd finishSaved(OpenNote& open, Since since);
     bool isPutAside(const SaveNote& note);
+    SaveEnd useNewFile(OpenNote& open);
+    DiskResult giveName(const OpenNote& open, const std::filesystem::path& file);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
     enum class Later { other, ours, nobodyKnows, cannotLook };
