@@ -216,33 +216,40 @@ TEST_CASE("Version mode: with an older version open, its entry is the open song,
     CHECK((after == before)); // Night bus v3 as well, as it was last saved.
 }
 
-TEST_CASE("Version mode: a double click on Save New Version makes one, also when that is saved before the second click")
+TEST_CASE("Version mode: a double click on Save New Version or Save new makes one file, also when it is quickly saved")
 {
-    const SongsWithVersions songs;
-    VersionPage rig{songs, "Night bus v3"};
-    constexpr int longest = 1000; // That RibBit takes for a double click.
-    const test::DoubleClickTime time{longest};
-    bool wasQuick = false;
-    for (int tries = 0; tries < 5 && !wasQuick; ++tries) { // This computer can be too busy for the second click.
-        rig.waitUntil([] { return false; }, tries == 0 ? 0 : longest);
-        const auto before = rig.desk.file();
-        const auto pressedAt = juce::Time::getMillisecondCounter();
-        rig.press("Save New Version");
-        REQUIRE(rig.waitUntil([&] { return rig.desk.file() != before && !rig.desk.isSaving(); }));
+    for (const bool isNewSong : {false, true}) { // Its button is Save new, and Save New Version after the first click.
+        CAPTURE(isNewSong);
+        const SongsWithVersions songs;
+        VersionPage rig{songs, "Night bus v3"};
+        constexpr int longest = 1000; // That RibBit takes for a double click.
+        const test::DoubleClickTime time{longest};
+        bool wasQuick = false;
+        for (int tries = 0; tries < 5 && !wasQuick; ++tries) { // This computer can be too busy for the second click.
+            rig.waitUntil([] { return false; }, tries == 0 ? 0 : longest);
+            if (isNewSong)
+                rig.typeTitle("Ferry " + juce::String::repeatedString("o", tries + 1));
+            const auto before = rig.desk.file();
+            const auto pressedAt = juce::Time::getMillisecondCounter();
+            rig.press(isNewSong ? "Save new" : "Save New Version");
+            REQUIRE(rig.waitUntil([&] {
+                return rig.desk.file() != before && !rig.desk.isSaving() &&
+                       rig.buttons().endsWith(", Save New Version");
+            }));
+            const auto newest = rig.desk.file();
+            rig.press("Save New Version");
+            wasQuick = juce::Time::getMillisecondCounter() - pressedAt < static_cast<juce::uint32>(longest);
+            rig.finish();
+            if (wasQuick)
+                CHECK(rig.desk.file() == newest);
+        }
+        REQUIRE(wasQuick);
         const auto newest = rig.desk.file();
-        REQUIRE(rig.button("Save New Version").isEnabled());
+        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
         rig.press("Save New Version");
-        wasQuick = juce::Time::getMillisecondCounter() - pressedAt < static_cast<juce::uint32>(longest);
+        CHECK(rig.waitUntil([&] { return rig.desk.file() != newest; }));
         rig.finish();
-        if (wasQuick)
-            CHECK(rig.desk.file() == newest);
     }
-    REQUIRE(wasQuick);
-    const auto newest = rig.desk.file();
-    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
-    rig.press("Save New Version");
-    CHECK(rig.waitUntil([&] { return rig.desk.file() != newest; }));
-    rig.finish();
 }
 
 TEST_CASE("Version mode: when somebody takes the next name at the last moment, the one after it is saved")
