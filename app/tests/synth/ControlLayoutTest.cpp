@@ -36,9 +36,11 @@ void checkEverythingFits(const std::vector<const ControlInfo*>& controls)
         const auto& place = places[index];
         CAPTURE(place.control->id);
         CHECK(page.contains(place.bounds));
+        const auto isAlwaysThere = [](const ControlChoice& choice) { return choice.id != drawnWaveform; };
         const auto rows =
             place.control->choicesInView
-                ? (static_cast<int>(place.control->choices.size()) + place.choicesInRow - 1) / place.choicesInRow
+                ? (static_cast<int>(std::ranges::count_if(place.control->choices, isAlwaysThere)) + place.choicesInRow - 1)
+                      / place.choicesInRow
                 : 1;
         CHECK(place.bounds.getHeight() / rows >= look::size::touchTarget - 4); // Less the gap between them.
         CHECK(place.bounds.getWidth() / place.choicesInRow >= look::size::touchTarget);

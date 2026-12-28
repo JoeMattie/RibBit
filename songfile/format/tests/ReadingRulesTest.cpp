@@ -496,7 +496,7 @@ TEST_CASE("everything a newer synth wrote is reported, kept and written back")
 {
     const std::string settings = R"("cutoff":500.0,"later_steps":[ 1, 2.50, null ],"later_level":1e999)";
     std::string text = with(plain, "\"cutoff\":500.0", settings);
-    text = with(text, "\"saw\"", "\"drawn\"");
+    text = with(text, "\"saw\"", "\"painted\"");
     text = with(text, "\"synthVersion\":7", "\"synthVersion\":10");
     const OpenedSong song = opened(text);
     CHECK(song.report.newer);
@@ -512,7 +512,7 @@ TEST_CASE("everything a newer synth wrote is reported, kept and written back")
     CHECK(again.song == song.song);
     CHECK(setting(again, "later_steps") == ControlValue(UnknownValue{"[1,2.50,null]"}));
     CHECK(setting(again, "later_level") == ControlValue(UnknownValue{"1e999"}));
-    CHECK(setting(again, "waveform") == ControlValue("drawn"));
+    CHECK(setting(again, "waveform") == ControlValue("painted"));
     CHECK(again.song.instruments[0].synthVersion == SynthVersion{10});
 }
 
@@ -549,6 +549,6 @@ TEST_CASE("the person is told what happened")
     const std::string repaired = with(plain, "\"tempo\":133", "\"tempo\":500");
     CHECK(openingMessage(opened(repaired).report, songFile) == "Some of this song was damaged and has been repaired.");
     CHECK(opened(repaired).report.repairs.kept() == std::vector<std::string>{"The song: tempo"});
-    CHECK(openingMessage(opened(with(plain, "\"saw\"", "\"drawn\"")).report, songFile) ==
+    CHECK(openingMessage(opened(with(plain, "\"saw\"", "\"painted\"")).report, songFile) ==
           "This song was made with a newer version. Some of it will be missing or sound different.");
 }

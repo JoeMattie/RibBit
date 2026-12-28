@@ -262,7 +262,8 @@ void HeardSettings::writeWave(std::size_t instrument, std::size_t oscillator, co
         return change.holds ? change.value : (*song.instruments()[instrument].oscillator(oscillator))[control];
     };
     const auto waveform = static_cast<Waveform>(static_cast<int>(valueOf(Control::waveform)));
-    if (const OscillatorSound* found = song.automation().soundWithWave(waveform, valueOf(Control::width)))
+    if (const OscillatorSound* found =
+            song.automation().soundWithWave(instrument, oscillator, waveform, valueOf(Control::width)))
         heard->takeWaveFrom(*found);
 }
 

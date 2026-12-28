@@ -316,6 +316,15 @@ ChoiceButtons* SynthRig::choices(std::string_view id)
     return findControl<ChoiceButtons>(*page, id);
 }
 
+void SynthRig::armNote()
+{
+    app.workspace.showSide(PatternSide::automation);
+    app.workspace.putAutomationNote({0, 4});
+    app.workspace.setArmed(true);
+    REQUIRE(app.workspace.isArmed());
+    settle();
+}
+
 bool SynthRig::isStillSounding()
 {
     run(static_cast<int>(sampleRate));

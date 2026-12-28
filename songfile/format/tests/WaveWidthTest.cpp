@@ -211,7 +211,7 @@ TEST_CASE("only the name of the own wave counts, whatever else is beside it")
     CHECK(settingOf(openedSine("\"saw_width\": 30, \"sine_width\": 20").song, "width") == ControlValue(20.0));
     CHECK(settingOf(openedSine("\"saw_width\": 30").song, "width") == ControlValue(50.0));
     CHECK(settingOf(openedSine("\"hiss_width\": 30").song, "width") == ControlValue(50.0));
-    for (const char* unknown : {"pulse_width", "drawn_width", "_width"}) {
+    for (const char* unknown : {"pulse_width", "painted_width", "_width"}) {
         CAPTURE(unknown);
         const OpenedSong song = openedSine(std::string("\"") + unknown + "\": 20");
         CHECK(settingOf(song.song, "width") == ControlValue(50.0));
@@ -265,7 +265,7 @@ TEST_CASE("a width that the wave does not use says nothing, however wrong it is"
 TEST_CASE("the rules name only waves that there are, and only beside a setting for the width")
 {
     SoundRules wrong = rules;
-    wrong.wavesWithWidth.push_back("drawn");
+    wrong.wavesWithWidth.push_back("painted");
     CHECK(findProblem(wrong));
     SoundRules noWidth = test::rulesBeforeWidth();
     noWidth.wavesWithWidth = {"sine"};
