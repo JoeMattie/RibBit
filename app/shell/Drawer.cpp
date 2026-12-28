@@ -27,11 +27,11 @@ void Drawer::paintOverChildren(juce::Graphics& g)
 void Drawer::resized()
 {
     const auto from = placeOfButton();
-    const auto place = content->getLocalBounds()
-                           .withCentre(from.getCentre())
-                           .withY(from.getBottom() + look::size::gap)
-                           .constrainedWithin(getLocalBounds().reduced(look::size::gap));
-    jassert(!place.intersects(from)); // No room under the button.
+    const auto page = getLocalBounds().reduced(look::size::gap);
+    const auto under = content->getLocalBounds().withCentre(from.getCentre()).withY(from.getBottom() + look::size::gap);
+    const auto hasRoom = under.getBottom() <= page.getBottom();
+    const auto place = (hasRoom ? under : under.withBottomY(from.getY() - look::size::gap)).constrainedWithin(page);
+    jassert(!place.intersects(from)); // No room above the button either.
     content->setBounds(place);
 }
 
