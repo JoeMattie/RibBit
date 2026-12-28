@@ -79,6 +79,19 @@ TEST_CASE("Save during a Save as waits for it and goes into the new file, howeve
     rig.isAllInNewFile();
 }
 
+TEST_CASE("Save during a Save as is not lost when somebody opens the window for the name once more and cancels it")
+{
+    DuringSaveAs<DeskRig> rig;
+    rig.desk.save();
+    rig.desk.saveAs();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->cancel();
+    rig.settle();
+    rig.saveAsWorks();
+    rig.isAllInNewFile();
+}
+
 TEST_CASE("Save during a Save as goes into the new file after the answer when the app has something to say meanwhile")
 {
     DuringSaveAs<DeskRig> rig;

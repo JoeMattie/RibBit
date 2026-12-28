@@ -149,7 +149,7 @@ private:
     struct NameToSuggest {
         juce::String heading;
         juce::String folderSetting; // Where it remembers the folder. Empty to forget it.
-        ChosenFolder::Places folder;
+        ChosenFolder& folder;
         juce::String title;
         juce::String ending;     // All that comes after the title.
         juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
@@ -220,8 +220,15 @@ private:
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void lookForChosenFolders();
     void tellWhichAreGone();
+    // Calls it when the app knows whether the chosen folder is there, or when its drive takes too long to say so.
+    void lookBeforeUse(ChosenFolder&, const Then&);
+    void tellItWaitsForFolder();
+    void folderHasAnswered();
     void openFolderWindow(ChosenFolder&);
+    void tryFolder(ChosenFolder&, const juce::File&);
+    void windowHasClosed();
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
+    void openNameWindow(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
                          bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
@@ -262,12 +269,14 @@ private:
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isChangingFile = false; // Until the keeper knows that a file is gone, or that it has another place.
     bool isMovingSong = false;   // Only for the second of these, and always together with it.
-    bool isChoosingFile = false; // In one of the system's windows.
+    bool isChoosingFile = false; // In one of the system's windows, or the app looks at the folder for it.
+    bool waitsForFolder = false; // For the second of these. Only a message shows it.
+    juce::String waitMessage;
     int filesToLookInto = 0;
     int exportsRunning = 0;
     int savesAsRunning = 0;
     std::optional<OpenSaveAs> openSaveAs;
-    bool saveWaits = false; // For a Save as or a move, because it belongs into the new file.
+    bool saveWaits = false; // For a Save as or a move, because it belongs into the new file, or for a chosen folder.
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterChangingFile;
     std::optional<juce::File> waitingToOpen;

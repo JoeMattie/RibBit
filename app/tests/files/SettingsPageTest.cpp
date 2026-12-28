@@ -169,6 +169,20 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a folder that somebody chooses after the settings have closed counts all the same")
+{
+    SettingsRig rig;
+    rig.open("Folders");
+    const auto mixes = rig.make("Mixes");
+    rig.click(rig.placeOf(rig.choose("exports")));
+    REQUIRE(rig.windows->isOpen());
+    rig.click(rig.placeOf(rig.button("Close")));
+    REQUIRE(rig.panel() != "Settings");
+    rig.windows->choose(mixes);
+    rig.settle();
+    CHECK(rig.desk.chosenFolders().back()->places().chosen == mixes);
+}
+
 TEST_CASE("the section Folders looks each time whether the folder is there, and says when it is gone")
 {
     SettingsRig rig;

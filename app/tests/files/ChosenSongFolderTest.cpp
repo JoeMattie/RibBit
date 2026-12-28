@@ -183,6 +183,81 @@ TEST_CASE("chosen folder for songs: when it goes while the app runs, the usual o
     CHECK_FALSE(band.exists());
 }
 
+TEST_CASE("chosen folder for songs: one that was away counts for the next new song after it is back")
+{
+    const test::TemporaryFolder stick;
+    const auto band = stick.folder.getChildFile("Band");
+    juce::PropertySet settings;
+    settings.setValue("files.chosenSongFolder", band.getFullPathName());
+    SongsRig rig{settings};
+    rig.start();
+    rig.answer("OK");
+    CHECK(rig.begins() == rig.folders.songs);
+    REQUIRE(band.createDirectory().wasOk());
+    CHECK(rig.begins() == band);
+    CHECK(rig.desk.chosenSongsFolder() == band); // For the SONG window.
+}
+
+TEST_CASE("chosen folder for songs: Save while the app tries a slow folder says that it waits, and goes on after that")
+{
+    for (const auto hasFile : {true, false})
+        for (const auto isRefused : {false, true}) {
+            CAPTURE(hasFile);
+            CAPTURE(isRefused);
+            SongsRig rig;
+            if (hasFile)
+                rig.saveOpenSongAs("Tram");
+            rig.edit();
+            const auto band = rig.make("Band");
+            test::SlowFolder slow{rig.chosenDisk, band};
+            slow.stop();
+            rig.openWindowFor(rig.songs());
+            rig.windows->choose(band);
+            rig.desk.save();
+            CHECK(rig.ear.message == "Waiting for the chosen folder. Save goes on after that.");
+            CHECK(rig.keeper->allSaves.empty());
+            CHECK_FALSE(rig.windows->isOpen());
+
+            if (isRefused) {
+                rig.waitInVain();
+                CHECK(rig.asked() == "This folder cannot be used.");
+                CHECK(rig.keeper->allSaves.empty()); // Somebody reads that first.
+                rig.answer("Cancel");
+            } else {
+                slow.answer();
+                rig.settle();
+            }
+            CHECK(rig.songs().places().inUse() == (isRefused ? rig.folders.songs : band));
+            CHECK(rig.desk.hasUnsavedChanges() != hasFile);
+            CHECK(rig.windows->isOpen() != hasFile); // A song without a file needs a name first.
+            if (!hasFile)
+                CHECK(rig.windows->startedAt.getParentDirectory() == rig.songs().places().inUse());
+        }
+}
+
+TEST_CASE("chosen folder for songs: while Save waits for a slow folder the app says so, and Save again changes nothing")
+{
+    SongsRig rig;
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    rig.edit();
+    test::SlowFolder slow{rig.chosenDisk, band};
+    slow.stop();
+    rig.desk.save();
+    CHECK_FALSE(rig.ear.message.contains("Waiting"));
+    test::letTimeGoBy(300);
+    CHECK(rig.ear.message == "Waiting for the chosen folder.");
+    rig.desk.save();
+    slow.answer();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.windows->startedAt.getParentDirectory() == band);
+    rig.windows->cancel();
+    rig.settle();
+    CHECK_FALSE(rig.windows->isOpen()); // One window was for both.
+    CHECK(rig.keeper->allSaves.empty());
+}
+
 TEST_CASE("chosen folders that are both gone: one message names both, and the usual ones are used")
 {
     const test::TemporaryFolder stick;

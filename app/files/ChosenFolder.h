@@ -29,11 +29,14 @@ public:
     const juce::String files;
     juce::ChangeBroadcaster changes; // Tells its listeners about new places, a moment later.
     std::function<void()> onChoice;  // The person has chosen another folder or the usual one.
+    std::function<void()> takesLong; // The disk has not answered at once. Somebody may be waiting for it.
     const Places& places() const { return now; }
 
     // Looks whether the chosen folder is there. A drive that takes too long counts as gone until it answers. `then`
-    // comes once, unless the app looks again before that.
+    // comes once, also when the person chooses another folder meanwhile.
     void look(std::function<void()> then = {});
+    // The same before new files go there. It does not wait again for a drive that still owes an answer.
+    void lookBeforeUse(std::function<void()> then);
     // The choice counts once the app has seen that it can save there. `then` hears why it cannot, or an empty text.
     void choose(const juce::File&, std::function<void(const juce::String& whyNot)> then);
     void useUsual();
@@ -43,13 +46,15 @@ public:
 
 private:
     void keep(const juce::File& chosen);
-    void setGone(bool isGone);
+    void found(bool isGone);
+    void hasLooked();
 
     juce::PropertySet& settings;
     const juce::String setting;
     const juce::File home;
     const BrowsedDisk browsed;
     Places now;
+    std::vector<std::function<void()>> afterLook;
     DriveWait waitForLook, waitForTry;
     LatestAnswer looking, trying; // Last, so that no answer arrives when the others are gone.
 };

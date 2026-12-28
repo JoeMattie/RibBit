@@ -44,29 +44,48 @@ ChosenFolder::ChosenFolder(juce::String itsFiles, juce::PropertySet& appSettings
       browsed(disk),
       now{.usual = usual, .chosen = fromSetting(settings.getValue(setting), home)}
 {
-    waitForLook.changed = waitForTry.changed = [] {}; // Only the end of the wait matters here.
+    waitForLook.gaveUp = [this] { found(true); };
+    for (auto* wait : {&waitForLook, &waitForTry})
+        wait->changed = [this, wait] {
+            if (wait->isOn() && takesLong) // Else it has just ended.
+                takesLong();
+        };
 }
 
 void ChosenFolder::look(std::function<void()> then)
 {
-    looking.forget();
-    waitForLook.end();
-    if (now.chosen == juce::File{}) {
-        if (then)
-            then();
+    if (then)
+        afterLook.push_back(std::move(then));
+    if (now.chosen == juce::File{})
+        return hasLooked();
+    if (waitForLook.isOn()) {
+        if (waitForLook.text().isNotEmpty() && takesLong)
+            takesLong();
         return;
     }
-    const auto once = std::make_shared<std::function<void()>>(std::move(then));
-    const auto found = [this, once](bool isGone) {
-        waitForLook.end();
-        setGone(isGone);
-        if (*once)
-            std::exchange(*once, nullptr)();
-    };
-    waitForLook.gaveUp = [found] { found(true); };
-    waitForLook.begin(browsed, true);
+    waitForLook.begin(browsed);
     looking.ask([&disk = browsed.disk, folder = pathTo(now.chosen)] { return disk.look(folder) == Found::folder; },
-                [found](bool isThere) { found(!isThere); });
+                [this](bool isThere) { found(!isThere); });
+}
+
+void ChosenFolder::lookBeforeUse(std::function<void()> then)
+{
+    const auto owesAnswer = looking.isWaiting() && !waitForLook.isOn();
+    owesAnswer ? then() : look(std::move(then));
+}
+
+void ChosenFolder::found(bool isGone)
+{
+    waitForLook.end();
+    if (std::exchange(now.isGone, isGone) != isGone)
+        changes.sendChangeMessage();
+    hasLooked();
+}
+
+void ChosenFolder::hasLooked()
+{
+    for (const auto& then : std::exchange(afterLook, {}))
+        then();
 }
 
 void ChosenFolder::choose(const juce::File& folder, std::function<void(const juce::String&)> then)
@@ -79,7 +98,7 @@ void ChosenFolder::choose(const juce::File& folder, std::function<void(const juc
         then(tried.whyNot);
     };
     waitForTry.gaveUp = [end] { end({}); };
-    waitForTry.begin(browsed, true);
+    waitForTry.begin(browsed);
     trying.ask([&disk = browsed.disk, folder = pathTo(folder),
                 usual = pathTo(now.usual)] { return tryFolder(disk, folder, usual); },
                end);
@@ -103,12 +122,7 @@ void ChosenFolder::keep(const juce::File& chosen)
     if (onChoice)
         onChoice();
     changes.sendChangeMessage();
-}
-
-void ChosenFolder::setGone(bool isGone)
-{
-    if (std::exchange(now.isGone, isGone) != isGone)
-        changes.sendChangeMessage();
+    hasLooked();
 }
 
 } // namespace iconsequence

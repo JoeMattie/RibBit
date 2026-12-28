@@ -22,6 +22,10 @@ struct ExportsRig : test::ChosenFolderRig {
     {
         desk.exportProjectFile();
         settle();
+        return itBegan();
+    }
+    juce::File itBegan()
+    {
         REQUIRE(windows->isOpen());
         windows->cancel();
         settle();
@@ -42,7 +46,7 @@ TEST_CASE("chosen folder: exports begin there at once and after a restart, and t
 {
     ExportsRig rig;
     CHECK(rig.begins() == rig.folders.exports);
-    const auto mixes = rig.make("Band/Mixes");
+    const auto mixes = rig.make(juce::String::fromUTF8("Band/M\xc3\xa9langes"));
     rig.choose(mixes);
     CHECK(rig.windows->startedAt == rig.folders.exports); // So does the window for folders.
     CHECK(rig.asked().isEmpty());
@@ -57,6 +61,10 @@ TEST_CASE("chosen folder: exports begin there at once and after a restart, and t
     next.exports().useUsual();
     CHECK(next.begins() == rig.folders.exports); // Although the last export went to the other one.
     CHECK_FALSE(next.app.settings.containsKey(setting));
+
+    ExportsRig last{next.app.settings, rig.folders};
+    last.start();
+    CHECK(last.begins() == rig.folders.exports);
 }
 
 TEST_CASE("chosen folder: WAV, MP3 and MIDI begin there as well")
@@ -80,10 +88,72 @@ TEST_CASE("chosen folder: WAV, MP3 and MIDI begin there as well")
     }
 }
 
+TEST_CASE("chosen folder: a picture that cannot go beside its song begins there as well")
+{
+    ExportsRig rig;
+    const auto mixes = rig.make("Mixes");
+    rig.choose(mixes);
+    rig.desk.savePicture(rig.disk.folder.getChildFile("Gone/Tram.rib"),
+                         [] { return juce::Image{juce::Image::RGB, 8, 8, true}; });
+    rig.settle();
+    rig.answer("Other place");
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.windows->startedAt == mixes.getChildFile("Tram.png"));
+    rig.windows->choose(rig.windows->startedAt);
+    rig.settle();
+    CHECK(mixes.getChildFile("Tram.png").existsAsFile());
+}
+
+TEST_CASE("chosen folder: when it goes while the window for the name is open, the app says so and does not make it")
+{
+    ExportsRig rig;
+    const auto mixes = rig.make("Mixes");
+    rig.choose(mixes);
+    REQUIRE(rig.app.workspace.openSong(test::tune()));
+    rig.settle();
+    rig.desk.exportSound();
+    rig.settle();
+    REQUIRE(rig.desk.question() != nullptr);
+    rig.desk.question()->exportOffer->choices.format = ExportFormat::midi;
+    rig.answer("Export");
+    REQUIRE(mixes.deleteRecursively());
+    rig.windows->choose(mixes.getChildFile("Tram.mid"));
+    rig.settle();
+    CHECK(rig.asked().isNotEmpty());
+    CHECK_FALSE(mixes.exists());
+    rig.answer("Other place");
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
+}
+
+TEST_CASE("chosen folder: a setting that makes no sense holds nothing up")
+{
+    juce::PropertySet settings;
+    const test::TemporaryFolder other;
+    juce::String asked;
+    SUBCASE("no full path")
+    {
+        settings.setValue(setting, "Mixes");
+    }
+    SUBCASE("a file")
+    {
+        const auto file = other.folder.getChildFile("Mixes");
+        REQUIRE(file.replaceWithText("no folder"));
+        settings.setValue(setting, file.getFullPathName());
+        asked = folderIsGone;
+    }
+    ExportsRig rig{settings};
+    rig.start();
+    CHECK(rig.asked() == asked);
+    if (asked.isNotEmpty())
+        rig.answer("OK");
+    CHECK(rig.begins() == rig.folders.exports);
+}
+
 TEST_CASE("chosen folder: the last folder counts only inside it")
 {
     ExportsRig rig;
-    const auto elsewhere = rig.make("Desktop"), mixes = rig.make("Mixes"), live = rig.make("Mixes/Live");
+    const auto elsewhere = rig.make("Mixes 2"), mixes = rig.make("Mixes"), live = rig.make("Mixes/Live");
     rig.exportTo(elsewhere);
     CHECK(rig.begins() == elsewhere);
     rig.choose(mixes);
@@ -180,6 +250,13 @@ TEST_CASE("chosen folder: while it is gone the app says so once, uses the usual 
         CHECK(rig.asked().isEmpty());
         CHECK(rig.begins() == mixes);
     }
+    SUBCASE("it is back later, and nobody tells the app")
+    {
+        rig.answer("OK");
+        REQUIRE(rig.begins() == rig.folders.exports);
+        REQUIRE(mixes.createDirectory().wasOk());
+        CHECK(rig.begins() == mixes);
+    }
 }
 
 TEST_CASE("chosen folder: one that goes while the app runs is not made again, and counts when it is back")
@@ -196,56 +273,113 @@ TEST_CASE("chosen folder: one that goes while the app runs is not made again, an
 
 TEST_CASE("chosen folder: a drive that does not answer holds nobody up, and counts when it does")
 {
-    struct Gate {
-        juce::WaitableEvent mayGo{true};
-        std::atomic<int> isAsked = 0;
-    };
-    const auto gate = std::make_shared<Gate>(); // The thread can need it for longer than this.
-    auto& slow = test::newDisk();
     const test::TemporaryFolder stick;
     const auto mixes = stick.folder.getChildFile("Mixes");
     REQUIRE(mixes.createDirectory().wasOk());
-    slow.isOut = [gate](const auto&) {
-        ++gate->isAsked;
-        gate->mayGo.wait();
-        return false;
-    };
-    constexpr int millisecondsUntilNoAnswer = 50;
-    const auto waitFor = [](ExportsRig& rig, const auto& isDone) {
-        const auto start = juce::Time::getMillisecondCounter();
-        while (!isDone() && juce::Time::getMillisecondCounter() - start < 5000) {
-            rig.settle();
-            juce::Thread::sleep(1);
-        }
-        CHECK(isDone());
+    auto& disk = test::newDisk();
+    test::SlowFolder slow{disk, mixes};
+    const auto countsWhenItAnswers = [&](ExportsRig& rig) {
+        slow.answer();
+        rig.waitFor([&] { return !rig.exports().places().isGone; });
+        CHECK(rig.begins() == mixes);
     };
 
     SUBCASE("at the start")
     {
+        slow.stop();
         juce::PropertySet settings;
         settings.setValue(setting, mixes.getFullPathName());
-        ExportsRig rig{settings, std::nullopt, slow, millisecondsUntilNoAnswer};
-        rig.start();
+        ExportsRig rig{settings, std::nullopt, disk};
+        rig.desk.start();
+        rig.waitInVain();
         CHECK(rig.asked() == folderIsGone);
         rig.answer("OK");
         CHECK(rig.begins() == rig.folders.exports);
-        gate->mayGo.signal();
-        waitFor(rig, [&] { return !rig.exports().places().isGone; });
+        countsWhenItAnswers(rig);
+    }
+    SUBCASE("while the app runs, and only the first export waits for it")
+    {
+        ExportsRig rig{{}, std::nullopt, disk};
+        rig.choose(mixes);
         CHECK(rig.begins() == mixes);
+        const auto timesBefore = slow.timesAsked();
+        slow.stop();
+        rig.desk.exportProjectFile();
+        rig.waitFor([&] { return slow.timesAsked() > timesBefore; });
+        CHECK_FALSE(rig.windows->isOpen());
+        rig.waitInVain();
+        CHECK(rig.itBegan() == rig.folders.exports);
+        CHECK(rig.begins() == rig.folders.exports);
+        CHECK(slow.timesAsked() == timesBefore + 1);
+        countsWhenItAnswers(rig);
     }
     SUBCASE("when somebody chooses it")
     {
-        ExportsRig rig{{}, std::nullopt, slow, millisecondsUntilNoAnswer};
-        rig.choose(mixes);
+        ExportsRig rig{{}, std::nullopt, disk};
+        rig.openFolderWindow();
+        slow.stop();
+        rig.windows->choose(mixes);
+        rig.waitInVain();
         CHECK(rig.asked() == cannotBeUsed);
         CHECK(rig.askedText().contains("The drive does not answer."));
         rig.answer("Cancel");
-        gate->mayGo.signal();
+        slow.answer();
         juce::Thread::sleep(20);
         rig.settle();
         CHECK(rig.begins() == rig.folders.exports); // Too late, because the app has said that nothing has changed.
     }
-    CHECK(gate->isAsked > 0);
+}
+
+TEST_CASE("chosen folder: an export that waits for a slow folder goes on, whatever happens in Settings meanwhile")
+{
+    ExportsRig rig;
+    const auto mixes = rig.make("Mixes");
+    rig.choose(mixes);
+    test::SlowFolder slow{rig.chosenDisk, mixes};
+    slow.stop();
+    rig.desk.exportProjectFile();
+    CHECK_FALSE(rig.windows->isOpen());
+    SUBCASE("somebody opens the page")
+    {
+        rig.exports().look();
+        slow.answer();
+        rig.settle();
+        CHECK(rig.itBegan() == mixes);
+    }
+    SUBCASE("somebody goes back to the usual folder")
+    {
+        rig.exports().useUsual();
+        rig.settle();
+        CHECK(rig.itBegan() == rig.folders.exports);
+    }
+}
+
+TEST_CASE("chosen folder: Save while an export waits for a slow folder comes after the export")
+{
+    ExportsRig rig;
+    rig.saveOpenSongAs("Tram");
+    const auto mixes = rig.make("Mixes");
+    rig.choose(mixes);
+    rig.edit();
+    test::SlowFolder slow{rig.chosenDisk, mixes};
+    slow.stop();
+    rig.desk.exportProjectFile();
+    rig.desk.save();
+    CHECK(rig.ear.message == "Waiting for the chosen folder. Save goes on after that.");
+    slow.answer();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.keeper->allSaves.empty());
+    SUBCASE("which goes on")
+    {
+        rig.windows->choose(mixes.getChildFile("Bus.rib"));
+    }
+    SUBCASE("which somebody cancels")
+    {
+        rig.windows->cancel();
+    }
+    rig.settle();
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
 TEST_CASE("chosen folder: inside the folder of the app, it moves along with that")
