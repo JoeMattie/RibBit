@@ -192,7 +192,7 @@ TEST_CASE("a finger or a pen that counts as the right button never erases by dra
 TEST_CASE("while the song plays, the erased slots are silent at once, and heard again after Escape")
 {
     using test::twoSteps;
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     SlotGrid slots;
     slots.at({3, 0}) = stop;
     slots.at({3, 6}) = slots.at({3, 8}) = note;

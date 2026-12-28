@@ -2,6 +2,8 @@
 
 #include "app.h"
 
+#include "tests/support/Songs.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -14,9 +16,16 @@ namespace iconsequence::test {
 
 /// The app without a window or a sound device. The test turns the handle of the sound engine itself.
 struct Rig {
-    explicit Rig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>(),
-                 SongFiles files = SongFiles::none())
-        : model(std::move(settings), std::move(files))
+    /// Most tests need a pattern in each row.
+    explicit Rig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>())
+        : Rig(std::move(settings), SongFiles::none())
+    {
+        REQUIRE(app.workspace.openSong(songWithFourPatterns()).ok());
+        deliverChanges();
+    }
+
+    /// With the new song that the app starts with.
+    Rig(std::unique_ptr<juce::PropertySet> settings, SongFiles files) : model(std::move(settings), std::move(files))
     {
         app.engine.prepare(sampleRate, 480);
         app.workspace.keyClock = [this] { return clock; };
@@ -103,7 +112,7 @@ struct Rig {
     /// Opens a song with two columns. The second one plays a single pattern, in the first row.
     void openTwoColumns()
     {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         const auto next = patternWithNumber(rowCount);
         song.patterns.push_back({.id = next});
         song.order.push_back(Column::with(next));

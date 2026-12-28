@@ -1,6 +1,7 @@
 #include "../AtGitHub.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "tests/support/Songs.h"
 
 #include <algorithm>
 #include <chrono>
@@ -451,7 +452,7 @@ TEST_CASE("dragging stays quick in a large song")
 namespace {
 Song songWithItsOwnVolumes()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tracks[0].volume = Volume{5};
     song.tracks[7].volume = Volume{100};
     song.masterVolume = Volume{60};

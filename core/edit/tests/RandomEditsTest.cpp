@@ -563,7 +563,7 @@ TEST_CASE("random drags of a pattern move or swap it, and it is found where slot
     int moves = 0;
     for (int round = 0; round < 2000; ++round) {
         CAPTURE(round);
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.order.clear();
         for (int place = dice.between(1, 4); place > 0; --place) {
             Column& column = song.order.emplace_back(Column::with(PatternId{1}, dice.between(0, rowCount - 1)));

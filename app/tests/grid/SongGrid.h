@@ -2,6 +2,7 @@
 
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
