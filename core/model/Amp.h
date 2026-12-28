@@ -1,0 +1,31 @@
+#pragma once
+
+#include "core/support/Bounded.h"
+
+namespace iconsequence {
+
+/// In percent.
+using AmpGain = Bounded<struct AmpGainTag, 0, 100>;
+using AmpBass = Bounded<struct AmpBassTag, 0, 100>;
+using AmpMid = Bounded<struct AmpMidTag, 0, 100>;
+using AmpTreble = Bounded<struct AmpTrebleTag, 0, 100>;
+
+/// In halves of a decibel.
+using AmpVolume = Bounded<struct AmpVolumeTag, -24, 24>;
+
+/// Makes whole tracks sound as if they came out of a guitar amplifier with its loudspeaker. Each track goes through by
+/// itself.
+struct Amp {
+    AmpGain gain{50}; ///< From clean to a lot of dirt.
+    AmpBass bass{50}; ///< This one and the next two act on each other, and none of them leaves a sound as it was.
+    AmpMid mid{50};
+    AmpTreble treble{50};
+    /// At 0, most sounds stay about as loud as they were, whatever Gain says. The loudspeaker holds back the highest
+    /// tones, so a hi-hat gets quieter.
+    AmpVolume volume{0};
+    bool isOn = true;
+
+    friend bool operator==(const Amp&, const Amp&) = default;
+};
+
+} // namespace iconsequence

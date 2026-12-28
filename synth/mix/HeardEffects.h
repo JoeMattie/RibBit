@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Amp.h"
 #include "core/model/Eq.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
@@ -100,6 +101,17 @@ struct HeardPumper {
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
 };
 
+struct HeardAmp {
+    HeardValue gain; ///< In percent, and the next three too.
+    HeardValue bass;
+    HeardValue mid;
+    HeardValue treble;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
@@ -154,6 +166,7 @@ HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
+HeardAmp asHeard(const Amp& amp);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 

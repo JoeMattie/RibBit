@@ -1,4 +1,6 @@
 set(sources
+    AmpEffect.cpp
+    Amps.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
     EffectChain.cpp
@@ -11,6 +13,7 @@ set(sources
     GateEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
+    Loudspeaker.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
@@ -25,6 +28,7 @@ set(sources
     WatchedPlaces.cpp)
 
 set(tests
+    tests/AmpEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
