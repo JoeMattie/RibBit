@@ -122,7 +122,7 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
         return;
     letGo(); // In case the last release never arrived.
     escape.pressed();
-    if (const auto sound = instrument.soundHere())
+    if (const auto sound = instrument.oscillatorHere())
         drag = Drag{event.source, event.position, false, sound, pressesSoFar()};
 }
 
@@ -266,7 +266,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
 {
     if (!info.choices.empty())
         return;
-    const auto sound = instrument.soundHere();
+    const auto sound = instrument.oscillatorHere();
     if (!sound)
         return;
     letGo();
@@ -328,7 +328,7 @@ void ControlTile::openChoices()
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = instrument.soundHere()](int item) {
+    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = instrument.oscillatorHere()](int item) {
         if (tile != nullptr && item > 0 && tile->instrument.isStillOn(sound)) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();

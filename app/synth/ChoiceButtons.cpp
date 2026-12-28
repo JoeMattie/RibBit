@@ -68,7 +68,7 @@ public:
 protected:
     void mouseDown(const juce::MouseEvent& event) override
     {
-        pressedSound = owner.instrument.soundHere();
+        pressedSound = owner.instrument.oscillatorHere();
         juce::Button::mouseDown(event);
     }
 
@@ -82,7 +82,7 @@ private:
     ChoiceButtons& owner;
     int choice;
     bool isPreset = false;
-    std::optional<OpenInstrument::SoundAt> pressedSound; // Empty for a screen reader, which presses at once.
+    std::optional<OpenInstrument::OscillatorAt> pressedSound; // Empty for a screen reader, which presses at once.
 };
 
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
@@ -108,7 +108,7 @@ void ChoiceButtons::setButtonsInRow(int count)
 
 void ChoiceButtons::refresh()
 {
-    setEnabled(!instrument.isEmptySlot());
+    setEnabled(instrument.canChange(info));
     const auto fromPreset = juce::roundToInt(instrument.presetValue(info));
     for (int choice = 0; choice < buttons.size(); ++choice) {
         buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);

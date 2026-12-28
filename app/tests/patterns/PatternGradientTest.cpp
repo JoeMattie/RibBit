@@ -549,6 +549,18 @@ TEST_CASE("two songs ring alike when their tempo, their shuffle and the envelope
         turned[1].controls[std::string(control.id)] = toStore(control, other);
         CHECK(patterns::ringAlike(one, soundsAt({120, 20}, turned)) == (control.group != "Envelope"));
     }
+
+    const auto withOscillator = [&](const ControlValues& oscillator) {
+        auto more = instruments;
+        more[1].otherOscillators[1] = oscillator;
+        return soundsAt({120, 20}, more);
+    };
+    const auto two = withOscillator({{"release", 900.0}});
+    CHECK_FALSE(patterns::ringAlike(one, two));
+    CHECK_FALSE(patterns::ringAlike(two, one));
+    CHECK_FALSE(patterns::ringAlike(two, withOscillator({{"release", 800.0}})));
+    CHECK(patterns::ringAlike(two, withOscillator({{"release", 900.0}, {"tune", 7.0}})));
+    CHECK(patterns::ringAlike(one, withOscillator({{"release", 900.0}, {"oscillator", "off"}})));
 }
 
 TEST_CASE("a pattern without a note has no gradient")

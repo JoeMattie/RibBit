@@ -1,4 +1,5 @@
 #include "core/edit/Editor.h"
+#include "core/edit/SavedSoundCommands.h"
 #include "core/edit/SongCommands.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
@@ -208,4 +209,35 @@ TEST_CASE("saved sounds stay with their song through edits, undo, redo and the o
     CHECK(editor.song().savedSounds.empty());
     REQUIRE(editor.open(song).ok());
     CHECK(editor.song().savedSounds == song.savedSounds);
+}
+
+TEST_CASE("a sound that somebody saves into a song is in its file, and once it is gone, the file is as before")
+{
+    Editor editor(opened(test::sampleSong()).song);
+    const std::string before = textOf(editor.song());
+    const std::string name = editor.song().instruments[0].name; // So that the instrument does not change.
+    REQUIRE(editor.apply(saveSound(InstrumentNumber{1}, name)).ok());
+    const std::string withSound = textOf(editor.song());
+    CHECK(withSound != before);
+    const OpenedSong again = opened(withSound);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == editor.song());
+
+    REQUIRE(editor.apply(removeSavedSound(name)).ok());
+    CHECK(textOf(editor.song()) == before);
+    CHECK(editor.undo().has_value());
+    CHECK(textOf(editor.song()) == withSound);
+    CHECK(editor.undo().has_value());
+    CHECK(textOf(editor.song()) == before);
+}
+
+TEST_CASE("saving over one of two names that differ only in capital letters leaves the other in the file")
+{
+    Editor editor(opened(sampleWith(entry("\"Bass\"", R"("tune":7)") + "," + entry("\"bass\""))).song);
+    const Instrument other = editor.song().savedSounds[0];
+    REQUIRE(editor.apply(saveSoundOver("bass", InstrumentNumber{1}, "bass")).ok());
+    const Song again = opened(textOf(editor.song())).song;
+    CHECK(namesIn(again) == std::vector<std::string>{"Bass", "bass"});
+    CHECK(again.savedSounds[0] == other);
+    CHECK(again == editor.song());
 }

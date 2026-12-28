@@ -79,6 +79,43 @@ TEST_CASE("Save during a Save as waits for it and goes into the new file, howeve
     rig.isAllInNewFile();
 }
 
+TEST_CASE("Save during a Save as is not lost when somebody opens the window for the name once more and cancels it")
+{
+    DuringSaveAs<DeskRig> rig;
+    rig.desk.save();
+    rig.desk.saveAs();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->cancel();
+    rig.settle();
+    rig.saveAsWorks();
+    rig.isAllInNewFile();
+}
+
+TEST_CASE("Save during the first Save as of a new song is not lost when somebody cancels a second Save as")
+{
+    DeskRig rig;
+    const auto song = rig.song("Tram");
+    rig.edit(133);
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(song);
+    rig.settle();
+    rig.edit(144);
+    rig.desk.save();
+    rig.desk.saveAs();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->cancel();
+    rig.settle();
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeper->files.at(pathTo(song)).song.tempo == Tempo{144});
+}
+
 TEST_CASE("Save during a Save as goes into the new file after the answer when the app has something to say meanwhile")
 {
     DuringSaveAs<DeskRig> rig;

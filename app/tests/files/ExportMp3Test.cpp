@@ -444,6 +444,31 @@ TEST_CASE("a click on the button for Microsoft's page opens that page once")
     CHECK(rig.opened == std::vector<juce::String>{helpPage});
 }
 
+TEST_CASE("Return exports after the keyboard has picked MIDI, also with the button for Microsoft's page there")
+{
+    HelpRig rig;
+    std::optional<int> answer;
+    rig.box.onAnswer = [&answer](int given) { answer = given; };
+    const auto type = [&rig](const KeyPress& key) { rig.window->getPeer()->handleKeyPress(key); };
+    type(tabKey);
+    type(tabKey); // Round to the kind of file.
+    type(rightKey);
+    REQUIRE(test::PageRig::button(rig.box, "MIDI, only the notes").getToggleState());
+    SUBCASE("at once") {}
+    SUBCASE("with Tab on to Export")
+    {
+        type(tabKey);
+        CHECK(rig.help.hasKeyboardFocus(false));
+        type(tabKey);
+        CHECK(rig.exporting.hasKeyboardFocus(false));
+    }
+    test::letTimeGoBy(600); // Export counts only when the question has been there for half a second.
+    type(returnKey);
+    test::deliverMessages();
+    CHECK(answer == 0); // Export.
+    CHECK(rig.opened.empty());
+}
+
 TEST_CASE("the focus stays in the window when the other kind of file takes the place of its row")
 {
     Mp3Page rig;

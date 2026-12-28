@@ -13,18 +13,17 @@ namespace {
 
 using std::numbers::pi;
 
-InstrumentSound soundOf(const Settings& settings, Identity sound = {})
+ControlValues valuesOf(const Settings& settings)
 {
-    Instrument instrument;
-    instrument.sound = sound;
+    ControlValues values;
     for (const auto& [id, setting] : settings) {
         // The synth skips what it does not know, so a slip in a test would go unnoticed.
         const auto control = findControl(id);
         if (!control || !valueFrom(controlInfo(*control), setting.value))
             throw std::invalid_argument("The synth has no such setting: " + id);
-        instrument.controls[id] = setting.value;
+        values[id] = setting.value;
     }
-    return InstrumentSound(instrument);
+    return values;
 }
 
 /// The Blackman-Harris window hides everything more than 92 dB below a strong tone, and no more.
@@ -56,8 +55,10 @@ int framesIn(double seconds, double rate)
 Recorder::Recorder(std::vector<Settings> instruments, double rateToUse)
     : rate(rateToUse), framesPerStep(rateToUse / 8)
 {
-    for (const Settings& settings : instruments)
-        sounds.push_back(soundOf(settings));
+    for (const Settings& settings : instruments) {
+        models.push_back({.name = "Test", .controls = valuesOf(settings)});
+        sounds.emplace_back(models.back());
+    }
     track.prepare(rate, 0);
 }
 
@@ -68,8 +69,18 @@ void Recorder::start(const Note& note, int step)
 
 void Recorder::set(int instrument, const Settings& settings)
 {
-    InstrumentSound& sound = sounds.at(static_cast<std::size_t>(instrument - 1));
-    sound = soundOf(settings, sound.identity());
+    const auto index = static_cast<std::size_t>(instrument - 1);
+    models.at(index).controls = valuesOf(settings);
+    sounds.at(index) = InstrumentSound(models[index]);
+}
+
+void Recorder::setOscillator(std::size_t number, const std::optional<Settings>& settings)
+{
+    ControlValues& oscillator = models.front().otherOscillators.at(number - 2);
+    if (settings)
+        oscillator = valuesOf(*settings);
+    oscillator[std::string(oscillatorSwitch)] = settings ? "on" : std::string(oscillatorIsOff);
+    sounds.front() = InstrumentSound(models.front());
 }
 
 void Recorder::record(int frames)
