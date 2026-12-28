@@ -1430,5 +1430,10 @@ TEST_CASE("pictures of the page")
         save("list-own");
         test::press(test::find<SynthPage>(view, "Edit instrument"), "Delete");
         save("list-really-delete");
+        switchView();
+        test::press(title, "Save as");
+        test::find<juce::TextEditor>(title, "Name of the sound").setText("Warm brass with a slow filter and echoes");
+        test::press(title, "Save");
+        save("long-name");
     }
 }

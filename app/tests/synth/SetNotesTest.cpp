@@ -398,7 +398,7 @@ TEST_CASE("the longest name of a sound ends before the arrow at the end of its b
             rig.settle();
             auto& button = test::buttonNamed(row, "Sound: " + toText(name));
             CHECK(button.getTooltip().startsWith(toText(name) + ". ")); // All of it, also when it is cut.
-            return button.createComponentSnapshot(button.getLocalBounds(), true, 1.0f);
+            return test::pictureOf(button);
         };
         // How many columns of pixels at the right end look the same.
         const auto sameAtTheEnd = [](const juce::Image& one, const juce::Image& other) {
