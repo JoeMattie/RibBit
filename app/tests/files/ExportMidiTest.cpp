@@ -40,7 +40,7 @@ bool shows(ExportPage& rig, const juce::String& option)
 // The one line that is there for MIDI only.
 juce::String lineShownBy(ExportPage& rig)
 {
-    const auto* line = test::partOf<juce::Label>(*rig.box());
+    const auto* line = test::partOf<juce::Label>(*test::partOf<ExportChoicesView>(*rig.box()));
     REQUIRE(line != nullptr);
     return line->isVisible() ? line->getText() : juce::String{};
 }
