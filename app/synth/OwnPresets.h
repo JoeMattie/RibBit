@@ -19,6 +19,8 @@ struct OwnPresetId {
 
 // What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
 juce::String shownFolderName(const std::string& folder);
+// Such as “Kick” in Drums, because another folder can have a sound with this name, and that one can be on the screen.
+juce::String nameWithFolder(const OwnPresetId&);
 
 // As on most disks: capitals do not count, and neither do other ways to write the same letter.
 bool isSameName(const std::string&, const std::string&);

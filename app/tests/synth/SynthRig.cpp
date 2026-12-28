@@ -259,9 +259,9 @@ void press(juce::Component& parent, const juce::String& name)
     button.onClick();
 }
 
-juce::String reallyDelete(const juce::String& sound)
+juce::String reallyDelete(const juce::String& sound, const juce::String& folder)
 {
-    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("”?");
+    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("” in ") + folder + "?";
 }
 
 bool typeKey(juce::Component& focused, const juce::KeyPress& key)

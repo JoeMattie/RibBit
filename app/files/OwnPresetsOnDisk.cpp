@@ -771,7 +771,7 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
             changes.sendChangeMessage();
         }
         if (!end.saved)
-            ask(questions::soundNotRenamed(toText(id.name), end.error), {});
+            ask(questions::soundNotRenamed(id, end.error), {});
     });
     return Done{};
 }
@@ -810,7 +810,7 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
             still.sound.name = result.name;
             list.put(still);
             changes.sendChangeMessage();
-            ask(questions::soundNotDeleted(toText(result.name), isGone.error()), {});
+            ask(questions::soundNotDeleted(still.id(), isGone.error()), {});
         });
     return Done{};
 }

@@ -33,6 +33,11 @@ juce::String shownFolderName(const std::string& folder)
     return folder.empty() ? "Custom 1" : toText(folder);
 }
 
+juce::String nameWithFolder(const OwnPresetId& id)
+{
+    return juce::String::fromUTF8("“") + toText(id.name) + juce::String::fromUTF8("” in ") + shownFolderName(id.folder);
+}
+
 bool isSameName(const std::string& a, const std::string& b)
 {
     return isSameFileName(a, b);

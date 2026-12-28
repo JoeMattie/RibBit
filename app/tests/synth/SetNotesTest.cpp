@@ -402,9 +402,11 @@ TEST_CASE("everything that the line for a name says can be read beside Set notes
             message = label;
     }
     REQUIRE(message != nullptr);
-    for (const juce::String text :
+    for (const auto* text :
          {"For now, your own sounds are gone when the app closes. The song keeps the ones it uses.",
           "This folder already has a sound with this name. This replaces it.",
+          "Renames \xe2\x80\x9c"
+          "A long name that a pers\xe2\x80\xa6\xe2\x80\x9d in Everything from the sum\xe2\x80\xa6.",
           "Your sounds have changed just now. Look at the name again.",
           "You have more than one sound with this name. Choose another name.",
           "The last save of this sound is not finished yet. The app tells you when it is. Then you can try again.",
@@ -412,7 +414,7 @@ TEST_CASE("everything that the line for a name says can be read beside Set notes
           "name."}) {
         CAPTURE(text);
         CAPTURE(message->getWidth());
-        message->setText(text, juce::dontSendNotification);
+        message->setText(juce::String::fromUTF8(text), juce::dontSendNotification);
         CHECK(isReadInFull(*message));
     }
 }
