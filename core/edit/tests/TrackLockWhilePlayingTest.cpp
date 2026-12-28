@@ -407,7 +407,7 @@ TEST_CASE("an edit is heard at once when Track Lock switches in the same block, 
 
 TEST_CASE("an empty pattern moved in the column plays a new note in its old row until the column ends, also when Track Lock goes off")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.at(0).at(1).reset();
     song.order.at(0).at(3).reset();
     Editor editor{song};
@@ -436,7 +436,7 @@ TEST_CASE("an empty pattern moved in the column plays a new note in its old row 
 
 TEST_CASE("under Track Lock a song with one instrument keeps every track sounding after the mode goes on and Undo takes it back")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     for (int number = 0; number < rowCount; ++number) {
         Pattern& pattern = song.patterns.at(static_cast<std::size_t>(number));
         for (int track = 0; track < tracksInPattern; ++track)

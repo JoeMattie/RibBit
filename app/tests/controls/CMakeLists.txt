@@ -31,4 +31,4 @@ iconsequence_app_test(controls SOURCES
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
     SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp MelodyTest.cpp MovedPlaceTest.cpp
-    TransportModelTest.cpp WorkspacePlayingTest.cpp WritingChordsTest.cpp)
+    RowWithoutPatternTest.cpp TransportModelTest.cpp WorkspacePlayingTest.cpp WritingChordsTest.cpp)

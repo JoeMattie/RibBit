@@ -6,6 +6,7 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "grid/GridArea.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -15,7 +16,7 @@ constexpr int atFirst = 73; // Which no click and no notch of the wheel gives by
 
 Song songAt(int volume)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.masterVolume = Volume{volume};
     return song;
 }

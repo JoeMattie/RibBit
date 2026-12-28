@@ -3,6 +3,7 @@
 #include "PageRig.h"
 #include "core/edit/TrackLockCommands.h"
 #include "shell/Drawer.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -14,7 +15,7 @@ constexpr auto trackLock = "Instrument Track Lock Mode";
 // Three notes with instrument 2, one of them on track 2, and a pattern that stands in rows 1 and 3.
 Song sketch()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.push_back({.name = "Bass", .controls = {}});
     auto& pattern = song.patterns.front();
     for (const SlotPosition slot : {SlotPosition{0, 0}, {1, 0}, {3, 4}})
@@ -48,7 +49,7 @@ struct SwitchRig : PageRig {
 
 TEST_CASE("in a song without notes, Track Lock is on at once, with 16 instruments and one step for Undo")
 {
-    SwitchRig rig{makeNewSong()};
+    SwitchRig rig{songWithFourPatterns()};
     CHECK_FALSE(rig.openOptions().getToggleState());
     rig.pressSwitch();
     CHECK(rig.asked().isEmpty());
@@ -96,7 +97,7 @@ TEST_CASE("in a song with notes, Track Lock asks first and says how many notes c
 
 TEST_CASE("one note in a pattern that stands nowhere is enough for the question about Track Lock")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     Pattern spare{.id = patternWithNumber(40)};
     spare.at({0, 0}) = Note{.pitch = Pitch{60}};
     song.patterns.push_back(spare);

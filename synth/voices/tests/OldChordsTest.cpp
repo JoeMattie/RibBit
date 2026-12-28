@@ -1,6 +1,7 @@
 #include "synth/instruments/Chords.h"
 #include "synth/instruments/OldChords.h"
 #include "synth/voices/TrackVoices.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -194,7 +195,7 @@ TEST_CASE("automation notes change every oscillator that came from the chord, at
 
 TEST_CASE("a chord stays as it is when its oscillators could not follow an automation note")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments = {majorPad};
     song.order.resize(1);
     song.order[0] = {};
@@ -247,7 +248,7 @@ TEST_CASE("a chord stays as it is when its oscillators could not follow an autom
 
 TEST_CASE("a noise loses a chord that is never heard, but not when an automation note gives it a wave that plays one")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments = {with(majorPad, "waveform", "crunch")};
     song.order.resize(1);
     song.order[0] = {};

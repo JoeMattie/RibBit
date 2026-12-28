@@ -53,7 +53,7 @@ Settings anySettings(std::mt19937& dice)
 
 Song songWith(const std::vector<Settings>& instruments)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.clear();
     for (const Settings& settings : instruments)
         song.instruments.push_back({.name = "Test", .controls = settings});

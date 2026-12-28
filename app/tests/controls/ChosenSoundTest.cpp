@@ -412,7 +412,7 @@ TEST_CASE("a preset leaves nothing ringing, whatever the song does meanwhile")
          true},
         {"undo", [](ChoiceRig& rig) { rig.workspace.undo(); }, true},
         {"redo", [](ChoiceRig& rig) { rig.workspace.redo(); }, true},
-        {"another song", [](ChoiceRig& rig) { REQUIRE(rig.workspace.openSong(makeNewSong()).ok()); }, true},
+        {"another song", [](ChoiceRig& rig) { REQUIRE(rig.workspace.openSong(songWithFourPatterns()).ok()); }, true},
         {"the song starts again", [](ChoiceRig& rig) { rig.playStepByStep(2 * stepCount); }},
         {"another column is shown", [](ChoiceRig& rig) { rig.workspace.showPlace(1); }},
         {"the cursor goes to another track", [](ChoiceRig& rig) { rig.workspace.tapSlot({5, 3}); }},

@@ -184,7 +184,7 @@ void moveWidthWhileItPlays(const std::string& wave, int changes)
     CAPTURE(wave);
     songsFreedOnSoundThread = 0;
     {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.instruments[0].controls["waveform"] = wave;
         const auto noteOn = [](int track) { return Note{.pitch = Pitch{48 + 7 * track}}; };
         for (int track = 0; track < tracksInPattern; ++track)
