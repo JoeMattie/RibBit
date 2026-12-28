@@ -14,7 +14,6 @@ static_assert(sizeof(SongPlayer) <= 20 * 1024);
 namespace {
 
 constexpr int longestSlice = 512;
-constexpr int framesPerSlide = 64; ///< So often a control moves that slides, counted from the start of the step.
 constexpr double shortestTapSeconds = 0.01; // A key that goes down and up between two blocks is still heard.
 
 void keepLoudest(Levels& loudest, const Levels& levels)
