@@ -54,7 +54,8 @@ struct EffectKind {
     std::vector<EffectRow> rows;
     // Stands under the rows. Says what the amounts of the tracks mean, where that is not what people expect.
     const char* note = "";
-    // For an effect with more settings than its box has room for. The box has the button Edit then.
+    // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
+    // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
     int width = 149;                 // On the shelf. Eight of these stand there side by side without sliding.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
@@ -62,8 +63,8 @@ struct EffectKind {
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
 
-// Whether a design has one place for each row of settings and for each button, and all that is needed to draw them. No
-// pedal has a place for Edit yet, so none fits an effect with a large view.
+// Whether a design has one place for each row of settings and for each button, all that is needed to draw them, and a
+// glass to open the large view of the effect, if there is one.
 bool fits(const PedalDesign&, const EffectKind&);
 // Null for a kind that stands in a box, also because its design does not fit.
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind&);
