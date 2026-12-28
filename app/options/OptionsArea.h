@@ -27,7 +27,7 @@ private:
     juce::OwnedArray<ToolButton> switches; // In the order of toggleTable().
     ToolButton playhead;
     TrackLockButton trackLock;
-    ToolButton settings{Icon::settings, "Settings", "Settings", "The sound device and the MIDI keyboards"};
+    ToolButton settings{Icon::settings, "Settings", "Settings", "The sound device, the MIDI keyboards and the folders"};
     ToolButton about{Icon::about, "About", "About", "The version and the licences"};
     ToolButton help{Icon::help, "Help", "Help", "Opens the manual in the browser"};
 

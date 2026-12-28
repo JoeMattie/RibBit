@@ -219,8 +219,8 @@ TEST_CASE("an Escape that is held does not close what it has opened, also before
     REQUIRE(rig.isSongOpen());
     LastInput::isRepeatForSystem = [] { return std::optional{true}; };
     rig.window.getPeer()->handleKeyPress(escape);
+    rig.settle(); // A window closes a moment after the key.
     CHECK(rig.isSongOpen());
-    rig.settle();
 }
 
 TEST_CASE("Escape opens nothing while a mouse button or a finger is down")
