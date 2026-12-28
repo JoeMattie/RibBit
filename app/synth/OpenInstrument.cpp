@@ -1455,6 +1455,27 @@ std::optional<PresetList::Entry> OpenInstrument::entryOf(const AnySound& which) 
     return found == entries.end() ? std::nullopt : std::optional{*found};
 }
 
+// The song file does not say which sound an instrument belongs to. After opening, only names and settings tell. So a
+// copy may not have the name of an instrument, or Save would write over the copy instead of the first sound. A copy of
+// a sound that the song keeps may, because an instrument with exactly that name belongs to the one in the song first.
+std::string OpenInstrument::nameOfCopy(const Instrument& copy, const PresetList::Entry& from,
+                                       const SoundFolder& to) const
+{
+    const auto isKeptBySong = from.folder.kind == SoundFolder::Kind::song && from.id != SoundId{};
+    const auto couldGetAnInstrument = [&](const std::string& name) {
+        return std::ranges::any_of(editor.song().instruments, [&](const Instrument& instrument) {
+            return isSameName(instrument.name, name) && !(isKeptBySong && instrument.name == from.sound->name);
+        });
+    };
+    auto named = copy;
+    named.name = allPresets.suggestName({.sound = &copy, .purpose = {}, .folder = from.folder}, to).toStdString();
+    while (couldGetAnInstrument(named.name)) {
+        named.name = nextFreeName(toText(named.name), [](const juce::String&) { return false; }).toStdString();
+        named.name = allPresets.suggestName({.sound = &named, .purpose = {}, .folder = to}, to).toStdString();
+    }
+    return named.name;
+}
+
 Result<std::optional<std::string>> OpenInstrument::copySound(const AnySound& which, const SoundFolder& to)
 {
     const auto from = entryOf(which);
@@ -1464,7 +1485,7 @@ Result<std::optional<std::string>> OpenInstrument::copySound(const AnySound& whi
     if (const auto* theirs = std::get_if<InstrumentNumber>(&which))
         copy.name = nameOf(theirs->value()).toStdString();
     const auto oldName = copy.name;
-    copy.name = allPresets.suggestName({.sound = &copy, .purpose = {}, .folder = from->folder}, to).toStdString();
+    copy.name = nameOfCopy(copy, *from, to);
     rememberAllPresets();
     const auto isCopied = to.kind == SoundFolder::Kind::song ? copyIntoSong(copy) : copyIntoFolder(copy, to.name);
     if (!isCopied)

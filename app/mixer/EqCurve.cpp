@@ -15,8 +15,9 @@ constexpr double mostDecibels = 18; // At the top, and as much below 0 at the bo
 constexpr double tenfolds = 3;      // From 20 Hz to 20 kHz.
 constexpr float loudestTone = 0;    // At the top, in decibels. The spectrum has a scale of its own.
 constexpr float numberRadius = 10.0f;
+constexpr int edgeInNote = 30;                          // The width of the edge around a point.
 constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of a point
-constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip during a tap.
+constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip in any direction.
 constexpr float dragForStepOfQ = 6.0f;
 
 // A hand can go so far beyond the edge that the number would be too large for an int.
@@ -26,14 +27,25 @@ Amount withinReach(double value)
     return Amount{juce::roundToInt(juce::jlimit<double>(Amount::lowest, Amount::highest, value))};
 }
 
+float withoutSlip(float moved)
+{
+    return moved - juce::jlimit(-tapSlip, tapSlip, moved);
+}
+
+juce::String titleOf(int band)
+{
+    return "Band " + juce::String(band + 1);
+}
+
 // For people who do not see it.
-juce::String inWords(const Eq& eq)
+juce::String inWords(const Eq& eq, const EqCurve::Bands& inNote)
 {
     juce::StringArray bands;
     for (const auto& band : eq.bands) {
         const auto gain = band.type == EqBand::Type::pass ? juce::String{} : " " + gainText(band.gain);
-        bands.add("Band " + juce::String(bands.size() + 1) + " " + nameOf(band.type) + " " +
-                  hertzText(band.frequency.value()) + gain);
+        const bool isInNote = inNote[static_cast<size_t>(bands.size())];
+        bands.add(titleOf(bands.size()) + " " + nameOf(band.type) + " " + hertzText(band.frequency.value()) + gain +
+                  (isInNote ? " changed by the note" : ""));
     }
     return bands.joinIntoString(", ");
 }
@@ -54,18 +66,35 @@ void drawBandNumber(juce::Graphics& g, int band, juce::Point<float> middle, bool
 EqCurve::EqCurve()
 {
     setTitle("Curve of the EQ");
-    setDescription(inWords(shown));
+    setDescription(inWords(shown, inNote));
     setOpaque(true);
 }
 
 void EqCurve::show(const Eq& eq)
 {
-    if (std::exchange(shown, eq) == eq)
+    const auto before = std::exchange(shown, eq);
+    if (before == eq)
         return;
-    forgetInput(); // Or the hand would write over what came from elsewhere.
-    underWheel.reset();
-    setDescription(inWords(eq));
+    // While a song plays, automation can move the other bands along.
+    const auto isAnother = [&](int number) {
+        const auto band = static_cast<size_t>(number);
+        return before.bands[band] != eq.bands[band];
+    };
+    if (held && isAnother(held->band))
+        forgetInput(); // Or the hand would write over what came from elsewhere.
+    if (underWheel && isAnother(underWheel->band))
+        underWheel.reset();
+    setDescription(inWords(eq, inNote));
     workOut();
+    repaint();
+}
+
+void EqCurve::showInNote(const Bands& bands)
+{
+    if (std::exchange(inNote, bands) == bands)
+        return;
+    setTooltip({}); // The next movement over a point gives it again.
+    setDescription(inWords(shown, inNote));
     repaint();
 }
 
@@ -135,8 +164,9 @@ void EqCurve::mouseMove(const juce::MouseEvent& event)
 {
     if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= tapSlip)
         underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
-    setMouseCursor(bandAt(event.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor
-                                          : juce::MouseCursor::NormalCursor);
+    const auto band = bandAt(event.position);
+    setMouseCursor(band ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    setTooltip(band && inNote[static_cast<size_t>(*band)] ? titleOf(*band) + howToTakeOutOfNote : juce::String{});
 }
 
 void EqCurve::mouseDown(const juce::MouseEvent& event)
@@ -153,7 +183,7 @@ void EqCurve::mouseDown(const juce::MouseEvent& event)
     underWheel.reset();
     escape.pressed();
     onTouch(*band);
-    onGrab();
+    onGrab(*band);
 }
 
 bool EqCurve::isHeldBy(const juce::MouseEvent& event) const
@@ -168,12 +198,9 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
     if (!isHeldBy(event)) // Also after beforeMove().
         return;
     const auto moved = event.position - event.mouseDownPosition;
-    const auto distance = moved.getDistanceFromOrigin();
-    if (!held->isMoving && distance < tapSlip)
-        return;
-    if (!std::exchange(held->isMoving, true))
-        held->slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
-    change(held->band, movedBy(held->before, moved - held->slipped)); // From where it began, so nothing adds up.
+    held->isMoving = held->isMoving || moved.getDistanceFromOrigin() >= tapSlip;
+    // From where it began, so nothing adds up.
+    change(held->band, movedBy(held->before, {withoutSlip(moved.x), withoutSlip(moved.y)}));
 }
 
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
@@ -197,18 +224,22 @@ void EqCurve::change(int band, const EqBand& changed)
 {
     if (std::exchange(shown.bands[static_cast<size_t>(band)], changed) == changed)
         return;
-    setDescription(inWords(shown));
+    setDescription(inWords(shown, inNote));
     workOut();
     repaint();
-    onChange(shown);
+    onMove(band, shown);
 }
 
 // The last movement can arrive with the release alone.
 void EqCurve::mouseUp(const juce::MouseEvent& event)
 {
     mouseDrag(event);
-    if (isHeldBy(event))
-        forgetInput();
+    if (!isHeldBy(event))
+        return;
+    const auto released = *held;
+    forgetInput();
+    if (released.isForWidth && !released.isMoving)
+        onRightClick(released.band);
 }
 
 void EqCurve::forgetInput()
@@ -225,7 +256,7 @@ void EqCurve::takeBack()
         beforeMove();
     if (!held) // Also after beforeMove().
         return;
-    change(held->band, held->before);
+    onTakeBack();
     forgetInput();
 }
 
@@ -236,7 +267,7 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
         return;
     beforeMove();
     const auto band = bandAt(event.position);
-    if (!band)
+    if (!band || getParentComponent() == nullptr) // The EQ may be gone.
         return;
     auto changed = shown.bands[static_cast<size_t>(*band)];
     if (changed.type == EqBand::Type::pass)
@@ -251,6 +282,8 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
     if (held || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
+    if (getParentComponent() == nullptr) // The EQ may be gone.
+        return;
     if (!underWheel)
         if (const auto band = bandAt(event.position))
             underWheel = UnderWheel{*band, event.position};
@@ -262,7 +295,7 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
     const int band = underWheel->band;
     onTouch(band);
     if (std::exchange(lastTurned, band) != band) {
-        onGrab(); // Held for no time at all, it ends the step to undo before this one.
+        onGrab(band); // Held for no time at all, it ends the step to undo before this one.
         onLetGo();
     }
     auto changed = shown.bands[static_cast<size_t>(band)];
@@ -399,6 +432,11 @@ void EqCurve::paintPoint(juce::Graphics& g, int band) const
         g.drawEllipse(juce::Rectangle<float>{28, 28}.withCentre(middle), look::size::outline);
     }
     drawBandNumber(g, band, middle, band == chosen);
+    if (!inNote[static_cast<size_t>(band)])
+        return;
+    const juce::Graphics::ScopedSaveState aroundPoint{g};
+    g.addTransform(juce::AffineTransform::translation(middle));
+    look::drawInNote(g, juce::Rectangle<int>{edgeInNote, edgeInNote}.withCentre({}));
 }
 
 std::unique_ptr<juce::AccessibilityHandler> EqCurve::createAccessibilityHandler()

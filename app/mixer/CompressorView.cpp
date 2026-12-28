@@ -16,7 +16,7 @@ CompressorView::~CompressorView()
     context.engine.watchedCompressor().watch(std::nullopt); // The panel can close while the view is open.
 }
 
-std::vector<BoxOfSetting> CompressorView::settingsInPicture()
+std::vector<BoxOfSetting> CompressorView::boxes()
 {
     return {{sound.threshold(), *kindOf(Compressor{}), thresholdSetting()}};
 }

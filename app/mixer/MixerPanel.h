@@ -12,7 +12,7 @@ namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
 // grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
-// note, see Workspace::noteFor(). It cannot hold which effects there are, nor the bands of an EQ.
+// note, see Workspace::noteFor(). It cannot hold which effects there are, nor what kind each band of an EQ is.
 //
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
 // the place of all other effects. Only one is open at a time.
@@ -36,7 +36,6 @@ public:
 
 private:
     void connect(mixer::VolumeControl&, const ControlName&);
-    void connect(mixer::SliderBox&);
     // The functions say what a song has there, and what the control holds for an amount.
     void connect(mixer::SliderBox&, const ControlName&, std::function<std::optional<ControlValue>(const Song&)> valueIn,
                  std::function<ControlValue(int)> stored);
@@ -49,9 +48,11 @@ private:
     void openLargeView(int place);
     void openOrClose(int place);
     void connect(mixer::LargeView&, int place);
+    void grabPoint(int place, const mixer::LargeView::Settings&);
+    void movePoint(mixer::LargeView&, int place, const mixer::LargeView::Settings&, const Effect&);
+    void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
-    void change(const juce::Component& slider, const Command&);
     void putIntoRack(int place, const Effect&);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
@@ -85,7 +86,22 @@ private:
     // or every small move would be a step of its own.
     int heldSliders = 0;
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
-    HeardControls::Token handOnTurned;
+    std::vector<HeardControls::Token> handOnTurned;
+
+    // What a hand on a point of a large view holds.
+    struct Held {
+        ControlName name;
+        EffectControl control;
+        HeardControls::Token still;
+        std::optional<AutomationNoteAt> goesInto; // Or else into the song.
+        std::optional<ControlValue> before;       // There, or in the song.
+        std::optional<ControlValue> atStart;      // What the point showed. Automation can have made that of it.
+        bool wasInNote;
+        bool hasMoved = false;
+        bool isBack = false; // At the start, after it had moved.
+    };
+    void putBack(Held&);
+    std::vector<Held> heldAtPoint;
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
