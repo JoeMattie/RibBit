@@ -30,20 +30,20 @@ void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool
     g.drawText(getName(), words.withTrimmedTop(24), juce::Justification::centred, false);
 }
 
-void EffectCard::RemoveButton::standOnPedal(bool isPedal)
+void EffectCard::RemoveButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse)
 {
-    isOnPedal = isPedal;
+    pedal = std::move(pedalToUse);
     repaint();
 }
 
 void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    if (!isOnPedal)
+    if (pedal == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, getLocalBounds(), isPressed);
+        drawTouched(g, *pedal, getLocalBounds(), isPressed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, getButtonText(), getLocalBounds(), juce::Justification::centred);
+    drawOnPedal(g, *pedal, getButtonText(), getLocalBounds(), juce::Justification::centred);
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
 }
@@ -132,7 +132,8 @@ void EffectCard::changeKind()
         if (each->isVisible())
             pedal = each->design();
     onButton.standOn(pedal);
-    takeOut.standOnPedal(pedal != nullptr);
+    takeOut.standOn(pedal);
+    setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
     resized();
     repaint();
 }
@@ -174,9 +175,9 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->paintScreen(g, shown);
     auto words = pedal->title;
     g.setFont(look::font::heading());
-    drawOnPedal(g, getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft);
+    drawOnPedal(g, *pedal, getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft);
     g.setFont(look::font::label());
-    drawOnPedal(g, shortNameOf(shown), words, juce::Justification::centredLeft);
+    drawOnPedal(g, *pedal, shortNameOf(shown), words, juce::Justification::centredLeft);
     pedal->paintName(g);
 }
 
