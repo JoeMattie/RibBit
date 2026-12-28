@@ -12,6 +12,7 @@ set(sources
     PumperEffect.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
+    WatchedCompressor.cpp
     WatchedEq.cpp
     WatchedPlaces.cpp)
 
@@ -26,5 +27,6 @@ set(tests
     tests/MixerTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/WatchedCompressorTest.cpp
     tests/WatchedEqTest.cpp
     tests/WatchedPlacesTest.cpp)
