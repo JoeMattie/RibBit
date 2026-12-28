@@ -137,6 +137,15 @@ TEST_CASE("pictures to check by eye")
         play(rig, 20);
         keepToLookAt(rig.area, "group-loops-while-playing");
     }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+// In a test of its own, because all the rigs of one test share the stack in a Debug build.
+TEST_CASE("pictures of what is being dragged, to check by eye")
+{
+    const look::AppLookAndFeel appLook;
+    juce::LookAndFeel::setDefaultLookAndFeel(const_cast<look::AppLookAndFeel*>(&appLook));
+
     SUBCASE("a pattern and a column being dragged")
     {
         SongRig rig(shortSong);

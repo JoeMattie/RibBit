@@ -134,8 +134,8 @@ public:
     // The person's own waves. A sound has a copy of its wave, so it stays when they change or go.
     const PresetList& waves() const { return allWaves; }
     std::optional<OwnPresetNumber> ownWaveHere() const; // That the open oscillator plays.
-    // `seen` are the own waves with this name when the person agreed to replace one, or none for a new wave.
-    Status saveWave(const DrawnWave&, const std::vector<OwnPresetNumber>& seen);
+    // `toReplace` is the own wave with this name when the person agreed to lose it, or 0 for a new wave.
+    Status saveWave(const DrawnWave&, OwnPresetNumber toReplace);
     Status deleteWave(OwnPresetNumber);
 
     // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
@@ -152,15 +152,21 @@ public:
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
     bool differsFromPreset() const;
-    // Whether the instrument is this preset from this folder, and nobody has changed it since.
-    bool hasAlready(const Instrument& preset, const std::string& folder) const;
+    // Whether the instrument is this preset, and nobody has changed it since. `from` tells which of the person's own
+    // ones it is, and is 0 for a built-in one.
+    bool hasAlready(const Instrument& preset, OwnPresetNumber from) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
-    void load(const Instrument& preset, const std::string& folder = {});
+    void load(const Instrument& preset, OwnPresetNumber from = 0);
     void loadNext(int direction);
-    // Keeps the sound as the person's own preset. The instrument takes the new name. `seen` are the own sounds with
-    // that name when the person agreed to replace one, or none for a new sound. Refused when it is not so any more,
-    // or when several folders have that name and the instrument belongs to none of them.
-    Status saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen = {});
+    // Where a sound goes that somebody saves now, unless they choose another folder: beside the own one that it comes
+    // from, and any other into the folder that was used last.
+    std::string folderToSaveIn() const;
+    void useFolder(const std::string& own);
+    juce::String suggestName(const std::string& folder) const; // To save the sound in there.
+    // Keeps the sound as the person's own preset in this folder. The instrument takes the new name. `toReplace` is the
+    // one with that name in there, when the person has agreed to lose it, or 0 for a new sound. Refused when it is not
+    // so any more.
+    Status saveAs(const juce::String& name, const std::string& folder = {}, OwnPresetNumber toReplace = 0);
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
     // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
@@ -197,19 +203,19 @@ private:
     void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
-    void tellIfNewer(const Instrument& loaded, const std::string& folder);
+    void tellIfNewer(OwnPresetNumber loaded);
     bool isDeleted(OwnPresetNumber) const;
     void remember(OwnPresetNumber);
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
     void giveName(const std::string&, OwnPresetNumber);
-    std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     const Instrument* shownSound() const;
     ControlName nameOf(const ControlInfo&) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
+    juce::PropertySet& appSettings;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
     const PresetList allWaves;

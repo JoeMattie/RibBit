@@ -446,6 +446,47 @@ TEST_CASE("chosen folder for songs: Save in the SONG window while the window for
     CHECK_FALSE(rig.windows->isOpen());
 }
 
+TEST_CASE("chosen folder for songs: Save in the SONG window waits for a slow folder and for an earlier one")
+{
+    WaitingExport rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(150);
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Bus v2");
+    rig.settle();
+    REQUIRE(rig.keeper->isSaving());
+    rig.begin();
+    rig.saveInSongWindow("Bus v3");
+    rig.keeper->holdsSavesBack = false;
+    const auto endExport = [&rig] {
+        rig.slow.answer();
+        rig.settle();
+        REQUIRE(rig.windows->isOpen());
+        rig.windows->cancel();
+        rig.settle();
+    };
+    SUBCASE("the folder answers first")
+    {
+        endExport();
+        CHECK(rig.saves() == "Bus v2.rib");
+        rig.keeper->endSaveWell();
+        rig.settle();
+    }
+    SUBCASE("the earlier one ends first")
+    {
+        rig.keeper->endSaveWell();
+        rig.waitFor([&rig] { return !rig.keeper->isWaiting(); });
+        CHECK(rig.saves() == "Bus v2.rib");
+        endExport();
+    }
+    CHECK(rig.saves() == "Bus v2.rib, Bus v3.rib");
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Bus v2"))).song.tempo == Tempo{150});
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Bus v3"))).song.tempo == Tempo{97});
+    CHECK(rig.desk.file() == rig.song("Bus v3"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.question() == nullptr);
+}
+
 TEST_CASE("chosen folder for songs: a Save in the SONG window that waits never saves another song")
 {
     WaitingExport rig;
