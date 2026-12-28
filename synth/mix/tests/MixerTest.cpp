@@ -38,7 +38,12 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(song, framesPerStep(song.tempo, sampleRate), tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(settingsNow(), tracks, silence.blocks(frames), {left, right});
+    }
+
+    MixSettings settingsNow() const
+    {
+        return {song.tracks, song.effects, song.masterVolume, framesPerStep(song.tempo, sampleRate)};
     }
 
     Song song;
@@ -166,19 +171,18 @@ TEST_CASE("the master volume turns the whole mix down, but not the level of a tr
     CHECK(silent.mix(quiet).left == 0.0f);
 }
 
-TEST_CASE("the metronome's click gets the master volume and the limiter, but no track's volume, and shows on no track")
+TEST_CASE("the metronome's click gets its own volume and the limiter, but no fader's, and shows on no track")
 {
     Desk desk(2000);
     desk.settings.fill({.volume = Volume{0}, .mute = true});
-    desk.master = Volume{50};
+    desk.master = Volume{0};
     const auto mixWith = [&desk](float loudness) {
         const std::vector<float> click(2000, loudness);
-        const Levels levels = desk.mixer.mix(desk.song,
-            framesPerStep(desk.song.tempo, sampleRate),
+        const Levels levels = desk.mixer.mix(desk.settingsNow(),
             desk.buffers.blocks(2000),
             desk.silence.blocks(2000),
             {desk.left, desk.right},
-            click);
+            {click, Volume{50}});
         CHECK(std::ranges::all_of(levels.tracks, [](float level) { return level == 0.0f; }));
         CHECK(desk.right == desk.left);
         return desk.left.back();
@@ -198,6 +202,58 @@ TEST_CASE("a moved master volume is followed smoothly and exactly")
     CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
     CHECK(steepest(desk.left) < before / 800);
     CHECK(desk.left.back() == 0.0f);
+}
+
+TEST_CASE("a new start in the same song has its volumes at once, but no jump in the echoes that ring on")
+{
+    Desk desk(2000);
+    desk.song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .highCut = HighCut{HighCut::highest}};
+    const auto steady = [](int) { return 0.1; };
+    const auto nothing = [](int) { return 0.0; };
+    const int latest = Limiter::delayFrames(sampleRate);
+
+    SUBCASE("nothing rings")
+    {
+        desk.mix(steady);
+        const float before = desk.left.back();
+        desk.master = Volume{50};
+        desk.mixer.startAfresh();
+        desk.mix(steady);
+        CHECK(desk.left[static_cast<std::size_t>(latest)] == doctest::Approx(before / 2));
+    }
+    SUBCASE("echoes ring")
+    {
+        desk.settings[0].sends[0] = Volume{100};
+        for (int block = 0; block < 12; ++block) // The echo comes after 22050 samples.
+            desk.mix(steady);
+        desk.mix(nothing);
+        const float echo = desk.left.back();
+        REQUIRE(echo > 0.01f);
+        desk.master = Volume{50};
+        SUBCASE("and go on")
+        {
+            desk.mixer.startAfresh();
+            desk.mix(nothing);
+            CHECK(steepest(desk.left) < echo / 100);
+            CHECK(desk.left.back() == doctest::Approx(echo / 2).epsilon(0.01));
+        }
+        SUBCASE("and end")
+        {
+            desk.mixer.endEffects();
+            desk.mixer.startAfresh();
+            desk.mix(nothing);
+            CHECK(steepest(desk.left) < echo / 100);
+            CHECK(desk.left.back() == 0.0f);
+        }
+        SUBCASE("and end, while a first note starts at its level")
+        {
+            desk.mixer.endEffects();
+            desk.mixer.startAfresh();
+            desk.mix(steady);
+            const int fadeIsOver = latest + 250; // A volume on its way would take 882 samples.
+            CHECK(desk.left[static_cast<std::size_t>(fadeIsOver)] == doctest::Approx(desk.left.back()));
+        }
+    }
 }
 
 TEST_CASE("the limiter leaves a loud mix alone that the master volume turns down enough")

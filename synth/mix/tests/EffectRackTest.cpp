@@ -35,8 +35,8 @@ struct Rack {
                     std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
             std::vector<float> outLeft(blockFrames);
             std::vector<float> outRight(blockFrames);
-            rack.addTo({outLeft, outRight}, tracks, song, step);
-            rack.addEarlierSongTo({outLeft, outRight});
+            rack.addTo({outLeft, outRight}, tracks, song.effects, song.tracks, step);
+            rack.addEndsTo({outLeft, outRight});
             left.insert(left.end(), outLeft.begin(), outLeft.end());
         }
         return left;
@@ -123,7 +123,7 @@ TEST_CASE("an effect that is taken out, switched off or ended fades in 5 ms and 
         rack.delay().isOn = false;
         isGone = true;
     }
-    SUBCASE("ended") { rack.rack.end(); }
+    SUBCASE("ended") { rack.rack.end(1); }
     SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
 
     const auto after = rack.play(step - 100);
@@ -164,7 +164,7 @@ TEST_CASE("a sound that goes on over an end comes back without a jump at its sta
         .highCut = HighCut{HighCut::highest},
         .volume = Volume{100}};
     rack.level();
-    rack.rack.end();
+    rack.rack.end(1);
     CHECK(steepest(rack.play(4 * step)) < 0.01f);
 }
 

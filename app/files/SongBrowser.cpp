@@ -317,11 +317,17 @@ void SongBrowser::markOpenSong(std::vector<Path> rows)
     changes.sendChangeMessage();
 }
 
-bool SongBrowser::hasOtherSong(const juce::String& name) const
+std::filesystem::path SongBrowser::folderToSaveIn() const
 {
-    return !openFile.empty() && folder == openFile.parent_path() && std::ranges::any_of(all, [&](const Row& row) {
-        return row.kind == Row::Kind::song && !isOpenSong(row) && isSameName(row.name.toStdString(), name.toStdString());
+    return isRead && !showsDrives && !isLost && trouble.isEmpty() ? folder : Path{};
+}
+
+const SongBrowser::Row* SongBrowser::otherSongCalled(const juce::String& name) const
+{
+    const auto found = std::ranges::find_if(all, [&, wanted = name.toStdString()](const Row& row) {
+        return row.kind == Row::Kind::song && !isOpenSong(row) && isSameFileName(row.name.toStdString(), wanted);
     });
+    return found != all.end() ? &*found : nullptr;
 }
 
 // The chosen row
@@ -351,19 +357,23 @@ void SongBrowser::openChosen()
     else if (row != nullptr && row->kind != Row::Kind::song)
         goTo(Path{row->path});
     else
-        check([this](const juce::File& song) { desk.open(song); }, false);
+        check(row, [this](const juce::File& song) { desk.open(song); }, Reason::open);
 }
 
 void SongBrowser::deleteChosen()
 {
-    check([this](const juce::File& song) { desk.deleteSong(song); }, true);
+    check(chosen(), [this](const juce::File& song) { desk.deleteSong(song); }, Reason::remove);
+}
+
+void SongBrowser::overwrite(const Row& song, const juce::String& remark)
+{
+    check(&song, [this, remark](const juce::File& file) { desk.overwrite(file, remark); }, Reason::overwrite);
 }
 
 // What comes after this uses the thread that saves, so a drive that does not answer must not get that far. And another
 // program can have renamed or deleted the song.
-void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDelete)
+void SongBrowser::check(const Row* row, std::function<void(const juce::File&)> then, Reason reason)
 {
-    const auto* row = chosen();
     if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row))
         return;
     forSong.begin(disk);
@@ -375,7 +385,7 @@ void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDele
                 found.isOpen = leadsToOpenSong(drive, found.file, open);
             return found;
         },
-        [this, then = std::move(then), isDelete, open = openFile](const Checked& found) {
+        [this, then = std::move(then), reason, open = openFile](const Checked& found) {
             forSong.end();
             changes.sendChangeMessage();
             const auto file = fileOf(found.file);
@@ -383,9 +393,9 @@ void SongBrowser::check(std::function<void(const juce::File&)> then, bool isDele
                 refresh();
                 return desk.ask(questions::songIsGone(file.getFileName()), {});
             }
-            if (isDelete && found.isOpen == LeadsToOpenSong::yes)
+            if (reason != Reason::open && found.isOpen == LeadsToOpenSong::yes)
                 return refresh(); // Then it is marked.
-            if (isDelete && found.isOpen == LeadsToOpenSong::nobodyKnows)
+            if (reason == Reason::remove && found.isOpen == LeadsToOpenSong::nobodyKnows)
                 return desk.ask(questions::couldNotDelete(file.getFileName()), {});
             then(found.isOpen == LeadsToOpenSong::yes ? fileOf(open) : file);
         });

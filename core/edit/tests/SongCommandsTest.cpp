@@ -362,6 +362,39 @@ TEST_CASE("a pattern can be copied into a column of its own, between two others 
         checkCopying(copying, [&](auto kind) { return copyPatternBetween(copying.from, copying.to, kind); });
 }
 
+TEST_CASE("a clone gets the automation notes too, and changing them in one leaves the other alone")
+{
+    Song song = laidOut("0/1 2").song();
+    const Automation back{{{2, 5}, {.changes = {{"master.volume", 30.0}}, .glide = true}}};
+    song.findPattern(numbered(1))->automation = back;
+    Editor editor(std::move(song));
+    REQUIRE(editor.apply(copyPattern({0, 1})).ok());
+    CHECK(pattern(editor, 3).automation == back);
+    CHECK(pattern(editor, 3).slots == pattern(editor, 1).slots);
+
+    const Command changeTheClone{"Automation", 0, [](Song& changed) -> Status {
+        changed.findPattern(numbered(3))->automation[{2, 5}].changes["master.volume"] = 70.0;
+        return Done{};
+    }};
+    REQUIRE(editor.apply(changeTheClone).ok());
+    CHECK(pattern(editor, 3).automation != back);
+    CHECK(pattern(editor, 1).automation == back);
+
+    // A clone that a song has no room for is refused as a whole.
+    song = editor.song();
+    for (int number = 0; number < 200; ++number) {
+        const PatternId id = numbered(10 + number);
+        Pattern& added = song.patterns.emplace_back(Pattern{.id = id});
+        for (int slot = 0; slot < 100 && number * 100 + slot < mostAutomationNotes - 2; ++slot)
+            added.automation[{slot / stepCount, slot % stepCount}];
+        song.order.at(0).at(0) = id;
+    }
+    REQUIRE(findProblem(song) == std::nullopt);
+    Editor full(song);
+    CHECK(full.apply(copyPattern({0, 0})).error().message == "A song can have 20000 automation notes at most.");
+    CHECK(full.song() == song);
+}
+
 TEST_CASE("a copy that goes right after its own column gives the same song as a clone that finds the next slot taken")
 {
     const Editor before = laidOut("0/1/2/3 4/5/6/7");

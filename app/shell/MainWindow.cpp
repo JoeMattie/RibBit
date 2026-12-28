@@ -57,7 +57,7 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
 /// so while the key is held.
 bool MainWindow::keyPressed(const juce::KeyPress&)
 {
-    return isRepeatOfHeldKey();
+    return isRepeatOfHeldKey().value_or(false);
 }
 
 void MainWindow::closeButtonPressed()

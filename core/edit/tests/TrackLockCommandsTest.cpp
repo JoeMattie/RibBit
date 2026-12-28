@@ -232,6 +232,26 @@ TEST_CASE("a pattern that stands nowhere while Track Lock is on keeps its instru
     CHECK(storedIn(editor.song(), 2) == Instruments{20, 20, 20, 20});
 }
 
+TEST_CASE("automation notes are in every copy that switching Track Lock off makes, and Undo takes the copies away")
+{
+    Song song = songWith(2, {"0.01"});
+    const Automation back{{{1, 3}, {.changes = {{"own_instrument.2.cutoff", 500.0}, {"track.9.mute", "on"}}, .glide = true}},
+                          {{3, 31}, {.changes = {{"master.volume", 40.0}}}}};
+    song.patterns[0].automation = back;
+    Editor editor{std::move(song)};
+    switchOn(editor);
+    const Song locked = editor.song();
+    CHECK(locked.patterns[0].automation == back);
+
+    REQUIRE(editor.apply(switchTrackLockOff()).ok());
+    CHECK(orderOf(editor.song()) == Order{"0.21"});
+    CHECK(editor.song().findPattern(patternWithNumber(0))->automation == back);
+    CHECK(editor.song().findPattern(patternWithNumber(2))->automation == back);
+    CHECK(editor.song().findPattern(patternWithNumber(1))->automation.empty());
+    REQUIRE(editor.undo());
+    CHECK(editor.song() == locked);
+}
+
 TEST_CASE("switching Track Lock to what it is already changes nothing")
 {
     Editor editor{songWith(1, {"0.0."})};

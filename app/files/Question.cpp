@@ -428,6 +428,26 @@ Question nothingToExport(const Error& why)
     return message("There is nothing to export yet.", toText(why.message));
 }
 
+Question exportFolderIsGone(const juce::File& chosen, const juce::File& usual)
+{
+    return {.title = "The folder for your exports is not there.",
+            .text = chosen.getFullPathName() +
+                    " cannot be reached. Until it is back, new exports go to the usual folder: " +
+                    usual.getFullPathName() + ".",
+            .lines = {},
+            .answers = {{"Try again"}, {"OK"}},
+            .escape = 1};
+}
+
+Question folderNotUsed(const juce::File& folder, const juce::String& why)
+{
+    return {.title = "This folder cannot be used.",
+            .text = folder.getFullPathName() + "\n" + why + "\nNothing has changed.",
+            .lines = {},
+            .answers = {{"Other folder"}, {"Cancel"}},
+            .escape = 1};
+}
+
 Question exportSong(const ExportOffer& offer)
 {
     return {.title = "Export WAV, MP3 or MIDI",
@@ -887,6 +907,16 @@ Question soundGotOtherName(const juce::String& name, const juce::String& newName
 {
     return message("The new sound is called " + quoted(newName) + ".",
                    "You already have a sound called " + quoted(name) + ", and it was not replaced.");
+}
+
+Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
+{
+    // The title has only one line, which cuts a long name. So the text says again which song is lost.
+    return {.title = "Replace " + quoted(other) + " with your song " + quoted(openSong) + "?",
+            .text = ("The old " + quoted(other) + " is lost then.\n" + remark).trim(),
+            .lines = {},
+            .answers = {{"Overwrite", true}, {"Cancel"}},
+            .escape = 1};
 }
 
 Question songNotRenamed(const juce::String& title, const Error& error)

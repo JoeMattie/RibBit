@@ -15,11 +15,6 @@ juce::String withHomeSetting(const juce::String& setting)
     return setting + "WithHome";
 }
 
-bool isInside(const juce::File& folder, const juce::File& home)
-{
-    return home != juce::File{} && (folder == home || folder.isAChildOf(home));
-}
-
 bool isHome(const juce::File& folder)
 {
     return realDisk().look(noteIn(pathTo(folder))) == Found::file;
@@ -27,7 +22,7 @@ bool isHome(const juce::File& folder)
 
 juce::File inOwnHome(const juce::File& folder, const juce::File& home, const juce::File& homeInDocuments)
 {
-    if (home == juce::File{} || folder == juce::File{} || isInside(folder, home))
+    if (home == juce::File{} || folder == juce::File{} || liesIn(folder, home))
         return folder;
     const auto other = homeAround(folder, homeInDocuments);
     return other == juce::File{} ? folder : home.getChildFile(folder.getRelativePathFrom(other));
@@ -47,30 +42,45 @@ void LastFolders::remember(const juce::String& setting, const juce::File& used)
     const auto folder = used.getParentDirectory();
     if (home == juce::File{})
         return settings.setValue(setting, folder.getFullPathName());
-    settings.setValue(withHomeSetting(setting),
-                      isInside(folder, home) ? folder.getRelativePathFrom(home).replaceCharacter('\\', '/')
-                                             : folder.getFullPathName() + "\n" + home.getFullPathName());
+    settings.setValue(withHomeSetting(setting), liesIn(folder, home)
+                                                    ? folder.getRelativePathFrom(home).replaceCharacter('\\', '/')
+                                                    : folder.getFullPathName() + "\n" + home.getFullPathName());
 }
 
-std::function<juce::File()> LastFolders::find(const juce::String& setting) const
+void LastFolders::forget(const juce::String& setting)
+{
+    settings.removeValue(home == juce::File{} ? setting : withHomeSetting(setting));
+}
+
+LastFolders::Kept LastFolders::read(const juce::String& setting) const
 {
     const auto all = settings.getValue(home == juce::File{} ? setting : withHomeSetting(setting));
     const auto path = home == juce::File{} ? all : all.upToFirstOccurrenceOf("\n", false, false);
     const auto chosenIn = all.fromFirstOccurrenceOf("\n", false, false);
     if (home != juce::File{} && path.isNotEmpty() && chosenIn.isEmpty())
-        return [folder = home.getChildFile(path)] { return folder; };
+        return {home.getChildFile(path), true};
     const auto counts = home == juce::File{} || chosenIn == home.getFullPathName();
-    if (!counts || !juce::File::isAbsolutePath(path))
-        return [] { return juce::File{}; };
-    const auto folder = juce::File{path};
-    if (isInside(folder, homeForNewFiles))
-        return [folder] { return folder; };
-    return [folder, own = home, documents = homeInDocuments] { return inOwnHome(folder, own, documents); };
+    return {counts && juce::File::isAbsolutePath(path) ? juce::File{path} : juce::File{}, false};
+}
+
+std::function<juce::File()> LastFolders::find(const juce::String& setting) const
+{
+    const auto kept = read(setting);
+    if (kept.isFromHome || kept.folder == juce::File{} || liesIn(kept.folder, homeForNewFiles))
+        return [folder = kept.folder] { return folder; };
+    return
+        [folder = kept.folder, own = home, documents = homeInDocuments] { return inOwnHome(folder, own, documents); };
+}
+
+juce::File LastFolders::findInside(const juce::File& folder, const juce::String& setting) const
+{
+    const auto last = read(setting).folder;
+    return liesIn(last, folder) ? last : juce::File{};
 }
 
 juce::File LastFolders::forNewFiles(const juce::File& folder) const
 {
-    if (homeForNewFiles != home && isInside(folder, home)) // Nobody may have been able to leave a note in it.
+    if (homeForNewFiles != home && liesIn(folder, home)) // Nobody may have been able to leave a note in it.
         return homeForNewFiles.getChildFile(folder.getRelativePathFrom(home));
     return inOwnHome(folder, homeForNewFiles, homeInDocuments);
 }
@@ -82,10 +92,10 @@ juce::File LastFolders::besides(const juce::File& file) const
 
 juce::File homeAround(const juce::File& folder, const juce::File& homeInDocuments)
 {
-    if (isInside(folder, homeInDocuments))
+    if (liesIn(folder, homeInDocuments))
         return homeInDocuments;
     const auto realDocuments = fileOf(realDisk().resolved(pathTo(homeInDocuments)));
-    if (homeInDocuments != juce::File{} && isInside(folder, realDocuments))
+    if (homeInDocuments != juce::File{} && liesIn(folder, realDocuments))
         return realDocuments;
     auto around = folder;
     while (!isHome(around) && !around.isRoot())

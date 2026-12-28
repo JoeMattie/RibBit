@@ -167,6 +167,51 @@ TEST_CASE("a jump and the next round of a loop leave the echoes alone")
     CHECK(playing.loudestIn(2 * step) > 0.02f);
 }
 
+TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends as they are")
+{
+    const Song song = shortNoteWithEchoes();
+    Song automated = song;
+    AutomationNote& change = automated.patterns[0].automation[{0, 0}];
+    SUBCASE("of another track")
+    {
+        change.changes = {{"track.2.volume", 10.0}};
+        CHECK(soundOf(automated, 10 * step) == soundOf(song, 10 * step));
+    }
+    SUBCASE("of this track")
+    {
+        change.changes = {{"track.1.volume", 0.0}};
+        const auto sound = soundOf(automated, 10 * step);
+        CHECK(std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; }));
+    }
+}
+
+TEST_CASE("in a song with automation, a jump leaves the echoes alone, and the first key after Stop ends them")
+{
+    Song song = shortNoteWithEchoes();
+    song.patterns[0].automation[{0, 2}].changes = {{"master.volume", 60.0}};
+    song.patterns.push_back({.id = PatternId{5}});
+    song.order.push_back(Column::with(PatternId{5}));
+    Playing playing(song);
+    playing.playUpToFirstEcho(song);
+    SUBCASE("a jump")
+    {
+        playing.player.jumpToPlace(1);
+        playing.record(3 * step);
+        CHECK(playing.loudestIn(2 * step) > 0.02f);
+    }
+    SUBCASE("a key after Stop")
+    {
+        playing.player.stop();
+        playing.record(100);
+        playing.player.sound(1, Note{}, 1);
+        const auto heard = playing.record(6 * step);
+        Playing fresh(song);
+        fresh.player.sound(1, Note{}, 1);
+        const auto wanted = fresh.record(6 * step);
+        CHECK(std::equal(heard.begin() + 1000, heard.end(), wanted.begin() + 1000));
+    }
+}
+
 TEST_CASE("Play from a step and another song end the echoes that still ring")
 {
     const Song song = shortNoteWithEchoes();

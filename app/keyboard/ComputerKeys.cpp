@@ -100,9 +100,9 @@ bool isFromNumberPad(int)
 {
     return false;
 }
-bool isRepeatOfHeldKey()
+std::optional<bool> isRepeatOfHeldKey()
 {
-    return false;
+    return std::nullopt;
 }
 AccentKeys::AccentKeys() = default;
 AccentKeys::~AccentKeys() = default;
