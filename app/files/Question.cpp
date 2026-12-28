@@ -1051,6 +1051,18 @@ Question oldSkinStays(const juce::String& oldName, const juce::String& newName)
 Question skinGotOtherName(const juce::String& name, const juce::String& newName)
 {
     return message("The skin is saved as " + quoted(newName) + ".",
+                   "Another skin has the name " + quoted(name) + " already. It stays as it is.");
+}
+
+Question skinGotNewFile(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "The file of " + quoted(name) + " was not there any more, so it has a new one.");
+}
+
+Question oldFileOfSkinStays(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
                    "The file of " + quoted(name) +
                        " comes from a newer version, was damaged, or was changed by something else. It stays as it "
                        "is.");

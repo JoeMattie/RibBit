@@ -141,14 +141,14 @@ TEST_CASE("the words in the boxes of the Mixer can be read on the filled part to
     }
 }
 
-TEST_CASE("the keys of the keyboards stay black and white in a light skin, and the logo keeps a dark plate")
+TEST_CASE("the keys of the keyboards stay black and white in a light skin")
 {
     for (const auto& [name, usual] : readyMadeSkins()) {
         CAPTURE(name);
         auto own = lightOne();
         own.madeFrom = name;
         const auto skin = skinOf(own);
-        for (const auto dark : {skin.blackKey, skin.rowKeyDark, skin.behindKeys, skin.behindSmallKeys, skin.logoPlate})
+        for (const auto dark : {skin.blackKey, skin.rowKeyDark, skin.behindKeys, skin.behindSmallKeys})
             CHECK(contrast(dark, juce::Colours::white) >= 10.0);
         for (const auto white : {&look::Skin::whiteKey, &look::Skin::topKeyLight, &look::Skin::bottomKeyLight})
             CHECK(skin.*white == usual.*white);

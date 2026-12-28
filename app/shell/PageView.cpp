@@ -171,13 +171,17 @@ public:
 
     void takeSkin(const juce::File& file)
     {
-        context.ownSkins.bring(file, [here = SafePointer<Page>{this}](const look::OwnSkin& skin) {
+        context.ownSkins.bring(file, [here = SafePointer<Page>{this}](const std::filesystem::path& brought) {
             if (here != nullptr)
-                beforeLeavingSkin(here->context, [here, skin] {
+                beforeLeavingSkin(here->context, [here, brought] {
                     if (here == nullptr)
                         return;
-                    look::choose(skin, here->context.settings, *here->getTopLevelComponent());
-                    here->context.ownSkins.changes.sendChangeMessage(); // The settings can be open.
+                    auto& ownSkins = here->context.ownSkins;
+                    const auto* kept = ownSkins.find(brought); // Saving the old one can have changed this very file.
+                    if (kept == nullptr)
+                        return;
+                    look::choose(kept->withFile(), here->context.settings, *here->getTopLevelComponent());
+                    ownSkins.changes.sendChangeMessage(); // The settings can be open.
                 });
         });
     }

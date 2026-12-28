@@ -52,11 +52,10 @@ constexpr std::array followers{Follower{&Skin::active, &Skin::ribbitGreen},
                                Follower{&Skin::emptyPlace, &Skin::page},
                                Follower{&Skin::behindSongPicture, &Skin::page}};
 
-// The same, but it stays dark: black keys, what is between the white ones, and the plate behind the logo.
+// The same, but it stays dark: black keys, and what is between the white ones.
 constexpr std::array darkFollowers{Follower{&Skin::blackKey, &Skin::page}, Follower{&Skin::rowKeyDark, &Skin::page},
                                    Follower{&Skin::behindKeys, &Skin::page},
-                                   Follower{&Skin::behindSmallKeys, &Skin::panel},
-                                   Follower{&Skin::logoPlate, &Skin::panel}};
+                                   Follower{&Skin::behindSmallKeys, &Skin::panel}};
 constexpr double brightestOfDark = 0.3; // Lightness in OKLab
 
 struct Words {
