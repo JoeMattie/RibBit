@@ -220,6 +220,11 @@ TEST_CASE("a solo counts for the sound that it names, whichever song is in view"
 TEST_CASE("after any silence a song sounds just as if it had been worked out all the time")
 {
     Song song = songWithNotes(40);
+    SUBCASE("with echoes") {}
+    SUBCASE("with a compressor that lets go long after the last sound")
+    {
+        song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    }
     Rig rig(song);
     SongPlayer player(sampleRate);
     Sound expected;

@@ -44,7 +44,18 @@ struct HeardFilter {
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
 };
 
-using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter>;
+struct HeardCompressor {
+    HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
+    HeardValue ratio;     ///< At 4, a quarter of the decibels over the threshold is left. At 1, all of them.
+    HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
+    HeardValue release;   ///< The same for the way back.
+    HeardValue gain;      ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
+};
+
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardCompressor>;
 
 /// Everything that the rack goes by.
 struct HeardRack {
@@ -55,6 +66,7 @@ struct HeardRack {
 HeardDelay asHeard(const Delay& delay);
 HeardReverb asHeard(const Reverb& reverb);
 HeardFilter asHeard(const TrackFilter& filter);
+HeardCompressor asHeard(const Compressor& compressor);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);

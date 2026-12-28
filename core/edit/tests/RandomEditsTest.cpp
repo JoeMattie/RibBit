@@ -153,6 +153,8 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{

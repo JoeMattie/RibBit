@@ -63,6 +63,7 @@ void Mixer::leaveSong()
 
 void Mixer::startAfresh()
 {
+    effects.startAfresh();
     isFirstMix = true;
     masterJumps = !effects.isRinging();
 }

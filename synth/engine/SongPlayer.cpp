@@ -81,8 +81,8 @@ bool SongPlayer::isAtRest() const
 {
     const auto sounds = [](const SoundedNote& note) { return note.state != Sounding::nothing; };
     const bool isBusy = sequencer.state() == PlayState::playing || !waiting.empty() || heard.hasChanges();
-    return !isBusy && isSilent() && metronome.isSilent() && std::ranges::none_of(sounded, sounds)
-        && std::ranges::none_of(previews, sounds);
+    return !isBusy && synth.isSilent() && mixer.isAtRest() && metronome.isSilent()
+        && std::ranges::none_of(sounded, sounds) && std::ranges::none_of(previews, sounds);
 }
 
 bool SongPlayer::takeRefusal()

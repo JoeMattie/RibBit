@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <functional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -279,4 +280,65 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     TrackFilter highest = good;
     highest.resonance = Resonance{100};
     check("\"resonance\": 67", "\"resonance\": 101", "resonance", highest);
+}
+
+TEST_CASE("a song with a compressor opens, and is written back as it is")
+{
+    const std::string text = test::songWithCompressor();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{45}, CompressorRelease{678},
+            CompressorGain{15}, false}});
+}
+
+TEST_CASE("only a song with a compressor gets the number of the compressor, also beside a filter")
+{
+    CHECK(compressorVersion > filterVersion);
+    CHECK(songFile.version >= compressorVersion);
+    Song song = opened(test::songWithFilter()).song;
+    song.effects[3] = Compressor{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(compressorVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+}
+
+TEST_CASE("each half of a ratio and each half decibel of a compressor comes back from the file as it was")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    for (int half = 0; half <= CompressorGain::highest; ++half) {
+        song.effects[7] = Compressor{.ratio = CompressorRatio::clamped(half), .gain = CompressorGain{half}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a compressor that another program has written wrong are repaired")
+{
+    const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Compressor&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithCompressor(), right, wrong));
+        Compressor expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"threshold\": -23", "\"threshold\": 1", "threshold",
+        [](Compressor& compressor) { compressor.threshold = CompressorThreshold{0}; });
+    check("\"ratio\": 3.5", "\"ratio\": 0", "ratio",
+        [](Compressor& compressor) { compressor.ratio = CompressorRatio{CompressorRatio::lowest}; });
+    check("\"ratio\": 3.5", "\"ratio\": 3.6", "ratio", [](Compressor&) {});
+    check("\"ratio\": 3.5", "\"ratio\": \"4:1\"", "ratio",
+        [](Compressor& compressor) { compressor.ratio = Compressor{}.ratio; });
+    check("\"attack_ms\": 45", "\"attack_ms\": 0", "attack_ms",
+        [](Compressor& compressor) { compressor.attack = CompressorAttack{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": 5000", "release_ms",
+        [](Compressor& compressor) { compressor.release = CompressorRelease{2000}; });
+    check("\"gain\": 7.5", "\"gain\": 1e300", "gain",
+        [](Compressor& compressor) { compressor.gain = CompressorGain{48}; });
 }

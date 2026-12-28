@@ -33,6 +33,8 @@ int versionFor(const Effect& effect)
         return reverbVersion;
     if (std::holds_alternative<TrackFilter>(effect))
         return filterVersion;
+    if (std::holds_alternative<Compressor>(effect))
+        return compressorVersion;
     return effectsVersion;
 }
 
@@ -57,6 +59,7 @@ private:
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
     void writeEffect(const TrackFilter& filter);
+    void writeEffect(const Compressor& compressor);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
@@ -272,6 +275,21 @@ void FileWriter::writeEffect(const TrackFilter& filter)
     text("type", nameInFile(filter.type));
     whole("cutoff", filter.cutoff.value());
     whole("resonance", filter.resonance.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Compressor& compressor)
+{
+    writeKind("compressor", compressor.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("threshold", compressor.threshold.value());
+    json.name("ratio");
+    json.number(compressor.ratio.value() / 2.0);
+    whole("attack_ms", compressor.attack.value());
+    whole("release_ms", compressor.release.value());
+    json.name("gain");
+    json.number(compressor.gain.value() / 2.0);
     json.endObject();
 }
 

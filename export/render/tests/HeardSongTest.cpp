@@ -131,6 +131,12 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TrackFilter{.type = TrackFilter::Type::high};
     CHECK(exported(song).left != dry.left);
+    constexpr Compressor strongest{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    song.effects[0] = strongest;
+    CHECK(exported(song).left != dry.left);
+    CHECK(exported(song).left.size() == dry.left.size());
+    song.effects[0] = Compressor{.threshold = strongest.threshold, .ratio = strongest.ratio, .isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }

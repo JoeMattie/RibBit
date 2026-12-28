@@ -69,17 +69,17 @@ TrackFilter::Type readFilterType(FieldReader& fields, TrackFilter::Type fallback
     return fallback;
 }
 
-/// The file has steps with one decimal place, and the song has tenths of a step.
-ReverbGapSteps readGapSteps(FieldReader& fields, ReverbGapSteps fallback)
+/// For a number that the file has with its decimals, while the song counts in parts of 1, such as tenths of a step.
+template <typename Number>
+Number readParts(FieldReader& fields, std::string_view name, Number fallback, double partsInOne)
 {
-    constexpr std::string_view name = "gap_steps";
     const JsonValue value = fields.any(name);
-    const auto steps = value.number();
-    const double tenths = std::clamp<double>(
-        std::round(10 * steps.value_or(fallback.value() / 10.0)), ReverbGapSteps::lowest, ReverbGapSteps::highest);
-    if (value.exists() && (!steps || *steps != tenths / 10))
+    const auto number = value.number();
+    const double parts = std::clamp<double>(
+        std::round(partsInOne * number.value_or(fallback.value() / partsInOne)), Number::lowest, Number::highest);
+    if (value.exists() && (!number || *number != parts / partsInOne))
         fields.markRepaired(name);
-    return ReverbGapSteps(static_cast<int>(tenths));
+    return Number(static_cast<int>(parts));
 }
 
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
@@ -107,6 +107,7 @@ private:
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
+    Compressor readCompressor(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -345,6 +346,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readReverb(part, fields.object("settings")));
     if (kind.text() == "filter")
         return withSwitch(readFilter(part, fields.object("settings")));
+    if (kind.text() == "compressor")
+        return withSwitch(readCompressor(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -379,7 +382,7 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     reverb.length = fields.bounded("length_ms", reverb.length);
     reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
     reverb.gap = fields.bounded("gap_ms", reverb.gap);
-    reverb.gapSteps = readGapSteps(fields, reverb.gapSteps);
+    reverb.gapSteps = readParts(fields, "gap_steps", reverb.gapSteps, 10);
     reverb.lowCut = fields.bounded("low_cut", reverb.lowCut);
     reverb.highCut = fields.bounded("high_cut", reverb.highCut);
     reverb.volume = fields.bounded("volume", reverb.volume);
@@ -398,6 +401,21 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
     filter.resonance = fields.bounded("resonance", filter.resonance);
     notes.add(part, fields);
     return filter;
+}
+
+Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
+{
+    Compressor compressor;
+    if (!source.exists())
+        return compressor;
+    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain"});
+    compressor.threshold = fields.bounded("threshold", compressor.threshold);
+    compressor.ratio = readParts(fields, "ratio", compressor.ratio, 2);
+    compressor.attack = fields.bounded("attack_ms", compressor.attack);
+    compressor.release = fields.bounded("release_ms", compressor.release);
+    compressor.gain = readParts(fields, "gain", compressor.gain, 2);
+    notes.add(part, fields);
+    return compressor;
 }
 
 void SongReader::readMaster()

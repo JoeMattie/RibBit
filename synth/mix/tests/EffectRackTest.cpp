@@ -284,3 +284,36 @@ TEST_CASE("a reverb that is switched off rings out and takes nothing in any more
     CHECK(rack.rack.isSilent());
     CHECK(isAllZero(rack.play(step)));
 }
+
+TEST_CASE("a compressor starts afresh only when no filter rings on into it")
+{
+    Song song;
+    song.effects.fill(NoEffect{});
+    song.effects[0] = TrackFilter{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    song.tracks[0].sends[0] = song.tracks[0].sends[1] = Volume{100};
+    constexpr int blockFrames = 480;
+    EffectRack rack(sampleRate, blockFrames);
+    TrackBuffers buffers(blockFrames);
+    TrackBuffers noBuffers(blockFrames);
+    const auto play = [&](float level) {
+        const TrackBlocks earlier = noBuffers.blocks(blockFrames);
+        const TrackBlocks tracks = buffers.blocks(blockFrames);
+        for (const TrackBlocks* blocks : {&earlier, &tracks})
+            for (const StereoBlock& block : *blocks)
+                block.clear();
+        std::ranges::fill(tracks[0].left, level);
+        rack.filter(tracks, earlier, rackOf(song));
+    };
+    for (int block = 0; block < 20; ++block)
+        play(0.3f);
+    play(0);
+    REQUIRE(rack.isRinging());
+    rack.startAfresh();
+    for (int block = 0; block < 1000 && rack.isRinging(); ++block)
+        play(0);
+    REQUIRE(rack.isSilent());
+    CHECK_FALSE(rack.isAtRest());
+    rack.startAfresh();
+    CHECK(rack.isAtRest());
+}

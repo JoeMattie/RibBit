@@ -148,6 +148,12 @@ float CompressorEffect::squash(float level)
     return squashed;
 }
 
+void CompressorEffect::startAfresh()
+{
+    peak = RecentPeak(sampleRate);
+    measured = wanted = squashed = 0;
+}
+
 bool CompressorEffect::isAtRest() const
 {
     return squashed == 0 && wanted == 0 && peak.isNothing();

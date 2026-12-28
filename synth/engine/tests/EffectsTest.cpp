@@ -346,6 +346,62 @@ TEST_CASE("the echoes of a track have its filtered sound, wherever the filter st
     CHECK(soundOf(song, 6 * step) == filterLast);
 }
 
+TEST_CASE("a compressor squashes the tracks that go through it, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    const auto held = [](const std::vector<float>& sound) { return loudest(std::span(sound).subspan(600)); };
+    Compressor strong{
+        .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .attack = CompressorAttack{1}};
+    song.effects[4] = strong;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(held(soundOf(song, 2 * step)) < 0.2f * held(dry));
+    strong.isOn = false;
+    song.effects[4] = strong;
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.effects[4] = Compressor{.threshold = strong.threshold, .ratio = CompressorRatio{CompressorRatio::lowest}};
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("a track goes through a filter and a compressor in the order of their places, and before all echoes")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .attack = CompressorAttack{1}};
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() < 0.5f * before);
+    const std::vector<float> echoFirst = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == echoFirst);
+
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{200}};
+    const std::vector<float> filterLast = soundOf(song, step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("each Play out of silence sounds the same, although a compressor takes long to let go")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(step);
+    REQUIRE(playing.player.isSilent());
+    REQUIRE_FALSE(playing.player.isAtRest());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
+}
+
 TEST_CASE("Play from a step and another song end the echoes that still ring")
 {
     const Song song = shortNoteWithEchoes();
