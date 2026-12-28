@@ -18,11 +18,15 @@ public:
         double skew = 1;
     };
 
-    // Without a name, an amount of 0 stays blank, so that the boxes in use stand out from the many that are not.
+    // Without a name, an amount of 0 stays blank, so that the boxes in use stand out from the many that are not. See
+    // showZero().
     SliderBox(const juce::String& label, const Range&, std::function<juce::String(int)> textOf);
 
     // Shows this instead of the amount, as long as nobody moves the box. For a setting that stands between two amounts.
     void showExactly(const juce::String& text);
+
+    // Says 0 faintly in a box without a name, to show that one can drag there.
+    void showZero(bool);
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
@@ -34,6 +38,7 @@ private:
     const juce::String label;
     juce::String exactText; // Of exactAmount. Empty when there is none.
     int exactAmount = 0;
+    bool saysZero = false;
     juce::Point<float> slipped; // The part of the movement that could still have been a tap.
     bool isMoving = false;      // Since the last press.
 
