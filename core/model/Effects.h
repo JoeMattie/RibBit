@@ -35,7 +35,7 @@ using EffectPlaces = std::array<Effect, effectPlaceCount>;
 /// An effect that is off keeps its settings and what the tracks send to it, and is heard like an empty place.
 inline bool isSwitchedOn(const Effect& effect)
 {
-    return std::visit([](const auto& kind) { return kind.isOn; }, effect);
+    return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
 /// FX 1 is a delay. Nothing is heard of it until a track sends to it.
