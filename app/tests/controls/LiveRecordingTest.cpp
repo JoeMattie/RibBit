@@ -447,6 +447,459 @@ TEST_CASE("notes that are played without a gap are all written")
     }
 }
 
+TEST_CASE("keys that come together are a chord by pitch, and each one has its own stop")
+{
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        RecordingRig rig(8);
+        rig.play();
+        rig.goTo(10);
+        rig.press(keys, true); // The higher one comes first.
+        rig.goTo(40);
+        rig.press(keys);
+        CHECK(rig.levelOf(1) > silent);
+        CHECK(rig.levelOf(2) > silent);
+        rig.goTo(260);
+        rig.letGo(keys);
+        rig.goTo(385);
+        rig.letGo(keys, true);
+        rig.goTo(510);
+        CHECK(rig.steps(1) == "n.-.....");
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch{48});
+        CHECK(rig.steps(2) == "n..-....");
+        CHECK(rig.noteAt(1, 0)->pitch == Pitch{52});
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("a chord is not torn when its keys come before and after the middle between two steps")
+{
+    for (const int first : {50, 180}) {
+        CAPTURE(first);
+        RecordingRig rig(8);
+        rig.play();
+        rig.goTo(first);
+        rig.touch(1, 48);
+        rig.goTo(first + 20);
+        rig.touch(2, 52);
+        rig.goTo(first + 40);
+        rig.touch(3, 55);
+        rig.goTo(first + 200);
+        for (const int track : {1, 2, 3})
+            CHECK(rig.steps(track) == (first == 50 ? "n......." : ".n......"));
+    }
+}
+
+TEST_CASE("a key that is added to held ones takes the next free row on its own step, and nothing moves")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 60);
+    rig.goTo(260);
+    rig.touch(2, 48);
+    rig.goTo(510);
+    rig.touch(3, 55);
+    rig.goTo(700);
+    CHECK(rig.steps(1) == "n.......");
+    CHECK(rig.steps(2) == "..n.....");
+    CHECK(rig.steps(3) == "....n...");
+    rig.lift(2);
+    rig.goTo(760);
+    rig.touch(2, 50); // The second row is free again.
+    rig.goTo(910);
+    CHECK(rig.steps(2) == "..n...n.");
+    CHECK(rig.steps(4) == "........");
+}
+
+TEST_CASE("keys that overlap for up to 100 ms are a melody on one row, and for longer they are a chord")
+{
+    for (const int overlap : {90, 160}) {
+        CAPTURE(overlap);
+        const bool isMelody = overlap == 90;
+        RecordingRig rig(8);
+        rig.play();
+        rig.goTo(10);
+        rig.touch(1, 48);
+        rig.goTo(260);
+        rig.touch(2, 52);
+        CHECK(rig.steps() == "n......."); // Not clear yet.
+        rig.goTo(260 + overlap);
+        rig.lift(1);
+        rig.goTo(510);
+        rig.lift(2);
+        CHECK(rig.steps(1) == (isMelody ? "n.n.-..." : "n..-...."));
+        CHECK(rig.steps(2) == (isMelody ? "........" : "..n.-..."));
+    }
+}
+
+TEST_CASE("the next note of a melody is heard once, and not what stood in its place")
+{
+    RecordingRig rig(8);
+    rig.put(0, 4, oldNote);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(440);
+    rig.touch(2, 52); // For step 5. It sounds on the second row, because the first one is taken.
+    rig.goTo(460);
+    rig.lift(1);
+    rig.goTo(850);
+    CHECK(rig.steps(1) == "n...n...");
+    CHECK(rig.levelOf(1) <= silent);
+    CHECK(rig.levelOf(2) > silent);
+}
+
+TEST_CASE("chords without a gap between them are written on the same rows")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.goTo(240);
+    rig.touch(4, 50);
+    rig.touch(5, 53);
+    rig.goTo(270);
+    for (const int finger : {1, 2, 3})
+        rig.lift(finger);
+    rig.goTo(480);
+    rig.lift(4);
+    rig.lift(5);
+    rig.goTo(510);
+    CHECK(rig.steps(1) == "n.n.-...");
+    CHECK(rig.steps(2) == "n.n.-...");
+    CHECK(rig.steps(3) == "n.-....."); // Its key had no other one after it.
+    CHECK(rig.steps(4) == "........");
+}
+
+TEST_CASE("a key that stays down keeps its row and its stop when another key goes to a new one")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // C
+    rig.goTo(260);
+    rig.touch(2, 52); // E
+    rig.goTo(500);
+    rig.touch(3, 53); // F, just before E goes up.
+    rig.goTo(560);
+    rig.lift(2);
+    rig.goTo(700);
+    rig.lift(3);
+    rig.goTo(900);
+    rig.lift(1);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n......-");
+    CHECK(rig.steps(2) == "..n.n.-.");
+    CHECK(rig.steps(3) == "........");
+    REQUIRE(rig.noteAt(0, 0) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    REQUIRE(rig.noteAt(1, 4) != nullptr);
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch{48});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{52});
+    CHECK(rig.noteAt(1, 4)->pitch == Pitch{53});
+}
+
+TEST_CASE("C E G to C F G keeps C and G on their rows and gives F the row of E")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.goTo(260);
+    rig.touch(4, 53);
+    rig.goTo(320);
+    rig.lift(2);
+    rig.goTo(700);
+    rig.lift(4);
+    rig.goTo(800);
+    rig.lift(1);
+    rig.goTo(900);
+    rig.lift(3);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n.....-.");
+    CHECK(rig.steps(2) == "n.n...-.");
+    CHECK(rig.steps(3) == "n......-");
+    CHECK(rig.steps(4) == "........");
+    REQUIRE(rig.noteAt(1, 0) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    CHECK(rig.noteAt(1, 0)->pitch == Pitch{52});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+}
+
+TEST_CASE("C E G to D F A takes the three old rows when the old keys go up one after another")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.goTo(260);
+    rig.touch(4, 50);
+    rig.touch(5, 53);
+    rig.touch(6, 57);
+    rig.goTo(280);
+    rig.lift(1);
+    rig.goTo(305);
+    rig.lift(2);
+    rig.goTo(330);
+    rig.lift(3);
+    rig.goTo(760);
+    rig.lift(4);
+    rig.lift(5);
+    rig.lift(6);
+    rig.goTo(850);
+    CHECK(rig.steps(1) == "n.n...-.");
+    CHECK(rig.steps(2) == "n.n...-.");
+    CHECK(rig.steps(3) == "n.n...-.");
+    CHECK(rig.steps(4) == "........");
+    REQUIRE(rig.noteAt(0, 2) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    REQUIRE(rig.noteAt(2, 2) != nullptr);
+    CHECK(rig.noteAt(0, 2)->pitch == Pitch{50});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+    CHECK(rig.noteAt(2, 2)->pitch == Pitch{57});
+}
+
+TEST_CASE("with four keys held, a key that goes to a new one gives its row and the others keep theirs")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.touch(4, 59);
+    rig.goTo(260);
+    rig.touch(5, 53);
+    rig.goTo(320);
+    rig.lift(2);
+    rig.goTo(500);
+    rig.lift(5);
+    rig.goTo(630);
+    rig.lift(1);
+    rig.goTo(760);
+    rig.lift(3);
+    rig.goTo(890);
+    rig.lift(4);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n....-..");
+    CHECK(rig.steps(2) == "n.n.-...");
+    CHECK(rig.steps(3) == "n.....-.");
+    CHECK(rig.steps(4) == "n......-");
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+}
+
+TEST_CASE("over a held key, a short note without a gap before it goes on that row and ends for good")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(260);
+    rig.touch(2, 52);
+    rig.goTo(500);
+    rig.touch(3, 53);
+    rig.goTo(530);
+    rig.lift(2);
+    rig.goTo(560);
+    rig.lift(3); // Before it would be clear by itself that it is no note of a chord.
+    rig.goTo(940);
+    CHECK(rig.steps(1) == "n.......");
+    CHECK(rig.steps(2) == "..n.n-..");
+    CHECK(rig.steps(3) == "........");
+    rig.app.engine.takeLevels();
+    rig.wait(10);
+    const auto levels = rig.app.engine.takeLevels().tracks;
+    CHECK(levels.at(0) > silent);
+    CHECK(levels.at(1) <= silent);
+    CHECK(levels.at(2) <= silent);
+}
+
+TEST_CASE("when three keys change to three others, each new one is heard as soon as a track is free")
+{
+    RecordingRig rig(8);
+    const auto send = [&rig](const juce::MidiMessage& message) {
+        rig.midi.send("Keyboard A", juce::MidiMessage(message).withTimeStamp(rig.secondsNow()));
+    };
+    rig.play();
+    rig.goTo(10);
+    for (const int number : {48, 52, 55})
+        send(keyDown(number, 4)); // Much quieter than the next ones.
+    rig.goTo(260);
+    for (const int number : {50, 53, 57})
+        send(keyDown(number, 127));
+    rig.goTo(280);
+    const float loud = rig.levelOf(4) / 2;
+    REQUIRE(rig.levelOf(1) < loud);
+    REQUIRE(rig.levelOf(2) < loud);
+    send(keyUp(48));
+    rig.wait(20);
+    CHECK(rig.levelOf(1) > loud);
+    send(keyUp(52));
+    rig.wait(10);
+    CHECK(rig.levelOf(2) > loud);
+    send(keyUp(55));
+    rig.goTo(440);
+    for (const int track : {1, 2, 3})
+        CHECK(rig.steps(track) == "n.n.....");
+}
+
+TEST_CASE("a key from before the recording decides nothing about the first ones in it")
+{
+    RecordingRig rig(8, false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // Written on step 1, where the cursor is.
+    rig.goTo(240);
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    rig.touch(2, 55);
+    rig.goTo(280);
+    rig.lift(1);
+    rig.goTo(300);
+    rig.touch(3, 52);
+    rig.goTo(510);
+    rig.lift(2);
+    rig.lift(3);
+    rig.goTo(600);
+    CHECK(rig.steps(1) == "n.n.-...");
+    CHECK(rig.noteAt(0, 2)->pitch == Pitch{52});
+    CHECK(rig.steps(2) == "..n.-...");
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{55});
+}
+
+TEST_CASE("a fifth key is silent and not written, and a free row takes the next one")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    for (int finger = 1; finger <= 5; ++finger)
+        rig.touch(finger, 46 + 2 * finger);
+    rig.goTo(260);
+    for (int track = 1; track <= 4; ++track) {
+        CHECK(rig.steps(track) == "n.......");
+        CHECK(rig.noteAt(track - 1, 0)->pitch == Pitch{46 + 2 * track});
+    }
+    rig.lift(5);
+    rig.lift(2);
+    rig.goTo(510);
+    rig.touch(2, 59);
+    rig.goTo(700);
+    CHECK(rig.steps(2) == "n.-.n...");
+    CHECK(rig.steps(5) == "........");
+}
+
+TEST_CASE("a chord replaces what is in its slots on every row, and the other rows keep theirs")
+{
+    RecordingRig rig(8);
+    for (const int track : {0, 1, 2})
+        rig.put(track, 0, oldNote);
+    rig.put(1, 4, oldNote);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(260);
+    rig.lift(1);
+    rig.goTo(700);
+    rig.lift(2); // The old note of step 5 has ended it.
+    rig.goTo(800);
+    CHECK(rig.steps(1) == "n.-.....");
+    CHECK(rig.steps(2) == "n...o...");
+    CHECK(rig.steps(3) == "o.......");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("the same pitch from two keys is one note")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.press(Keys::midi);
+    rig.press(Keys::screen);
+    rig.goTo(260);
+    rig.letGo(Keys::midi);
+    rig.letGo(Keys::screen);
+    rig.goTo(385);
+    CHECK(rig.steps(1) == "n.-.....");
+    CHECK(rig.steps(2) == "........");
+}
+
+TEST_CASE("Stop, Record and Write let go of every key of a chord, also right after it was played")
+{
+    for (const int end : {30, 260}) {
+        CAPTURE(end);
+        RecordingRig rig(8);
+        auto& workspace = rig.app.workspace;
+        rig.play();
+        rig.goTo(10);
+        rig.touch(1, 48);
+        rig.touch(2, 52);
+        rig.goTo(end);
+        SUBCASE("Stop")
+        {
+            workspace.togglePlay();
+        }
+        SUBCASE("Record")
+        {
+            workspace.setRecordOn(false);
+        }
+        SUBCASE("Write")
+        {
+            workspace.setWriting(false);
+        }
+        rig.goTo(end + 250);
+        rig.lift(1);
+        rig.lift(2);
+        for (const int track : {1, 2})
+            CHECK(rig.steps(track) == (end == 30 ? "n-......" : "n.-....."));
+    }
+}
+
+TEST_CASE("Undo also takes back a key that has just come, and what is still held writes nothing after it")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(150);
+    rig.touch(2, 52);
+    rig.goTo(170);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.goTo(300);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(600);
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("when the cursor has gone to another row, the next key lets go of the whole chord before it")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(200);
+    rig.cursorOn(5, 1);
+    rig.goTo(260);
+    rig.touch(3, 55);
+    rig.goTo(400);
+    CHECK(rig.steps(1) == "n.-.....");
+    CHECK(rig.steps(2) == "n.-.....");
+    CHECK(rig.steps(5) == "..n.....");
+}
+
 TEST_CASE("a key belongs to the row of the cursor, and one on another row lets go of the first")
 {
     RecordingRig rig(8);
@@ -1110,6 +1563,131 @@ TEST_CASE("while something is dragged on the grid, a key is only heard")
     rig.lift(1);
     rig.goTo(500);
     CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("with Rec. wipes, old notes on the row go from the first key on, and are not heard")
+{
+    for (const bool wipes : {false, true}) {
+        CAPTURE(wipes);
+        RecordingRig rig(8);
+        rig.app.toggles.set(Toggle::recordingWipes, wipes);
+        for (const int step : {0, 2, 5, 6})
+            rig.put(0, step, oldNote);
+        rig.put(0, 3, Stop{});
+        rig.put(1, 5, oldNote);
+        rig.play();
+        rig.goTo(135);
+        rig.touch(1, 48);
+        rig.goTo(180);
+        rig.lift(1); // For step 3.
+        rig.goTo(630);
+        CHECK((rig.levelOf(1) > silent) == !wipes); // The old note of step 6.
+        CHECK(rig.levelOf(2) > silent);
+        rig.goTo(980);
+        CHECK(rig.steps() == (wipes ? "on-....." : "ono-.oo."));
+        CHECK(rig.steps(2) == ".....o..");
+        rig.goTo(1980);
+        CHECK(rig.steps() == (wipes ? ".n-....." : "ono-.oo."));
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("Rec. wipes goes on after a chord on all of its rows, and then the next key decides")
+{
+    RecordingRig rig(8);
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    for (const int track : {0, 1, 2, 3})
+        for (int step = 0; step < 8; ++step)
+            rig.put(track, step, oldNote);
+    rig.play();
+    rig.goTo(10);
+    for (const int finger : {1, 2, 3})
+        rig.touch(finger, 44 + 4 * finger);
+    rig.goTo(110);
+    for (const int finger : {1, 2, 3})
+        rig.lift(finger);
+    rig.goTo(280);
+    for (const int track : {1, 2, 3})
+        CHECK(rig.levelOf(track) <= silent);
+    CHECK(rig.levelOf(4) > silent);
+    rig.goTo(490); // Step 5 begins before it is known whether other keys come together with this one.
+    rig.touch(1, 48);
+    rig.goTo(610);
+    rig.lift(1);
+    rig.goTo(980);
+    CHECK(rig.steps(1) == "n-..n-..");
+    CHECK(rig.steps(2) == "n-..oooo");
+    CHECK(rig.steps(3) == "n-..oooo");
+    CHECK(rig.steps(4) == "oooooooo");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("with Rec. wipes, a key that stays down keeps its row wiped when others change, and one that is up does not")
+{
+    RecordingRig rig(8);
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    for (const int track : {0, 1, 2, 3})
+        for (const int step : {3, 5, 6})
+            rig.put(track, step, oldNote);
+    rig.play();
+    rig.goTo(10);
+    for (const int finger : {1, 2, 3})
+        rig.touch(finger, 44 + 4 * finger);
+    rig.goTo(240);
+    rig.lift(3); // Its row belongs to the chord until the next key.
+    rig.goTo(500);
+    rig.touch(4, 53);
+    rig.goTo(560);
+    rig.lift(2);
+    rig.goTo(860);
+    rig.lift(4);
+    rig.lift(1);
+    rig.goTo(980);
+    CHECK(rig.steps(1) == "n......-");
+    CHECK(rig.steps(2) == "n...n..-");
+    CHECK(rig.steps(3) == "n.-..oo.");
+    CHECK(rig.steps(4) == "...o.oo.");
+}
+
+TEST_CASE("with Rec. wipes, an old note right after a key does not cut it off, however fast the song is")
+{
+    RecordingRig rig(8);
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    REQUIRE(rig.app.editor.apply(setTempo(Tempo{Tempo::highest})).ok()); // A step takes 54 ms, and a key waits longer.
+    for (int step = 1; step < 6; ++step)
+        rig.put(0, step, Stop{});
+    rig.play();
+    rig.goTo(5);
+    rig.touch(1, 48);
+    for (int block = 0; block < 25; ++block)
+        CHECK(rig.levelOf(1) > silent);
+    rig.lift(1); // At 255 ms, for step 6.
+    rig.goTo(420);
+    CHECK(rig.steps() == "n....-..");
+}
+
+TEST_CASE("once the recording ends, no more old notes are wiped, also while something still waits for its step")
+{
+    for (const bool stopsSong : {false, true}) {
+        CAPTURE(stopsSong);
+        RecordingRig rig(8);
+        rig.app.toggles.set(Toggle::recordingWipes, true);
+        for (const int step : {4, 5, 6})
+            rig.put(0, step, oldNote);
+        rig.play();
+        rig.goTo(330);
+        rig.touch(1, 48);
+        rig.goTo(340);
+        rig.lift(1);
+        if (stopsSong)
+            rig.app.workspace.togglePlay();
+        else
+            rig.app.workspace.setRecordOn(false);
+        rig.goTo(980);
+        CHECK(rig.steps() == "...nooo.");
+    }
 }
 
 TEST_CASE("a copy of a pattern can be placed and taken out again in one recording")

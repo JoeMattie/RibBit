@@ -13,7 +13,7 @@ The main window holds everything on one page.
 | Middle | The **Note Grid** with 16 tracks and 32 steps of the chosen column. |
 | Under the **Note Grid** | The two rows of controls, with the **Mixer** button at the right end. |
 | Bottom left | The left shelf, five rows of five equal buttons. |
-| Bottom right | The Synth strip with the instrument row, **Metro**, **Edit**, and under it the piano or the **Keytar** rows. |
+| Bottom right | The Synth strip with the instrument row, **Metro**, **½ Speed**, **Edit**, and under it the piano or the **Keytar** rows. |
 
 The **Pattern Grid** slots are as big as **Note Grid** slots in a window of any size. The buttons beside the **Pattern Grid** are taller, and the **Note Grid** is slightly less tall to make room. A long song opens with 18 whole numbered columns and part of the next column at the right edge. Scroll the **Pattern Grid** with its arrow buttons, the mouse wheel, or a finger. See [Copy and arrange patterns](patterns.md#scroll-the-pattern-grid) for how it follows the song.
 
@@ -21,7 +21,7 @@ Three solid black lines fill the gaps after tracks 4, 8, and 12 in the **Note Gr
 
 The smallest window is 960 by 600. It can be smaller on a screen without room for that size, or if it opened on one. The song name is not cut off at the bottom there. On Windows, the title bar stays on screen when you pull an upper corner to make the window larger.
 
-The RibBit logo at the top left is a little larger and has thin gaps between its squares. The title bar shows the version, such as "RibBit 0.1.0-test.51". **Sound settings** and **About** are behind **Options**.
+The RibBit logo at the top left is a little larger and has thin gaps between its squares. The title bar shows the version, such as "RibBit 0.1.0-test.52". **Settings**, **Help**, and **About** are behind **Options**.
 
 ## Two rows of controls
 
@@ -32,7 +32,7 @@ The control rows are under the **Note Grid**. The **Mixer** button at the right 
 | Upper row | **Velocity**, **Glide**, **Tempo**, **Volume**, **Record** |
 | Lower row | **Cut**, **Copy**, **Paste**, **Shuffle %**, **Slower**, **Faster**, **Track**, **All**, **Drag: Move** or **Drag: Copy**, **Options** |
 
-**To start**, **Play** (which changes to **Stop** while playing), **Loop**, **Undo**, and **Redo** are in the first row of the [left shelf](#the-left-shelf), to the left of these controls. That first row works while the **Mixer**, Synth panel, **Sound settings**, or **About** is open. The second row of the shelf also works while the **Mixer** is open.
+**To start**, **Play** (which changes to **Stop** while playing), **Loop**, **Undo**, and **Redo** are in the first row of the [left shelf](#the-left-shelf), to the left of these controls. That first row works while the **Mixer**, Synth panel, **Settings**, or **About** is open. The second row of the shelf also works while the **Mixer** is open.
 
 **Volume** is between **Tempo** and **Mixer**. It is the volume of the whole song, the same as **Master** in the **Mixer**. Both always show the same number and move together. One **Undo** brings back exactly the volume from before. See [Mix tracks](mixing.md#set-the-master-volume).
 
@@ -67,11 +67,11 @@ Some buttons show short labels because the full name is too long. Screen readers
 | **Break** | Pattern break |
 | The ten pitch buttons | Transpose up or down by a semitone, 2, 3, 5, or an octave |
 
-The first row of the left shelf stays in reach beside every panel. The second row also stays in reach while the **Mixer** is open. The Synth panel, **Sound settings**, and **About** cover the rest of the shelf, the instrument row, and the piano. **Clear** has a red X and outline. **Play** changes to **Stop** while the song plays. Every button of the shelf also has a key; see [Hotkeys for the left shelf](shortcuts.md#hotkeys-for-the-left-shelf). See [Write and edit notes](write-notes.md) and [Move, copy, and change notes](copy-notes.md) for what the buttons do.
+The first row of the left shelf stays in reach beside every panel. The second row also stays in reach while the **Mixer** is open. The Synth panel, **Settings**, and **About** cover the rest of the shelf, the instrument row, and the piano. **Clear** has a red X and outline. **Play** changes to **Stop** while the song plays. Every button of the shelf also has a key; see [Hotkeys for the left shelf](shortcuts.md#hotkeys-for-the-left-shelf). See [Write and edit notes](write-notes.md) and [Move, copy, and change notes](copy-notes.md) for what the buttons do.
 
 ## Options
 
-Click **Options** at the right end of the lower control row to open its switches. The switches are remembered and stay open while you press several. **Options** again, Escape, or a click beside them closes them, and that click does nothing else. **Sound settings** and **About** close the switches and open their panel.
+Click **Options** at the right end of the lower control row to open its switches. The switches are remembered and stay open while you press several. **Options** again, Escape, or a click beside them closes them, and that click does nothing else. **Settings** and **About** close the switches and open their panel. **Help** closes the switches and opens the manual, or shows its address.
 
 | Switch | Default | When on |
 | --- | --- | --- |
@@ -87,7 +87,9 @@ Click **Options** at the right end of the lower control row to open its switches
 
 The **Playhead** button cycles through **Playhead: line**, **Playhead: box**, and **Playhead: dash above**. The line is the default. The app remembers the choice. See [Play and loop a song](playback.md#choose-the-playhead-style).
 
-The last row holds **Instrument Track Lock Mode**, **Sound settings**, and **About**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** beside the instrument row are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
+The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** beside the instrument row are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
+
+**Help** opens the manual in your browser. Without a network, it says that a connection to the internet is needed and shows the address. If a browser cannot be opened, it says so and shows the address. You can select the address and copy it. The manual at that address is on `main` and is always the newest one, so it can differ a little from your build. **Settings** and **About** open their panels described below.
 
 ## Mixer
 
@@ -95,13 +97,13 @@ The **Mixer** button at the right end of the two control rows opens the **Mixer*
 
 ## Synth panel
 
-The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, the arrows to move between instruments, **Save as**, **Drum**, and **Hold to hear**. The sound list opens from the sound name. The panel keeps the notes visible above it.
+The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, the arrows to move between instruments, **Save as**, **Drum**, and **Hold to hear**. The number has the colour of the instrument. Right-click it, or choose **Change colour...** in its list, to change the colour; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The sound list opens from the sound name. The panel keeps the notes visible above it.
 
 Each instrument holds a sound. The built-in presets are **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. Your own presets appear in a separate shelf.
 
 The wave choices are **Sine**, **Triangle**, **Stair Triangle**, **Saw**, **Stair Saw**, **Pulse**, **Bump**, **Organ**, **Chime**, **Voice**, **Tear**, **Metal**, **Crunch**, **Hiss**, and **Clap**. Beside the waves is a display. Its upper half shows one cycle of the chosen wave with its **Width**. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, where **Length** ends. Without a **Length**, the note is held just long enough to see every part. The number in the display is the time until the key is let go, plus **Release**. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. The waves are a list of five columns that scrolls up and down: ten are in view, and the other five are further down. Every wave button with a **Width** shows its shape at the current Width, also during a drag; **Hiss** and **Clap** have no Width.
 
-![The Synth panel from 0.1.0-test.51 with Lead open over the test song Pond at midnight. The wave list is on the left, and the display shows one cycle of Saw with Width 50% above and the whole note envelope below, filled with the wave. The thin upright line marks where the key is let go, and the number says 490 ms. The Envelope controls show Attack 1 ms, Decay 300 ms, Sustain 100%, and Release 120 ms. Record is visible in the upper control row, and the first row of the left shelf stays visible at the left; the panel covers the instrument row, the rest of the shelf, and the piano. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/synth-display.png)
+![The Synth panel from 0.1.0-test.52 with Lead open over the test song Pond at midnight. The wave list is on the left, and the display shows one cycle of Saw with Width 50% above and the whole note envelope below, filled with the wave. The thin upright line marks where the key is let go, and the number says 490 ms. The Envelope controls show Attack 1 ms, Decay 300 ms, Sustain 100%, and Release 120 ms. Record is visible in the upper control row, and the first row of the left shelf stays visible at the left; the panel covers the instrument row, the rest of the shelf, and the piano. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/synth-display.png)
 
 ### Synth controls
 
@@ -143,26 +145,29 @@ A double click or double tap returns a control to its default. Drag, turn the wh
 
 The **Drum** mark changes no sound. It makes the transpose buttons leave notes of this instrument alone. **Hold to hear** plays the sound while you press it. **Save as** keeps the sound as a `.bit` preset of your own. See [Choose and shape a sound](sounds.md).
 
-## Sound settings and About
+## Settings, Help, and About
 
-**Sound settings** is behind **Options**. It chooses the sound device and buffer, and shows the device, the buffer, the delay, and how many times the sound dropped out.
+**Settings** is behind **Options**. It has three sections in its top row: **Sound**, **MIDI**, and **Folders**. **Sound** is open at first. Escape or the **Close** button closes the panel, and Tab and Shift+Tab move around inside it.
 
-- If the sound keeps dropping out under a heavy load, **Sound settings** suggests a larger buffer or fewer notes at once. RibBit stops nothing and changes no setting.
-- Its last line shows what a MIDI keyboard sent last, if one is connected, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". It leaves out the clock.
-- A field beside **Buffer** names every MIDI keyboard RibBit hears, including one it cannot use and one that was unplugged.
-- Changing the sound device or buffer while the song plays does not click, and closing the app does not click. A sound device with a delay of more than 0.2 seconds, such as some wireless headphones, can still cut sound when you change the device or buffer or close the app.
+- **Sound** chooses the sound device and its buffer, and shows the device, the buffer, the delay, and how many times the sound dropped out. If the sound keeps dropping out under a heavy load, it suggests a larger buffer or fewer notes at once. RibBit stops nothing and changes no setting. **Reset dropouts** sets the dropout count back to zero.
+- **MIDI** names each MIDI keyboard that RibBit hears, including one it cannot use and one that was unplugged, and shows the last message a keyboard sent, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". It leaves out the clock. See [Set up sound and MIDI keyboards](sound-and-midi.md).
+- **Folders** shows where new exports go in an **Exports** row. Press **Choose…** to choose another folder, or **Usual folder** to go back to the **Exports** folder beside the songs. No file is moved. RibBit remembers the chosen folder. If it is not there when RibBit starts, such as on a stick that is out, a message says so, and new exports go to the usual folder until it is back. When it is back, press **Try again**, look at **Folders**, or restart RibBit. For now this setting is for exports: WAV, MP3 and MIDI files, and exported project files. Songs still go where they always do.
+
+![The Settings panel from 0.1.0-test.52 open on Folders over the test song Pond at midnight. The top row shows Settings, Sound, MIDI and Folders, with Folders chosen in green and Close at the right. The Exports row shows the path /Users/Shared/Tester/Documents/RibBit/Mixes, with Choose… and Usual folder beside it, and the line Choosing another folder moves no file below. Record is visible in the upper control row, and the first row of the left shelf stays visible at the left; the panel covers the instrument row, the rest of the shelf, and the piano. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/settings-folders.png)
+
+**Help** opens the manual in your browser. Without a network, a message says "The manual needs a connection to the internet." If a browser cannot be opened, the message says "The manual could not be opened in a browser." Either message shows the address, `https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md`, so that you can select and copy it. The manual is always the newest one on `main`, so it can differ a little from your build.
+
+**About** is behind **Options**. It shows the RibBit logo, the version, the commit, and the licences. The title bar of the window shows the version too.
 
 When there is no sound, or the computer is close to its limit or cannot keep up, the top left shows a status in place of the song name.
 
 | Status | Meaning |
 | --- | --- |
 | "Sound is at 75% of what this computer can do." | The load was 60% or more for two seconds. It clears after the load has been below 50% for two seconds. The number is the real load from the last second. |
-| "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." | After repeated dropouts under load. It clears five seconds after the last dropout. |
+| "Sound is dropping out. Try a larger buffer in Settings, or use fewer notes at once." | After repeated dropouts under load. It clears five seconds after the last dropout. |
 | "No sound" | The message names what is wrong with the sound device. |
 
-**Sound settings** shows the full status and warning too. See [Set up sound and MIDI keyboards](sound-and-midi.md).
-
-**About** is behind **Options**. It shows the RibBit logo, the version, the commit, and the licences. The title bar of the window shows the version too.
+The **Sound** section of Settings shows the full status and warning too. See [Set up sound and MIDI keyboards](sound-and-midi.md).
 
 ## Colours and look
 
@@ -170,8 +175,8 @@ What is on or chosen is RibBit green, the green of the frog. This includes lit s
 
 Exceptions are lit **MUTE** (grey), **SOLO** (yellow), the grey bar over columns chosen with **GROUP**, and the number of the chosen instrument, which uses that instrument's colour. A selection box is red while you draw it and green when you release it.
 
-A note's fill shows its pitch, its border shows its instrument, and its height shows its velocity. Each of the 99 instruments has a colour of its own. The fill is the same with every instrument. Low notes are dark and high notes are light in steps of two octaves, and neighbouring notes have different hues. Each note name has two hues of its own: C is green or purple. Notes and stops look like small raised keys, with a flat face, shading on the border, and a thick lower edge. Stops are always grey. The selected slot has a plain outline around the slots it selects. See [Notes, stops, and tails](notes-and-sound.md) for tails, chips, and ringing behaviour.
+A note's fill shows its pitch, its border shows its instrument, and its height shows its velocity. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The fill is the same with every instrument. Low notes are dark and high notes are light in steps of two octaves, and neighbouring notes have different hues. Each note name has two hues of its own: C is green or purple. Notes and stops look like small raised keys, with a flat face, shading on the border, and a thick lower edge. Stops are always grey. The selected slot has a plain outline around the slots it selects. See [Notes, stops, and tails](notes-and-sound.md) for tails, chips, and ringing behaviour.
 
-The **SONG** window and file rules are in [Song window and files](song-window.md). The test 51 changes and older changes are in [Version notes](version-notes.md).
+The **SONG** window and file rules are in [Song window and files](song-window.md). The test 52 changes and older changes are in [Version notes](version-notes.md).
 
 [Back to the RibBit manual](../manual.md)
