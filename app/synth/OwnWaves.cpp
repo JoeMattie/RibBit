@@ -31,7 +31,7 @@ bool hasOnlyItsWave(const Instrument& sound)
 
 const DrawnWave* ownWaveIn(const OwnPreset& preset)
 {
-    const auto isWave = isSameName(preset.folder, folderOfWaves) && preset.sound.controls.contains("waveform")
+    const auto isWave = isFolderOfWaves(preset.folder) && preset.sound.controls.contains("waveform")
         && hasOnlyItsWave(preset.sound);
     return isWave ? drawnWaveIn(preset.sound.controls) : nullptr;
 }
@@ -44,6 +44,11 @@ OwnPreset asOwnWave(const DrawnWave& wave)
 OwnPresetId idOfOwnWave(const std::string& name)
 {
     return {name, folderOfWaves};
+}
+
+bool isFolderOfWaves(const std::string& folder)
+{
+    return isSameName(folder, folderOfWaves);
 }
 
 const std::vector<Preset>& builtInWaves()
