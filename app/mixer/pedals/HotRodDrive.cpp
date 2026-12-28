@@ -49,7 +49,7 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
     };
     for (const int slot : {170, 230, 290}) {
         const auto middle = static_cast<float>(slot);
-        const auto field = juce::Rectangle{slot - 30, 0, 60, 107};
+        const auto field = juce::Rectangle{slot - 30, 0, 60, 105}; // The name begins below it.
         design.sliders.push_back({.field = field.withRight(std::min(field.getRight(), design.remove.getX())),
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
