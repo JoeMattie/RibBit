@@ -138,6 +138,14 @@ TEST_CASE("each setting changes only what it is called")
     CHECK(dragUp("Volume") == expected);
 }
 
+TEST_CASE("two settings that change before the window has caught up both count")
+{
+    EffectsRig rig;
+    rig.setting(1, "Left").setValue(5, juce::sendNotificationSync); // As a screen reader does it.
+    rig.setting(1, "Repeats").setValue(50, juce::sendNotificationSync);
+    CHECK(rig.delay() == Delay{.left = EchoSteps{5}, .repeats = Repeats{50}});
+}
+
 TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows again what it has set")
 {
     EffectsRig rig;

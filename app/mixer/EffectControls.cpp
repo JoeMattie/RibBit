@@ -49,6 +49,7 @@ void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
         return; // The effect was taken out while a hand held the box.
     Effect changed = shown;
     setting.write(changed, box.amount());
+    shown = changed; // Another setting can change before the next show(), and must not bring back this one.
     onChange(box, changed);
 }
 
