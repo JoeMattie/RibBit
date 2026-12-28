@@ -3,7 +3,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 using namespace iconsequence;
+using mixer::LevelBlocks;
 using mixer::VolumeFader;
 using test::FaderMouse;
 
@@ -180,4 +183,133 @@ TEST_CASE("the wheel ignores the inertial tail after the fingers leave the track
     CHECK(rig.amount() == 80);
     rig.mouse.turnWheel(-1);
     CHECK(rig.amount() == 79);
+}
+
+namespace {
+// A fader as large as in the mixer, and what it shows. One unit is one pixel here.
+struct Picture {
+    Picture() { fader.setBounds(0, 0, 21, 148); }
+
+    juce::Colour at(juce::Point<float> place, int under = 0)
+    {
+        const auto image = fader.createComponentSnapshot(fader.getLocalBounds());
+        const auto pixel = place.toInt();
+        return image.getPixelAt(pixel.x, pixel.y + under);
+    }
+
+    int countLit()
+    {
+        int count = 0;
+        for (int index = 0; index < blocks.count(); ++index)
+            count += at(blocks.block(index).getCentre()) == blocks.colourOf(index, true) ? 1 : 0;
+        return count;
+    }
+
+    VolumeFader fader{Volume{0}};
+    const LevelBlocks blocks{{2.0f, 2.0f, 13.0f, 144.0f}, {}};
+};
+
+// Remembers what a component wants to draw again.
+class WantsDrawing final : public juce::CachedComponentImage {
+public:
+    explicit WantsDrawing(juce::Rectangle<int>& toKeepItIn) : area(toKeepItIn) {}
+
+    void paint(juce::Graphics&) override {}
+    bool invalidateAll() override { return invalidate({1000, 1000}); }
+    bool invalidate(const juce::Rectangle<int>& more) override
+    {
+        area = area.getUnion(more);
+        return false;
+    }
+    void releaseResources() override {}
+
+private:
+    juce::Rectangle<int>& area;
+};
+} // namespace
+
+TEST_CASE("the blocks show how loud it is, and not where the line stands")
+{
+    Picture picture;
+    picture.fader.show(Volume{100});
+    CHECK(picture.countLit() == 0);
+    picture.fader.showLevel(0.25f); // Halfway up.
+    CHECK(picture.countLit() == 24);
+    picture.fader.showLevel(0);
+    CHECK(picture.countLit() == 0);
+}
+
+TEST_CASE("a sound at full level reaches up to the line, wherever that stands")
+{
+    Picture picture;
+    for (const int amount : {5, 20, 36, 60, 81, 100}) {
+        CAPTURE(amount);
+        const float share = static_cast<float>(amount) / 100;
+        picture.fader.show(Volume{amount});
+        picture.fader.showLevel(share);
+        const auto line = picture.blocks.lineAt(std::sqrt(share), 3);
+        CHECK(picture.at(line.getCentre()) == look::fixed::faderLine);
+        const float highestLit = picture.blocks.block(picture.blocks.litAt(share) - 1).getY();
+        CHECK(std::abs(highestLit - line.getCentreY()) <= 3);
+    }
+}
+
+TEST_CASE("two small marks point at each other at -6, -12 and -24 dB, and nowhere else")
+{
+    Picture picture;
+    picture.fader.showLevel(1);
+    const auto rowsWithMark = [&](float x) {
+        std::vector<int> rows;
+        for (int index = 1; index < picture.blocks.count(); ++index)
+            if (picture.at(picture.blocks.gapNearestTo(index / 48.0).getCentre().withX(x)) == look::fixed::meterMark)
+                rows.push_back(index);
+        return rows;
+    };
+    REQUIRE(picture.blocks.count() == 48);
+    CHECK(rowsWithMark(0.5f) == std::vector{12, 24, 34});
+    CHECK(rowsWithMark(16.5f) == std::vector{12, 24, 34});
+    CHECK(rowsWithMark(8.5f).empty());
+}
+
+TEST_CASE("the line has an edge in the colour of the automation while an automation note changes it")
+{
+    Picture picture;
+    picture.fader.show(Volume{36});
+    const auto line = picture.blocks.lineAt(0.6, 3).getCentre();
+    constexpr int inEdge = 3;
+    const auto hasEdge = [&] {
+        return picture.at(line, inEdge) == look::colour::automation &&
+               picture.at(line, -inEdge) == look::colour::automation;
+    };
+    CHECK_FALSE(hasEdge());
+    picture.fader.showInNote(true);
+    CHECK(hasEdge());
+    CHECK(picture.at(line) == look::fixed::faderLine);
+    picture.fader.showInNote(false);
+    CHECK_FALSE(hasEdge());
+}
+
+TEST_CASE("a meter draws only the blocks that go on or off")
+{
+    Picture picture;
+    picture.fader.setVisible(true);
+    picture.at({}); // So that it has been drawn once.
+    juce::Rectangle<int> drawn;
+    picture.fader.setCachedComponentImage(new WantsDrawing(drawn)); // The component deletes it.
+    drawn = {};                                                     // That alone wants to draw everything.
+    picture.fader.showLevel(0);
+    CHECK(drawn.isEmpty());
+
+    picture.fader.showLevel(0.25f);
+    CHECK(drawn.toFloat().contains(picture.blocks.block(0)));
+    CHECK(drawn.toFloat().contains(picture.blocks.block(23)));
+    CHECK_FALSE(drawn.toFloat().intersects(picture.blocks.block(25)));
+
+    drawn = {};
+    picture.fader.showLevel(0.251f);
+    CHECK(drawn.isEmpty());
+
+    picture.fader.showLevel(0.23f); // One block less.
+    CHECK(drawn.toFloat().contains(picture.blocks.block(23)));
+    CHECK(drawn.getHeight() <= 6);
 }

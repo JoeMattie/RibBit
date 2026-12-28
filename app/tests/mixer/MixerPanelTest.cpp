@@ -11,6 +11,7 @@
 using namespace iconsequence;
 using mixer::VolumeFader;
 using test::FaderMouse;
+using test::letTimeGoBy;
 using test::MixerRig;
 using test::startVolume;
 using test::waitInRealTime;
@@ -653,6 +654,33 @@ float loudnessAfter(const std::function<void(MixerRig&)>& change)
     return play(change) / play([](MixerRig&) {});
 }
 } // namespace
+
+TEST_CASE("the meters move with what is heard, and MUTE empties that of its track")
+{
+    MixerRig rig;
+    rig.put(0, 0, test::noteWith(60));
+    const auto letItPlay = [&](int times) {
+        for (int time = 0; time < times; ++time) {
+            rig.run(4800);
+            letTimeGoBy(100);
+        }
+    };
+    letItPlay(1);
+    CHECK(rig.fader("Track 1").level() == 0.0f);
+    CHECK(rig.fader("Master").level() == 0.0f);
+
+    rig.app.workspace.togglePlay();
+    letItPlay(2);
+    CHECK(rig.fader("Track 1").level() > 0.03f);
+    CHECK(rig.fader("Track 1").level() <= static_cast<float>(startVolume) / 100);
+    CHECK(rig.fader("Track 2").level() == 0.0f);
+    CHECK(rig.fader("Master").level() > 0.0f);
+
+    rig.button(1, "mute").onClick();
+    letItPlay(30);
+    CHECK(rig.fader("Track 1").level() == 0.0f);
+    CHECK(rig.fader("Master").level() == 0.0f);
+}
 
 TEST_CASE("a track's volume is heard at once while the song plays")
 {

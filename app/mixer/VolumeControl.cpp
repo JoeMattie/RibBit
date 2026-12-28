@@ -72,6 +72,7 @@ void VolumeControl::show(Volume volume)
 
 void VolumeControl::showInNote(bool isNowInNote)
 {
+    slider->showInNote(isNowInNote);
     if (std::exchange(isInNote, isNowInNote) != isNowInNote)
         repaint();
 }

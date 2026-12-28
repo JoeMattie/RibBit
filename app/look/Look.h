@@ -72,6 +72,17 @@ inline const juce::Colour& hotkey = detail::current.hotkey;
 inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
 } // namespace colour
 
+// The colours of a level meter and of the line of its fader. They are the same in every skin and not on the page for
+// own skins, so the ground is dark in all of them.
+namespace fixed {
+inline const juce::Colour meterGround{0xff0c1016};
+inline const juce::Colour meterMark{0xffe2e8f0};
+inline const juce::Colour levelLow{0xff37c971};
+inline const juce::Colour levelHigh{0xfff5d03d};
+inline const juce::Colour levelFull{0xffef4444};
+inline const juce::Colour faderLine{0xffffffff};
+} // namespace fixed
+
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
 // to fit the window, so a size here never changes from one screen to another.
 namespace size {
