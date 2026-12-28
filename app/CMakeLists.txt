@@ -137,29 +137,35 @@ if(ICONSEQUENCE_BUILD_TESTS)
     # Makes the program app_grid_tests, run by "ctest -L app". JUCE is ready before the tests start.
     # Each file under SLOW gets a run of its own, such as app_grid_tests_RedrawTest, so that no run takes
     # long on a busy computer. The run app_grid_tests has all the others.
+    # A file under ALONE measures time. It gets a run of its own too, and on Windows ctest starts nothing beside it.
     function(iconsequence_app_test area)
-        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;SLOW")
+        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;SLOW;ALONE")
         set(target app_${area}_tests)
+        set(own_runs ${arg_SLOW} ${arg_ALONE})
         add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp"
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TimeGoesBy.cpp" ${arg_SOURCES} ${arg_SLOW})
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TimeGoesBy.cpp" ${arg_SOURCES} ${own_runs})
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
         iconsequence_compiler_settings(${target})
 
-        set(all_but_slow "")
-        if(arg_SLOW)
+        set(all_others "")
+        if(own_runs)
             # With the folder, and ? for the separator of either system. Else FocusTest.cpp means KeptFocusTest.cpp too.
-            list(TRANSFORM arg_SLOW PREPEND "*${area}?" OUTPUT_VARIABLE slow_files)
-            list(JOIN slow_files "," slow_files)
-            set(all_but_slow "--source-file-exclude=${slow_files}")
+            list(TRANSFORM own_runs PREPEND "*${area}?" OUTPUT_VARIABLE own_files)
+            list(JOIN own_files "," own_files)
+            set(all_others "--source-file-exclude=${own_files}")
         endif()
-        add_test(NAME ${target} COMMAND ${target} ${all_but_slow})
+        add_test(NAME ${target} COMMAND ${target} ${all_others})
         set(runs ${target})
-        foreach(file IN LISTS arg_SLOW)
+        foreach(file IN LISTS own_runs)
             cmake_path(GET file STEM name)
             add_test(NAME ${target}_${name} COMMAND ${target} "--source-file=*${area}?${file}")
             list(APPEND runs ${target}_${name})
         endforeach()
         set_tests_properties(${runs} PROPERTIES LABELS app TIMEOUT ${test_time_limit})
+        if(WIN32 AND arg_ALONE)
+            list(TRANSFORM arg_ALONE REPLACE "^(.*)\\.cpp$" "${target}_\\1" OUTPUT_VARIABLE runs_alone)
+            set_tests_properties(${runs_alone} PROPERTIES RUN_SERIAL ON)
+        endif()
     endfunction()
 
     # Makes the folder that people download and checks that nothing is missing from it.

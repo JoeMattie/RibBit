@@ -151,6 +151,14 @@ public:
     /// Stays the same when a setting changes, and not when another sound is put in the slot.
     Identity identity() const { return sound; }
 
+    // For the sound thread. These allocate nothing.
+
+    /// Gives a control another value, which must be in range. For the wave and its width, use takeWaveFrom().
+    void set(Control control, float value) { values[static_cast<std::size_t>(control)] = value; }
+
+    /// Takes over the wave of another sound, with its width.
+    void takeWaveFrom(const InstrumentSound& other);
+
     friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
 
 private:

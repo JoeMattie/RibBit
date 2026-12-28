@@ -1,8 +1,8 @@
 #include "export/midi/MidiNotes.h"
 
 #include "core/playback/Sequencer.h"
-#include "core/playback/SilentTracks.h"
 #include "core/playback/Timing.h"
+#include "export/render/HeardSong.h"
 #include "synth/instruments/ControlTable.h"
 #include "synth/voices/NoteLoudness.h"
 
@@ -101,7 +101,7 @@ MidiNotes midiNotesOf(const Song& song)
     sequencer.setOptions({.repeatSong = false});
     sequencer.play(startOfSong(song));
 
-    const auto silent = silentTracks(song.tracks);
+    const auto silent = alwaysSilentTracks(song);
     NoteCollector notes(song);
     MidiNotes result;
     std::vector<NoteEvent> events;

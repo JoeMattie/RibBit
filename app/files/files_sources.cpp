@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "AppFolders.cpp"
 #include "Card.cpp"
+#include "ChosenFolder.cpp"
 #include "DriveName.cpp"
 #include "DriveWait.cpp"
 #include "ExportBox.cpp"
@@ -9,6 +10,7 @@
 #include "FileThen.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
+#include "FolderSettings.cpp"
 #include "HomeFolder.cpp"
 #include "HomeNews.cpp"
 #include "LastFolders.cpp"
