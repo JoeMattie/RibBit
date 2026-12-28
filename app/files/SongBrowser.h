@@ -16,6 +16,9 @@ namespace iconsequence {
 //
 // In Version mode, all versions of a song are one row. Who opens it or saves over it means the newest file. Who moves
 // or deletes it means all files that it had when they did that. It counts as the open song when one of its files is it.
+//
+// When the other of two open songs comes into view, that one is chosen in its folder. One without a file leaves the
+// folder as it is, so that it can be saved there.
 class SongBrowser final : private juce::ChangeListener {
 public:
     struct Row {
@@ -65,9 +68,15 @@ public:
     int visits() const { return visited; } // One more each time that somebody goes somewhere, also to the same place.
     bool isOpenSong(const Row& row) const { return !openFileIn(row).empty(); }
     // The file of this row that is the open song. Empty when none is.
-    std::filesystem::path openFileIn(const Row&) const;
+    std::filesystem::path openFileIn(const Row& row) const { return fileAmong(openRows, row); }
+    // The file of this row that is the other of two open songs. Empty when none is.
+    std::filesystem::path otherFileIn(const Row& row) const { return fileAmong(otherRows, row); }
+    WhichSong placeOfOther() const { return otherSong.place; }
     // In Version mode, an older version can be the open song. Then the newest one can still be opened.
     bool canOpen(const Row&) const;
+    // The other of two open songs keeps its file. The other versions of it can go.
+    bool canDelete(const Row&) const;
+    bool canOverwrite(const Row&) const;
 
     // Where a new song can go. Empty for the list of drives, and for a folder that is not read or cannot be.
     std::filesystem::path folderToSaveIn() const;
@@ -115,7 +124,9 @@ private:
     };
 
     using Path = std::filesystem::path;
+    struct RowsOfSong;
 
+    static Path fileAmong(const std::vector<Path>& files, const Row&);
     Path homeFolder() const;
     void leave();
     void showWaysOut();
@@ -132,7 +143,9 @@ private:
     void followMove();
     void lookBesideOpenSong();
     void noteBesideOpenSong(const Path& itsFolder, const std::vector<FolderContents::SongHere>&);
-    void findOpenSong();
+    void chooseOpenSong();
+    RowsOfSong rowsLeadingTo(const std::vector<Path>& files, const std::vector<Path>& markedBefore) const;
+    void findOpenSongs();
     void markOpenSong(std::vector<Path> rows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
@@ -161,10 +174,13 @@ private:
     SongsIn besideOpen; // The folder of the open song, when it was read.
     bool isReadingHome = false;
     std::vector<Path> openRows; // Of the same song. Links can lead to it as well.
+    OpenElsewhere otherSong;
+    std::vector<Path> otherRows;
     Path chosenFolder;          // For songs, in Settings. Empty while there is none, or while it is gone.
     int visited = 0;
     int filesChanged;
     int songsOpened;
+    WhichSong inView;
     bool isMoving = false;
     Path movesTo; // This folder, while it is.
     Moved nowMoving;

@@ -15,7 +15,8 @@ struct AppContext;
 
 // Everything about the song as a whole. On the left is the open song, with its title and author, the buttons to save
 // and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
-// from a file, to show that song in the grid.
+// from a file, to show that song in the grid. When the other of two open songs comes into view, it stays open and shows
+// that one.
 //
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
 // can be changed, and Save still saves the open song. In Version mode, that is the newest version of the selected song.
@@ -73,6 +74,7 @@ private:
     void refreshSaving();
     juce::String typedTitle() const;
     void lookForNewNames();
+    const SongBrowser::Row* songToOverwrite() const; // None while no song has this title.
     SaveButtons saveButtons() const;
     void pressFirst();
     void pressSecond();

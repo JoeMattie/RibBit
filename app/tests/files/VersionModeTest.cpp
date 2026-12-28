@@ -164,6 +164,46 @@ TEST_CASE("Version mode: a song with all its versions is one entry, and only the
     }
 }
 
+TEST_CASE("Version mode: an entry says which of its versions is open in which place")
+{
+    const SongsWithVersions songs;
+    VersionPage rig{songs, "Night bus v3"};
+    const auto openInB = [&](const juce::String& name) {
+        rig.desk.show(WhichSong::b);
+        rig.open(songs.song(name));
+        test::deliverMessages();
+        rig.openSongWindow();
+        CHECK(rig.desk.songInView() == WhichSong::b);
+    };
+    const auto showA = [&] {
+        rig.desk.show(WhichSong::a);
+        rig.settle();
+        CHECK(rig.chosen() == "Night bus");
+    };
+    SUBCASE("one song in each")
+    {
+        openInB("Tram v2");
+        CHECK(rig.entries()[2] == "Tram, 2 versions, open now");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open in A, newest v7");
+        rig.chooseEntry("Night bus"); // Overwrite writes into v7, and Delete leaves v3 out.
+        CHECK(rig.buttons() == "(Save (Current)), Overwrite");
+        CHECK(rig.button("Delete").isEnabled());
+        showA();
+        CHECK(rig.entries()[2] == "Tram, 2 versions, open in B");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open, newest v7");
+        rig.chooseEntry("Tram"); // Its newest version is the one in B.
+        CHECK(rig.buttons() == "(Save (Current)), (Overwrite)");
+        CHECK(rig.button("Delete").isEnabled());
+    }
+    SUBCASE("two versions of one song")
+    {
+        openInB("Night bus v7");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, open now, v3 in A");
+        showA();
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open, v7 in B");
+    }
+}
+
 TEST_CASE("Version mode: with an older version open, its entry is the open song, and the next version is a new file")
 {
     const SongsWithVersions songs;

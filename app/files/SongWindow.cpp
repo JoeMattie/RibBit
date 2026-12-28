@@ -329,11 +329,18 @@ void SongWindow::lookForNewNames()
     }
 }
 
+const SongBrowser::Row* SongWindow::songToOverwrite() const
+{
+    return showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle());
+}
+
 SaveButtons SongWindow::saveButtons() const
 {
     const auto name = typedTitle().toStdString();
     const auto hasFile = desk.file() != juce::File{};
     const auto isOther = hasFile && newTitle && *newTitle != desk.title() && typedTitle() != desk.title();
+    const auto* song = songToOverwrite();
+    const auto keepsFile = song != nullptr && !browser.canOverwrite(*song);
     using Folder = SaveState::Folder;
     return saveButtonsFor({.hasFile = hasFile,
                            .needsSaving = desk.hasUnsavedChanges() || (!showsOther && desk.needsOtherFile()),
@@ -346,6 +353,7 @@ SaveButtons SongWindow::saveButtons() const
                                      : browser.showsFolderOfOpenSong() ? Folder::own
                                                                        : Folder::other,
                            .isTaken = browser.otherSongCalled(typedTitle()) != nullptr,
+                           .openIn = keepsFile ? std::optional{browser.placeOfOther()} : std::nullopt,
                            .isVersionMode = browser.isVersionMode(),
                            .versionsToRename = 1 + static_cast<int>(otherVersions.size()),
                            .sameSong = sameSong});
@@ -377,7 +385,7 @@ void SongWindow::pressSecond()
     else if (buttons.second == SaveButtons::Second::saveNewVersion) {
         if (!isDoubleClick) // The first click can have saved its new version by now.
             desk.saveNewVersion();
-    } else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
+    } else if (const auto* song = songToOverwrite())
         browser.overwrite(*song, showsOther ? preview.message() : juce::String{});
 }
 
@@ -441,7 +449,7 @@ void SongWindow::refreshBrowser()
     open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
     const auto isOtherSong =
         chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song && !browser.isOpenSong(*chosen);
-    remove.setEnabled(isOtherSong);
+    remove.setEnabled(isOtherSong && browser.canDelete(*chosen));
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
     if (std::exchange(visit, browser.visits()) != browser.visits()) {
@@ -468,7 +476,7 @@ void SongWindow::paint(juce::Graphics& g)
     g.drawText("Song", heading, juce::Justification::centredLeft);
     g.setFont(look::font::body());
     g.setColour(look::colour::textQuiet);
-    if (!movedNote.isVisible())
+    if (!movedNote.isVisible() && !unsavedNote->isVisible())
         g.drawText(note, noteBounds, juce::Justification::centredLeft);
 }
 

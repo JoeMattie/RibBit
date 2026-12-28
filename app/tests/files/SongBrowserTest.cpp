@@ -101,8 +101,16 @@ struct Browsing {
         REQUIRE(pathTo(rig.desk.file()) == path);
     }
 
-    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open. The way up is
-    // left out.
+    void show(WhichSong song)
+    {
+        REQUIRE(rig.desk.canChangeSongs());
+        rig.desk.show(song);
+        test::deliverMessages();
+        REQUIRE(rig.desk.songInView() == song);
+    }
+
+    // Such as "Demos/, Old/, [Tram], Bus*": Demos and Old are folders, Tram is chosen, and Bus is open. With a +, it is
+    // open in the other place. The way up is left out.
     juce::String shown() const
     {
         juce::StringArray names;
@@ -110,7 +118,8 @@ struct Browsing {
             if (row.kind == Kind::above)
                 continue;
             const auto name = row.name + (row.kind == Kind::folder ? "/" : row.kind == Kind::drive ? ":" : "");
-            names.add((&row == browser.chosen() ? "[" + name + "]" : name) + (browser.isOpenSong(row) ? "*" : ""));
+            names.add((&row == browser.chosen() ? "[" + name + "]" : name) + (browser.isOpenSong(row) ? "*" : "") +
+                      (browser.otherFileIn(row).empty() ? "" : "+"));
         }
         return names.joinIntoString(", ");
     }
@@ -711,6 +720,112 @@ TEST_CASE("browsing: every row of the open song is marked, whichever name or lin
     CHECK(rig.disk.hasFile(bus));
     for (const Path& path : openPaths)
         CHECK(rig.disk.hasFile(path));
+}
+
+TEST_CASE("browsing: both open songs are marked, and the one that comes into view is chosen in its folder")
+{
+    constexpr auto a = WhichSong::a, b = WhichSong::b;
+    Browsing rig;
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.goHome();
+    SUBCASE("in the same folder")
+    {
+        rig.show(b);
+        CHECK(rig.shown() == "Demos/, Old/, Tram, Bus+"); // B has no file yet, so nothing is chosen.
+        rig.openSong(rig.songs / "Tram.rib");
+        rig.settle();
+        CHECK(rig.shown() == "Demos/, Old/, [Tram]*, Bus+");
+        rig.show(a);
+        CHECK(rig.shown() == "Demos/, Old/, Tram+, [Bus]*"); // At once, and not after the folder was read again.
+        rig.settle();
+        CHECK(rig.shown() == "Demos/, Old/, Tram+, [Bus]*");
+        rig.choose(rig.songs / "Old");
+        rig.show(b);
+        rig.settle();
+        CHECK(rig.shown() == "Demos/, Old/, [Tram]*, Bus+");
+        CHECK(rig.browser.placeOfOther() == a);
+    }
+    SUBCASE("in another folder")
+    {
+        rig.show(b);
+        rig.openSong(rig.stick / "Band/Car.rib");
+        rig.settle();
+        CHECK(rig.shown() == "[Car]*");
+        rig.show(a);
+        rig.settle();
+        CHECK(rig.shownFolder() == rig.text(rig.songs));
+        CHECK(rig.shown() == "Demos/, Old/, Tram, [Bus]*");
+        rig.goTo(rig.stick / "Band");
+        CHECK(rig.shown() == "Car+");
+        rig.show(b);
+        rig.settle();
+        CHECK(rig.shown() == "[Car]*");
+    }
+    SUBCASE("without a file, it leaves the folder as it is, to be saved there")
+    {
+        rig.goTo(rig.songs / "Demos");
+        rig.choose(rig.songs / "Demos/Ferry.rib");
+        rig.show(b);
+        rig.settle();
+        CHECK(rig.shownFolder() == rig.text(rig.songs / "Demos"));
+        CHECK(rig.shown() == "Ferry");
+        CHECK(rig.browser.folderToSaveIn() == rig.songs / "Demos");
+    }
+}
+
+TEST_CASE("browsing: a link to the other open song is marked too, and opens nothing a second time")
+{
+    Browsing rig;
+    const auto real = rig.songs / "Real/Bus.rib";
+    rig.disk.addSong(real, 2);
+    rig.disk.addLink(rig.songs / "Band link", rig.songs / "Real");
+    rig.openSong(real);
+    rig.show(WhichSong::b);
+    rig.goTo(rig.songs / "Band link"); // The names of the files do not say that they are one. The drive does.
+    CHECK(rig.shown() == "Bus+");
+    const auto bus = rig.songs / "Band link/Bus.rib";
+    rig.addToKeeper(bus);
+    rig.choose(bus);
+    rig.openChosen();
+    CHECK(rig.rig.asked() == questions::quoted("Bus.rib") + " is already open in A.");
+    rig.rig.answer("OK");
+    CHECK(rig.rig.desk.songInView() == WhichSong::b);
+    CHECK(rig.rig.desk.file() == juce::File{});
+}
+
+TEST_CASE("browsing: while a drive does not answer, its songs stay in sight when the other song comes into view")
+{
+    Browsing rig;
+    rig.disk.addSong(rig.stick / "Band/Van.rib", 3);
+    rig.openSong(rig.stick / "Band/Van.rib");
+    rig.show(WhichSong::b);
+    rig.openSong(rig.stick / "Band/Car.rib");
+    rig.goHome();
+    CHECK(rig.shown() == "[Car]*, Van+");
+    rig.disk.stopAnswering(rig.stick);
+    rig.show(WhichSong::a);
+    CHECK(rig.shown() == "Car+, [Van]*");
+    CHECK_FALSE(rig.waitUntil([&] { return rig.shown() != "Car+, [Van]*"; }, 100));
+    rig.disk.letAnswer(rig.stick);
+    rig.settle();
+    CHECK(rig.shown() == "Car+, [Van]*");
+}
+
+TEST_CASE("browsing: a link to a song keeps its mark when the other one comes into view and the drive does not answer")
+{
+    Browsing rig;
+    const auto real = rig.stick / "Real/Bus.rib";
+    rig.disk.addSong(real, 2);
+    rig.disk.addLink(rig.stick / "Band link", rig.stick / "Real");
+    rig.openSong(real);
+    rig.goTo(rig.stick / "Band link");
+    REQUIRE(rig.shown() == "Bus*");
+    rig.disk.stopAnswering(rig.stick);
+    rig.show(WhichSong::b);
+    CHECK(rig.shown() == "Bus+");
+    rig.disk.letAnswer(rig.stick);
+    rig.settle();
+    CHECK(rig.shown() == "Bus+");
 }
 
 TEST_CASE("browsing: a drive that cannot say whether a song is the open one does not delete it")

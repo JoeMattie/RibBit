@@ -42,6 +42,8 @@ public:
     // `changes` tells when they can again, and not always when they cannot any more.
     bool canChangeSongs() const { return isFree() && inView->savesAsRunning == 0; }
     void show(WhichSong);
+    // The song that is not in view. It has no files while only one is open.
+    OpenElsewhere otherSong() const { return elsewhere(*inView); }
 
     // Looks for songs that a crash left behind, and asks about them. Call it once the page can be seen.
     void start();

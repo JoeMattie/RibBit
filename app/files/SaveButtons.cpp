@@ -1,4 +1,5 @@
 #include "SaveButtons.h"
+#include "Question.h"
 
 namespace iconsequence {
 
@@ -78,6 +79,12 @@ SaveButtons withoutVersions(const SaveState& song)
 SaveButtons saveButtonsFor(const SaveState& song)
 {
     auto buttons = withoutVersions(song);
+    if (song.openIn && buttons.second == SaveButtons::Second::overwrite && buttons.canUseSecond) {
+        buttons.canUseSecond = false;
+        if (buttons.why.isEmpty() || buttons.why == titleIsTaken) // Else it is about Rename.
+            buttons.why = questions::isOpenIn(song.isOtherChosen ? "This song" : "The song with this name",
+                                              *song.openIn, true);
+    }
     const auto isGreySaveNew = buttons.second == SaveButtons::Second::saveNew && !buttons.canUseSecond;
     if (song.isVersionMode && isGreySaveNew && !(song.hasFile && song.hasNewTitle)) {
         buttons.second = SaveButtons::Second::saveNewVersion;
