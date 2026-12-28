@@ -778,6 +778,82 @@ TEST_CASE("what a trackpad still reports of a flick does not pull the shelf away
     CHECK(rig.shelf().position() == first);
 }
 
+TEST_CASE("a hand that still drags the shelf does not pull it back from where something else has put it")
+{
+    for (const bool isOnBar : {false, true})
+        for (const bool opensSong : {false, true})
+            for (const bool letsGoAtOnce : {false, true}) {
+                CAPTURE(isOnBar);
+                CAPTURE(opensSong);
+                CAPTURE(letsGoAtOnce);
+                ShelfRig rig;
+                auto other = rig.app.editor.song();
+                other.identity = Identity{};
+                rig.turn(rig.left(), 0, oneNotch); // For Undo.
+                const auto bar = rig.shelf().getHorizontalScrollBar().getBounds().toFloat();
+                const auto start = isOnBar ? bar.getTopLeft().translated(50.0f, bar.getHeight() / 2)
+                                           : rig.shelf().getLocalPoint(&rig.card(2), besideName);
+                const auto after = [&](float way) { return start.translated(isOnBar ? way : -way, 0); };
+                const auto dragTo = [&](float way) {
+                    rig.window->dragTo(rig.shelf(), after(way), rig.time += 10);
+                    rig.settle();
+                };
+                rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+                dragTo(50);
+                dragTo(100);
+                REQUIRE(rig.shelf().position() > 50);
+                if (opensSong)
+                    rig.openSong(other);
+                else
+                    rig.app.workspace.undo();
+                rig.settle();
+                if (!letsGoAtOnce) {
+                    test::letTimeGoBy(300);
+                    dragTo(120);
+                    CHECK(rig.shelf().position() == 0);
+                }
+                rig.window->releaseAt(rig.shelf(), after(120), rig.time += 10);
+                test::letTimeGoBy(1000);
+                CHECK(rig.shelf().position() == 0);
+            }
+}
+
+TEST_CASE("a second finger does not give the shelf back to a hand that has lost it")
+{
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen; // JUCE knows no fingers on a Mac.
+    ShelfRig rig;
+    const auto start = rig.shelf().getLocalPoint(&rig.card(2), besideName);
+    const auto dragTo = [&](float x) { rig.window->dragTo(rig.shelf(), start.translated(x, 0), rig.time += 10); };
+    rig.window->clickAt(*rig.panel, {1.0f, 1.0f}, 1, pen); // The first event of a new source can be lost.
+    rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+    dragTo(-100);
+    REQUIRE(rig.shelf().position() > 50);
+    rig.shelf().slideTo(0);
+    rig.window->clickAt(rig.shelf(), start.translated(20.0f, 0), rig.time += 10, pen);
+    dragTo(-120);
+    CHECK(rig.shelf().position() == 0);
+    rig.window->releaseAt(rig.shelf(), start.translated(-120.0f, 0), rig.time += 100);
+}
+
+TEST_CASE("a swipe up right after a flick sideways changes the slider below the pointer")
+{
+    ShelfRig rig;
+    const auto swipe = [&rig](float x, float y, bool isInertial) {
+        constexpr bool isReversed = false, isSmooth = true;
+        rig.window->turnWheelAt(rig.cutoff(), rig.cutoff().getLocalBounds().toFloat().getCentre(),
+                                {x, y, isReversed, isSmooth, isInertial}, rig.time += 10);
+        rig.settle();
+    };
+    swipe(-oneNotch / 4, 0, false);
+    swipe(-oneNotch / 4, 0, true);
+    const int position = rig.shelf().position();
+    REQUIRE(position > 0);
+    const int before = rig.cutoff().amount();
+    swipe(0, -oneNotch, false);
+    CHECK(rig.cutoff().amount() < before);
+    CHECK(rig.shelf().position() == position);
+}
+
 TEST_CASE("the last effect that is asked for is in view in the end")
 {
     ShelfRig rig;
