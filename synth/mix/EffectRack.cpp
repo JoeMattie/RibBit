@@ -66,7 +66,7 @@ void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames
         delay.follow(*settings, stepFrames);
         delay.addTo(out, in);
     } else if (const auto* room = std::get_if<Reverb>(&effect)) {
-        reverb.follow(*room);
+        reverb.follow(*room, stepFrames);
         reverb.addTo(out, in);
     }
 }

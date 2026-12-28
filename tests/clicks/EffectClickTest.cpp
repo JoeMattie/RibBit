@@ -164,6 +164,13 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"longer", turn([](Reverb& reverb) { reverb.length = ReverbLength{5000}; })},
         {"shorter", turn([](Reverb& reverb) { reverb.length = ReverbLength{200}; })},
         {"gap", turn([](Reverb& reverb) { reverb.gap = ReverbGap{100}; })},
+        {"gap sync", turn([](Reverb& reverb) { reverb.gapSync = true; })},
+        {"another tempo with gap sync", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.gapSync = true; })(tape);
+             tape.recordSeconds(stepSeconds);
+             tape.song.tempo = Tempo{200};
+             turn([](Reverb& reverb) { reverb.gapSync = true; })(tape);
+         }},
         {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
