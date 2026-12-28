@@ -15,15 +15,19 @@
 namespace iconsequence {
 
 /// The controls of a song that automation notes can change have numbers here, so that the sound thread needs no names.
-/// First come the settings of all instruments that a song can have, then the tracks, the master volume and the effects.
+/// First come the settings of all instruments that a song can have, then the tracks, each four of them together, the
+/// master volume and the effects.
 namespace automated {
 
+/// Four tracks together have only those before the sends.
 enum class TrackControl { volume, mute, solo, firstSend, count = firstSend + effectPlaceCount };
 
 inline constexpr std::size_t controlsOfTrack = static_cast<std::size_t>(TrackControl::count);
+inline constexpr std::size_t controlsOfGroup = static_cast<std::size_t>(TrackControl::firstSend);
 inline constexpr std::size_t controlsOfInstrument = mostOscillators * controlCount;
 inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlsOfInstrument;
-inline constexpr std::size_t masterVolume = firstOfTracks + trackCount * controlsOfTrack;
+inline constexpr std::size_t firstOfGroups = firstOfTracks + trackCount * controlsOfTrack;
+inline constexpr std::size_t masterVolume = firstOfGroups + rowCount * controlsOfGroup;
 inline constexpr std::size_t firstOfEffects = masterVolume + 1;
 inline constexpr std::size_t count = firstOfEffects + effectPlaceCount * effectControlCount;
 
@@ -50,6 +54,33 @@ struct Setting {
         const std::size_t oscillator = number / controlCount;
         return {oscillator / mostOscillators, oscillator % mostOscillators, static_cast<Control>(number % controlCount)};
     }
+};
+
+/// A setting of a track, or of four tracks together.
+struct StripSetting {
+    bool isOfGroup;
+    std::size_t index; ///< Of the track, or of the row with the four tracks. From 0.
+    TrackControl control;
+
+    constexpr std::size_t number() const
+    {
+        const std::size_t first = isOfGroup ? firstOfGroups : firstOfTracks;
+        return first + index * (isOfGroup ? controlsOfGroup : controlsOfTrack) + static_cast<std::size_t>(control);
+    }
+
+    /// The way back, for a number from firstOfTracks on and below masterVolume.
+    static constexpr StripSetting from(std::size_t number)
+    {
+        const bool isOfGroup = number >= firstOfGroups;
+        const std::size_t inAll = number - (isOfGroup ? firstOfGroups : firstOfTracks);
+        const std::size_t ofEach = isOfGroup ? controlsOfGroup : controlsOfTrack;
+        return {isOfGroup, inAll / ofEach, static_cast<TrackControl>(inAll % ofEach)};
+    }
+
+    bool isSwitch() const { return control == TrackControl::mute || control == TrackControl::solo; }
+
+    /// All settings of the strip that this one is on. Those of four tracks together send nothing.
+    TrackSettings allIn(const Song& song) const;
 };
 
 /// A setting of an effect. Each place has all settings of all kinds, though only one kind can stand there.

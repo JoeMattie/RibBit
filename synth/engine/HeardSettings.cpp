@@ -278,7 +278,7 @@ void HeardSettings::write(std::size_t control, HeardValue value)
         const auto [place, setting] = automated::EffectSetting::from(control);
         writeToEffect(heardRack.effects[place], setting, value);
     } else {
-        writeToTrack(control - automated::firstOfTracks, value);
+        writeToStrip(automated::StripSetting::from(control), value);
     }
 }
 
@@ -292,22 +292,21 @@ void HeardSettings::writeSetting(const Setting& setting, float value)
             oscillator->set(setting.control, value);
 }
 
-void HeardSettings::writeToTrack(std::size_t control, HeardValue value)
+void HeardSettings::writeToStrip(const automated::StripSetting& setting, HeardValue value)
 {
-    const std::size_t track = control / automated::controlsOfTrack;
-    const auto ofTrack = static_cast<TrackControl>(control % automated::controlsOfTrack);
-    switch (ofTrack) {
+    const auto [isOfGroup, index, control] = setting;
+    switch (control) {
     case TrackControl::mute:
-        switches[track].mute = value.now != 0;
+        (isOfGroup ? switchesOfGroups[index].mute : switches[index].mute) = value.now != 0;
         break;
     case TrackControl::solo:
-        switches[track].solo = value.now != 0;
+        (isOfGroup ? switchesOfGroups[index].solo : switches[index].solo) = value.now != 0;
         break;
     case TrackControl::volume:
-        faderPlaces.tracks[track] = placeOfFader(value.now);
+        (isOfGroup ? faderPlaces.groups[index] : faderPlaces.tracks[index]) = placeOfFader(value.now);
         return;
     default:
-        heardRack.sends[track][automated::placeOf(ofTrack)] = value;
+        heardRack.sends[index][automated::placeOf(control)] = value;
         return;
     }
     faderPlaces.isSilent = silentTracks(switches, switchesOfGroups);
