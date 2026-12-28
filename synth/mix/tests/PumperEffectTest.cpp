@@ -290,6 +290,68 @@ TEST_CASE("without Sync, Speed counts the time, whatever the tempo is")
     CHECK(ducksIn(sound, 0.3f) == std::vector{0, 19200, 6 * step, 6 * step + 19200});
 }
 
+TEST_CASE("without Sync, the round goes on while Speed moves, and the next pattern begins as the song has it")
+{
+    const Pumper slow{.sync = false,
+        .depth = PumperDepth{100},
+        .attack = PumperAttack{50},
+        .release = PumperRelease{50}};
+    Pumper quick = slow;
+    quick.speed = PumperSpeed{100};
+    Playing playing(slow);
+    playing.play(24 * step);
+    Sound sliding; // From 2 to 10 Hz in the time of four steps, late in the pattern.
+    for (int speed = slow.speed.value() + 1; speed <= quick.speed.value(); ++speed) {
+        playing.settings.speed = {static_cast<float>(speed) / 10};
+        const Sound more = playing.play(4 * step / 80);
+        sliding.insert(sliding.end(), more.begin(), more.end());
+    }
+    CHECK(ducksIn(sliding, 0).size() == 4); // One at the start, and 6 Hz on average for half a second.
+    CHECK(steepest(sliding) < 1.6f / 2400); // As in a round of 10 Hz.
+
+    const Sound asTheSongHasIt = Playing(quick).play(12 * step);
+    SUBCASE("the next pattern")
+    {
+        const Sound rest = playing.play(4 * step + 12 * step);
+        CHECK(steepest(rest) < 2.2f / 2400);
+        CHECK(furthestApart(part(rest, 4 * step, 12 * step), asTheSongHasIt) < 0.001f);
+    }
+    SUBCASE("a jump")
+    {
+        playing.play(100);
+        playing.sequencer.jumpTo({0, 5});
+        playing.play(step - 100); // The step ends before the jump.
+        CHECK(furthestApart(playing.play(4 * step), part(asTheSongHasIt, 5 * step, 4 * step)) < 0.001f);
+    }
+    SUBCASE("a track that comes in after silence")
+    {
+        playing.amounts = {};
+        playing.play(step);
+        playing.amounts = allTracks(1);
+        const Sound rest = playing.play(2 * step);
+        const Sound expected = part(Playing(quick).play(stepCount * step), 29 * step, 2 * step);
+        CHECK(furthestApart(part(rest, step, step), part(expected, step, step)) < 0.001f);
+    }
+}
+
+TEST_CASE("without Sync, a new tempo and half speed in the middle of a pattern leave the ducks where they are")
+{
+    Playing playing(Pumper{.sync = false, .speed = PumperSpeed{25}});
+    Sound sound = playing.play(30000);
+    const auto add = [&](int frames) {
+        const Sound more = playing.play(frames);
+        sound.insert(sound.end(), more.begin(), more.end());
+    };
+    playing.song.tempo = Tempo{97};
+    add(15000);
+    playing.sequencer.setHalfSpeed(true);
+    add(40000);
+    const auto ducks = ducksIn(sound, 0.3f);
+    REQUIRE(ducks.size() == 5);
+    for (std::size_t number = 0; number < ducks.size(); ++number)
+        CHECK(std::abs(ducks[number] - 19200 * static_cast<int>(number)) <= 1);
+}
+
 TEST_CASE("it is down at the moment in which a step is heard, with shuffle, at half speed and after a new tempo")
 {
     Playing playing(Pumper{.steps = PumperSteps{1}});

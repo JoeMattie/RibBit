@@ -105,13 +105,34 @@ void PumperEffect::arrive()
     for (SmoothGain& amount : amountOf)
         amount.arrive();
     jumps = true;
+    comesNext.reset();
 }
 
 void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place)
 {
     const int frames = tracks.front().frames();
+    followRounds(place, frames);
     for (int done = 0; done < frames; done += mostAtOnce)
         letThrough(tracks, place, done, std::min(mostAtOnce, frames - done));
+}
+
+/// Without Sync, the place in a round is the time since the pattern began. When Speed or the tempo changes late in a
+/// pattern, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where it
+/// is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
+/// it is the same in every run.
+void PumperEffect::followRounds(const std::optional<PlaceInPattern>& place, int frames)
+{
+    if (!place) {
+        comesNext.reset();
+        return;
+    }
+    const double ticks = period * place->ticks.perFrame();
+    if (settings.sync || comesNext != place->ticks.units)
+        ahead = 0;
+    else if (ticks != ticksBefore)
+        ahead += place->tickAt(0) / ticksBefore - place->tickAt(0) / ticks;
+    ticksBefore = ticks;
+    comesNext = place->ticks.units + frames * place->ticks.unitsPerFrame;
 }
 
 void PumperEffect::letThrough(
@@ -160,22 +181,21 @@ float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
 double PumperEffect::openness(const PlaceInPattern& place, int frame, const Duck& duck) const
 {
     const double tick = place.tickAt(frame);
-    const double now = openness(place, place.step, tick, duck);
+    const double now = openness(place, roundOf(place, place.step, ahead), tick, duck);
     if (place.nextStep == place.step + 1)
         return now;
     const auto begins = static_cast<double>(stepStartTick(place.step, place.shuffle));
     const auto ends = static_cast<double>(stepStartTick(place.step + 1, place.shuffle));
     const double after = place.nextStep
-        ? openness(place, *place.nextStep,
+        ? openness(place, roundOf(place, *place.nextStep, 0),
               static_cast<double>(stepStartTick(*place.nextStep, place.shuffle)) + tick - ends, duck)
         : 1.0;
     return std::lerp(now, after, curve((tick - begins) / (ends - begins)));
 }
 
-/// The same for a tick as the round of this step has it, also when the tick lies outside of that round.
-double PumperEffect::openness(const PlaceInPattern& place, int step, double tick, const Duck& duck) const
+/// The same for a tick as this round has it, also when the tick lies outside of that round.
+double PumperEffect::openness(const PlaceInPattern& place, const Round& round, double tick, const Duck& duck) const
 {
-    const Round round = roundOf(place, step);
     const double shortest = shortestWay * sampleRate * place.ticks.perFrame() / round.ticks;
     const double down = std::max(duck.attack, shortest);
     const double back = std::max(duck.release, shortest);
@@ -189,10 +209,12 @@ double PumperEffect::openness(const PlaceInPattern& place, int step, double tick
 }
 
 /// With Sync, a round begins when its first step is heard, so also late by the shuffle.
-PumperEffect::Round PumperEffect::roundOf(const PlaceInPattern& place, int step) const
+PumperEffect::Round PumperEffect::roundOf(const PlaceInPattern& place, int step, double roundsAhead) const
 {
-    if (!settings.sync)
-        return {0, period * place.ticks.perFrame()}; // They are all alike, so the first one will do.
+    if (!settings.sync) {
+        const double ticks = period * place.ticks.perFrame();
+        return {-roundsAhead * ticks, ticks}; // They are all alike, so the first one will do.
+    }
     const int first = step / steps * steps;
     const auto begins = static_cast<double>(stepStartTick(first, place.shuffle));
     return {begins, static_cast<double>(stepStartTick(first + steps, place.shuffle)) - begins};

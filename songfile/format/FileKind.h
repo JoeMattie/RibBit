@@ -53,10 +53,12 @@ inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
 // After it come the numbers for automated effects, up to automatedBandsVersion. EffectControls.h has them.
+/// Of a song with a pumper among its effects.
+inline constexpr int pumperVersion = 20;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", automatedBandsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", pumperVersion, 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

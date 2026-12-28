@@ -671,6 +671,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
         sendsByNote();
     }
+    SUBCASE("a send through a pumper")
+    {
+        byHand.effects[0] = Pumper{};
+        sendsByNote();
+    }
     SUBCASE("the settings of a filter")
     {
         byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}, .resonance = Resonance{70}};

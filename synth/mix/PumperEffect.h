@@ -6,6 +6,7 @@
 #include "synth/mix/TrackBuffers.h"
 
 #include <array>
+#include <cstdint>
 #include <optional>
 
 namespace iconsequence {
@@ -56,11 +57,12 @@ private:
 
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
+    void followRounds(const std::optional<PlaceInPattern>& place, int frames);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     double openness(const PlaceInPattern& place, int frame, const Duck& duck) const;
-    double openness(const PlaceInPattern& place, int step, double tick, const Duck& duck) const;
-    Round roundOf(const PlaceInPattern& place, int step) const;
+    double openness(const PlaceInPattern& place, const Round& round, double tick, const Duck& duck) const;
+    Round roundOf(const PlaceInPattern& place, int step, double roundsAhead) const;
 
     double sampleRate;
     int moveFrames;
@@ -77,6 +79,11 @@ private:
     SmoothGain release;
     SmoothGain shape;
     SmoothGain shift;
+
+    // Without Sync, see followRounds().
+    double ahead = 0;                      ///< Of where the song has the round, in rounds.
+    double ticksBefore = 1;                ///< Of a round in the last block.
+    std::optional<std::int64_t> comesNext; ///< Where the song is when it goes on, as its clock counts.
 
     float gain = 1;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gain at once.

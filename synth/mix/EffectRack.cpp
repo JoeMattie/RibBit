@@ -61,6 +61,7 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
+    const std::optional<PlaceInPattern>& place,
     WatchedEq* watchedEq,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor)
@@ -81,12 +82,13 @@ void EffectRack::filter(const TrackBlocks& tracks,
             && std::holds_alternative<HeardCompressor>(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         Squash squash;
         passage.letThrough(tracks,
+            place,
             isEqOnScreen ? watchedEq : nullptr,
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
-        places[number].passageOfSongBefore.letThrough(earlier);
+        places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
     }
 }
 
@@ -95,6 +97,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
+    followIfWanted<HeardPumper>(pumper, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -110,17 +113,23 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     if (isQuiet || compressor.hearsNothing())
         compressor.startAfresh();
     arriveIfQuiet(compressor);
+    arriveIfQuiet(pumper);
     return isQuiet;
 }
 
-void EffectRack::Passage::letThrough(
-    const TrackBlocks& tracks, WatchedEq* watchedEq, Squash* shown, WatchedCompressor* watchedCompressor)
+void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
+    const std::optional<PlaceInPattern>& place,
+    WatchedEq* watchedEq,
+    Squash* shown,
+    WatchedCompressor* watchedCompressor)
 {
     filter.letThrough(tracks);
     eq.letThrough(tracks, watchedEq);
     compressor.letThrough(tracks, shown, watchedCompressor);
+    pumper.letThrough(tracks, place);
 }
 
+/// A pumper goes by the song and not by the sound, so it stays as it is.
 void EffectRack::Passage::turnDown(float gain)
 {
     filter.turnDown(gain);
@@ -279,8 +288,7 @@ bool EffectRack::isSilent() const
 
 bool EffectRack::isAtRest() const
 {
-    return isSilent()
-        && std::ranges::all_of(places, [](const Place& place) { return place.passage.compressor.isAtRest(); });
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) { return place.passage.isAtRest(); });
 }
 
 } // namespace iconsequence
