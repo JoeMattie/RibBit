@@ -1088,9 +1088,9 @@ TEST_CASE("with Arp on, a finger that slides on at once writes a plain note on e
 {
     ArpRecordingRig rig;
     rig.play();
-    rig.goTo(10);
+    rig.goTo(40);
     rig.touch(1, 48);
-    rig.goTo(90);
+    rig.goTo(80); // It still waits for others that come together with it.
     rig.touch(1, 50);
     rig.goTo(510);
     rig.lift(1);
