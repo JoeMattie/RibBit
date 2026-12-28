@@ -12,7 +12,7 @@ iconsequence_app_test(files SOURCES
     ALONE ExportWavTest.cpp SharedSettingsTest.cpp SongBrowserTest.cpp SongGalleryTest.cpp SongListTest.cpp
     SpareSongsTest.cpp StartTimeTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
-    ExportMp3Test.cpp ExportMidiTest.cpp
+    ExportMp3Test.cpp ExportMidiTest.cpp EffectsInFilesTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp OldChordsTest.cpp
     AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
@@ -20,8 +20,9 @@ iconsequence_app_test(files SOURCES
     BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
-    TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp
-    ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp SkinSettingsTest.cpp UnsafeDriveTest.cpp
+    TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp SeveralSongsTest.cpp
+    VersionModeTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp SkinSettingsTest.cpp
+    UnsafeDriveTest.cpp
     ${windows_only})
 # Where the example files are, only for those who read them. A full path is different in each folder of the project, so
 # a compiler cache could not share what it compiles for the others.

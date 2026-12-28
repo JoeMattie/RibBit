@@ -29,13 +29,13 @@ juce::String fitted(Line line, int width)
     return line.whole();
 }
 
-Line whyNot(const Moved& moved)
+Line wordsFor(const SaveProblem& problem, const juce::String& folder)
 {
-    if (moved.end.trouble == SaveTrouble::driveIsNotSafe)
+    if (problem.trouble == SaveTrouble::driveIsNotSafe)
         return {{}, "RibBit can't move files safely on this drive."};
-    if (!moved.end.reason)
-        return {{}, toText(moved.end.error.message)};
-    switch (*moved.end.reason) {
+    if (!problem.reason)
+        return {{}, toText(problem.error.message)};
+    switch (*problem.reason) {
     case DiskResult::inUse:
         return {{}, "Another program is using it."};
     case DiskResult::locked:
@@ -43,7 +43,7 @@ Line whyNot(const Moved& moved)
     case DiskResult::notAllowed:
         return {{}, "RibBit isn't allowed to change this folder."};
     case DiskResult::otherDrive:
-        return {moved.folder, " is on another drive."};
+        return {folder, " is on another drive."};
     case DiskResult::missing:
         return {{}, "The song is not there any more."};
     case DiskResult::unreachable:
@@ -56,11 +56,12 @@ Line whyNot(const Moved& moved)
 
 juce::StringArray MovedNote::linesFor(const Moved& moved, int width)
 {
-    if (moved.end.renamed)
-        return {fitted({moved.name, " is in ", moved.folder, " now."}, width)};
-    if (moved.end.reason == DiskResult::taken)
+    const auto versions = moved.files > 1 ? " (" + juce::String{moved.files} + " versions)" : juce::String{};
+    if (!moved.whyNot)
+        return {fitted({moved.name, versions + " is in ", moved.folder, " now."}, width)};
+    if (moved.whyNot->reason == DiskResult::taken)
         return {fitted({moved.folder, " already has a song named ", moved.name, "."}, width), "Nothing was moved."};
-    return {fitted({moved.name, " was not moved."}, width), fitted(whyNot(moved), width)};
+    return {fitted({moved.name, " was not moved."}, width), fitted(wordsFor(*moved.whyNot, moved.folder), width)};
 }
 
 void MovedNote::show(const std::optional<Moved>& newest)

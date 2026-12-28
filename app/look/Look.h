@@ -39,6 +39,7 @@ inline const juce::Colour& mixerGreen = detail::current.mixerGreen;
 inline const juce::Colour& mixerPink = detail::current.mixerPink;
 inline const juce::Colour& mixerWhite = detail::current.mixerWhite;
 inline const juce::Colour& mixerWord = detail::current.mixerWord;
+inline const juce::Colour& boxFill = detail::current.boxFill;
 inline const juce::Colour& textOnNote = detail::current.textOnNote;
 inline const juce::Colour& stopFill = detail::current.stopFill;
 inline const juce::Colour& stopBorder = detail::current.stopBorder;
