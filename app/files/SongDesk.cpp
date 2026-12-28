@@ -84,6 +84,20 @@ std::string nextVersionOf(Disk& disk, const std::filesystem::path& song, std::ve
 }
 
 const SaveProblem isBusyNow{SaveTrouble::other, {ErrorKind::refused, "RibBit is busy with another file."}};
+
+// The drive comes first. Without it, nobody can say whether the song has changed, and it can go once the drive is back.
+SaveProblem whyNotDeleted(IsItStillThere found, Found there)
+{
+    if (there == Found::unreachable)
+        return {SaveTrouble::other, cannotSave(DiskResult::unreachable), DiskResult::unreachable};
+    if (found == IsItStillThere::yes || found == IsItStillThere::nobodyKnows)
+        return {SaveTrouble::other,
+                {ErrorKind::cannotWrite, "The system did not move it there."},
+                DiskResult::failed};
+    return {SaveTrouble::other,
+            {ErrorKind::cannotWrite, "It has changed since the app asked."},
+            there == Found::file ? DiskResult::notOurs : DiskResult::missing};
+}
 } // namespace
 
 SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
@@ -1373,6 +1387,8 @@ void SongDesk::deleteSong(const juce::File& song)
                     if (end.isWhole())
                         return;
                     const auto why = (end.inTheWay ? *end.inTheWay : end.stayed.front()).why.reason;
+                    if (why == DiskResult::unreachable)
+                        return ask(questions::notDeletedWithoutFolder(name), {});
                     const auto isThere = why != DiskResult::missing;
                     ask(isThere && why != DiskResult::notOurs ? questions::couldNotDelete(name)
                                                               : questions::changedSinceAsked(name, isThere),
@@ -1391,7 +1407,7 @@ void SongDesk::deleteVersions(const juce::String& title, const std::vector<juce:
                 [title, names](bool hasCopy) { return questions::deleteVersions(title, names, hasCopy); },
                 [this, title](const SeveralFilesEnd& end) {
                     if (end.inTheWay)
-                        ask(questions::versionsNotDeleted(title), {});
+                        ask(questions::notDeletedWithoutFolder(title), {});
                 });
 }
 
@@ -1439,7 +1455,7 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
     struct Deleted {
         IsItStillThere found;
         bool isGone;
-        bool isThere;
+        Found there;
     };
     background.run(
         [path = step.file, open = keeper->file(), then, recovery = pathTo(folders.recovery),
@@ -1448,7 +1464,7 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
             wait(fileOf(path)); // First, because whoever holds the file can also change it.
             const auto found = isItStillThere(disk, path, then);
             if (leadsToOpenSong(disk, path, open) != LeadsToOpenSong::no) // Then nothing is noted about it either.
-                return Deleted{IsItStillThere::nobodyKnows, false, true};
+                return Deleted{IsItStillThere::nobodyKnows, false, disk.look(path)};
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
             if (notes)
@@ -1456,20 +1472,14 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
             const auto isGone = found == IsItStillThere::gone || (found == IsItStillThere::yes && move(fileOf(path)));
             if (notes && isGone && isFileDeleted(disk, path))
                 noteThatItMayGo(disk, *notes, path, *then.content);
-            return Deleted{found, isGone, realDisk().look(path) == Found::file};
+            return Deleted{found, isGone, disk.look(path)};
         },
         [this, path = step.file, then, tried](const Deleted& end) {
             if (end.isGone) {
                 spare.deleted({path, then.content, then.home});
                 return keeper->fileWasDeleted(path, [tried] { tried({}); });
             }
-            const auto hasNotChanged = end.found == IsItStillThere::yes || end.found == IsItStillThere::nobodyKnows;
-            const auto why = hasNotChanged ? DiskResult::failed
-                             : end.isThere ? DiskResult::notOurs
-                                           : DiskResult::missing;
-            const auto* words =
-                hasNotChanged ? "The system did not move it there." : "It has changed since the app asked.";
-            tried(SaveProblem{SaveTrouble::other, {ErrorKind::cannotWrite, words}, why});
+            tried(whyNotDeleted(end.found, end.there));
         });
 }
 

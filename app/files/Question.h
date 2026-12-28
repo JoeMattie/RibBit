@@ -110,7 +110,7 @@ Question deleteVersions(const juce::String& title, const juce::StringArray& file
 Question versionsStayed(const SeveralFilesEnd&, const juce::String& where, bool canTryAgain);
 juce::String inRecycleBin(); // These words, as the system calls it.
 // OK. Nothing was begun.
-Question versionsNotDeleted(const juce::String& title);
+Question notDeletedWithoutFolder(const juce::String& name); // Of a file, or the title of several versions.
 Question versionsNotRenamed(const FileThatStays& inTheWay);
 Question versionsAreThere(const juce::String& title);
 
