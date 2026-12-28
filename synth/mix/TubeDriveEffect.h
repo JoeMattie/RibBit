@@ -11,7 +11,7 @@
 namespace iconsequence {
 
 /// The sound of a TubeDrive. Each track goes through by itself, and what goes through is no longer heard without it.
-/// What comes out is about four samples late, less than 0.1 ms. The part of a track that goes past waits as long, or
+/// What comes out is about three samples late, less than 0.1 ms. The part of a track that goes past waits as long, or
 /// the two would take away some of its highs. Safe on the sound thread.
 class TubeDriveEffect {
 public:
@@ -39,7 +39,7 @@ public:
     bool isSilent() const;
 
 private:
-    static constexpr int mostAtOnce = 32;
+    static constexpr int mostAtOnce = static_cast<int>(Tubes::mostFrames);
     static constexpr std::size_t tracksInRow = laneCount / 2;
     static constexpr std::size_t rows = trackCount / tracksInRow;
 

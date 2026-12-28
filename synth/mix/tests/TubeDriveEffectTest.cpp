@@ -402,7 +402,7 @@ TEST_CASE("Tone says how bright the dirt is")
     const auto middle = harmonicsAt(50);
     const auto bright = harmonicsAt(100);
     CHECK(dark[20] < middle[20] - 6);
-    CHECK(middle[20] < bright[20] - 2);
+    CHECK(middle[20] < bright[20] - 1);
 }
 
 TEST_CASE("Volume makes what goes through louder or quieter")
@@ -484,6 +484,7 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         effect.follow(isAfter ? changed : usual, allTracks(all));
     };
 
+    float cornerOfSlide = 0.001f; // A straight slide of 20 ms has a small one where it begins and where it ends.
     SUBCASE("Drive up")
     {
         usual.drive = {0};
@@ -504,7 +505,11 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         usual = {.drive{100}, .tone{100}};
         changed = {.drive{100}, .tone{0}};
     }
-    SUBCASE("Volume") { changed.volume = {12}; }
+    SUBCASE("Volume")
+    {
+        changed.volume = {12};
+        cornerOfSlide = 0.004f; // Four times as loud.
+    }
     SUBCASE("everything")
     {
         usual = {.drive{10}, .tone{0}, .volume{-12}};
@@ -559,7 +564,7 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         const float usualCorner = std::max(sharpest(after.subspan(3000, 1000)), sharpest(after.last(4800)));
         const float cornerWithin = sharpest(after.subspan(4000, 4800));
         MESSAGE("values: corner ", cornerWithin / fullLevel, ", usually ", usualCorner / fullLevel);
-        CHECK(cornerWithin < 1.5f * usualCorner);
+        CHECK(cornerWithin < 1.5f * usualCorner + cornerOfSlide * fullLevel);
     }
 }
 

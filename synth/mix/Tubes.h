@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace iconsequence {
 
@@ -50,9 +51,18 @@ struct TubeRates {
 /// steep.
 class Tubes {
 public:
-    /// What comes out for one frame. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in to
-    /// what goes through here. Of that, `amounts` is the share that the tubes get, and the rest goes past them.
-    Lanes next(Lanes sound, Lanes inside, Lanes amounts, const TubeKnobs& knobs, const TubeRates& rates);
+    static constexpr std::size_t mostFrames = 32;
+
+    /// A few frames, each with all lanes. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in
+    /// to what goes through here. Of that, `amounts` is the share that the tubes get, and the rest goes past them.
+    struct Stretch {
+        std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{};
+        std::array<Lanes, mostFrames> amounts{};
+    };
+
+    /// Changes the sounds where they are. There is one of the knobs for each frame.
+    void letThrough(Stretch& stretch, std::span<const TubeKnobs> knobs, const TubeRates& rates);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent(const TubeRates& rates) const;
@@ -64,10 +74,27 @@ private:
         Lanes root{};    ///< Of 1 + bent * bent.
     };
 
-    Lanes listen(Lanes sound, Lanes inside, int framesOfRest);
+    /// What the filters between the tubes and in front of them hold.
+    struct State {
+        Lanes low{};
+        Tube first;
+        Lanes coupled{};
+        Tube second;
+        Lanes bright{};
+        Lanes direct{};
+    };
+
+    /// Some frames of a stretch, in which no lane starts anew.
+    struct Part {
+        std::size_t start;
+        std::size_t frames;
+    };
+
+    Part listen(const Stretch& stretch, std::span<Lanes> heard, std::size_t start, std::size_t end, int framesOfRest);
+    void glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const TubeKnobs> knobs,
+        const TubeRates& rates);
     void forget(std::size_t lane);
-    void warmUp(TubeKnobs knobs);
-    Lanes glow(Lanes sound, Lanes amounts, TubeKnobs knobs, TubeRates rates);
+    static void warmUp(State& state, TubeKnobs knobs);
 
     using Counts = std::array<std::int32_t, laneCount>;
     Counts quietFrames = allQuiet(); ///< Since the last sound of each lane.
@@ -88,12 +115,7 @@ private:
     HalfBand<6> downToOne{steep};
 
     std::optional<TubeKnobs> warmFor; ///< Empty when a lane has started anew.
-    Lanes low{};
-    Tube first;
-    Lanes coupled{};
-    Tube second;
-    Lanes bright{};
-    Lanes direct{};
+    State state;
 };
 
 } // namespace iconsequence
