@@ -4,6 +4,7 @@
 #include "synth/mix/RecentPeak.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedCompressors.h"
 
 #include <array>
 #include <cstddef>
@@ -28,8 +29,8 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `shown` gets how much, and changes nothing of it.
+    void letThrough(const TrackBlocks& tracks, Squash* shown = nullptr);
 
     /// All tracks are this much quieter from now on, and it squashes them as much as before.
     void turnDown(float gain);
@@ -51,7 +52,7 @@ private:
     void moveTo(const Amounts& amounts);
     void set(const HeardCompressor& wanted);
     void arriveAtSettings();
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, Squash* shown);
     float changeFor(float level);
     float squash(float level);
 

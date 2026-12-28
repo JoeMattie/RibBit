@@ -161,9 +161,22 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
-        .watchedEq = watchedEq};
+        .watchedEq = watchedEq,
+        .watchedCompressors = compressorsToShow()};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
+}
+
+/// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the
+/// screen shows none as soon as the last note is over.
+WatchedCompressors* SongPlayer::compressorsToShow() const
+{
+    if (watchedCompressors == nullptr || !watchedCompressors->areWatched())
+        return nullptr;
+    if (sequencer.state() == PlayState::playing || !synth.isSilent())
+        return watchedCompressors;
+    watchedCompressors->clear();
+    return nullptr;
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.

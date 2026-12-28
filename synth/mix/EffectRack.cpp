@@ -56,8 +56,11 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     endsAfterMaster.prepare(fadeFrames);
 }
 
-void EffectRack::filter(
-    const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched)
+void EffectRack::filter(const TrackBlocks& tracks,
+    const TrackBlocks& earlier,
+    const HeardRack& wanted,
+    WatchedEq* watchedEq,
+    WatchedCompressors* watchedCompressors)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -68,8 +71,14 @@ void EffectRack::filter(
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        const bool isOnScreen = watched != nullptr && watched->isWatched(number);
-        passage.letThrough(tracks, isOnScreen ? watched : nullptr);
+        const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
+        // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
+        const bool showsSquash = watchedCompressors != nullptr
+            && std::holds_alternative<HeardCompressor>(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        Squash squash;
+        passage.letThrough(tracks, isEqOnScreen ? watchedEq : nullptr, showsSquash ? &squash : nullptr);
+        if (watchedCompressors != nullptr)
+            watchedCompressors->show(number, squash);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
 }
@@ -97,11 +106,11 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     return isQuiet;
 }
 
-void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
+void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched, Squash* shown)
 {
     filter.letThrough(tracks);
     eq.letThrough(tracks, watched);
-    compressor.letThrough(tracks);
+    compressor.letThrough(tracks, shown);
 }
 
 void EffectRack::Passage::turnDown(float gain)

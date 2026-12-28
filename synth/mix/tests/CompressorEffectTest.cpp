@@ -551,6 +551,41 @@ TEST_CASE("after silence, the same sound is squashed in the same way again")
     CHECK(std::ranges::equal(std::span(after).last(once.size()), std::span(after).first(once.size())));
 }
 
+TEST_CASE("it says how many decibels it takes away, without its Gain, and sounds the same as when nobody asks")
+{
+    const Settings settings{.threshold{-12}, .ratio{4}, .attack{10}, .release{150}, .gain{12}};
+    const auto lastOf = [&](double decibels, float amount) {
+        CompressorEffect effect(sampleRate);
+        effect.follow(settings, allTracks(amount));
+        Tracks tracks(framesIn(0.5));
+        tracks.put(3, steady(decibels, 0.5));
+        Squash shown;
+        effect.letThrough(tracks.blocks(), &shown);
+        CHECK(shown.most == doctest::Approx(shown.last));
+        return shown.last;
+    };
+    CHECK(lastOf(0, 1) == doctest::Approx(9).epsilon(0.001)); // Three quarters of 12 dB.
+    CHECK(lastOf(-8, 1) == doctest::Approx(3).epsilon(0.001));
+    CHECK(lastOf(-13, 1) == 0);
+    CHECK(lastOf(0, 0) == 0);
+
+    const Sound sound = oneAfterTheOther(steady(0, 0.2), steady(-40, 0.1));
+    CompressorEffect asked(sampleRate);
+    CompressorEffect alone(sampleRate);
+    Tracks one(static_cast<int>(sound.size()));
+    Tracks other(static_cast<int>(sound.size()));
+    for (Tracks* tracks : {&one, &other})
+        tracks->put(0, sound);
+    asked.follow(settings, allTracks(all));
+    alone.follow(settings, allTracks(all));
+    Squash shown;
+    asked.letThrough(one.blocks(), &shown);
+    alone.letThrough(other.blocks());
+    CHECK(std::ranges::equal(one.left(0), other.left(0)));
+    CHECK(shown.most == doctest::Approx(9).epsilon(0.001)); // While it was loud.
+    CHECK(shown.last == doctest::Approx(9 * std::exp(-0.088 / 0.15)).epsilon(0.01)); // It lets go 12 ms after that.
+}
+
 TEST_CASE("one that starts afresh squashes the next sound as a new one does, and is at its settings at once")
 {
     CompressorEffect effect(sampleRate);
