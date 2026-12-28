@@ -85,6 +85,7 @@ void MixerPanel::openLargeView(int place)
         connect(*view);
     }
     open.emplace(OpenView{*view, *kind, place});
+    view->open(place);
     for (auto* card : cards) {
         card->forgetInput();
         card->setVisible(card == cards[place]);
@@ -102,7 +103,7 @@ bool MixerPanel::goBack()
         return false;
     const auto closing = *open;
     open.reset();
-    closing.view.forgetInput();
+    closing.view.close();
     removeChildComponent(&closing.view.settings());
     board.showAllSends();
     cards[closing.place]->showLargeViewOpen(false);

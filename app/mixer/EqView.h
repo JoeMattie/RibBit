@@ -16,6 +16,8 @@ public:
     juce::Component& settings() override { return bands; }
     std::vector<SliderBox*> boxes() const override { return bands.boxes(); }
 
+    void open(int) override {} // Everything that it shows comes with the EQ itself.
+    void close() override { forgetInput(); }
     void show(const Effect&) override;
     void forgetInput() override { bands.forgetInput(); }
 
