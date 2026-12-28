@@ -27,4 +27,8 @@ private:
 /// up, as on the sliders of JUCE. With Shift, a Mac reports an ordinary wheel as a sideways one, and up is still up.
 float movementUp(const juce::MouseWheelDetails&, const juce::ModifierKeys&);
 
+/// The same over a value that goes by 1. With as many steps as a value has, a trackpad needs only 48 points for a notch
+/// there. JUCE tells it apart from an ordinary wheel on a Mac, but not on Windows.
+float movementOverValue(const juce::MouseWheelDetails&, const juce::ModifierKeys&);
+
 } // namespace iconsequence

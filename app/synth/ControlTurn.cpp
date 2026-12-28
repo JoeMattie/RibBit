@@ -178,11 +178,10 @@ void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel, const juce::Mo
 {
     if (wheel.isInertial)
         return; // The fingers have left the trackpad already.
-    const auto movement = movementUp(wheel, held);
     if (goesByPercents())
-        turnPercents(movement, wheel.isSmooth);
+        turnPercents(movementOverValue(wheel, held), wheel.isSmooth);
     else
-        moveWheelBy(WheelNotches::evened(movement, wheel.isSmooth));
+        moveWheelBy(WheelNotches::evened(movementUp(wheel, held), wheel.isSmooth));
     startTimer(millisecondsAfterLastMovement);
 }
 

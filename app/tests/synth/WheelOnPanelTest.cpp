@@ -196,15 +196,16 @@ TEST_CASE("at its end a percent stays, and one notch back changes it at once")
         }
 }
 
-TEST_CASE("a trackpad moves a percent by whole ones only, and what runs on after the fingers does not count")
+TEST_CASE("48 points of a trackpad change a percent by 1, and what runs on after the fingers does not count")
 {
     for (const auto* id : percents) {
         CAPTURE(id);
         PanelRig rig;
         rig.set(id, 50);
         Pointer pointer{rig.knob(id)};
+        constexpr float twelvePoints = 12 * 0.5f / 256.0f; // As JUCE reports them.
         for (const auto expected : {50, 50, 50, 51, 51, 51, 51, 52}) {
-            pointer.turnWheelBy(oneNotch / 4);
+            pointer.turnWheelBy(twelvePoints);
             CHECK(rig.valueOf(id) == expected);
         }
         pointer.turnWheel({0.0f, 5 * oneNotch, false, true, true});

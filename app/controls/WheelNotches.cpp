@@ -33,4 +33,10 @@ float movementUp(const juce::MouseWheelDetails& wheel, const juce::ModifierKeys&
     return wheel.isReversed ? -up : up; // Reversed is for things that scroll.
 }
 
+float movementOverValue(const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& held)
+{
+    constexpr float quickerOnTrackpad = 120.0f / 48.0f;
+    return movementUp(wheel, held) * (wheel.isSmooth ? quickerOnTrackpad : 1.0f);
+}
+
 } // namespace iconsequence
