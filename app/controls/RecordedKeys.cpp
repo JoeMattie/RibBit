@@ -10,6 +10,11 @@ bool RecordedKeys::isAnyHeld() const
     return std::ranges::any_of(keys, [](const Key& key) { return !key.up && !key.isLeaving; });
 }
 
+bool RecordedKeys::isAnyPlacedHeld() const
+{
+    return std::ranges::any_of(keys, [](const Key& key) { return key.track && !key.up && !key.isLeaving; });
+}
+
 const RecordedKeys::Key* RecordedKeys::find(Press press) const
 {
     const auto found = std::ranges::find(keys, press, &Key::press);
@@ -73,11 +78,31 @@ std::optional<int> RecordedKeys::trackFor(const Key& own) const
 
 void RecordedKeys::letGo(Press press, std::uint32_t visit)
 {
-    if (const auto found = std::ranges::find(keys, press, &Key::press); found != keys.end())
-        found->up = visit;
-    const auto isDone = [](const Key& key) { return key.up && key.track; };
+    const auto found = std::ranges::find(keys, press, &Key::press);
+    if (found == keys.end() || found->up)
+        return;
+    found->up = visit;
+    found->lastRival = keys.back().press;
+}
+
+std::vector<RecordedKeys::Key> RecordedKeys::takeEnded()
+{
+    std::vector<Key> ended;
+    for (Key& key : keys) {
+        if (!key.track || !key.lastRival)
+            continue;
+        const auto isRival = [&key](const Key& other) { return !other.track && other.press <= *key.lastRival; };
+        if (std::ranges::any_of(keys, isRival)) {
+            key.isLeaving = true;
+            continue;
+        }
+        key.lastRival.reset();
+        ended.push_back(key);
+    }
+    const auto isDone = [](const Key& key) { return key.up && key.track && !key.lastRival; };
     if (std::ranges::all_of(keys, [&](const Key& key) { return isDone(key) || key.isLeaving; }))
         std::erase_if(keys, isDone);
+    return ended;
 }
 
 void RecordedKeys::forget(Press press)
@@ -85,10 +110,10 @@ void RecordedKeys::forget(Press press)
     std::erase_if(keys, [press](const Key& key) { return key.press == press; });
 }
 
-void RecordedKeys::othersLeave(const std::function<bool(Press)>& stays)
+void RecordedKeys::leave(Press press)
 {
-    for (Key& key : keys)
-        key.isLeaving = key.isLeaving || !stays(key.press);
+    if (const auto found = std::ranges::find(keys, press, &Key::press); found != keys.end())
+        found->isLeaving = true;
 }
 
 } // namespace iconsequence

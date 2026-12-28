@@ -575,6 +575,207 @@ TEST_CASE("chords without a gap between them are written on the same rows")
     CHECK(rig.steps(4) == "........");
 }
 
+TEST_CASE("a key that stays down keeps its row and its stop when another key goes to a new one")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // C
+    rig.goTo(260);
+    rig.touch(2, 52); // E
+    rig.goTo(500);
+    rig.touch(3, 53); // F, just before E goes up.
+    rig.goTo(560);
+    rig.lift(2);
+    rig.goTo(700);
+    rig.lift(3);
+    rig.goTo(900);
+    rig.lift(1);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n......-");
+    CHECK(rig.steps(2) == "..n.n.-.");
+    CHECK(rig.steps(3) == "........");
+    REQUIRE(rig.noteAt(0, 0) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    REQUIRE(rig.noteAt(1, 4) != nullptr);
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch{48});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{52});
+    CHECK(rig.noteAt(1, 4)->pitch == Pitch{53});
+}
+
+TEST_CASE("C E G to C F G keeps C and G on their rows and gives F the row of E")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.goTo(260);
+    rig.touch(4, 53);
+    rig.goTo(320);
+    rig.lift(2);
+    rig.goTo(700);
+    rig.lift(4);
+    rig.goTo(800);
+    rig.lift(1);
+    rig.goTo(900);
+    rig.lift(3);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n.....-.");
+    CHECK(rig.steps(2) == "n.n...-.");
+    CHECK(rig.steps(3) == "n......-");
+    CHECK(rig.steps(4) == "........");
+    REQUIRE(rig.noteAt(1, 0) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    CHECK(rig.noteAt(1, 0)->pitch == Pitch{52});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+}
+
+TEST_CASE("C E G to D F A takes the three old rows when the old keys go up one after another")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.goTo(260);
+    rig.touch(4, 50);
+    rig.touch(5, 53);
+    rig.touch(6, 57);
+    rig.goTo(280);
+    rig.lift(1);
+    rig.goTo(305);
+    rig.lift(2);
+    rig.goTo(330);
+    rig.lift(3);
+    rig.goTo(760);
+    rig.lift(4);
+    rig.lift(5);
+    rig.lift(6);
+    rig.goTo(850);
+    CHECK(rig.steps(1) == "n.n...-.");
+    CHECK(rig.steps(2) == "n.n...-.");
+    CHECK(rig.steps(3) == "n.n...-.");
+    CHECK(rig.steps(4) == "........");
+    REQUIRE(rig.noteAt(0, 2) != nullptr);
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    REQUIRE(rig.noteAt(2, 2) != nullptr);
+    CHECK(rig.noteAt(0, 2)->pitch == Pitch{50});
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+    CHECK(rig.noteAt(2, 2)->pitch == Pitch{57});
+}
+
+TEST_CASE("with four keys held, a key that goes to a new one gives its row and the others keep theirs")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.touch(3, 55);
+    rig.touch(4, 59);
+    rig.goTo(260);
+    rig.touch(5, 53);
+    rig.goTo(320);
+    rig.lift(2);
+    rig.goTo(500);
+    rig.lift(5);
+    rig.goTo(630);
+    rig.lift(1);
+    rig.goTo(760);
+    rig.lift(3);
+    rig.goTo(890);
+    rig.lift(4);
+    rig.goTo(950);
+    CHECK(rig.steps(1) == "n....-..");
+    CHECK(rig.steps(2) == "n.n.-...");
+    CHECK(rig.steps(3) == "n.....-.");
+    CHECK(rig.steps(4) == "n......-");
+    REQUIRE(rig.noteAt(1, 2) != nullptr);
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{53});
+}
+
+TEST_CASE("over a held key, a short note without a gap before it goes on that row and ends for good")
+{
+    RecordingRig rig(8);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.goTo(260);
+    rig.touch(2, 52);
+    rig.goTo(500);
+    rig.touch(3, 53);
+    rig.goTo(530);
+    rig.lift(2);
+    rig.goTo(560);
+    rig.lift(3); // Before it would be clear by itself that it is no note of a chord.
+    rig.goTo(940);
+    CHECK(rig.steps(1) == "n.......");
+    CHECK(rig.steps(2) == "..n.n-..");
+    CHECK(rig.steps(3) == "........");
+    rig.app.engine.takeLevels();
+    rig.wait(10);
+    const auto levels = rig.app.engine.takeLevels().tracks;
+    CHECK(levels.at(0) > silent);
+    CHECK(levels.at(1) <= silent);
+    CHECK(levels.at(2) <= silent);
+}
+
+TEST_CASE("when three keys change to three others, each new one is heard as soon as a track is free")
+{
+    RecordingRig rig(8);
+    const auto send = [&rig](const juce::MidiMessage& message) {
+        rig.midi.send("Keyboard A", juce::MidiMessage(message).withTimeStamp(rig.secondsNow()));
+    };
+    rig.play();
+    rig.goTo(10);
+    for (const int number : {48, 52, 55})
+        send(keyDown(number, 4)); // Much quieter than the next ones.
+    rig.goTo(260);
+    for (const int number : {50, 53, 57})
+        send(keyDown(number, 127));
+    rig.goTo(280);
+    const float loud = rig.levelOf(4) / 2;
+    REQUIRE(rig.levelOf(1) < loud);
+    REQUIRE(rig.levelOf(2) < loud);
+    send(keyUp(48));
+    rig.wait(20);
+    CHECK(rig.levelOf(1) > loud);
+    send(keyUp(52));
+    rig.wait(10);
+    CHECK(rig.levelOf(2) > loud);
+    send(keyUp(55));
+    rig.goTo(440);
+    for (const int track : {1, 2, 3})
+        CHECK(rig.steps(track) == "n.n.....");
+}
+
+TEST_CASE("a key from before the recording decides nothing about the first ones in it")
+{
+    RecordingRig rig(8, false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // Written on step 1, where the cursor is.
+    rig.goTo(240);
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    rig.touch(2, 55);
+    rig.goTo(280);
+    rig.lift(1);
+    rig.goTo(300);
+    rig.touch(3, 52);
+    rig.goTo(510);
+    rig.lift(2);
+    rig.lift(3);
+    rig.goTo(600);
+    CHECK(rig.steps(1) == "n.n.-...");
+    CHECK(rig.noteAt(0, 2)->pitch == Pitch{52});
+    CHECK(rig.steps(2) == "..n.-...");
+    CHECK(rig.noteAt(1, 2)->pitch == Pitch{55});
+}
+
 TEST_CASE("a fifth key is silent and not written, and a free row takes the next one")
 {
     RecordingRig rig(8);

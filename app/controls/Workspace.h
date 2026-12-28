@@ -558,6 +558,9 @@ private:
     void sound(const WaitingKeys::Key&, int track);
     bool needsMoreFingersThanAreDown(Pitch) const;
     void settle(const WaitingKeys::Answer&);
+    void settleUntil(WaitingKeys::Time);
+    void giveFreeTracks();
+    void refuseSilent(WaitingKeys::Keys&);
     void join(const WaitingKeys::Key&);
     void joinAll(const WaitingKeys::Keys&);
     void refuse(const WaitingKeys::Key&);
@@ -575,7 +578,8 @@ private:
     void writeRecorded(const WaitingKeys::Key&, int track);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
     void letGoInRecording(Press, LiveEngine::Clock::time_point when);
-    void letGoOfRecorded(Press, LiveEngine::Clock::time_point when);
+    void placeRecorded(WaitingKeys::Time);
+    void writeStops();
     void letGoOfAllRecorded(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
