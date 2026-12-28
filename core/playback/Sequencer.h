@@ -4,6 +4,7 @@
 #include "core/playback/NoteEvent.h"
 #include "core/playback/PlaceMemory.h"
 #include "core/playback/PlayOrder.h"
+#include "core/playback/SongPlace.h"
 
 #include <array>
 #include <bitset>
@@ -142,6 +143,9 @@ public:
     /// then. It is never less than the start of that step, which is moved to a whole sample.
     double ticksInColumn(const Song& song, int framesAgo) const;
 
+    /// The same as something that counts on by itself, and with what comes next.
+    SongPlace placeSince(const Song& song, int framesAgo) const;
+
     /// True while a jump waits for the step that plays now to end.
     bool isJumpWaiting() const { return waitingJump.has_value(); }
 
@@ -200,6 +204,7 @@ private:
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);
     int stepAfterThis(const Song& song) const;
+    bool endsAfterThis(const Song& song) const;
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;

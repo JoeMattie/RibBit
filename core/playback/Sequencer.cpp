@@ -163,6 +163,23 @@ double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
     return std::max(ticks, static_cast<double>(stepStartTick(current.step, song.shuffle)));
 }
 
+SongPlace Sequencer::placeSince(const Song& song, int framesAgo) const
+{
+    return {.step = current.step,
+        .nextStep = endsAfterThis(song) ? std::nullopt : std::optional(stepAfterThis(song)),
+        .shuffle = song.shuffle,
+        .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo)};
+}
+
+/// Whether nothing comes after the step that plays now, as a song ends that does not repeat.
+bool Sequencer::endsAfterThis(const Song& song) const
+{
+    if (current.step + 1 < playedStepCount(playingSlots))
+        return false;
+    const auto jump = newestJump(song);
+    return !(jump && canHappen(*jump, song)) && !afterColumnEnd(song);
+}
+
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
     const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;

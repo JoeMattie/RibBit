@@ -6,4 +6,5 @@ set(sources
 set(tests
     tests/SequencerTest.cpp
     tests/SilentTracksTest.cpp
-    tests/SongChangesTest.cpp)
+    tests/SongChangesTest.cpp
+    tests/SongPlaceTest.cpp)
