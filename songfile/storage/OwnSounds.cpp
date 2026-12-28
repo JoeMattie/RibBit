@@ -131,13 +131,27 @@ Result<SoundsInFolder> readOwnSounds(Disk& disk, const fs::path& folder, const S
     return found;
 }
 
+Status makeSoundFolder(Disk& disk, const fs::path& folder)
+{
+    const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
+    switch (disk.makeFolder(folder)) {
+    case DiskResult::done: return Done{};
+    case DiskResult::full: return cannotSave(DiskResult::full);
+    case DiskResult::notAllowed: return because("Saving in the folder with your own sounds is not allowed.");
+    case DiskResult::missing:
+    case DiskResult::unreachable:
+        return because("The folder with your own sounds cannot be found. Its drive may have been taken out.");
+    default: return because("There may be a file with this name. Choose another name.");
+    }
+}
+
 SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const Instrument& sound,
                         const SoundRules& rules, const OwnSound* inPlaceOf)
 {
     const auto text = soundToText(sound, rules);
     if (!text)
         return {.end = {.trouble = SaveTrouble::other, .error = text.error()}};
-    static_cast<void>(disk.makeFolder(folder)); // If that fails, saving says why.
+    static_cast<void>(makeSoundFolder(disk, folder)); // If that fails, saving says why.
 
     SavedSound saved;
     const bool sameFile = inPlaceOf && !inPlaceOf->report.keepOriginal();
@@ -168,8 +182,8 @@ SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, 
     Instrument renamed = sound.sound;
     renamed.name = newName;
     // On most drives "Bass" and "bass" are the same file.
-    const bool sameName = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
-                          withSmallLetters(textOf(sound.file.filename()));
+    const bool sameName =
+        isSameFileName(fileNameFor(newName) + std::string(soundFile.ending), textOf(sound.file.filename()));
     const bool sameFile = sameName && disk.isSameFile(folder, sound.file.parent_path()).value_or(false);
     const OwnSound* inPlaceOf = sameFile ? &sound : earlierTry;
     auto before = !sameFile && earlierTry ? writtenBefore(disk, *earlierTry, renamed, rules) : std::nullopt;

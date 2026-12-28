@@ -102,6 +102,22 @@ TEST_CASE("only a song that uses the effects gets the new number, so older relea
     CHECK(again.song == song);
 }
 
+TEST_CASE("effects and a drawn wave in one song both come back, and it gets the newer number of the two")
+{
+    const Song drawn = opened(test::fileWithDrawnWaves("Sample.rib")).song;
+    CHECK(has(textOfSong(drawn), numbered(songFile.drawnWaveVersion) + ","));
+
+    Song song = drawn;
+    song.tracks[2].sends[1] = Volume{55};
+    song.effects[1] = Delay{.left = EchoSteps{5}, .repeats = Repeats{60}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(effectsVersion) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+    CHECK(again.song.instruments[0].controls.at("drawn_wave") == drawn.instruments[0].controls.at("drawn_wave"));
+}
+
 TEST_CASE("an effect of a later version leaves its place empty, and the person is told")
 {
     const std::string known = with(test::songWithEffects(), numbered(effectsVersion), numbered(99));
