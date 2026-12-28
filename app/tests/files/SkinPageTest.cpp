@@ -147,6 +147,27 @@ TEST_CASE("a drag on a bar moves the nearer end, a double click brings back the 
     CHECK(look::noteFill(Pitch{Pitch::lowest}) == noteBefore);
 }
 
+TEST_CASE("while the mouse holds one end of a bar, a pen moves neither of them")
+{
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen;
+    OwnSkinRig rig;
+    rig.makeOwnFrom("Candy"); // Its hues go from 190 to 50.
+    auto& last = rig.slider("Last hue");
+    rig.window.releaseAt(last, rig.placeOn(last, 60), rig.time += 20, pen); // JUCE drops the first event of a pen.
+    rig.drag("First hue", 200, 300);
+    const auto before = rig.chosen();
+    for (int tap = 0; tap < 2; ++tap)
+        rig.window.clickAt(last, rig.placeOn(last, 60), rig.time += 100, pen);
+    rig.window.pressAt(last, rig.placeOn(last, 60), rig.time += 100, pen);
+    rig.window.dragTo(last, rig.placeOn(last, 100), rig.time += 20, pen);
+    rig.settle();
+    CHECK(rig.chosen() == before);
+
+    rig.release("First hue", 320);
+    CHECK(rig.chosen().firstHue.value_or(0) == doctest::Approx(320).epsilon(0.02));
+    CHECK_FALSE(rig.chosen().lastHue);
+}
+
 TEST_CASE("the ends of the brightness meet but never pass, and each can leave the other again")
 {
     OwnSkinRig rig;

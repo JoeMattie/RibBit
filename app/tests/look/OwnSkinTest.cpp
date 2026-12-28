@@ -246,7 +246,7 @@ TEST_CASE("what follows a colour moves little when the colour moves little")
 
 TEST_CASE("the colours for automation and for its page change their own places, and nothing else")
 {
-    using Colours = std::vector<juce::Colour look::Skin::*>;
+    using Colours = std::vector<look::ColourName>;
     const auto checkChanges = [](const OwnSkin& own, const Colours& changed, const Colours& perhaps) {
         const auto skin = skinOf(own);
         const auto& usual = look::readyMadeSkin(own.madeFrom)->skin;

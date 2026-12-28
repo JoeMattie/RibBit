@@ -62,6 +62,8 @@ void MixerSlider::showAmount(int amountToShow)
 
 void MixerSlider::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
@@ -74,7 +76,7 @@ void MixerSlider::mouseDrag(const juce::MouseEvent& event)
     beforeMove();
     const int before = amount();
     EscapableSlider::mouseDrag(event);
-    if (!hasDragEnded())
+    if (!hasDragEnded() && !isFromOther(event))
         tellIfItStays(before);
 }
 
@@ -87,7 +89,7 @@ void MixerSlider::mouseUp(const juce::MouseEvent& event)
 
 void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 {
-    if (rightClick.hasUsedPress() || !isEnabled())
+    if (isFromOther(event) || rightClick.hasUsedPress() || !isEnabled())
         return;
     const int before = amount();
     EscapableSlider::mouseDoubleClick(event);
