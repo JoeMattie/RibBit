@@ -79,6 +79,27 @@ void checkHasOscillators(const Instrument& sound)
     CHECK(sound.controls.at("chord") == ControlValue{"off"});
 }
 
+// Files have names of their own for the usual widths of a pulse.
+std::vector<std::pair<std::string, double>> allWaves()
+{
+    std::vector<std::pair<std::string, double>> waves;
+    for (const auto& wave : controlInfo(Control::waveform).choices)
+        waves.emplace_back(wave.id, 50);
+    for (const double width : {40.0, 25.0, 12.5, 6.25, 3.0})
+        waves.emplace_back("pulse", width);
+    return waves;
+}
+
+void checkHasArpeggiator(const Instrument& sound, const std::vector<ControlValue>& pitches, const char* speed)
+{
+    CHECK(sound.controls.at("arpeggio") == ControlValue{"on"});
+    CHECK(sound.controls.at("arpeggio_speed") == ControlValue{speed});
+    for (size_t index = 0; index < pitches.size(); ++index)
+        CHECK(sound.controls.at("arpeggio_" + std::to_string(index + 1)) == pitches[index]);
+    CHECK(sound.controls.at("chord") == ControlValue{"off"});
+    CHECK(sound.controls.at("roll") == ControlValue{"off"});
+}
+
 Song songWith(const Instrument& sound)
 {
     auto song = oldSong();
@@ -177,11 +198,7 @@ TEST_CASE("an own sound with a chord sounds as before, and its file stays as it 
 TEST_CASE("a chord of any wave becomes oscillators, also of a pulse, for which files have other names")
 {
     const auto rules = soundRulesOf(controlTable());
-    std::vector<std::pair<std::string, double>> waves;
-    for (const auto& wave : controlInfo(Control::waveform).choices)
-        waves.emplace_back(wave.id, 50);
-    for (const double width : {40.0, 25.0, 12.5, 6.25, 3.0})
-        waves.emplace_back("pulse", width);
+    const auto waves = allWaves();
     int converted = 0;
     for (const auto& [wave, width] : waves) {
         CAPTURE(wave);
@@ -204,4 +221,66 @@ TEST_CASE("a chord of any wave becomes oscillators, also of a pulse, for which f
         converted += hasOtherOscillators(sound.value().sound) ? 1 : 0;
     }
     CHECK(converted == static_cast<int>(waves.size()) - 3); // Crunch, Hiss and Clap never played a chord.
+}
+
+TEST_CASE("a Roll becomes the arpeggiator with every wave, in a song, a saved sound and an own sound alike")
+{
+    const auto rules = soundRulesOf(controlTable());
+    for (const auto& [wave, width] : allWaves()) {
+        CAPTURE(wave);
+        CAPTURE(width);
+        auto before = pad;
+        before.controls["waveform"] = wave;
+        before.controls["width"] = width;
+        before.controls["roll"] = "6_per_step";
+        auto old = songWith(before);
+        old.savedSounds = {before};
+        const auto soundText = soundToText(before, oldRules());
+        const auto songText = songToText(old, oldRules());
+        REQUIRE(soundText.ok());
+        REQUIRE(songText.ok());
+        const auto sound = soundFromText(soundText.value(), rules);
+        const auto song = songFromText(songText.value(), rules);
+        REQUIRE(sound.ok());
+        REQUIRE(song.ok());
+        CHECK(sound.value().sound.controls == song.value().song.instruments[0].controls);
+        CHECK(sound.value().sound == song.value().song.savedSounds.at(0));
+
+        auto expected = pad;
+        expected.controls["waveform"] = wave;
+        expected.controls["width"] = width;
+        expected.controls["chord"] = "off";
+        const bool isNoise = wave == "crunch" || wave == "hiss" || wave == "clap";
+        for (const auto& [setting, value] : ControlValues{{"arpeggio", isNoise ? "off" : "on"}, {"arpeggio_1", 0.0},
+                 {"arpeggio_2", 3.0}, {"arpeggio_3", 7.0}, {"arpeggio_speed", "6_per_step"}})
+            expected.controls[setting] = value;
+        CHECK(soundOf(song.value().song) == soundOf(songWith(expected)));
+        CHECK(song.value().report.differentSounds.count() == (isNoise ? 0 : 2)); // They have a Sub.
+    }
+}
+
+TEST_CASE("the Roll in the examples of every older format becomes the arpeggiator")
+{
+    const auto rules = soundRulesOf(controlTable());
+    const juce::File examples{SONGFILE_FORMAT_TESTS};
+    int songs = 0, sounds = 0;
+    for (const auto& folder : examples.findChildFiles(juce::File::findDirectories, false, "version*")) {
+        CAPTURE(folder.getFileName().toStdString());
+        if (const auto file = folder.getChildFile("Sample.rib"); file.exists()) {
+            const auto opened = songFromText(file.loadFileAsString().toStdString(), rules);
+            REQUIRE(opened.ok());
+            checkHasArpeggiator(opened.value().song.instruments[0], {0.0, 3.0, 7.0, 10.0, "off"}, "3_per_step");
+            CHECK(opened.value().song.instruments[1].controls.at("arpeggio") == ControlValue{"off"});
+            CHECK_FALSE(opened.value().report.keepOriginal());
+            ++songs;
+        }
+        if (const auto file = folder.getChildFile("Sample.bit"); file.exists()) {
+            const auto opened = soundFromText(file.loadFileAsString().toStdString(), rules);
+            REQUIRE(opened.ok());
+            checkHasArpeggiator(opened.value().sound, {0.0, 3.0, 7.0, 10.0, "off"}, "3_per_step");
+            ++sounds;
+        }
+    }
+    CHECK(songs >= 7);
+    CHECK(sounds >= 4);
 }

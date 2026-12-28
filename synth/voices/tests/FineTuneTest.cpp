@@ -92,7 +92,7 @@ TEST_CASE("Fine moves the sub, every note of a chord and the end of a glide alik
 
 TEST_CASE("a whole semitone of Fine is a semitone of Tune in every sound, to the last bit")
 {
-    std::vector<Settings> sounds{busy, with(busy, {{"roll", "4_per_step"}})};
+    std::vector<Settings> sounds{busy, with(busy, {{"arpeggio_speed", "4_per_step"}})};
     for (const Preset& preset : builtInPresets())
         sounds.push_back(settingsOf(preset));
     for (std::size_t index = 0; index < sounds.size(); ++index)
