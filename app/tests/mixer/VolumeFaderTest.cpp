@@ -147,28 +147,37 @@ TEST_CASE("the space bar is left for Play")
     CHECK_FALSE(rig.fader.keyPressed(juce::KeyPress{juce::KeyPress::spaceKey}));
 }
 
-TEST_CASE("a notch of the wheel is five percent, and small turns add up")
+TEST_CASE("a notch of the wheel is one percent, and small movements of a trackpad add up")
 {
     FaderRig rig;
     rig.mouse.turnWheel(1);
-    CHECK(rig.amount() == 85);
+    CHECK(rig.amount() == 81);
     rig.mouse.turnWheel(-2);
-    CHECK(rig.amount() == 75);
-    for (int turns = 0; turns < 10; ++turns)
-        rig.mouse.turnWheel(0.1f);
-    CHECK(rig.amount() == doctest::Approx(80).epsilon(0.02));
+    CHECK(rig.amount() == 79);
+    for (int part = 1; part < 8; ++part) {
+        rig.mouse.swipe(0.125f);
+        CHECK(rig.amount() == 79);
+    }
+    rig.mouse.swipe(0.125f);
+    CHECK(rig.amount() == 80);
+    rig.mouse.swipe(3);
+    CHECK(rig.amount() == 83);
     rig.mouse.turnWheel(100);
     CHECK(rig.amount() == 100);
     rig.mouse.turnWheel(-1);
-    CHECK(rig.amount() == 95);
+    CHECK(rig.amount() == 99);
+    rig.mouse.turnWheel(-200);
+    CHECK(rig.amount() == 0);
+    rig.mouse.turnWheel(1);
+    CHECK(rig.amount() == 1);
 }
 
 TEST_CASE("the wheel ignores the inertial tail after the fingers leave the trackpad")
 {
     FaderRig rig;
     for (int event = 0; event < 4; ++event)
-        rig.mouse.turnWheelInertial(-0.1f);
+        rig.mouse.swipeInertial(-1);
     CHECK(rig.amount() == 80);
     rig.mouse.turnWheel(-1);
-    CHECK(rig.amount() == 75);
+    CHECK(rig.amount() == 79);
 }

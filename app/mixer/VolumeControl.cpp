@@ -116,6 +116,15 @@ void VolumeControl::useTypedNumber()
     showNumber();
 }
 
+// The wheel comes here from the digits. They turn the slider, but not while somebody types there.
+void VolumeControl::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (event.originalComponent != &number && !number.isParentOf(event.originalComponent))
+        Component::mouseWheelMove(event, wheel);
+    else if (!number.isBeingEdited())
+        slider->mouseWheelMove(event.getEventRelativeTo(slider.get()), wheel);
+}
+
 void VolumeControl::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::text);
