@@ -81,24 +81,15 @@ In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crush
 - The synth's **LFO is in the first version**, with a switch that locks it to the tempo. See [synth-proposal.md](synth-proposal.md).
 - The **bitcrusher comes later**. It is not in the first version.
 
-**Proposal**, later
+**Built in test 54, with a delay; other kinds come later**
 
-- **Five rack slots, A to E.** Each is empty or holds one of the five effects. The other iSequence effects are not planned for the rack.
-- **Sending tracks.** Each track goes to Main or to a rack slot, with several tracks in one if you like.
-- **Chains.** A rack slot feeds Main or any later one, never an earlier one or itself.
-- **Tempo switch.** With it on, the delay's gap is in steps and follows the tempo. With it off, it is in milliseconds. Louie wants the same switch on the reverb, where it would set the gap before the reverb starts.
-- **While playing.** Off and empty rack slots pass the sound through unchanged. Any change fades over quickly, so it does not click. Old echoes stop when their effect is replaced, but ring out when it is switched off.
-- **Build order.** First the rack slots, sending tracks, delay, reverb and filter. Then chains, EQ and compressor.
-
-**Still open: one place for each track, or different amounts to several?**
-
-| | One place, as in iSequence | Different amounts to several |
-|---|---|---|
-| How it works | Track 3 goes to the reverb. The reverb's own Mix sets how much. | Track 3 stays in Main and also sends 20% to the reverb and 50% to the delay. |
-| Good | Very simple. One button for each track. | One reverb can be light on the drums and heavy on the lead. |
-| Less good | Tracks that share a reverb all get the same amount. | Five more knobs for each track, 40 in all. |
-
-Our suggestion is one place, because it is what Louie knows and it keeps the mixer simple. Either can be added later without breaking saved songs, so nothing has to be decided for the first version.
+- **Eight places, FX 1 to FX 8.** Each is empty or holds one effect, and all tracks share them. An effect place is empty or holds a delay. The other iSequence effects come later, as further kinds in `Effect`: first reverb and filter, then EQ and compressor.
+- **Eight sends for each track.** Every track sends 0 to 100% to each of the eight places. Sends come after the volume, MUTE and SOLO of the track, also when automation moves them. What comes back goes in before the master volume and the limiter. The metronome gets no echo.
+- **The delay:** **Left** and **Right** time in whole steps from 1 to 16, **Repeats**, **High cut** and **Volume**. It follows the tempo and **½ Speed**, without shuffle. FX 1 holds a delay in every song.
+- **While playing.** Empty places pass the sound through unchanged. Any change fades over quickly, so it does not click. Old echoes stop when their effect is replaced or another song starts, but ring out when it is switched off.
+- **Each effect has a button On.** Off, it takes nothing in, in exports too, and what it holds rings out. It keeps its settings and sends.
+- **A track's send and an effect's settings cannot go into an automation note.** Sends and effects cannot be changed while an automation note is armed.
+- **Export:** WAV and MP3 files include the effects and wait until the last echo is over, for 10 seconds at most.
 
 ## 2. Automation
 
@@ -124,7 +115,7 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 - **Glide.** The controls arrive on the step of the note. With Glide on, the slide begins at the last automation note before it that changes the same control, also in an earlier column, or else at the start of its own column with the setting of the song. The wave, Sub octave, **MUTE** and **SOLO** do not slide. **Tune** and **Fine** go through whole values. Choices change on the step.
 - **Editing sides.** **Copy**, **Cut**, **Paste**, **Clear**, **Rotate**, Backspace, **Clone**, dragging, Shift with an arrow and a right-click work on the side in view, and each side keeps what was copied there. **CLONE**, **REPEAT** and **DELETE** take both sides along.
 - **Files.** WAV and MP3 files sound like playback. A track that only an automation note opens is in them, and in a MIDI file too. A MIDI file has no automation.
-- **What cannot go into a note:** **Tempo**, **Shuffle %**, **Drum**, another sound, copying a sound, saving a sound under a name, **Roll**, and another wave of one's own than the one that the oscillator has. A control that is already at its end puts nothing into the note when it is turned further. A wave drawing is refused while a note is armed.
+- **What cannot go into a note:** **Tempo**, **Shuffle %**, **Drum**, another sound, copying a sound, saving a sound under a name, another wave of one's own than the one that the oscillator has, what a track sends to an effect, and the settings of the effects. A control that is already at its end goes into the note too when it is turned further. The **Arp** switch, the five pitches of the arpeggiator and **Speed** go into an armed note. A wave drawing is refused while a note is armed.
 - **Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Nobody has tried automation by hand on Windows, with a touch screen or with a real MIDI keyboard.
 
 The saved settings, the values automation moves to and the smoothed values being heard stay apart. The engine keeps them in `HeardSettings`, and `SongAutomation` in `synth/engine/` prepares the changes away from the sound thread.
@@ -152,7 +143,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 | **R3** | Save **every setting of each sound inside the song**, not just the preset's name. | Editing or improving a preset changes finished songs, and a shared song sounds wrong on another device. |
 | **R4** | Refer to things by a **fixed ID, never by screen name or place in a list**. This includes waveforms: save `square`, not "waveform 3". Instrument and pattern numbers can be IDs, as long as they never shift when another one is deleted. | Adding a waveform to the middle of the list changes every sound after it. |
 | **R5** | Let a sound hold **groups and lists, not only single knobs**. The step sequencer will be a list of steps. A drawn waveform will be the waveform `drawn` plus a list of points. | Both need a new preset format. |
-| **R6** | Give every adjustable setting one **permanent name**, such as `track.3.volume` or `instrument.2.cutoff`. Later ones follow the same pattern, such as `rack.A.delay.feedback`. A name is never reused for something else. | Curves point at the wrong knob after an update. |
+| **R6** | Give every adjustable setting one **permanent name**, such as `track.3.volume` or `instrument.2.cutoff`. Later ones follow the same pattern, such as `effect.1.delay.repeats`. A name is never reused for something else. | Curves point at the wrong knob after an update. |
 | **R7** | Save settings in **real units** (Hz, dB, milliseconds, steps, percent), not as knob positions. | Improving how a knob feels changes the sound of old songs. |
 | **R8** | Treat a pattern as **one object that can hold more than notes**. Curves will be a list of setting names, each with 32 entries, and "no value" is different from zero. CLONE, undo and save cover the whole object. DELETE only takes a **position** out of the song. The pattern keeps its notes and curves, even if no position uses it any more, as in the [feature spec](feature-spec.md). Later, a pattern that holds only curves does not count as empty. | Every pattern command has to be rewritten, and some would lose curves. |
 

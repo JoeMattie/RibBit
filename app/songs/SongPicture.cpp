@@ -62,22 +62,26 @@ private:
     void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern)
     {
         const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
-        const auto fill = pattern ? fillOf(*pattern, chip) : juce::FillType{palette.skin.emptyPlace};
+        const auto look = pattern ? lookOf(*pattern, chip) : ChipLook{palette.skin.emptyPlace};
         if (!layout.hasDetails)
-            return smallChips.paint(g, chip, fill);
-        paintChip(g, chip, fill, pattern ? chipline::usual : chipline::onEmptyPlace);
+            return smallChips.paint(g, chip, look, metals);
+        paintChip(g, chip, look, metals, pattern ? chipline::usual : chipline::onEmptyPlace);
         if (pattern)
             paintNumber(chip, *pattern);
     }
 
-    juce::FillType fillOf(PatternId id, juce::Rectangle<float> chip)
+    ChipLook lookOf(PatternId id, juce::Rectangle<float> chip)
     {
-        const auto [found, isNew] = gradients.try_emplace(id);
-        auto& gradient = found->second;
-        if (const auto* pattern = isNew ? song.findPattern(id) : nullptr)
+        const auto [found, isNew] = drawn.try_emplace(id);
+        auto& [gradient, metal] = found->second;
+        if (const auto* pattern = isNew ? song.findPattern(id) : nullptr) {
             gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds, palette),
                                             juce::SoftwareImageType{}, fineness);
-        return gradient.isValid() ? patterns::fillWith(gradient, chip) : juce::FillType{palette.skin.pattern};
+            metal = patterns::metalOf(*pattern, sounds);
+        }
+        if (!gradient.isValid())
+            return {palette.skin.pattern};
+        return {patterns::fillWith(gradient, chip), metal};
     }
 
     void paintNumber(juce::Rectangle<float> chip, PatternId pattern)
@@ -109,7 +113,8 @@ private:
     const patterns::SongSounds sounds;
     const SmallChips smallChips;
     const patterns::Fineness fineness;
-    std::map<PatternId, juce::Image> gradients;
+    std::map<PatternId, std::pair<juce::Image, patterns::PatternMetal>> drawn;
+    ChipMetals metals{std::make_unique<juce::SoftwareImageType>()};
 };
 } // namespace
 

@@ -1,5 +1,6 @@
 #include "../Contrast.h"
 #include "../OtherSkin.h"
+#include "look/Oklab.h"
 #include "look/Skins.h"
 
 #include <doctest/doctest.h>
@@ -15,6 +16,17 @@ constexpr double easyToRead = 7.0;
 constexpr double nearlyAsEasy = 6.9; // What the automation notes of RibBit have
 constexpr double readable = 4.5;
 constexpr double easyToSee = 3.0;
+
+double hueOf(juce::Colour colour)
+{
+    const auto place = look::oklabOf(colour);
+    return juce::radiansToDegrees(std::atan2(place.b, place.a));
+}
+
+double shorterWay(double fromHue, double toHue)
+{
+    return std::remainder(toHue - fromHue, 360.0);
+}
 } // namespace
 
 TEST_CASE("the first skin is the look of RibBit, and each has a name and a page of its own")
@@ -185,4 +197,64 @@ TEST_CASE("the settings know which file an own skin has, and what was in it")
     settings = whole;
     look::choose(readyMadeSkins()[1], settings, window);
     CHECK_FALSE(settings.containsKey(key));
+}
+
+TEST_CASE("an instrument in the notes moves each hue a quarter of the way to its own, and changes no brightness")
+{
+    constexpr double fromRounding = 3.0, hardlyBrighter = 0.6;
+    const std::array instruments{juce::Colours::red,  juce::Colours::orange, juce::Colours::green, juce::Colours::cyan,
+                                 juce::Colours::blue, juce::Colours::purple, juce::Colours::pink};
+    for (const auto& [name, skin] : readyMadeSkins()) {
+        CAPTURE(name);
+        const look::Palette without{skin}, with{look::withInstrumentInNotes(skin, true)};
+        for (int number = Pitch::lowest; number <= Pitch::highest; ++number) {
+            CAPTURE(number);
+            const Pitch pitch{number};
+            const auto plain = without.noteFill(pitch);
+            for (const auto instrument : instruments) {
+                CAPTURE(instrument.toDisplayString(false));
+                CHECK(without.noteFill(pitch, instrument) == plain);
+                const auto mixed = with.noteFill(pitch, instrument);
+                CHECK(std::abs(look::cieLightness(mixed) - look::cieLightness(plain)) <= hardlyBrighter);
+                const auto wholeWay = shorterWay(hueOf(plain), hueOf(instrument));
+                if (std::abs(wholeWay) < 180 - fromRounding) // Else both ways are as long.
+                    CHECK(std::abs(shorterWay(hueOf(plain), hueOf(mixed)) - wholeWay / 4) <= fromRounding);
+            }
+            for (const auto grey : {juce::Colours::white, juce::Colours::grey, juce::Colours::black})
+                CHECK(with.noteFill(pitch, grey) == plain);
+        }
+    }
+}
+
+TEST_CASE("the instruments stay out of the notes at first, and the switch counts for every skin and after a new start")
+{
+    const test::SkinForATest usual{{}};
+    juce::PropertySet settings;
+    juce::Component window;
+    const look::OwnSkinWithFile own{{.name = "Night", .madeFrom = "Candy", .darkest = 12}, std::nullopt};
+    const auto checkEverySkin = [&](bool isMixed) {
+        CHECK(look::isInstrumentInNotes(settings) == isMixed);
+        const auto checkNotes = [&] {
+            CHECK((look::noteFill(Pitch{40}, juce::Colours::orange) != look::noteFill(Pitch{40}) ||
+                   look::noteFill(Pitch{50}, juce::Colours::orange) != look::noteFill(Pitch{50})) == isMixed);
+        };
+        const auto check = [&](const auto& skin) {
+            look::choose(skin, settings, window);
+            checkNotes();
+            look::changeSkin({});
+            look::changeSkin(look::chosenSkin(settings).skin); // As at the start.
+            checkNotes();
+        };
+        for (const auto& skin : readyMadeSkins())
+            check(skin);
+        check(own);
+    };
+    checkEverySkin(false);
+    look::setInstrumentInNotes(true, settings, window);
+    CHECK(look::noteFill(Pitch{40}, juce::Colours::orange) != look::noteFill(Pitch{40})); // At once.
+    CHECK(look::chosenOwnSkin(settings) == own);
+    checkEverySkin(true);
+    look::setInstrumentInNotes(false, settings, window);
+    CHECK(look::noteFill(Pitch{40}, juce::Colours::orange) == look::noteFill(Pitch{40}));
+    checkEverySkin(false);
 }

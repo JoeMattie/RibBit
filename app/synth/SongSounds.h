@@ -33,6 +33,8 @@ public:
     // person agreed to lose that one, or nothing for a new sound. Refused when it is not so any more.
     Status save(InstrumentNumber, const juce::String& name, const std::optional<std::string>& toReplace = {},
                 const Also& = {});
+    // Keeps it in the place of the saved sound with exactly this name, which the instrument takes.
+    Status saveOver(InstrumentNumber, const std::string& name, const Also& = {});
     // These two change no instrument. The old name is the exact one.
     Status rename(const std::string& oldName, const juce::String& name, const Also& = {});
     Status remove(const std::string& name);

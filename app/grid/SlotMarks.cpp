@@ -55,7 +55,7 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
 {
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
     const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
-    const auto body = instruments.colours[instrument], face = look::noteFill(note.pitch);
+    const auto body = instruments.colours[instrument], face = look::noteFill(note.pitch, body);
     if (const auto& boxes = instruments.arps[instrument]; boxes.empty())
         drawRaisedKey(g, key, body, face, pixels);
     else
