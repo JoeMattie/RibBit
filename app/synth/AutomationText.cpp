@@ -69,13 +69,25 @@ juce::String settingText(const ControlName& name)
     return "a control of a newer version";
 }
 
+bool isVolume(const std::optional<ControlName>& name)
+{
+    return name && name->owner != Owner::instrument && name->owner != Owner::ownInstrument && name->setting == "volume";
+}
+
+// "3" and "0.25". It is not known what they count.
+juce::String plainText(double number)
+{
+    const juce::String text{number};
+    return text.endsWith(".0") ? text.dropLastCharacters(2) : text;
+}
+
 juce::String valueOf(const std::optional<ControlName>& name, const ControlValue& stored)
 {
     if (const auto* info = name ? infoOf(*name) : nullptr)
         if (const auto value = valueFrom(*info, stored))
             return longValueText(*info, *value);
     if (const auto* number = std::get_if<double>(&stored))
-        return juce::String(juce::roundToInt(*number)) + "%";
+        return isVolume(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
     if (const auto* text = std::get_if<std::string>(&stored))
         return toText(*text);
     return "?";
@@ -116,7 +128,7 @@ std::vector<ChangeText> textOf(const ControlChanges& changes)
     for (const auto& [name, value] : all) {
         const auto control = name ? ownerText(*name) + ", " + settingText(*name)
                                   : juce::String{"Something of a newer version"};
-        texts.push_back({control, valueOf(name, *value)});
+        texts.push_back({control, valueOf(name, *value), name});
     }
     return texts;
 }

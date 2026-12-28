@@ -123,12 +123,12 @@ void forAllChanges(const std::function<void(MixingPage&, const Change&)>& check)
                                         setMasterVolume(Volume{90})})
                 REQUIRE(rig.app.editor.apply(command).ok());
             REQUIRE(rig.app.editor.open(rig.app.editor.song()).ok()); // Without anything to undo.
-            rig.app.workspace.setVelocity(Velocity{90});
             rig.settle();
             if (isPlaying)
                 rig.app.workspace.togglePlay();
             for (const auto& change : allChanges()) {
                 CAPTURE(change.name);
+                rig.app.workspace.setVelocity(Velocity{90}); // Undo leaves the one for the next note as it is.
                 const auto before = rig.app.editor.song();
                 rig.app.workspace.tapSlot({0, 0});
                 check(rig, change);

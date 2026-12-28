@@ -1,10 +1,14 @@
 #include "core/edit/AutomationCommands.h"
 
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
+#include "core/edit/SongCommands.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -109,6 +113,56 @@ void lay(Automation& back, SlotPosition topLeft, const AutomationBlock& block, G
             back.insert_or_assign(target, note);
 }
 
+std::optional<Volume> asVolume(const ControlValue& value)
+{
+    const auto* number = std::get_if<double>(&value);
+    const bool fits = number && *number >= Volume::lowest && *number <= Volume::highest;
+    return fits ? std::optional(Volume(static_cast<int>(std::lround(*number)))) : std::nullopt;
+}
+
+std::optional<bool> asSwitch(const ControlValue& value)
+{
+    if (value == ControlValue(std::string("on")))
+        return true;
+    return value == ControlValue(std::string("off")) ? std::optional(false) : std::nullopt;
+}
+
+bool isOfInstrument(const ControlName& control)
+{
+    return control.owner == ControlName::Owner::instrument || control.owner == ControlName::Owner::ownInstrument;
+}
+
+bool canHave(const ControlName& control, const ControlValue& value)
+{
+    if (isOfInstrument(control))
+        return !std::holds_alternative<UnknownValue>(value);
+    if (control.setting == "volume")
+        return asVolume(value).has_value();
+    const bool isSwitch = control.setting == "mute" || control.setting == "solo";
+    return isSwitch && control.owner != ControlName::Owner::master && asSwitch(value).has_value();
+}
+
+Error notForThisControl()
+{
+    return refused("This control cannot be set to that.");
+}
+
+/// As the notes of a column call it, which is with the number that it has in the song.
+ControlName inColumn(const ControlName& control, SlotPosition position)
+{
+    return control.inRow(position.track / tracksInPattern);
+}
+
+Command changeNote(int place, SlotPosition position, std::function<Status(ControlChanges&)> change)
+{
+    return changeColumn("Automation note", place, [position, change = std::move(change)](Automation& back) -> Status {
+        const auto note = back.find(position);
+        if (note == back.end())
+            return refused("There is no automation note here any more.");
+        return change(note->second.changes);
+    });
+}
+
 enum class Originals { remove, keep };
 
 Command dragAutomation(std::string label, int place, const SlotRect& rect, SlotDistance distance, Originals originals)
@@ -167,6 +221,47 @@ Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
         back.insert_or_assign(position, note);
         return Done{};
     });
+}
+
+Command setInAutomationNote(int place, SlotPosition position, const ControlName& named, ControlValue value)
+{
+    const ControlName control = inColumn(named, position);
+    return changeNote(place, position, [control, value = std::move(value)](ControlChanges& changes) -> Status {
+        const std::string name = control.text();
+        if (!ControlName::from(name))
+            return refused("An automation note cannot change this.");
+        if (!canHave(control, value))
+            return notForThisControl();
+        const bool isFader = !isOfInstrument(control) && control.setting == "volume";
+        changes.insert_or_assign(name, isFader ? ControlValue(static_cast<double>(asVolume(value)->value())) : value);
+        return Done{};
+    });
+}
+
+Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control)
+{
+    return changeNote(place, position, [name = inColumn(control, position).text()](ControlChanges& changes) -> Status {
+        changes.erase(name);
+        return Done{};
+    });
+}
+
+Command setControl(const ControlName& control, const ControlValue& value)
+{
+    using Owner = ControlName::Owner;
+    if (canHave(control, value)) {
+        const int track = control.number - 1;
+        if (control.owner == Owner::instrument)
+            if (const auto number = InstrumentNumber::from(control.number))
+                return setInstrumentControl(*number, control.setting, value);
+        if (control.owner == Owner::master)
+            return setMasterVolume(*asVolume(value));
+        if (control.owner == Owner::track && control.setting == "volume")
+            return setTrackVolume(track, *asVolume(value));
+        if (control.owner == Owner::track)
+            return control.setting == "mute" ? setMuted(track, *asSwitch(value)) : setSolo(track, *asSwitch(value));
+    }
+    return {"Setting", std::nullopt, [](Song&) -> Status { return notForThisControl(); }};
 }
 
 Command clearAutomation(int place, const SlotRect& rect)
