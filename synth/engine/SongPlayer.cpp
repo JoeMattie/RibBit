@@ -155,8 +155,7 @@ Levels SongPlayer::renderSlice(
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     const Song& saved = song.song();
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
-        .tracks = saved.tracks,
-        .effects = saved.effects,
+        .rack = rackOf(saved),
         .stepFrames = stepFrames};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.

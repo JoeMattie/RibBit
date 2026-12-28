@@ -1,0 +1,63 @@
+#include "synth/mix/HeardEffects.h"
+
+#include <algorithm>
+
+namespace iconsequence {
+
+namespace {
+
+template <typename Setting>
+HeardValue valueOf(Setting setting)
+{
+    return {static_cast<float>(setting.value())};
+}
+
+NoEffect asHeard(const NoEffect& nothing)
+{
+    return nothing;
+}
+
+} // namespace
+
+HeardDelay asHeard(const Delay& delay)
+{
+    return {.left = valueOf(delay.left),
+        .right = valueOf(delay.right),
+        .repeats = valueOf(delay.repeats),
+        .highCut = valueOf(delay.highCut),
+        .volume = valueOf(delay.volume),
+        .isOn = delay.isOn};
+}
+
+HeardReverb asHeard(const Reverb& reverb)
+{
+    return {.length = valueOf(reverb.length),
+        .gapSync = reverb.gapSync,
+        .gap = valueOf(reverb.gap),
+        .gapSteps = valueOf(reverb.gapSteps),
+        .lowCut = valueOf(reverb.lowCut),
+        .highCut = valueOf(reverb.highCut),
+        .volume = valueOf(reverb.volume),
+        .isOn = reverb.isOn};
+}
+
+HeardFilter asHeard(const TrackFilter& filter)
+{
+    return {.type = filter.type,
+        .cutoff = valueOf(filter.cutoff),
+        .resonance = valueOf(filter.resonance),
+        .isOn = filter.isOn};
+}
+
+HeardRack rackOf(const Song& song)
+{
+    HeardRack rack;
+    std::ranges::transform(song.effects, rack.effects.begin(), [](const Effect& effect) {
+        return std::visit([](const auto& kind) { return HeardEffect(asHeard(kind)); }, effect);
+    });
+    for (std::size_t track = 0; track < rack.sends.size(); ++track)
+        std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
+    return rack;
+}
+
+} // namespace iconsequence

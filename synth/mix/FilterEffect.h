@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/TrackFilter.h"
+#include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 
@@ -14,12 +14,12 @@ namespace iconsequence {
 class FilterEffect {
 public:
     /// The share of each track that goes through, from 0 to 1.
-    using Amounts = std::array<float, trackCount>;
+    using Amounts = std::array<HeardValue, trackCount>;
 
     explicit FilterEffect(double sampleRateToUse);
 
     /// Counts for what comes next. It moves there without a click. A new FilterEffect starts there at once.
-    void follow(const TrackFilter& filter, const Amounts& amounts);
+    void follow(const HeardFilter& filter, const Amounts& amounts);
 
     /// All tracks go past it from now on, also without a click.
     void leave();
@@ -38,14 +38,15 @@ private:
     using Lanes = std::array<float, 2 * trackCount>;
 
     void moveTo(const Amounts& amounts);
-    void set(const TrackFilter& filter);
+    void set(const HeardFilter& filter);
     void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    bool isMoving() const;
     void filter(Lanes& sounds, const Lanes& shares);
 
     double sampleRate;
     int moveFrames;
     bool isNew = true;
-    TrackFilter settings;
+    HeardFilter settings = asHeard(TrackFilter{});
     std::array<SmoothGain, trackCount> amountOf;
 
     SmoothGain tuning;       ///< In octaves, or a long way up would be over in its first moment.
